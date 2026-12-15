@@ -3,10 +3,27 @@ import type { ACCOUNT_EDITOR_DRAFT_KEYS } from '../sync/deviceStorageKeys';
 import { decodeWorkoutRecoveryDraft, encodeAccountWorkoutRecoveryDraft } from '../sync/workoutRecoveryDraftRecord';
 import type { DomainOperation } from '../sync/domainOperations';
 import type { UserData } from '../../types';
+import { onlineDraftAttemptSchema, type OnlineDraftAttempt, type OnlineDraftAttemptState,
+    type RegisterOnlineDraftAttempt, type ResolveOnlineDraftAttempt } from '../sync/onlineDraftAttempt';
 
 // Drafts compare business state and owner/consent, not replica metadata.
 type KindeDraftCommitBasis = Readonly<{ owner: string; consentRevision?: number; data: UserData }>;
-export type KindeDraftWriteGuard = (current: KindeDraftCommitBasis | undefined) => boolean;
+export type KindeDraftWriteGuard = (current: KindeDraftCommitBasis | undefined, register?: RegisterOnlineDraftAttempt) => boolean;
+export type KindeDraftScope = { owner: string; revision: number; permitted: () => boolean;
+    resolveAttempt?: ResolveOnlineDraftAttempt };
+
+/** A dated record and all its writer witnesses remain under the same editor lock. */
+export async function recoverOnlineDatedDraft(name: string, draft: {
+    current: () => Record<string, string> | null; replace: (values: Record<string, string>) => void;
+}, resolveAttempt?: ResolveOnlineDraftAttempt) {
+    const values = draft.current();
+    if (!values || !Object.hasOwn(values, 'onlineAttempt')) return;
+    if (!resolveAttempt || values.submitted !== 'yes') throw new Error('Tentativo bozza non verificabile.');
+    const marker = onlineDraftAttemptSchema.parse(JSON.parse(values.onlineAttempt));
+    if (await resolveAttempt(name, marker) !== 'aborted') return;
+    const { onlineAttempt: _marker, ...original } = values;
+    draft.replace({ ...original, submitted: 'no' });
+}
 
 export type KindeCatalogDraftController<Handle> = {
     handle: Handle;
@@ -18,12 +35,10 @@ export type KindeCatalogDraftController<Handle> = {
 };
 
 export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
-    owner, key, revision, permitted, parse, initialize, expectedRaw,
-}: {
-    owner: string;
+    owner, key, revision, permitted, parse, initialize, expectedRaw, resolveAttempt, resetAfterAbort,
+}: KindeDraftScope & {
     key: typeof ACCOUNT_EDITOR_DRAFT_KEYS[number];
-    revision: number;
-    permitted: () => boolean;
+    resetAfterAbort?: (submitted: T) => T;
     parse: (value: unknown) => T;
     initialize: () => T;
     expectedRaw?: string;
@@ -39,19 +54,30 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
         }
         let raw = initial.raw;
         let draft: T;
+        let attemptStatus: OnlineDraftAttemptState | undefined;
         if (initial.plaintext === null) draft = initialize();
         else {
             const decoded = decodeWorkoutRecoveryDraft(initial.plaintext, key, owner);
             if (decoded.revision !== revision) throw new Error('Bozza di un consenso precedente. Copia conservata.');
             draft = parse(decoded.value);
+            if (decoded.onlineAttempt) {
+                if (!resolveAttempt || !draft.submitted) throw new Error('Tentativo bozza non verificabile.');
+                attemptStatus = await resolveAttempt(key, decoded.onlineAttempt);
+                if (attemptStatus === 'aborted') {
+                    const restored = parse(resetAfterAbort ? resetAfterAbort(draft) : { ...draft, submitted: false });
+                    if (restored.submitted) throw new Error('Ripresa bozza non verificabile.');
+                    raw = device.replace(raw, encodeAccountWorkoutRecoveryDraft(key, owner, revision, restored));
+                    draft = restored;
+                }
+            }
         }
         const current = () => {
             if (device.read().raw !== raw) throw new Error('Bozza cambiata: copia più recente conservata.');
             return draft;
         };
-        const persist = (next: T) => {
+        const persist = (next: T, onlineAttempt?: OnlineDraftAttempt) => {
             const validated = parse(next);
-            raw = device.replace(raw, encodeAccountWorkoutRecoveryDraft(key, owner, revision, validated));
+            raw = device.replace(raw, encodeAccountWorkoutRecoveryDraft(key, owner, revision, validated, onlineAttempt));
             draft = validated;
         };
         const discard = () => {
@@ -60,6 +86,7 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
         };
         return {
             current, discard, close: device.close,
+            mayReconcileSubmitted: !resolveAttempt || attemptStatus === 'confirmed' || attemptStatus === 'unchanged',
             captureRaw: () => { current(); return raw; },
             editable: () => {
                 const value = current();
@@ -70,12 +97,17 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
             prepareCommit: (submitted: T, operation: DomainOperation, verify?: (envelope: KindeDraftCommitBasis) => void,
                 attempt?: Partial<T>) => ({
                 operation,
-                beforeCommit: (envelope: KindeDraftCommitBasis | undefined) => {
+                beforeCommit: (envelope: KindeDraftCommitBasis | undefined, register?: RegisterOnlineDraftAttempt) => {
                     if (current() !== submitted || envelope?.consentRevision !== revision || envelope.owner !== owner) return false;
                     verify?.(envelope);
                     // The exact attempt survives a crash or an ambiguous outcome
                     // without permitting the same user intent to be sent twice.
-                    persist({ ...submitted, ...attempt, submitted: true });
+                    const marked = { ...submitted, ...attempt, submitted: true };
+                    if (register) register(key, marker => persist(marked, marker));
+                    else {
+                        if (resolveAttempt) throw new Error('Tentativo Protocollo 4 privo di prova atomica.');
+                        persist(marked);
+                    }
                     return true;
                 },
                 clearAfterCommit: discard,

@@ -3,7 +3,7 @@ import { CloudReplicaTransportError } from '../sync/cloudReplicaTransport';
 import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError, observePinnedKindeFitnessAccess, type KindeCandidateAccess } from './kindeCandidateClient';
 import { withKindeCandidateLocalReadiness } from './kindeCandidateLocalReadiness';
 import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent } from './kindeOnlineFitnessReadiness';
-import { assertOnlineLocalArchiveDurable } from '../sync/onlineSessionLocal';
+import { assertOnlineLocalArchiveDurable, inspectOnlineDraftAttempt } from '../sync/onlineSessionLocal';
 import { revalidateKindeArchiveProof } from './kindeCandidateReadinessContinuity';
 import type { KindeArchiveContinuity } from '../sync/kindeArchiveContinuity';
 import { submitKindeCandidateDomainIntent } from './kindeCandidateDomainIntent';
@@ -19,7 +19,7 @@ import { openKindeCandidateHistoryWorkoutDraft, type KindeHistoryWorkoutDraft } 
 import {
     openKindeCandidateWorkoutDraft, type KindeWorkoutClosure, type KindeWorkoutDraft, type KindeWorkoutOrigin,
 } from './kindeCandidateWorkoutDraft';
-import type { KindeCatalogDraftController, KindeDraftWriteGuard } from './kindeCandidateCatalogDraft';
+import type { KindeCatalogDraftController, KindeDraftScope, KindeDraftWriteGuard } from './kindeCandidateCatalogDraft';
 import { authenticatedIdentitySource } from '../sync/authenticatedIdentitySource';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { readLocal } from '../sync/localArchiveBootstrap';
@@ -424,7 +424,7 @@ async function openFitnessRealm({
                 if (proof?.protocol !== 4) throw new KindeCandidateBoundaryError();
                 const delivered = await submitKindeOnlineDomainIntent({
                     ...request, stillCurrent: permitted, expectedBase: proof, operation,
-                    beforeCommit: record => viewPermitted() && (!beforeCommit || beforeCommit(record)),
+                    beforeCommit: (record, register) => viewPermitted() && (!beforeCommit || beforeCommit(record, register)),
                 });
                 if (delivered.kind === 'acknowledged') result = { kind: 'cloud-acknowledged' };
                 else if (delivered.kind === 'unchanged') result = { kind: 'local-only' };
@@ -443,7 +443,9 @@ async function openFitnessRealm({
                 });
             }
             requirePermit();
-            saved?.();
+            // A P4 pending intent is durable but not confirmed. Preserve the
+            // editor-only witness until exact cloud ACK (or explicit recovery).
+            if (protocol !== 4 || result.kind !== 'local-pending') saved?.();
             if (result.kind === 'local-pending') {
                 needsReconciliation = true;
                 saveStatus = vaultBeforeSubmit?.phase === 'active'
@@ -470,7 +472,7 @@ async function openFitnessRealm({
     };
 
     const openDraft = async <T extends DraftHandle>(
-        create: (data: UserData, scope: { owner: string; revision: number; permitted: () => boolean }) => Promise<KindeCatalogDraftController<T>>,
+        create: (data: UserData, scope: KindeDraftScope) => Promise<KindeCatalogDraftController<T>>,
         register: (controller: KindeCatalogDraftController<T>) => void,
     ): Promise<T> => {
         if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
@@ -478,7 +480,20 @@ async function openFitnessRealm({
         busy = true;
         try {
             const draftCurrent = viewPermitted;
-            const opened = await create(visible.data, { owner, revision: principal.healthConsentRevision, permitted: draftCurrent });
+            const scope: KindeDraftScope = { owner, revision: principal.healthConsentRevision, permitted: draftCurrent };
+            if (protocol === 4) scope.resolveAttempt = async (name, marker) => {
+                const proof = readiness;
+                if (proof?.protocol !== 4 || !draftCurrent()) throw new KindeCandidateBoundaryError();
+                const grant = await unlockVaultForOwner(owner, () => draftCurrent() && readiness === proof);
+                try {
+                    const result = await inspectOnlineDraftAttempt({ owner, fenceEpoch: principal.fenceEpoch,
+                        consentRevision: principal.healthConsentRevision, recoveryGeneration: proof.recoveryGeneration,
+                        sessionWitness: proof.sessionWitness }, name, marker);
+                    if (!draftCurrent() || readiness !== proof || !grant.isCurrent()) throw new KindeCandidateBoundaryError();
+                    return result;
+                } finally { grant.release(); }
+            };
+            const opened = await create(visible.data, scope);
             if (!draftCurrent()) {
                 opened.handle.close();
                 throw new KindeCandidateBoundaryError();

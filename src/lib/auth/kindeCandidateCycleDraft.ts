@@ -6,7 +6,7 @@ import { initialCycleForm, prepareCycleSubmission, type CycleEditorDraft } from 
 import { generateId } from '../utils/date';
 import { draftRegistry } from '../utils/draftRegistry';
 import { z } from '../zod';
-import { openKindeCatalogDraft, type KindeCatalogDraftController } from './kindeCandidateCatalogDraft';
+import { openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
 const formSchema = z.object({
     name: z.string(),
@@ -46,17 +46,14 @@ export type KindeCycleDraft = {
 };
 
 export async function openKindeCandidateCycleDraft({
-    owner, revision, permitted, cycleId, cycles,
-}: {
-    owner: string;
-    revision: number;
-    permitted: () => boolean;
+    owner, revision, permitted, resolveAttempt, cycleId, cycles,
+}: KindeDraftScope & {
     cycleId?: string;
     cycles: TrainingCycle[];
 }): Promise<KindeCatalogDraftController<KindeCycleDraft>> {
     const requested = cycles.find(item => item.id === cycleId);
     const device = await openKindeCatalogDraft<StoredCycleDraft>({
-        owner, revision, permitted, key: 'draft_training_cycle',
+        owner, revision, permitted, resolveAttempt, key: 'draft_training_cycle',
         parse: value => recordSchema.parse(value),
         initialize: () => {
             if (cycleId !== undefined && !requested) throw new Error('Ciclo non disponibile.');

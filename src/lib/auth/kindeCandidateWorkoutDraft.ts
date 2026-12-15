@@ -12,7 +12,7 @@ import { equivalentWorkoutSnapshot } from '../sync/workoutSnapshotEquality';
 import { draftRegistry } from '../utils/draftRegistry';
 import { normalizeTimerSnapshot, stoppedWorkoutTimer, type WorkoutTimerSnapshot } from '../workoutTimerSnapshot';
 import { z } from '../zod';
-import { openKindeCatalogDraft, type KindeCatalogDraftController } from './kindeCandidateCatalogDraft';
+import { openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 import { parseKindeWorkoutSnapshot } from './kindeCandidateWorkoutSnapshot';
 
 export type KindeWorkoutOrigin = { kind: 'free' } | { kind: 'routine'; routineId: string; cycleId?: string };
@@ -109,11 +109,8 @@ function prepareClosure({ workout, review }: KindeWorkoutEdit, closure: KindeWor
 }
 
 export async function openKindeCandidateWorkoutDraft({
-    owner, revision, permitted, data, origin, expectedRaw,
-}: {
-    owner: string;
-    revision: number;
-    permitted: () => boolean;
+    owner, revision, permitted, resolveAttempt, data, origin, expectedRaw,
+}: KindeDraftScope & {
     data: UserData;
     origin?: KindeWorkoutOrigin;
     expectedRaw?: string;
@@ -123,7 +120,8 @@ export async function openKindeCandidateWorkoutDraft({
     if (origin && expectedRaw !== undefined) throw new Error('Ripresa e avvio incompatibili.');
     const cloud = data.activeWorkout ?? null;
     const device = await openKindeCatalogDraft({
-        owner, revision, permitted, key: 'draft:active-workout', expectedRaw,
+        owner, revision, permitted, resolveAttempt, key: 'draft:active-workout', expectedRaw,
+        resetAfterAbort: value => ({ ...value, submitted: false, closing: false }),
         parse: value => draftSchema.parse(value),
         initialize: () => {
             if (origin && cloud) throw new Error('Una seduta è già in corso.');
@@ -147,7 +145,7 @@ export async function openKindeCandidateWorkoutDraft({
             || !equivalentWorkoutSnapshot(cloud, observed.expectedCloud))) {
             throw new Error('Ripresa automatica non verificabile. Copia conservata.');
         }
-        if (observed.submitted && !observed.closing && equivalentWorkoutSnapshot(cloud, observed.workout)) {
+        if (device.mayReconcileSubmitted && observed.submitted && !observed.closing && equivalentWorkoutSnapshot(cloud, observed.workout)) {
             // The exact device image is present in the verified archive.
             // Retain it independently: a later cloud refresh must not replace it.
             observed = { ...observed, expectedCloud: cloud, submitted: false };

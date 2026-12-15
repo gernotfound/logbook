@@ -3,7 +3,7 @@ import { prepareSleepPatch, sleepDraftFromDay, type SleepDraftValues } from '../
 import type { NutritionDay } from '../../types';
 import type { DomainOperation } from '../sync/domainOperations';
 import { z } from '../zod';
-import { openKindeCatalogDraft, type KindeCatalogDraftController } from './kindeCandidateCatalogDraft';
+import { openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
 const SLEEP_FIELDS = ['sleepHours', 'sleepDeep', 'sleepLight', 'sleepRem', 'sleepAwake'] as const;
 const valuesSchema = z.object({
@@ -41,11 +41,8 @@ const hasSleep = (day?: NutritionDay): boolean => SLEEP_FIELDS.some(field =>
 );
 
 export async function openKindeCandidateSleepDraft({
-    owner, revision, permitted, date, day,
-}: {
-    owner: string;
-    revision: number;
-    permitted: () => boolean;
+    owner, revision, permitted, resolveAttempt, date, day,
+}: KindeDraftScope & {
     date: string;
     day?: NutritionDay;
 }): Promise<KindeCatalogDraftController<KindeSleepDraft>> {
@@ -53,7 +50,7 @@ export async function openKindeCandidateSleepDraft({
         throw new Error('Data del sonno non valida.');
     }
     const device = await openKindeCatalogDraft<StoredSleepDraft>({
-        owner, key: 'draft_sleep', revision, permitted,
+        owner, key: 'draft_sleep', revision, permitted, resolveAttempt,
         parse: value => draftSchema.parse(value),
         initialize: () => ({
             version: 1, date, basis: basisForDay(day),

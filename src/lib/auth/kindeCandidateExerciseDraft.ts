@@ -7,7 +7,7 @@ import { buildExerciseEditorFields, exerciseDraftProblem, hasDuplicateExerciseNa
 import type { DomainOperation } from '../sync/domainOperations';
 import { generateId } from '../utils/date';
 import { z } from '../zod';
-import { openKindeCatalogDraft, type KindeCatalogDraftController } from './kindeCandidateCatalogDraft';
+import { openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
 const accountExerciseDraftSchema = z.object({
     version: z.literal(1),
@@ -48,14 +48,11 @@ const comparableDraft = ({ selectedMuscles, secondaryMuscles, ...fields }: Exerc
     secondaryMuscles: secondaryMuscles.map(muscle => muscle.id),
 });
 
-export async function openKindeCandidateExerciseDraft({ owner, revision, permitted, exercise }: {
-    owner: string;
-    revision: number;
-    permitted: () => boolean;
+export async function openKindeCandidateExerciseDraft({ owner, revision, permitted, resolveAttempt, exercise }: KindeDraftScope & {
     exercise?: Exercise;
 }): Promise<KindeCatalogDraftController<KindeExerciseDraft>> {
     const device = await openKindeCatalogDraft<AccountExerciseDraft>({
-        owner, key: 'draft_exercise', revision, permitted, parse: value => accountExerciseDraftSchema.parse(value),
+        owner, key: 'draft_exercise', revision, permitted, resolveAttempt, parse: value => accountExerciseDraftSchema.parse(value),
         initialize: () => ({
             version: 1, id: exercise?.id ?? generateId('ex'),
             basis: exercise ? toDraft(exercise) : null, values: toDraft(exercise), submitted: false,

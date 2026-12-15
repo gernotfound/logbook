@@ -3,12 +3,13 @@ import { captureActivitySteps } from '../activity';
 import { openScopedDatedDraft } from '../sync/scopedDatedDraft';
 import { getLocalDateString, parseDateInput } from '../utils/date';
 import { z } from '../zod';
-import type { KindeCatalogDraftController } from './kindeCandidateCatalogDraft';
+import { recoverOnlineDatedDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
 const draftSchema = z.object({
     steps: z.string().max(32),
     basis: z.string().max(256),
     submitted: z.enum(['yes', 'no']),
+    onlineAttempt: z.string().optional(),
 }).strict();
 
 export type KindeStepsDraft = {
@@ -21,17 +22,16 @@ export type KindeStepsDraft = {
 const stepsBasis = (day?: NutritionDay) => JSON.stringify(captureActivitySteps(day));
 
 export async function openKindeCandidateStepsDraft({
-    owner, revision, permitted, date, day,
-}: {
-    owner: string;
-    revision: number;
-    permitted: () => boolean;
+    owner, revision, permitted, resolveAttempt, date, day,
+}: KindeDraftScope & {
     date: string;
     day?: NutritionDay;
 }): Promise<KindeCatalogDraftController<KindeStepsDraft>> {
     if (parseDateInput(date) !== date || date > getLocalDateString()) throw new Error('Data attività non valida.');
     const draft = await openScopedDatedDraft({ name: 'draft:activity-steps:' + date, owner, revision, permitted });
     try {
+        const name = 'draft:activity-steps:' + date;
+        await recoverOnlineDatedDraft(name, draft, resolveAttempt);
         const initial = draftSchema.parse(draft.current() ?? {
             steps: day?.steps === undefined ? '' : String(day.steps),
             basis: stepsBasis(day), submitted: 'no',
@@ -56,13 +56,17 @@ export async function openKindeCandidateStepsDraft({
                 }
                 return {
                     operation: { type: 'activity-steps.set', date, steps, source: 'manual', capturedAt: Date.now() },
-                    beforeCommit: envelope => {
+                    beforeCommit: (envelope, register) => {
                         if (envelope?.owner !== owner || envelope.consentRevision !== revision) return false;
                         if (stepsBasis(envelope.data.nutrition?.[date]) !== submitted.basis) {
                             throw new Error('I passi sono cambiati: bozza cifrata conservata.');
                         }
                         if (JSON.stringify(editable()) !== JSON.stringify(submitted)) return false;
-                        draft.replace({ ...submitted, submitted: 'yes' });
+                        if (register) register(name, marker => draft.replace({ ...submitted, submitted: 'yes', onlineAttempt: JSON.stringify(marker) }));
+                        else {
+                            if (resolveAttempt) throw new Error('Tentativo Protocollo 4 privo di prova atomica.');
+                            draft.replace({ ...submitted, submitted: 'yes' });
+                        }
                         return true;
                     },
                     clearAfterCommit: draft.discard,

@@ -5,7 +5,7 @@ import { parseMeasurementNumber, prepareBodyMeasurements, type BodyMeasurementDr
 import { z } from '../zod';
 import type { BodyFatProvenance, NutritionDay, UserProfile } from '../../types';
 import type { DomainOperation } from '../sync/domainOperations';
-import { openKindeCatalogDraft, type KindeCatalogDraftController } from './kindeCandidateCatalogDraft';
+import { openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
 export type KindeMeasurementValues = BodyMeasurementDraft & {
     measureTime: string;
@@ -101,11 +101,8 @@ function measurementPatch(values: KindeMeasurementValues, profile?: UserProfile)
 }
 
 export async function openKindeCandidateMeasurementDraft({
-    owner, revision, permitted, date, day, profile,
-}: {
-    owner: string;
-    revision: number;
-    permitted: () => boolean;
+    owner, revision, permitted, resolveAttempt, date, day, profile,
+}: KindeDraftScope & {
     date: string;
     day?: NutritionDay;
     profile?: UserProfile;
@@ -114,7 +111,7 @@ export async function openKindeCandidateMeasurementDraft({
         throw new Error('Data di misurazione non valida.');
     }
     const device = await openKindeCatalogDraft<RecordDraft>({
-        owner, key: 'draft_measurement', revision, permitted,
+        owner, key: 'draft_measurement', revision, permitted, resolveAttempt,
         parse: value => draftSchema.parse(value),
         initialize: () => ({
             version: 1, date, basis: basisForDay(day), profileBasis: basisForProfile(profile),

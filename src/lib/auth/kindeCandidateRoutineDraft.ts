@@ -1,7 +1,7 @@
 import equal from 'fast-deep-equal';
 import { accountRoutineDraftSchema } from '../routineRecoverySchema';
 import { buildRoutineSaveOperations } from '../routineSaveIntent';
-import { openKindeCatalogDraft, type KindeCatalogDraftController } from './kindeCandidateCatalogDraft';
+import { openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 import { generateId } from '../utils/date';
 import { normalizeBusinessId } from '../businessIdentity';
 import type { RoutineExercise, WorkoutRoutine } from '../../types';
@@ -25,14 +25,11 @@ export type KindeRoutineDraft = {
 const routineValues = ({ name, exercises }: WorkoutRoutine): Values => ({ name, exercises });
 const persistedValues = (value: Values): Values => JSON.parse(JSON.stringify(value)) as Values;
 
-export async function openKindeCandidateRoutineDraft({ owner, revision, permitted, routine }: {
-    owner: string;
-    revision: number;
-    permitted: () => boolean;
+export async function openKindeCandidateRoutineDraft({ owner, revision, permitted, resolveAttempt, routine }: KindeDraftScope & {
     routine?: WorkoutRoutine;
 }): Promise<KindeCatalogDraftController<KindeRoutineDraft>> {
     const device = await openKindeCatalogDraft<KindeRoutineDraftValues>({
-        owner, key: KEY, revision, permitted, parse: value => accountRoutineDraftSchema.parse(value),
+        owner, key: KEY, revision, permitted, resolveAttempt, parse: value => accountRoutineDraftSchema.parse(value),
         initialize: () => {
             const basis = routine ? persistedValues(routineValues(routine)) : null;
             return { version: 1, routineId: routine?.id ?? generateId('rtn'), basis, submitted: false,

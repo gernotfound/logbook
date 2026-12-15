@@ -8,7 +8,7 @@ import { equivalentWorkoutSnapshot } from '../sync/workoutSnapshotEquality';
 import { draftRegistry } from '../utils/draftRegistry';
 import { parseManualDuration } from '../utils/duration';
 import { z } from '../zod';
-import { openKindeCatalogDraft, type KindeCatalogDraftController } from './kindeCandidateCatalogDraft';
+import { openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 import { parseKindeWorkoutSnapshot } from './kindeCandidateWorkoutSnapshot';
 
 const workoutSchema = z.unknown().transform((value): WorkoutSession => parseKindeWorkoutSnapshot(value));
@@ -37,16 +37,13 @@ export type KindeHistoryWorkoutDraft = {
 };
 
 export async function openKindeCandidateHistoryWorkoutDraft({
-    owner, revision, permitted, history, workoutId,
-}: {
-    owner: string;
-    revision: number;
-    permitted: () => boolean;
+    owner, revision, permitted, resolveAttempt, history, workoutId,
+}: KindeDraftScope & {
     history: UserData['history'];
     workoutId?: string;
 }): Promise<KindeCatalogDraftController<KindeHistoryWorkoutDraft>> {
     const device = await openKindeCatalogDraft({
-        owner, revision, permitted, key: 'draft:history-workout',
+        owner, revision, permitted, resolveAttempt, key: 'draft:history-workout',
         parse: value => draftSchema.parse(value),
         initialize: () => {
             const source = workoutId && history?.find(workout => workout.id === workoutId);

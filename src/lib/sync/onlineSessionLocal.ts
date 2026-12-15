@@ -25,6 +25,9 @@ import { assertGuestKindeSourceCiphertextUnchanged, isGuestKindeTransferHealthCo
 import { readBrowserValueStrict } from './browserStorage';
 import { GUEST_SESSION_KEY } from './sessionKeys';
 import { sameEmptyRegistrationSource } from './guestKindeEmptyRegistrationRecord';
+import { onlineDraftLedgerSchema, newOnlineDraftLedger, newOnlineAttemptId, prepareOnlineDraftAttempt,
+    settleOnlineDraftAttempt, classifyOnlineDraftAttempt, type OnlineDraftAttempt,
+    type RegisterOnlineDraftAttempt } from './onlineDraftAttempt';
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const path = z.string().regex(/^(?:(?:history_months|nutrition_months)\/[0-9]{4}-(?:0[1-9]|1[0-2]))?$/);
@@ -84,6 +87,7 @@ const archiveSchema = z.strictObject({
     pending: pendingSchema.optional(), recovery: z.array(recoverySchema).optional(),
     legacyRecovery: z.record(z.string(), z.unknown()).optional(),
     guestImport: guestImportSchema.optional(),
+    draftAttempts: onlineDraftLedgerSchema.optional(),
     closedWorkoutIds: closureIdsSchema.optional(),
 });
 type Batch = z.infer<typeof batchSchema>;
@@ -201,6 +205,10 @@ function parseArchive(raw: unknown, owner: string): Archive {
             || (!archive.documents.some(doc => doc.path === '') && !changes.some(doc => doc.path === ''))) fail();
         validatePending(pending, archive.consentRevision);
     }
+    for (const entry of Object.values(archive.draftAttempts?.entries ?? {})) {
+        if (entry.state === 'staged' && (!pending || entry.attemptId !== pending.batch.batchId
+            || entry.requestHash !== pending.requestHash)) fail();
+    }
     const guest = archive.guestImport;
     if (guest) {
         if (archive.consentRevision !== 1 || archive.legacyRecovery) fail();
@@ -308,6 +316,16 @@ export async function assertOnlineLocalArchiveDurable(expected: Pick<Scope, 'own
         || archive.sessionWitness !== expected.sessionWitness || archive.recoveryGeneration !== expected.recoveryGeneration) fail();
 }
 
+/** Called only under the current realm's temporary DEK grant, after readiness.
+ * The editor holds its own device-record lock while reading this proof. */
+export async function inspectOnlineDraftAttempt(expected: Pick<Scope, 'owner' | 'sessionWitness' | 'consentRevision' | 'fenceEpoch' | 'recoveryGeneration'>,
+    name: string, marker: OnlineDraftAttempt) {
+    const archive = parseArchive(await getArchiveRecord<unknown>(expected.owner), expected.owner);
+    if (archive.consentRevision !== expected.consentRevision || archive.fenceEpoch !== expected.fenceEpoch
+        || archive.sessionWitness !== expected.sessionWitness || archive.recoveryGeneration !== expected.recoveryGeneration) fail();
+    return classifyOnlineDraftAttempt(archive.draftAttempts, name, marker);
+}
+
 function closureLedger(previous?: readonly string[], added?: readonly string[]) {
     return [...new Set([...(previous ?? []), ...(added ?? [])])];
 }
@@ -316,7 +334,7 @@ function closureLedger(previous?: readonly string[], added?: readonly string[]) 
  * or a rebase. New edits wait until the one pending save is resolved. */
 export async function stageOnlineLocalSave(
     scope: Scope, expectedRevision: number, replacements: ReadonlyArray<Change>, accountKey: Uint8Array,
-    beforeCommit?: (archive: Readonly<Archive>) => boolean, closedWorkoutIds: readonly string[] = [],
+    beforeCommit?: (archive: Readonly<Archive>, register: RegisterOnlineDraftAttempt) => boolean, closedWorkoutIds: readonly string[] = [],
     guestSource?: GuestSource,
 ): Promise<Pending> {
     checkOnline(scope);
@@ -350,14 +368,17 @@ export async function stageOnlineLocalSave(
     await updateArchiveRecord<unknown>(scope.owner, raw => {
         checkCurrent(scope);
         const current = parseArchive(raw, scope.owner);
-        if (!equal(current, before) || (beforeCommit && !beforeCommit(current))) fail();
+        if (!equal(current, before)) fail();
+        const attempt = prepareOnlineDraftAttempt(current.draftAttempts, batch.batchId, pending.requestHash);
+        if (beforeCommit && !beforeCommit(current, attempt.register)) fail();
         checkCurrent(scope);
+        const draftAttempts = attempt.result();
         const guestImport = guestSource && guestBatchSchema.parse({
             ...guestSource, state: 'staged', batchId: pending.batch.batchId,
             requestHash: pending.requestHash, targetRevision: 2, documentCount: pending.batch.documents.length,
         });
         return parseArchive({ ...current, pending, revision: current.revision + 1,
-            ...(guestImport ? { guestImport } : {}) }, scope.owner);
+            ...(draftAttempts ? { draftAttempts } : {}), ...(guestImport ? { guestImport } : {}) }, scope.owner);
     });
     checkCurrent(scope);
     return pending;
@@ -498,7 +519,9 @@ async function resumeLocked(
         for (const change of pending.changes) docs.set(change.path, { ...change, revision: committedRevision });
         const { pending: _pending, ...rest } = current;
         const closedWorkoutIds = closureLedger(current.closedWorkoutIds, pending.closedWorkoutIds);
+        const draftAttempts = settleOnlineDraftAttempt(current.draftAttempts, pending, 'confirmed');
         return parseArchive({ ...rest, serverRevision: committedRevision, revision: current.revision + 1,
+            ...(draftAttempts ? { draftAttempts } : {}),
             documents: [...docs.values()], ...(closedWorkoutIds.length ? { closedWorkoutIds } : {}),
             ...(guest ? { guestImport: { ...guest, state: 'complete' }, sessionWitness: scope.sessionWitness } : {}) }, scope.owner);
     });
@@ -598,6 +621,9 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
         }
         const closedWorkoutIds = closureLedger(before?.closedWorkoutIds,
             proof?.outcome === 'committed' ? pending?.closedWorkoutIds : undefined);
+        const priorDraftAttempts = before?.draftAttempts ?? newOnlineDraftLedger();
+        const draftAttempts = pending ? settleOnlineDraftAttempt(priorDraftAttempts, pending,
+            proof?.outcome === 'committed' ? 'confirmed' : 'recovery') : priorDraftAttempts;
         await updateArchiveRecord<unknown>(scope.owner, currentRaw => {
             checkCurrent(scope);
             const current = currentRaw === undefined ? undefined : parseArchive(currentRaw, scope.owner);
@@ -607,7 +633,7 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
                 sessionWitness: scope.sessionWitness, fenceEpoch: scope.fenceEpoch, consentRevision: scope.consentRevision,
                 recoveryGeneration: scope.recoveryGeneration,
                 revision: before ? before.revision + 1 : 0, serverRevision: snapshot.revision,
-                documents: snapshot.documents, ...(recovery.length ? { recovery } : {}),
+                documents: snapshot.documents, draftAttempts, ...(recovery.length ? { recovery } : {}),
                 ...(before?.legacyRecovery ? { legacyRecovery: before.legacyRecovery } : {}),
                 ...(before?.guestImport ? { guestImport: before.guestImport } : {}),
                 ...(closedWorkoutIds.length ? { closedWorkoutIds } : {}),
@@ -649,7 +675,7 @@ export function convertOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
             sessionWitness: scope.sessionWitness, fenceEpoch: scope.fenceEpoch,
             consentRevision: scope.consentRevision, recoveryGeneration: scope.recoveryGeneration,
             revision: legacy.revision + 1, serverRevision: snapshot.revision,
-            documents: snapshot.documents, legacyRecovery: original,
+            documents: snapshot.documents, legacyRecovery: original, draftAttempts: newOnlineDraftLedger(),
             ...(closedWorkoutIds.length ? { closedWorkoutIds } : {}),
         }, scope.owner);
         await updateArchiveRecord<unknown>(scope.owner, current => {
@@ -802,7 +828,7 @@ function workoutClosures(archive: Archive, current: UserData, operations: Return
 
 export type OnlineFitnessWriteGuard = (current: Readonly<{
     owner: string; consentRevision: number; data: UserData;
-}>) => boolean;
+}>, register?: RegisterOnlineDraftAttempt) => boolean;
 
 /** Reuse the domain reducer and full root/month projection. No semantic
  * clocks, actor slots or auto-rebase: one CAS covers all affected documents,
@@ -840,9 +866,9 @@ async function commitOnlineProjectedSnapshot(
         const next = after.get(path) ?? {};
         if (!equal(previous, next)) replacements.push({ path, business: next });
     }
-    const guard = () => !beforeCommit || beforeCommit({
+    const guard = (register: RegisterOnlineDraftAttempt) => !beforeCommit || beforeCommit({
         owner: scope.owner, consentRevision: scope.consentRevision, data: structuredClone(current),
-    });
+    }, register);
     if (!replacements.length) {
         if (!equal(current, desired)) fail();
         const ledger = closureLedger(archive.closedWorkoutIds, closedWorkoutIds);
@@ -850,14 +876,18 @@ async function commitOnlineProjectedSnapshot(
         if (beforeCommit || ledgerChanged) {
             // A draft's business witness must still match inside the local
             // transaction even for a no-op; unchanged is not a cloud ACK.
-            await updateArchiveRecord<unknown>(scope.owner, raw => {
+            await withOnlineSaveLock(scope, () => updateArchiveRecord<unknown>(scope.owner, raw => {
                 checkOnline(scope);
-                if (!equal(parseArchive(raw, scope.owner), archive) || !guard()) fail();
+                if (!equal(parseArchive(raw, scope.owner), archive)) fail();
+                const attempt = prepareOnlineDraftAttempt(archive.draftAttempts, newOnlineAttemptId(), null);
+                if (!guard(attempt.register)) fail();
                 checkCurrent(scope);
-                if (!ledgerChanged) return raw;
+                const draftAttempts = attempt.result();
+                if (!ledgerChanged && draftAttempts === archive.draftAttempts) return raw;
                 if (archive.revision >= Number.MAX_SAFE_INTEGER) fail();
-                return parseArchive({ ...archive, revision: archive.revision + 1, closedWorkoutIds: ledger }, scope.owner);
-            });
+                return parseArchive({ ...archive, revision: archive.revision + 1, closedWorkoutIds: ledger,
+                    ...(draftAttempts ? { draftAttempts } : {}) }, scope.owner);
+            }));
             checkCurrent(scope);
         }
         return 'unchanged';
@@ -879,7 +909,7 @@ async function commitOnlineProjectedSnapshot(
     // with an unrelated pending record before the originating caller sees ACK.
     return withOnlineSaveLock(scope, async () => {
         const intent = await stageOnlineLocalSave(scope, expectedRevision, replacements, accountKey,
-            record => equal(record, archive) && guard(), closedWorkoutIds);
+            (record, register) => equal(record, archive) && guard(register), closedWorkoutIds);
         try {
             const result = await resumeLocked(scope, accountKey, transport, undefined, intent);
             if (result === 'idle') fail();
@@ -1038,7 +1068,7 @@ export function runOnlineGuestImport(
                 return parseArchive({ version: 6, dataSchemaVersion: 1, syncProtocolVersion: 4, owner: scope.owner,
                     sessionWitness: scope.sessionWitness, fenceEpoch: scope.fenceEpoch,
                     consentRevision: scope.consentRevision, recoveryGeneration: scope.recoveryGeneration,
-                    revision: 0, serverRevision: 1, documents: [] }, scope.owner);
+                    revision: 0, serverRevision: 1, documents: [], draftAttempts: newOnlineDraftLedger() }, scope.owner);
             });
             raw = await getArchiveRecord<unknown>(scope.owner);
         }

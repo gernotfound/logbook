@@ -4,11 +4,12 @@ import { isValidBusinessId } from '../businessIdentity';
 import { openScopedDatedDraft } from '../sync/scopedDatedDraft';
 import { generateId, getLocalDateString, parseDateInput } from '../utils/date';
 import { z } from '../zod';
-import type { KindeCatalogDraftController } from './kindeCandidateCatalogDraft';
+import { recoverOnlineDatedDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
 const draftSchema = z.object({
     basis: z.string(),
     submitted: z.enum(['yes', 'no']),
+    onlineAttempt: z.string().optional(),
     target: z.string().refine(value => value === '' || isValidBusinessId(value)),
     modality: z.string(),
     durationMinutes: z.string(),
@@ -28,11 +29,8 @@ export type KindeCardioDraft = {
 };
 
 export async function openKindeCandidateCardioDraft({
-    owner, revision, permitted, date, sessionId, day,
-}: {
-    owner: string;
-    revision: number;
-    permitted: () => boolean;
+    owner, revision, permitted, resolveAttempt, date, sessionId, day,
+}: KindeDraftScope & {
     date: string;
     sessionId: string | null;
     day?: NutritionDay;
@@ -47,6 +45,8 @@ export async function openKindeCandidateCardioDraft({
         name: 'draft:activity-cardio:' + date, owner, revision, permitted,
     });
     try {
+        const name = 'draft:activity-cardio:' + date;
+        await recoverOnlineDatedDraft(name, draft, resolveAttempt);
         const recovered = draft.current();
         const requested = findInDay(sessionId, day);
         if (recovered === null && sessionId !== null && !requested) {
@@ -68,7 +68,7 @@ export async function openKindeCandidateCardioDraft({
             if (stale) throw new Error('Sessione originale cambiata: bozza cifrata conservata.');
             return current;
         };
-        const { basis: _basis, target: _target, submitted, ...values } = initial;
+        const { basis: _basis, target: _target, submitted, onlineAttempt: _attempt, ...values } = initial;
         return {
             handle: {
                 initial: { date, sessionId: target, values, submitted: submitted === 'yes', stale },
@@ -86,7 +86,7 @@ export async function openKindeCandidateCardioDraft({
                 const session: CardioSession = { id: target ?? generateId('cardio'), ...prepared.fields };
                 return {
                     operation: { type: 'cardio-session.upsert', date, session },
-                    beforeCommit: envelope => {
+                    beforeCommit: (envelope, register) => {
                         if (envelope?.owner !== owner || envelope.consentRevision !== revision) return false;
                         const latestDay = envelope.data.nutrition?.[date];
                         if (JSON.stringify(findInDay(target, latestDay) ?? null) !== current.basis
@@ -94,7 +94,11 @@ export async function openKindeCandidateCardioDraft({
                             throw new Error('Sessione cardio cambiata: bozza cifrata conservata.');
                         }
                         if (JSON.stringify(editable()) !== JSON.stringify(current)) return false;
-                        draft.replace({ ...current, submitted: 'yes' });
+                        if (register) register(name, marker => draft.replace({ ...current, submitted: 'yes', onlineAttempt: JSON.stringify(marker) }));
+                        else {
+                            if (resolveAttempt) throw new Error('Tentativo Protocollo 4 privo di prova atomica.');
+                            draft.replace({ ...current, submitted: 'yes' });
+                        }
                         return true;
                     },
                     clearAfterCommit: draft.discard,
