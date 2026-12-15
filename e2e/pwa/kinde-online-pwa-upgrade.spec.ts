@@ -75,19 +75,26 @@ test('real P4 PWA update preserves unsaved editor ciphertext and blocks an unver
             expect(JSON.stringify(sealed)).not.toContain('Alimento prima del nuovo worker');
             expect(receipts()).toBe(0);
             await stageUpdate(first, switchPwaBuild);
-            await first.evaluate(() => {
+            // Target the archive itself, not the independent device wrapping
+            // key (whose read failure is deliberately translated to a user error).
+            const ownerKey = Object.keys(sealed)[0].split(':sealed:')[0];
+            expect(ownerKey).toMatch(/^logbook:v2:user:k_[A-Za-z0-9_-]{43}$/);
+            await first.evaluate(key => {
                 const original = IDBObjectStore.prototype.get;
-                (window as Window & { restoreP4Read?: () => void }).restoreP4Read = () => { IDBObjectStore.prototype.get = original; };
+                const probe = window as Window & { restoreP4Read?: () => void; p4ArchiveReadFailures?: number };
+                probe.p4ArchiveReadFailures = 0;
+                probe.restoreP4Read = () => { IDBObjectStore.prototype.get = original; };
                 IDBObjectStore.prototype.get = function(query: IDBValidKey | IDBKeyRange) {
-                    if (this.name === 'keyval' && this.transaction.mode === 'readonly'
-                        && typeof query === 'string' && /^logbook:v2:user:k_/.test(query)) {
+                    if (this.name === 'keyval' && this.transaction.mode === 'readonly' && query === key) {
+                        probe.p4ArchiveReadFailures = (probe.p4ArchiveReadFailures ?? 0) + 1;
                         throw new DOMException('Synthetic P4 IndexedDB read failure', 'UnknownError');
                     }
                     return original.call(this, query);
                 };
-            });
+            }, ownerKey);
             await first.getByRole('button', { name: 'Aggiorna applicazione', exact: true }).click();
             await expect(first.locator('.reload-prompt-toast p[role="alert"]')).toContainText('Synthetic P4 IndexedDB read failure');
+            expect(await first.evaluate(() => (window as Window & { p4ArchiveReadFailures?: number }).p4ArchiveReadFailures)).toBeGreaterThan(0);
             expect(await release(first)).toContain(pwa.previousVersion + ' ');
             expect(await drafts(first)).toEqual(sealed);
             expect(receipts()).toBe(0);
