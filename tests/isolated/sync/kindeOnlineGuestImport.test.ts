@@ -137,7 +137,7 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
     it('inspects retained escrow and completed admission without changing either archive', async () => {
         const f = await createCloudKeyHttpFixture([]);
         try {
-            const setup = await prepared(f);
+            await prepared(f);
             const expected = { owner, consentRevision: 1, fenceEpoch: 1, current: () => true };
             const probe = async () => {
                 const grant = await unlockVaultForOwner(owner);
@@ -147,7 +147,7 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             expect(await probe()).toBe('escrow-present');
             const original = await get(guestKey);
             const escrow = await get(escrowKey);
-            const result = await runKindeOnlineGuestImport({ ...setup.client, expected: principal });
+            const result = await runKindeOnlineGuestImport(options(f));
             expect(result.kind).toBe('account-import-finalized-guest-preserved');
             const confirmed = await get(accountKey);
             expect(await probe()).toBe('account-import-complete');
