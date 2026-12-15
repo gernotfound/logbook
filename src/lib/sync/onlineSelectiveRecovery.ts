@@ -95,7 +95,9 @@ export function compareRecoveryDocuments(original: Documents, proposed: Document
         } else {
             for (const date of keys) {
                 if (equal(before[date], after[date])) continue;
-                if (!record(before[date]) || !record(after[date])) {
+                const beforeDay = before[date];
+                const afterDay = after[date];
+                if (!record(beforeDay) || !record(afterDay)) {
                     add(['nutrition', date], 'nutrition-day', path, [[date]]);
                     continue;
                 }
@@ -104,12 +106,12 @@ export function compareRecoveryDocuments(original: Documents, proposed: Document
                 const fields = [...new Set([...ownKeys(originalDay), ...ownKeys(proposedDay)])].sort();
                 const blocked = !record(current.get(path)?.[date]);
                 for (const [index, names] of dayGroups.entries()) {
-                    if (names.some(key => !equal(before[date][key], after[date][key]))) {
+                    if (names.some(key => !equal(beforeDay[key], afterDay[key]))) {
                         add(['nutrition', date, dayCategories[index]], dayCategories[index], path, names.map(key => [date, key]), blocked);
                     }
                 }
                 const other = fields.filter(key => !dayGroups.some(names => (names as readonly string[]).includes(key)));
-                const changed = other.filter(key => !equal(before[date][key], after[date][key]));
+                const changed = other.filter(key => !equal(beforeDay[key], afterDay[key]));
                 if (changed.length) add(['nutrition', date, 'other'], 'nutrition-day', path, changed.map(key => [date, key]), blocked);
             }
         }
