@@ -46,6 +46,7 @@ export type MealPortionRecoveryReview = {
     proposed: MealPortionValues;
     current: LoggedMealItem | null;
     changes: { quantity?: number; meal?: string } | null;
+    result: LoggedMealItem | null;
     status: 'available' | 'already-current' | 'conflict' | 'invalid';
 };
 function reviewPortion(active: ActiveMealPortionDraft, data: UserData): MealPortionRecoveryReview {
@@ -53,7 +54,7 @@ function reviewPortion(active: ActiveMealPortionDraft, data: UserData): MealPort
     const changes = mealPortionChanges(active.basis, active.values);
     const review: MealPortionRecoveryReview = {
         kind: 'meal-portion-recovery', date: active.date, original: active.basis, proposed: active.values,
-        current, changes: null, status: 'conflict',
+        current, changes: null, result: null, status: 'conflict',
     };
     if (!changes || (changes.quantity === undefined && changes.meal === undefined)) {
         return structuredClone({ ...review, status: 'invalid' });
@@ -77,7 +78,8 @@ function reviewPortion(active: ActiveMealPortionDraft, data: UserData): MealPort
         ...(changes.quantity !== undefined && now.quantity !== changes.quantity ? { quantity: changes.quantity } : {}),
         ...(changes.meal !== undefined && now.meal !== changes.meal ? { meal: changes.meal } : {}),
     };
-    return structuredClone({ ...review, changes: patch, status: Object.keys(patch).length ? 'available' : 'already-current' });
+    return structuredClone({ ...review, changes: patch, result: { ...current, ...patch },
+        status: Object.keys(patch).length ? 'available' : 'already-current' });
 }
 
 export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope, data: UserData): Promise<KindeMealPortionController> {

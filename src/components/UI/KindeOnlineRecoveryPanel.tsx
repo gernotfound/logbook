@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useDialogStore } from '../../store/useDialogStore';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import type { RecoveryUnit } from '../../lib/sync/onlineSelectiveRecovery';
-import { BusinessValue, dateLabel, fieldLabel } from './RecoveryBusinessValue';
+import { BusinessValue } from './RecoveryBusinessValue';
+import { dateLabel, fieldLabel } from './recoveryValueLabels';
 
 type Session = Pick<ReturnType<typeof useKindeAccountSession>, 'busy' | 'recoverOnlineChanges'>;
 type Choose = Parameters<Session['recoverOnlineChanges']>[0];

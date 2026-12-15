@@ -695,6 +695,7 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(localStorage.getItem(slot)).toBe(raw);
                 expect(f.count('online_sync_receipts', uid)).toBe(2);
                 if (mode === 'independent' || mode === 'equivalent') {
+                    expect(review.result).toMatchObject({ id: meal.id, quantity: 150, meal: 'Cena' });
                     await expect(next.saveMealPortionDraft(restored, { ...review, proposed: { quantity: 999, meal: 'Pranzo' } }))
                         .rejects.toThrow('anteprima non più valida');
                     expect(localStorage.getItem(slot)).toBe(raw);

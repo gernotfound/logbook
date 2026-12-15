@@ -35,6 +35,7 @@ export type PlanningRecoveryReview = {
     proposed: RecordDraft['values'];
     current: PlanningBasis;
     normalized: ReturnType<typeof normalizeNutritionPlanningDraft>;
+    result: PlanningBasis | null;
     status: 'available' | 'already-current' | 'conflict' | 'invalid';
 };
 export type KindePlanningDraft = PlanningDraftInput & {
@@ -50,10 +51,11 @@ function reviewPlanning(draft: RecordDraft, data: UserData): PlanningRecoveryRev
     const normalized = normalizeNutritionPlanningDraft(draft.values, getLatestUserWeight(data.nutrition));
     // The existing journal recovery treats the plan and origin as one unit.
     // In particular, derived ON/OFF macros must never be merged fieldwise.
-    const status = !draft.dirty || !normalized ? 'invalid'
-        : equal(current, basisFor({ nutritionPlanning: normalized, nutritionPlanningOrigin: 'user-edited' })) ? 'already-current'
+    const result = normalized ? basisFor({ nutritionPlanning: normalized, nutritionPlanningOrigin: 'user-edited' }) : null;
+    const status = !draft.dirty || !result ? 'invalid'
+        : equal(current, result) ? 'already-current'
             : equal(current, draft.basis) ? 'available' : 'conflict';
-    return structuredClone({ kind: 'planning-recovery', original: draft.basis, proposed: draft.values, current, normalized, status });
+    return structuredClone({ kind: 'planning-recovery', original: draft.basis, proposed: draft.values, current, normalized, result, status });
 }
 
 /** Raw inputs, including incomplete numeric strings, are device evidence.
