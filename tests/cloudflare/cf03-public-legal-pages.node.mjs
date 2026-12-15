@@ -105,9 +105,16 @@ void test('public and in-app legal document bodies are identical', () => {
     assert.ok(publicContent.length >= 8);
     assert.deepEqual(publicContent, inAppContent);
     assert.doesNotMatch(html, /Web Analytics (?:è utilizzato|fornisce)/);
+    assert.match(html, /principalmente (?:alle persone che vivono|a chi vive) in Italia/);
     assert.match(html, /una sola sessione applicativa per account/i);
     assert.match(html, /creazione verificata dell'account/);
     assert.match(html, /ultima attività registrata/);
+  }
+  for (const phrase of ['statistiche aggregate di base', 'account registrati e attivi per Kinde', 'Non aggiungiamo strumenti di tracciamento delle visite', 'addestramento di sistemi di intelligenza artificiale', 'entro un mese dalla ricezione', 'altri due mesi']) {
+    assert.ok(privacy.includes(phrase), 'privacy product decision: ' + phrase);
+  }
+  for (const phrase of ['indipendentemente dalla professione', 'Il consenso che presti per i tuoi dati non costituisce consenso degli altri interessati', 'spegnimenti improvvisi', 'perdita accidentale di dati', 'esportare periodicamente', 'cerca di avvisare gli utenti prima della chiusura', 'senza email preventiva', 'senza garanzia di un tempo di risposta', 'Nessuna disposizione di questi Termini esclude o limita responsabilità']) {
+    assert.ok(terms.includes(phrase), 'terms product decision: ' + phrase);
   }
   for (const name of ['session', 'csrf', 'oauth', 'delete_oauth', 'delete_receipt']) {
     assert.ok(privacy.includes('__Host-logbook_' + name));

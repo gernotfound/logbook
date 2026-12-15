@@ -7,12 +7,12 @@
 | Funzione | Responsabilità | Stato |
 |---|---|---|
 | Titolare / decisioni legali | Sceglie trattamenti, approva criteri di conservazione, risposte non standard, incidenti e fornitori; ottiene revisione competente | Identità dichiarata, **processo non approvato** |
-| Presidio casella privacy | Legge richieste, registra ricezione UTC, monitora scadenze, inoltra per competenza, invia risposta approvata | `[NOME/DELEGA, CONTATTO, ACCESSO, FREQUENZA]` **mancanti** |
+| Presidio casella privacy | Legge richieste, registra ricezione UTC, monitora scadenze, inoltra per competenza, invia risposta approvata | Titolare persona fisica, contatto Gmail già dichiarato e confermato il 15/12; accessi, frequenza e continuità effettivi da verificare |
 | Sostituzione/assenze | Garantisce continuità del presidio anche in ferie, assenza o indisponibilità; non necessariamente una seconda persona, ma serve una regola realistica approvata | `[PIANO DI CONTINUITÀ]` **mancante** |
 | Referente incidenti | Valuta tempestivamente possibili violazioni personali, coinvolge il titolare e segue le scadenze del [runbook](incident-breach-runbook.md) | `[RESPONSABILE / ESERCITAZIONE]` **mancante** |
 | Verifica professionale | Convalida basi, tempi, modelli, diritti, eccezioni e rischio residuo prima di aprire a terzi | `[CONSULENTE / DATA / ESITO]` **mancante** |
 
-**Proposta da approvare**, non disposizione già attiva: consultare il canale in ogni giorno lavorativo e assicurare una via sostitutiva durante le assenze. Le sigle storiche delle chat di sviluppo (T1–T4) non designano responsabili operativi né conferiscono accesso ai dati. Non inventare dipendenti, turni o alert. La casella pubblicata è Gmail **consumer**; la sua idoneità è nella [due diligence](vendor-dpa-due-diligence.md). Non assumere MFA attiva, accessi minimi o backup automatici senza prova.
+**Decisione PO 15/12:** assistenza solo via Gmail, senza SLA per segnalazioni tecniche ordinarie; le richieste di diritti seguono le scadenze legali e gli incidenti il runbook. Proposta organizzativa da verificare: presidiare la casella e gli alert ogni giorno, anche durante assenze o giorni festivi (notifica incidenti entro 72 ore ove dovuta); non basta l'apertura sporadica. Non inventare sostituti o canali ulteriori. Le sigle storiche delle chat di sviluppo (T1–T4) non designano responsabili operativi né conferiscono accesso ai dati. Non inventare dipendenti, turni o alert. La casella pubblicata è Gmail **consumer**; la sua idoneità è nella [due diligence](vendor-dpa-due-diligence.md). Non assumere MFA attiva, accessi minimi o backup automatici senza prova.
 
 ## 2. Ciclo di una richiesta (DSR)
 
@@ -38,6 +38,16 @@ La [scheda minima DSR](data-subject-rights-procedure.md#scheda-minima-per-un-cas
 | Richieste concorrenti o stesso account in cancellazione | Mantenere separati flussi e responsabilità; niente re-identificazione tramite cookie/UID non validato | Timeline essenziale ed esito per diritto |
 | Email sensibile inoltrata per errore / casella compromessa | Trattare come **potenziale incidente**; contenere e passare al [runbook art. 33/34](incident-breach-runbook.md) senza attendere la fine del DSR | Ora della conoscenza, classificazione, decisione e prove minimizzate |
 | Presidio assente / accesso casella perso | Attivare il piano sostitutivo **solo se approvato**; il termine GDPR non è sospeso automaticamente dalla mancata lettura interna | Data effettiva di ricezione e comunicazioni |
+
+## Cessazione del servizio
+
+Decisione PO 15/12: tentare il preavviso quando possibile, offrire esportazione dei dati e ammettere interruzioni improvvise. Non confondere chiusura del servizio con cancellazione individuale per inattività (nessuna email preventiva).
+
+1. Per cessazione pianificata definire data, periodo ragionevole di recupero, modalità disponibili e comunicazione agli utenti attraverso i canali leciti; niente invii automatici nuovi o uso marketing degli indirizzi.
+2. Verificare che gli interessati possano esportare i propri archivi e continuare a esercitare i diritti; predisporre modalità di contatto durante/dopo la chiusura nei limiti applicabili. Non promettere il recupero di copie locali non raggiungibili.
+3. Per cessazione improvvisa documentare evento, misure di continuità ragionevoli, possibilità residua di comunicazione/esportazione e, se vi è perdita di dati personali, valutare gli obblighi data breach.
+4. Approvare e verificare separatamente erasure dei dati e chiavi applicative, Recovery/anti-resurrection, identità Kinde per ultima, copie/log dei fornitori e conservazione minima giustificata. Nessuna dismissione, cancellazione o alterazione Production è autorizzata da questa procedura.
+5. Conservare soltanto la prova minima dell'adempimento, con criterio/durata documentati, e non promettere l'eliminazione immediata di ogni copia provider.
 
 ## Esercitazione sintetica prima del GO
 

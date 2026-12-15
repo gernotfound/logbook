@@ -36,7 +36,7 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
 
         <div className="legal-document-content">
           <Section title="1. Il servizio e il suo gestore">
-            <p>TheLogBook è un'applicazione web progressiva gratuita per organizzare allenamenti, alimentazione, misurazioni corporee e progressi a uso personale. È messa a disposizione da <strong>Gerardo Califano</strong>, persona fisica, senza abbonamenti o acquisti nell'app.</p>
+            <p>TheLogBook è un'applicazione web progressiva gratuita per registrare allenamenti, alimentazione, misurazioni corporee e progressi come diario individuale. È rivolto principalmente a chi vive in Italia, senza escludere l'accesso dall'estero. È utilizzabile da qualsiasi maggiorenne, indipendentemente dalla professione, per finalità lecite compatibili con le funzioni del servizio. È messa a disposizione da <strong>Gerardo Califano</strong>, persona fisica, senza abbonamenti o acquisti nell'app.</p>
           </Section>
 
           <Section title="2. Accesso, accettazione e maggiore età">
@@ -63,8 +63,8 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
           </Section>
 
           <Section title="6. Uso corretto del servizio">
-            <p>Mantieni i diritti sui contenuti che inserisci. Utilizza TheLogBook lecitamente e per il tuo diario personale; non tentare di accedere ai dati altrui, compromettere la sicurezza o ostacolare il funzionamento del servizio.</p>
-            <p>Non è prevista la condivisione diretta degli archivi fitness con altri utenti, allenatori o palestre. Puoi esportare e condividere volontariamente file, ad esempio esercizi, schede e pianificazioni. Controlla nomi, note e altri contenuti prima di condividere un file; non inserire dati personali di terzi senza una base giuridica appropriata.</p>
+            <p>Mantieni i diritti sui contenuti che inserisci. Utilizza TheLogBook lecitamente; non tentare di accedere ai dati altrui, compromettere la sicurezza o ostacolare il funzionamento del servizio.</p>
+            <p>Non è prevista la condivisione diretta degli archivi fitness con altri utenti, allenatori o palestre. Puoi esportare e condividere volontariamente file, ad esempio esercizi, schede e pianificazioni. Controlla nomi, note e altri contenuti prima di condividere un file. Se inserisci o condividi informazioni relative ad altre persone, rispetta i loro diritti e le norme applicabili, comprese le condizioni specifiche per i dati relativi alla salute. Il consenso che presti per i tuoi dati non costituisce consenso degli altri interessati. TheLogBook non offre strumenti dedicati alla gestione di archivi di clienti o pazienti né accordi specifici di trattamento per conto di professionisti; non utilizzarlo per trattamenti di terzi per i quali siano necessarie garanzie o funzionalità non disponibili.</p>
           </Section>
 
           <Section title="7. Informazioni su allenamento e salute">
@@ -73,9 +73,9 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
           </Section>
 
           <Section title="8. Disponibilità, modifiche e sicurezza">
-            <p>Il servizio richiede un browser e un dispositivo compatibili. Può subire interruzioni o limitazioni dovute alla manutenzione, agli aggiornamenti, a problemi di connettività, alla sicurezza o alla disponibilità delle infrastrutture. Non è garantita una disponibilità ininterrotta.</p>
+            <p>Il servizio richiede un browser e un dispositivo compatibili. Possono verificarsi malfunzionamenti, interruzioni o spegnimenti improvvisi, errori di salvataggio, corruzione o perdita accidentale di dati, anche già salvati, dovuti alla manutenzione, agli aggiornamenti, a problemi di connettività, alla sicurezza o alla disponibilità delle infrastrutture. Non è garantita una disponibilità ininterrotta. Si raccomanda di esportare periodicamente i propri dati importanti e conservare una copia personale sicura, senza che ciò riduca gli obblighi del gestore previsti dalla legge.</p>
             <p>Il servizio e i Termini possono essere modificati per ragioni tecniche, di sicurezza o normative, nel rispetto dei diritti applicabili. Le modifiche sostanziali vengono comunicate con modalità appropriate e, quando necessario, richiedono una nuova accettazione. La mancata accettazione di nuove condizioni non equivale, di per sé, alla revoca del consenso sanitario.</p>
-            <p>L'accesso può essere limitato o sospeso nei casi di violazioni sostanziali dei Termini, abusi, rischi per la sicurezza o obblighi di legge, con misure proporzionate. In caso di cessazione programmata del servizio il gestore comunica, nei limiti del possibile e degli obblighi applicabili, le modalità e il periodo entro cui recuperare i dati.</p>
+            <p>L'accesso può essere limitato o sospeso nei casi di violazioni sostanziali dei Termini, abusi, rischi per la sicurezza o obblighi di legge, con misure proporzionate. Il gestore può sospendere o cessare definitivamente il servizio gratuito. In caso di cessazione programmata cerca di avvisare gli utenti prima della chiusura e di comunicare modalità e periodo disponibili per recuperare i dati. Un preavviso non è sempre possibile in caso di interruzione improvvisa; restano fermi gli obblighi di legge e le modalità di esercizio dei diritti previste nell'informativa.</p>
           </Section>
 
           <Section title="9. Inattività e cancellazione dell'account">
@@ -89,7 +89,7 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
           </Section>
 
           <Section title="11. Legge applicabile e contatti">
-            <p>Ai presenti Termini si applica la legge italiana, ferme restando le tutele inderogabili eventualmente applicabili, comprese quelle del paese di residenza abituale dell'utente. Per richieste riguardanti il servizio e i dati personali puoi scrivere a <a href="mailto:thelogbook.privacy@gmail.com">thelogbook.privacy@gmail.com</a>.</p>
+            <p>Ai presenti Termini si applica la legge italiana, ferme restando le tutele inderogabili eventualmente applicabili, comprese quelle del paese di residenza abituale dell'utente. L'assistenza è disponibile esclusivamente tramite email, senza garanzia di un tempo di risposta per le segnalazioni tecniche ordinarie. Restano fermi i termini di legge, in particolare quelli relativi ai diritti sui dati personali. Per richieste riguardanti il servizio e i dati personali puoi scrivere a <a href="mailto:thelogbook.privacy@gmail.com">thelogbook.privacy@gmail.com</a>.</p>
           </Section>
 
           <div style={{ marginTop: '32px', paddingTop: '16px', borderTop: '1px solid var(--glass-border)', textAlign: 'center' }}>

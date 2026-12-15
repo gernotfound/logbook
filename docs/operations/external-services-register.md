@@ -20,7 +20,7 @@
 - Dati salute cifrati e chiavi device/cloud indipendenti; niente salute in chiaro su server, nessun ACK presunto, nessuna cancellazione Kinde prima dell'attestazione server. Recovery D1 non è un backup generale né un ambiente di test.
 - Decisione PO 09–10/12/2026: nessuna nuova sottoscrizione, R2 escluso anche con quota gratuita a consumo. Priorità al percorso funzionale; hardening aggiuntivo dopo i gate essenziali.
 - DNS, OAuth/posta Production, IAM, credenziali, segreti, dati live, billing, dismissioni e restore richiedono autorizzazioni specifiche. La documentazione non sostituisce un readback provider.
-- Cloudflare Web Analytics/RUM **non deve iniettare script** nella PWA: eventuale `auto_install` o tracking deve rimanere disattivo e lo smoke byte-esatto controlla il documento pubblico. La precedente configurazione osservata non attesta quella live.
+- PO 15/12: solo statistiche native aggregate Cloudflare/Kinde. Cloudflare Web Analytics/RUM **non deve iniettare script** nella PWA, né essere integrato manualmente: `auto_install` e tracking devono rimanere disattivi e lo smoke byte-esatto controlla il documento pubblico. La precedente configurazione osservata non attesta quella live.
 - Conservare la verifica di proprietà Google Search Console e le configurazioni DNS necessarie; nessuna modifica automatica del TXT, MX/DKIM/DMARC, HSTS o DNSSEC.
 - Per completare l'accettazione funzionale verificare separatamente password e reset, Google, consenso, cifratura/chiavi, journal, offline/Safari, diritti, cancellazione e quote. Cloudflare Workers/D1 e Kinde restano sui piani Free: verificare piano, quote e consumi nel provider; la disponibilità delle funzioni non garantisce il margine a runtime.
 
