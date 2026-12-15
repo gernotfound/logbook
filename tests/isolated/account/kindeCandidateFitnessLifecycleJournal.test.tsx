@@ -3,13 +3,16 @@ import { act, renderHook } from '@testing-library/react';
 import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import type { KindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
-import { openKindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
+import { openKindeCandidateFitnessRealm, openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { useKindeCandidateFitnessLifecycle } from '../../../src/contexts/auth/useKindeCandidateFitnessLifecycle';
 import { registerKindeCandidateFitnessLifecycleFixture, snapshot, confirmed, mockRealm } from './kindeCandidateFitnessLifecycleFixture';
 
 vi.mock('../../../src/lib/auth/kindeCandidateFitnessRealm', () => ({
     openKindeCandidateFitnessRealm: vi.fn(),
+    openKindeOnlineFitnessRealm: vi.fn(),
 }));
+
+import * as protocol from '../../../src/lib/auth/accountFitnessProtocol';
 
 registerKindeCandidateFitnessLifecycleFixture();
 
@@ -123,6 +126,29 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         expect(fake.submit).toHaveBeenCalledTimes(1);
         expect(openKindeCandidateFitnessRealm).toHaveBeenCalledTimes(1);
         expect(authenticatedIdentitySource.hasReader()).toBe(false);
+    });
+
+    it('retires P4 editor witnesses after a pending save even if reconciliation reuses the realm', async () => {
+        const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+        try {
+            const fake = mockRealm();
+            fake.submit.mockResolvedValueOnce({ kind: 'local-pending', pendingCount: 1 } as never);
+            vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValueOnce(fake as KindeCandidateFitnessRealm);
+            const confirmedView = confirmed();
+            const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session: confirmedView, enabled: true }));
+            await act(async () => { await result.current.open(); });
+            const witness = result.current.captureEditWitness();
+            expect(witness?.isCurrent()).toBe(true);
+            await act(async () => { await result.current.submit({ type: 'profile.patch', patch: { height: '181' } }); });
+            expect(result.current.state.phase).toBe('recheck-required');
+            expect(witness?.isCurrent()).toBe(false);
+            expect(result.current.captureEditWitness()).toBeNull();
+            await act(async () => { await result.current.recheck(); });
+            expect(result.current.state.phase).toBe('ready');
+            expect(result.current.captureEditWitness()?.isCurrent()).toBe(true);
+            expect(witness?.isCurrent()).toBe(false);
+            expect(fake.submit).toHaveBeenCalledOnce();
+        } finally { selected.mockRestore(); }
     });
 
     it('does not expose an editable snapshot after an interrupted save', async () => {

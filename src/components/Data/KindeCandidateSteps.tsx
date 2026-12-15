@@ -81,7 +81,7 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
             }
             try {
                 const saved = await realm.saveStepsDraft(editor.draft);
-                if (!saved.draftCleared && editor.isCurrent()) {
+                if (saved.outcome.kind !== 'local-pending' && !saved.draftCleared && editor.isCurrent()) {
                     await showAlert('Passi salvati. Verifica la copia di recupero sul dispositivo.');
                 }
                 setEditor(null);

@@ -82,7 +82,7 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
         if (!prepared.ok) { await showAlert(prepared.message); return false; }
         try {
             const saved = await realm.saveCardioDraft(editor.draft);
-            if (!saved.draftCleared && editor.isCurrent()) {
+            if (saved.outcome.kind !== 'local-pending' && !saved.draftCleared && editor.isCurrent()) {
                 await showAlert('Sessione salvata. Verifica la copia di recupero sul dispositivo.');
             }
             return close();

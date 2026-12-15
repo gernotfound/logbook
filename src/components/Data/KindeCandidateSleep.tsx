@@ -69,7 +69,7 @@ function SleepDraftEditor({ editor, realm, onClose }: {
         setWorking(true);
         try {
             const saved = await realm.saveSleepDraft(draft);
-            if (!saved.draftCleared && isCurrent()) {
+            if (saved.outcome.kind !== 'local-pending' && !saved.draftCleared && isCurrent()) {
                 await showAlert('Dati salvati, ma la copia di recupero richiede una verifica.');
             }
             onClose();

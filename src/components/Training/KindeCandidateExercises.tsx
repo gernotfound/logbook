@@ -99,7 +99,7 @@ export function KindeCandidateExercises({ realm }: { realm: ReturnType<typeof us
                 onClose={() => { editing.draft.close(); setEditing(null); }}
                 onSave={async () => {
                     const saved = await realm.saveExerciseDraft(editing.draft);
-                    if (!saved.draftCleared && editing.isCurrent()) {
+                    if (saved.outcome.kind !== 'local-pending' && !saved.draftCleared && editing.isCurrent()) {
                         await showAlert('Esercizio salvato. La bozza sul dispositivo richiede una verifica.');
                     }
                 }}

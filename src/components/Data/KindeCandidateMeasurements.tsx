@@ -78,7 +78,7 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
         setWorking(true);
         try {
             const saved = await realm.saveMeasurementDraft(draft);
-            if (!saved.draftCleared && isCurrent()) {
+            if (saved.outcome.kind !== 'local-pending' && !saved.draftCleared && isCurrent()) {
                 await showAlert('Misurazione salvata, ma la copia di recupero richiede una verifica.');
             }
             onClose();

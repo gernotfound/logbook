@@ -158,6 +158,7 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
             ? realm.closeWorkoutDraft(current.draft, closure)
             : realm.saveWorkoutDraft(current.draft));
         publish(null);
+        if (result.outcome.kind === 'local-pending') return;
         if (closure) {
             // Resolve the report from the refreshed, owner-verified history, not
             // from the unsaved draft or a lost acknowledgement.
@@ -166,7 +167,7 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
             }
             resetWorkoutClockGuard(current.edit.workout.id);
             if (!result.draftCleared) setError('Archivio aggiornato. Una copia locale resta disponibile per il recupero.');
-        } else if (result.outcome.kind !== 'local-pending') {
+        } else {
             await enter();
         }
     };

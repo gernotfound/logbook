@@ -113,7 +113,7 @@ export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: 
                         pending.current = true;
                         try {
                             const saved = await realm.saveCycleDraft(editor.draft);
-                            if (!saved.draftCleared && editor.isCurrent()) {
+                            if (saved.outcome.kind !== 'local-pending' && !saved.draftCleared && editor.isCurrent()) {
                                 await showAlert('Ciclo salvato. Verifica la copia di recupero sul dispositivo.');
                             }
                             setEditor(null);

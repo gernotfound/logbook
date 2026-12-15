@@ -52,6 +52,7 @@ export function useKindeCandidateFitnessLifecycle({
     const generation = useRef(0);
     const busy = useRef(false);
     const saving = useRef(false);
+    const editEpoch = useRef(0);
     const realm = useRef<KindeCandidateFitnessRealm | null>(null);
 
     const discard = useCallback((passive: boolean) => {
@@ -283,6 +284,11 @@ export function useKindeCandidateFitnessLifecycle({
         try {
             const result = await run(active);
             if (realm.current !== active || latestView.current !== view) throw new KindeCandidateBoundaryError();
+            if (accountFitnessProtocol() === 4 && result.outcome.kind === 'local-pending') {
+                // Receipt verification may reuse the same realm, but never the
+                // editor permissions that preceded an unresolved intent.
+                editEpoch.current += 1;
+            }
             if (result.outcome.kind === 'cloud-acknowledged' && active.isConfirmedRefreshCurrent()) {
                 setState({ phase: 'refresh-required', view });
                 return result;
@@ -295,6 +301,7 @@ export function useKindeCandidateFitnessLifecycle({
                 return result;
             }
             const snapshot = result.outcome.kind === 'local-pending' ? null : active.snapshot();
+            if (accountFitnessProtocol() === 4 && !snapshot && result.outcome.kind !== 'local-pending') editEpoch.current += 1;
             setState(snapshot
                 ? { phase: 'ready', view, snapshot, hasPendingJournal: false }
                 : { phase: 'recheck-required', view });
@@ -336,12 +343,13 @@ export function useKindeCandidateFitnessLifecycle({
 
     const captureEditWitness = () => {
         const active = realm.current;
-        if (!enabled || isOffline() || state.phase !== 'ready' || state.view !== session.view
+        if (!enabled || busy.current || isOffline() || state.phase !== 'ready' || state.view !== session.view
             || !active?.isCurrent()) return null;
         const view = state.view;
+        const epoch = editEpoch.current;
         return {
             owner: state.snapshot.owner,
-            isCurrent: () => !isOffline() && latestView.current === view
+            isCurrent: () => !isOffline() && latestView.current === view && editEpoch.current === epoch
                 && realm.current === active && active.isCurrent(),
         };
     };

@@ -487,7 +487,7 @@ async function openFitnessRealm({
         if (busy || !visible || !viewPermitted()) throw new KindeCandidateBoundaryError();
         busy = true;
         try {
-            const draftCurrent = viewPermitted;
+            const draftCurrent = () => viewPermitted() && !needsReconciliation;
             const scope: KindeDraftScope = { owner, revision: principal.healthConsentRevision, permitted: draftCurrent };
             if (protocol === 4) scope.resolveAttempt = async (name, marker, freshlyLoaded) => {
                 const proof = readiness;
