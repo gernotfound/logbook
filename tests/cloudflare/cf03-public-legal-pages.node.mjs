@@ -147,4 +147,17 @@ void test('public and in-app legal document bodies are identical', () => {
   for (const name of ['session', 'csrf', 'oauth', 'delete_oauth', 'delete_receipt']) {
     assert.ok(privacy.includes('__Host-logbook_' + name));
   }
+  // Final product: account deletion for inactivity cloud erase can start only when the revoke reaches the server;
+  // CSS export is not a restorable backup; privacy references must be actionable inside sections 4 and 9.
+  for (const document of [terms, appTerms]) {
+    assert.match(document, /la cancellazione cloud non può iniziare finché la revoca non raggiunge il server/);
+    assert.match(document, /Il CSV serve a consultare e analizzare i dati esportati e non è un backup ripristinabile nell'app/);
+  }
+  for (const number of [4, 9]) {
+    const section = [...terms.matchAll(/<section aria-labelledby="[^"]+"><h2 id="[^"]+">([^<]+)<\/h2>([\s\S]*?)<\/section>/g)]
+      .map(([, title, body]) => [title, body])
+      .find(([title]) => title.startsWith(`${number}.`));
+    assert.ok(section, 'terms section ' + number);
+    assert.ok(section[1].includes('<a href="/privacy">Informativa sulla privacy</a>'), 'terms section ' + number + ' privacy link');
+  }
 });
