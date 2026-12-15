@@ -13,6 +13,8 @@ import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticated
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenceJson, prepareKindeOnlineDeviceEvidenceJson } from '../../../src/lib/auth/kindeOnlineExport';
 import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
+import { decodeCloudAccountKey } from '../../../src/lib/sync/cloudAccountKeyMaterial';
+import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 
 type Fixture = Awaited<ReturnType<typeof createCloudKeyHttpFixture>>;
 const editBase = async (f: Fixture, revision: number) => ({
@@ -599,6 +601,69 @@ describe('Protocol 4 read-only exports', () => {
                 expect(await get('logbook:v2:' + owner)).not.toBe(bytes);
                 expect(f.count('online_sync_receipts', uid)).toBe(0);
                 expect(grant.isCurrent()).toBe(true);
+            } finally { grant.release(); }
+        } finally { f.close(); }
+    });
+
+    it('rejects a server revision advanced by a real same-session commit during export', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            await withKindeOnlineFitnessReadiness(options, async () => true);
+            const keyResponse = await f.call(uid, '/v1/cloud-key/recovery-inspect');
+            expect(keyResponse.response.status).toBe(200);
+            const adk = decodeCloudAccountKey(keyResponse.body.key);
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                let changed = false;
+                const bytes = await get('logbook:v2:' + owner);
+                const race = { ...firstPartySession(f, async (path, _init, response) => {
+                    if (path === '/v1/sync/online/page' && !changed) {
+                        changed = true;
+                        const result = await f.call(uid, '/v1/sync/online/commit', { body: {
+                            batchId: 'concurrent-export-save-01', sessionWitness: await hashSessionSecret(f.sessions.get(uid).csrf),
+                            expectedRevision: 1, expectedRecoveryGeneration: 2, expectedFenceEpoch: 1, consentRevision: 1,
+                            documents: [{ path: '', document: sealOnlineCloudDocument(adk, uid, '', { profile: { height: '190' } }, 2, 1) }],
+                        } });
+                        expect(result.response.status).toBe(200);
+                        expect(result.body.outcome).toBe('committed');
+                    }
+                    return response;
+                }), expected: principal };
+                await expect(prepareKindeOnlinePortableBackupJson(race)).rejects.toThrow();
+                expect(changed).toBe(true);
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+                expect(await get('logbook:v2:' + owner)).toBe(bytes);
+            } finally { adk.fill(0); grant.release(); }
+        } finally { f.close(); }
+    });
+
+    it('rejects corrupted remote ciphertext instead of publishing a partial backup', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'profile.patch', patch: { height: '181' } } });
+            const bytes = await get('logbook:v2:' + owner);
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                let corrupted = false;
+                const broken = { ...firstPartySession(f, async (path, _init, response) => {
+                    if (path !== '/v1/sync/online/page') return response;
+                    const page = await response.json();
+                    const sealed = page.documents[0].document._sealed;
+                    sealed.ciphertext = (sealed.ciphertext.startsWith('A') ? 'B' : 'A') + sealed.ciphertext.slice(1);
+                    corrupted = true;
+                    return Response.json(page, { status: 200, headers: response.headers });
+                }), expected: principal };
+                await expect(prepareKindeOnlinePortableBackupJson(broken)).rejects.toThrow();
+                expect(corrupted).toBe(true);
+                const local = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                expect(local.coverage.scope).toBe('device-only');
+                expect(await get('logbook:v2:' + owner)).toBe(bytes);
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
             } finally { grant.release(); }
         } finally { f.close(); }
     });

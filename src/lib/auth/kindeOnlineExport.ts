@@ -7,7 +7,6 @@ import type { UserData } from '../../types';
 import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError, readPinnedKindeFitnessAccess } from './kindeCandidateClient';
 import { isKindeSessionDeadlineCurrent } from './kindeCandidateSessionDeadline';
 import { withKindeOnlineEditConnection } from './kindeBrowserLifecycle';
-import { requestKindeCandidateJsonDownload } from './kindeCandidateJsonDownload';
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
 import { authenticatedIdentitySource } from '../sync/authenticatedIdentitySource';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
@@ -165,9 +164,9 @@ async function prepareOnlineExport(options: Options, mode: Mode): Promise<Export
             }
             // Pin the observed head again after serialization. A concurrent
             // server edit or Recovery generation change invalidates this file.
+            await recheck();
             const head = await observeOnlineWriteProtocol(scope, transport);
             if (head.writeProtocol !== 4 || head.revision !== snapshot.revision) fail();
-            await recheck();
             await assertStable();
             return { filename: (mode === 'portable' ? 'thelogbook_backup_' : 'thelogbook_recupero_')
                 + exportedAt.slice(0, 10) + '.json', json };
@@ -185,10 +184,3 @@ export function prepareKindeOnlineDeviceEvidenceJson(options: Options) {
     return prepareOnlineExport(options, 'device-evidence');
 }
 
-export function requestKindeOnlineExportDownload(options: Options, mode: Mode) {
-    const browserCookies = options.browserCookies ?? (() => document.cookie);
-    return requestKindeCandidateJsonDownload({
-        browserCookies, stillCurrent: options.stillCurrent,
-        prepare: stillCurrent => prepareOnlineExport({ ...options, browserCookies, stillCurrent }, mode),
-    });
-}
