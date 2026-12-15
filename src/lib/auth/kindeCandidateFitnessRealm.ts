@@ -423,7 +423,7 @@ async function openFitnessRealm({
                 const proof = readiness;
                 if (proof?.protocol !== 4) throw new KindeCandidateBoundaryError();
                 const delivered = await submitKindeOnlineDomainIntent({
-                    ...request, stillCurrent: permitted, expectedRevision: proof.revision, operation,
+                    ...request, stillCurrent: permitted, expectedBase: proof, operation,
                     beforeCommit: record => viewPermitted() && (!beforeCommit || beforeCommit(record)),
                 });
                 if (delivered.kind === 'acknowledged') result = { kind: 'cloud-acknowledged' };

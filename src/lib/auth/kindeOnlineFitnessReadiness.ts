@@ -24,6 +24,7 @@ type Options = {
     browserCookies?: () => string;
 };
 type Snapshot = Awaited<ReturnType<typeof readOnlineFitnessSnapshot>>;
+type EditorBase = Readonly<{ revision: number; recoveryGeneration: number; sessionWitness: string }>;
 
 /** Scoped P4 readiness for the replacement account runtime. This is not a
  * global owner grant or a switch from P3; the coordinated cutover must select
@@ -34,6 +35,7 @@ async function withKindeOnlineArchive<T>(
     { expected, stillCurrent, send = fetch, browserCookies = () => document.cookie }: Options,
     visit: (ready: { owner: string; access: Access; snapshot: Snapshot; scope: OnlineSessionScope;
         accountKey: Uint8Array; catalog: CachedGlobalCatalog; transport: ReturnType<typeof createOnlineSessionTransport> }) => Promise<T>,
+    editorBase?: EditorBase,
 ): Promise<{ kind: 'ready'; value: T } | { kind: 'pending' }> {
     const principal = { ...expected };
     const owner = userOwner(principal.uid);
@@ -62,7 +64,8 @@ async function withKindeOnlineArchive<T>(
         const first = await readPinnedKindeFitnessAccess({
             expected: principal, send, browserCookies, stillCurrent: () => current() && online(),
         });
-        if (first.recoveryGeneration === undefined || !first.sessionDeadline) throw new KindeCandidateBoundaryError();
+        if (first.recoveryGeneration === undefined || !first.sessionDeadline
+            || (editorBase && editorBase.recoveryGeneration !== first.recoveryGeneration)) throw new KindeCandidateBoundaryError();
         deadline = first.sessionDeadline;
         requireOnline(current);
         const grant = await createAndMigrateVault(owner, () => current() && online());
@@ -72,6 +75,7 @@ async function withKindeOnlineArchive<T>(
             const scope = await captureOnlineLocalSession({
                 ...principal, recoveryGeneration: first.recoveryGeneration,
             }, scoped, browserCookies, online);
+            if (editorBase && scope.sessionWitness !== editorBase.sessionWitness) throw new KindeCandidateBoundaryError();
             const accountKey = await acquireCloudflareAccountKeyCandidate({
                 expected: { uid: principal.uid, fenceEpoch: principal.fenceEpoch,
                     consentRevision: principal.healthConsentRevision },
@@ -123,17 +127,18 @@ export function withKindeOnlineFitnessReadiness<T>(
     });
 }
 
-/** The UI's revision is an input, not a hint. Fresh readiness may see a newer
- * server revision; it must never replay the old operation on that new base.
+/** A revision can recur after Recovery; the editor's session and generation
+ * must also match before readiness can hydrate or retry any pending work.
  * Readiness-pending means no new intent was submitted by this invocation. */
 export async function submitKindeOnlineDomainIntent({
-    expectedRevision, operation, beforeCommit, ...options
-}: Options & { expectedRevision: number; operation: DomainOperationBatch; beforeCommit?: OnlineFitnessWriteGuard }) {
+    expectedBase, operation, beforeCommit, ...options
+}: Options & { expectedBase: EditorBase; operation: DomainOperationBatch; beforeCommit?: OnlineFitnessWriteGuard }) {
+    const base = { ...expectedBase };
     const captured = structuredClone(operation);
     const result = await withKindeOnlineArchive(options, async ({ scope, snapshot, access, catalog, accountKey, transport }) => {
-        if (snapshot.revision !== expectedRevision) throw new KindeCandidateBoundaryError();
-        return submitOnlineDomainOperations(scope, expectedRevision, captured, access.legalConsent,
+        if (snapshot.revision !== base.revision) throw new KindeCandidateBoundaryError();
+        return submitOnlineDomainOperations(scope, base.revision, captured, access.legalConsent,
             catalog, accountKey, transport, beforeCommit);
-    });
+    }, base);
     return result.kind === 'pending' ? { kind: 'readiness-pending' as const } : { kind: result.value };
 }

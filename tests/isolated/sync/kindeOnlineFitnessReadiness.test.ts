@@ -11,6 +11,9 @@ import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidat
 
 const schema = readFileSync(new URL('../../../cloudflare/api/online-session/schema.sql', import.meta.url), 'utf8');
 type Fixture = Awaited<ReturnType<typeof createCloudKeyHttpFixture>>;
+const editBase = async (f: Fixture, revision: number) => ({
+    revision, recoveryGeneration: 2, sessionWitness: await hashSessionSecret(f.sessions.get(uid).csrf),
+});
 
 async function switched(f: Fixture) {
     await f.consent(uid);
@@ -103,7 +106,7 @@ describe('authenticated online domain submission', () => {
             const options = { ...client, expected: principal };
             const guard = vi.fn(() => true);
             expect(await submitKindeOnlineDomainIntent({
-                ...options, expectedRevision: 1, beforeCommit: guard, operation: [
+                ...options, expectedBase: await editBase(f, 1), beforeCommit: guard, operation: [
                     { type: 'profile.patch', patch: { height: '181' } },
                     { type: 'activity-steps.set', date: '2026-12-14', steps: 2468 },
                 ],
@@ -116,7 +119,7 @@ describe('authenticated online domain submission', () => {
             expect(state).toMatchObject({ kind: 'ready', value: { revision: 2,
                 data: { profile: { height: '181' }, nutrition: { '2026-12-14': { steps: 2468 } } } } });
             await expect(submitKindeOnlineDomainIntent({
-                ...options, expectedRevision: 1, operation: { type: 'profile.patch', patch: { height: '182' } },
+                ...options, expectedBase: await editBase(f, 1), operation: { type: 'profile.patch', patch: { height: '182' } },
             })).rejects.toThrow();
             expect(f.count('online_sync_receipts', uid)).toBe(1);
             expect(f.count('sync_replicas', uid)).toBe(0);
@@ -130,7 +133,7 @@ describe('authenticated online domain submission', () => {
             const client = firstPartySession(f, (_path, _init, response) => response);
             const options = { ...client, expected: principal };
             await expect(submitKindeOnlineDomainIntent({
-                ...options, expectedRevision: 1, beforeCommit: () => false,
+                ...options, expectedBase: await editBase(f, 1), beforeCommit: () => false,
                 operation: { type: 'profile.patch', patch: { height: '181' } },
             })).rejects.toThrow();
             expect(f.count('online_sync_receipts', uid)).toBe(0);
@@ -153,7 +156,7 @@ describe('authenticated online domain submission', () => {
                 return response;
             });
             expect(await submitKindeOnlineDomainIntent({
-                ...lossy, expected: principal, expectedRevision: 1,
+                ...lossy, expected: principal, expectedBase: await editBase(f, 1),
                 operation: { type: 'profile.patch', patch: { height: '181' } },
             })).toEqual({ kind: 'pending' });
             expect(dropped).toBe(true);
@@ -175,6 +178,9 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         const held = new Set<string>();
         vi.stubGlobal('navigator', { locks: {
             request: async (name: string, options: { ifAvailable?: boolean }, callback: (lock: { name: string } | null) => Promise<unknown>) => {
+                // Native Web Locks dispatch a request in a later task, after
+                // a previously closed editor has released its held promise.
+                await new Promise<void>(resolve => setImmediate(resolve));
                 if (held.has(name)) {
                     if (options.ifAvailable) return callback(null);
                     throw new Error('Unexpected competing blocking lock: ' + name);
@@ -208,6 +214,34 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(await realm.revalidateForeground()).toBe(true);
                 expect(f.count('online_sync_receipts', uid)).toBe(2);
                 expect(f.count('sync_replicas', uid)).toBe(0);
+            } finally { realm.close(); }
+        } finally { f.close(); }
+    });
+
+    it('rejects a stale editor after Recovery reopens at the same server revision', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const paths: string[] = [];
+            const client = firstPartySession(f, (path, _init, response) => { paths.push(path); return response; });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected: principal });
+            try {
+                const before = await get('logbook:v2:' + owner);
+                // The independent registry advances, but app D1 and its
+                // revision stay identical. A fresh reader must still work.
+                f.registry.exec("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1");
+                f.registry.exec("UPDATE recovery_control SET mode='open',generation=4 WHERE singleton=1");
+                paths.length = 0;
+                await expect(realm.submit({ type: 'profile.patch', patch: { height: '181' } })).rejects.toThrow();
+                expect(paths).toContain('/v1/consent/status');
+                expect(paths).not.toContain('/v1/sync/online/page');
+                expect(paths).not.toContain('/v1/sync/online/commit');
+                expect(await get('logbook:v2:' + owner)).toBe(before);
+                expect(f.count('online_sync_receipts', uid)).toBe(0);
+                await realm.refresh();
+                expect(await realm.submit({ type: 'profile.patch', patch: { height: '182' } }))
+                    .toMatchObject({ kind: 'cloud-acknowledged' });
+                expect(realm.snapshot()?.data.profile?.height).toBe('182');
             } finally { realm.close(); }
         } finally { f.close(); }
     });
