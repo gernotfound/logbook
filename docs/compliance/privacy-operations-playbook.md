@@ -12,7 +12,7 @@
 | Referente incidenti | Valuta tempestivamente possibili violazioni personali, coinvolge il titolare e segue le scadenze del [runbook](incident-breach-runbook.md) | `[RESPONSABILE / ESERCITAZIONE]` **mancante** |
 | Verifica professionale | Convalida basi, tempi, modelli, diritti, eccezioni e rischio residuo prima di aprire a terzi | `[CONSULENTE / DATA / ESITO]` **mancante** |
 
-**Decisione PO 15/12:** assistenza solo via Gmail, senza SLA per segnalazioni tecniche ordinarie; le richieste di diritti seguono le scadenze legali e gli incidenti il runbook. Proposta organizzativa da verificare: presidiare la casella e gli alert ogni giorno, anche durante assenze o giorni festivi (notifica incidenti entro 72 ore ove dovuta); non basta l'apertura sporadica. Non inventare sostituti o canali ulteriori. Le sigle storiche delle chat di sviluppo (T1–T4) non designano responsabili operativi né conferiscono accesso ai dati. Non inventare dipendenti, turni o alert. La casella pubblicata è Gmail **consumer**; la sua idoneità è nella [due diligence](vendor-dpa-due-diligence.md). Non assumere MFA attiva, accessi minimi o backup automatici senza prova.
+**Decisione PO 15/12:** assistenza solo via Gmail, senza SLA per segnalazioni tecniche ordinarie; le richieste di diritti seguono le scadenze legali e gli incidenti il runbook. Proposta organizzativa da verificare: presidiare la casella e gli alert ogni giorno, anche durante assenze o giorni festivi (notifica incidenti entro 72 ore ove dovuta); non basta l'apertura sporadica. Non inventare sostituti o canali ulteriori. Le sigle storiche delle chat di sviluppo (T1–T4) non designano responsabili operativi né conferiscono accesso ai dati. Non inventare dipendenti, turni o alert. La casella pubblicata è Gmail **consumer**; la sua idoneità è nella [due diligence](vendor-dpa-due-diligence.md). Il PO dichiara MFA attiva, funzioni intelligenti disattivate e nessun inoltro automatico; sono dichiarazioni, non readback indipendenti. Accessi, recupero, continuità e idoneità della casella restano da verificare.
 
 ## 2. Ciclo di una richiesta (DSR)
 
@@ -41,7 +41,18 @@ La [scheda minima DSR](data-subject-rights-procedure.md#scheda-minima-per-un-cas
 
 Per una cessazione programmata tentare preavviso ed esportazione; rispettare i diritti anche in caso di interruzione improvvisa. Nessuna cancellazione o dismissione è autorizzata da questa procedura.
 
-## 4. Controllo del trattamento e approvazione
+## 4. Procedura minima per il titolare persona fisica (proposta)
+
+Non presupporre dipendenti, turni o acquisti. Per la gestione individuale proporre controllo quotidiano delle richieste e degli avvisi dei fornitori, mantenendo le scadenze anche nei periodi di assenza; il titolare deve confermare la fattibilità e il metodo di continuità. Un fascicolo minimo riservato può bastare: non occorre un nuovo servizio esterno se non necessario e approvato.
+
+- Primo contatto: chiedere il tipo di richiesta e il minimo indispensabile. Se sono già arrivati allegati sanitari non necessari, evitare inoltri o ulteriori copie, valutarne rimozione e necessità di un canale adeguato. Non richiedere password, token o archivio completo per identificazione.
+- Calcolo dei termini: scadenza a un mese di calendario, tenendo conto delle regole di computo applicabili, proroga motivata nei soli casi consentiti. Se non si dà seguito, comunicare entro il primo mese ragioni, reclamo e ricorso giurisdizionale. La prima copia di accesso è gratuita; eventuali copie ulteriori e richieste manifestamente infondate/eccessive seguono le distinte condizioni degli artt. 15(3) e 12(5), con onere della prova sul titolare.
+- Per rettifica, cancellazione o limitazione, valutare comunicazione ai destinatari (art. 19) salvo impossibilità o sforzo sproporzionato, documentandone il motivo e informando l'interessato dei destinatari se lo chiede.
+- Chiusura e conservazione: prova minima secondo i criteri proposti nella [retention](retention-schedule.md); evitare copie di dati particolari e accesso a servizi non autorizzati.
+
+**Esercitazione proposta:** casi sintetici di accesso da email diversa, revoca con cancellazione non confermata, richiesta ricevuta durante assenza, richiesta manifestamente eccessiva e incidente con allegato errato. Verificare scadenze, identificazione, risposta, minimizzazione e passaggio al runbook senza inviare dati reali o modificare Production. Non costituisce un'esercitazione già eseguita.
+
+## 5. Controllo del trattamento e approvazione
 
 **Prima dell'uso su richieste reali**, il titolare deve: scegliere spazio sicuro per fascicoli e accessi, designare chi apre/chiude/risponde e come coprire assenze, verificare MFA e recupero account, approvare calendario di monitoraggio, stabilire retention case file/inbox/allegati e procedura di cancellazione, scegliere canale di risposta idoneo alla sensibilità, ottenere parere su Gmail consumer e effettuare una esercitazione sintetica senza dati reali.
 

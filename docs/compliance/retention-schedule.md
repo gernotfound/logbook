@@ -1,6 +1,6 @@
 # Conservazione e cancellazione dei dati — TheLogBook
 
-**Perimetro:** trattamento previsto per la PWA completa con Kinde, Cloudflare Workers e D1, a fronte del fresh start senza migrazione dei dati legacy. Questa matrice distingue decisioni di prodotto, configurazioni osservate e gate funzionali non ancora approvati.
+**Perimetro:** conservazione nel prodotto definitivo con Kinde, Cloudflare Workers e D1, ospite locale e account online. Distinguere durata di accesso, necessità di trattamento, cancellazione fisica e copie tecniche; le scadenze implementate non costituiscono da sole una giustificazione giuridica. Nessuna modifica alle logiche o alle configurazioni è autorizzata dalla presente matrice.
 
 **Fonti e contratti:** [registro fornitori](vendor-transfer-register.md), [consenso salute](health-consent-release-gate.md), [CF-06](../../.agents/rules/account-cf06-erasure.md), [guida operativa Cloudflare](../operations/current-guide.md), [screening DPIA](dpia-screening-template.md), [piano operativo unico #1063](https://github.com/gernotfound/logbook/issues/1063). Readback provider in sola lettura il 30 novembre 2026.
 
@@ -50,6 +50,30 @@ Restano da dimostrare: attività foreground autentica senza falso aggiornamento 
 
 La cessazione del servizio è distinta dall'inattività individuale: tentare preavviso e recupero dei dati ove possibile, rispettando i diritti e gli obblighi residui.
 
+## Durate tecniche accertate e lacune di conservazione
+
+Riscontro documentale sullo SHA `98515df3ced1d015d8b00323af956b7c96a0f0a3`, 15/12/2026: [inventario D1](../operations/cloudflare-d1-data-inventory.json), [session issuer](../../cloudflare/auth/session-issuer.mjs), [OAuth](../../cloudflare/auth/kinde-oauth-flow.mjs), [finalizzazione sanitaria](../../cloudflare/api/migrations/0010_atomic_health_erasure_finalization.sql), [erasure account](../../cloudflare/api/migrations/0012_kinde_erasure_decisions.sql). Non è un readback Production. Il referente tecnico verifica nuovamente sul prodotto finale; non trasferire al testo pubblico dettagli transitori del protocollo.
+
+| Dato | Durata di validità/criterio tecnico | Cancellazione e valutazione ancora necessarie |
+|---|---|---|
+| Sessione e CSRF | Cookie 7 giorni dall'emissione; limite assoluto server 30 giorni; expiry idle attualmente fissa a 7 giorni | Scadenza/revoca nega l'uso, non elimina necessariamente l'hash server. L'inventario rileva pulizia owner-scoped in erasure account, non pulizia periodica degli scaduti. Motivare l'eventuale retention antifrode separatamente e definire una rimozione verificabile. |
+| Tentativi OAuth | Login/register 10 minuti; reautenticazione cancellazione 5 minuti | Consumo monouso; pulizia opportunistica limitata a 16 scaduti all'avvio di un altro tentativo. Se non arrivano richieste, non è dimostrata una scadenza fisica massima. Necessità cessata dopo consumo/scadenza salvo eccezione documentata. |
+| Ricevuta di cancellazione account | Cookie browser 45 giorni | Il digest nell'intento server non eredita automaticamente il termine del cookie; intento e completamento sono protetti da vincoli di immutabilità. Separare necessità di consultazione, deduplicazione e anti-resurrection. |
+| Consenso e prova sanitaria | Prova distinta per generazione; job e finalizzazione, marker di emissione chiave | La finalizzazione immutabile sopravvive alla retention del job; non applicare i 30 giorni delle fixture legacy. Separare prova minima ex art. 7(1) dalla conservazione di dati che rivelano salute. |
+| Identità terminale, erasure account e registro Recovery | Identità terminale, prova di completamento, deny/cutoff indipendente e digest | Lo schema/inventario documentano prove immutabili e un deny permanente tecnico; non è dimostrata una base giuridica per conservazione illimitata. Determinare se restano personali/particolari, periodo di rischio di ripristino, copie sopravvissute, minimi identificativi e condizioni per un eventuale ritiro sicuro. Non purgare né indebolire i fence prima di una soluzione tecnica autorizzata. |
+| Backup/log dei fornitori | Time Travel D1 7 giorni Free ove applicabile; accessibilità audit Kinde 1 giorno secondo piano | Non equivalgono a cancellazione di tutte le copie. Attendere chiarimenti per ciascuna categoria; non inventare scadenze. |
+
+## Criteri proposti per la conservazione organizzativa
+
+La limitazione della conservazione (art. 5(1)(e) GDPR) si applica anche a messaggi, prove e registri amministrativi. La presente proposta richiede approvazione del titolare e revisione competente prima dell'adozione.
+
+- Richiesta privacy aperta: conservare solo informazioni necessarie per identificazione proporzionata, istruttoria e risposta. Eliminare duplicati, contenuti e allegati eccedenti non appena non più necessari; non eliminare la prova essenziale della richiesta o della risposta.
+- Richiesta chiusa: distinguere messaggi e allegati dalla prova minima dell'esito (data, categoria del diritto, decisione, motivazione, prova di risposta). Proporre riesame periodico, almeno annuale, della necessità delle prove; il riesame non è una durata di conservazione. Il termine o criterio massimo deve essere giustificato in relazione a obblighi, eventuale contenzioso e dati trattati, non al mero spazio disponibile.
+- Contenzioso, indagine o obbligo specifico: sospendere soltanto la rimozione delle evidenze necessarie, documentando norma/finalità, ambito, responsabile e riesame; cessata la necessità, rimuovere le copie eccedenti. Non conservare automaticamente tutti gli archivi per un'ipotetica futura controversia.
+- Registro violazioni (art. 33(5)): conservare circostanze, conseguenze e misure essenziali, anche per violazioni non notificate; durata da motivare, senza riprodurre i dati sanitari coinvolti.
+
+Per ogni categoria ancora senza termine giustificato, il titolare approva base/condizione art. 9 se pertinente, evento iniziale e finale, criterio verificabile, accessi e prova di cancellazione. Le prove tecniche da chiedere al referente applicativo riguardano scadenze e cleanup, non un'autorizzazione a modificare il codice nell'incarico legale. Vedere [basi giuridiche](legal-basis-assessment.md) e [presidio privacy](privacy-operations-playbook.md).
+
 ## Basi giuridiche e criteri di proporzionalità
 
 - **Account e servizio richiesto:** art. 6(1)(b) quando il trattamento è effettivamente necessario all'esecuzione del servizio.
@@ -64,10 +88,10 @@ Per scegliere le basi delle singole finalità usare [istruttoria Art. 6/9 e LIA]
 
 ## Verifiche legali e operative residue dopo il cutover
 
-1. Acquisire **DPA Kinde**, trasferimenti/subprocessori effettivi e durata delle copie post-eliminazione. Il tenant usa `Kinde default` e Kinde elenca AWS email in Australia.
+1. Analizzare la risposta Kinde già richiesta dal PO: DPA, trasferimenti/subprocessori e durata delle copie post-eliminazione. Il tenant usa `Kinde default` e Kinde elenca AWS email in Australia.
 2. Accertare applicabilità del contratto Cloudflare al tenant, piano Workers, log edge e politiche di backup/restore; D1 UE non copre automaticamente l'intera infrastruttura.
 3. Verificare via CF-03/CF-06 la revoca salute, cancellazione account/inattività, multi-device/offline, ACK, recovery, KEK e assenza di resurrezione dopo restore. Non duplicare i test in questa scheda.
 4. Definire la procedura organizzativa della casella Privacy (accessi, minimizzazione e cancellazione), valutarne l'idoneità e compilare la valutazione DPIA.
-5. Allineare l'informativa definitiva al runtime effettivamente distribuito, poi ottenere verifica professionale delle basi, durate e trasferimenti; non confondere GO pubblico già eseguito con approvazione legale.
+5. Redigere l'informativa sul prodotto definitivo e ottenere verifica professionale delle basi, durate e trasferimenti; verificare la corrispondenza con il servizio effettivo prima della pubblicazione, non adattare i testi alle fasi di sviluppo.
 
 **Non considerare la CI, il binding D1 o la semplice esistenza del provider prove di un ciclo di cancellazione Production completato.**

@@ -1,11 +1,11 @@
-# DPIA — istruttoria strutturata di rischio per il target Kinde/Cloudflare
+# DPIA — valutazione del rischio del prodotto definitivo
 
-> **Bozza preparatoria ai sensi dell'art. 35(7) GDPR; NON una DPIA approvata o conclusa.** Ricognizione T3 del 1 dicembre 2026, sulla base di `main` `fdf8dcf833c4ffd4ed6e633240b483800c3aeab7` e del dossier candidato del branch T3. Nessun dato di utenti, test Production o decisione formale del titolare è inserito. La [scheda di screening](dpia-screening-template.md) è distinta da questa valutazione di progetto.
+> **Bozza preparatoria ai sensi dell'art. 35(7) GDPR; NON una DPIA approvata o conclusa.** Ricognizione iniziale 1 dicembre 2026; approfondimento 15 dicembre sul modello definitivo e sulle prove documentali, senza dipendenza da un branch applicativo specifico. Nessun dato di utenti, test Production o decisione formale del titolare è inserito. La [scheda di screening](dpia-screening-template.md) è distinta da questa valutazione di progetto.
 
 ## 1. Oggetto, soggetti, limiti (art. 35(7)(a))
 
 - **Titolare proposto**: persona fisica che eroga la PWA a terzi, ruolo ancora da convalidare nel [documento sui ruoli](controller-role-decision.md). Solo maggiorenni per autodichiarazione separata; scala reale non osservata per fitness esterno.
-- **Aggiornamento tecnico 14/12**: il fitness pubblico v2 è distribuito dal 12/12; la 2.1038.0 impone account online-only e sessione unica (più schede ammesse), guest offline. D1 app/Recovery 27/6 attestate, Recovery open/2. Restano da verificare flussi reali, copertura inattività degli account senza marker, diritti e accettazione funzionale. Il cutover non costituisce approvazione della DPIA o accettazione del rischio residuo.
+- **Modello definitivo**: account online-only, sessione unica (più schede dello stesso browser), recupero dei salvataggi interrotti sotto autorizzazione corrente, guest offline, D1 applicativa/Recovery separate. Le evidenze tecniche e il cutover sono registrati in #1063 e non equivalgono ad approvazione DPIA; le misure effettive vanno verificate prima della pubblicazione.
 - **Dati**: email/sessione/identificativi, IP e log infrastrutturali, dichiarazione 18+, allenamento, nutrizione, misure e note che possono rivelare salute, journal/ACK, marker consenso, ricevute, log, export in chiaro e richieste inviate alla casella Gmail consumer.
 - **Flussi progettati**: (1) dispositivo/guest locale; (2) account → Kinde/Google opzionale; (3) dispositivo cifrato → Worker API → D1 app/Recovery separate; (4) scelta/revoca → Worker trusted → job e prove terminali; (5) backup esportato dall'interessato; (6) metadata/log/copie provider; (7) esercizio diritti → casella privacy.
 - **Confini**: dati fitness ciphertext sul server, ma gestione trusted delle chiavi server-side; **non chiamare E2EE**. Nessun accesso dedicato coach/palestra o condivisione cross-owner; nessuna esclusione per professione. Eventuale trattamento di dati altrui richiede valutazione art. 6/9/14/28 e non eredita il consenso dell'owner. Solo statistiche native aggregate, no beacon o profilazione. D1 EU non garantisce localizzazione di edge, OAuth, email, log o supporto tecnico.
@@ -19,7 +19,7 @@ I criteri sono **indizi**, non un punteggio numerico che da solo sostituisce la 
 |---|---|---|
 | 1. Valutazione / scoring / previsione | Tracciamento personale, ma nessun scoring del gestore o decisione profilante dichiarata | **Non previsto nel contratto attuale**, verificare codice finale |
 | 2. Decisioni automatizzate significative | Nessuna decisione con effetto giuridico progettata; erasure automatica per inattività può **produrre perdita di accesso e dati** | **Da approfondire:** qualificazione e impatto del processo di cancellazione, senza assimilarlo automaticamente all'art. 22 |
-| 3. Monitoraggio sistematico degli interessati | Dati immessi dall'utente, non telemetria di comportamento del gestore; login, sicurezza e eventuale Web Analytics sono flussi separati | **Da verificare** livello di osservazione/identificabilità effettivo |
+| 3. Monitoraggio sistematico degli interessati | Dati immessi dall'utente, non telemetria di comportamento del gestore; login, sicurezza e statistiche native aggregate sono flussi separati; nessun Web Analytics/RUM previsto | **Da verificare** livello di osservazione/identificabilità effettivo |
 | 4. Dati sensibili / molto personali | Cronologie salute, dolore, sonno, misure corporee e inferenze possibili | **Presente** |
 | 5. Larga scala | Nessuna misura affidabile del numero di interessati fitness esterni, scala geografica/durata/volume; scenari 100/500/1.000 non sono utenti osservati | **Non dimostrato**; rivalutare prima del GO e alla crescita |
 | 6. Matching/combination di dataset | Dati personali di fitness/nutrizione/misure integrati nello stesso archivio; non risultano data brokerage o dataset terzi | **Possibile / da motivare** se la correlazione interna crea nuovi rischi |
@@ -57,7 +57,23 @@ I criteri sono **indizi**, non un punteggio numerico che da solo sostituisce la 
 | D8 — Richiesta diritti gestita male | Divulgazione a terzo, diniego o mancato rispetto termini | Presidio canale, identità proporzionata, case file minimizzato, risposta sicura; LEGAL-5 | Procedura organizzativa operativa, evidenza risposte e retention |
 | D9 — Incidente provider non rilevato | Ritardo di contenimento/notifica, esposizione prolungata | IAM/MFA e runbook art. 33/34, responsabilità e contatti provider; LEGAL-3/5 | Presidio incidenti, prove delle notifiche e test tabletop non distruttivo |
 
-Per ogni scenario valutare probabilità, gravità, misure effettive e rischio residuo. Nessun rischio residuo è stato approvato.
+### Gravità potenziale e criteri di valutazione residua
+
+Metodo qualitativo proposto: gravità moderata = disagio o danno reversibile circoscritto; grave = perdita significativa di controllo, indisponibilità o divulgazione personale; molto grave = esposizione di cronologie sanitarie, danno irreversibile o discriminazione plausibile. Probabilità da motivare con esposizione, frequenza, accessi, scala, incidenti, ripetibilità e prove delle misure; non inferire una probabilità bassa dal solo uso della cifratura. Un'incertezza materiale non equivale a rischio basso.
+
+| Scenario | Gravità potenziale prima delle misure | Condizione per stimare il rischio residuo |
+|---|---|---|
+| D1 accesso tra proprietari | Molto grave | Isolamento osservato in tutti gli ingressi, compresi cambio sessione e risposte tardive. |
+| D2 chiavi | Molto grave | Prova di protezione, custodia, recuperabilità e distruzione autorizzata. |
+| D3 salvataggi interrotti | Grave; molto grave per perdita irreversibile estesa | Continuità dei dati autorizzati e failure/recovery reali, compresi dispositivi diversi. |
+| D4 revoca e ripristino indebito | Molto grave | Blocco immediato, erasure verificata, minimizzazione e base per prove residue; verificare anche backup. |
+| D5 inattività | Grave; molto grave se perdita irreversibile di archivio esteso | Accuratezza della decisione e garanzie giuridiche art. 22 ove applicabile, inclusa contestazione. |
+| D6 metadati, trasferimenti e posta | Grave; molto grave se correlabili alla salute | DPA, ruolo, paesi, minimizzazione e retention effettivi; valutazione del canale email. |
+| D7 perdita e ripristino | Molto grave | Recovery verificato senza ripristinare dati eliminati; capacità di ripresa e limiti espliciti. |
+| D8 diritti | Grave; molto grave in caso di consegna di dati salute alla persona sbagliata | Identificazione proporzionata, canale adeguato, esercitazione e rispetto scadenze. |
+| D9 incidenti | Grave o molto grave secondo dati/esposizione | Presidio delle notifiche, capacità di contenimento e procedura provata. |
+
+La gravità indicata è una valutazione prudenziale delle conseguenze plausibili, non una vulnerabilità accertata. Per tutti gli scenari la probabilità e il rischio residuo restano non conclusi finché mancano prove materiali; rivalutare separatamente il rischio iniziale e quello dopo le misure effettivamente applicate. La DPIA non è approvata. Se la valutazione conclude per rischio elevato residuo non mitigabile, la consultazione preventiva art. 36 è necessaria prima del trattamento interessato, non sostituibile da un semplice GO.
 
 ## 5. Evidenze, decisione e riesame
 

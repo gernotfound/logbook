@@ -81,6 +81,12 @@ Riferimenti: [Garante — Data breach](https://www.garanteprivacy.it/data-breach
 - Autorità: Garante per la protezione dei dati personali `[VERIFY_COMPETENCE]`
 - Interessati da informare: `[YES/NO/WHY]`
 
+### Contenuto minimo e prova della notifica
+
+Art. 33(3): descrivere natura della violazione, categorie e quantità approssimative di interessati e registrazioni coinvolte (quando possibile), contatto del DPO o altro punto di contatto, conseguenze probabili e misure adottate/proposte. Art. 34(2): comunicazione agli interessati con linguaggio chiaro, natura, contatto, conseguenze e misure pertinenti. Non allegare archivi sanitari, segreti o identificativi eccedenti.
+
+Usare il [canale ufficiale del Garante per i data breach](https://www.garanteprivacy.it/data-breach) verificando la competenza e la modalità corrente al momento dell'evento. Per ogni violazione, anche non notificata, conservare il registro essenziale art. 33(5), con motivazione, effetti e rimedi, secondo la [retention](retention-schedule.md). La cifratura non esclude automaticamente una violazione: valutare anche perdita di disponibilità e compromissione delle chiavi; le eccezioni dell'art. 34(3) vanno giustificate.
+
 ## 6. Contenimento e recovery
 
 - revoca/rotazione delle credenziali coinvolte; per una chiave di cifratura non sovrascrivere o dismettere l'unica chiave esistente: preservare materiale ed evidenze, contenere gli accessi e seguire il processo versionato di rewrap/verifica di [Cifratura](../../.agents/rules/secure-storage.md); la rotazione di credenziali Auth non equivale alla rotazione di `CLOUD_ACCOUNT_KEK_V1`;

@@ -9,7 +9,7 @@
 - **DPO:** applicabilità da valutare mediante [scheda dedicata](dpo-assessment-template.md).
 - **Interessati previsti:** soli maggiorenni, principalmente residenti in Italia senza blocchi geografici, autodichiarazione 18+ distinta da Termini e consenso salute; nessuna verifica anagrafica forte.
 - **Destinatari:** Kinde per autenticazione, Cloudflare per infrastruttura e D1, Google solo per Sign-In facoltativo e separatamente per la casella privacy. [Fornitori e trasferimenti](vendor-transfer-register.md). Il ruolo contrattuale di ogni fornitore rimane da accertare.
-- **Perimetro del trattamento:** guest locale offline; account Kinde con fitness online, una sessione applicativa, archivio cloud cifrato, copie locali necessarie alla continuità. Il redesign del writer non cambia il perimetro di per sé; verificare i flussi effettivi e aggiornare le righe pertinenti prima del rilascio delle informative definitive.
+- **Perimetro del trattamento:** guest locale offline; account Kinde con fitness online, una sessione applicativa, archivio cloud cifrato, copie locali necessarie alla continuità. Il registro descrive il prodotto definitivo; aggiornare le righe soltanto quando mutano materialmente finalità, categorie, destinatari, trasferimenti, retention o misure. Verificare i flussi effettivi prima della pubblicazione.
 - **Responsabile del registro:** il titolare persona fisica già identificato; versione tecnica del 15/12/2026, approvazione finale e prove contrattuali/retention ancora aperte.
 
 ## Matrice dei trattamenti e dei dataset
@@ -32,6 +32,20 @@ Nelle colonne Art. 6 e Art. 9, «candidato» indica una **ipotesi da validare** 
 | Log provider, email di accesso e backup/PITR | Protezione, continuità e supporto tecnico; Cloudflare, Kinde, loro subprocessori | Per trattamento: 6(1)(b), 6(1)(f) o 6(1)(c) da confermare | Evitare dati salute nei log; potenziale inferenza da identificativi e metadati | Verificare policy effettive e trasferimenti extra SEE; D1 EU non copre Worker/log/email |
 | Statistiche native dei fornitori | Consultazione dei soli aggregati Kinde (account) e Cloudflare (traffico/infrastruttura); conoscenza dell'utilizzo e dimensionamento | 6(1)(f) candidato per trattamento sottostante ove imputabile al gestore, da motivare con LIA | Non trattare dati salute per statistiche | Nessun nuovo beacon, cookie statistico, export individuale o storico applicativo; verificare dataset/retention provider |
 | Richieste diritti e incidenti inviate alla casella Gmail consumer | Risposta e prova minima di gestione; gestore e Google per la casella | 6(1)(c) se obbligo applicabile; eventuale tutela di diritti da motivare | Può contenere dati salute comunicati spontaneamente; minimizzare | Durata del case file e cancellazione email da definire; nessun DPA Gmail consumer |
+
+## Integrazioni di perimetro Art. 30
+
+| Trattamento / categorie interessati | Destinatari, finalità e dati | Termine o criterio |
+|---|---|---|
+| Contatto privacy e assistenza di utenti o altri richiedenti (anche senza account) | Titolare e Google Gmail consumer; recapito, testo della richiesta, dati minimi per identificazione e risposta; possibili informazioni particolari incidentali | Istruttoria fino all'esito; prova minima separata secondo [retention](retention-schedule.md). Base art. 6(1)(c) per diritti dovuti, distinta dall'assistenza ordinaria; condizione art. 9 da verificare se necessaria. |
+| Incidenti e violazioni che coinvolgono persone identificabili | Titolare, fornitori pertinenti, autorità e interessati ove previsto; categorie e conseguenze, cronologia, misure e prova delle notifiche | Art. 33(5): registro minimo delle violazioni; durata motivata separatamente dalle copie di evidenze, senza archivi sanitari duplicati. |
+| Amministrazione del dominio | IONOS/registro .me, contatti del registrante per registrazione/rinnovo; eventuali dati utenti solo per un ulteriore flusso effettivamente accertato | Distinguere dati amministrativi del titolare dai trattamenti effettuati per utenti; verificare servizio posta e ruolo concreto prima di includere dati visitatori. [Due diligence](vendor-dpa-due-diligence.md). |
+
+**Categorie di interessati:** utenti ospiti, utenti account e visitatori anche senza account; persone che presentano richieste o sono interessate da incidenti. Dati di terzi eventualmente inseriti dall'utente non costituiscono una finalità autorizzata di gestione professionale; valutare responsabilità, art. 14 e art. 6/9/28 ove applicabili.
+
+**Destinatari e trasferimenti:** Cloudflare (D1 app/Recovery UE osservate; edge/log/supporto non necessariamente UE), Kinde (tenant Irlanda e servizio email AWS Australia dichiarato), Google Sign-In facoltativo e Gmail consumer separato (trattamenti e trasferimenti da verificare), altri destinatari solo se effettivamente coinvolti. Le garanzie e i paesi specifici sono nel [registro fornitori](vendor-transfer-register.md) e nella [due diligence](vendor-dpa-due-diligence.md); non considerare complete le voci con meccanismo ancora sconosciuto. Le autorità possono ricevere dati nei casi previsti dalla legge.
+
+**Descrizione generale delle misure art. 30(1)(g), art. 32:** cifratura di archivi locali e cloud con chiavi distinte, isolamento degli account e autorizzazione server, sessione unica e difese CSRF, accessi amministrativi minimizzati, separazione Recovery e protezione dai ripristini indebiti, portabilità e percorsi separati di revoca/cancellazione, minimizzazione dei log e procedure incidenti/diritti. Le [TOM](technical-organizational-measures.md) dettagliano misure e prove; non dichiarare efficacia end-to-end soltanto dal codice o dai test.
 
 ## Completezza del registro Art. 30 e responsabilità di aggiornamento
 
