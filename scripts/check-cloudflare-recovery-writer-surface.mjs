@@ -96,7 +96,7 @@ const REVIEWED_D1_CALLS = Object.freeze({
 // These IDs are change detectors, not proof of runtime authorization.
 // Each Git object ID is stored as five 32-bit words, not as a credential-like hex token.
 const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
-  'api/cloud-key-store.mjs': [2543629821, 402630124, 4038527060, 2268346912, 2577657223],
+  'api/cloud-key-store.mjs': [1138783013, 3395894338, 3842936839, 1488878178, 3442074882],
   'api/consent-reacceptance.mjs': [739399109, 2629074739, 3719289507, 3276545602, 2125467168],
   'api/consent-worker.mjs': [1010394592, 1785423653, 990979875, 2673170579, 588954903],
   'api/d1-document-store.mjs': [2337926239, 4049543296, 3628643070, 3855407246, 144155810],
@@ -114,7 +114,7 @@ const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
   'auth/kinde-principal-provisioner.mjs': [3497539294, 214431286, 2560170179, 3775271031, 4131412798],
   'auth/session-gate.mjs': [1426224501, 1220062525, 3578740796, 1044232798, 1015673611],
   'auth/session-issuer.mjs': [4123526794, 9828446, 2375895688, 1116903347, 2993246559],
-  'jobs/health-erasure-worker.mjs': [1782265849, 2536756070, 542702895, 1087208561, 2746349226],
+  'jobs/health-erasure-worker.mjs': [363724411, 3939913487, 2231775189, 2430209916, 4145888704],
   'jobs/kinde-account-erasure-app-step.mjs': [3388430656, 445025324, 3816183232, 3249516244, 3445162990],
   'jobs/kinde-account-erasure-provider-step.mjs': [662428616, 3915544312, 3993001374, 1192622548, 2945553437],
   'jobs/kinde-account-erasure-requests.mjs': [296786100, 2642038109, 3399065171, 3427044788, 3249376949],

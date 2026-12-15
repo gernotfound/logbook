@@ -76,7 +76,7 @@ void test('the full actual application and recovery schemas have classified tabl
   recovery.exec('PRAGMA foreign_keys = ON');
   applyCurrentD1Schema(app);
   applyCurrentD1RecoverySchema(recovery);
-  assert.equal(inventory.schemaVersion, 3);
+  assert.equal(inventory.schemaVersion, 4);
   verifyClassification(app, inventory.application, inventory.reviewedSchemaColumns.application,
     inventory.reviewedOwnerLinks.application, 'application');
   verifyClassification(recovery, inventory.recovery, inventory.reviewedSchemaColumns.recovery,
@@ -134,15 +134,15 @@ void test('terminal account completion cannot omit a physical erasure category',
   const terminalGuards = db.prepare(
     "SELECT name, sql FROM sqlite_schema WHERE type = 'trigger' " +
     "AND tbl_name = 'kinde_account_erasure_completions' " +
-    "AND name IN ('kinde_account_erasure_completion_fence', 'kinde_account_erasure_activity_terminal_fence')"
+    "AND name IN ('kinde_account_erasure_completion_fence', 'kinde_account_erasure_activity_terminal_fence', 'online_sync_account_completion_residue_fence')"
   ).all();
   assert.deepEqual(terminalGuards.map(row => row.name).sort(),
-    ['kinde_account_erasure_activity_terminal_fence', 'kinde_account_erasure_completion_fence']);
+    ['kinde_account_erasure_activity_terminal_fence', 'kinde_account_erasure_completion_fence', 'online_sync_account_completion_residue_fence']);
   const sql = terminalGuards.map(row => row.sql).join('\n');
   const requiredEmpty = Object.entries(inventory.application)
     .filter(([, entry]) => ['account-chunk', 'health-chunk', 'health-terminal'].includes(entry[3]))
     .map(([name]) => name);
-  assert.equal(requiredEmpty.length, 8, 'review the physical erasure categories if policy changes');
+  assert.equal(requiredEmpty.length, 11, 'review the physical erasure categories if policy changes');
   for (const name of requiredEmpty) {
     // Match a positive EXISTS inside the BEFORE INSERT fence, not a mere
     // table name or a NOT EXISTS in unrelated trigger code.

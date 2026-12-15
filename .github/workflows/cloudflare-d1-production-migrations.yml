@@ -17,8 +17,8 @@ concurrency:
   queue: max
 
 jobs:
-  migrate-cf06-0028:
-    name: Apply pinned inactivity reference 0028 D1 schema with provider readback
+  migrate-online-session-0029:
+    name: Apply pinned online-session 0029 D1 schema with provider readback
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -51,10 +51,10 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_D1_READ_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
-        run: node scripts/verify-sec3-d1-migration.mjs before-inactivity-origin
+        run: node scripts/verify-sec3-d1-migration.mjs before-online-session
       - name: Recheck main lease immediately before provider write
         run: node scripts/verify-cf06-d1-release-gate.mjs
-      - name: Apply exclusively the reviewed 0028 migration to app D1
+      - name: Apply exclusively the reviewed 0029 migration to app D1
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
@@ -62,8 +62,8 @@ jobs:
           npx --yes wrangler@4.159.0 d1 migrations apply
           thelogbook-prod-app-eu-fresh-20261129 --remote
           --config cloudflare/api/wrangler.isolated.jsonc
-      - name: Read back 28 app migrations, unchanged Recovery schema and single-session invariant
+      - name: Read back 29 app migrations, unchanged Recovery schema and single-session invariant
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_D1_READ_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
-        run: node scripts/verify-sec3-d1-migration.mjs after-inactivity-origin
+        run: node scripts/verify-sec3-d1-migration.mjs after-online-session

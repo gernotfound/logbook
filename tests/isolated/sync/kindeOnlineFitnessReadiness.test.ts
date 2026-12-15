@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'idb-keyval';
 import { uid, owner, principal, firstPartySession, bootstrapMocks } from './kindeOwnerBootstrapFixture';
@@ -9,7 +8,6 @@ import { isVaultUnlocked } from '../../../src/lib/sync/secureArchiveSession';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 
-const schema = readFileSync(new URL('../../../cloudflare/api/online-session/schema.sql', import.meta.url), 'utf8');
 type Fixture = Awaited<ReturnType<typeof createCloudKeyHttpFixture>>;
 const editBase = async (f: Fixture, revision: number) => ({
     revision, recoveryGeneration: 2, sessionWitness: await hashSessionSecret(f.sessions.get(uid).csrf),
@@ -17,7 +15,6 @@ const editBase = async (f: Fixture, revision: number) => ({
 
 async function switched(f: Fixture) {
     await f.consent(uid);
-    f.sqlite.exec(schema);
     expect((await f.call(uid, '/v1/cloud-key/sync')).response.status).toBe(200);
     const session = f.sessions.get(uid);
     const result = await f.call(uid, '/v1/sync/online/convert/finish', { body: {
@@ -65,7 +62,6 @@ describe('authenticated online readiness, before runtime integration', () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await f.consent(uid);
-            f.sqlite.exec(schema);
             const client = firstPartySession(f, (_path, _init, response) => response);
             const visit = vi.fn();
             await expect(withKindeOnlineFitnessReadiness({ ...client, expected: principal }, visit)).rejects.toThrow();

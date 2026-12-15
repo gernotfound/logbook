@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "columns": [
     "ownerColumn",
     "dataClass",
@@ -240,6 +240,30 @@
       "retain-until-complete",
       "Bounded owner-specific retry count and due time only; deleted on acknowledged completion or a later successful step, never an erasure proof.",
       "A restored due time does not authorize cleanup; recheck the scheduler lease, intent and independent denial."
+    ],
+    "online_sync_receipts": [
+      "uid",
+      "health-metadata",
+      "health-chunk",
+      "health-chunk",
+      "Exact Protocol 4 mutation receipt and session witness digest; erase on withdrawal.",
+      "Reject stale receipts under independent cutoff."
+    ],
+    "online_conversion_documents": [
+      "uid",
+      "health-ciphertext",
+      "health-chunk",
+      "health-chunk",
+      "Exact encrypted Protocol 3 recovery copy and bounded Protocol 4 staging; erase on withdrawal.",
+      "Never restore as a current diary or replay across sessions."
+    ],
+    "online_conversion_receipts": [
+      "uid",
+      "health-metadata",
+      "health-chunk",
+      "health-chunk",
+      "Exact owner conversion receipt; erase on withdrawal.",
+      "Reject stale conversion evidence under independent cutoff."
     ]
   },
   "recovery": {
@@ -322,7 +346,8 @@
       ],
       "sync_state": [
         "revision",
-        "uid"
+        "uid",
+        "write_protocol"
       ],
       "sync_documents": [
         "envelope_json",
@@ -531,6 +556,41 @@
         "failure_count",
         "retry_after_ms",
         "uid"
+      ],
+      "online_sync_receipts": [
+        "uid",
+        "batch_id",
+        "request_hash",
+        "session_witness",
+        "expected_revision",
+        "committed_revision",
+        "consent_revision",
+        "fence_epoch",
+        "document_count"
+      ],
+      "online_conversion_documents": [
+        "uid",
+        "path",
+        "conversion_id",
+        "expected_revision",
+        "source_revision",
+        "session_witness",
+        "consent_revision",
+        "fence_epoch",
+        "recovery_generation",
+        "legacy_envelope_json",
+        "converted_envelope_json"
+      ],
+      "online_conversion_receipts": [
+        "uid",
+        "conversion_id",
+        "expected_revision",
+        "committed_revision",
+        "session_witness",
+        "consent_revision",
+        "fence_epoch",
+        "recovery_generation",
+        "document_count"
       ]
     },
     "recovery": {
@@ -654,6 +714,18 @@
       "kinde_account_erasure_retries": [
         "kinde_account_erasure_intents",
         "CASCADE"
+      ],
+      "online_sync_receipts": [
+        "sync_subjects",
+        "RESTRICT"
+      ],
+      "online_conversion_documents": [
+        "sync_subjects",
+        "RESTRICT"
+      ],
+      "online_conversion_receipts": [
+        "sync_subjects",
+        "RESTRICT"
       ]
     },
     "recovery": {

@@ -1,6 +1,5 @@
--- Candidate only: exercised on the current D1 schema by synthetic tests.
--- Not in the migration ledger. No production activation until conversion,
--- readers, client intents, erasure, Recovery and release gates are complete.
+-- Additive Protocol 4 schema. Existing owners remain Protocol 3 until a
+-- verified conversion switches their writer; no data reset or activation.
 ALTER TABLE sync_state ADD COLUMN write_protocol INTEGER NOT NULL DEFAULT 3
   CHECK (write_protocol IN (3,4));
 
@@ -100,9 +99,7 @@ BEGIN
 END;
 
 
--- Candidate lifecycle fence: a legacy erasure runner must never attest key
--- destruction while new receipt evidence survives. Full bounded cleanup and
--- independent terminal proof remain required before migration activation.
+-- Independent SQL guards also protect against stale cleanup workers.
 CREATE TRIGGER online_sync_erasure_data_fence BEFORE UPDATE OF phase ON health_erasure_jobs
 WHEN NEW.phase='awaiting-keys'
   AND (EXISTS (SELECT 1 FROM online_sync_receipts r WHERE r.uid=NEW.uid)
@@ -306,3 +303,32 @@ BEGIN
   UPDATE online_conversion_documents SET converted_envelope_json=NULL WHERE uid=NEW.uid;
   SELECT CASE WHEN changes()!=NEW.document_count THEN RAISE(ABORT,'online-conversion-fenced') END;
 END;
+
+-- Residual ciphertext or receipts from a restored/inconsistent primary must
+-- block renewed consent, new key issuance and account completion, even if an
+-- earlier finalization receipt survives. These checks do not authorize erasure.
+CREATE TRIGGER online_sync_reaccept_residue_fence BEFORE INSERT ON health_consent_acceptances
+WHEN NEW.consent_revision>1 AND (
+  EXISTS (SELECT 1 FROM online_sync_receipts WHERE uid=NEW.uid)
+  OR EXISTS (SELECT 1 FROM online_conversion_documents WHERE uid=NEW.uid)
+  OR EXISTS (SELECT 1 FROM online_conversion_receipts WHERE uid=NEW.uid))
+BEGIN SELECT RAISE(ABORT,'online-receipts-not-erased'); END;
+
+CREATE TRIGGER online_sync_reactivation_residue_fence BEFORE UPDATE OF status ON sync_subjects
+WHEN OLD.status!='active' AND NEW.status='active' AND (
+  EXISTS (SELECT 1 FROM online_sync_receipts WHERE uid=NEW.uid)
+  OR EXISTS (SELECT 1 FROM online_conversion_documents WHERE uid=NEW.uid)
+  OR EXISTS (SELECT 1 FROM online_conversion_receipts WHERE uid=NEW.uid))
+BEGIN SELECT RAISE(ABORT,'online-receipts-not-erased'); END;
+
+CREATE TRIGGER online_sync_key_residue_fence BEFORE INSERT ON cloud_account_keys
+WHEN EXISTS (SELECT 1 FROM online_sync_receipts WHERE uid=NEW.uid)
+  OR EXISTS (SELECT 1 FROM online_conversion_documents WHERE uid=NEW.uid)
+  OR EXISTS (SELECT 1 FROM online_conversion_receipts WHERE uid=NEW.uid)
+BEGIN SELECT RAISE(ABORT,'online-receipts-not-erased'); END;
+
+CREATE TRIGGER online_sync_account_completion_residue_fence BEFORE INSERT ON kinde_account_erasure_completions
+WHEN EXISTS (SELECT 1 FROM online_sync_receipts WHERE uid=NEW.uid)
+  OR EXISTS (SELECT 1 FROM online_conversion_documents WHERE uid=NEW.uid)
+  OR EXISTS (SELECT 1 FROM online_conversion_receipts WHERE uid=NEW.uid)
+BEGIN SELECT RAISE(ABORT,'online-receipts-not-erased'); END;

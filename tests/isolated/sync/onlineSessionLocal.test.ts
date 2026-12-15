@@ -1,5 +1,4 @@
 import 'fake-indexeddb/auto';
-import { readFileSync } from 'node:fs';
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { clear, get, del } from 'idb-keyval';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
@@ -295,7 +294,6 @@ it('pins every page and preserves the prior archive if a later page changes or f
 
 it('round trips the real owner vault through the actual SQLite commit, receipt and scan cores', async () => {
     await withFixture(async (db: InstanceType<typeof D1SqliteAdapter>) => {
-        db.sqlite.exec(readFileSync(new URL('../../../cloudflare/api/online-session/schema.sql', import.meta.url), 'utf8'));
         await finishOnlineConversion(makeEnv(db), { uid, authenticated: true, emailVerified: true, csrfVerified: true,
             rateGatePassed: true, sessionHash: syntheticSessionHash, fenceEpoch: 5, healthConsentRevision: 1 }, {
             conversionId: 'fixture-empty-conversion', expectedRevision: 0, expectedFenceEpoch: 5,
@@ -518,7 +516,6 @@ it('converts real encrypted V3 documents through the HTTP boundary and retains t
                 path, document: sealCloudDocument(adk, uid, path, sourceBusiness[i], metadata),
             }));
             expect((await call(db, 'commit', { ...input, documents: original }, { env })).status).toBe(200);
-            db.sqlite.exec(readFileSync(new URL('../../../cloudflare/api/online-session/schema.sql', import.meta.url), 'utf8'));
             await del(storageKey);
             localStorage.setItem('logbook:v2:' + owner + ':health-consent-generation', '1');
             await initializeLocal(owner, UserDataSchema.parse({ profile: { height: '177' } }) as unknown as UserData);

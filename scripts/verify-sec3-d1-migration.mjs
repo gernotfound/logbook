@@ -15,17 +15,19 @@ const APP_NEW = [
   ['0026_stage_health_withdrawal.sql', '60d0bc83a352c52e32f156038550bafc8fa826848264fda59ec570e501fab7a0'],
   ['0027_single_account_session.sql', '60f467b44972684bc8b0d7379ba462c55e4744f525fa00fcbd21060d8be9b9cd'],
   ['0028_inactivity_verified_origin.sql', 'f8bdce40f92908a931f5093d102b79f1770d0a0f170066efa553271cccbe7476'],
+  ['0029_online_session_sync.sql', '9e0361ce752c4c4636131ed70be86a20274c0c06263d1550e3802918415544e2'],
 ];
 const RECOVERY_NEW = [
   ['0006_consent_reacceptance_witness.sql', 'ddbecdf662027f7c9e7ccf92219c141aecf4f7de3ae334d15de437133c98b3da'],
 ];
 const PHASES = Object.freeze({ before: [23, 5], recovery: [23, 6], app24: [24, 6],
   after: [25, 6], 'before-withdrawal': [25, 6], 'before-single-session': [26, 6], 'after-single-session': [27, 6],
-  'before-inactivity-origin': [27, 6], 'after-inactivity-origin': [28, 6], release: [28, 6] });
+  'before-inactivity-origin': [27, 6], 'after-inactivity-origin': [28, 6],
+  'before-online-session': [28, 6], 'after-online-session': [29, 6], release: [29, 6] });
 
 function isSec3Transition(phase) {
   return !['release', 'before-withdrawal', 'before-single-session', 'after-single-session',
-    'before-inactivity-origin', 'after-inactivity-origin'].includes(phase);
+    'before-inactivity-origin', 'after-inactivity-origin', 'before-online-session', 'after-online-session'].includes(phase);
 }
 
 function list(target) {
@@ -114,7 +116,7 @@ export function verifySec3MigrationSnapshot(snapshot, phase) {
     assertEmpty(snapshot.app.counts, APP_EMPTY);
     assertEmpty(snapshot.recovery.counts, recoveryTables(phase));
   }
-  if (['after-single-session', 'before-inactivity-origin', 'after-inactivity-origin'].includes(phase)) {
+  if (['after-single-session', 'before-inactivity-origin', 'after-inactivity-origin', 'before-online-session', 'after-online-session'].includes(phase)) {
     assert.deepEqual(snapshot.app.duplicateOwners, [{ duplicateOwners: 0 }],
       'more than one unrevoked application session per account');
   }
@@ -158,7 +160,7 @@ export async function inspectSec3Migration({ phase, account, token, request = fe
   const controlSql = 'SELECT mode, generation FROM recovery_control WHERE singleton = 1';
   const before = isSec3Transition(phase) ? await read(TARGETS.recovery, '/query', controlSql) : null;
   const app = await inventory(TARGETS.app, APP_EMPTY);
-  if (['after-single-session', 'before-inactivity-origin', 'after-inactivity-origin'].includes(phase)) {
+  if (['after-single-session', 'before-inactivity-origin', 'after-inactivity-origin', 'before-online-session', 'after-online-session'].includes(phase)) {
     app.duplicateOwners = await read(TARGETS.app, '/query',
       'SELECT COUNT(*) AS duplicateOwners FROM (SELECT uid FROM auth_sessions WHERE revoked_at_ms IS NULL GROUP BY uid HAVING COUNT(*) > 1)');
   }

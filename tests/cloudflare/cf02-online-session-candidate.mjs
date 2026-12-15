@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { D1 } from './cloud-key-http-fixture.mjs';
+import { runOneHealthErasureStep } from '../../cloudflare/jobs/health-erasure-worker.mjs';
+import { TERMINAL_HEALTH_ERASURE_PROVEN_SQL } from '../../cloudflare/sql/terminal-health-erasure-proof.mjs';
 import { withFixture, owner, syntheticSessionHash, makeEnv, attempt, call, claim } from './cf02-documents-fixture.mjs';
 import { onlineBatchHash } from '../../cloudflare/api/online-session-contract.mjs';
 import { commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage } from '../../cloudflare/api/online-session-store.mjs';
 import { finishOnlineConversion, stageOnlineConversionDocument, readOnlineProtocolState } from '../../cloudflare/api/online-conversion-store.mjs';
 
-const schema = readFileSync(new URL('../../cloudflare/api/online-session/schema.sql', import.meta.url), 'utf8');
 const witness = 'c'.repeat(64);
 const claims = { uid: owner, authenticated: true, emailVerified: true, csrfVerified: true,
   rateGatePassed: true, sessionHash: syntheticSessionHash, fenceEpoch: 5, healthConsentRevision: 1 };
@@ -29,7 +30,6 @@ function conversionScope(revision=0, id='conversion-empty-0001', sessionWitness=
 }
 
 async function activateFixture(db) {
-  db.sqlite.exec(schema);
   const result=await finishOnlineConversion(makeEnv(db),claims,{...conversionScope(),documentCount:0});
   assert.equal(result.committedRevision,1);
 }
@@ -188,8 +188,8 @@ void test('a Recovery generation change invalidates pending writes and pinned re
 void test('online HTTP routes use bounded DTOs, CSRF, current session and exact receipt',()=>withFixture(async db=>{
   const batch=input();
   const page={after:null,expectedRevision:null,expectedRecoveryGeneration:2};
-  // The supported baseline has no candidate schema. A request cannot
-  // silently provision/activate it or fall back to Protocol 3.
+  // The additive schema does not activate a Protocol 3 owner. A request
+  // cannot silently switch it or fall back to the old writer.
   assert.equal((await call(db,'online/page',page)).status,503);
   await activateFixture(db);
   const initial=snapshot(db);
@@ -239,7 +239,6 @@ void test('conversion stages all source documents and switches atomically, retai
   const paths=['',...Array.from({length:7},(_,i)=>'history_months/2026-0'+(i+1))];
   assert.equal((await call(db,'commit',attempt('legacy-conversion01',1,0,paths))).status,200);
   assert.equal((await call(db,'commit',attempt('legacy-conversion02',2,1,['nutrition_months/2026-12']))).status,200);
-  db.sqlite.exec(schema);
   const source=db.sqlite.prepare('SELECT path,revision,envelope_json FROM sync_documents WHERE uid=? ORDER BY path').all(owner);
   assert.equal(source.length,9);
   const env=makeEnv(db), scope=conversionScope(2,'convert-full-archive1');
@@ -275,7 +274,6 @@ void test('conversion stages all source documents and switches atomically, retai
 
 void test('conversion rejects a changed source, another session, and a new Recovery generation',()=>withFixture(async(db,_second,recovery)=>{
   assert.equal((await call(db,'commit',attempt('legacy-conversion03',1))).status,200);
-  db.sqlite.exec(schema);
   const source=db.sqlite.prepare('SELECT path,revision,envelope_json FROM sync_documents WHERE uid=?').get(owner);
   const scope=conversionScope(1,'convert-source-change');
   const entry={...scope,path:'',sourceRevision:1,sourceDocument:JSON.parse(source.envelope_json),
@@ -299,7 +297,6 @@ void test('conversion rejects a changed source, another session, and a new Recov
 
 
 void test('conversion HTTP routes enforce the current session, strict scope, and Recovery generation',()=>withFixture(async db=>{
-  db.sqlite.exec(schema);
   const scope=conversionScope();
   const status=await call(db,'online/status',{expectedRecoveryGeneration:2});
   assert.equal(status.status,200);assert.equal(status.body.writeProtocol,3);
@@ -313,4 +310,38 @@ void test('conversion HTTP routes enforce the current session, strict scope, and
   assert.equal((await call(db,'online/status',{expectedRecoveryGeneration:2})).body.writeProtocol,4);
   const next=replaceSession(db);
   assert.equal((await call(db,'online/convert/finish',finish,{env:makeEnv(db,next.claims)})).status,403);
+}));
+
+void test('bounded erasure drains all converted documents and receipts before terminal proof',()=>withFixture(async db=>{
+  const paths=['',...Array.from({length:6},(_,i)=>'history_months/2026-0'+(i+1))];
+  assert.equal((await call(db,'commit',attempt('legacy-erase-online01',1,0,paths))).status,200);
+  const env=makeEnv(db), scope=conversionScope(1,'convert-erase-online01');
+  const source=db.sqlite.prepare('SELECT path,revision,envelope_json FROM sync_documents WHERE uid=? ORDER BY path').all(owner);
+  for(const row of source) await stageOnlineConversionDocument(env,claims,{...scope,path:row.path,sourceRevision:row.revision,
+    sourceDocument:JSON.parse(row.envelope_json),document:input('unused-00000000001',1,witness,[row.path]).documents[0].document});
+  await finishOnlineConversion(env,claims,{...scope,documentCount:source.length});
+  await commitOnlineSessionBatch(env,claims,input('online-erase-batch01',2));
+  const count=table=>db.sqlite.prepare('SELECT count(*) AS n FROM '+table+' WHERE uid=?').get(owner).n;
+  assert.equal(count('online_conversion_documents'),7);
+  assert.equal(count('online_conversion_receipts'),1);
+  assert.equal(count('online_sync_receipts'),1);
+  db.sqlite.prepare('INSERT INTO health_erasure_jobs (uid,consent_revision,fence_epoch,requested_at_ms) VALUES (?,?,?,?)')
+    .run(owner,1,5,Date.now()-1000);
+  const primary=new D1(db.sqlite), steps=[];
+  for(let i=0;i<24;i++) {
+    const result=await runOneHealthErasureStep(primary);
+    steps.push(result);
+    if(result.outcome==='complete') break;
+    assert.ok(['progress','awaiting-keys'].includes(result.outcome));
+    assert.equal(count('cloud_account_keys'),1);
+    assert.equal(count('health_erasure_finalizations'),0);
+    db.sqlite.prepare('UPDATE health_erasure_jobs SET lease_until_ms=? WHERE uid=?').run(Date.now()-60000,owner);
+  }
+  assert.deepEqual(steps.filter(s=>s.table?.startsWith('online_')).map(s=>[s.table,s.removed]),[
+    ['online_sync_receipts',1],['online_conversion_documents',4],['online_conversion_documents',3],['online_conversion_receipts',1],
+  ]);
+  assert.equal(steps.at(-1).outcome,'complete');
+  for(const table of ['online_sync_receipts','online_conversion_documents','online_conversion_receipts','cloud_account_keys']) assert.equal(count(table),0);
+  assert.equal(db.sqlite.prepare('SELECT '+TERMINAL_HEALTH_ERASURE_PROVEN_SQL+' AS proven FROM sync_subjects s WHERE uid=?').get(owner).proven,1);
+  assert.equal(db.sqlite.prepare('SELECT write_protocol FROM sync_state WHERE uid=?').get(owner).write_protocol,4);
 }));
