@@ -18,6 +18,7 @@ import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCiph
 import { selectBackupDeviceDrafts } from '../../../src/lib/backupDeviceDraftSelection';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
 import { sealLocalText } from '../../../src/lib/sync/secureArchiveCipher';
+import { classifyOnlineDraftAttempt, newOnlineDraftLedger, newOnlineAttemptId, prepareOnlineDraftAttempt, settleOnlineDraftAttempt } from '../../../src/lib/sync/onlineDraftAttempt';
 
 type Fixture = Awaited<ReturnType<typeof createCloudKeyHttpFixture>>;
 const editBase = async (f: Fixture, revision: number) => ({
@@ -251,6 +252,155 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(f.count('sync_replicas', uid)).toBe(0);
             } finally { realm.close(); }
         } finally { f.close(); }
+    });
+
+    it.each(['routine', 'steps', 'cardio'] as const)(
+        'recovers a %s draft after its real IndexedDB transaction aborts following the device marker', async kind => {
+            const f = await createCloudKeyHttpFixture([uid]);
+            const date = '2026-11-20';
+            const name = kind === 'routine' ? 'draft_routine' : 'draft:activity-' + kind + ':' + date;
+            const slot = protectedDeviceKey(name, owner);
+            const open = async (realm: Awaited<ReturnType<typeof openKindeOnlineFitnessRealm>>, write: boolean) => {
+                if (kind === 'routine') {
+                    const draft = await realm.openRoutineDraft();
+                    if (write) draft.write({ name: 'Bozza dopo abort', exercises: [] });
+                    return { initial: draft.initial, save: () => realm.saveRoutineDraft(draft),
+                        expected: { name: 'Bozza dopo abort', submitted: false } };
+                }
+                if (kind === 'steps') {
+                    const draft = await realm.openStepsDraft(date);
+                    if (write) draft.write('7654');
+                    return { initial: draft.initial, save: () => realm.saveStepsDraft(draft),
+                        expected: { steps: '7654', submitted: false } };
+                }
+                const draft = await realm.openCardioDraft(date, null);
+                if (write) draft.write({ ...draft.initial.values, modality: 'bike', durationMinutes: '35',
+                    intensity: 'moderate', notes: 'Bozza dopo abort' });
+                return { initial: draft.initial, save: () => realm.saveCardioDraft(draft),
+                    expected: { values: { modality: 'bike', durationMinutes: '35', notes: 'Bozza dopo abort' }, submitted: false } };
+            };
+            try {
+                await switched(f);
+                const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+                const realm = await openKindeOnlineFitnessRealm(options);
+                try {
+                    const draft = await open(realm, true);
+                    const before = localStorage.getItem(slot);
+                    expect(before).toMatch(/^tlb-sealed:v1:/);
+                    let aborted = false;
+                    const put = IDBObjectStore.prototype.put;
+                    const fault = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value, key) {
+                        const request = put.call(this, value, key);
+                        if (!aborted && key === 'logbook:v2:' + owner && localStorage.getItem(slot) !== before) {
+                            aborted = true;
+                            this.transaction.abort();
+                        }
+                        return request;
+                    });
+                    try { await expect(draft.save()).rejects.toThrow(); }
+                    finally { fault.mockRestore(); }
+                    expect(aborted).toBe(true);
+                    expect(localStorage.getItem(slot)).not.toBe(before);
+                    expect(f.count('online_sync_receipts', uid)).toBe(0);
+                    const grant = await unlockVaultForOwner(owner);
+                    try {
+                        const file = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                        const marked = JSON.parse(file.device.recovery[name]);
+                        const marker = kind === 'routine' ? marked.onlineAttempt : JSON.parse(marked.values.onlineAttempt);
+                        expect(marker).toMatchObject({ attemptId: expect.stringMatching(/^[a-f0-9]{32}$/), previousId: null });
+                        expect(classifyOnlineDraftAttempt(file.device.envelope.draftAttempts, name, marker)).toBe('aborted');
+                        expect(file.device.envelope).not.toHaveProperty('pending');
+                    } finally { grant.release(); }
+                } finally { realm.close(); }
+
+                // Reopen a new realm, not the original in-memory controller.
+                const restarted = await openKindeOnlineFitnessRealm(options);
+                try {
+                    const recovered = await open(restarted, false);
+                    expect(recovered.initial).toMatchObject(recovered.expected);
+                    expect(await recovered.save()).toMatchObject({
+                        outcome: { kind: 'cloud-acknowledged' }, draftCleared: true,
+                    });
+                    expect(f.count('online_sync_receipts', uid)).toBe(1);
+                    const data = restarted.snapshot()?.data;
+                    if (kind === 'routine') expect(data?.routines).toMatchObject([{ name: 'Bozza dopo abort' }]);
+                    else if (kind === 'steps') expect(data?.nutrition?.[date]?.steps).toBe(7654);
+                    else expect(data?.nutrition?.[date]?.cardioSessions).toMatchObject([{ notes: 'Bozza dopo abort' }]);
+                } finally { restarted.close(); }
+            } finally { f.close(); }
+        },
+    );
+
+    it('keeps a pending draft across lost ACK, then proves its original receipt without duplicate creation', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            let dropped = false;
+            const lossy = firstPartySession(f, (path, _init, response) => {
+                if (path === '/v1/sync/online/commit' && response.status === 200) {
+                    dropped = true; throw Error('lost commit response');
+                }
+                if (dropped && path === '/v1/sync/online/receipt') throw Error('connection interrupted');
+                return response;
+            });
+            const slot = protectedDeviceKey('draft_routine', owner);
+            const first = await openKindeOnlineFitnessRealm({ ...lossy, expected: principal });
+            try {
+                const draft = await first.openRoutineDraft();
+                draft.write({ name: 'Una sola scheda', exercises: [] });
+                expect(await first.saveRoutineDraft(draft)).toMatchObject({
+                    outcome: { kind: 'local-pending' }, draftCleared: false,
+                });
+                expect(dropped).toBe(true);
+                expect(localStorage.getItem(slot)).toMatch(/^tlb-sealed:v1:/);
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+            } finally { first.close(); }
+            const paths: string[] = [];
+            const options = { ...firstPartySession(f, (path, _init, response) => { paths.push(path); return response; }), expected: principal };
+            const restarted = await openKindeOnlineFitnessRealm(options);
+            try {
+                const recovered = await restarted.openRoutineDraft();
+                expect(recovered.initial).toMatchObject({ name: 'Una sola scheda', submitted: true });
+                expect(restarted.snapshot()?.data.routines).toMatchObject([{ name: 'Una sola scheda' }]);
+                await expect(restarted.saveRoutineDraft(recovered)).rejects.toThrow('già tentato');
+                expect(paths).toContain('/v1/sync/online/receipt');
+                expect(paths).not.toContain('/v1/sync/online/commit');
+                const grant = await unlockVaultForOwner(owner);
+                try {
+                    const file = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                    const marker = JSON.parse(file.device.recovery.draft_routine).onlineAttempt;
+                    expect(classifyOnlineDraftAttempt(file.device.envelope.draftAttempts, 'draft_routine', marker)).toBe('confirmed');
+                } finally { grant.release(); }
+                recovered.discard();
+                expect(localStorage.getItem(slot)).toBeNull();
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+            } finally { restarted.close(); }
+        } finally { f.close(); }
+    });
+
+    it('distinguishes aborted, durable, superseded and lost-vault markers without relying on matching business values', () => {
+        const ledger = newOnlineDraftLedger();
+        const name = 'draft_routine';
+        const id = newOnlineAttemptId();
+        const requestHash = 'a'.repeat(64);
+        const first = prepareOnlineDraftAttempt(ledger, id, requestHash);
+        let marker!: Parameters<typeof classifyOnlineDraftAttempt>[2];
+        first.register(name, value => { marker = value; });
+        const staged = first.result()!;
+        expect(classifyOnlineDraftAttempt(ledger, name, marker)).toBe('aborted');
+        expect(classifyOnlineDraftAttempt(staged, name, marker)).toBe('staged');
+        const confirmed = settleOnlineDraftAttempt(staged, { batch: { batchId: id }, requestHash }, 'confirmed');
+        expect(classifyOnlineDraftAttempt(confirmed, name, marker)).toBe('confirmed');
+        expect(classifyOnlineDraftAttempt(settleOnlineDraftAttempt(staged, { batch: { batchId: id }, requestHash }, 'recovery'), name, marker)).toBe('recovery');
+        expect(classifyOnlineDraftAttempt(newOnlineDraftLedger(), name, marker)).toBe('unknown');
+        expect(classifyOnlineDraftAttempt(undefined, name, marker)).toBe('unknown');
+        expect(classifyOnlineDraftAttempt(confirmed, name, { ...marker, requestHash: 'b'.repeat(64) })).toBe('unknown');
+        const later = prepareOnlineDraftAttempt(confirmed, newOnlineAttemptId(), null);
+        let newer!: typeof marker;
+        later.register(name, value => { newer = value; });
+        expect(classifyOnlineDraftAttempt(confirmed, name, newer)).toBe('aborted');
+        expect(classifyOnlineDraftAttempt(later.result(), name, newer)).toBe('unchanged');
+        expect(classifyOnlineDraftAttempt(later.result(), name, marker)).toBe('unknown');
     });
 
     it('exports real measurement, sleep and cycle drafts without making their account witnesses portable', async () => {
