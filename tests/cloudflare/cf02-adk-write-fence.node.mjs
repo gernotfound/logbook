@@ -3,6 +3,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
+import { createHash } from 'node:crypto';
+import { wrapCloudAccountDataKey } from '../../cloudflare/api/cloud-key-crypto.mjs';
 import { applyCurrentD1RecoverySchema } from './current-d1-schema.mjs';
 import worker from '../../cloudflare/api/worker.mjs';
 import { releaseCloudAccountDataKey } from '../../cloudflare/api/cloud-key-store.mjs';
@@ -198,6 +200,52 @@ void test('the key issuance and writable replica fences accept the exact consent
   } finally { f.close(); }
 });
 
+// Build the actual historical rows with their original SQL fences. Current
+// runtime adapters require the full ledger and must not run on schema 0010.
+function historicalHash(value) {
+  function sorted(v) {
+    if (Array.isArray(v)) return v.map(sorted);
+    if (v !== null && typeof v === 'object') {
+      return Object.fromEntries(Object.keys(v).sort().map(key => [key, sorted(v[key])]));
+    }
+    return v;
+  }
+  return createHash('sha256').update(JSON.stringify(sorted(value))).digest('hex');
+}
+async function populate0010(f, key) {
+  const uid = 'owner-a', now = Date.now(), expires = now + 86400000;
+  const wrapped = await wrapCloudAccountDataKey(uid, key, KEK);
+  const enrolled = claim();
+  const replica = { slot: 's00', replicaId: enrolled.candidateReplicaId, generation: 1 };
+  const input = commit(replica);
+  f.sqlite.exec('BEGIN IMMEDIATE');
+  try {
+    f.sqlite.prepare(`INSERT INTO cloud_account_keys
+      (uid,consent_revision,format,version,key_version,iv,ciphertext,tag,issued_at_ms)
+      VALUES (?,1,?,1,1,?,?,?,?)`).run(uid, wrapped.format, wrapped.iv, wrapped.ciphertext, wrapped.tag, now);
+    f.sqlite.prepare(`INSERT INTO sync_replica_mutations
+      (uid,mutation_id,request_hash,action,expected_revision,committed_revision,
+       consent_revision,fence_epoch,slot,replica_id,generation,last_seq,
+       checkpoint_at_ms,lease_until_ms,checkpoint_clock_json)
+      VALUES (?,?,?,'register',0,1,1,1,'s00',?,1,0,?,?,'{}')`)
+      .run(uid,enrolled.mutationId,historicalHash(enrolled),replica.replicaId,now,expires);
+    f.sqlite.prepare(`INSERT INTO sync_replicas
+      (uid,slot,replica_id,generation,lease_until_ms,checkpoint_at_ms,checkpoint_clock_json,last_seq,status)
+      VALUES (?,'s00',?,1,?,?,'{}',0,'active')`).run(uid,replica.replicaId,expires,now);
+    f.sqlite.prepare('UPDATE sync_state SET revision=1 WHERE uid=? AND revision=0').run(uid);
+    f.sqlite.prepare(`INSERT INTO sync_receipts
+      (uid,batch_id,request_hash,expected_revision,committed_revision,
+       consent_revision,fence_epoch,slot,replica_id,generation,last_seq,document_count)
+      VALUES (?,?,?,1,2,1,1,'s00',?,1,1,1)`).run(uid,input.batchId,historicalHash(input),replica.replicaId);
+    f.sqlite.prepare("INSERT INTO sync_documents (uid,path,envelope_json,revision) VALUES (?,'',?,2)")
+      .run(uid,JSON.stringify(input.documents[0].document));
+    f.sqlite.prepare("UPDATE sync_replicas SET last_seq=1 WHERE uid=? AND slot='s00'").run(uid);
+    f.sqlite.prepare('UPDATE sync_state SET revision=2 WHERE uid=? AND revision=1').run(uid);
+    f.sqlite.exec('COMMIT');
+  } catch (error) { f.sqlite.exec('ROLLBACK'); throw error; }
+  return input;
+}
+
 void test('0011 preserves a populated 0010 database and the exact existing ADK and commit receipt', () =>
   withFixture(async f => {
     const clockMigration = MIGRATIONS.findIndex(name => name === '0011_integer_cloud_key_clock.sql');
@@ -206,13 +254,9 @@ void test('0011 preserves a populated 0010 database and the exact existing ADK a
     f.owner('owner-b');
     f.sqlite.prepare('UPDATE auth_sessions SET revoked_at_ms=? WHERE uid=?').run(Date.now(), 'owner-b');
 
-    const originalKey = await provision(f);
+    const originalKey = crypto.getRandomValues(new Uint8Array(32));
     try {
-      const enrolled = await http(f, 'replica/claim', claim());
-      assert.equal(enrolled.status, 200);
-      const input = commit(enrolled.body.replica);
-      const saved = await http(f, 'commit', input);
-      assert.equal(saved.status, 200);
+      const input = await populate0010(f, originalKey);
       assert.equal(currentRevision(f), 2);
 
       const tables = [
@@ -242,6 +286,13 @@ void test('0011 preserves a populated 0010 database and the exact existing ADK a
         throw error;
       }
 
+      // Verify the exact historical upgrade above, then advance to the
+      // supported schema before exercising the current HTTP/key runtime.
+      apply(f.sqlite, clockMigration + 1);
+      const supportedBefore = snapshot();
+      assert.deepEqual(supportedBefore.cloud_account_keys, before.cloud_account_keys);
+      assert.deepEqual(supportedBefore.sync_receipts, before.sync_receipts);
+      assert.deepEqual(supportedBefore.sync_documents, before.sync_documents);
       const reopenedKey = await provision(f);
       try {
         assert.ok(isDeepStrictEqual(reopenedKey, originalKey), 'the existing ADK must be unchanged');
@@ -249,7 +300,7 @@ void test('0011 preserves a populated 0010 database and the exact existing ADK a
       const replay = await http(f, 'commit', input);
       assert.equal(replay.status, 200);
       assert.equal(replay.body.replayed, true);
-      verifyRowsUnchanged();
+      assert.deepEqual(snapshot(), supportedBefore);
     } finally { originalKey.fill(0); }
   }, { legacy: true }));
 
