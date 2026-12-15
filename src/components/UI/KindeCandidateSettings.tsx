@@ -19,11 +19,12 @@ export interface KindeAccountManagementSections {
 }
 
 /** Device preferences are shared with guest, but no guest business state or writer is read here. */
-export function KindeCandidateSettings({ management, dataExports, shareExport, onBack, onCloseArchive, onLogout, busy, returnToDiary = false }: {
+export function KindeCandidateSettings({ management, dataExports, shareExport, onBack, onCloseArchive, onLogout, busy, returnToDiary = false, initialSection = null }: {
     management: KindeAccountManagementSections;
     dataExports?: ReactNode;
     shareExport?: ReactNode;
     returnToDiary?: boolean;
+    initialSection?: SettingsSection | null;
     onBack: () => void;
     onCloseArchive?: () => void;
     onLogout: () => Promise<void>;
@@ -32,7 +33,7 @@ export function KindeCandidateSettings({ management, dataExports, shareExport, o
     const appearance = useAppearanceStore(state => state.preference);
     const setAppearance = useAppearanceStore(state => state.setPreference);
     const [isOffline, setIsOffline] = useState(!navigator.onLine);
-    const [activeSection, setActiveSection] = useState<SettingsSection | null>(null);
+    const [activeSection, setActiveSection] = useState<SettingsSection | null>(initialSection);
     const [appearanceNotSaved, setAppearanceNotSaved] = useState(false);
     const [updating, setUpdating] = useState(false);
     const [showPrivacy, setShowPrivacy] = useState(false);

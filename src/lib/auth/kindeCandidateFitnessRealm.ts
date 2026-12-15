@@ -44,6 +44,7 @@ export type KindeCandidateFitnessSnapshot = Readonly<{
     owner: string;
     principal: Readonly<Principal>;
     data: UserData;
+    recoveryCount?: number;
 }>;
 
 type MutationOutcome = Awaited<ReturnType<typeof submitKindeCandidateDomainIntent>> | { kind: 'cloud-acknowledged' };
@@ -234,7 +235,8 @@ async function openFitnessRealm({
                 if (!ready.isCurrent() || ready.owner !== owner || !permit || !isKindeSessionDeadlineCurrent(permit)
                     || ready.access.recoveryGeneration === undefined || vault?.phase !== 'active') throw new KindeCandidateBoundaryError();
                 return {
-                    snapshot: { owner, principal: { ...principal }, data: structuredClone(ready.snapshot.data) },
+                    snapshot: { owner, principal: { ...principal }, data: structuredClone(ready.snapshot.data),
+                        recoveryCount: ready.snapshot.recoveryCount },
                     permit, localReadiness: { protocol: 4 as const, vault, revision: ready.snapshot.revision,
                         recoveryGeneration: ready.access.recoveryGeneration, sessionWitness: ready.sessionWitness },
                 };
@@ -311,6 +313,7 @@ async function openFitnessRealm({
                             || ready.sessionWitness !== previous.sessionWitness
                             || ready.access.recoveryGeneration !== previous.recoveryGeneration
                             || ready.snapshot.revision !== previous.revision
+                            || ready.snapshot.recoveryCount !== visible.recoveryCount
                             || !equal(ready.snapshot.data, visible.data)) return null;
                         return permit;
                     });

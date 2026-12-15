@@ -99,6 +99,17 @@ describe('Kinde account navigation', () => {
         } finally { selected.mockRestore(); }
     });
 
+    it('opens the recovery data settings directly from the P4 Home', () => {
+        const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+        try {
+            if (ready.phase !== 'ready') throw Error('Fixture readiness missing');
+            setRealmState({ ...ready, snapshot: { ...ready.snapshot, recoveryCount: 1 } });
+            render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: <div>Recupero verificato</div> }} />);
+            fireEvent.click(screen.getByRole('button', { name: 'Recupera modifiche' }));
+            expect(screen.getByText('Recupero verificato')).toBeTruthy();
+        } finally { selected.mockRestore(); }
+    });
+
     it('remembers only verified fixed navigation, never a destination from an unopened archive', async () => {
         const remember = vi.fn();
         setRealmState({ phase: 'closed' });
