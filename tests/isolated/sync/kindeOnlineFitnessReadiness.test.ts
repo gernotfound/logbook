@@ -457,6 +457,67 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } });
     });
 
+    it('keeps unsaved profile fields encrypted across closure and renewed session, patching only those fields', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const first = await openKindeOnlineFitnessRealm({ ...firstPartySession(f, (_path, _init, response) => response), expected: principal });
+            const slot = protectedDeviceKey('draft_profile', owner);
+            const original = await first.openProfileDraft();
+            original.write('height', '184');
+            original.write('gender', '');
+            const raw = localStorage.getItem(slot);
+            expect(raw).toMatch(/^tlb-sealed:v1:/);
+            expect(raw).not.toContain('"height"');
+            expect(f.count('online_sync_receipts', uid)).toBe(0);
+            first.close();
+            expect(() => original.write('height', '999')).toThrow();
+            const issued = await issueVerifiedSession(f.db, uid);
+            f.sessions.set(uid, { cookies: issued.setCookies.map((x: string) => x.split(';')[0]).join('; '),
+                csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'profile.patch', patch: { dob: '2000-01-01' } } })).toEqual({ kind: 'acknowledged' });
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                const recovered = await next.openProfileDraft();
+                expect(recovered.initial).toMatchObject({ submitted: false, edits: { height: { value: '184' }, gender: { value: '' } } });
+                expect(recovered.matchesBasis(next.snapshot()?.data.profile)).toBe(true);
+                expect(localStorage.getItem(slot)).toBe(raw);
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+                expect(await next.saveProfileDraft(recovered)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+                expect(next.snapshot()?.data.profile).toMatchObject({ height: '184', gender: '', dob: '2000-01-01' });
+                expect(localStorage.getItem(slot)).toBeNull();
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+            } finally { next.close(); }
+        } finally { f.close(); }
+    });
+
+    it('preserves the original encrypted profile draft when a touched field diverges', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const first = await openKindeOnlineFitnessRealm(options);
+            const slot = protectedDeviceKey('draft_profile', owner);
+            const draft = await first.openProfileDraft();
+            draft.write('height', '184');
+            const raw = localStorage.getItem(slot);
+            first.close();
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'profile.patch', patch: { height: '190' } } })).toEqual({ kind: 'acknowledged' });
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                const recovered = await next.openProfileDraft();
+                expect(recovered.matchesBasis(next.snapshot()?.data.profile)).toBe(false);
+                await expect(next.saveProfileDraft(recovered)).rejects.toThrow('Profilo cambiato');
+                expect(localStorage.getItem(slot)).toBe(raw);
+                expect(next.snapshot()?.data.profile?.height).toBe('190');
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+            } finally { next.close(); }
+        } finally { f.close(); }
+    });
+
     it('preserves raw planning input across realm closure and a replacement session, then saves only on explicit action', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {

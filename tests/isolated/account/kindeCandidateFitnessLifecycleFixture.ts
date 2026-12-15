@@ -31,6 +31,8 @@ export function mockRealm() {
         retainForeground: vi.fn(() => false),
         revalidateForeground: vi.fn(async () => false),
         submit: vi.fn(async () => ({ kind: 'cloud-acknowledged' as const, operations: 1 })),
+        openProfileDraft: vi.fn<KindeCandidateFitnessRealm['openProfileDraft']>(),
+        saveProfileDraft: vi.fn<KindeCandidateFitnessRealm['saveProfileDraft']>(),
         openPlanningDraft: vi.fn<KindeCandidateFitnessRealm['openPlanningDraft']>(),
         savePlanningDraft: vi.fn<KindeCandidateFitnessRealm['savePlanningDraft']>(),
         openRoutineDraft: vi.fn<KindeCandidateFitnessRealm['openRoutineDraft']>(),

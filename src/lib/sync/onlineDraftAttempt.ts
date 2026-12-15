@@ -24,6 +24,7 @@ const targetSchema = z.discriminatedUnion('kind', [
     z.strictObject({ kind: z.literal('day-fields'), date, fields: z.array(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]*$/)).min(1).max(64) }),
     z.strictObject({ kind: z.literal('cardio'), date, id: businessId }),
     z.strictObject({ kind: z.literal('nutrition-planning') }),
+    z.strictObject({ kind: z.literal('profile-fields'), fields: z.array(z.enum(['dob', 'height', 'gender'])).min(1).max(3) }),
     z.strictObject({ kind: z.literal('active-workout') }),
     z.strictObject({ kind: z.literal('workout-closure'), id: businessId }),
 ]);
@@ -48,6 +49,7 @@ export function onlineDraftTarget(operations: readonly DomainOperation[]): Targe
         case 'exercise.edit': return entity('library', op.id);
         case 'training-cycle.upsert': return entity('trainingCycles', op.cycle.id);
         case 'history.upsert': return entity('history', op.workout.id);
+        case 'profile.patch': return valid({ kind: 'profile-fields', fields: Object.keys(op.patch).sort() });
         case 'nutrition-planning.replace': return { kind: 'nutrition-planning' };
         case 'nutrition-day.patch': return valid({ kind: 'day-fields', date: op.date, fields: Object.keys(op.patch).sort() });
         case 'activity-steps.set': return { kind: 'day-fields', date: op.date, fields: ['steps', 'stepsCapturedAt', 'stepsSource'] };
@@ -70,6 +72,7 @@ export function readOnlineDraftTarget(data: UserData, target: Target): unknown {
                 ? { value: day[field] } : null);
         }
         case 'cardio': return data.nutrition?.[target.date]?.cardioSessions?.find(item => item.id === target.id) ?? null;
+        case 'profile-fields': return target.fields.map(field => data.profile?.[field] === undefined ? null : { value: data.profile[field] });
         case 'nutrition-planning': return { plan: data.nutritionPlanning ?? null, origin: data.nutritionPlanningOrigin ?? null };
         case 'active-workout': return data.activeWorkout ?? null;
         case 'workout-closure': return { active: data.activeWorkout?.id === target.id,

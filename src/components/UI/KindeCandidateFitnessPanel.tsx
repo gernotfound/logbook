@@ -406,7 +406,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             <div id={`${dataId}-panel-activity`} role="tabpanel" className="data-sub-view active" aria-labelledby={`${dataId}-tab-activity`}
                                 style={{ display: phase === 'ready' && dataTab === 'activity' ? 'block' : 'none' }}><KindeCandidateActivity realm={realm} /></div>
                             <div id={`${dataId}-panel-biometry`} role="tabpanel" className="data-sub-view active" aria-labelledby={`${dataId}-tab-biometry`}
-                                style={{ display: phase === 'ready' && dataTab === 'biometry' ? 'block' : 'none' }}><KindeCandidateBiometry realm={realm} /></div>
+                                style={{ display: phase === 'ready' && dataTab === 'biometry' ? 'block' : 'none' }}><KindeCandidateBiometry realm={realm} isActive={!settingsOpen && section === 'data' && dataTab === 'biometry'} /></div>
                         </div>
                     </>}
                     {phase === 'ready' && <BottomNavContent

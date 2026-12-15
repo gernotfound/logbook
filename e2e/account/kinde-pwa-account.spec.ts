@@ -911,3 +911,41 @@ test('the real P4 App preserves an incomplete encrypted plan through navigation,
         expect(onlineActivationReceipts()).toBe(1);
     }, { onlineAccount: true });
 });
+
+test('the real P4 biometric editor keeps an encrypted draft through reload and commits only on explicit save', async ({ browser }) => {
+    test.setTimeout(120_000);
+    await withKindeHostedPwa(browser, async ({ first, receipts, onlineActivationReceipts, activeReplicaCount }) => {
+        await first.bringToFront();
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        const height = first.getByLabel(/^Altezza/);
+        const dob = first.getByLabel('Data di nascita');
+        await height.fill('184');
+        await dob.fill('2000-01-01');
+        await expect(first.getByText(/Bozza cifrata conservata/)).toBeVisible();
+        const rawDraft = () => first.evaluate(() => Object.keys(localStorage)
+            .filter(key => key.endsWith(':sealed:draft_profile')).map(key => localStorage.getItem(key)));
+        const sealed = await rawDraft();
+        expect(sealed).toHaveLength(1);
+        expect(sealed[0]).toMatch(/^tlb-sealed:v1:/);
+        expect(sealed[0]).not.toContain('2000-01-01');
+        expect(receipts()).toBe(0);
+        await first.reload();
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        await expect(height).toHaveValue('184');
+        await expect(dob).toHaveValue('2000-01-01');
+        expect(await rawDraft()).toEqual(sealed);
+        expect(receipts()).toBe(0);
+        await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
+        await expect.poll(receipts).toBe(1);
+        await expect(height).toHaveValue('184');
+        await expect(dob).toHaveValue('2000-01-01');
+        await expect.poll(rawDraft).toEqual([]);
+        expect(activeReplicaCount()).toBe(0);
+        expect(onlineActivationReceipts()).toBe(1);
+    }, { onlineAccount: true });
+});

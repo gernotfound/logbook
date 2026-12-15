@@ -9,6 +9,7 @@ import {
 } from '../../lib/auth/kindeCandidateFitnessRealm';
 import type { DomainOperationBatch } from '../../lib/sync/domainOperations';
 import type { UserData } from '../../types';
+import type { KindeProfileDraft } from '../../lib/auth/kindeCandidateProfileDraft';
 import type { KindePlanningDraft } from '../../lib/auth/kindeCandidatePlanningDraft';
 import type { KindeRoutineDraft } from '../../lib/auth/kindeCandidateRoutineDraft';
 import type { KindeExerciseDraft } from '../../lib/auth/kindeCandidateExerciseDraft';
@@ -338,6 +339,7 @@ export function useKindeCandidateFitnessLifecycle({
             ? await active.submit(operation, verifyBasis) : await active.submit(operation) }))).outcome;
     };
 
+    const saveProfileDraft = (draft: KindeProfileDraft) => runMutation(active => active.saveProfileDraft(draft));
     const savePlanningDraft = (draft: KindePlanningDraft) => runMutation(active => active.savePlanningDraft(draft));
     const saveRoutineDraft = (draft: KindeRoutineDraft) => runMutation(active => active.saveRoutineDraft(draft));
     const saveExerciseDraft = (draft: KindeExerciseDraft) => runMutation(active => active.saveExerciseDraft(draft));
@@ -385,6 +387,8 @@ export function useKindeCandidateFitnessLifecycle({
         state: state.phase !== 'closed' && (!enabled || state.view !== session.view)
             ? CLOSED : state,
         open, submit, recheck, suspend, captureEditWitness,
+        openProfileDraft: () => openDraft(active => active.openProfileDraft()),
+        saveProfileDraft,
         openPlanningDraft: () => openDraft(active => active.openPlanningDraft()),
         savePlanningDraft,
         openRoutineDraft: (id?: string) => openDraft(active => active.openRoutineDraft(id)),

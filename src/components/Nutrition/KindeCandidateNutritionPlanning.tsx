@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { KindeOnlineEditor } from '../UI/KindeOnlineEditor';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { accountFitnessProtocol } from '../../lib/auth/accountFitnessProtocol';
 import type { KindePlanningDraft } from '../../lib/auth/kindeCandidatePlanningDraft';
@@ -37,67 +37,14 @@ function PersistedPlanningForm({ realm, snapshot, draft, onSave, onDiscard }: {
     </>;
 }
 
-function OnlinePlanning({ realm, snapshot }: { realm: Realm; snapshot: Snapshot }) {
-    const latestRealm = useRef(realm);
-    const saving = useRef(false);
-    const [opened, setOpened] = useState<{ snapshot: Snapshot; draft: KindePlanningDraft; isCurrent: () => boolean } | null>(null);
-    const [error, setError] = useState<Snapshot | null>(null);
-    const [retry, setRetry] = useState(0);
-    const showConfirm = useDialogStore(state => state.showConfirm);
-    const showAlert = useDialogStore(state => state.showAlert);
-    useEffect(() => { latestRealm.current = realm; }, [realm]);
-    useEffect(() => {
-        let cancelled = false;
-        let handle: KindePlanningDraft | undefined;
-        // A StrictMode cleanup must not start a second device-lock acquisition.
-        queueMicrotask(() => {
-            if (cancelled) return;
-            void (async () => {
-                const active = latestRealm.current;
-                const witness = active.captureEditWitness();
-                if (!witness?.isCurrent()) { setError(snapshot); return; }
-                try {
-                    handle = await active.openPlanningDraft();
-                    if (cancelled || !witness.isCurrent()) { handle.close(); return; }
-                    setOpened({ snapshot, draft: handle, isCurrent: witness.isCurrent });
-                    setError(null);
-                } catch {
-                    if (!cancelled) setError(snapshot);
-                }
-            })();
-        });
-        return () => {
-            cancelled = true;
-            // A save owns its draft until the atomic marker/receipt path settles.
-            if (!saving.current) handle?.close();
-        };
-    }, [snapshot, retry]);
-    const entry = opened?.snapshot === snapshot && opened.isCurrent() && error !== snapshot ? opened : null;
-    if (!entry) return error === snapshot
-        ? <p role="alert">Impossibile aprire la pianificazione. La bozza esistente è conservata. <button type="button" className="btn" onClick={() => { setError(null); setOpened(null); setRetry(value => value + 1); }}>Riprova</button></p>
-        : <p role="status">Apertura pianificazione…</p>;
-    const save = async () => {
-        if (saving.current || !entry.isCurrent()) throw new Error('Sessione cambiata.');
-        saving.current = true;
-        try {
-            const result = await realm.savePlanningDraft(entry.draft);
-            return result.outcome.kind === 'local-pending' ? 'local-pending' as const : 'durable' as const;
-        } finally { saving.current = false; }
-    };
-    const discard = async () => {
-        if (saving.current || !entry.isCurrent()) return;
-        if (!await showConfirm('Eliminare la bozza di pianificazione da questo dispositivo?') || !entry.isCurrent() || saving.current) return;
-        try {
-            entry.draft.discard();
-            setOpened(null);
-            setRetry(value => value + 1);
-        } catch { if (entry.isCurrent()) await showAlert('Impossibile eliminare la bozza.'); }
-    };
-    return <PersistedPlanningForm realm={realm} snapshot={snapshot} draft={entry.draft} onSave={save} onDiscard={() => { void discard(); }} />;
-}
-
 export function KindeCandidateNutritionPlanning({ realm, isActive = true }: { realm: Realm; isActive?: boolean }) {
     if (accountFitnessProtocol() !== 4) return <OrdinaryPlanning realm={realm} />;
-    return isActive && realm.state.phase === 'ready'
-        ? <OnlinePlanning realm={realm} snapshot={realm.state.snapshot} /> : null;
+    if (!isActive || realm.state.phase !== 'ready') return null;
+    const { snapshot } = realm.state;
+    return <KindeOnlineEditor realm={realm} snapshot={snapshot} label="la pianificazione"
+            open={active => active.openPlanningDraft()} saveDraft={(active, draft) => active.savePlanningDraft(draft)}
+            render={(draft, save, discard) => <PersistedPlanningForm realm={realm}
+                snapshot={snapshot}
+                draft={draft} onSave={async () => (await save()).outcome.kind === 'local-pending' ? 'local-pending' : 'durable'}
+                onDiscard={discard} />} />;
 }

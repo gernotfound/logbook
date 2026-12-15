@@ -13,5 +13,5 @@ export const protectedDeviceKey = (name: string, owner = storageOwner()) => {
 // recovery evidence; their inclusion does not grant portable restore.
 export const ACCOUNT_EDITOR_DRAFT_KEYS = [
     'draft_routine', 'draft_exercise', 'draft_measurement', 'draft_sleep',
-    'draft_training_cycle', 'draft_nutrition_planning', 'draft:active-workout', 'draft:history-workout',
+    'draft_training_cycle', 'draft_nutrition_planning', 'draft_profile', 'draft:active-workout', 'draft:history-workout',
 ] as const;
