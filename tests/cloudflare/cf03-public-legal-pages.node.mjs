@@ -110,6 +110,13 @@ void test('public and in-app legal document bodies are identical', () => {
     assert.match(html, /creazione verificata dell'account/);
     assert.match(html, /ultima attività registrata/);
   }
+  // Article 21 requires the right of objection to be presented distinctly; Art. 12 protects access to rights.
+  for (const document of [privacy, appPrivacy]) {
+    assert.match(document, /<p><strong>Diritto di opposizione:<\/strong> puoi opporti in qualsiasi momento/);
+    assert.match(document, /L'esercizio dei diritti è di regola gratuito/);
+    assert.match(document, /richieste manifestamente infondate o eccessive/);
+    assert.match(document, /ricorso giurisdizionale/);
+  }
   for (const phrase of ['statistiche aggregate di base', 'account registrati e attivi per Kinde', 'Non aggiungiamo strumenti di tracciamento delle visite', 'addestramento di sistemi di intelligenza artificiale', 'entro un mese dalla ricezione', 'altri due mesi']) {
     assert.ok(privacy.includes(phrase), 'privacy product decision: ' + phrase);
   }
