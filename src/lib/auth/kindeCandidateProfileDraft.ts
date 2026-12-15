@@ -14,7 +14,7 @@ const schema = z.strictObject({
         && record.selected.every(name => !!record.edits[name]))));
 type Draft = z.infer<typeof schema>;
 
-export type ProfileRecoveryEntry = {
+type ProfileRecoveryEntry = {
     field: ProfileField; basis: string | null; proposed: string; current: string | null;
     status: 'available' | 'already-current' | 'conflict';
 };
@@ -39,7 +39,7 @@ function review(edits: Draft['edits'], profile: UserProfile | undefined): Profil
     });
 }
 
-function afterEquivalent(record: Draft): Draft | null {
+function afterResolution(record: Draft): Draft | null {
     if (!record.submitted || !record.selected) throw new Error('Tentativo profilo non verificabile.');
     const edits = { ...record.edits };
     for (const name of record.selected) delete edits[name];
@@ -51,7 +51,7 @@ export async function openKindeCandidateProfileDraft(scope: KindeDraftScope, dat
     const device = await openKindeCatalogDraft<Draft>({
         ...scope, key: 'draft_profile', parse: value => schema.parse(value),
         initialize: () => ({ version: 1, submitted: false, edits: {}, selected: null }),
-        resetAfterAbort: record => ({ ...record, submitted: false, selected: null }), afterEquivalent,
+        resetAfterAbort: record => ({ ...record, submitted: false, selected: null }), afterResolution,
     });
     try {
         const draft = device.current();

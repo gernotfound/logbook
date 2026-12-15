@@ -167,11 +167,13 @@ export async function openKindeCandidateWorkoutDraft({
             return device.editable();
         };
         const verify = () => { device.current(); };
-        draftRegistry.register(verify);
-        const unregisterRecovery = requiredUpdateRecoveryRegistry.register(verify);
+        // P4 is already registered by the shared device controller.
+        // Keep the old workout-only registration for P3 until cutover.
+        if (!resolveAttempt) draftRegistry.register(verify);
+        const unregisterRecovery = !resolveAttempt ? requiredUpdateRecoveryRegistry.register(verify) : undefined;
         const close = () => {
-            draftRegistry.unregister(verify);
-            unregisterRecovery();
+            if (!resolveAttempt) draftRegistry.unregister(verify);
+            unregisterRecovery?.();
             device.close();
         };
         const discard = () => { device.discard(); close(); };

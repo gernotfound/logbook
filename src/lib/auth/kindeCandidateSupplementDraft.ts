@@ -131,7 +131,7 @@ function reviewIntake(entry: SupplementIntakeDraft, data: UserData): SupplementI
         result: { date: entry.date, supplement: supplement.name, unit: supplement.unit, amount } });
 }
 
-function afterEquivalent(record: SupplementDraftRecord): SupplementDraftRecord | null {
+function afterResolution(record: SupplementDraftRecord): SupplementDraftRecord | null {
     if (!record.submitted || !record.selection) throw new Error('Tentativo integratore non verificabile.');
     const selection = record.selection;
     const remaining = { ...record, submitted: false, selection: null,
@@ -147,7 +147,7 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
     if (!scope.resolveAttempt) throw new Error('Editor integratori online non disponibile.');
     const device = await openKindeCatalogDraft<SupplementDraftRecord>({
         ...scope, key: 'draft_supplements', parse: value => recordSchema.parse(value), initialize: initial,
-        resetAfterAbort: record => ({ ...record, submitted: false, selection: null }), afterEquivalent,
+        resetAfterAbort: record => ({ ...record, submitted: false, selection: null }), afterResolution,
     });
     try {
         const store = (next: SupplementDraftRecord) => {

@@ -43,11 +43,11 @@ export type KindeCatalogDraftController<Handle> = {
 };
 
 export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
-    owner, key, revision, permitted, parse, initialize, expectedRaw, resolveAttempt, resetAfterAbort, afterEquivalent,
+    owner, key, revision, permitted, parse, initialize, expectedRaw, resolveAttempt, resetAfterAbort, afterResolution,
 }: KindeDraftScope & {
     key: typeof ACCOUNT_EDITOR_DRAFT_KEYS[number];
     resetAfterAbort?: (submitted: T) => T;
-    afterEquivalent?: (submitted: T) => T | null;
+    afterResolution?: (submitted: T) => T | null;
     parse: (value: unknown) => T;
     initialize: () => T;
     expectedRaw?: string;
@@ -78,7 +78,7 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
                 // Reconcile it in its own controller, never delete that copy.
                 if ((attemptStatus === 'equivalent' || (attemptStatus === 'kept-current' && key !== 'draft:active-workout')) && expectedRaw === undefined
                     && (key !== 'draft:active-workout' || ('closing' in draft && draft.closing === true))) {
-                    const remaining = afterEquivalent?.(draft) ?? null;
+                    const remaining = afterResolution?.(draft) ?? null;
                     const next = remaining === null ? null : parse(remaining);
                     if (next?.submitted) throw new Error('Riconciliazione bozza non verificabile.');
                     raw = device.replace(raw, next === null ? null : encodeAccountWorkoutRecoveryDraft(key, owner, revision, next));
@@ -127,8 +127,8 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
         // A composite slot may retain other untouched inputs after exactly
         // one acknowledged operation. Never clear those along with its marker.
         const clearConfirmed = () => {
-            if (!afterEquivalent) { discard(); return; }
-            const remaining = afterEquivalent(current());
+            if (!afterResolution) { discard(); return; }
+            const remaining = afterResolution(current());
             if (remaining === null) clear();
             else {
                 if (remaining.submitted) throw new Error('Riconciliazione bozza non verificabile.');

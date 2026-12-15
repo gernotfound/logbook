@@ -13,7 +13,7 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
     saveDraft: (realm: Realm, draft: Draft) => Promise<DraftSave>;
 }) {
     const latest = useRef({ realm, open });
-    const saving = useRef(false);
+    const saving = useRef<Draft | null>(null);
     const [opened, setOpened] = useState<{ snapshot: Snapshot; draft: Draft; isCurrent: () => boolean } | null>(null);
     const [error, setError] = useState<Snapshot | null>(null);
     const [retry, setRetry] = useState(0);
@@ -46,17 +46,22 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
         return () => {
             cancelled = true;
             // A save owns its draft until the atomic marker/receipt path settles.
-            if (!saving.current) handle?.close();
+            if (saving.current !== handle) handle?.close();
         };
     }, [snapshot, retry]);
     const entry = snapshot && opened?.snapshot === snapshot && opened.isCurrent() && error !== snapshot ? opened : null;
     const reopen = () => { setError(null); setOpened(null); setRetry(value => value + 1); };
     const save = async (commit = saveDraft) => {
         if (saving.current || !entry?.isCurrent()) throw new Error('Sessione cambiata.');
-        saving.current = true;
+        saving.current = entry.draft;
         try {
             return await commit(realm, entry.draft);
-        } finally { saving.current = false; }
+        } finally {
+            saving.current = null;
+            // Cleanup may have deferred releasing the lease while a save
+            // was running. A rejected pre-stage save need not close its realm.
+            if (!entry.isCurrent()) entry.draft.close();
+        }
     };
     const discard = async () => {
         if (saving.current || !entry?.isCurrent()) return false;
