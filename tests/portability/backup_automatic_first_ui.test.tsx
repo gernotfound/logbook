@@ -19,16 +19,17 @@ function renderBackupTab(isGuest: boolean) {
 describe('automatic-first backup experience', () => {
     it('does not tell account users that periodic manual exports are required', () => {
         const { container } = renderBackupTab(false);
-        screen.getByText(/salva automaticamente sul dispositivo e sincronizza/i);
+        screen.getByText(/le funzioni del diario richiedono una connessione a Internet/i);
         screen.getByText(/Non sono necessarie esportazioni periodiche/i);
-        screen.getByText(/Le modifiche non ancora sincronizzate/i);
+        screen.getByText(/Le modifiche non ancora confermate/i);
         screen.getByRole('button', { name: 'Backup JSON' });
         expect(container.textContent).not.toMatch(/salva periodicamente/i);
     });
 
     it('does not promise a cloud copy for unauthenticated guest data', () => {
-        renderBackupTab(true);
+        const { container } = renderBackupTab(true);
         screen.getByText(/Non esiste una copia cloud associata a un account/i);
         screen.getByText(/Il Backup JSON è facoltativo/i);
+        expect(container.textContent).not.toMatch(/storico cloud accessibile|Backup JSON completo del cloud|copia può essere parziale/i);
     });
 });

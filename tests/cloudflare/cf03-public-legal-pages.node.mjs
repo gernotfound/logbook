@@ -126,6 +126,16 @@ void test('public and in-app legal document bodies are identical', () => {
     assert.match(document, /regole inderogabili sulla competenza giurisdizionale/);
     assert.match(document, /non sostituiscono gli obblighi di sicurezza/);
   }
+  for (const document of [privacy, appPrivacy]) {
+    assert.match(document, /I dati del diario provengono dalle informazioni che inserisci o importi/);
+    assert.match(document, /la data dell'attività autenticata rilevata/);
+    assert.match(document, /prima copia dei dati/);
+    assert.match(document, /occorre comunicare la revoca/);
+    assert.doesNotMatch(document, /Google Analytics 4/);
+  }
+  for (const document of [terms, appTerms]) {
+    assert.match(document, /Non sono richiesti backup manuali/);
+  }
   for (const phrase of ['statistiche aggregate di base', 'account registrati e attivi per Kinde', 'Non aggiungiamo strumenti di tracciamento delle visite', 'addestramento di sistemi di intelligenza artificiale', 'entro un mese dalla ricezione', 'altri due mesi']) {
     assert.ok(privacy.includes(phrase), 'privacy product decision: ' + phrase);
   }

@@ -62,7 +62,7 @@ export const ConsentOverlay: React.FC = () => {
                     Aggiornamento Termini e Privacy
                 </h2>
                 <p className="ui-consent-overlay-4" style={{ margin: 0, lineHeight: "1.5" }}>
-                    Prima di continuare a utilizzare TheLogBook, leggi i documenti legali e indica separatamente le scelte richieste per i trattamenti basati sul consenso.
+                    Prima di continuare, leggi i documenti e conferma separatamente la maggiore età, l'accettazione dei Termini e il consenso per i dati relativi alla salute.
                 </p>
 
                 <div style={{ display: "flex", flexDirection: "column", gap: "0.9375rem" }}>
@@ -97,7 +97,7 @@ export const ConsentOverlay: React.FC = () => {
                             style={{ width: "1.25rem", height: "1.25rem", accentColor: "var(--primary-color)", marginTop: "0.125rem", flexShrink: 0 }}
                         />
                         <span className="ui-consent-overlay-9" style={{ lineHeight: "1.4" }}>
-                            <strong>Consenso esplicito dati salute (Art. 9 GDPR):</strong> Acconsento al trattamento dei miei dati relativi alla salute (peso, misure corporee, parametri di allenamento e alimentazione) per le finalità esclusive di tracciamento e fornitura del servizio descritte nell'Informativa sulla Privacy. Il consenso è necessario per usare le funzioni fitness. Puoi revocarlo da Impostazioni → Privacy: la revoca sospende il diario e avvia la cancellazione dei dati fitness. Per gli account non elimina l'identità di accesso; l'esportazione prima della revoca è facoltativa.
+                            <strong>Consenso esplicito dati salute (Art. 9 GDPR):</strong> Acconsento esplicitamente al trattamento dei miei dati relativi alla salute, inclusi quelli che possono emergere da allenamenti, alimentazione, misurazioni e annotazioni, per le funzioni del diario descritte nell'Informativa sulla Privacy. Il consenso è necessario per usare le funzioni fitness. Puoi revocarlo in qualsiasi momento da Impostazioni → Privacy: la revoca sospende il diario e avvia la cancellazione dei dati fitness locali in modalità ospite. Per gli account la cancellazione cloud è avviata quando la revoca viene comunicata al server; l'identità di accesso non viene eliminata dalla sola revoca. L'esportazione prima della revoca è facoltativa.
                         </span>
                     </label>
                 </div>

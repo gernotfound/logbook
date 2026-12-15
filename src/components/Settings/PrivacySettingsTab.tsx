@@ -22,8 +22,8 @@ export function PrivacySettingsTab({ onOpenTerms, onOpenPrivacy, onWithdrawHealt
                     <ChevronRight size={20} aria-hidden="true" />
                 </button>
                 {onWithdrawHealthConsent && <button type="button" className="settings-simple-row" onClick={onWithdrawHealthConsent}><span className="settings-row-copy"><strong>Revoca il consenso per i dati salute</strong><small>{isGuest
-                    ? 'Esportazione facoltativa prima della revoca; poi cancellazione dei dati ospite dal dispositivo.'
-                    : 'Esportazione facoltativa prima della revoca; poi cancellazione automatica dei dati fitness senza eliminare l’account.'}</small></span><ChevronRight size={20} aria-hidden="true" /></button>}
+                    ? 'Esportazione facoltativa prima della revoca; la revoca avvia la cancellazione dei dati ospite dal dispositivo.'
+                    : 'Esportazione facoltativa prima della revoca; quando comunicata al server, la revoca avvia la cancellazione dei dati fitness senza eliminare l’account.'}</small></span><ChevronRight size={20} aria-hidden="true" /></button>}
             </div>
         </section>
     );

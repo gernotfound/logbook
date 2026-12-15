@@ -199,7 +199,7 @@ describe('RISK-02: ConsentOverlay UI Behavior', () => {
         expect(policy).not.toMatch(/Cloudflare Web Analytics (?:è utilizzato|fornisce)/i);
         expect(policy).toContain('Cookie e archiviazione locale');
         expect(policy).toContain('__Host-logbook_session');
-        expect(policy).toContain('Non utilizziamo Google Analytics 4');
+        expect(policy).toContain('Non utilizziamo strumenti di analisi comportamentale o profilazione pubblicitaria');
         expect(policy).not.toContain('cookie first-party tecnici/analitici');
     });
 

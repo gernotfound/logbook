@@ -41,9 +41,9 @@ export function ExportSettingsTab(props: ExportSettingsTabProps) {
                 {isGuest ? (
                     <p className="settings-help">In modalità ospite TheLogBook salva automaticamente sul dispositivo, anche offline. Non esiste una copia cloud associata a un account: se il browser perde tutti i dati locali, questi non sono recuperabili.</p>
                 ) : (
-                    <p className="settings-help">TheLogBook salva automaticamente sul dispositivo e sincronizza i dati supportati con il tuo account quando la connessione e le autorizzazioni sono disponibili. Non sono necessarie esportazioni periodiche per il normale utilizzo. Le modifiche non ancora sincronizzate possono esistere soltanto sul dispositivo e non sono recuperabili se questo perde completamente i dati prima dell'invio.</p>
+                    <p className="settings-help">Con un account, le funzioni del diario richiedono una connessione a Internet. I dati confermati sono conservati in forma cifrata sul server. Non sono necessarie esportazioni periodiche per il normale utilizzo. Le modifiche non ancora confermate possono esistere soltanto sul dispositivo e non sono recuperabili se questo perde tutte le copie prima del salvataggio sul server.</p>
                 )}
-                <p className="settings-help">Il Backup JSON è facoltativo, per conservare o trasferire una copia personale: include lo storico cloud accessibile e i dati locali leggibili. Senza connessione la copia può essere parziale.</p>
+                <p className="settings-help">Il Backup JSON è facoltativo e consente di conservare o trasferire una copia personale dei dati disponibili nella modalità in uso. Verifica che il file contenga i dati che desideri conservare.</p>
                 <p className="settings-help">“Importa JSON” aggiunge i dati mancanti. “Ripristina” sostituisce i campi presenti nel file, dopo un’anteprima. Le modifiche su altri dispositivi durante l’esportazione possono richiedere un nuovo backup.</p>
                 <p className="settings-help settings-warning">Se scegli di esportare un JSON, il file non è cifrato: chi lo apre può leggere i tuoi dati personali e relativi alla salute. Conservalo in un luogo protetto.</p>
                 <p className="settings-help settings-warning">L'importazione da altri utenti non ripristinerà cronologie personali per sicurezza.</p>
@@ -55,7 +55,7 @@ export function ExportSettingsTab(props: ExportSettingsTabProps) {
             <BufferedRecoveryInspector />
             <div className="settings-detail-card">
                 <h2><FileSpreadsheet size={20} aria-hidden="true" /> Esportazione CSV</h2>
-                <p className="settings-help">Crea file tabellari dai dati attualmente caricati su questo dispositivo. Il CSV è pensato per analisi in un foglio di calcolo e non sostituisce il Backup JSON completo del cloud.</p>
+                <p className="settings-help">Crea file tabellari dai dati attualmente caricati su questo dispositivo. Il CSV è pensato per analisi in un foglio di calcolo e non sostituisce un backup JSON ripristinabile.</p>
                 <p className="settings-help settings-warning">I CSV non sono cifrati e possono contenere informazioni sulla salute: conservali in modo protetto.</p>
                 <button type="button" className="btn settings-full" onClick={onExportCSV}><FileSpreadsheet size={18} aria-hidden="true" /> Esporta dati (CSV)</button>
             </div>
