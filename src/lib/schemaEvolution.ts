@@ -170,10 +170,14 @@ export function normalizeLocalEnvelopeRecord(raw: unknown): PersistedRecord {
 export function normalizeBackupRecord(raw: unknown): PersistedRecord {
     if (!isRecord(raw)) throw new Error('Formato backup non valido.');
     assertSupportedCurrentVersion(raw.version, BASELINE_BACKUP_SCHEMA, CURRENT_BACKUP_SCHEMA, 'Formato backup');
-    return {
-        ...normalizePersistedDimensions(raw, 'Backup'),
-        version: CURRENT_BACKUP_SCHEMA,
-    };
+    // A portable backup carries business data, not a replayable sync grant.
+    // Accept the two released/candidate account protocols here only; V5
+    // envelope and P3 wire validators must continue to reject Protocol 4.
+    assertSupportedCurrentVersion(raw.dataSchemaVersion, BASELINE_DATA_SCHEMA, CURRENT_DATA_SCHEMA, 'Backup data schema');
+    const protocol = assertVersionNumber(raw.syncProtocolVersion, 'Backup sync protocol');
+    if (protocol !== CURRENT_SYNC_PROTOCOL && protocol !== 4) assertSupportedCurrentVersion(protocol, BASELINE_SYNC_PROTOCOL, 4, 'Backup sync protocol');
+    return { ...structuredClone(raw), version: CURRENT_BACKUP_SCHEMA,
+        dataSchemaVersion: CURRENT_DATA_SCHEMA, syncProtocolVersion: protocol };
 }
 
 export function withCurrentDataSchema(

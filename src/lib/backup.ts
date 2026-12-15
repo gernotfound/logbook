@@ -26,7 +26,7 @@ export interface BackupPayload {
     format: 'logbook-backup';
     version: typeof CURRENT_BACKUP_SCHEMA;
     dataSchemaVersion: typeof CURRENT_DATA_SCHEMA;
-    syncProtocolVersion: typeof CURRENT_SYNC_PROTOCOL;
+    syncProtocolVersion: typeof CURRENT_SYNC_PROTOCOL | 4;
     type: 'backup';
     owner: string | null;
     exportedAt: string;
@@ -165,9 +165,10 @@ function backupMetadata(owner: string | null, coverage: BackupCoverage, recovery
     };
 }
 
-export function createBackup(userData: UserData, owner: string | null, coverage: BackupCoverage = { scope: 'device', months: [] }, recovery?: unknown): BackupPayload {
+export function createBackup(userData: UserData, owner: string | null, coverage: BackupCoverage = { scope: 'device', months: [] }, recovery?: unknown, protocol: BackupPayload['syncProtocolVersion'] = CURRENT_SYNC_PROTOCOL): BackupPayload {
     return {
         ...backupMetadata(owner, coverage, recovery),
+        syncProtocolVersion: protocol,
         type: 'backup',
         userData: structuredClone(userData),
     };

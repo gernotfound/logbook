@@ -270,6 +270,15 @@ export async function captureOnlineLocalSession(
 // Internal recovery read, not UI readiness. Candidate V6 uses the existing
 // owner archive key; V5 readers reject it. A replaced session must refresh
 // before business display or staging; conversion/rights remain cutover work.
+/** Read-only evidence may belong to a superseded session, but never a
+ * different owner/consent generation or an unrecognizable format. */
+export function parseOnlineRecoveryArchive(raw: unknown, scope: Scope): Archive {
+    const archive = parseArchive(raw, scope.owner);
+    if (archive.consentRevision !== scope.consentRevision || archive.fenceEpoch > scope.fenceEpoch
+        || archive.recoveryGeneration > scope.recoveryGeneration) fail();
+    return archive;
+}
+
 export async function readOnlineLocalArchive(scope: Scope): Promise<Archive> {
     checkCurrent(scope);
     const raw = await getArchiveRecord<unknown>(scope.owner);
@@ -626,7 +635,7 @@ export function convertOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
 
 /** Reconstruct only from a complete, current archive; neither the recovery
  * copies nor the unconfirmed save can become a new session's editable base. */
-function onlineBusiness(archive: Archive, legalConsent: LegalConsent, catalog: CachedGlobalCatalog): UserData {
+export function onlineBusiness(archive: Pick<Archive, 'documents'>, legalConsent: LegalConsent, catalog: CachedGlobalCatalog): UserData {
     const documents = new Map(archive.documents.map(doc => [doc.path, doc.business]));
     const root = documents.get('');
     if (root && !equal(root.legalConsent, legalConsent)) fail();
@@ -853,7 +862,7 @@ async function commitOnlineProjectedSnapshot(
  * Prove the complete business projection before creating any new intent.
  * History is keyed by ID in monthly shards; physical traversal order is not
  * a business field. All other arrays retain their order. */
-function comparablePortableBusiness(data: UserData) {
+export function comparablePortableBusiness(data: UserData) {
     const normalized = sanitizeDocumentValues(UserDataSchema.parse(data) as unknown as UserData);
     return { ...normalized, history: [...(normalized.history ?? [])].sort((a, b) =>
         String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0) };

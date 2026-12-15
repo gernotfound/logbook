@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'idb-keyval';
-import { createBackup, createShareBackup } from '../../../src/lib/backup';
+import { createBackup, createShareBackup, decodeImport, prepareImport } from '../../../src/lib/backup';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { createDefaultNutritionPlanning } from '../../../src/lib/nutritionDefaults';
 import { uid, owner, principal, firstPartySession, bootstrapMocks } from './kindeOwnerBootstrapFixture';
@@ -8,9 +8,11 @@ import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixtu
 import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';
 import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
 import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent, restoreKindeOnlineBackup, importKindeOnlineBackup } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
-import { isVaultUnlocked } from '../../../src/lib/sync/secureArchiveSession';
+import { isVaultUnlocked, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
+import { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenceJson, prepareKindeOnlineDeviceEvidenceJson } from '../../../src/lib/auth/kindeOnlineExport';
+import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 
 type Fixture = Awaited<ReturnType<typeof createCloudKeyHttpFixture>>;
 const editBase = async (f: Fixture, revision: number) => ({
@@ -485,6 +487,134 @@ describe('Protocol 4 portable file workflows (not public activation)', () => {
             expect(paths).toContain('/v1/sync/online/receipt');
             expect(paths).not.toContain('/v1/sync/online/bulk');
             expect(f.count('online_sync_receipts', uid)).toBe(1);
+        } finally { f.close(); }
+    });
+});
+
+
+describe('Protocol 4 read-only exports', () => {
+    it('exports the authoritative complete business and device evidence as Schema 3/P4 without writes', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const client = firstPartySession(f, (_path, _init, response) => response);
+            const options = { ...client, expected: principal };
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1), operation: [
+                { type: 'profile.patch', patch: { height: '181' } },
+                { type: 'activity-steps.set', date: '2026-12-14', steps: 2468 },
+            ] })).toEqual({ kind: 'acknowledged' });
+            const bytes = await get('logbook:v2:' + owner);
+            const paths: string[] = [];
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const exported = await prepareKindeOnlinePortableBackupJson({
+                    ...firstPartySession(f, (path, _init, response) => { paths.push(path); return response; }),
+                    expected: principal,
+                });
+                const file = JSON.parse(exported.json);
+                expect(file).toMatchObject({ format: 'logbook-backup', version: 3, syncProtocolVersion: 4, owner,
+                    coverage: { scope: 'cloud-and-device', months: ['2026-12'] },
+                    userData: { profile: { height: '181' }, nutrition: { '2026-12-14': { steps: 2468 } } },
+                    recovery: { envelope: { version: 6, serverRevision: 2 },
+                        cloudCheckpoint: { revision: 2, recoveryGeneration: 2 } } });
+                const decoded = decodeImport(file, owner);
+                const restored = prepareImport(UserDataSchema.parse({ legalConsent: file.userData.legalConsent }),
+                    decoded.data, 'restore', decoded.coverage);
+                expect(restored.data).toMatchObject({ profile: { height: '181' }, nutrition: { '2026-12-14': { steps: 2468 } } });
+                expect(() => decodeImport(file, 'user:other')).toThrow();
+                expect(paths).toContain('/v1/cloud-key/recovery-inspect');
+                expect(paths).toContain('/v1/sync/online/page');
+                expect(paths).toContain('/v1/sync/online/status');
+                expect(paths.every(path => ['/v1/consent/status', '/v1/cloud-key/recovery-inspect',
+                    '/v1/sync/online/page', '/v1/sync/online/status'].includes(path))).toBe(true);
+                expect(await get('logbook:v2:' + owner)).toBe(bytes);
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+                expect(grant.isCurrent()).toBe(true);
+            } finally { grant.release(); }
+        } finally { f.close(); }
+    });
+
+    it('keeps lost-ACK evidence distinct and permits a device-only file without reading the cloud', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            let dropped = false;
+            const lossy = firstPartySession(f, (path, _init, response) => {
+                if (path === '/v1/sync/online/commit' && response.status === 200) {
+                    dropped = true; throw Error('lost commit response');
+                }
+                if (dropped && path === '/v1/sync/online/receipt') throw Error('connection interrupted');
+                return response;
+            });
+            expect(await submitKindeOnlineDomainIntent({ ...lossy, expected: principal,
+                expectedBase: await editBase(f, 1), operation: { type: 'profile.patch', patch: { height: '181' } } }))
+                .toEqual({ kind: 'pending' });
+            const bytes = await get('logbook:v2:' + owner);
+            const paths: string[] = [];
+            const options = { ...firstPartySession(f, (path, _init, response) => { paths.push(path); return response; }),
+                expected: principal };
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                await expect(prepareKindeOnlinePortableBackupJson(options)).rejects.toThrow();
+                const exported = JSON.parse((await prepareKindeOnlineRecoveryEvidenceJson(options)).json);
+                expect(exported).toMatchObject({ format: 'thelogbook-online-recovery-evidence',
+                    coverage: { restorableBackup: false, atomicAcrossSources: false },
+                    cloud: { revision: 2, documents: [{ path: '', business: { profile: { height: '181' } } }] },
+                    device: { envelope: { serverRevision: 1, pending: { changes: [{ path: '', business: { profile: { height: '181' } } }] } } } });
+                expect(() => decodeImport(exported, owner)).toThrow();
+                paths.length = 0;
+                const device = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                expect(device.coverage).toMatchObject({ scope: 'device-only', restorableBackup: false });
+                expect(device.device).toEqual(exported.device);
+                expect(device).not.toHaveProperty('cloud');
+                expect(paths.every(path => path === '/v1/consent/status')).toBe(true);
+                expect(await get('logbook:v2:' + owner)).toBe(bytes);
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+            } finally { grant.release(); }
+        } finally { f.close(); }
+    });
+
+    it('rejects a changed local record at final readback, without rewriting it', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            await withKindeOnlineFitnessReadiness(options, async () => true);
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                let changed = false;
+                const race = { ...firstPartySession(f, async (path, _init, response) => {
+                    if (path === '/v1/sync/online/status') {
+                        await updateArchiveRecord<{ revision: number }>(owner, record => {
+                            if (!record) throw Error('missing fixture archive');
+                            return { ...record, revision: record.revision + 1 };
+                        });
+                        changed = true;
+                    }
+                    return response;
+                }), expected: principal };
+                const bytes = await get('logbook:v2:' + owner);
+                await expect(prepareKindeOnlinePortableBackupJson(race)).rejects.toThrow();
+                expect(changed).toBe(true);
+                expect(await get('logbook:v2:' + owner)).not.toBe(bytes);
+                expect(f.count('online_sync_receipts', uid)).toBe(0);
+                expect(grant.isCurrent()).toBe(true);
+            } finally { grant.release(); }
+        } finally { f.close(); }
+    });
+
+    it('does not provision a vault or a key to export a missing device source', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await f.consent(uid);
+            const paths: string[] = [];
+            const options = { ...firstPartySession(f, (path, _init, response) => { paths.push(path); return response; }),
+                expected: principal };
+            await expect(prepareKindeOnlinePortableBackupJson(options)).rejects.toThrow();
+            await expect(prepareKindeOnlineDeviceEvidenceJson(options)).rejects.toThrow();
+            expect(paths).toEqual([]);
+            expect(await get('logbook:v2:' + owner)).toBeUndefined();
+            expect(f.count('online_sync_receipts', uid)).toBe(0);
         } finally { f.close(); }
     });
 });

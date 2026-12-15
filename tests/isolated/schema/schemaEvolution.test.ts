@@ -56,7 +56,7 @@ describe('Schema evolution current-format boundaries', () => {
                 { change: { version: version - 1 }, error: LegacyVersionError },
                 { change: { version: version + 1 }, error: FutureVersionError },
                 { change: { dataSchemaVersion: CURRENT_DATA_SCHEMA + 1 }, error: FutureVersionError },
-                { change: { syncProtocolVersion: CURRENT_SYNC_PROTOCOL + 1 }, error: FutureVersionError },
+                { change: { syncProtocolVersion: normalize === normalizeBackupRecord ? 5 : CURRENT_SYNC_PROTOCOL + 1 }, error: FutureVersionError },
                 { change: { syncProtocolVersion: CURRENT_SYNC_PROTOCOL - 1 }, error: LegacyVersionError },
             ];
             for (const { change, error } of cases) {
@@ -66,6 +66,12 @@ describe('Schema evolution current-format boundaries', () => {
                 expect(original).toEqual(snapshot);
             }
         }
+    });
+
+    it('accepts P4 only as portable business backup metadata, not as a V5 envelope', () => {
+        const backup = { version: 3, dataSchemaVersion: CURRENT_DATA_SCHEMA, syncProtocolVersion: 4, userData: {} };
+        expect(normalizeBackupRecord(backup)).toEqual(backup);
+        expect(() => normalizeLocalEnvelopeRecord({ ...backup, version: 5 })).toThrow(FutureVersionError);
     });
 
     it('refuses future and legacy current-only formats explicitly', () => {
