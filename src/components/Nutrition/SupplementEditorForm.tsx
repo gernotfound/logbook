@@ -1,14 +1,11 @@
-export interface SupplementEditorFormValues {
-    name: string;
-    unit: string;
-    target: string;
-    portion: string;
-}
+import type { SupplementEditorFormValues } from '../../lib/nutrition/supplementDraft';
+export type { SupplementEditorFormValues } from '../../lib/nutrition/supplementDraft';
 
 interface SupplementEditorFormProps {
     editing: boolean;
     form: SupplementEditorFormValues;
     disabled: boolean;
+    closeDisabled?: boolean;
     onChange: (field: keyof SupplementEditorFormValues, value: string) => void;
     onCancel: () => void;
     onSave: () => void;
@@ -18,7 +15,7 @@ const textInputStyle = { width: '100%', boxSizing: 'border-box' } as const;
 const doseInputStyle = { ...textInputStyle, appearance: 'none' } as const;
 
 export function SupplementEditorForm({
-    editing, form, disabled, onChange, onCancel, onSave,
+    editing, form, disabled, closeDisabled = disabled, onChange, onCancel, onSave,
 }: SupplementEditorFormProps) {
     return (
         <div className="card mb-15" style={{ background: 'var(--surface-light)', border: '1px solid var(--primary-color)' }}>
@@ -78,7 +75,7 @@ export function SupplementEditorForm({
                 </div>
             </div>
             <div className="flex-between mt-20">
-                <button type="button" className="btn" onClick={onCancel} disabled={disabled}>Annulla</button>
+                <button type="button" className="btn" onClick={onCancel} disabled={closeDisabled}>Annulla</button>
                 <button type="button" className="btn btn-primary" onClick={onSave} disabled={disabled}>Salva</button>
             </div>
         </div>

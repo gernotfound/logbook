@@ -9,6 +9,7 @@ import {
 } from '../../lib/auth/kindeCandidateFitnessRealm';
 import type { DomainOperationBatch } from '../../lib/sync/domainOperations';
 import type { UserData } from '../../types';
+import type { KindeSupplementDraft, SupplementIntakeSelection } from '../../lib/auth/kindeCandidateSupplementDraft';
 import type { KindeMealPortionDraft } from '../../lib/auth/kindeCandidateMealPortionDraft';
 import type { KindeCustomFoodDraft } from '../../lib/auth/kindeCandidateCustomFoodDraft';
 import type { KindeProfileDraft } from '../../lib/auth/kindeCandidateProfileDraft';
@@ -341,6 +342,8 @@ export function useKindeCandidateFitnessLifecycle({
             ? await active.submit(operation, verifyBasis) : await active.submit(operation) }))).outcome;
     };
 
+    const saveSupplementDraft = (draft: KindeSupplementDraft) => runMutation(active => active.saveSupplementDraft(draft));
+    const saveSupplementIntakeDraft = (draft: KindeSupplementDraft, selection: SupplementIntakeSelection) => runMutation(active => active.saveSupplementIntakeDraft(draft, selection));
     const saveMealPortionDraft = (draft: KindeMealPortionDraft) => runMutation(active => active.saveMealPortionDraft(draft));
     const removeMealPortionDraft = (draft: KindeMealPortionDraft) => runMutation(active => active.removeMealPortionDraft(draft));
     const saveCustomFoodDraft = (draft: KindeCustomFoodDraft) => runMutation(active => active.saveCustomFoodDraft(draft));
@@ -392,6 +395,8 @@ export function useKindeCandidateFitnessLifecycle({
         state: state.phase !== 'closed' && (!enabled || state.view !== session.view)
             ? CLOSED : state,
         open, submit, recheck, suspend, captureEditWitness,
+        openSupplementDraft: () => openDraft(active => active.openSupplementDraft()),
+        saveSupplementDraft, saveSupplementIntakeDraft,
         openMealPortionDraft: () => openDraft(active => active.openMealPortionDraft()),
         saveMealPortionDraft, removeMealPortionDraft,
         openCustomFoodDraft: () => openDraft(active => active.openCustomFoodDraft()),

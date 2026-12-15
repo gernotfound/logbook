@@ -20,10 +20,11 @@ export type OnlineDraftAttempt = z.infer<typeof onlineDraftAttemptSchema>;
 const businessId = z.string().min(1).max(160);
 const date = z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/);
 const targetSchema = z.discriminatedUnion('kind', [
-    z.strictObject({ kind: z.literal('entity'), collection: z.enum(['routines', 'library', 'trainingCycles', 'history', 'customFoods']), id: businessId }),
+    z.strictObject({ kind: z.literal('entity'), collection: z.enum(['routines', 'library', 'trainingCycles', 'history', 'customFoods', 'supplements']), id: businessId }),
     z.strictObject({ kind: z.literal('day-fields'), date, fields: z.array(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]*$/)).min(1).max(64) }),
     z.strictObject({ kind: z.literal('cardio'), date, id: businessId }),
     z.strictObject({ kind: z.literal('meal-portion'), date, id: businessId }),
+    z.strictObject({ kind: z.literal('supplement-intake'), date, id: businessId }),
     z.strictObject({ kind: z.literal('nutrition-planning') }),
     z.strictObject({ kind: z.literal('profile-fields'), fields: z.array(z.enum(['dob', 'height', 'gender'])).min(1).max(3) }),
     z.strictObject({ kind: z.literal('active-workout') }),
@@ -40,7 +41,7 @@ export function onlineDraftTarget(operations: readonly DomainOperation[]): Targe
         const parsed = targetSchema.safeParse(target);
         return parsed.success ? parsed.data : undefined;
     };
-    const entity = (collection: 'routines' | 'library' | 'trainingCycles' | 'history' | 'customFoods', id: unknown) =>
+    const entity = (collection: 'routines' | 'library' | 'trainingCycles' | 'history' | 'customFoods' | 'supplements', id: unknown) =>
         valid({ kind: 'entity', collection, id: normalizeBusinessId(id) });
     switch (op.type) {
         case 'routine.create':
@@ -52,6 +53,9 @@ export function onlineDraftTarget(operations: readonly DomainOperation[]): Targe
         case 'history.upsert': return entity('history', op.workout.id);
         case 'nutrition-meal.edit':
         case 'nutrition-meal.delete': return valid({ kind: 'meal-portion', date: op.date, id: op.mealId });
+        case 'supplement.upsert':
+        case 'supplement.edit': return entity('supplements', op.supplement.id);
+        case 'supplement-intake.add': return valid({ kind: 'supplement-intake', date: op.date, id: op.intake.id });
         case 'food.upsert':
         case 'food.edit': return entity('customFoods', op.food.id);
         case 'profile.patch': return valid({ kind: 'profile-fields', fields: Object.keys(op.patch).sort() });
@@ -76,6 +80,7 @@ export function readOnlineDraftTarget(data: UserData, target: Target): unknown {
             return target.fields.map(field => day && Object.hasOwn(day, field) && day[field] !== undefined
                 ? { value: day[field] } : null);
         }
+        case 'supplement-intake': return data.nutrition?.[target.date]?.supplementsIntake?.find(item => item.id === target.id) ?? null;
         case 'meal-portion': return { meal: data.nutrition?.[target.date]?.meals?.find(item => item.id === target.id) ?? null };
         case 'cardio': return data.nutrition?.[target.date]?.cardioSessions?.find(item => item.id === target.id) ?? null;
         case 'profile-fields': return target.fields.map(field => data.profile?.[field] === undefined ? null : { value: data.profile[field] });

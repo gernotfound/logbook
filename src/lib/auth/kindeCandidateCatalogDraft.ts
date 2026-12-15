@@ -38,10 +38,11 @@ export type KindeCatalogDraftController<Handle> = {
 };
 
 export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
-    owner, key, revision, permitted, parse, initialize, expectedRaw, resolveAttempt, resetAfterAbort,
+    owner, key, revision, permitted, parse, initialize, expectedRaw, resolveAttempt, resetAfterAbort, afterEquivalent,
 }: KindeDraftScope & {
     key: typeof ACCOUNT_EDITOR_DRAFT_KEYS[number];
     resetAfterAbort?: (submitted: T) => T;
+    afterEquivalent?: (submitted: T) => T | null;
     parse: (value: unknown) => T;
     initialize: () => T;
     expectedRaw?: string;
@@ -72,9 +73,12 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
                 // Reconcile it in its own controller, never delete that copy.
                 if (attemptStatus === 'equivalent' && expectedRaw === undefined
                     && (key !== 'draft:active-workout' || ('closing' in draft && draft.closing === true))) {
-                    raw = device.replace(raw, null);
+                    const remaining = afterEquivalent?.(draft) ?? null;
+                    const next = remaining === null ? null : parse(remaining);
+                    if (next?.submitted) throw new Error('Riconciliazione bozza non verificabile.');
+                    raw = device.replace(raw, next === null ? null : encodeAccountWorkoutRecoveryDraft(key, owner, revision, next));
                     marker = undefined;
-                    draft = initialize();
+                    draft = next ?? initialize();
                 }
                 if (attemptStatus === 'aborted') {
                     const restored = parse(resetAfterAbort ? resetAfterAbort(draft) : { ...draft, submitted: false });
@@ -95,12 +99,29 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
             draft = validated;
             marker = onlineAttempt;
         };
+        const clear = () => {
+            raw = device.replace(raw, null);
+            draft = initialize();
+            marker = undefined;
+        };
         const discard = () => {
             raw = device.replace(raw, null);
             device.close();
         };
+        // A composite slot may retain other untouched inputs after exactly
+        // one acknowledged operation. Never clear those along with its marker.
+        const clearConfirmed = () => {
+            if (!afterEquivalent) { discard(); return; }
+            const remaining = afterEquivalent(current());
+            if (remaining === null) clear();
+            else {
+                if (remaining.submitted) throw new Error('Riconciliazione bozza non verificabile.');
+                persist(remaining);
+            }
+            device.close();
+        };
         return {
-            current, discard, close: device.close,
+            current, discard, clear, close: device.close,
             mayReconcileSubmitted: !resolveAttempt || attemptStatus === 'equivalent',
             captureRaw: () => { current(); return raw; },
             editable: () => {
@@ -125,7 +146,7 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
                     }
                     return true;
                 },
-                clearAfterCommit: discard,
+                clearAfterCommit: clearConfirmed,
                 verifyConfirmed: async () => {
                     current();
                     return Boolean(resolveAttempt && marker && await resolveAttempt(key, marker, true) === 'equivalent');

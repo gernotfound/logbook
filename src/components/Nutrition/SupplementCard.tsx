@@ -6,6 +6,7 @@ interface SupplementCardProps {
     supplement: Supplement;
     intakes: readonly SupplementIntake[];
     quickInput: string | undefined;
+    intakeDisabled?: boolean;
     onQuickInputChange: (value: string) => void;
     onEdit: () => void;
     onDuplicate: () => Promise<void>;
@@ -15,7 +16,7 @@ interface SupplementCardProps {
 }
 
 export function SupplementCard({
-    supplement, intakes, quickInput, onQuickInputChange,
+    supplement, intakes, quickInput, onQuickInputChange, intakeDisabled,
     onEdit, onDuplicate, onDelete, onAddIntake, onRemoveIntake,
 }: SupplementCardProps) {
     const totalTaken = intakes.reduce((sum, intake) => sum + intake.amount, 0);
@@ -58,12 +59,13 @@ export function SupplementCard({
                     placeholder={`Quantità (${supplement.unit})`}
                     aria-label={`Quantità assunzione ${supplement.name}`}
                     value={quickInput !== undefined ? quickInput : (supplement.portion ? String(supplement.portion) : '')}
+                    disabled={intakeDisabled}
                     onChange={event => onQuickInputChange(event.target.value)}
                     onFocus={event => event.target.select()}
                     style={{ margin: 0, flex: 1, appearance: 'none', WebkitAppearance: 'none' }}
                 />
                 <button className="btn btn-primary" style={{ margin: 0, whiteSpace: 'nowrap', flex: 1 }}
-                    onClick={onAddIntake}>
+                    disabled={intakeDisabled} onClick={onAddIntake}>
                     + Aggiungi
                 </button>
             </div>

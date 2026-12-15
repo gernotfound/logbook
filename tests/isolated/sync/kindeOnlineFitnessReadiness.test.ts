@@ -457,6 +457,60 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } });
     });
 
+    it('retains independent supplement form and dated quantities, reconciling only the selected real receipt', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const first = await openKindeOnlineFitnessRealm({ ...firstPartySession(f, (_path, _init, response) => response), expected: principal });
+            const a = { id: 'supp-a', name: 'Integratore A', unit: 'g', target: 5, portion: 2 };
+            const b = { id: 'supp-b', name: 'Integratore B', unit: 'mg', portion: 10 };
+            await first.submit([{ type: 'supplement.upsert', supplement: a }, { type: 'supplement.upsert', supplement: b }]);
+            const day = '2026-11-20', otherDay = '2026-11-19';
+            const draft = await first.openSupplementDraft();
+            draft.startForm(a.id);
+            draft.writeForm('name', 'Scheda privata');
+            draft.writeIntake(day, a.id, '3');
+            draft.writeIntake(day, b.id, '');
+            const recorded = draft.writeIntake(otherDay, a.id, '4');
+            const selected = recorded.intakes.find(item => item.date === day && item.basis.id === a.id)!;
+            const slot = protectedDeviceKey('draft_supplements', owner);
+            const raw = localStorage.getItem(slot);
+            expect(raw).toMatch(/^tlb-sealed:v1:/);
+            expect(raw).not.toContain('Scheda privata');
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+            first.close();
+            expect(() => draft.writeIntake(day, a.id, '9')).toThrow();
+            const issued = await issueVerifiedSession(f.db, uid);
+            f.sessions.set(uid, { cookies: issued.setCookies.map((x: string) => x.split(';')[0]).join('; '),
+                csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
+            const next = await openKindeOnlineFitnessRealm({ ...firstPartySession(f, (_path, _init, response) => response), expected: principal });
+            try {
+                const recovered = await next.openSupplementDraft();
+                expect(recovered.initial).toEqual(recorded);
+                expect(localStorage.getItem(slot)).toBe(raw);
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+                await expect(next.saveSupplementIntakeDraft(recovered, { kind: 'supplement-intake', date: day, supplementId: b.id })).rejects.toThrow('quantità valida');
+                expect(localStorage.getItem(slot)).toBe(raw);
+                expect(await next.saveSupplementIntakeDraft(recovered, { kind: 'supplement-intake', date: day, supplementId: a.id }))
+                    .toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+                expect(next.snapshot()?.data.nutrition?.[day]?.supplementsIntake).toEqual([expect.objectContaining({ id: selected.id, supplementId: a.id, amount: 3 })]);
+                expect(next.snapshot()?.data.nutrition?.[otherDay]).toBeUndefined();
+                const remaining = await next.openSupplementDraft();
+                expect(remaining.initial.form?.values.name).toBe('Scheda privata');
+                expect(remaining.initial.intakes).toEqual(recorded.intakes.filter(item => item.id !== selected.id));
+                expect(await next.saveSupplementDraft(remaining)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+                const left = await next.openSupplementDraft();
+                expect(left.initial.form).toBeNull();
+                expect(left.initial.intakes).toEqual(recorded.intakes.filter(item => item.id !== selected.id));
+                await expect(next.saveSupplementIntakeDraft(left, { kind: 'supplement-intake', date: otherDay, supplementId: a.id })).rejects.toThrow('Integratore cambiato');
+                expect(next.snapshot()?.data.nutrition?.[otherDay]).toBeUndefined();
+                expect(f.count('online_sync_receipts', uid)).toBe(3);
+                expect(left.discardIntake(recorded.intakes.find(item => item.date === otherDay)!.id).intakes).toHaveLength(1);
+                expect(localStorage.getItem(slot)).not.toBeNull();
+            } finally { next.close(); }
+        } finally { f.close(); }
+    });
+
     it('preserves a portion draft across session replacement, scopes it to one date and saves only the selected meal', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {

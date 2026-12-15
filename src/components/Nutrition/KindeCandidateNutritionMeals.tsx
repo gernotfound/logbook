@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { accountFitnessProtocol } from '../../lib/auth/accountFitnessProtocol';
+import { useKindeSupplementEditor } from '../../hooks/useKindeSupplementEditor';
 import { useKindeMealPortionEditor } from '../../hooks/useKindeMealPortionEditor';
 import { useKindeCustomFoodEditor } from '../../hooks/useKindeCustomFoodEditor';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
@@ -43,6 +44,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
     // retain evidence, but opening the second waits for the first to settle.
     const portion = useKindeMealPortionEditor(realm, online && isActive && tab === 'meals' && (customFood.ready || customFood.failed)
         ? snapshot : null, date, selectDate);
+    const supplementDraft = useKindeSupplementEditor(realm, online && isActive && tab === 'supplements' ? snapshot : null, date);
     const day = data?.nutrition?.[date];
     const supplements = data?.supplements ?? EMPTY_SUPPLEMENTS;
     const historySource = tab === 'history' ? data?.nutrition : undefined;
@@ -76,6 +78,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
     if (!snapshot) return null;
     if (online && isActive && (tab === 'meals' || tab === 'archive') && !customFood.ready && !customFood.failed) return <p role="status">Apertura in corso…</p>;
     if (online && isActive && tab === 'meals' && !portion.ready && !portion.failed) return <p role="status">Apertura in corso…</p>;
+    if (online && isActive && tab === 'supplements' && !supplementDraft.ready && !supplementDraft.failed) return <p role="status">Apertura in corso…</p>;
     const portionStatus = online && tab === 'meals' && <>
         {portion.failed && <p role="alert">Impossibile aprire la bozza porzione. <button type="button" className="btn" onClick={portion.reopen}>Riprova</button></p>}
         {portion.active && <div>
@@ -128,8 +131,25 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
                             onSelectMeals();
                             document.getElementById(`${diaryId}-tab-meals`)?.focus();
                         }} />}
-                {tab === 'supplements' && <NutritionSupplementsForm editor={supplementEditor}
-                    date={date} setSelectedDate={selectDate} />}
+                {tab === 'supplements' && <>
+                    {online && supplementDraft.failed && <p role="alert">Impossibile aprire le bozze integratori. <button type="button" className="btn" onClick={supplementDraft.reopen}>Riprova</button></p>}
+                    {online && supplementDraft.submitted && <p role="status">Salvataggio integratore da verificare. Bozze conservate.</p>}
+                    {online && supplementDraft.form && <div>
+                        <p role="status">{supplementDraft.staleForm ? 'Scheda integratore divergente conservata.' : 'Bozza integratore cifrata conservata su questo dispositivo.'}</p>
+                        {!supplementDraft.formVisible && <button type="button" className="btn" onClick={() => supplementDraft.editor.openForm()}>Riprendi scheda</button>}
+                        {!supplementDraft.submitted && <button type="button" className="btn" onClick={() => { void supplementDraft.discardForm(); }}>Elimina bozza scheda</button>}
+                    </div>}
+                    {online && supplementDraft.entries.map(entry => <div key={entry.id}>
+                        <p role="status">{entry.basis.name} · {entry.date}: {entry.amount || 'quantità incompleta'} {entry.basis.unit}
+                            {entry.stale ? ' — integratore cambiato, copia locale conservata' : ' — quantità non registrata'}</p>
+                        {entry.date !== date && <button type="button" className="btn" onClick={() => selectDate(entry.date)}>Apri giornata</button>}
+                        {!supplementDraft.submitted && <button type="button" className="btn" onClick={() => { void supplementDraft.discardIntake(entry.id); }}>Elimina bozza quantità</button>}
+                    </div>)}
+                    <NutritionSupplementsForm editor={online ? { ...supplementEditor, ...supplementDraft.editor } : supplementEditor}
+                        date={date} setSelectedDate={selectDate}
+                        closeDisabled={online ? false : undefined}
+                        intakeDisabled={online ? supplementDraft.intakeDisabled : undefined} />
+                </>}
                 {tab === 'archive' && <NutritionFoodArchiveForm editor={online ? {
                     ...foodArchive, showModal: customFood.visibleIn('archive'), editingFoodId: customFood.editingId,
                     cfData: customFood.values, setCfData: customFood.setValues,

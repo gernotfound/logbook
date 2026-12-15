@@ -1049,3 +1049,53 @@ test('P4 meal portion recovers an incomplete input after navigation and reload, 
         expect(activeReplicaCount()).toBe(0);
     }, { onlineAccount: true });
 });
+
+test('P4 supplement form and separate dated amounts survive navigation, reload and individual ACK', async ({ browser }) => {
+    test.setTimeout(120_000);
+    await withKindeHostedPwa(browser, async ({ first, receipts, activeReplicaCount }) => {
+        await first.bringToFront();
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        await openKindeAccountArchive(first, 'nutrition', 'Integratori');
+        await first.getByRole('button', { name: /Nuovo integratore/ }).click();
+        await first.getByLabel('Nome integratore').fill('Integratore sintetico');
+        await first.getByLabel('Dose singola (opzionale)').fill('2');
+        await first.getByRole('button', { name: 'Annulla', exact: true }).click();
+        await first.reload();
+        await openKindeAccountArchive(first, 'nutrition', 'Integratori');
+        await expect(first.getByLabel('Nome integratore')).toHaveValue('Integratore sintetico');
+        const rawDraft = () => first.evaluate(() => Object.keys(localStorage)
+            .filter(key => key.endsWith(':sealed:draft_supplements')).map(key => localStorage.getItem(key)));
+        const sealed = await rawDraft();
+        expect(sealed).toHaveLength(1);
+        expect(sealed[0]).toMatch(/^tlb-sealed:v1:/);
+        expect(sealed[0]).not.toContain('Integratore sintetico');
+        expect(receipts()).toBe(0);
+        await first.getByRole('button', { name: 'Salva', exact: true }).click();
+        await expect.poll(receipts).toBe(1);
+        await expect.poll(rawDraft).toEqual([]);
+        const amount = first.getByLabel('Quantità assunzione Integratore sintetico');
+        await amount.fill('3');
+        await first.getByRole('button', { name: /Giorno precedente/ }).click();
+        await expect(amount).toHaveValue('2');
+        await amount.fill('4');
+        await first.getByRole('tab', { name: 'Pasti', exact: true }).click();
+        await first.reload();
+        await openKindeAccountArchive(first, 'nutrition', 'Integratori');
+        await expect(amount).toHaveValue('3');
+        expect(receipts()).toBe(1);
+        await first.getByRole('button', { name: '+ Aggiungi', exact: true }).click();
+        await expect.poll(receipts).toBe(2);
+        await expect(amount).toHaveValue('2');
+        expect(await rawDraft()).toHaveLength(1);
+        await first.getByRole('button', { name: /Giorno precedente/ }).click();
+        await expect(amount).toHaveValue('4');
+        await first.getByRole('button', { name: '+ Aggiungi', exact: true }).click();
+        await expect.poll(receipts).toBe(3);
+        await expect.poll(rawDraft).toEqual([]);
+        expect(activeReplicaCount()).toBe(0);
+    }, { onlineAccount: true });
+});
