@@ -130,6 +130,8 @@ void test('public and in-app legal document bodies are identical', () => {
     assert.match(document, /I dati del diario provengono dalle informazioni che inserisci o importi/);
     assert.match(document, /la data dell'attività autenticata rilevata/);
     assert.match(document, /prima copia dei dati/);
+    assert.match(document, /Le esportazioni del diario non sostituiscono necessariamente una richiesta di accesso/);
+    assert.match(document, /trasmissione diretta a un altro titolare se tecnicamente fattibile/);
     assert.match(document, /occorre comunicare la revoca/);
     assert.doesNotMatch(document, /Google Analytics 4/);
   }

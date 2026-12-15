@@ -1,7 +1,6 @@
 # TheLogBook — compliance per l'accesso di utenti esterni
 
-> Stato: struttura operativa per eventuali utenti esterni, da completare e far revisionare prima del loro primo utilizzo reale.
-> Dossier per la baseline Kinde/Workers/D1: collaudi e validazione privacy prima degli utenti esterni ancora aperti. Leggere solo per incarichi di compliance, privacy, diritti o decisioni di rilascio pertinenti.
+> Documentazione di accountability del prodotto definitivo: completare approvazioni, contratti, procedure e verifiche materiali prima della pubblicazione legale definitiva e del trattamento reale di terzi. Leggere per incarichi di compliance, privacy, diritti e rilascio pertinenti.
 > Questo pacchetto non certifica conformità GDPR e non sostituisce consulenza legale, privacy o fiscale.
 >
 > Navigazione: [indice documentazione](../README.md). I contratti AI restano in [`AGENTS.md`](../../AGENTS.md) e i relativi contratti specialistici: [Consenso salute](../../.agents/rules/health-consent.md), [Portabilità](../../.agents/rules/backup-and-portability.md), [Ciclo account](../../.agents/rules/account-lifecycle.md), [Cifratura](../../.agents/rules/secure-storage.md) e [Telemetria](../../.agents/rules/telemetry-and-privacy.md).
@@ -10,7 +9,7 @@
 
 Questa cartella raccoglie i documenti operativi che servono per trasformare le scelte tecniche di TheLogBook in un processo dimostrabile: registro dei trattamenti, screening DPIA, retention, incident response, fornitori/trasferimenti, misure tecniche e organizzative, gestione dei diritti.
 
-La fonte di verità tecnica è il repository corrente. Configurazioni di Cloudflare (Workers/D1/DNS), Kinde/Google OAuth/email, GitHub e account amministrativi vanno verificate nel provider prima dell'apertura. Eventuali obblighi relativi ai servizi precedenti sono trattati esclusivamente nel [registro fornitori](vendor-transfer-register.md). Il fresh start non trasferisce account o dati pre-lancio; verificare i flussi del nuovo servizio, inclusi log, email e giurisdizioni.
+La fonte di verità per l'implementazione è il repository; per configurazioni, contratti e trattamento effettivo servono le prove pertinenti dei provider e del runtime. Il [registro fornitori](vendor-transfer-register.md) distingue i servizi del prodotto definitivo da eventuali obblighi residui, senza riaprire attività storiche. Verificare flussi, log, email e trasferimenti prima della pubblicazione; preservare i dati degli utenti reali.
 
 **Mandato redazionale (PO 15/12/2026):** Privacy, Termini e informative sul consenso descrivono il prodotto definitivo secondo le decisioni approvate, non le fasi dello sviluppo. La redazione procede indipendentemente da branch e lavori applicativi; mantenere una sola PR legale draft, senza dossier aggiuntivi o pubblicazioni intermedie. Completare gli adempimenti negli strumenti canonici già esistenti. Il responsabile legale cura esclusivamente contenuti e adempimenti documentali; le logiche, il versionamento tecnico e il rinnovo non distruttivo delle accettazioni spettano al responsabile applicativo. Prima della pubblicazione definitiva verificare la corrispondenza tra dichiarazioni, prodotto effettivamente offerto, contratti applicabili, revisione competente e gate di rilascio. Il lavoro redazionale non deve attendere il completamento dello sviluppo; la pubblicazione sì, per le sole dipendenze materiali. [Requisiti redazionali e rilascio](public-notice-runtime-reconciliation.md).
 
