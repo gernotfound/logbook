@@ -25,6 +25,8 @@ import { assertGuestKindeSourceCiphertextUnchanged, isGuestKindeTransferHealthCo
 import { readBrowserValueStrict } from './browserStorage';
 import { GUEST_SESSION_KEY } from './sessionKeys';
 import { sameEmptyRegistrationSource } from './guestKindeEmptyRegistrationRecord';
+import { compareRecoveryDocuments, applyRecoveryChoices, recoverySelectionSchema, recoveryChoicesSchema,
+    type RecoverySelection, type RecoveryUnit } from './onlineSelectiveRecovery';
 import { onlineDraftLedgerSchema, newOnlineDraftLedger, newOnlineAttemptId, prepareOnlineDraftAttempt,
     settleOnlineDraftAttempt, classifyOnlineDraftAttempt, onlineDraftTarget, readOnlineDraftTarget, type OnlineDraftEffect, type OnlineDraftAttempt,
     type RegisterOnlineDraftAttempt } from './onlineDraftAttempt';
@@ -61,6 +63,7 @@ const closureIdsSchema = z.array(z.string().refine(id => normalizeBusinessId(id)
 const pendingSchema = z.strictObject({
     batch: batchSchema, requestHash: hash, changes: z.array(change).min(1).max(MAX_ONLINE_DOCUMENTS),
     closedWorkoutIds: closureIdsSchema.optional(),
+    recoverySelection: recoverySelectionSchema.optional(),
 });
 // Preserve only the affected preimages when a pending intent leaves the
 // editable archive. The old server snapshot would otherwise be replaced by
@@ -68,6 +71,12 @@ const pendingSchema = z.strictObject({
 const recoveryBaseSchema = z.strictObject({ path, previous: localDocument.omit({ path: true }).nullable() });
 const recoverySchema = pendingSchema.extend({
     baseDocuments: z.array(recoveryBaseSchema).min(1).max(MAX_ONLINE_DOCUMENTS),
+});
+const resolutionSchema = recoverySelectionSchema.extend({
+    result: z.discriminatedUnion('kind', [
+        z.strictObject({ kind: z.literal('unchanged'), revision: int }),
+        z.strictObject({ kind: z.literal('committed'), revision: positive, batchId: batchSchema.shape.batchId, requestHash: hash }),
+    ]),
 });
 const guestSourceSchema = z.strictObject({
     intentId: z.string().regex(/^[a-f0-9]{32}$/), sourceDigest: hash,
@@ -85,6 +94,7 @@ const archiveSchema = z.strictObject({
     owner: z.string(), sessionWitness: hash, fenceEpoch: positive, consentRevision: generation, recoveryGeneration: positive,
     revision: int, serverRevision: int, documents: z.array(localDocument),
     pending: pendingSchema.optional(), recovery: z.array(recoverySchema).optional(),
+    recoveryResolutions: z.array(resolutionSchema).optional(),
     legacyRecovery: z.record(z.string(), z.unknown()).optional(),
     guestImport: guestImportSchema.optional(),
     draftAttempts: onlineDraftLedgerSchema.optional(),
@@ -231,6 +241,25 @@ function parseArchive(raw: unknown, owner: string): Archive {
             || recovery.batch.expectedRecoveryGeneration > archive.recoveryGeneration) fail();
         ids.add(recovery.batch.batchId);
     }
+    const resolved = new Set<string>();
+    const checkSelection = (selection: RecoverySelection) => {
+        const source = archive.recovery?.find(item => item.batch.batchId === selection.sourceId);
+        if (!source || source.requestHash !== selection.sourceHash || source.recoverySelection) fail();
+        for (const choice of selection.choices) {
+            const identity = JSON.stringify([selection.sourceId, choice.unitId]);
+            if (resolved.has(identity)) fail();
+            resolved.add(identity);
+        }
+    };
+    for (const resolution of archive.recoveryResolutions ?? []) {
+        if (resolution.result.revision > archive.serverRevision) fail();
+        checkSelection(resolution);
+    }
+    if (pending?.recoverySelection) checkSelection(pending.recoverySelection);
+    for (const item of archive.recovery ?? []) if (item.recoverySelection) {
+        const source = archive.recovery?.find(candidate => candidate.batch.batchId === item.recoverySelection?.sourceId);
+        if (!source || source.recoverySelection || source.requestHash !== item.recoverySelection.sourceHash) fail();
+    }
     return archive;
 }
 
@@ -342,7 +371,7 @@ function closureLedger(previous?: readonly string[], added?: readonly string[]) 
 export async function stageOnlineLocalSave(
     scope: Scope, expectedRevision: number, replacements: ReadonlyArray<Change>, accountKey: Uint8Array,
     beforeCommit?: (archive: Readonly<Archive>, register: RegisterOnlineDraftAttempt) => boolean, closedWorkoutIds: readonly string[] = [],
-    guestSource?: GuestSource, draftEffect?: OnlineDraftEffect,
+    guestSource?: GuestSource, draftEffect?: OnlineDraftEffect, recoverySelection?: RecoverySelection,
 ): Promise<Pending> {
     checkOnline(scope);
     checkAccountKey(accountKey);
@@ -368,7 +397,8 @@ export async function stageOnlineLocalSave(
     const closures = closureIdsSchema.parse([...closedWorkoutIds]);
     const finish = await bulkManifest(batch, () => checkOnline(scope));
     const pending: Pending = { batch, changes, requestHash: await digest(canonical(finish ?? batch)),
-        ...(closures.length ? { closedWorkoutIds: closures } : {}) };
+        ...(closures.length ? { closedWorkoutIds: closures } : {}),
+        ...(recoverySelection ? { recoverySelection: recoverySelectionSchema.parse(recoverySelection) } : {}) };
     // Do not start a new durable transaction after an observed disconnect.
     // Once started, its identity fence still protects completion if the wire drops.
     checkOnline(scope);
@@ -527,8 +557,9 @@ async function resumeLocked(
         const { pending: _pending, ...rest } = current;
         const closedWorkoutIds = closureLedger(current.closedWorkoutIds, pending.closedWorkoutIds);
         const draftAttempts = settleOnlineDraftAttempt(current.draftAttempts, pending, 'confirmed');
+        const recoveryResolutions = confirmedRecoveryResolutions(current, pending, committedRevision);
         return parseArchive({ ...rest, serverRevision: committedRevision, revision: current.revision + 1,
-            ...(draftAttempts ? { draftAttempts } : {}),
+            ...(draftAttempts ? { draftAttempts } : {}), ...(recoveryResolutions ? { recoveryResolutions } : {}),
             documents: [...docs.values()], ...(closedWorkoutIds.length ? { closedWorkoutIds } : {}),
             ...(guest ? { guestImport: { ...guest, state: 'complete' }, sessionWitness: scope.sessionWitness } : {}) }, scope.owner);
     });
@@ -628,6 +659,8 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
         }
         const closedWorkoutIds = closureLedger(before?.closedWorkoutIds,
             proof?.outcome === 'committed' ? pending?.closedWorkoutIds : undefined);
+        const recoveryResolutions = before && pending && proof?.outcome === 'committed'
+            ? confirmedRecoveryResolutions(before, pending, proof.committedRevision) : before?.recoveryResolutions;
         const priorDraftAttempts = before?.draftAttempts ?? newOnlineDraftLedger();
         const draftAttempts = pending ? settleOnlineDraftAttempt(priorDraftAttempts, pending,
             proof?.outcome === 'committed' ? 'confirmed' : 'recovery') : priorDraftAttempts;
@@ -641,6 +674,7 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
                 recoveryGeneration: scope.recoveryGeneration,
                 revision: before ? before.revision + 1 : 0, serverRevision: snapshot.revision,
                 documents: snapshot.documents, draftAttempts, ...(recovery.length ? { recovery } : {}),
+                ...(recoveryResolutions ? { recoveryResolutions } : {}),
                 ...(before?.legacyRecovery ? { legacyRecovery: before.legacyRecovery } : {}),
                 ...(before?.guestImport ? { guestImport: before.guestImport } : {}),
                 ...(closedWorkoutIds.length ? { closedWorkoutIds } : {}),
@@ -867,7 +901,7 @@ async function commitOnlineProjectedSnapshot(
     scope: Scope, expectedRevision: number, archive: Archive, current: UserData, desired: UserData,
     legalConsent: LegalConsent, catalog: CachedGlobalCatalog, accountKey: Uint8Array,
     transport: OnlineSessionTransport, closedWorkoutIds: readonly string[], beforeCommit?: OnlineFitnessWriteGuard,
-    draftEffect?: OnlineDraftEffect,
+    draftEffect?: OnlineDraftEffect, recoverySelection?: RecoverySelection,
 ): Promise<OnlineSaveOutcome> {
     if (!equal(desired.legalConsent, legalConsent)) fail();
     const before = projectDocuments(current, catalog);
@@ -885,7 +919,7 @@ async function commitOnlineProjectedSnapshot(
         if (!equal(current, desired)) fail();
         const ledger = closureLedger(archive.closedWorkoutIds, closedWorkoutIds);
         const ledgerChanged = ledger.length !== (archive.closedWorkoutIds?.length ?? 0);
-        if (beforeCommit || ledgerChanged) {
+        if (beforeCommit || ledgerChanged || recoverySelection) {
             // A draft's business witness must still match inside the local
             // transaction even for a no-op; unchanged is not a cloud ACK.
             await withOnlineSaveLock(scope, () => updateArchiveRecord<unknown>(scope.owner, raw => {
@@ -895,10 +929,13 @@ async function commitOnlineProjectedSnapshot(
                 if (!guard(attempt.register)) fail();
                 checkCurrent(scope);
                 const draftAttempts = attempt.result();
-                if (!ledgerChanged && draftAttempts === archive.draftAttempts) return raw;
+                if (!ledgerChanged && draftAttempts === archive.draftAttempts && !recoverySelection) return raw;
                 if (archive.revision >= Number.MAX_SAFE_INTEGER) fail();
                 return parseArchive({ ...archive, revision: archive.revision + 1, closedWorkoutIds: ledger,
-                    ...(draftAttempts ? { draftAttempts } : {}) }, scope.owner);
+                    ...(draftAttempts ? { draftAttempts } : {}),
+                    ...(recoverySelection ? { recoveryResolutions: [...(archive.recoveryResolutions ?? []), {
+                        ...recoverySelection, result: { kind: 'unchanged', revision: expectedRevision },
+                    }] } : {}) }, scope.owner);
             }));
             checkCurrent(scope);
         }
@@ -921,7 +958,7 @@ async function commitOnlineProjectedSnapshot(
     // with an unrelated pending record before the originating caller sees ACK.
     return withOnlineSaveLock(scope, async () => {
         const intent = await stageOnlineLocalSave(scope, expectedRevision, replacements, accountKey,
-            (record, register) => equal(record, archive) && guard(register), closedWorkoutIds, undefined, draftEffect);
+            (record, register) => equal(record, archive) && guard(register), closedWorkoutIds, undefined, draftEffect, recoverySelection);
         try {
             const result = await resumeLocked(scope, accountKey, transport, undefined, intent);
             if (result === 'idle') fail();
@@ -952,15 +989,16 @@ export function comparablePortableBusiness(data: UserData) {
         String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0) };
 }
 
-export async function submitOnlinePortableSnapshot(
+async function submitOnlineSnapshot(
     scope: Scope, expectedRevision: number, previewBase: UserData, desiredInput: UserData,
     legalConsent: LegalConsent, catalog: CachedGlobalCatalog, accountKey: Uint8Array,
-    transport: OnlineSessionTransport,
+    transport: OnlineSessionTransport, recoverySelection?: RecoverySelection, expectedArchive?: Archive,
 ): Promise<OnlineSaveOutcome> {
     checkOnline(scope);
     const desired = sanitizeDocumentValues(structuredClone(desiredInput));
     const archive = await readOnlineLocalArchive(scope);
-    if (!sameScope(archive, scope) || archive.pending || archive.serverRevision !== expectedRevision) fail();
+    if (!sameScope(archive, scope) || archive.pending || archive.serverRevision !== expectedRevision
+        || (expectedArchive && !equal(archive, expectedArchive))) fail();
     const current = onlineBusiness(archive, legalConsent, catalog);
     if (!equal(current, previewBase) || !equal(desired.legalConsent, legalConsent)
         || desired.pendingConflicts !== undefined) fail();
@@ -990,9 +1028,86 @@ export async function submitOnlinePortableSnapshot(
     if (previousActive && previousActive !== nextActive) closed.add(previousActive);
     const next = equal(comparablePortableBusiness(current), comparablePortableBusiness(normalized)) ? current : normalized;
     return commitOnlineProjectedSnapshot(scope, expectedRevision, archive, current, next,
-        legalConsent, catalog, accountKey, transport, [...closed], () => true);
+        legalConsent, catalog, accountKey, transport, [...closed], () => true, undefined, recoverySelection);
 }
 
+export function submitOnlinePortableSnapshot(
+    scope: Scope, expectedRevision: number, previewBase: UserData, desiredInput: UserData,
+    legalConsent: LegalConsent, catalog: CachedGlobalCatalog, accountKey: Uint8Array, transport: OnlineSessionTransport,
+) {
+    return submitOnlineSnapshot(scope, expectedRevision, previewBase, desiredInput, legalConsent, catalog, accountKey, transport);
+}
+
+
+function confirmedRecoveryResolutions(archive: Archive, pending: Pending, revision: number) {
+    if (!pending.recoverySelection) return archive.recoveryResolutions;
+    return [...(archive.recoveryResolutions ?? []), {
+        ...pending.recoverySelection, result: { kind: 'committed' as const, revision,
+            batchId: pending.batch.batchId, requestHash: pending.requestHash },
+    }];
+}
+
+type RecoveryPreview = {
+    revision: number; sourceId: string; sourceHash: string;
+    units: RecoveryUnit[]; resolved: string[];
+};
+
+/** A recovery intent is not a new independent source: its original remains
+ * selectable until a receipt proves the selected application. Keep both
+ * encrypted records, including failed attempts, for inspection/export. */
+export async function previewOnlineRecovery(scope: Scope, expectedRevision: number, legalConsent: LegalConsent,
+    catalog: CachedGlobalCatalog, accountKey: Uint8Array) {
+    checkOnline(scope);
+    const archive = await readOnlineLocalArchive(scope);
+    if (!sameScope(archive, scope) || archive.pending || archive.serverRevision !== expectedRevision) fail();
+    const current = onlineBusiness(archive, legalConsent, catalog);
+    const currentDocuments = projectDocuments(current, catalog);
+    const emptyRoot = projectDocuments(UserDataSchema.parse({ legalConsent }) as unknown as UserData, catalog).get('');
+    if (!emptyRoot) fail();
+    const sources: RecoveryPreview[] = [];
+    for (const source of archive.recovery ?? []) {
+        if (source.recoverySelection) continue;
+        // Never trust a detached plaintext proposal without its authenticated
+        // ciphertext, exact batch hash and original document preimages.
+        await verifyPending(source, scope, accountKey);
+        const original = new Map(source.baseDocuments.map(({ path, previous }) => [path,
+            previous ? validatedBusiness(path, previous.business) : path === '' ? emptyRoot : {}]));
+        const proposed = new Map(source.changes.map(({ path, business }) => [path, validatedBusiness(path, business)]));
+        const units = compareRecoveryDocuments(original, proposed, currentDocuments, source.closedWorkoutIds);
+        const resolved = (archive.recoveryResolutions ?? []).filter(item => item.sourceId === source.batch.batchId)
+            .flatMap(item => item.choices.map(choice => choice.unitId));
+        if (resolved.some(id => !units.some(unit => unit.id === id))) fail();
+        sources.push({ revision: expectedRevision, sourceId: source.batch.batchId, sourceHash: source.requestHash,
+            units: units.filter(unit => !resolved.includes(unit.id)), resolved });
+    }
+    checkOnline(scope);
+    if (!equal(await readOnlineLocalArchive(scope), archive)) fail();
+    return { sources, legacyEvidence: Boolean(archive.legacyRecovery), current, archive };
+}
+
+export async function submitOnlineRecoverySelection(scope: Scope, expectedRevision: number, preview: RecoveryPreview,
+    choicesInput: unknown, legalConsent: LegalConsent, catalog: CachedGlobalCatalog,
+    accountKey: Uint8Array, transport: OnlineSessionTransport) {
+    const choices = recoveryChoicesSchema.parse(choicesInput);
+    const observed = await previewOnlineRecovery(scope, expectedRevision, legalConsent, catalog, accountKey);
+    const source = observed.sources.find(item => item.sourceId === preview.sourceId);
+    if (!source || !equal(source, preview)) fail();
+    const currentDocuments = projectDocuments(observed.current, catalog);
+    const patched = applyRecoveryChoices(currentDocuments, source.units, choices);
+    const documents = [...patched].map(([path, business]) => ({
+        path, business: validatedBusiness(path, business), revision: expectedRevision + 1,
+    }));
+    const desired = onlineBusiness({ documents }, legalConsent, catalog);
+    const projected = projectDocuments(desired, catalog);
+    // Compare the entire reconstructed projection, including the untouched
+    // values: tolerant normalization must not silently expand the selection.
+    for (const path of new Set([...patched.keys(), ...projected.keys()])) {
+        if (!equal(validatedBusiness(path, patched.get(path) ?? {}), validatedBusiness(path, projected.get(path) ?? {}))) fail();
+    }
+    const selection = recoverySelectionSchema.parse({ sourceId: source.sourceId, sourceHash: source.sourceHash, choices });
+    return submitOnlineSnapshot(scope, expectedRevision, observed.current, desired, legalConsent, catalog,
+        accountKey, transport, selection, observed.archive);
+}
 
 function legacyGuestTransferCompleted(legacy: NonNullable<ReturnType<typeof validateLocalEnvelope>>, escrow: GuestKindeAccountEscrowRecord) {
     if (legacy.guestKindeEmptyRegistration) return sameEmptyRegistrationSource(legacy.guestKindeEmptyRegistration, escrow);

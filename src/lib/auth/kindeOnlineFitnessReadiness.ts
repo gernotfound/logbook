@@ -15,6 +15,7 @@ import { assertGuestKindeSourceCiphertextUnchanged } from '../sync/guestKindeSou
 import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransferPreflight';
 import { captureOnlineLocalSession, prepareOnlineFitnessArchive, readOnlineFitnessSnapshot,
     submitOnlineDomainOperations, submitOnlinePortableSnapshot, runOnlineGuestImport, inspectOnlineDraftAttempt,
+    previewOnlineRecovery, submitOnlineRecoverySelection,
     type OnlineGuestImportOutcome, type OnlineFitnessWriteGuard, type OnlineSessionScope } from '../sync/onlineSessionLocal';
 import type { DomainOperationBatch } from '../sync/domainOperations';
 import type { OnlineDraftAttempt, OnlineDraftAttemptState } from '../sync/onlineDraftAttempt';
@@ -275,4 +276,39 @@ export function restoreKindeOnlineBackup(options: PortableOptions) {
 
 export function importKindeOnlineBackup(options: PortableOptions) {
     return applyKindeOnlinePortableFile(options, 'merge');
+}
+
+/** The chooser sees only the business differences, never keys, session
+ * credentials or a writable archive. Release both grants during the choice
+ * and re-pin the exact session, head, source and all three images before apply. */
+export function recoverKindeOnlineSelection(options: Options & {
+    choose: (preview: Pick<Awaited<ReturnType<typeof previewOnlineRecovery>>, 'sources' | 'legacyEvidence'>) =>
+        Promise<{ sourceId: string; choices: unknown } | null>;
+}) {
+    return withKindeOnlineEditConnection(async connected => {
+        const fence = captureKindeCandidateSessionFence(options);
+        const request = { ...options, expected: { ...options.expected }, stillCurrent: () => connected() && fence.stillCurrent() };
+        const preview = await withKindeOnlineArchive(request, async ({ scope, snapshot, access, catalog, accountKey }) => {
+            const { sources, legacyEvidence } = await previewOnlineRecovery(scope, snapshot.revision, access.legalConsent, catalog, accountKey);
+            return { sources, legacyEvidence, base: { revision: snapshot.revision,
+                recoveryGeneration: scope.recoveryGeneration, sessionWitness: scope.sessionWitness } };
+        });
+        if (preview.kind !== 'ready' || !request.stillCurrent()) throw new KindeCandidateBoundaryError();
+        const { base, sources, legacyEvidence } = preview.value;
+        const chosen = await options.choose(structuredClone({ sources, legacyEvidence }));
+        if (!request.stillCurrent()) throw new KindeCandidateBoundaryError();
+        if (chosen === null) return { kind: 'cancelled' as const };
+        const source = sources.find(item => item.sourceId === chosen.sourceId);
+        if (!source) throw new KindeCandidateBoundaryError();
+        const choices = structuredClone(chosen.choices);
+        const result = await withKindeOnlineArchive(request, async ({ scope, snapshot, access, catalog, accountKey, transport }) => {
+            if (snapshot.revision !== base.revision) throw new KindeCandidateBoundaryError();
+            return submitOnlineRecoverySelection(scope, base.revision, source, choices, access.legalConsent, catalog, accountKey, transport);
+        }, base);
+        if (result.kind !== 'ready') throw new KindeCandidateBoundaryError();
+        if (result.value === 'unchanged') return { kind: 'already-current' as const };
+        if (result.value === 'acknowledged' || result.value === 'acknowledged-refresh-required') return { kind: 'cloud-acknowledged' as const };
+        if (result.value === 'pending') return { kind: 'local-pending' as const, pendingCount: 1 };
+        throw new KindeCandidateBoundaryError();
+    });
 }
