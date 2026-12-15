@@ -1313,9 +1313,12 @@ describe('Protocol 4 explicit recovery of retained V5 business', () => {
             let original: unknown;
             try {
                 await del('logbook:v2:' + owner);
+                // The old P3 bootstrap published this generation after its
+                // trusted consent check; P4 does not synthesize that marker.
+                localStorage.setItem('logbook:v2:' + owner + ':health-consent-generation', String(principal.healthConsentRevision));
                 await initializeLocal(owner, oldData);
                 original = await getArchiveRecord(owner);
-                expect(original).toMatchObject({ version: 5 });
+                expect(original).toMatchObject({ version: 5, owner, consentRevision: principal.healthConsentRevision });
             } finally { grant.release(); }
             const converted = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot);
             expect(converted).toMatchObject({ kind: 'ready', value: { revision: 2, recoveryCount: 1 } });
