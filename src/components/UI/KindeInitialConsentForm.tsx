@@ -30,7 +30,8 @@ export function KindeInitialConsentForm({
             <label><input type="checkbox" checked={terms} disabled={busy}
                 onChange={event => setTerms(event.target.checked)} /> Ho letto e accetto i Termini e Condizioni.</label>
             <label><input type="checkbox" checked={health} disabled={busy}
-                onChange={event => setHealth(event.target.checked)} /> Acconsento esplicitamente al trattamento dei dati sanitari per il servizio.</label>
+                onChange={event => setHealth(event.target.checked)} /> Acconsento esplicitamente al trattamento dei dati sanitari per il servizio, inclusi quelli che possono emergere da allenamenti, alimentazione, misurazioni e annotazioni.</label>
+            <p>Il consenso è necessario per utilizzare le funzioni fitness. Puoi revocarlo in qualsiasi momento da Impostazioni → Privacy: la revoca sospende il diario e avvia la cancellazione dei dati fitness e delle chiavi cloud, senza eliminare l'account. Puoi esportare i dati prima della revoca, se lo desideri.</p>
             <details ref={privacyDetails}><summary className="disclosure-summary">Leggi l'informativa sulla privacy</summary><PrivacyPolicy onClose={() => { if (privacyDetails.current) privacyDetails.current.open = false; }} /></details>
             <details ref={termsDetails}><summary className="disclosure-summary">Leggi i Termini e Condizioni</summary><TermsAndConditions onClose={() => { if (termsDetails.current) termsDetails.current.open = false; }} /></details>
             <button type="button" className="btn btn-primary" disabled={busy || !over18 || !terms || !health}

@@ -2,6 +2,7 @@ import React, { useId, useRef } from 'react';
 import { X } from 'lucide-react';
 import { useScrollLock } from '../hooks/useScrollLock';
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap';
+import { LEGAL_VERSIONS } from '../lib/legalVersions';
 
 export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   useScrollLock();
@@ -18,7 +19,7 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               Informativa sulla privacy
             </h2>
             <p style={{ margin: '4px 0 0', fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-              Aggiornata al 30 novembre 2026
+              Versione {LEGAL_VERSIONS.privacy} · Aggiornata al 30 novembre 2026
             </p>
           </div>
           <button
@@ -36,112 +37,65 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
         {/* Body scrollabile */}
         <div className="legal-document-content">
           <Section title="Titolare e contatti">
-            <p>
-              Il titolare del trattamento è <strong style={{ color: 'var(--text-main)' }}>Gerardo Califano</strong>, persona fisica che gestisce gratuitamente TheLogBook. Per esercitare i diritti relativi ai dati personali o ricevere informazioni sul trattamento, puoi scrivere a <a href="mailto:thelogbook.privacy@gmail.com">thelogbook.privacy@gmail.com</a>.
-            </p>
-            <p>
-              TheLogBook è destinato esclusivamente a persone maggiorenni (18 anni o più). È uno strumento personale per allenamento, alimentazione e misurazioni corporee; non è un servizio sanitario.
-            </p>
+            <p>Il titolare del trattamento è <strong>Gerardo Califano</strong>, persona fisica che mette a disposizione gratuitamente TheLogBook. Per informazioni sul servizio e per esercitare i diritti relativi ai dati personali puoi scrivere a <a href="mailto:thelogbook.privacy@gmail.com">thelogbook.privacy@gmail.com</a>.</p>
+            <p>TheLogBook è riservato ai maggiorenni (18 anni o più) ed è destinato all'organizzazione personale dell'attività fisica, dell'alimentazione e dei progressi; non offre prestazioni sanitarie.</p>
           </Section>
 
           <Section title="Dati trattati e finalità">
-            <h3 style={h3Style}>Utilizzo senza account</h3>
-            <p>
-              In modalità ospite, allenamenti, alimentazione, misurazioni, routine, bozze e preferenze sono conservati sul tuo dispositivo. Non sincronizziamo questi contenuti con un account cloud. Il caricamento dell'app può comunque comportare il trattamento di dati tecnici delle richieste di rete da parte del fornitore che ospita il sito, per erogazione e sicurezza.
-            </p>
-
-            <h3 style={h3Style}>Registrazione e accesso</h3>
-            <p>
-              Con un account trattiamo l'identificativo utente, l'indirizzo email, lo stato di verifica dell'email, i dati di sessione e i metadati necessari per autenticazione, protezione dagli abusi e gestione dell'account. Kinde gestisce credenziali, verifica dell'email e recupero dell'accesso.
-            </p>
-            <p>
-              Puoi scegliere anche l'accesso con Google. In questo caso Google comunica a Kinde i dati essenziali dell'identità autorizzati per l'accesso, tra cui identificatore univoco, email e, se disponibili, nome e immagine del profilo. L'accesso con Google non autorizza TheLogBook a leggere messaggi Gmail, file Google Drive o contatti.
-            </p>
-
-            <h3 style={h3Style}>Allenamento, nutrizione e salute</h3>
-            <p>
-              Puoi inserire dati di profilo (ad esempio data di nascita, altezza e genere), programmi e sessioni di allenamento, carichi, ripetizioni e valutazioni del recupero; alimenti, pasti e obiettivi nutrizionali; peso, composizione corporea, circonferenze, sonno, fatica, dolori e altre annotazioni. Alcune informazioni, per contenuto e contesto, possono rivelare dati relativi alla salute.
-            </p>
-            <p>
-              Per gli account, i contenuti fitness supportati vengono sincronizzati in forma cifrata tramite Cloudflare Workers e conservati in Cloudflare D1. Sono trattati anche dati tecnici strettamente necessari a sincronizzazione, prevenzione dei conflitti, consenso, sicurezza, recupero e cancellazione. Non condividiamo gli archivi fitness con altri utenti, allenatori o palestre e non li utilizziamo per pubblicità personalizzata.
-            </p>
-
-            <h3 style={h3Style}>Sicurezza e statistiche tecniche</h3>
-            <p>
-              Cloudflare e Kinde possono trattare indirizzi IP, informazioni sulle richieste, eventi di autenticazione e registri tecnici per erogare e proteggere il servizio. Cloudflare Web Analytics è utilizzato per statistiche aggregate sul traffico e sulle prestazioni, senza profilazione individuale e senza inviare dati sanitari, contenuti dei diari o credenziali. Non utilizziamo Google Analytics 4. Non inviamo automaticamente a servizi esterni report degli errori dell'applicazione.
-            </p>
+            <h3 style={h3Style}>Modalità ospite</h3>
+            <p>Senza account, allenamenti, alimentazione, misurazioni, routine, bozze e preferenze sono conservati sul dispositivo; i contenuti fitness non sono inviati a un archivio cloud. La visita al sito comporta comunque il trattamento dei dati tecnici necessari a erogare e proteggere il servizio.</p>
+            <h3 style={h3Style}>Registrazione, email e accesso con Google</h3>
+            <p>Con un account trattiamo identificativo utente, email, stato di verifica, informazioni di autenticazione e sessione e metadati necessari a gestire l'accesso e prevenire gli abusi. Kinde gestisce email/password, verifica dell'email e recupero delle credenziali.</p>
+            <p>Se scegli Google Sign-In, Google comunica a Kinde i dati essenziali dell'identità autorizzati per l'accesso, tra cui l'identificatore univoco, l'email e, se disponibili, nome e immagine del profilo. L'accesso non autorizza TheLogBook a leggere i messaggi Gmail, i file Google Drive o i contatti.</p>
+            <p>La modalità ospite è utilizzabile anche senza connessione quando l'app è disponibile sul dispositivo. Le funzioni fitness con account richiedono invece una connessione a Internet e una sessione verificata. È consentita una sola sessione applicativa per account, utilizzabile in più schede dello stesso browser. Un nuovo accesso verificato sostituisce la sessione precedente.</p>
+            <p>Se la connessione si interrompe, le funzioni fitness dell'account e le nuove modifiche sono sospese. Le modifiche non ancora confermate dal server potrebbero non essere disponibili su altri dispositivi. Le copie locali cifrate possono essere recuperate dopo una nuova verifica delle autorizzazioni; in caso di divergenza non vengono automaticamente sovrascritti i dati già salvati.</p>
+            <p>Il trasferimento del diario ospite verso un nuovo account richiede una scelta espressa. Il consenso sanitario dell'ospite non viene trasferito automaticamente all'account.</p>
+            <h3 style={h3Style}>Dati fitness e salute</h3>
+            <p>Puoi registrare informazioni del profilo (ad esempio età, altezza e genere), allenamenti, esercizi, serie, carichi, ripetizioni, programmi, alimenti, pasti, obiettivi nutrizionali, peso, composizione corporea, circonferenze, sonno, recupero, fatica, dolori e annotazioni. In base al contenuto e al contesto queste informazioni possono rivelare dati relativi alla salute.</p>
+            <p>Per gli account, i dati fitness confermati dal server sono conservati in forma cifrata tramite Cloudflare Workers e D1. Sono necessari anche metadati per integrità, salvataggi, recupero, consenso e cancellazione. I dati del diario non vengono venduti né utilizzati per pubblicità comportamentale e non sono messi a disposizione di altri utenti attraverso il servizio. Puoi scegliere di esportare e condividere contenuti mediante file.</p>
+            <h3 style={h3Style}>Sicurezza e dati tecnici</h3>
+            <p>Cloudflare e Kinde possono trattare indirizzi IP, informazioni sulle richieste, eventi di autenticazione e registri tecnici per erogazione e sicurezza. TheLogBook non usa strumenti di profilazione pubblicitaria né invia automaticamente a servizi esterni rapporti sugli errori del client.</p>
           </Section>
 
           <Section title="Basi giuridiche">
-            <ul style={ulStyle}>
-              <li><strong style={{ color: 'var(--text-main)' }}>Erogazione del servizio e gestione dell'account</strong>: esecuzione del rapporto con l'utente (art. 6, par. 1, lett. b GDPR), per le funzionalità richieste.</li>
-              <li><strong style={{ color: 'var(--text-main)' }}>Dati relativi alla salute</strong>: oltre alla base dell'art. 6 applicabile al servizio, è richiesto il consenso esplicito e separato previsto dall'art. 9, par. 2, lett. a GDPR. Senza questo consenso le funzionalità fitness non sono disponibili.</li>
-              <li><strong style={{ color: 'var(--text-main)' }}>Sicurezza e prevenzione degli abusi</strong>: legittimo interesse a proteggere account, infrastruttura e integrità dei dati (art. 6, par. 1, lett. f GDPR), nei limiti di necessità e proporzionalità.</li>
-              <li><strong style={{ color: 'var(--text-main)' }}>Gestione dei diritti e degli obblighi di legge</strong>: adempimento degli obblighi applicabili (art. 6, par. 1, lett. c GDPR); eventuali dati minimi necessari a documentare richieste e operazioni sono conservati solo per tali finalità e per la tutela dei diritti nei casi consentiti.</li>
-            </ul>
-            <p>
-              L'inserimento delle singole annotazioni è facoltativo, ma sono richieste le informazioni indispensabili al metodo di accesso scelto. Puoi revocare il consenso per la salute in qualsiasi momento, senza pregiudicare la liceità dei trattamenti precedenti.
-            </p>
+            <ul style={ulStyle}><li><strong>Servizio e account:</strong> esecuzione del rapporto richiesto dall'utente, art. 6, par. 1, lett. b GDPR, limitatamente ai trattamenti necessari per accesso, diario, conservazione, recupero e assistenza richiesta.</li><li><strong>Dati relativi alla salute:</strong> per le informazioni che rivelano salute, oltre alla base applicabile ai sensi dell'art. 6, consenso esplicito e separato, art. 9, par. 2, lett. a GDPR. Senza questo consenso le funzioni fitness non sono disponibili.</li><li><strong>Sicurezza e prevenzione degli abusi:</strong> legittimo interesse a proteggere utenti, account, dati e infrastruttura, art. 6, par. 1, lett. f GDPR, limitato a quanto necessario e proporzionato.</li><li><strong>Consensi, diritti e obblighi legali:</strong> art. 6, par. 1, lett. c GDPR nella misura necessaria per documentare le scelte, rispondere alle richieste e rispettare gli obblighi applicabili; eventuale tutela di diritti sulla base e nei limiti previsti dalla legge.</li></ul>
+            <p>Le singole annotazioni del diario sono facoltative. Senza i dati indispensabili all'autenticazione non è possibile usare l'account; senza il consenso sanitario non è possibile usare le funzioni fitness. La revoca non pregiudica la liceità dei trattamenti effettuati prima di essa.</p>
           </Section>
 
-          <Section title="Conservazione locale, cifratura ed esportazioni">
-            <p>
-              TheLogBook utilizza IndexedDB e localStorage per funzionamento offline, dati e bozze locali, preferenze tecniche e continuità delle operazioni. I servizi di autenticazione utilizzano i dati di sessione e gli identificatori tecnici necessari a mantenere sicuro l'accesso. Le statistiche Web Analytics non richiedono cookie di tracciamento pubblicitario.
-            </p>
-            <p>
-              Gli archivi fitness locali e i contenuti sincronizzati sono protetti con cifratura. La protezione non costituisce cifratura end-to-end: componenti server autorizzati possono gestire le chiavi necessarie al funzionamento, al recupero e alla cancellazione. La cifratura non protegge da una compromissione del dispositivo o del profilo del browser. Le esportazioni JSON e CSV, se scaricate, sono file leggibili in chiaro e devono essere custodite dall'utente.
-            </p>
+          <Section title="Archivi locali, cifratura ed esportazioni">
+            <p>Gli archivi fitness sul dispositivo e sul server sono protetti mediante cifratura; non si tratta di <strong>cifratura end-to-end</strong>. Componenti autorizzati del servizio possono gestire le chiavi necessarie al funzionamento, alla conservazione, al recupero e alla cancellazione dei dati. Nessuna protezione elimina ogni rischio, in particolare in caso di compromissione del dispositivo o delle credenziali.</p>
+            <p>Le esportazioni JSON e CSV, se scaricate, sono file leggibili in chiaro e possono contenere dati relativi alla salute. Custodiscili in modo sicuro e condividili soltanto con destinatari di tua scelta. Il recupero di dati presenti soltanto sul dispositivo dipende dalla disponibilità dell'archivio locale.</p>
+          </Section>
+
+          <Section title="Cookie e archiviazione locale">
+            <p>TheLogBook utilizza cookie e strumenti di archiviazione del browser necessari a fornire e proteggere il servizio richiesto. I cookie tecnici applicativi non sono destinati alla pubblicità o alla profilazione.</p>
+            <ul style={ulStyle}><li><strong>__Host-logbook_session</strong> e <strong>__Host-logbook_csrf</strong>: identificazione della sessione e protezione delle richieste; durata nel browser di 7 giorni dall'emissione. Una sessione revocata non consente l'accesso anche se il cookie è ancora presente.</li><li><strong>__Host-logbook_oauth</strong>: protezione del passaggio al servizio di autenticazione, 10 minuti.</li><li><strong>__Host-logbook_delete_oauth</strong>: protezione della verifica di identità per la cancellazione dell'account, 5 minuti.</li><li><strong>__Host-logbook_delete_receipt</strong>: consultazione dello stato della cancellazione, 45 giorni.</li></ul>
+            <p>IndexedDB, localStorage, sessionStorage e la cache della PWA sono utilizzati per archivi e bozze locali, preferenze, sicurezza e funzionamento dell'applicazione. I dati possono restare sul dispositivo fino all'eliminazione nell'app o nel browser, salvo scadenze specifiche. Rimuovere o bloccare questi strumenti può impedire il funzionamento del servizio o causare la perdita dei dati locali.</p>
+            <p>Le pagine di autenticazione esterne possono utilizzare propri cookie. Per informazioni consulta le informative dei rispettivi fornitori: <a href="https://kinde.com/privacy-policy/">Kinde</a> e <a href="https://policies.google.com/privacy?hl=it">Google</a>.</p>
           </Section>
 
           <Section title="Conservazione, inattività e cancellazione">
-            <p>
-              I dati ospite restano sul dispositivo fino a quando li elimini tramite l'app o cancelli l'archivio del browser. Per gli account, i dati necessari all'accesso e i contenuti fitness autorizzati sono conservati finché il rapporto rimane attivo, salvo revoca, cancellazione o scadenza per inattività.
-            </p>
-            <p>
-              Gli account cloud sono eliminati dopo <strong style={{ color: 'var(--text-main)' }}>12 mesi senza attività autenticata rilevata online</strong>, senza un'email preventiva. L'utilizzo esclusivamente offline non aggiorna la data di attività sul server: in caso di prolungata assenza di connessione, l'account cloud può quindi essere cancellato anche se continui a usare l'app sul dispositivo. Prima della scadenza puoi accedere online o esportare i dati disponibili.
-            </p>
-            <p>
-              Se revochi il consenso per i dati relativi alla salute, le funzioni fitness sono sospese immediatamente sul dispositivo. Per un account, la revoca comunicata al server avvia automaticamente la cancellazione dei dati fitness e delle relative chiavi cloud, senza richiedere un secondo consenso o una nuova domanda. L'identità di accesso rimane attiva, salvo richiesta di eliminazione dell'account o inattività. La cancellazione viene considerata completata solo dopo verifica del servizio.
-            </p>
-            <p>
-              Se sei offline, la revoca impedisce subito di continuare a usare le funzioni fitness sul dispositivo, ma la cancellazione cloud resta in attesa del collegamento. La revoca in modalità ospite elimina i dati locali pertinenti. I file già esportati e le copie presenti su dispositivi che non si riconnettono non possono essere eliminati a distanza.
-            </p>
-            <p>
-              Registrazioni minime di consenso, revoca, sicurezza e cancellazione possono essere conservate separatamente dai contenuti fitness per documentare le operazioni, prevenire il ripristino di dati eliminati e adempiere agli obblighi applicabili, per il tempo necessario a tali finalità. I registri tecnici e le copie di ripristino dei fornitori seguono periodi limitati e cicli di eliminazione propri: la cancellazione dalle banche dati operative non equivale alla rimozione immediata di ogni copia tecnica.
-            </p>
-            <p>
-              Le comunicazioni inviate al contatto privacy sono conservate per il tempo necessario a gestire la richiesta e documentarne l'esito, salvo ulteriori periodi richiesti dalla legge o necessari alla tutela di diritti. I dati non più necessari vengono eliminati secondo questi criteri.
-            </p>
+            <p>I dati ospite restano sul dispositivo fino all'eliminazione nell'app, alla revoca del consenso sanitario o alla cancellazione dell'archivio del browser. I dati necessari all'account e i contenuti fitness autorizzati sono conservati per la durata del rapporto, salvo revoca, cancellazione o inattività.</p>
+            <p>La cancellazione automatica dell'account può essere avviata dopo <strong>12 mesi senza attività autenticata rilevata online</strong>, senza email preventiva. Se non è mai stato registrato un utilizzo, il termine decorre dalla creazione verificata dell'account; altrimenti dall'ultima attività registrata. Un nuovo utilizzo autenticato del servizio rinnova il termine. Le operazioni automatiche in background e il solo mantenimento della connessione non lo rinnovano. Una sessione applicativa ancora valida impedisce l'avvio della cancellazione. La modalità ospite non è soggetta a questa scadenza.</p>
+            <p>Puoi revocare il consenso sanitario da Impostazioni → Privacy. La revoca sospende le funzioni fitness e, quando comunicata al server, avvia automaticamente la cancellazione dei dati fitness e delle relative chiavi cloud, senza eliminare l'identità di accesso. Se la revoca è registrata durante un'interruzione di connessione, gli effetti sul server richiedono che essa gli venga comunicata. In modalità ospite la revoca avvia la cancellazione dei dati locali pertinenti. Una nuova attivazione richiede il completamento della cancellazione e un nuovo consenso.</p>
+            <p>Prima di revocare il consenso puoi esportare facoltativamente i dati; l'esportazione non è una condizione per esercitare il diritto di revoca. Puoi richiedere separatamente la cancellazione dell'account. Una richiesta in elaborazione non equivale a una cancellazione completata.</p>
+            <p>I registri minimi necessari a documentare le operazioni, garantire la sicurezza e impedire il ripristino di dati cancellati sono conservati separatamente dai contenuti fitness per il tempo necessario alle finalità e agli obblighi applicabili. Log e copie tecniche dei fornitori seguono cicli di conservazione distinti; la cancellazione dai sistemi operativi non equivale all'immediata rimozione di ogni copia tecnica. I file già esportati e le copie su dispositivi che non si riconnettono non possono essere cancellati a distanza.</p>
+            <p>Le comunicazioni privacy sono conservate per il tempo necessario a gestire la richiesta e documentarne l'esito, salvo ulteriori obblighi di legge o esigenze concrete di tutela dei diritti.</p>
           </Section>
 
           <Section title="Fornitori e trasferimenti internazionali">
-            <p>Per il funzionamento di TheLogBook utilizziamo i seguenti fornitori:</p>
-            <ul style={ulStyle}>
-              <li><strong style={{ color: 'var(--text-main)' }}>Cloudflare</strong> — distribuzione della PWA, API, protezione delle richieste, database D1 e statistiche Web Analytics. I database D1 sono vincolati all'Unione europea; questo non significa che l'intera rete Cloudflare o tutti i log siano trattati esclusivamente nell'UE.</li>
-              <li><strong style={{ color: 'var(--text-main)' }}>Kinde</strong> — registrazione, email/password, accesso con Google, sessioni, verifica dell'email e recupero dell'accesso. Kinde si avvale anche di <strong style={{ color: 'var(--text-main)' }}>Amazon Web Services (AWS)</strong>; per l'invio delle email di autenticazione il servizio Kinde può coinvolgere infrastrutture in Australia.</li>
-              <li><strong style={{ color: 'var(--text-main)' }}>Google</strong> — accesso facoltativo con Google e servizio Gmail utilizzato per ricevere e gestire le comunicazioni indirizzate al contatto privacy. L'accesso con Google non comporta l'accesso alla casella Gmail dell'utente.</li>
-            </ul>
-            <p>
-              Alcuni dati di autenticazione, corrispondenza e metadati tecnici possono essere trattati anche fuori dallo Spazio economico europeo, per esempio in Australia o negli Stati Uniti. In base al destinatario e al trattamento, i trasferimenti devono essere coperti dai meccanismi previsti dal GDPR, comprese eventuali decisioni di adeguatezza o clausole contrattuali standard. Puoi richiedere al titolare informazioni sulle garanzie applicabili e su come ottenerne copia.
-            </p>
+            <ul style={ulStyle}><li><strong>Cloudflare:</strong> distribuzione dell'applicazione, protezione delle richieste, API e database D1. I database applicativi e di recupero sono configurati in giurisdizione UE; questo non significa che l'intera rete, i log o tutti i trattamenti collegati siano limitati all'UE.</li><li><strong>Kinde:</strong> gestione dell'identità, delle credenziali, delle sessioni, della verifica dell'email e del recupero dell'accesso. Kinde si avvale anche di Amazon Web Services; i servizi di posta di autenticazione possono comportare trattamenti in Australia.</li><li><strong>Google:</strong> accesso facoltativo con Google e servizio Gmail utilizzato per ricevere le richieste privacy. I due trattamenti sono distinti.</li></ul>
+            <p>Alcuni dati di identità, corrispondenza e metadati tecnici possono essere trattati al di fuori dello Spazio economico europeo, anche in Australia o negli Stati Uniti. Puoi contattare il titolare per informazioni sui trasferimenti e per richiedere copia delle garanzie applicabili. I dati possono inoltre essere comunicati alle autorità competenti quando richiesto dalla legge.</p>
           </Section>
 
-          <Section title="I tuoi diritti">
-            <p>
-              Nei casi e nei limiti previsti dal GDPR puoi richiedere accesso, rettifica, cancellazione, limitazione del trattamento e portabilità; puoi opporti ai trattamenti fondati sul legittimo interesse e revocare il consenso relativo alla salute.
-            </p>
-            <p>
-              Puoi correggere i dati modificabili nell'app, effettuare esportazioni JSON o CSV quando disponibili, revocare il consenso da Impostazioni → Privacy ed eliminare separatamente l'account. Prima di revocare il consenso puoi esportare facoltativamente i dati; l'esportazione non è una condizione per esercitare il diritto di revoca. Il recupero di dati presenti soltanto sul dispositivo dipende dalla disponibilità dell'archivio locale.
-            </p>
-            <p>
-              Per le richieste che non riesci a gestire direttamente scrivi a <a href="mailto:thelogbook.privacy@gmail.com">thelogbook.privacy@gmail.com</a>. Hai il diritto di proporre reclamo al <a href="https://www.garanteprivacy.it/">Garante per la protezione dei dati personali</a>.
-            </p>
+          <Section title="Diritti dell'interessato">
+            <p>Nei casi previsti dal GDPR puoi esercitare i diritti di accesso, rettifica, cancellazione, limitazione e portabilità, opporti ai trattamenti fondati sul legittimo interesse e revocare il consenso relativo alla salute in qualsiasi momento.</p>
+            <p>Puoi correggere i dati modificabili, esportare i dati disponibili, revocare il consenso dalle impostazioni ed eliminare separatamente l'account. Puoi esercitare i diritti anche se non riesci ad accedere all'applicazione, scrivendo a <a href="mailto:thelogbook.privacy@gmail.com">thelogbook.privacy@gmail.com</a>. Evita di inviare dati sanitari non necessari per identificare la richiesta. Il titolare risponde nei termini previsti dall'art. 12 GDPR, di regola entro un mese, salvo proroga motivata nei casi previsti.</p>
+            <p>Puoi presentare reclamo al <a href="https://www.garanteprivacy.it/">Garante per la protezione dei dati personali</a> o all'autorità di controllo competente.</p>
           </Section>
 
           <Section title="Aggiornamenti dell'informativa">
-            <p>
-              Aggiorniamo questa informativa quando cambiano i trattamenti dei dati personali, i fornitori o le condizioni rilevanti. Le modifiche sostanziali sono comunicate agli interessati secondo le modalità applicabili.
-            </p>
+            <p>L'informativa viene aggiornata quando cambiano le modalità di trattamento, i fornitori o le condizioni rilevanti. Le modifiche sostanziali sono comunicate agli interessati secondo le modalità applicabili; un nuovo consenso è richiesto quando necessario per legge.</p>
           </Section>
 
           <div style={{ marginTop: '32px', paddingTop: '16px', borderTop: '1px solid var(--glass-border)', textAlign: 'center' }}>

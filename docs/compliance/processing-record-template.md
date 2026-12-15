@@ -1,6 +1,6 @@
 # Registro delle attività di trattamento — TheLogBook (bozza Art. 30 GDPR)
 
-> Matrice interna per la validazione pre-utenti esterni, ricognizione del 1 dicembre 2026. Non è un registro approvato né una dichiarazione di conformità. Le basi giuridiche e i periodi indicati come candidati non sono stati validati. L'app pubblica è ancora identity-only; la disponibilità del codice fitness Kinde/D1 non ne prova l'esposizione.
+> Matrice interna per la validazione pre-utenti esterni, ricognizione del 1 dicembre 2026. Non è un registro approvato né una dichiarazione di conformità. Le basi giuridiche e i periodi indicati come candidati non sono stati validati. Il cutover fitness pubblico è distinto dall'accettazione legale e funzionale. Lo stato corrente del servizio è in #1063.
 
 ## Intestazione e perimetro
 
@@ -9,7 +9,7 @@
 - **DPO:** applicabilità da valutare mediante [scheda dedicata](dpo-assessment-template.md).
 - **Interessati previsti:** soli maggiorenni, autodichiarazione 18+ distinta da Termini e consenso salute; nessuna verifica anagrafica forte.
 - **Destinatari:** Kinde per autenticazione, Cloudflare per infrastruttura e D1, Google solo per Sign-In facoltativo e separatamente per la casella privacy. [Fornitori e trasferimenti](vendor-transfer-register.md). Il ruolo contrattuale di ogni fornitore rimane da accertare.
-- **Stato dei sistemi:** pubblico = pagine statiche + gateway Kinde identity-only; target fitness cloud = candidato, **NO-GO**. Guest locale e componenti legacy sono contratti da verificare prima di rappresentarli come disponibilità pubblica.
+- **Perimetro del trattamento:** guest locale offline; account Kinde con fitness online, una sessione applicativa, archivio cloud cifrato, copie locali necessarie alla continuità. Il redesign del writer non cambia il perimetro di per sé; verificare i flussi effettivi e aggiornare le righe pertinenti prima del rilascio delle informative definitive.
 - **Approvazione del registro:** data, responsabile e revisione professionale **non ancora presenti**.
 
 ## Matrice dei trattamenti e dei dataset

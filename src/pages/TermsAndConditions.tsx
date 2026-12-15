@@ -36,143 +36,60 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
 
         <div className="legal-document-content">
           <Section title="1. Il servizio e il suo gestore">
-            <p>
-              TheLogBook è un'applicazione web progressiva gratuita per organizzare allenamenti,
-              alimentazione e misurazioni corporee a uso personale. È messa a disposizione da
-              <strong> Gerardo Califano</strong>, persona fisica, senza abbonamenti o acquisti nell'app.
-            </p>
+            <p>TheLogBook è un'applicazione web progressiva gratuita per organizzare allenamenti, alimentazione, misurazioni corporee e progressi a uso personale. È messa a disposizione da <strong>Gerardo Califano</strong>, persona fisica, senza abbonamenti o acquisti nell'app.</p>
           </Section>
 
           <Section title="2. Accesso, accettazione e maggiore età">
-            <p>
-              Il servizio è riservato a persone di almeno 18 anni. L'età viene confermata mediante
-              una dichiarazione distinta dall'accettazione dei Termini e dal consenso al trattamento
-              dei dati relativi alla salute.
-            </p>
-            <p>
-              Per utilizzare le funzioni fitness è richiesta l'accettazione espressa di questi Termini.
-              La semplice visita delle pagine pubbliche non costituisce accettazione. Chi non intende
-              accettarli non deve attivare le funzioni che la richiedono.
-            </p>
+            <p>Il servizio è riservato a persone di almeno 18 anni. L'età viene confermata mediante una dichiarazione distinta dall'accettazione dei Termini e dal consenso al trattamento dei dati relativi alla salute.</p>
+            <p>Per utilizzare le funzioni fitness è richiesta l'accettazione espressa di questi Termini. La semplice visita delle pagine pubbliche non costituisce accettazione. Chi non intende accettarli non deve attivare le funzioni che la richiedono.</p>
           </Section>
 
           <Section title="3. Modalità ospite e account">
-            <p>
-              Puoi usare TheLogBook senza account, conservando i dati fitness sul dispositivo,
-              oppure creare un account con email e password o con accesso Google tramite Kinde.
-              Le credenziali sono gestite dal servizio di autenticazione; sei tenuto a proteggerle
-              e a non consentire ad altri l'uso del tuo account.
-            </p>
-            <p>
-              I dati della modalità ospite non vengono sincronizzati con il cloud. Il passaggio
-              a un account non trasferisce automaticamente l'archivio ospite né il relativo consenso.
-              Per gli account, i dati fitness supportati possono essere sincronizzati in forma cifrata,
-              quando la connessione e le autorizzazioni lo consentono.
-            </p>
+            <p>Puoi usare TheLogBook senza account o creare un account con email e password o con accesso Google tramite Kinde. Le credenziali sono gestite dal servizio di autenticazione; sei tenuto a proteggerle e a non consentire ad altri l'uso del tuo account.</p>
+            <p>La modalità ospite è utilizzabile anche senza connessione quando l'app è disponibile sul dispositivo. Le funzioni fitness con account richiedono invece una connessione a Internet e una sessione verificata. È consentita una sola sessione applicativa per account, utilizzabile in più schede dello stesso browser. Un nuovo accesso verificato sostituisce la sessione precedente.</p>
+            <p>Se la connessione si interrompe, le funzioni fitness dell'account e le nuove modifiche sono sospese. Le modifiche non ancora confermate dal server potrebbero non essere disponibili su altri dispositivi. Le copie locali cifrate possono essere recuperate dopo una nuova verifica delle autorizzazioni; in caso di divergenza non vengono automaticamente sovrascritti i dati già salvati.</p>
+            <p>I dati ospite non vengono sincronizzati con il cloud. Il trasferimento dell'archivio ospite verso un nuovo account richiede una scelta espressa e un consenso sanitario distinto.</p>
           </Section>
 
           <Section title="4. Dati personali e consenso salute">
-            <p>
-              Le informazioni che inserisci possono rivelare dati relativi alla salute. Per le
-              funzioni fitness viene richiesto un consenso esplicito e separato, revocabile in
-              qualsiasi momento da Impostazioni → Privacy. Senza il consenso, le funzioni fitness
-              non sono disponibili.
-            </p>
-            <p>
-              La revoca blocca immediatamente le funzioni fitness sul dispositivo. Per gli account,
-              quando la revoca raggiunge il server, avvia la cancellazione dei dati fitness e delle
-              relative chiavi cloud, senza eliminare automaticamente l'identità di accesso.
-              Se sei offline, la cancellazione cloud attende il collegamento. Una nuova attivazione
-              delle funzioni fitness è possibile soltanto dopo la verifica del completamento della
-              cancellazione e con un nuovo consenso esplicito.
-            </p>
-            <p>
-              L'esportazione prima della revoca è facoltativa e non condiziona la revoca. Per
-              informazioni su finalità, fornitori, conservazione e diritti consulta l'
-              <a href="/privacy">Informativa sulla privacy</a>.
-            </p>
+            <p>Le modalità di trattamento, i fornitori, la conservazione e i diritti sono descritti nell'Informativa sulla privacy. Le informazioni inserite possono rivelare dati relativi alla salute. Il consenso esplicito e separato è necessario per usare le funzioni fitness ed è revocabile in qualsiasi momento da Impostazioni → Privacy.</p>
+            <p>La revoca sospende le funzioni fitness e avvia la cancellazione dei dati pertinenti; per gli account gli effetti cloud richiedono che la revoca sia comunicata al server. L'identità di accesso rimane, salvo cancellazione separata o inattività. Una nuova attivazione richiede il completamento della cancellazione precedente e un nuovo consenso.</p>
+            <p>L'esportazione prima della revoca è facoltativa e non condiziona la revoca. Restano esercitabili i diritti previsti dalla legge.</p>
           </Section>
 
           <Section title="5. Conservazione dei dati e backup">
-            <p>
-              I dati ospite e le modifiche non ancora sincronizzate possono andare persi se
-              l'archivio del browser o del dispositivo viene cancellato o diventa inaccessibile.
-              La sincronizzazione non sostituisce la possibilità di esportare una copia personale.
-              Le esportazioni JSON e CSV sono facoltative e producono file leggibili in chiaro,
-              che devi custodire con attenzione.
-            </p>
-            <p>
-              Gli archivi fitness sono protetti con cifratura, ma non con cifratura end-to-end:
-              componenti autorizzati del servizio possono gestire le chiavi necessarie al
-              funzionamento, al recupero e alla cancellazione. Nessuna protezione elimina
-              completamente i rischi legati alla perdita o alla compromissione del dispositivo.
-            </p>
+            <p>La cancellazione dell'archivio del browser, la perdita del dispositivo o la sua compromissione possono rendere irrecuperabili i dati conservati soltanto localmente. I dati confermati dal server e quelli non ancora confermati non hanno le stesse possibilità di recupero. È consigliabile conservare copie personali dei dati importanti: tale raccomandazione non limita gli obblighi del gestore previsti dalla legge.</p>
+            <p>Le esportazioni JSON e CSV sono facoltative e producono file leggibili in chiaro, da custodire con attenzione. Non ogni esportazione parziale costituisce un backup completo ripristinabile. Gli archivi fitness sono protetti con cifratura, ma non con <strong>cifratura end-to-end</strong>: componenti autorizzati del servizio possono gestire le chiavi necessarie al funzionamento, al recupero e alla cancellazione.</p>
           </Section>
 
           <Section title="6. Uso corretto del servizio">
-            <p>
-              Mantieni i diritti sui contenuti che inserisci. Ti impegni a utilizzare TheLogBook
-              in modo lecito, senza tentare di accedere ai dati altrui, compromettere la sicurezza
-              del servizio o ostacolarne il funzionamento. TheLogBook non prevede la condivisione
-              degli archivi fitness con altri utenti, allenatori o palestre.
-            </p>
+            <p>Mantieni i diritti sui contenuti che inserisci. Utilizza TheLogBook lecitamente e per il tuo diario personale; non tentare di accedere ai dati altrui, compromettere la sicurezza o ostacolare il funzionamento del servizio.</p>
+            <p>Non è prevista la condivisione diretta degli archivi fitness con altri utenti, allenatori o palestre. Puoi esportare e condividere volontariamente file, ad esempio esercizi, schede e pianificazioni. Controlla nomi, note e altri contenuti prima di condividere un file; non inserire dati personali di terzi senza una base giuridica appropriata.</p>
           </Section>
 
           <Section title="7. Informazioni su allenamento e salute">
-            <p>
-              <strong>TheLogBook non fornisce consulenza medica, diagnosi o trattamenti.</strong>
-              I dati e le visualizzazioni servono a registrare e consultare informazioni personali;
-              non sostituiscono la valutazione di un medico, dietista o altro professionista
-              qualificato. Prima di cambiare allenamento o alimentazione, soprattutto in presenza
-              di condizioni mediche, rivolgiti a un professionista competente.
-            </p>
+            <p><strong>TheLogBook non fornisce consulenza medica, diagnosi o trattamenti.</strong> È uno strumento di registrazione e organizzazione personale. Calcoli, stime e statistiche possono essere incompleti o imprecisi, anche in base ai dati inseriti. Non costituiscono prescrizioni mediche, dietetiche o terapeutiche.</p>
+            <p>Per decisioni relative alla salute, a particolari condizioni fisiche o a cambiamenti rilevanti di allenamento e alimentazione, rivolgiti a un professionista qualificato. Il servizio non è destinato alle emergenze.</p>
           </Section>
 
           <Section title="8. Disponibilità, modifiche e sicurezza">
-            <p>
-              Il servizio può richiedere manutenzione, aggiornamenti o sospensioni temporanee.
-              Non è promesso un livello di disponibilità ininterrotta. Funzionalità o condizioni
-              possono essere modificate per ragioni tecniche, di sicurezza o legali, nel rispetto
-              dei diritti applicabili. Le modifiche sostanziali dei Termini vengono comunicate
-              con modalità appropriate e, quando necessario, richiedono una nuova accettazione.
-            </p>
-            <p>
-              L'accesso può essere limitato o sospeso nei casi di violazioni sostanziali dei Termini,
-              abusi o rischi per la sicurezza, nel rispetto della legge applicabile.
-            </p>
+            <p>Il servizio richiede un browser e un dispositivo compatibili. Può subire interruzioni o limitazioni dovute alla manutenzione, agli aggiornamenti, a problemi di connettività, alla sicurezza o alla disponibilità delle infrastrutture. Non è garantita una disponibilità ininterrotta.</p>
+            <p>Il servizio e i Termini possono essere modificati per ragioni tecniche, di sicurezza o normative, nel rispetto dei diritti applicabili. Le modifiche sostanziali vengono comunicate con modalità appropriate e, quando necessario, richiedono una nuova accettazione. La mancata accettazione di nuove condizioni non equivale, di per sé, alla revoca del consenso sanitario.</p>
+            <p>L'accesso può essere limitato o sospeso nei casi di violazioni sostanziali dei Termini, abusi, rischi per la sicurezza o obblighi di legge, con misure proporzionate. In caso di cessazione programmata del servizio il gestore comunica, nei limiti del possibile e degli obblighi applicabili, le modalità e il periodo entro cui recuperare i dati.</p>
           </Section>
 
           <Section title="9. Inattività e cancellazione dell'account">
-            <p>
-              Puoi richiedere la cancellazione dell'account separatamente dalla revoca del consenso
-              salute. Gli account cloud sono eliminati dopo <strong>12 mesi senza attività
-              autenticata rilevata online</strong>, senza email preventiva. L'uso esclusivamente
-              offline non aggiorna tale attività: anche in quel caso l'account cloud può scadere.
-              Puoi collegarti online o esportare i dati disponibili prima della scadenza.
-            </p>
-            <p>
-              Le copie già esportate e i dati su dispositivi che non si riconnettono non possono
-              essere cancellati a distanza. Le operazioni di cancellazione e i limiti relativi
-              a registri tecnici e copie dei fornitori sono descritti nell'Informativa sulla privacy.
-            </p>
+            <p>Puoi smettere di usare il servizio in qualsiasi momento e richiedere la cancellazione dell'account separatamente dalla revoca del consenso sanitario.</p>
+            <p>La cancellazione automatica dell'account può essere avviata dopo <strong>12 mesi senza attività autenticata rilevata online</strong>, senza email preventiva. Se non è mai stato registrato un utilizzo, il termine decorre dalla creazione verificata dell'account; altrimenti dall'ultima attività registrata. Un nuovo utilizzo autenticato del servizio rinnova il termine. Le operazioni automatiche in background e il solo mantenimento della connessione non lo rinnovano. Una sessione applicativa ancora valida impedisce l'avvio della cancellazione. La modalità ospite non è soggetta a questa scadenza.</p>
+            <p>Le copie già esportate e i dati su dispositivi che non si riconnettono non possono essere cancellati a distanza. Le operazioni di cancellazione e i limiti relativi a registri tecnici e copie dei fornitori sono descritti nell'Informativa sulla privacy.</p>
           </Section>
 
           <Section title="10. Responsabilità e diritti inderogabili">
-            <p>
-              TheLogBook non promette risultati fisici, nutrizionali o sanitari specifici.
-              L'utente resta responsabile delle proprie decisioni su attività fisica e alimentazione.
-              Nessuna disposizione di questi Termini esclude o limita responsabilità, garanzie
-              o altri diritti che la legge non consente di escludere o limitare.
-            </p>
+            <p>TheLogBook non promette risultati fisici, nutrizionali o sanitari specifici. L'utente resta responsabile delle proprie decisioni su attività fisica e alimentazione. Nessuna disposizione di questi Termini esclude o limita responsabilità, rimedi, garanzie o altri diritti che la legge non consente di escludere o limitare.</p>
           </Section>
 
           <Section title="11. Legge applicabile e contatti">
-            <p>
-              Ai presenti Termini si applica la legge italiana, ferme restando le tutele
-              inderogabili previste dalla normativa applicabile, comprese quelle in materia
-              di consumatori e protezione dei dati personali. Per richieste riguardanti i
-              dati personali puoi scrivere a <a href="mailto:thelogbook.privacy@gmail.com">thelogbook.privacy@gmail.com</a>.
-            </p>
+            <p>Ai presenti Termini si applica la legge italiana, ferme restando le tutele inderogabili eventualmente applicabili, comprese quelle del paese di residenza abituale dell'utente. Per richieste riguardanti il servizio e i dati personali puoi scrivere a <a href="mailto:thelogbook.privacy@gmail.com">thelogbook.privacy@gmail.com</a>.</p>
           </Section>
 
           <div style={{ marginTop: '32px', paddingTop: '16px', borderTop: '1px solid var(--glass-border)', textAlign: 'center' }}>

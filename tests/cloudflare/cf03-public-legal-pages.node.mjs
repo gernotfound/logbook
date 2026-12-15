@@ -27,6 +27,10 @@ void test('public documents are static, correctly labeled and linked for Google 
   assert.match(privacy, /href="\/terms">Termini/);
   assert.match(terms, /href="\/privacy">Privacy/);
   assert.match(about, /Allenamenti, alimentazione e progressi/);
+  assert.match(about, /modalità ospite senza registrarti/);
+  assert.match(about, /funzionalità fitness con account richiedono una connessione a Internet/);
+  assert.match(about, /modifiche non ancora confermate potrebbero non essere disponibili su altri dispositivi/);
+  assert.doesNotMatch(about, /in sviluppo|in corso di migrazione|in preparazione|componenti precedenti/i);
   assert.match(privacy, /identificatore univoco/);
   assert.match(privacy, /Google Sign-In/);
   assert.match(privacy, /Kinde/);
@@ -53,6 +57,10 @@ void test('public documents are static, correctly labeled and linked for Google 
     assert.ok(normalizedPublic.toLowerCase().includes(phrase.toLowerCase()), 'public terms: ' + phrase);
     assert.ok(normalizedInApp.toLowerCase().includes(phrase.toLowerCase()), 'in-app terms: ' + phrase);
   }
+  const privacyVersion = legalVersions.match(/privacy:\s*"([^"]+)"/)?.[1];
+  assert.ok(privacyVersion);
+  assert.ok(privacy.includes('Versione ' + privacyVersion + ' · Aggiornata al 30 novembre 2026'));
+  assert.match(appPrivacy, /Versione \{LEGAL_VERSIONS\.privacy\} · Aggiornata al 30 novembre 2026/);
   const version = legalVersions.match(/terms:\s*"([^"]+)"/)?.[1];
   assert.ok(version);
   assert.ok(terms.includes('Versione ' + version + ' · Aggiornati al 30 novembre 2026'));
@@ -81,4 +89,27 @@ void test('PWA navigation fallback excludes public documents and retired diagnos
   assert.ok(denylist.includes("/^\\/(?:about|privacy|terms)(?:\\/|\\.html|\\?|$)/"), 'public legal page exclusion must remain');
   assert.ok(denylist.includes('RETIRED_DIAGNOSTIC_NAVIGATION_DENYLIST'), 'retired diagnostic must not fall through to the app shell');
   assert.match(sw, /createHandlerBoundToURL\('\/index\.html'\)/);
+});
+
+// The two independently served views must preserve every section, paragraph, link and list.
+function normalizeLegalBody(body) {
+  return body.replace(/ style=\{(?:h3Style|ulStyle)\}/g, '').replace(/\s+/g, ' ').replace(/> </g, '><').trim();
+}
+
+void test('public and in-app legal document bodies are identical', () => {
+  for (const [html, react] of [[privacy, appPrivacy], [terms, appTerms]]) {
+    const publicContent = [...html.matchAll(/<section aria-labelledby="[^"]+"><h2 id="[^"]+">([^<]+)<\/h2>([\s\S]*?)<\/section>/g)]
+      .map(([, title, body]) => [title, normalizeLegalBody(body)]);
+    const inAppContent = [...react.matchAll(/<Section title="([^"]+)">([\s\S]*?)<\/Section>/g)]
+      .map(([, title, body]) => [title, normalizeLegalBody(body)]);
+    assert.ok(publicContent.length >= 8);
+    assert.deepEqual(publicContent, inAppContent);
+    assert.doesNotMatch(html, /Web Analytics (?:è utilizzato|fornisce)/);
+    assert.match(html, /una sola sessione applicativa per account/i);
+    assert.match(html, /creazione verificata dell'account/);
+    assert.match(html, /ultima attività registrata/);
+  }
+  for (const name of ['session', 'csrf', 'oauth', 'delete_oauth', 'delete_receipt']) {
+    assert.ok(privacy.includes('__Host-logbook_' + name));
+  }
 });

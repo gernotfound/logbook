@@ -97,7 +97,7 @@ export const ConsentOverlay: React.FC = () => {
                             style={{ width: "1.25rem", height: "1.25rem", accentColor: "var(--primary-color)", marginTop: "0.125rem", flexShrink: 0 }}
                         />
                         <span className="ui-consent-overlay-9" style={{ lineHeight: "1.4" }}>
-                            <strong>Consenso esplicito dati salute (Art. 9 GDPR):</strong> Acconsento al trattamento dei miei dati relativi alla salute (peso, misure corporee, parametri di allenamento e alimentazione) per le finalità esclusive di tracciamento e fornitura del servizio descritte nell'Informativa sulla Privacy. Questo consenso è essenziale per il funzionamento dell'app.
+                            <strong>Consenso esplicito dati salute (Art. 9 GDPR):</strong> Acconsento al trattamento dei miei dati relativi alla salute (peso, misure corporee, parametri di allenamento e alimentazione) per le finalità esclusive di tracciamento e fornitura del servizio descritte nell'Informativa sulla Privacy. Il consenso è necessario per usare le funzioni fitness. Puoi revocarlo da Impostazioni → Privacy: la revoca sospende il diario e avvia la cancellazione dei dati fitness. Per gli account non elimina l'identità di accesso; l'esportazione prima della revoca è facoltativa.
                         </span>
                     </label>
                 </div>
