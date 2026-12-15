@@ -944,6 +944,7 @@ export function runOnlineGuestImport(
     scope: Scope, legalConsent: LegalConsent, catalog: CachedGlobalCatalog,
     accountKey: Uint8Array, transport: OnlineSessionTransport & OnlineSessionRefreshTransport,
     authorizeAdmission: (intentId: string) => Promise<void>,
+    prepareDestination: (scope: Scope, assertSource: () => Promise<void>) => Promise<void>,
 ): Promise<OnlineGuestImportOutcome> {
     return withGuestLifecycleLock(async () => {
         checkOnline(scope);
@@ -975,6 +976,8 @@ export function runOnlineGuestImport(
         let raw = await getArchiveRecord<unknown>(scope.owner);
         checkOnline(guestScope);
         if (raw === undefined) {
+            await prepareDestination(guestScope, assertSource);
+            await assertSource();
             // Conversion of a genuinely pristine P3 account advances 0→1.
             // A cleared or previously used destination is not pristine.
             const remote = await readCompleteOnlineSnapshot(guestScope, accountKey, guarded);

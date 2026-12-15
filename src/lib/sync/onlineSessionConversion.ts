@@ -58,16 +58,19 @@ export function convertOnlineCloudArchive(
     scope: OnlineSessionScope, accountKey: Uint8Array,
     transport: OnlineConversionTransport & OnlineSessionRefreshTransport,
     scanLegacy: (maxBytes: number) => Promise<CloudReplicaCompleteScan>,
+    options: { pristineOnly?: boolean } = {},
 ) {
     return withOnlineSaveLock(scope, async () => {
         if (!(accountKey instanceof Uint8Array) || accountKey.length !== 32) throw new Error('Chiave account non valida.');
         const status = await observeOnlineWriteProtocol(scope, transport);
         if (status.writeProtocol === 4) return { kind: 'already-online' as const, revision: status.revision };
+        if (options.pristineOnly && status.revision !== 0) throw new Error('Account non nuovo: trasferimento ospite sospeso.');
         if (status.revision >= Number.MAX_SAFE_INTEGER) throw new Error('Revisione archivio fuori limite.');
         const source = await scanLegacy(MAX_ARCHIVE_BYTES);
         check(scope);
         if (source.revision !== status.revision || source.fenceEpoch !== scope.fenceEpoch
             || source.consentRevision !== scope.consentRevision || source.recoveryGeneration !== scope.recoveryGeneration
+            || (options.pristineOnly && source.documents.length !== 0)
             || source.documents.length > 8192 || (source.documents.length > 0 && source.documents[0].path !== '')) {
             throw new Error('Archivio cloud precedente non verificato.');
         }

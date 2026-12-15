@@ -1,9 +1,8 @@
-import { describe, expect, it, vi, afterEach } from 'vitest';
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { get, set } from 'idb-keyval';
 import { createHash } from 'node:crypto';
 import { uid, owner, principal, firstPartySession } from './kindeOwnerBootstrapFixture';
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
-import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';
 import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
 import { GUEST_REGISTRATION_HASH_CONTEXT } from '../../../cloudflare/auth/kinde-oauth-flow.mjs';
 import { runKindeOnlineGuestImport, withKindeOnlineFitnessReadiness } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
@@ -27,8 +26,39 @@ const escrowKey = guestKindeAccountEscrowStorageKey(owner);
 const generation = 'c'.repeat(32);
 type Fixture = Awaited<ReturnType<typeof createCloudKeyHttpFixture>>;
 
+beforeEach(() => {
+    // The isolated Node runner has localStorage but no tab-scoped storage.
+    // Keep it independent; the real intent/reservation code must agree on
+    // both stores. Model native exclusive locking across awaited operations.
+    const tab = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', {
+        getItem: (key: string) => tab.get(key) ?? null,
+        setItem: (key: string, value: string) => { tab.set(key, String(value)); },
+        removeItem: (key: string) => { tab.delete(key); },
+        clear: () => { tab.clear(); },
+        get length() { return tab.size; },
+        key: (index: number) => [...tab.keys()][index] ?? null,
+    });
+    const locks = new Map<string, Promise<void>>();
+    vi.stubGlobal('navigator', { onLine: true, locks: {
+        request: async <T>(name: string, options: { ifAvailable?: boolean }, task: (lock: { name: string } | null) => Promise<T>) => {
+            await new Promise<void>(resolve => setImmediate(resolve));
+            if (options.ifAvailable && locks.has(name)) return task(null);
+            const prior = locks.get(name) ?? Promise.resolve();
+            let release!: () => void;
+            const held = new Promise<void>(resolve => { release = resolve; });
+            const tail = prior.then(() => held);
+            locks.set(name, tail);
+            await prior;
+            try { return await task({ name }); }
+            finally {
+                release();
+                if (locks.get(name) === tail) locks.delete(name);
+            }
+        },
+    } });
+});
 afterEach(() => {
-    sessionStorage.clear();
     useAppStore.getState().resetStore({ force: true });
 });
 
@@ -86,12 +116,10 @@ async function prepared(f: Fixture, empty = false) {
     localStorage.setItem('logbook_is_guest', 'false');
     invalidateSession();
 
-    expect((await f.call(uid, '/v1/cloud-key/sync')).response.status).toBe(200);
-    expect((await f.call(uid, '/v1/sync/online/convert/finish', { body: {
-        conversionId: '0123456789abcdef0123456789abcdef', expectedRevision: 0,
-        expectedFenceEpoch: 1, consentRevision: 1, expectedRecoveryGeneration: 2,
-        sessionWitness: await hashSessionSecret(f.sessions.get(uid).csrf), documentCount: 0,
-    } })).response.status).toBe(200);
+    // The new orchestrator, not the fixture, must convert the unused P3
+    // destination. No replica claim or business mutation is pre-created.
+    expect(f.sqlite.prepare('SELECT write_protocol,revision FROM sync_state WHERE uid=?').get(uid))
+        .toMatchObject({ write_protocol: 3, revision: 0 });
     return { admission, escrow, guestBytes, escrowBytes, changed, guest };
 }
 
@@ -122,6 +150,8 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             expect(f.count('sync_replicas', uid)).toBe(0);
             expect(f.count('online_bulk_documents', uid)).toBe(0);
             expect(calls.filter(path => path === '/v1/sync/online/bulk')).toHaveLength(3);
+            expect(calls.filter(path => path === '/v1/sync/online/convert/finish')).toHaveLength(1);
+            expect(f.count('online_conversion_receipts', uid)).toBe(1);
             expect(await get(guestKey)).toBe(saved.guestBytes);
             expect(await get(escrowKey)).toBe(saved.escrowBytes);
             expect(await archive()).toMatchObject({ serverRevision: 2, guestImport: { state: 'complete',
@@ -227,6 +257,27 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             } finally { f.close(); }
         },
     );
+
+    it('refuses to convert or overwrite a destination with prior Protocol 3 history', async () => {
+        const f = await createCloudKeyHttpFixture([]);
+        try {
+            const saved = await prepared(f);
+            expect((await f.call(uid, '/v1/cloud-key/sync')).response.status).toBe(200);
+            const enrolled = await f.call(uid, '/v1/sync/replica/claim', { body: {
+                mutationId: 'prior-guest-writer01', expectedRevision: 0, expectedFenceEpoch: 1,
+                consentRevision: 1, candidateReplicaId: 'prior-guest-device', currentReplica: null, checkpointClock: {},
+            } });
+            expect(enrolled.response.status).toBe(200);
+            await expect(runKindeOnlineGuestImport(options(f))).rejects.toThrow();
+            expect(f.sqlite.prepare('SELECT write_protocol,revision FROM sync_state WHERE uid=?').get(uid))
+                .toMatchObject({ write_protocol: 3, revision: 1 });
+            expect(f.count('online_conversion_receipts', uid)).toBe(0);
+            expect(f.count('online_sync_receipts', uid)).toBe(0);
+            expect(await get(accountKey)).toBeUndefined();
+            expect(await get(guestKey)).toBe(saved.guestBytes);
+            expect(await get(escrowKey)).toBe(saved.escrowBytes);
+        } finally { f.close(); }
+    });
 
     it('records an empty registration without manufacturing a business write or receipt', async () => {
         const f = await createCloudKeyHttpFixture([]);
