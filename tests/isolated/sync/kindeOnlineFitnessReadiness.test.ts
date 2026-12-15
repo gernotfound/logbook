@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { get } from 'idb-keyval';
+import { get, set } from 'idb-keyval';
 import { createBackup, createShareBackup, decodeImport, prepareImport } from '../../../src/lib/backup';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { createDefaultNutritionPlanning } from '../../../src/lib/nutritionDefaults';
@@ -96,6 +96,48 @@ describe('authenticated online readiness, before runtime integration', () => {
             expect(paths).toContain('/v1/sync/online/page');
             expect(paths.some(path => path.includes('/replica/'))).toBe(false);
             expect(bootstrapMocks.claimSource.claim).not.toHaveBeenCalled();
+        } finally { f.close(); }
+    });
+
+    it('opens a new empty account directly in P4 and reopens without another activation', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await f.consent(uid);
+            const calls: string[] = [];
+            const options = { ...firstPartySession(f, (path, _init, response) => { calls.push(path); return response; }), expected: principal };
+            const first = await openKindeOnlineFitnessRealm(options);
+            try {
+                expect(first.snapshot()?.data.legalConsent?.hasAcceptedHealthData).toBe(true);
+                expect(f.count('online_conversion_receipts', uid)).toBe(1);
+                expect(f.count('online_sync_receipts', uid)).toBe(0);
+                expect(await first.submit({ type: 'profile.patch', patch: { height: '181' } })).toEqual({ kind: 'cloud-acknowledged' });
+            } finally { first.close(); }
+            const second = await openKindeOnlineFitnessRealm(options);
+            try { expect(second.snapshot()?.data.profile?.height).toBe('181'); }
+            finally { second.close(); }
+            expect(f.count('online_conversion_receipts', uid)).toBe(1);
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+            expect(f.count('sync_replicas', uid)).toBe(0);
+            expect(calls.filter(path => path === '/v1/sync/online/convert/finish')).toHaveLength(1);
+            expect(calls.some(path => path.includes('/replica/'))).toBe(false);
+        } finally { f.close(); }
+    });
+
+    it.each(['guest-envelope', 'guest-reservation', 'old-server-head'] as const)('does not activate when %s is unexpected', async residue => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await f.consent(uid);
+            if (residue === 'guest-envelope') await set('logbook:v2:guest', 'unreadable-original');
+            if (residue === 'guest-reservation') localStorage.setItem('logbook:v2:guest:kinde-transfer-intent', 'unreadable-original');
+            if (residue === 'old-server-head') await f.db.prepare('UPDATE sync_state SET revision=1 WHERE uid=?').bind(uid).run();
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            await expect(openKindeOnlineFitnessRealm(options)).rejects.toThrow();
+            expect(await get('logbook:v2:' + owner)).toBeUndefined();
+            expect(f.count('online_conversion_receipts', uid)).toBe(0);
+            expect(f.count('online_sync_receipts', uid)).toBe(0);
+            expect(f.count('sync_replicas', uid)).toBe(0);
+            if (residue === 'guest-envelope') expect(await get('logbook:v2:guest')).toBe('unreadable-original');
+            if (residue === 'guest-reservation') expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBe('unreadable-original');
         } finally { f.close(); }
     });
 

@@ -238,7 +238,7 @@ async function openFitnessRealm({
                     permit, localReadiness: { protocol: 4 as const, vault, revision: ready.snapshot.revision,
                         recoveryGeneration: ready.access.recoveryGeneration, sessionWitness: ready.sessionWitness },
                 };
-            });
+            }, true);
             if (result.kind !== 'ready') throw new KindeCandidateBoundaryError();
             observed = result.value;
         } else {

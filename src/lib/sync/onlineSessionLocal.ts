@@ -5,6 +5,7 @@ import { userOwner } from './owner';
 import { isKindeAccountLocalFitnessClear } from './kindeOwnerLocalFitnessFence';
 import { requireUnlockedLocalKey, readVaultControl } from './secureArchiveSession';
 import { getArchiveRecord, updateArchiveRecord } from './secureArchiveRepository';
+import { get } from 'idb-keyval';
 import { sealOnlineCloudDocument, openOnlineCloudDocument } from './cloudDocumentCipher';
 import { normalizeRemote } from './cloudMergeEngine';
 import { assertCloudBusinessPreserved } from './cloudBusinessIntegrity';
@@ -726,6 +727,7 @@ export async function readOnlineFitnessSnapshot(scope: Scope, legalConsent: Lega
 export async function prepareOnlineFitnessArchive(
     scope: Scope, legalConsent: LegalConsent, catalog: CachedGlobalCatalog,
     accountKey: Uint8Array, transport: OnlineSessionTransport & OnlineSessionRefreshTransport,
+    activateEmpty?: (assertPristineDevice: () => Promise<void>) => Promise<void>,
 ) {
     checkOnline(scope);
     const raw = await getArchiveRecord<unknown>(scope.owner);
@@ -756,6 +758,21 @@ export async function prepareOnlineFitnessArchive(
             const escrow = await readGuestKindeAccountEscrow(scope.owner);
             checkOnline(scope);
             if (escrow) fail();
+            if (activateEmpty) {
+                // A missing account envelope is not permission to consume a
+                // surviving guest. Recheck under the lifecycle lock before
+                // each activation request; ordinary readiness never imports.
+                const assertPristineDevice = async () => {
+                    checkOnline(scope);
+                    if (await getArchiveRecord<unknown>(scope.owner) !== undefined
+                        || await readGuestKindeAccountEscrow(scope.owner)
+                        || await get<unknown>('logbook:v2:guest') !== undefined
+                        || readBrowserValueStrict('logbook:v2:guest:kinde-transfer-intent') !== null) fail();
+                    checkOnline(scope);
+                };
+                await activateEmpty(assertPristineDevice);
+                checkOnline(scope);
+            }
             return refreshOnlineLocalArchive(scope, accountKey, transport, validateSnapshot);
         });
     }

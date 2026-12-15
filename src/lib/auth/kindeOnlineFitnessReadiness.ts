@@ -22,7 +22,7 @@ import type { DomainOperationBatch } from '../sync/domainOperations';
 import type { OnlineDraftAttempt, OnlineDraftAttemptState } from '../sync/onlineDraftAttempt';
 import type { CachedGlobalCatalog } from '../../types';
 import { createOnlineSessionTransport } from '../sync/onlineSessionTransport';
-import { activateFreshOnlineAccount } from '../sync/onlineSessionConversion';
+import { activateFreshOnlineAccount, observeOnlineWriteProtocol } from '../sync/onlineSessionConversion';
 import { userOwner } from '../sync/owner';
 import { prepareImport, type ImportMode } from '../backup';
 import { decodeKindePortableFile, summarizeKindePortableFile } from './kindePortableFile';
@@ -151,10 +151,24 @@ async function withKindeOnlineArchive<T>(
     options: Options,
     visit: (ready: { owner: string; access: Access; snapshot: Snapshot; scope: OnlineSessionScope;
         accountKey: Uint8Array; catalog: CachedGlobalCatalog; transport: ReturnType<typeof createOnlineSessionTransport> }) => Promise<T>,
-    editorBase?: EditorBase,
+    editorBase?: EditorBase, initializeFresh = false,
 ): Promise<{ kind: 'ready'; value: T } | { kind: 'pending' }> {
     return withKindeOnlineScope(options, async ({ owner, first, scope, accountKey, catalog, transport, recheckAccess }) => {
-        const result = await prepareOnlineFitnessArchive(scope, first.legalConsent, catalog, accountKey, transport);
+        const activateEmpty = initializeFresh ? async (assertPristineDevice: () => Promise<void>) => {
+            const status = await observeOnlineWriteProtocol(scope, transport);
+            // A new device of a P4 owner uses the ordinary complete scan;
+            // it must not be required to have an empty server archive.
+            if (status.writeProtocol === 4) return;
+            if (status.revision !== 0) throw new KindeCandidateBoundaryError();
+            await assertPristineDevice();
+            const send = options.send ?? fetch;
+            const guardedSend: typeof fetch = async (input, init) => {
+                await assertPristineDevice();
+                return send(input, init);
+            };
+            await activateFreshOnlineAccount(scope, accountKey, createOnlineSessionTransport(guardedSend));
+        } : undefined;
+        const result = await prepareOnlineFitnessArchive(scope, first.legalConsent, catalog, accountKey, transport, activateEmpty);
         if (!scope.current() || !scope.online()) throw new KindeCandidateBoundaryError();
         if (result.kind === 'pending') return result;
         const access = await recheckAccess();
@@ -189,6 +203,7 @@ export function withKindeOnlineFitnessReadiness<T>(
     options: Options,
     visit: (ready: { owner: string; access: Access; snapshot: Snapshot; sessionWitness: string; isCurrent: () => boolean;
         inspectDraftAttempt: (name: string, marker: OnlineDraftAttempt) => Promise<OnlineDraftAttemptState> }) => Promise<T>,
+    initializeFresh = false,
 ) {
     return withKindeOnlineArchive(options, async ({ owner, access, snapshot, scope }) => {
         const isCurrent = () => scope.current() && scope.online();
@@ -201,7 +216,7 @@ export function withKindeOnlineFitnessReadiness<T>(
         const value = await visit({ owner, access, snapshot, sessionWitness: scope.sessionWitness, isCurrent, inspectDraftAttempt });
         if (!isCurrent()) throw new KindeCandidateBoundaryError();
         return value;
-    });
+    }, undefined, initializeFresh);
 }
 
 /** A revision can recur after Recovery; the editor's session and generation
