@@ -1,11 +1,11 @@
 import { KindeCandidateBoundaryError, readKindeCandidateJson } from '../auth/kindeCandidateClient';
 import { OnlineDeliveryUnavailableError, type OnlineSessionTransport, type OnlineSessionRefreshTransport } from './onlineSessionLocal';
-import type { OnlineConversionTransport } from './onlineSessionConversion';
+import type { OnlineActivationTransport } from './onlineSessionConversion';
 
 // The response reader is shared with the existing authenticated boundary.
 // Pages alone need the larger cap; receipt and commit remain small.
-export function createOnlineSessionTransport(send: typeof fetch = fetch): OnlineSessionTransport & OnlineSessionRefreshTransport & OnlineConversionTransport {
-    async function post(route: 'page' | 'receipt' | 'commit' | 'bulk' | 'status' | 'convert/stage' | 'convert/finish', body: unknown, csrfToken: string) {
+export function createOnlineSessionTransport(send: typeof fetch = fetch): OnlineSessionTransport & OnlineSessionRefreshTransport & OnlineActivationTransport {
+    async function post(route: 'page' | 'receipt' | 'commit' | 'bulk' | 'status' | 'convert/finish', body: unknown, csrfToken: string) {
         if (!csrfToken) throw new KindeCandidateBoundaryError();
         const signal = AbortSignal.timeout(15_000);
         let response: Response;
@@ -44,7 +44,6 @@ export function createOnlineSessionTransport(send: typeof fetch = fetch): Online
         commit: (batch, csrf) => post('commit', batch, csrf),
         bulk: (input, csrf) => post('bulk', input, csrf),
         protocolStatus: (query, csrf) => post('status', query, csrf),
-        stageConversion: (entry, csrf) => post('convert/stage', entry, csrf),
         finishConversion: (query, csrf) => post('convert/finish', query, csrf),
     };
 }

@@ -19,7 +19,6 @@ export const PUBLIC_D1_ROUTES = Object.freeze([
   '/v1/sync/online/commit',
   '/v1/sync/online/bulk',
   '/v1/sync/online/status',
-  '/v1/sync/online/convert/stage',
   '/v1/sync/online/convert/finish',
   '/v1/sync/replica/claim',
   '/v1/sync/replica/retire',

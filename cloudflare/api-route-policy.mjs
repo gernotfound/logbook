@@ -30,7 +30,6 @@ const ROUTES = Object.freeze({
   '/v1/sync/online/commit': withBodyCap(FITNESS_WRITE, BATCH_BYTES),
   '/v1/sync/online/bulk': withBodyCap(FITNESS_WRITE, BATCH_BYTES),
   '/v1/sync/online/status': withBodyCap(FITNESS_WRITE, 128),
-  '/v1/sync/online/convert/stage': withBodyCap(FITNESS_WRITE, 2 * MAX_CANDIDATE_DOCUMENT_BYTES + 8_192),
   '/v1/sync/online/convert/finish': withBodyCap(FITNESS_WRITE, 512),
   '/v1/sync/replica/claim': withBodyCap(FITNESS_WRITE, 4_096),
   '/v1/sync/replica/retire': withBodyCap(FITNESS_WRITE, 4_096),

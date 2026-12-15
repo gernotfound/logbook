@@ -1,4 +1,4 @@
-import { parseOnlineConversionStage, parseOnlineConversionFinish, parseOnlineProtocolQuery } from './online-session-contract.mjs';
+import { parseOnlineConversionFinish, parseOnlineProtocolQuery } from './online-session-contract.mjs';
 import { OnlineCommitConflict } from './online-session-store.mjs';
 import { activeSessionPredicateSql, activeSessionArgs } from '../auth/session-write-fence.mjs';
 import { requireCurrentIndependentSyncFence } from '../recovery/runtime-sync-fence.mjs';
@@ -51,67 +51,6 @@ function checkSourceHead(row, input) {
   if (row.write_protocol!==3 || row.revision!==input.expectedRevision) throw new OnlineCommitConflict('revision-changed');
 }
 
-async function staged(env, claims, input) {
-  return env.DB.withSession('first-primary').prepare(`
-    SELECT conversion_id,expected_revision,source_revision,session_witness,consent_revision,fence_epoch,
-      recovery_generation,legacy_envelope_json,converted_envelope_json
-    FROM online_conversion_documents WHERE uid=? AND path=?
-  `).bind(claims.uid,input.path).first();
-}
-
-function exactStage(row, input) {
-  return row?.conversion_id===input.conversionId && row.expected_revision===input.expectedRevision
-    && row.source_revision===input.sourceRevision && row.session_witness===input.sessionWitness
-    && row.consent_revision===input.consentRevision && row.fence_epoch===input.expectedFenceEpoch
-    && row.recovery_generation===input.expectedRecoveryGeneration
-    && JSON.stringify(JSON.parse(row.legacy_envelope_json))===JSON.stringify(input.sourceDocument)
-    && row.converted_envelope_json===JSON.stringify(input.document);
-}
-
-/** Only ciphertext is transmitted. Preparation writes at most one row, and
- * the legacy document remains the sole authoritative source until finish. */
-export async function stageOnlineConversionDocument(env, claims, raw, beforeWrite=async()=>{}) {
-  const input = parseOnlineConversionStage(raw);
-  const args = scopeArgs(claims,input);
-  const generation = await requireCurrentIndependentSyncFence(env,claims,input.expectedRecoveryGeneration);
-  checkSourceHead(await currentState(env,claims),input);
-  const previous = await staged(env,claims,input);
-  if (previous?.conversion_id===input.conversionId) {
-    if (!exactStage(previous,input)) throw new OnlineCommitConflict('batch-id-conflict');
-  } else {
-    await beforeWrite();
-    await requireCurrentIndependentSyncFence(env,claims,generation);
-    // Copy the original bytes from the primary, not the browser. The browser
-    // must present the very same source it authenticated before resealing.
-    try {
-      await env.DB.prepare(`INSERT INTO online_conversion_documents
-        (uid,path,conversion_id,expected_revision,source_revision,session_witness,consent_revision,fence_epoch,
-         recovery_generation,legacy_envelope_json,converted_envelope_json)
-        SELECT d.uid,d.path,?, ?,d.revision,?,?,?,?,d.envelope_json,?
-        FROM sync_documents d
-        WHERE d.uid=? AND d.path=? AND d.revision=? AND json(d.envelope_json)=json(?)
-          AND ${activeSessionPredicateSql}
-          AND EXISTS (SELECT 1 FROM auth_sessions t WHERE t.token_hash=? AND t.csrf_hash=?)
-          AND EXISTS (SELECT 1 FROM health_consent_acceptances c WHERE c.uid=? AND c.consent_revision=?
-            AND c.privacy_version=? AND c.terms_version=?)
-        ON CONFLICT(uid,path) DO UPDATE SET conversion_id=excluded.conversion_id,
-          expected_revision=excluded.expected_revision,source_revision=excluded.source_revision,
-          session_witness=excluded.session_witness,consent_revision=excluded.consent_revision,
-          fence_epoch=excluded.fence_epoch,recovery_generation=excluded.recovery_generation,
-          legacy_envelope_json=excluded.legacy_envelope_json,converted_envelope_json=excluded.converted_envelope_json
-      `).bind(input.conversionId,input.expectedRevision,input.sessionWitness,input.consentRevision,
-        input.expectedFenceEpoch,generation,JSON.stringify(input.document),
-        claims.uid,input.path,input.sourceRevision,JSON.stringify(input.sourceDocument),...args,
-        claims.sessionHash,input.sessionWitness,claims.uid,input.consentRevision,
-        env.CONSENT_PRIVACY_VERSION,env.CONSENT_TERMS_VERSION).run();
-    } catch { /* Exact primary readback distinguishes a lost response. */ }
-  }
-  checkSourceHead(await currentState(env,claims),input);
-  if (!exactStage(await staged(env,claims,input),input)) throw new OnlineCommitConflict('commit-unconfirmed');
-  await requireCurrentIndependentSyncFence(env,claims,generation);
-  return { outcome:'staged',conversionId:input.conversionId,path:input.path };
-}
-
 async function conversionReceipt(env,claims,input,generation) {
   const row = await env.DB.withSession('first-primary').prepare(`
     SELECT r.conversion_id,r.expected_revision,r.committed_revision,r.session_witness,r.consent_revision,
@@ -129,8 +68,8 @@ async function conversionReceipt(env,claims,input,generation) {
     currentRevision:row.current_revision,documentCount:row.document_count,recoveryGeneration:generation };
 }
 
-/** A single receipt INSERT owns conversion and protocol switch via triggers.
- * No D1 transaction spans HTTP calls; a stale source/session aborts the switch. */
+/** Activation of a pristine destination is one receipt transaction. SQL
+ * independently rejects any prior data or revision, including a late write. */
 export async function finishOnlineConversion(env,claims,raw,beforeWrite=async()=>{}) {
   const input=parseOnlineConversionFinish(raw),args=scopeArgs(claims,input);
   const generation=await requireCurrentIndependentSyncFence(env,claims,input.expectedRecoveryGeneration);

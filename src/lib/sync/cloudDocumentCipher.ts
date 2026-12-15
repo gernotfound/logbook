@@ -286,23 +286,3 @@ export function openOnlineCloudDocument(
         throw new CloudCiphertextError();
     }
 }
-
-
-/**
- * Prepare one converted document, retaining the exact authenticated V3
- * envelope (including private causal alternatives) as recovery evidence.
- * This is a codec, not permission to replace a server row: cutover must
- * retain the source and verify the full pinned archive atomically.
- */
-export function prepareOnlineCloudConversion(
-    key: Uint8Array, uid: string, path: string, original: unknown,
-    revision: number, consentRevision: number,
-): { legacy: SealedCloudDocument; document: SealedOnlineCloudDocument } {
-    const source = structuredClone(original);
-    const decoded = openCloudDocument(key, uid, path, source);
-    if (decoded.sync.writer?.consentRevision !== consentRevision) throw new CloudCiphertextError();
-    const document = sealOnlineCloudDocument(key, uid, path, decoded.business, revision, consentRevision);
-    const reopened = openOnlineCloudDocument(key, uid, path, document, revision, consentRevision);
-    if (canonical(reopened) !== canonical(decoded.business)) throw new CloudCiphertextError();
-    return { legacy: source as SealedCloudDocument, document };
-}

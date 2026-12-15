@@ -21,8 +21,7 @@ import type { DomainOperationBatch } from '../sync/domainOperations';
 import type { OnlineDraftAttempt, OnlineDraftAttemptState } from '../sync/onlineDraftAttempt';
 import type { CachedGlobalCatalog } from '../../types';
 import { createOnlineSessionTransport } from '../sync/onlineSessionTransport';
-import { convertOnlineCloudArchive } from '../sync/onlineSessionConversion';
-import { createCloudflareReplicaTransport } from '../sync/cloudReplicaTransport';
+import { activateFreshOnlineAccount } from '../sync/onlineSessionConversion';
 import { userOwner } from '../sync/owner';
 import { prepareImport, type ImportMode } from '../backup';
 import { decodeKindePortableFile, summarizeKindePortableFile } from './kindePortableFile';
@@ -160,8 +159,8 @@ async function withKindeOnlineArchive<T>(
 }
 
 /** Explicit guest registration transfer, not ordinary fitness readiness.
- * Only this admission may convert its unused P3 destination before import.
- * The guest lifecycle lock and source guard cover the protocol switch too. */
+ * Only a verified pristine destination may activate P4 before import.
+ * The guest lifecycle lock and source guard cover activation too. */
 export function runKindeOnlineGuestImport(options: Options): Promise<OnlineGuestImportOutcome> {
     return withKindeOnlineScope(options, async ({ first, scope, accountKey, catalog, transport, recheckAccess, authorizeGuestAdmission }) => {
         await recheckAccess();
@@ -172,8 +171,7 @@ export function runKindeOnlineGuestImport(options: Options): Promise<OnlineGuest
                     await assertSource();
                     return send(input, init);
                 };
-                await convertOnlineCloudArchive(guestScope, accountKey, createOnlineSessionTransport(guardedSend),
-                    maxBytes => createCloudflareReplicaTransport(guardedSend).scanAll(maxBytes), { pristineOnly: true });
+                await activateFreshOnlineAccount(guestScope, accountKey, createOnlineSessionTransport(guardedSend));
             });
         if (result.kind !== 'receipt-recovery-required') await recheckAccess();
         return result;

@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { MAX_CANDIDATE_DOCUMENT_BYTES } from '../api-route-policy.mjs';
-import { parseLegacyConversionDocument } from './replica-contracts.mjs';
 
 const HASH = /^[a-f0-9]{64}$/;
 const PATH = /^(?:(?:history_months|nutrition_months)\/[0-9]{4}-(?:0[1-9]|1[0-2]))?$/;
@@ -59,9 +58,8 @@ export function parseOnlinePage(raw) {
   return pageSchema.parse(raw);
 }
 
-// The D1 row revision is distinct from the account head. During the eventual
-// conversion, a legacy envelope needs an explicit v1 decoder, not a relabel.
-// This reader accepts only the new format; mixed-format conversion is separate.
+// The row revision is distinct from the account head. Only P4 envelopes
+// are accepted; an old ciphertext is neither converted nor treated as empty.
 export function parseOnlineDocument(raw, revision, consentRevision) {
   const value = envelope.parse(raw);
   if (value._sync.revision !== revision || value._sync.consentRevision !== consentRevision
@@ -84,25 +82,12 @@ export function parseOnlineReceiptQuery(raw) {
 const conversionScope = z.strictObject({
   conversionId: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
   sessionWitness: z.string().regex(HASH),
-  expectedRevision: int.max(Number.MAX_SAFE_INTEGER - 1),
+  expectedRevision: z.literal(0),
   expectedRecoveryGeneration: int.min(1), expectedFenceEpoch: int.min(1),
   consentRevision: int.min(1),
 });
-const stageConversion = conversionScope.extend({
-  path: z.string().max(32).regex(PATH),
-  sourceRevision: int.min(1), sourceDocument: z.unknown(), document: envelope,
-});
-export function parseOnlineConversionStage(raw) {
-  const value = stageConversion.parse(raw);
-  if (value.consentRevision % 2 !== 1 || value.sourceRevision > value.expectedRevision) {
-    throw new TypeError('invalid-conversion-stage');
-  }
-  parseLegacyConversionDocument(value.sourceDocument, value.consentRevision);
-  parseOnlineDocument(value.document, value.expectedRevision + 1, value.consentRevision);
-  return value;
-}
 export function parseOnlineConversionFinish(raw) {
-  const value = conversionScope.extend({ documentCount: int.max(8192) }).parse(raw);
+  const value = conversionScope.extend({ documentCount: z.literal(0) }).parse(raw);
   if (value.consentRevision % 2 !== 1) throw new TypeError('invalid-conversion-scope');
   return value;
 }
