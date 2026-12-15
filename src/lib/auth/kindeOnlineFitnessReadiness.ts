@@ -17,7 +17,7 @@ import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransfer
 import { captureOnlineLocalSession, prepareOnlineFitnessArchive, readOnlineFitnessSnapshot,
     submitOnlineDomainOperations, submitOnlinePortableSnapshot, runOnlineGuestImport, inspectOnlineDraftAttempt,
     previewOnlineRecovery, submitOnlineRecoverySelection, parseOnlineRecoveryArchive,
-    type OnlineGuestImportOutcome, type OnlineFitnessWriteGuard, type OnlineSessionScope } from '../sync/onlineSessionLocal';
+    type OnlineGuestImportOutcome, type OnlineGuestRestartWitness, type OnlineFitnessWriteGuard, type OnlineSessionScope } from '../sync/onlineSessionLocal';
 import type { DomainOperationBatch } from '../sync/domainOperations';
 import type { OnlineDraftAttempt, OnlineDraftAttemptState } from '../sync/onlineDraftAttempt';
 import type { CachedGlobalCatalog } from '../../types';
@@ -182,7 +182,7 @@ async function withKindeOnlineArchive<T>(
 /** Explicit guest registration transfer, not ordinary fitness readiness.
  * Only a verified pristine destination may activate P4 before import.
  * The guest lifecycle lock and source guard cover activation too. */
-export function runKindeOnlineGuestImport(options: Options): Promise<OnlineGuestImportOutcome> {
+export function runKindeOnlineGuestImport(options: Options & { restart?: OnlineGuestRestartWitness }): Promise<OnlineGuestImportOutcome> {
     return withKindeOnlineScope(options, async ({ first, scope, accountKey, catalog, transport, recheckAccess, authorizeGuestAdmission }) => {
         await recheckAccess();
         const result = await runOnlineGuestImport(scope, first.legalConsent, catalog, accountKey, transport,
@@ -193,7 +193,7 @@ export function runKindeOnlineGuestImport(options: Options): Promise<OnlineGuest
                     return send(input, init);
                 };
                 await activateFreshOnlineAccount(guestScope, accountKey, createOnlineSessionTransport(guardedSend));
-            });
+            }, options.restart);
         if (result.kind !== 'receipt-recovery-required') await recheckAccess();
         return result;
     }, undefined, 'guest-import');

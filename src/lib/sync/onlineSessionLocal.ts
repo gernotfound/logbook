@@ -84,6 +84,9 @@ const guestSourceSchema = z.strictObject({
 const guestBatchSchema = guestSourceSchema.extend({
     state: z.enum(['staged', 'complete']), batchId: batchSchema.shape.batchId,
     requestHash: hash, targetRevision: z.literal(2), documentCount: positive.max(MAX_ONLINE_DOCUMENTS),
+    // Superseded P4 guest attempts retain their exact sealed batch and hash.
+    // The independently frozen escrow already retains the same business data.
+    priorAttempts: z.array(pendingSchema.pick({ batch: true, requestHash: true })).optional(),
 });
 const guestImportSchema = z.union([guestBatchSchema, guestSourceSchema.extend({ state: z.literal('empty') })]);
 type GuestSource = z.infer<typeof guestSourceSchema>;
@@ -223,6 +226,18 @@ function parseArchive(raw: unknown, owner: string): Archive {
         } else if (archive.serverRevision < (guest.state === 'empty' ? 1 : guest.targetRevision)) fail();
     }
     const ids = new Set(pending ? [pending.batch.batchId] : []);
+    if (guest && guest.state !== 'empty') {
+        for (const prior of guest.priorAttempts ?? []) {
+            const batch = prior.batch;
+            if (ids.has(batch.batchId) || batch.batchId === guest.batchId || batch.expectedRevision !== 1
+                || batch.consentRevision !== 1 || batch.expectedFenceEpoch > archive.fenceEpoch
+                || batch.expectedRecoveryGeneration > archive.recoveryGeneration
+                || batch.documents.length !== guest.documentCount || !uniquePaths(batch.documents)
+                || batch.documents.some(entry => entry.document._sync.revision !== 2
+                    || entry.document._sync.consentRevision !== 1)) fail();
+            ids.add(batch.batchId);
+        }
+    }
     for (const recovery of archive.recovery ?? []) {
         validatePending(recovery, archive.consentRevision);
         const changedPaths = new Set(recovery.changes.map(entry => entry.path));
@@ -367,19 +382,29 @@ export async function stageOnlineLocalSave(
     scope: Scope, expectedRevision: number, replacements: ReadonlyArray<Change>, accountKey: Uint8Array,
     beforeCommit?: (archive: Readonly<Archive>, register: RegisterOnlineDraftAttempt) => boolean, closedWorkoutIds: readonly string[] = [],
     guestSource?: GuestSource, draftEffect?: OnlineDraftEffect, recoverySelection?: RecoverySelection,
+    replacedGuest?: Pending,
 ): Promise<Pending> {
     checkOnline(scope);
     checkAccountKey(accountKey);
     const captured = structuredClone(replacements);
     const before = await readOnlineLocalArchive(scope);
-    if (!sameScope(before, scope) || before.pending || before.serverRevision !== expectedRevision
-        || before.revision >= Number.MAX_SAFE_INTEGER || expectedRevision >= Number.MAX_SAFE_INTEGER
-        || before.guestImport?.state === 'staged'
-        || (guestSource && (before.guestImport || before.recovery?.length
+    const previousGuest = before.guestImport;
+    const replacing = replacedGuest !== undefined;
+    if (replacing) {
+        if (!guestSource || previousGuest?.state !== 'staged' || !equal(before.pending, replacedGuest)
+            || before.sessionWitness === scope.sessionWitness || before.recoveryGeneration !== scope.recoveryGeneration
+            || !equal(guestSourceSchema.parse(guestSource), {
+                intentId: previousGuest.intentId, sourceDigest: previousGuest.sourceDigest,
+                guestGeneration: previousGuest.guestGeneration, guestCiphertextDigest: previousGuest.guestCiphertextDigest,
+            }) || draftEffect || recoverySelection || closedWorkoutIds.length) fail();
+    } else if (!sameScope(before, scope) || before.pending || previousGuest?.state === 'staged') fail();
+    if (before.serverRevision !== expectedRevision || before.revision >= Number.MAX_SAFE_INTEGER
+        || expectedRevision >= Number.MAX_SAFE_INTEGER
+        || (guestSource && ((previousGuest && !replacing) || before.recovery?.length
             || before.documents.length || expectedRevision !== 1 || scope.consentRevision !== 1))) fail();
     const changes = z.array(change).min(1).max(MAX_ONLINE_DOCUMENTS).parse(captured)
         .map(entry => ({ path: entry.path, business: validatedBusiness(entry.path, entry.business) }));
-    if (!uniquePaths(changes)) fail();
+    if (!uniquePaths(changes) || (replacedGuest && !equal(changes, replacedGuest.changes))) fail();
     const batch = batchSchema.parse({
         batchId: Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join(''),
         sessionWitness: scope.sessionWitness, expectedRevision, expectedFenceEpoch: scope.fenceEpoch,
@@ -408,8 +433,13 @@ export async function stageOnlineLocalSave(
         const guestImport = guestSource && guestBatchSchema.parse({
             ...guestSource, state: 'staged', batchId: pending.batch.batchId,
             requestHash: pending.requestHash, targetRevision: 2, documentCount: pending.batch.documents.length,
+            ...(replacedGuest && previousGuest?.state === 'staged' ? {
+                priorAttempts: [...(previousGuest.priorAttempts ?? []),
+                    { batch: replacedGuest.batch, requestHash: replacedGuest.requestHash }],
+            } : {}),
         });
         return parseArchive({ ...current, pending, revision: current.revision + 1,
+            ...(replacing ? { sessionWitness: scope.sessionWitness } : {}),
             ...(draftAttempts ? { draftAttempts } : {}), ...(guestImport ? { guestImport } : {}) }, scope.owner);
     });
     checkCurrent(scope);
@@ -1178,10 +1208,13 @@ export async function inspectOnlineGuestLocalAdmission(expected: {
     return state;
 }
 
+export type OnlineGuestRestartWitness = Readonly<{ batchId: string; requestHash: string; sessionWitness: string; recoveryGeneration: number }>;
+
 export type OnlineGuestImportOutcome =
     | { kind: 'account-import-finalized-guest-preserved'; documentCount: number }
     | { kind: 'account-no-import-required' }
-    | { kind: 'receipt-recovery-required' };
+    | { kind: 'receipt-recovery-required' }
+    | { kind: 'replacement-confirmation-required'; witness: OnlineGuestRestartWitness };
 
 /** A guest transfer is an explicit new-account import, never ordinary
  * readiness or a way to merge a guest into an existing diary. The caller
@@ -1194,6 +1227,7 @@ export function runOnlineGuestImport(
     accountKey: Uint8Array, transport: OnlineSessionTransport & OnlineSessionRefreshTransport,
     authorizeAdmission: (intentId: string) => Promise<void>,
     prepareDestination: (scope: Scope, assertSource: () => Promise<void>) => Promise<void>,
+    restart?: OnlineGuestRestartWitness,
 ): Promise<OnlineGuestImportOutcome> {
     return withGuestLifecycleLock(async () => {
         checkOnline(scope);
@@ -1268,6 +1302,7 @@ export function runOnlineGuestImport(
         if (!equal(comparablePortableBusiness(replay), comparablePortableBusiness(desired))) fail();
 
         if (!archive.guestImport) {
+            if (restart) fail();
             if (archive.pending || archive.documents.length || archive.serverRevision !== 1) fail();
             // The first local install may have crashed before staging. A new
             // explicit admission can start only with a fresh pristine scan;
@@ -1310,13 +1345,46 @@ export function runOnlineGuestImport(
                     doc.path === entry.path && equal(doc.business, entry.business)))) fail();
         }
         try {
-            const outcome = await withOnlineSaveLock(guestScope, () => resumeLocked(guestScope, accountKey, guarded,
-                async (pending, revision) => {
+            const outcome = await withOnlineSaveLock(guestScope, async () => {
+                const before = await readOnlineLocalArchive(guestScope);
+                const pending = before.pending;
+                if (!pending || before.guestImport?.state !== 'staged'
+                    || !matchesOnlineGuestSource(before.guestImport, escrow)) fail();
+                let expectedIntent = pending;
+                if (before.sessionWitness !== scope.sessionWitness) {
+                    // A replaced session may prove the old receipt, but must
+                    // never deliver that old batch. A new explicit decision
+                    // is offered only for a still-pristine destination.
+                    await verifyPending(pending, guestScope, accountKey);
+                    const proof = verifyResult(await guarded.inspect(receiptQuery(pending), scope.csrfToken), pending, guestScope);
+                    if (proof.outcome !== 'committed') {
+                        if (proof.outcome !== 'recovery-only' || proof.currentRevision !== 1) return 'recovery-only' as const;
+                        const remote = await readCompleteOnlineSnapshot(guestScope, accountKey, guarded);
+                        if (remote.revision !== 1 || remote.documents.length) fail();
+                        const witness: OnlineGuestRestartWitness = {
+                            batchId: pending.batch.batchId, requestHash: pending.requestHash,
+                            sessionWitness: scope.sessionWitness, recoveryGeneration: scope.recoveryGeneration,
+                        };
+                        await assertSource();
+                        if (!restart) return { kind: 'replacement-confirmation-required' as const, witness };
+                        if (!equal(restart, witness)) fail();
+                        await authorizeAdmission(escrow.handoff.intentId);
+                        await assertSource();
+                        // Preserve the exact abandoned ciphertext and hash,
+                        // then stage ONE new intent under the replacement
+                        // session. The server CAS still owns publication.
+                        expectedIntent = await stageOnlineLocalSave(guestScope, 1, replacements, accountKey,
+                            current => equal(current, before), [], source, undefined, undefined, pending);
+                    }
+                } else if (restart) fail();
+                return resumeLocked(guestScope, accountKey, guarded, async (intent, revision) => {
                     const remote = await readCompleteOnlineSnapshot(guestScope, accountKey, guarded);
-                    if (remote.revision !== revision || remote.documents.length !== pending.batch.documents.length
-                        || pending.batch.documents.some(entry => !equal(remote.ciphertextByPath.get(entry.path), entry.document))) fail();
+                    if (remote.revision !== revision || remote.documents.length !== intent.batch.documents.length
+                        || intent.batch.documents.some(entry => !equal(remote.ciphertextByPath.get(entry.path), entry.document))) fail();
                     await assertSource();
-                }));
+                }, expectedIntent);
+            });
+            if (typeof outcome === 'object') return outcome;
             if (outcome !== 'acknowledged') return { kind: 'receipt-recovery-required' };
         } catch (error) {
             if (!(error instanceof OnlineDeliveryUnavailableError)) throw error;

@@ -64,6 +64,29 @@ describe('Kinde candidate guest D1 progress gate', () => {
         } finally { selected.mockRestore(); }
     });
 
+    it('requires a separate explicit confirmation for a replacement P4 guest transfer', async () => {
+        const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+        try {
+            await set(GUEST_KEY, 'tlb-sealed:v1:original-guest');
+            await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
+            vi.mocked(inspectOnlineGuestLocalAdmission).mockResolvedValue('escrow-present');
+            const witness = { batchId: 'original-guest-batch-01', requestHash: 'a'.repeat(64),
+                sessionWitness: 'b'.repeat(64), recoveryGeneration: 2 };
+            vi.mocked(runKindeOnlineGuestImport).mockResolvedValueOnce({ kind: 'replacement-confirmation-required', witness })
+                .mockResolvedValueOnce({ kind: 'account-import-finalized-guest-preserved', documentCount: 2 });
+            mount();
+            fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
+            const confirm = await screen.findByRole('button', { name: 'Conferma nuovo trasferimento' });
+            expect(runKindeOnlineGuestImport).toHaveBeenCalledTimes(1);
+            expect(screen.queryByText('Editor fitness account')).toBeNull();
+            fireEvent.click(confirm);
+            expect(await screen.findByText('Editor fitness account')).toBeTruthy();
+            expect(runKindeOnlineGuestImport).toHaveBeenCalledTimes(2);
+            expect(runKindeOnlineGuestImport).toHaveBeenLastCalledWith(expect.objectContaining({ restart: witness }));
+            expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
+        } finally { selected.mockRestore(); }
+    });
+
     it('finishes a new registration after a data-free guest visit without staging business or inventing D1 receipts', async () => {
         const guest = 'tlb-sealed:v1:original-guest-unchanged';
         const escrow = 'tlb-sealed:v1:empty-source-escrow';

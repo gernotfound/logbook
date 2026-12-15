@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { get } from 'idb-keyval';
+import type { OnlineGuestRestartWitness } from '../../lib/sync/onlineSessionLocal';
 import { accountFitnessProtocol } from '../../lib/auth/accountFitnessProtocol';
 import KindeDiaryLoading from './KindeDiaryLoading';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
@@ -51,6 +52,7 @@ export function KindeCandidateGuestImportProgressGate({
     const [guestReloadRequired, setGuestReloadRequired] = useState(false);
     const guestReopened = useRef(false);
     const [outcome, setOutcome] = useState<KindeGuestImportD1RunOutcome | null>(null);
+    const [restartOffer, setRestartOffer] = useState<{ generation: number; witness: OnlineGuestRestartWitness } | null>(null);
     const active = useRef(false);
     const running = useRef(false);
     const completed = useRef(false);
@@ -254,6 +256,7 @@ export function KindeCandidateGuestImportProgressGate({
             }
             lifetime.current += 1;
             setOutcome(null);
+            setRestartOffer(null);
             setFailed(running.current);
             if (running.current) return;
             setPresence('checking');
@@ -284,10 +287,11 @@ export function KindeCandidateGuestImportProgressGate({
         };
     }, [owner, view.generation, onlineAccount]);
 
-    const run = (action: 'resume' | 'guest-recovery') => {
+    const run = (action: 'resume' | 'guest-recovery' | 'restart') => {
         if (running.current || guestReopened.current || !principal || !owner
             || presence !== 'escrow-present'
-            || (action === 'guest-recovery' && !guestSourceDiverged)) return;
+            || (action === 'guest-recovery' && !guestSourceDiverged)
+            || (action === 'restart' && (!onlineAccount || restartOffer?.generation !== view.generation))) return;
         const pinned = {
             uid: principal.uid,
             fenceEpoch: principal.fenceEpoch,
@@ -308,7 +312,8 @@ export function KindeCandidateGuestImportProgressGate({
         running.current = true;
         setBusy(true);
         setFailed(false);
-        if (action === 'resume') setOutcome(null);
+        if (action === 'resume' || action === 'restart') setOutcome(null);
+        setRestartOffer(null);
         setStep('Verifica dell’account e delle copie cifrate…');
         void (async () => {
             if (!current()) throw new Error('Sessione cambiata.');
@@ -322,12 +327,17 @@ export function KindeCandidateGuestImportProgressGate({
                 return;
             }
             if (onlineAccount) {
-                if (action !== 'resume') throw new Error('Recupero non verificato.');
+                if (action === 'guest-recovery') throw new Error('Recupero non verificato.');
                 const { runKindeOnlineGuestImport } = await import('../../lib/auth/kindeOnlineFitnessReadiness');
                 if (!current()) throw new Error('Sessione cambiata.');
                 setStep('Trasferimento protetto dei dati e verifica del salvataggio…');
-                const result = await runKindeOnlineGuestImport({ expected: pinned, stillCurrent: current });
+                const result = await runKindeOnlineGuestImport({ expected: pinned, stillCurrent: current,
+                    ...(action === 'restart' && restartOffer ? { restart: restartOffer.witness } : {}) });
                 if (!current()) return;
+                if (result.kind === 'replacement-confirmation-required') {
+                    setRestartOffer({ generation, witness: result.witness });
+                    return;
+                }
                 if (result.kind === 'receipt-recovery-required') {
                     setOutcome({ kind: 'reconciliation-required' });
                     return;
@@ -542,7 +552,13 @@ export function KindeCandidateGuestImportProgressGate({
                     Torna alla copia ospite per confrontare i dati
                 </button>
             )}
+            {onlineAccount && restartOffer?.generation === view.generation && <>
+                <p role="status">Il tentativo precedente non è stato salvato nell’account. La copia ospite è intatta e il server non contiene ancora i dati. Puoi confermare un nuovo trasferimento con questa sessione.</p>
+                <button type="button" className="btn btn-primary" disabled={busy}
+                    onClick={() => run('restart')}>Conferma nuovo trasferimento</button>
+            </>}
             {outcome?.kind !== 'account-readback-confirmed-guest-intact'
+                && (!restartOffer || restartOffer.generation !== view.generation)
                 && !guestSourceDiverged && !guestConsentUnavailable && (
                 <button type="button" className="btn btn-primary" disabled={busy}
                     onClick={() => run('resume')}>Riprendi il trasferimento</button>

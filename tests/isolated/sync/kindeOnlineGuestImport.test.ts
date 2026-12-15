@@ -240,19 +240,36 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
                 return response;
             }))).toEqual({ kind: 'receipt-recovery-required' });
             const pending = await get(accountKey);
+            const old = await archive() as { pending: { batch: unknown; requestHash: string } };
             expect(f.count('sync_documents', uid)).toBe(0);
             expect(f.count('online_sync_receipts', uid)).toBe(0);
             await session(f, saved.admission);
             const paths: string[] = [];
-            expect(await runKindeOnlineGuestImport(options(f, (path, _init, response) => {
+            const offer = await runKindeOnlineGuestImport(options(f, (path, _init, response) => {
                 paths.push(path); return response;
-            }))).toEqual({ kind: 'receipt-recovery-required' });
+            }));
+            expect(offer.kind).toBe('replacement-confirmation-required');
+            if (offer.kind !== 'replacement-confirmation-required') throw Error('Missing verified restart offer');
             expect(paths).toContain('/v1/sync/online/receipt');
             expect(paths).not.toContain('/v1/sync/online/bulk');
             expect(await get(accountKey)).toBe(pending);
             expect(await get(guestKey)).toBe(saved.guestBytes);
             expect(await get(escrowKey)).toBe(saved.escrowBytes);
             expect(f.count('sync_documents', uid)).toBe(0);
+            await expect(runKindeOnlineGuestImport({ ...options(f), restart: { ...offer.witness, requestHash: 'f'.repeat(64) } })).rejects.toThrow();
+            expect(await get(accountKey)).toBe(pending);
+            expect(f.count('online_sync_receipts', uid)).toBe(0);
+            expect(await runKindeOnlineGuestImport({ ...options(f), restart: offer.witness })).toEqual({
+                kind: 'account-import-finalized-guest-preserved', documentCount: 12,
+            });
+            const final = await archive();
+            expect(final).toMatchObject({ serverRevision: 2, guestImport: { state: 'complete',
+                priorAttempts: [{ batch: old.pending.batch, requestHash: old.pending.requestHash }] } });
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+            expect(f.count('sync_documents', uid)).toBe(12);
+            expect(f.count('online_bulk_documents', uid)).toBe(0);
+            expect(await get(guestKey)).toBe(saved.guestBytes);
+            expect(await get(escrowKey)).toBe(saved.escrowBytes);
         } finally { f.close(); }
     });
 
