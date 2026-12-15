@@ -126,7 +126,7 @@ describe('Cloudflare transport: paginated and rights-only AEAD checkpoint', () =
 
         // The active P3 API supplies the independent Recovery proof in a header,
         // not in the rights-only JSON envelope.
-        const activePage = ({ recoveryGeneration, writeProtocol: _protocol, ...body }: typeof first) =>
+        const activePage = ({ recoveryGeneration, writeProtocol: _protocol, ...body }: typeof first | typeof last) =>
             Response.json(body, { headers: {
                 'Cache-Control': 'no-store', 'X-Logbook-Recovery-Generation': String(recoveryGeneration),
             } });
