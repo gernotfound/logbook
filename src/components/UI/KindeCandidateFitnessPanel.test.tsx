@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateFitnessInterruptedError, useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateFitnessPanel } from './KindeCandidateFitnessPanel';
+import * as protocol from '../../lib/auth/accountFitnessProtocol';
 import { CloudReplicaCapacityError } from '../../lib/sync/cloudReplicaTransport';
 
 vi.mock(import('../../contexts/auth/useKindeCandidateFitnessLifecycle'), async importOriginal => ({
@@ -82,6 +83,20 @@ describe('Kinde account navigation', () => {
         rerender(<KindeCandidateFitnessPanel {...props} />);
         expect(screen.getByRole('button', { name: 'Nutrizione' }).getAttribute('aria-current')).toBe('page');
         expect(screen.getByRole('tab', { name: 'Pasti', selected: true })).toBeDefined();
+    });
+
+    it('offers settings rather than obsolete replica recovery when P4 is selected', async () => {
+        const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+        try {
+            setRealmState({ phase: 'closed' });
+            open.mockRejectedValueOnce(new CloudReplicaCapacityError());
+            render(<KindeCandidateFitnessPanel session={session}
+                management={{ account: null, privacy: null, data: null }} />);
+            fireEvent.click(screen.getByRole('button', { name: 'Apri archivio account' }));
+            await waitFor(() => expect(screen.getByRole('button', { name: 'Apri impostazioni e recupero' })).toBeDefined());
+            expect(screen.queryByText('Registro account verificabile')).toBeNull();
+            expect(screen.queryByText(/limite di cinque/)).toBeNull();
+        } finally { selected.mockRestore(); }
     });
 
     it('remembers only verified fixed navigation, never a destination from an unopened archive', async () => {

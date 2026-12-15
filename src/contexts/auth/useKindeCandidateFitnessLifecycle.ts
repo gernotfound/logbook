@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
 import { CloudReplicaTransportError } from '../../lib/sync/cloudReplicaTransport';
 import {
-    openKindeCandidateFitnessRealm,
+    openKindeCandidateFitnessRealm, openKindeOnlineFitnessRealm,
     type KindeCandidateFitnessRealm,
     type KindeCandidateFitnessSnapshot,
 } from '../../lib/auth/kindeCandidateFitnessRealm';
@@ -19,6 +19,7 @@ import type { KindeWorkoutClosure, KindeWorkoutDraft, KindeWorkoutOrigin } from 
 import type { KindeHistoryWorkoutDraft } from '../../lib/auth/kindeCandidateHistoryWorkoutDraft';
 import type { useKindeAccountSession } from './useKindeAccountSession';
 import type { KindeArchiveContinuity } from '../../lib/sync/kindeArchiveContinuity';
+import { accountFitnessProtocol } from '../../lib/auth/accountFitnessProtocol';
 import { requiresKindeStorageRecheck } from '../../lib/auth/kindeBrowserLifecycle';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
@@ -195,7 +196,8 @@ export function useKindeCandidateFitnessLifecycle({
         busy.current = true;
         setState({ phase: 'opening', view });
         try {
-            const opened = await openKindeCandidateFitnessRealm({
+            const openRealm = accountFitnessProtocol() === 4 ? openKindeOnlineFitnessRealm : openKindeCandidateFitnessRealm;
+            const opened = await openRealm({
                 expected: {
                     uid: view.principal.uid,
                     fenceEpoch: view.principal.fenceEpoch,

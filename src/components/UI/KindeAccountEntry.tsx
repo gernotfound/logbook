@@ -8,6 +8,8 @@ import { TermsAndConditions } from '../../pages/TermsAndConditions';
 import { useSharedKindeAccountSession } from '../../contexts/auth/kindeAccountSessionContext';
 import { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateBackupPanel } from './KindeCandidateBackupPanel';
+import { KindeCandidateJsonPanel } from './KindeCandidateJsonPanel';
+import { accountFitnessProtocol } from '../../lib/auth/accountFitnessProtocol';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { KindeInitialConsentForm } from './KindeInitialConsentForm';
 import { readBrowserValueStrict } from '../../lib/sync/browserStorage';
@@ -262,7 +264,8 @@ function KindeAccountEntryView({
     const restorePanel = <Suspense fallback={<p role="status">Caricamento ripristino backup…</p>}>
         <KindeCandidateRestorePanel session={session} />
     </Suspense>;
-    const replicaRegistry = (settingsMode = false) => (
+    const onlineAccount = accountFitnessProtocol() === 4;
+    const replicaRegistry = (settingsMode = false) => onlineAccount ? null : (
         <Suspense fallback={<p role="status">Caricamento gestione sincronizzazione…</p>}>
             <KindeCandidateReplicaRegistryPanel session={session} settingsMode={settingsMode} />
         </Suspense>
@@ -278,6 +281,18 @@ function KindeAccountEntryView({
         data: <>
             <div className="settings-detail-card"><KindeCandidateBackupPanel session={session} purpose="personal" /></div>
             <div className="settings-detail-card">{restorePanel}</div>
+            {onlineAccount && <div className="settings-detail-card">
+                <KindeCandidateJsonPanel label="Copia di recupero" sessionBusy={busy}
+                    prepareFile={session.prepareOnlineRecoveryEvidence} prepareLabel="Prepara copia di recupero"
+                    downloadLabel="Scarica copia di recupero" errorMessage="Non è stato possibile verificare tutte le fonti della copia.">
+                    <h2>Copia di recupero</h2><p>Conserva separatamente i dati del server e le copie locali, comprese le modifiche non confermate. Non è un backup ripristinabile.</p>
+                </KindeCandidateJsonPanel>
+                <KindeCandidateJsonPanel label="Copia locale di recupero" sessionBusy={busy}
+                    prepareFile={session.prepareOnlineDeviceEvidence} prepareLabel="Prepara copia dal dispositivo"
+                    downloadLabel="Scarica copia dal dispositivo" errorMessage="Nessuna copia locale verificabile o verifica non riuscita.">
+                    <p>Se non puoi leggere l’archivio cloud, puoi salvare le sole copie locali verificabili. Il file è parziale e contiene dati sanitari in chiaro.</p>
+                </KindeCandidateJsonPanel>
+            </div>}
         </>,
     };
     const managementPanels = <>{replicaRegistry()}{accountDeletion}{management.privacy}{restorePanel}</>;

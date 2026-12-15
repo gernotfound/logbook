@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { accountFitnessProtocol } from '../../lib/auth/accountFitnessProtocol';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateFitnessInterruptedError, useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
@@ -75,7 +76,8 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
 }) {
     const realm = useKindeCandidateFitnessLifecycle({ session, enabled: !session.busy, continuity });
     const [failed, setFailed] = useState<false | KindeDiaryEntryFailure>(initialEntryFailure ?? false);
-    const [showReplicaRecovery, setShowReplicaRecovery] = useState(initialEntryFailure === 'capacity');
+    const onlineAccount = accountFitnessProtocol() === 4;
+    const [showReplicaRecovery, setShowReplicaRecovery] = useState(!onlineAccount && initialEntryFailure === 'capacity');
     const mounted = useRef(false);
     const openingInFlight = useRef(false);
     useLayoutEffect(() => {
@@ -163,7 +165,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
         }, error => {
             openingInFlight.current = false;
             if (!mounted.current || error instanceof KindeCandidateFitnessInterruptedError) return;
-            const failure: KindeDiaryEntryFailure = error instanceof CloudReplicaCapacityError ? 'capacity'
+            const failure: KindeDiaryEntryFailure = !onlineAccount && error instanceof CloudReplicaCapacityError ? 'capacity'
                 : (error instanceof KindeCandidateBoundaryError || error instanceof CloudReplicaTransportError)
                     && error.status === 429 ? 'rate-limited' : 'archive';
             setFailed(failure);
@@ -173,7 +175,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
             // cannot pause the next trusted session.
             onPauseAutoOpen?.(failure);
         });
-    }, [onPauseAutoOpen]);
+    }, [onPauseAutoOpen, onlineAccount]);
 
     // This panel is mounted only behind the verified consent and guest-transfer
     // gates. An automatic opening requests exactly the same fenced readiness as
@@ -432,7 +434,11 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                     <p role="alert">{failed === 'rate-limited'
                         ? 'Troppe richieste di verifica. Attendi prima di riprovare ad aprire il diario.'
                         : 'Impossibile verificare l’archivio. Riprova dopo aver verificato la sessione.'}</p>
-                    <button type="button" className="btn" disabled={session.busy} onClick={() => setShowReplicaRecovery(true)}>Gestisci registrazioni di sincronizzazione</button>
+                    {onlineAccount ? <button type="button" className="btn" disabled={session.busy} onClick={() => {
+                        closeDiary();
+                        setSettingsFromDiary(false);
+                        setSettingsOpen(true);
+                    }}>Apri impostazioni e recupero</button> : <button type="button" className="btn" disabled={session.busy} onClick={() => setShowReplicaRecovery(true)}>Gestisci registrazioni di sincronizzazione</button>}
                 </>
             )}
         </section>
