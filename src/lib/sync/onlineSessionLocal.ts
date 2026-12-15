@@ -1071,8 +1071,8 @@ export async function previewOnlineRecovery(scope: Scope, expectedRevision: numb
         // ciphertext, exact batch hash and original document preimages.
         await verifyPending(source, scope, accountKey);
         const original = new Map(source.baseDocuments.map(({ path, previous }) => [path,
-            previous ? validatedBusiness(path, previous.business) : path === '' ? emptyRoot : {}]));
-        const proposed = new Map(source.changes.map(({ path, business }) => [path, validatedBusiness(path, business)]));
+            previous ? sanitizeDocumentValues(validatedBusiness(path, previous.business)) : path === '' ? emptyRoot : {}]));
+        const proposed = new Map(source.changes.map(({ path, business }) => [path, sanitizeDocumentValues(validatedBusiness(path, business))]));
         const units = compareRecoveryDocuments(original, proposed, currentDocuments, source.closedWorkoutIds);
         const resolved = (archive.recoveryResolutions ?? []).filter(item => item.sourceId === source.batch.batchId)
             .flatMap(item => item.choices.map(choice => choice.unitId));

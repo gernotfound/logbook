@@ -7,7 +7,7 @@ import { uid, owner, principal, firstPartySession, bootstrapMocks } from './kind
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';
 import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
-import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent, restoreKindeOnlineBackup, importKindeOnlineBackup } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
+import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent, restoreKindeOnlineBackup, importKindeOnlineBackup, recoverKindeOnlineSelection } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
 import { isVaultUnlocked, unlockVaultForOwner, requireUnlockedLocalKey } from '../../../src/lib/sync/secureArchiveSession';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
@@ -1050,6 +1050,182 @@ describe('Protocol 4 portable file workflows (not public activation)', () => {
     });
 });
 
+
+describe('Protocol 4 explicit selective recovery', () => {
+    const date = '2026-12-10';
+    async function quarantine(f: Fixture) {
+        await switched(f);
+        const first = firstPartySession(f, (_path, _init, response) => response);
+        const options = { ...first, expected: principal };
+        expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+            operation: [
+                { type: 'profile.patch', patch: { height: '170' } },
+                { type: 'nutrition-day.patch', date, patch: { weight: 80 } },
+                { type: 'activity-steps.set', date, steps: 1000, capturedAt: 100 },
+            ],
+        })).toEqual({ kind: 'acknowledged' });
+        const blocked: typeof fetch = (input, init) => String(input) === '/v1/sync/online/commit'
+            ? Promise.reject(Error('not delivered')) : first.send(input, init);
+        expect(await submitKindeOnlineDomainIntent({ ...options, send: blocked, expectedBase: await editBase(f, 2),
+            operation: [
+                { type: 'profile.patch', patch: { height: '180' } },
+                { type: 'nutrition-day.patch', date, patch: { weight: 81 } },
+                { type: 'activity-steps.set', date, steps: 2000, capturedAt: 200 },
+            ],
+        })).toEqual({ kind: 'pending' });
+        const issued = await issueVerifiedSession(f.db, uid);
+        f.sessions.set(uid, { cookies: issued.setCookies.map((value: string) => value.split(';')[0]).join('; '),
+            csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
+        const next = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+        expect(await submitKindeOnlineDomainIntent({ ...next, expectedBase: await editBase(f, 2),
+            operation: [
+                { type: 'activity-steps.set', date, steps: 3000, capturedAt: 300 },
+                { type: 'nutrition-day.patch', date, patch: { isDayOn: true } },
+            ],
+        })).toEqual({ kind: 'acknowledged' });
+        return next;
+    }
+
+    it('applies only the selected non-conflicting fields, preserves the original and records exact resolution once', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            const options = await quarantine(f);
+            const grant = await unlockVaultForOwner(owner);
+            let original: unknown;
+            try {
+                original = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json).device.envelope.recovery[0];
+            } finally { grant.release(); }
+            const receiptsBefore = f.count('online_sync_receipts', uid);
+            expect(receiptsBefore).toBe(2);
+            const result = await recoverKindeOnlineSelection({ ...options, choose: async ({ sources }) => {
+                expect(isVaultUnlocked(owner)).toBe(false);
+                expect(sources).toHaveLength(1);
+                const source = sources[0];
+                expect(source.units.map(unit => [unit.category, unit.status])).toEqual(expect.arrayContaining([
+                    ['profile', 'available'], ['measurements', 'available'], ['steps', 'conflict'],
+                ]));
+                const height = source.units.find(unit => unit.category === 'profile')!;
+                expect(height.parts).toContainEqual({ path: '', fields: ['profile', 'height'],
+                    original: { present: true, value: '170' }, proposed: { present: true, value: '180' },
+                    current: { present: true, value: '170' } });
+                return { sourceId: source.sourceId, choices: [{ unitId: height.id, decision: 'recover' }] };
+            } });
+            expect(result).toEqual({ kind: 'cloud-acknowledged' });
+            expect(f.count('online_sync_receipts', uid)).toBe(3);
+            const state = await withKindeOnlineFitnessReadiness(options, async ({ snapshot }) => snapshot);
+            expect(state).toMatchObject({ kind: 'ready', value: { revision: 4, data: { profile: { height: '180' },
+                nutrition: { [date]: { weight: 80, steps: 3000, isDayOn: true } } } } });
+            expect(await recoverKindeOnlineSelection({ ...options, choose: async ({ sources }) => {
+                const source = sources[0];
+                expect(source.resolved).toEqual([JSON.stringify(['profile', 'height'])]);
+                expect(source.units.map(unit => unit.category)).not.toContain('profile');
+                const conflict = source.units.find(unit => unit.category === 'steps')!;
+                return { sourceId: source.sourceId, choices: [{ unitId: conflict.id, decision: 'recover' }] };
+            } }).catch(() => 'rejected')).toBe('rejected');
+            expect(f.count('online_sync_receipts', uid)).toBe(3);
+            expect(await recoverKindeOnlineSelection({ ...options, choose: async ({ sources }) => ({
+                sourceId: sources[0].sourceId, choices: sources[0].units.map(unit => ({
+                    unitId: unit.id, decision: unit.status === 'conflict' ? 'keep-current' : 'recover',
+                })),
+            }) })).toEqual({ kind: 'cloud-acknowledged' });
+            const final = await withKindeOnlineFitnessReadiness(options, async ({ snapshot }) => snapshot);
+            expect(final).toMatchObject({ kind: 'ready', value: { revision: 5, data: { nutrition: {
+                [date]: { weight: 81, steps: 3000, isDayOn: true },
+            } } } });
+            const last = await unlockVaultForOwner(owner);
+            try {
+                const envelope = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json).device.envelope;
+                expect(envelope.recovery).toEqual([original]);
+                expect(envelope.recoveryResolutions).toHaveLength(2);
+                expect(envelope.recoveryResolutions.every((item: { result: { kind: string } }) =>
+                    item.result.kind === 'committed')).toBe(true);
+            } finally { last.release(); }
+            expect(await recoverKindeOnlineSelection({ ...options, choose: async ({ sources }) => {
+                expect(sources[0].units).toEqual([]);
+                return null;
+            } })).toEqual({ kind: 'cancelled' });
+        } finally { f.close(); }
+    });
+
+    it('invalidates a selection after a concurrent edit and preserves a separately confirmed keep-current decision', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            const options = await quarantine(f);
+            await expect(recoverKindeOnlineSelection({ ...options, choose: async ({ sources }) => {
+                const source = sources[0];
+                const height = source.units.find(unit => unit.category === 'profile')!;
+                expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 3),
+                    operation: { type: 'profile.patch', patch: { height: '190' } } })).toEqual({ kind: 'acknowledged' });
+                return { sourceId: source.sourceId, choices: [{ unitId: height.id, decision: 'recover' }] };
+            } })).rejects.toThrow();
+            expect(f.count('online_sync_receipts', uid)).toBe(3);
+            expect(await recoverKindeOnlineSelection({ ...options, choose: async ({ sources }) => {
+                const height = sources[0].units.find(unit => unit.category === 'profile')!;
+                expect(height.status).toBe('conflict');
+                return { sourceId: sources[0].sourceId, choices: [{ unitId: height.id, decision: 'keep-current' }] };
+            } })).toEqual({ kind: 'resolved-without-cloud-write' });
+            expect(f.count('online_sync_receipts', uid)).toBe(3);
+            const after = await withKindeOnlineFitnessReadiness(options, async ({ snapshot }) => snapshot);
+            expect(after).toMatchObject({ kind: 'ready', value: { revision: 4, data: { profile: { height: '190' } } } });
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const envelope = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json).device.envelope;
+                expect(envelope.recovery).toHaveLength(1);
+                expect(envelope.recoveryResolutions[0].result).toEqual({ kind: 'unchanged', revision: 4 });
+            } finally { grant.release(); }
+        } finally { f.close(); }
+    });
+
+    it.each([false, true])('does not resolve a selection before an exact ACK, including replacement login (%s)', async committed => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            const options = await quarantine(f);
+            let dropped = false;
+            const lossy = firstPartySession(f, (path, _init, response) => {
+                if (path === '/v1/sync/online/commit' && response.status === 200) {
+                    dropped = true; throw Error('lost recovery ACK');
+                }
+                if (dropped && path === '/v1/sync/online/receipt') throw Error('connection interrupted');
+                return response;
+            });
+            const blocked: typeof fetch = (input, init) => String(input) === '/v1/sync/online/commit'
+                ? Promise.reject(Error('not delivered')) : options.send(input, init);
+            expect(await recoverKindeOnlineSelection({ ...options, send: committed ? lossy.send : blocked,
+                choose: async ({ sources }) => ({ sourceId: sources[0].sourceId, choices: [{
+                    unitId: sources[0].units.find(unit => unit.category === 'profile')!.id, decision: 'recover',
+                }] }),
+            })).toEqual({ kind: 'local-pending', pendingCount: 1 });
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const envelope = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json).device.envelope;
+                expect(envelope.recovery).toHaveLength(1);
+                expect(envelope.pending.recoverySelection).toBeDefined();
+                expect(envelope.recoveryResolutions).toBeUndefined();
+            } finally { grant.release(); }
+            const issued = await issueVerifiedSession(f.db, uid);
+            f.sessions.set(uid, { cookies: issued.setCookies.map((value: string) => value.split(';')[0]).join('; '),
+                csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
+            const calls: string[] = [];
+            const next = { ...firstPartySession(f, (path, _init, response) => { calls.push(path); return response; }), expected: principal };
+            const after = await withKindeOnlineFitnessReadiness(next, async ({ snapshot }) => snapshot);
+            expect(after).toMatchObject({ kind: 'ready', value: { data: { profile: { height: committed ? '180' : '170' } } } });
+            expect(await recoverKindeOnlineSelection({ ...next, choose: async ({ sources }) => {
+                expect(sources).toHaveLength(1);
+                expect(sources[0].units.some(unit => unit.category === 'profile')).toBe(!committed);
+                return null;
+            } })).toEqual({ kind: 'cancelled' });
+            expect(calls).not.toContain('/v1/sync/online/commit');
+            expect(f.count('online_sync_receipts', uid)).toBe(committed ? 3 : 2);
+            const last = await unlockVaultForOwner(owner);
+            try {
+                const envelope = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(next)).json).device.envelope;
+                expect(envelope.recovery).toHaveLength(committed ? 1 : 2);
+                expect(envelope.pending).toBeUndefined();
+                expect(envelope.recoveryResolutions?.length ?? 0).toBe(committed ? 1 : 0);
+            } finally { last.release(); }
+        } finally { f.close(); }
+    });
+});
 
 describe('Protocol 4 read-only exports', () => {
     it('exports the authoritative complete business and device evidence as Schema 3/P4 without writes', async () => {

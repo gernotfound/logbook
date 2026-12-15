@@ -27,7 +27,7 @@ const record = (value: unknown): value is DocumentData =>
 function read(documents: Documents, path: string, fields: string[]): Value {
     let value: unknown = documents.get(path);
     for (const field of fields) {
-        if (!record(value) || !Object.hasOwn(value, field)) return { present: false };
+        if (!record(value) || !Object.hasOwn(value, field) || value[field] === undefined) return { present: false };
         value = value[field];
     }
     return { present: true, value };
@@ -116,7 +116,13 @@ export function compareRecoveryDocuments(original: Documents, proposed: Document
     }
     return [...groups].flatMap(([id, { category, parts, blocked }]) => {
         if (parts.every(part => equal(part.original, part.proposed))) return [];
-        const status = blocked ? 'conflict' : parts.every(part => equal(part.current, part.proposed)) ? 'already-current'
+        // A workout moved to an unrelated month is a conflict, not a new
+        // history record that may be duplicated under the same identity.
+        const historyParts = parts.filter(part => part.path.startsWith('history_months/'));
+        const movedElsewhere = historyParts.some(part => [...current].some(([path, value]) =>
+            path.startsWith('history_months/') && Object.hasOwn(value, part.fields[0])
+            && !historyParts.some(candidate => candidate.path === path && candidate.fields[0] === part.fields[0])));
+        const status = blocked || movedElsewhere ? 'conflict' : parts.every(part => equal(part.current, part.proposed)) ? 'already-current'
             : parts.every(part => equal(part.current, part.original) || equal(part.current, part.proposed)) ? 'available' : 'conflict';
         return [{ id, category, parts, status } as RecoveryUnit];
     });

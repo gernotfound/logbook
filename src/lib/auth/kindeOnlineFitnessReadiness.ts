@@ -306,7 +306,7 @@ export function recoverKindeOnlineSelection(options: Options & {
             return submitOnlineRecoverySelection(scope, base.revision, source, choices, access.legalConsent, catalog, accountKey, transport);
         }, base);
         if (result.kind !== 'ready') throw new KindeCandidateBoundaryError();
-        if (result.value === 'unchanged') return { kind: 'already-current' as const };
+        if (result.value === 'unchanged') return { kind: 'resolved-without-cloud-write' as const };
         if (result.value === 'acknowledged' || result.value === 'acknowledged-refresh-required') return { kind: 'cloud-acknowledged' as const };
         if (result.value === 'pending') return { kind: 'local-pending' as const, pendingCount: 1 };
         throw new KindeCandidateBoundaryError();
