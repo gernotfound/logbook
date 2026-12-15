@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ACCOUNT_EDITOR_DRAFT_KEYS } from './deviceStorageKeys';
 import type { DomainOperation } from './domainOperations';
 import type { UserData } from '../../types';
+import { normalizeBusinessId } from '../businessIdentity';
 
 const id = z.string().regex(/^[a-f0-9]{32}$/);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -32,8 +33,12 @@ type Target = z.infer<typeof targetSchema>;
 export function onlineDraftTarget(operations: readonly DomainOperation[]): Target | undefined {
     if (operations.length !== 1) return undefined;
     const op = operations[0];
+    const valid = (target: unknown) => {
+        const parsed = targetSchema.safeParse(target);
+        return parsed.success ? parsed.data : undefined;
+    };
     const entity = (collection: 'routines' | 'library' | 'trainingCycles' | 'history', id: unknown) =>
-        targetSchema.parse({ kind: 'entity', collection, id });
+        valid({ kind: 'entity', collection, id: normalizeBusinessId(id) });
     switch (op.type) {
         case 'routine.create':
         case 'routine.upsert': return entity('routines', op.routine.id);
@@ -42,13 +47,13 @@ export function onlineDraftTarget(operations: readonly DomainOperation[]): Targe
         case 'exercise.edit': return entity('library', op.id);
         case 'training-cycle.upsert': return entity('trainingCycles', op.cycle.id);
         case 'history.upsert': return entity('history', op.workout.id);
-        case 'nutrition-day.patch': return targetSchema.parse({ kind: 'day-fields', date: op.date, fields: Object.keys(op.patch).sort() });
+        case 'nutrition-day.patch': return valid({ kind: 'day-fields', date: op.date, fields: Object.keys(op.patch).sort() });
         case 'activity-steps.set': return { kind: 'day-fields', date: op.date, fields: ['steps', 'stepsCapturedAt', 'stepsSource'] };
-        case 'cardio-session.upsert': return targetSchema.parse({ kind: 'cardio', date: op.date, id: op.session.id });
+        case 'cardio-session.upsert': return valid({ kind: 'cardio', date: op.date, id: op.session.id });
         case 'active-workout.set':
             return op.workout ? { kind: 'active-workout' } : op.deletedWorkoutId
-                ? targetSchema.parse({ kind: 'workout-closure', id: op.deletedWorkoutId }) : undefined;
-        case 'workout.complete': return targetSchema.parse({ kind: 'workout-closure', id: op.expectedActiveWorkoutId });
+                ? valid({ kind: 'workout-closure', id: op.deletedWorkoutId }) : undefined;
+        case 'workout.complete': return valid({ kind: 'workout-closure', id: op.expectedActiveWorkoutId });
         default: return undefined;
     }
 }
@@ -57,7 +62,7 @@ export function readOnlineDraftTarget(data: UserData, target: Target): unknown {
     switch (target.kind) {
         case 'entity': return data[target.collection]?.find(item => String(item.id) === target.id) ?? null;
         case 'day-fields': {
-            const day = data.nutrition?.[target.date] as Record<string, unknown> | undefined;
+            const day = data.nutrition?.[target.date] as unknown as Record<string, unknown> | undefined;
             // Presence matters: a missing measurement is not a recorded zero.
             return target.fields.map(field => day && Object.hasOwn(day, field) && day[field] !== undefined
                 ? { value: day[field] } : null);

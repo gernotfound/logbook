@@ -14,7 +14,7 @@ import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidat
 import { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenceJson, prepareKindeOnlineDeviceEvidenceJson } from '../../../src/lib/auth/kindeOnlineExport';
 import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { decodeCloudAccountKey } from '../../../src/lib/sync/cloudAccountKeyMaterial';
-import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
+import { sealOnlineCloudDocument, openOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { selectBackupDeviceDrafts } from '../../../src/lib/backupDeviceDraftSelection';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
 import { sealLocalText } from '../../../src/lib/sync/secureArchiveCipher';
@@ -370,7 +370,7 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         },
     );
 
-    it('keeps a pending draft across lost ACK, then proves its original receipt without duplicate creation', async () => {
+    it.each([false, true])('automatically reconciles an equivalent lost ACK, including replaced session (%s)', async replaceSession => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switched(f);
@@ -394,26 +394,138 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(localStorage.getItem(slot)).toMatch(/^tlb-sealed:v1:/);
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
             } finally { first.close(); }
+            const retained = localStorage.getItem(slot);
+            if (replaceSession) {
+                const issued = await issueVerifiedSession(f.db, uid);
+                const cookies = issued.setCookies.map((value: string) => value.split(';')[0]).join('; ');
+                const csrf = issued.setCookies[1].split(';')[0].split('=')[1];
+                f.sessions.set(uid, { cookies, csrf });
+                await expect(withKindeOnlineFitnessReadiness({ ...lossy, expected: principal }, async ready => ready.snapshot)).rejects.toThrow();
+                expect(localStorage.getItem(slot)).toBe(retained);
+            }
             const paths: string[] = [];
             const options = { ...firstPartySession(f, (path, _init, response) => { paths.push(path); return response; }), expected: principal };
             const restarted = await openKindeOnlineFitnessRealm(options);
             try {
-                const recovered = await restarted.openRoutineDraft();
-                expect(recovered.initial).toMatchObject({ name: 'Una sola scheda', submitted: true });
-                expect(restarted.snapshot()?.data.routines).toMatchObject([{ name: 'Una sola scheda' }]);
-                await expect(restarted.saveRoutineDraft(recovered)).rejects.toThrow('già tentato');
-                expect(paths).toContain('/v1/sync/online/receipt');
-                expect(paths).not.toContain('/v1/sync/online/commit');
                 const grant = await unlockVaultForOwner(owner);
                 try {
                     const file = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
                     const marker = JSON.parse(file.device.recovery.draft_routine).onlineAttempt;
                     expect(classifyOnlineDraftAttempt(file.device.envelope.draftAttempts, 'draft_routine', marker)).toBe('confirmed');
                 } finally { grant.release(); }
-                recovered.discard();
+                const routine = restarted.snapshot()?.data.routines?.[0];
+                expect(routine).toMatchObject({ name: 'Una sola scheda' });
+                const recovered = await restarted.openRoutineDraft(routine!.id);
+                expect(recovered.initial).toMatchObject({ name: 'Una sola scheda', submitted: false, editing: true });
                 expect(localStorage.getItem(slot)).toBeNull();
+                expect(paths).toContain('/v1/sync/online/receipt');
+                expect(paths).not.toContain('/v1/sync/online/commit');
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
             } finally { restarted.close(); }
+        } finally { f.close(); }
+    });
+
+    it.each([false, true])('classifies a historical receipt as acknowledged and keeps divergent targets (%s)', async divergent => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const keyResponse = await f.call(uid, '/v1/cloud-key/recovery-inspect');
+            expect(keyResponse.response.status).toBe(200);
+            const adk = decodeCloudAccountKey(keyResponse.body.key);
+            const slot = protectedDeviceKey('draft_routine', owner);
+            let captured: string | null = null;
+            let advanced = false;
+            const options = { ...firstPartySession(f, async (path, init, response) => {
+                if (!advanced && path === '/v1/sync/online/commit' && response.status === 200) {
+                    const batch = JSON.parse(String(init?.body));
+                    captured = localStorage.getItem(slot);
+                    const root = batch.documents.find((doc: { path: string }) => doc.path === '');
+                    const business = openOnlineCloudDocument(adk, uid, '', root.document, 2, 1);
+                    const routines = business.routines as Array<Record<string, unknown>>;
+                    const newer = { ...business, profile: { ...business.profile as object, height: '185' },
+                        ...(divergent ? { routines: routines.map(r => ({ ...r, name: 'Modifica successiva' })) } : {}) };
+                    const result = await f.call(uid, '/v1/sync/online/commit', { body: {
+                        batchId: 'independent-newer-head-01', sessionWitness: batch.sessionWitness,
+                        expectedRevision: 2, expectedRecoveryGeneration: 2, expectedFenceEpoch: 1, consentRevision: 1,
+                        documents: [{ path: '', document: sealOnlineCloudDocument(adk, uid, '', newer, 3, 1) }],
+                    } });
+                    expect(result.body.outcome).toBe('committed');
+                    advanced = true;
+                    // Independent device advanced the head after the original
+                    // D1 receipt, but before its acknowledgement reached us.
+                    throw Error('original response lost after newer commit');
+                }
+                return response;
+            }), expected: principal };
+            const realm = await openKindeOnlineFitnessRealm(options);
+            try {
+                const draft = await realm.openRoutineDraft();
+                draft.write({ name: 'Originale confermato', exercises: [] });
+                expect(await realm.saveRoutineDraft(draft)).toMatchObject({
+                    outcome: { kind: 'cloud-acknowledged' }, draftCleared: !divergent,
+                });
+                expect(advanced).toBe(true);
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+                expect(realm.snapshot()?.data).toMatchObject({ profile: { height: '185' },
+                    routines: [{ name: divergent ? 'Modifica successiva' : 'Originale confermato' }] });
+                if (divergent) {
+                    expect(localStorage.getItem(slot)).toBe(captured);
+                    const recovered = await realm.openRoutineDraft();
+                    expect(recovered.initial).toMatchObject({ name: 'Originale confermato', submitted: true });
+                    expect(localStorage.getItem(slot)).toBe(captured);
+                    await expect(realm.saveRoutineDraft(recovered)).rejects.toThrow('già tentato');
+                } else expect(localStorage.getItem(slot)).toBeNull();
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+            } finally { realm.close(); adk.fill(0); }
+        } finally { f.close(); }
+    });
+
+    it('does not silently clear or replay an uncommitted draft after another login of the same account', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const slot = protectedDeviceKey('draft_routine', owner);
+            const first = firstPartySession(f, (_path, _init, response) => response);
+            const blocked: typeof fetch = (input, init) => {
+                if (String(input) === '/v1/sync/online/commit') return Promise.reject(Error('not delivered'));
+                return first.send(input, init);
+            };
+            const realm = await openKindeOnlineFitnessRealm({ ...first, send: blocked, expected: principal });
+            let id: string;
+            try {
+                const draft = await realm.openRoutineDraft();
+                id = draft.initial.routineId;
+                draft.write({ name: 'Bozza non inviata', exercises: [] });
+                expect(await realm.saveRoutineDraft(draft)).toMatchObject({ outcome: { kind: 'local-pending' }, draftCleared: false });
+                expect(f.count('online_sync_receipts', uid)).toBe(0);
+            } finally { realm.close(); }
+            const bytes = localStorage.getItem(slot);
+            const issued = await issueVerifiedSession(f.db, uid);
+            const cookies = issued.setCookies.map((value: string) => value.split(';')[0]).join('; ');
+            const csrf = issued.setCookies[1].split(';')[0].split('=')[1];
+            f.sessions.set(uid, { cookies, csrf });
+            const calls: string[] = [];
+            const options = { ...firstPartySession(f, (path, _init, response) => { calls.push(path); return response; }), expected: principal };
+            // Independently create identical visible content. Equality alone
+            // cannot prove that the original intent ever committed.
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'routine.create', routine: { id: id!, name: 'Bozza non inviata', exercises: [] } } })).toEqual({ kind: 'acknowledged' });
+            calls.length = 0;
+            const reopened = await openKindeOnlineFitnessRealm(options);
+            try {
+                const recovered = await reopened.openRoutineDraft();
+                expect(recovered.initial).toMatchObject({ name: 'Bozza non inviata', submitted: true });
+                expect(localStorage.getItem(slot)).toBe(bytes);
+                expect(calls).not.toContain('/v1/sync/online/commit');
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+                const grant = await unlockVaultForOwner(owner);
+                try {
+                    const file = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                    const marker = JSON.parse(file.device.recovery.draft_routine).onlineAttempt;
+                    expect(classifyOnlineDraftAttempt(file.device.envelope.draftAttempts, 'draft_routine', marker)).toBe('recovery');
+                    expect(file.device.envelope.recovery).toHaveLength(1);
+                } finally { grant.release(); }
+            } finally { reopened.close(); }
         } finally { f.close(); }
     });
 

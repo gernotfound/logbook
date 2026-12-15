@@ -854,7 +854,9 @@ export async function submitOnlineDomainOperations(
     const closedWorkoutIds = workoutClosures(archive, current, operations);
     const desired = applyDomainOperations(current, operations);
     const target = beforeCommit && onlineDraftTarget(operations);
-    const effect = target ? { target, digest: await digest(canonical(sanitizeDocumentValues(readOnlineDraftTarget(desired, target)))) } : undefined;
+    const value = target && readOnlineDraftTarget(desired, target);
+    const effect = target && value !== null && value !== undefined
+        ? { target, digest: await digest(canonical(sanitizeDocumentValues(value))) } : undefined;
     return commitOnlineProjectedSnapshot(scope, expectedRevision, archive, current, desired,
         legalConsent, catalog, accountKey, transport, closedWorkoutIds, beforeCommit, effect);
 }

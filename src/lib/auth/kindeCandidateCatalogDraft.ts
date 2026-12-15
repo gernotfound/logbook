@@ -70,7 +70,8 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
                 attemptStatus = await resolveAttempt(key, marker);
                 // A continuing workout has device-only timer/check-in state.
                 // Reconcile it in its own controller, never delete that copy.
-                if (attemptStatus === 'equivalent' && (key !== 'draft:active-workout' || ('closing' in draft && draft.closing === true))) {
+                if (attemptStatus === 'equivalent' && expectedRaw === undefined
+                    && (key !== 'draft:active-workout' || ('closing' in draft && draft.closing === true))) {
                     raw = device.replace(raw, null);
                     marker = undefined;
                     draft = initialize();

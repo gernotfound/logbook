@@ -456,8 +456,9 @@ async function openFitnessRealm({
                     if (protocol === 4) await saved?.();
                 } catch {
                     visible = null;
-                    // The writer already verified the receipt and persisted its ACK.
-                    // Failed rehydration blocks new writes without undoing that fact.
+                    // The writer verified the exact receipt. A newer head may
+                    // still require local reconciliation; neither failed
+                    // hydration nor its pending marker negates the receipt.
                     if (result.kind === 'cloud-acknowledged'
                         && vaultBeforeSubmit?.phase === 'active' && sameSaveScope(vaultBeforeSubmit)) {
                         needsReconciliation = true;
