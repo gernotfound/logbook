@@ -11,7 +11,7 @@ import { isKindeSessionDeadlineCurrent, type KindeSessionDeadline } from './kind
 import { openKindeCandidateSupplementDraft, type KindeSupplementDraft, type KindeSupplementController, type SupplementIntakeSelection } from './kindeCandidateSupplementDraft';
 import { openKindeCandidateMealPortionDraft, type KindeMealPortionDraft, type KindeMealPortionController } from './kindeCandidateMealPortionDraft';
 import { openKindeCandidateCustomFoodDraft, type KindeCustomFoodDraft } from './kindeCandidateCustomFoodDraft';
-import { openKindeCandidateProfileDraft, type KindeProfileDraft } from './kindeCandidateProfileDraft';
+import { openKindeCandidateProfileDraft, type KindeProfileDraft, type KindeProfileController, type ProfileRecoverySelection } from './kindeCandidateProfileDraft';
 import { openKindeCandidatePlanningDraft, type KindePlanningDraft } from './kindeCandidatePlanningDraft';
 import { openKindeCandidateRoutineDraft, type KindeRoutineDraft } from './kindeCandidateRoutineDraft';
 import { openKindeCandidateExerciseDraft, type KindeExerciseDraft } from './kindeCandidateExerciseDraft';
@@ -81,7 +81,7 @@ export type KindeCandidateFitnessRealm = {
     openCustomFoodDraft: () => Promise<KindeCustomFoodDraft>;
     saveCustomFoodDraft: (draft: KindeCustomFoodDraft) => Promise<DraftSave>;
     openProfileDraft: () => Promise<KindeProfileDraft>;
-    saveProfileDraft: (draft: KindeProfileDraft) => Promise<DraftSave>;
+    saveProfileDraft: (draft: KindeProfileDraft, selection?: ProfileRecoverySelection) => Promise<DraftSave>;
     openPlanningDraft: () => Promise<KindePlanningDraft>;
     savePlanningDraft: (draft: KindePlanningDraft) => Promise<DraftSave>;
     openRoutineDraft: (routineId?: string) => Promise<KindeRoutineDraft>;
@@ -137,7 +137,7 @@ async function openFitnessRealm({
     let supplementDraft: KindeSupplementController | null = null;
     let mealPortionDraft: KindeMealPortionController | null = null;
     let customFoodDraft: KindeCatalogDraftController<KindeCustomFoodDraft> | null = null;
-    let profileDraft: KindeCatalogDraftController<KindeProfileDraft> | null = null;
+    let profileDraft: KindeProfileController | null = null;
     let planningDraft: KindeCatalogDraftController<KindePlanningDraft> | null = null;
     let routineDraft: KindeCatalogDraftController<KindeRoutineDraft> | null = null;
     let exerciseDraft: KindeCatalogDraftController<KindeExerciseDraft> | null = null;
@@ -573,7 +573,7 @@ async function openFitnessRealm({
         } finally { busy = false; }
     };
 
-    const saveDraft = async (handle: DraftHandle, closure?: KindeWorkoutClosure | 'remove-meal' | SupplementIntakeSelection): Promise<DraftSave> => {
+    const saveDraft = async (handle: DraftHandle, closure?: KindeWorkoutClosure | 'remove-meal' | SupplementIntakeSelection | ProfileRecoverySelection): Promise<DraftSave> => {
         if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
         const active = [supplementDraft, mealPortionDraft, customFoodDraft, profileDraft, planningDraft, routineDraft, exerciseDraft, measurementDraft, sleepDraft, stepsDraft, cardioDraft, cycleDraft,
             workoutDraft, historyWorkoutDraft]
@@ -586,6 +586,9 @@ async function openFitnessRealm({
         } else if (closure?.kind === 'supplement-intake') {
             if (!supplementDraft || supplementDraft.handle !== handle) throw new KindeCandidateBoundaryError();
             prepared = supplementDraft.prepareIntake(visible.data, closure);
+        } else if (closure?.kind === 'profile-recovery') {
+            if (!profileDraft || profileDraft.handle !== handle) throw new KindeCandidateBoundaryError();
+            prepared = profileDraft.prepareRecovery(visible.data, closure);
         } else if (closure) {
             if (!workoutDraft || workoutDraft.handle !== handle) throw new KindeCandidateBoundaryError();
             prepared = workoutDraft.prepare(visible.data, closure);
@@ -676,7 +679,7 @@ async function openFitnessRealm({
                 return openKindeCandidateProfileDraft(scope, data);
             }, draft => { profileDraft = draft; });
         },
-        saveProfileDraft: saveDraft,
+        saveProfileDraft: (draft, selection) => saveDraft(draft, selection),
         openPlanningDraft: () => {
             if (protocol !== 4) throw new KindeCandidateBoundaryError();
             return openDraft((data, scope) => {

@@ -11,7 +11,7 @@ export function KindeOnlineEditor<Draft extends { close: () => void; discard: ()
 }: {
     realm: Realm; snapshot: Snapshot; open: (realm: Realm) => Promise<Draft>;
     saveDraft: (realm: Realm, draft: Draft) => Promise<DraftSave>;
-    View: ComponentType<{ realm: Realm; snapshot: Snapshot; draft: Draft; save: () => Promise<DraftSave>; discard: () => void }>;
+    View: ComponentType<{ realm: Realm; snapshot: Snapshot; draft: Draft; save: (commit?: (realm: Realm, draft: Draft) => Promise<DraftSave>) => Promise<DraftSave>; discard: () => void }>;
     label: string;
 }) {
     const { entry, failed, reopen, save, discard } = useKindeOnlineEditor({ realm, snapshot, open, saveDraft });

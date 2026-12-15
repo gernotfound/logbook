@@ -879,6 +879,58 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
+    it('recovers only explicitly selected non-conflicting profile fields, retaining the divergent encrypted input', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const first = await openKindeOnlineFitnessRealm(options);
+            const slot = protectedDeviceKey('draft_profile', owner);
+            const draft = await first.openProfileDraft();
+            draft.write('height', '184');
+            draft.write('gender', 'F');
+            draft.write('dob', '2000-01-01');
+            first.close();
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'profile.patch', patch: { height: '190', dob: '2000-01-01' } } })).toEqual({ kind: 'acknowledged' });
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                const recovered = await next.openProfileDraft();
+                const review = recovered.reviewRecovery();
+                expect(review).toEqual([
+                    { field: 'dob', basis: null, proposed: '2000-01-01', current: '2000-01-01', status: 'already-current' },
+                    { field: 'height', basis: null, proposed: '184', current: '190', status: 'conflict' },
+                    { field: 'gender', basis: null, proposed: 'F', current: null, status: 'available' },
+                ]);
+                const raw = localStorage.getItem(slot);
+                await expect(next.saveProfileDraft(recovered, { kind: 'profile-recovery', entries: review })).rejects.toThrow('Profilo cambiato');
+                expect(localStorage.getItem(slot)).toBe(raw);
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+                const selected = review.filter(entry => entry.status !== 'conflict');
+                recovered.write('gender', 'M');
+                const changed = localStorage.getItem(slot);
+                await expect(next.saveProfileDraft(recovered, { kind: 'profile-recovery', entries: selected })).rejects.toThrow('Profilo cambiato');
+                expect(localStorage.getItem(slot)).toBe(changed);
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+                expect(await next.saveProfileDraft(recovered, { kind: 'profile-recovery',
+                    entries: recovered.reviewRecovery().filter(entry => entry.status !== 'conflict') }))
+                    .toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+                expect(next.snapshot()?.data.profile).toMatchObject({ height: '190', gender: 'M', dob: '2000-01-01' });
+                expect(localStorage.getItem(slot)).toMatch(/^tlb-sealed:v1:/);
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+            } finally { next.close(); }
+            const reopened = await openKindeOnlineFitnessRealm(options);
+            try {
+                const retained = await reopened.openProfileDraft();
+                expect(retained.initial).toEqual({ submitted: false, edits: { height: { value: '184', basis: null } } });
+                expect(retained.reviewRecovery()).toEqual([
+                    { field: 'height', basis: null, proposed: '184', current: '190', status: 'conflict' },
+                ]);
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+            } finally { reopened.close(); }
+        } finally { f.close(); }
+    });
+
     it('preserves raw planning input across realm closure and a replacement session, then saves only on explicit action', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
