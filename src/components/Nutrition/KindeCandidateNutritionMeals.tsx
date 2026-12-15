@@ -146,12 +146,12 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
                     {online && supplementDraft.entries.map(entry => {
                         const recovery = supplementDraft.intakeRecovery(entry.id);
                         return <div key={entry.id}>
-                        <p role="status">{entry.basis.name} · {entry.date}: {entry.amount || 'quantità incompleta'} {entry.basis.unit}
-                            {entry.stale ? ' — integratore cambiato, copia locale conservata' : ' — quantità non registrata'}</p>
-                        {recovery && <KindeDeviceDraftRecovery label="quantità integratore" {...recovery} />}
-                        {entry.date !== date && <button type="button" className="btn" onClick={() => selectDate(entry.date)}>Apri giornata</button>}
-                        {!supplementDraft.submitted && <button type="button" className="btn" onClick={() => { void supplementDraft.discardIntake(entry.id); }}>Elimina bozza quantità</button>}
-                    </div>;
+                            <p role="status">{entry.basis.name} · {entry.date}: {entry.amount || 'quantità incompleta'} {entry.basis.unit}
+                                {entry.stale ? ' — integratore cambiato, copia locale conservata' : ' — quantità non registrata'}</p>
+                            {recovery && <KindeDeviceDraftRecovery label="quantità integratore" {...recovery} />}
+                            {entry.date !== date && <button type="button" className="btn" onClick={() => selectDate(entry.date)}>Apri giornata</button>}
+                            {!supplementDraft.submitted && <button type="button" className="btn" onClick={() => { void supplementDraft.discardIntake(entry.id); }}>Elimina bozza quantità</button>}
+                        </div>;
                     })}
                     <NutritionSupplementsForm editor={online ? { ...supplementEditor, ...supplementDraft.editor } : supplementEditor}
                         date={date} setSelectedDate={selectDate}

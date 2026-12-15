@@ -15,6 +15,12 @@ const labels: Record<string, string> = {
     carbsPerKg: 'Carboidrati per kg', proPerKg: 'Proteine per kg', fatPerKg: 'Grassi per kg',
     carbsPercent: 'Carboidrati %', proPercent: 'Proteine %', fatPercent: 'Grassi %',
     planning: 'Piano', origin: 'Origine', quantity: 'Quantità', meal: 'Pasto', baseQty: 'Porzione di riferimento',
+    brand: 'Marca', category: 'Categoria', unit: 'Unità', servingUnit: 'Unità della porzione',
+    servingWeight: 'Peso porzione', pieceWeight: 'Peso di un pezzo', isCustom: 'Alimento personale',
+    fiber: 'Fibre', sodium: 'Sodio', potassium: 'Potassio', sugars: 'Zuccheri', satFat: 'Grassi saturi',
+    calcium: 'Calcio', iron: 'Ferro', magnesium: 'Magnesio', cholesterol: 'Colesterolo',
+    supplement: 'Integratore', target: 'Obiettivo', portion: 'Dose suggerita', amount: 'Quantità assunta',
+    duplicates: 'Assunzioni con lo stesso identificativo', intake: 'Assunzione', supplementId: 'Identificativo integratore',
     kcal: 'Calorie', pro: 'Proteine', carbs: 'Carboidrati', fat: 'Grassi', notes: 'Note', id: 'Identificativo',
 };
 export const fieldLabel = (key: string) => Object.hasOwn(labels, key) ? labels[key] : key.replace(/([a-z])([A-Z])/g, '$1 $2');

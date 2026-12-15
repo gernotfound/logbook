@@ -69,12 +69,12 @@ export const supplementIntakeMatches = (entry: SupplementIntakeDraft, data: User
 
 type FormDraft = NonNullable<SupplementDraftRecord['form']>;
 type RecoveryStatus = 'available' | 'already-current' | 'conflict' | 'invalid';
-export type SupplementFormRecoveryReview = {
+type SupplementFormRecoveryReview = {
     kind: 'supplement-form-recovery'; original: Supplement | null;
     proposed: FormDraft['values']; current: Supplement | null; result: Supplement | null; status: RecoveryStatus;
     id: string;
 };
-export type SupplementIntakeRecoveryReview = {
+type SupplementIntakeRecoveryReview = {
     kind: 'supplement-intake-recovery'; original: Supplement; proposed: { date: string; amount: string };
     current: { supplement: Supplement | null; duplicates: ReturnType<typeof findIntake> };
     result: { date: string; supplement: string; unit: string; amount: number } | null; status: RecoveryStatus;

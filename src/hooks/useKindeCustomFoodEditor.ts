@@ -65,7 +65,7 @@ export function useKindeCustomFoodEditor(realm: Realm, snapshot: Snapshot | null
                 return false;
             }
             const result = await lease.save();
-            if (result.outcome.kind !== 'cloud-acknowledged' || !result.draftCleared) return false;
+            if ((result.outcome.kind !== 'cloud-acknowledged' && result.outcome.kind !== 'local-only') || !result.draftCleared) return false;
             if (active.basis !== null && active.location === 'meals' && session.isCurrent()) select('archive');
             return true;
         } catch { if (current()) await showAlert('Errore durante il salvataggio dell’alimento.'); return false; }
