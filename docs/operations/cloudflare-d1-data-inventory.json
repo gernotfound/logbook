@@ -249,21 +249,13 @@
       "Exact Protocol 4 mutation receipt and session witness digest; erase on withdrawal.",
       "Reject stale receipts under independent cutoff."
     ],
-    "online_conversion_documents": [
-      "uid",
-      "health-ciphertext",
-      "health-chunk",
-      "health-chunk",
-      "Exact encrypted Protocol 3 recovery copy and bounded Protocol 4 staging; erase on withdrawal.",
-      "Never restore as a current diary or replay across sessions."
-    ],
     "online_conversion_receipts": [
       "uid",
       "health-metadata",
       "health-chunk",
       "health-chunk",
-      "Exact owner conversion receipt; erase on withdrawal.",
-      "Reject stale conversion evidence under independent cutoff."
+      "Exact activation receipt for a verified empty account; erase on withdrawal.",
+      "Reject stale activation evidence under independent cutoff."
     ],
     "online_bulk_documents": [
       "uid",
@@ -578,19 +570,6 @@
         "bulk_manifest_json",
         "bulk_recovery_generation"
       ],
-      "online_conversion_documents": [
-        "uid",
-        "path",
-        "conversion_id",
-        "expected_revision",
-        "source_revision",
-        "session_witness",
-        "consent_revision",
-        "fence_epoch",
-        "recovery_generation",
-        "legacy_envelope_json",
-        "converted_envelope_json"
-      ],
       "online_conversion_receipts": [
         "uid",
         "conversion_id",
@@ -741,10 +720,6 @@
         "CASCADE"
       ],
       "online_sync_receipts": [
-        "sync_subjects",
-        "RESTRICT"
-      ],
-      "online_conversion_documents": [
         "sync_subjects",
         "RESTRICT"
       ],

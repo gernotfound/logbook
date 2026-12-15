@@ -4,7 +4,7 @@ import { readAccountCloudDocument } from '../../../src/lib/sync/cloudDocumentRea
 import { parseSyncMeta } from '../../../src/lib/sync/semanticProjection/metadata';
 import type { SemanticOperation, SyncMeta } from '../../../src/lib/sync/semanticProjection/contracts';
 import {
-    CloudCiphertextError, openCloudDocument, sealCloudDocument, openOnlineCloudDocument, sealOnlineCloudDocument, prepareOnlineCloudConversion,
+    CloudCiphertextError, openCloudDocument, sealCloudDocument, openOnlineCloudDocument, sealOnlineCloudDocument,
 } from '../../../src/lib/sync/cloudDocumentCipher';
 
 /**
@@ -220,34 +220,5 @@ describe('online session candidate ciphertext', () => {
         expect(() => sealOnlineCloudDocument(accountKey, 'owner-a', '', business, 1, 2)).toThrow(CloudCiphertextError);
         expect(() => sealOnlineCloudDocument(accountKey, 'owner-a', '', { notes: 'x'.repeat(800_000) }, 1, 1))
             .toThrow(/limite di dimensione di sicurezza/);
-    });
-});
-
-
-describe('Protocol 3 conversion evidence', () => {
-    it('converts only authenticated business and retains all causal alternatives in the original ciphertext', () => {
-        const accountKey = key();
-        const source = privateDocument();
-        source.sync.writer!.consentRevision = 1;
-        const original = sealCloudDocument(accountKey, 'owner-a', '', source.business, source.sync);
-        const prepared = prepareOnlineCloudConversion(accountKey, 'owner-a', '', original, 9, 1);
-        expect(prepared.legacy).toEqual(original);
-        expect(prepared.legacy).not.toBe(original);
-        expect(openCloudDocument(accountKey, 'owner-a', '', prepared.legacy)).toEqual(source);
-        expect(openOnlineCloudDocument(accountKey, 'owner-a', '', prepared.document, 9, 1)).toEqual(source.business);
-        expect(JSON.stringify(prepared)).not.toContain('secret conflict value');
-        expect(JSON.stringify(prepared)).not.toContain('private medical notes');
-    });
-
-    it('rejects wrong owner, wrong consent and corrupted ciphertext before preparing a replacement', () => {
-        const accountKey = key();
-        const source = privateDocument();
-        source.sync.writer!.consentRevision = 1;
-        const original = sealCloudDocument(accountKey, 'owner-a', '', source.business, source.sync);
-        expect(() => prepareOnlineCloudConversion(accountKey, 'owner-b', '', original, 9, 1)).toThrow();
-        expect(() => prepareOnlineCloudConversion(accountKey, 'owner-a', '', original, 9, 3)).toThrow();
-        const corrupt = structuredClone(original);
-        corrupt._sealed.nonce = 'A'.repeat(32);
-        expect(() => prepareOnlineCloudConversion(accountKey, 'owner-a', '', corrupt, 9, 1)).toThrow();
     });
 });

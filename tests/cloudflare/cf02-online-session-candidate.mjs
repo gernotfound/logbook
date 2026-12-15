@@ -6,7 +6,7 @@ import { TERMINAL_HEALTH_ERASURE_PROVEN_SQL } from '../../cloudflare/sql/termina
 import { withFixture, owner, syntheticSessionHash, makeEnv, attempt, call, claim, retire } from './cf02-documents-fixture.mjs';
 import { onlineBatchHash } from '../../cloudflare/api/online-session-contract.mjs';
 import { commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage, writeOnlineBulk } from '../../cloudflare/api/online-session-store.mjs';
-import { finishOnlineConversion, stageOnlineConversionDocument, readOnlineProtocolState } from '../../cloudflare/api/online-conversion-store.mjs';
+import { finishOnlineConversion, readOnlineProtocolState } from '../../cloudflare/api/online-conversion-store.mjs';
 
 const witness = 'c'.repeat(64);
 const claims = { uid: owner, authenticated: true, emailVerified: true, csrfVerified: true,
@@ -107,31 +107,17 @@ void test('lost response is reconciled by exact receipt; a failed document rolls
   assert.deepEqual(snapshot(db),before);
 }));
 
-void test('old protocol cannot read, acknowledge or modify an upgraded owner even with a valid current session',()=>withFixture(async db=>{
-  const legacy=attempt('old-reader-receipt01',1,0);
-  assert.equal((await call(db,'commit',legacy)).status,200);
+void test('old protocol cannot read, acknowledge or modify a fresh P4 owner even with a valid current session',()=>withFixture(async db=>{
+  await activateFixture(db);
+  const old=attempt('old-reader-receipt01',1,0);
   const oldClaim=claim('old-reader-mutation01',1,'another-synthetic-device',{s00:1});
-  assert.equal((await call(db,'replica/claim',oldClaim)).status,200);
-  const hash=db.sqlite.prepare('SELECT request_hash FROM sync_receipts WHERE uid=? AND batch_id=?').get(owner,legacy.batchId).request_hash;
-  const status={batchId:legacy.batchId,expectedRevision:0,expectedFenceEpoch:5,consentRevision:1,requestHash:hash};
-  const source=db.sqlite.prepare('SELECT path,revision,envelope_json FROM sync_documents WHERE uid=?').get(owner);
-  const scope=conversionScope(2,'convert-old-reader01');
-  await stageOnlineConversionDocument(makeEnv(db),claims,{...scope,path:source.path,sourceRevision:source.revision,
-    sourceDocument:JSON.parse(source.envelope_json),document:input('unused-00000000001',2).documents[0].document});
   const oldRoutes=[['read',{paths:['']}],['scan',{after:null,expectedRevision:null}],['control',{}],
-    ['receipt',{batchId:legacy.batchId}],['commit/status',status],['commit',legacy],
-    ['replica/status',oldClaim],['replica/claim',oldClaim],['replica/cancel',oldClaim]];
-  for(const [route,body] of oldRoutes) assert.equal((await call(db,route,body)).status,200,route);
-  await finishOnlineConversion(makeEnv(db),claims,{...scope,documentCount:1});
+    ['receipt',{batchId:old.batchId}],['commit/status',{batchId:old.batchId,expectedRevision:0,expectedFenceEpoch:5,consentRevision:1,requestHash:'a'.repeat(64)}],
+    ['commit',old],['replica/status',oldClaim],['replica/claim',oldClaim],['replica/cancel',oldClaim],
+    ['replica/retire',retire('old-reader-retire01',1)]];
   const before=snapshot(db);
-  for(const [route,body] of [...oldRoutes,['replica/retire',retire('old-reader-retire01',3)]]) {
-    assert.equal((await call(db,route,body)).status,403,route);
-  }
+  for(const [route,body] of oldRoutes) assert.equal((await call(db,route,body)).status,403,route);
   assert.deepEqual(snapshot(db),before);
-  // Old receipts are retained for deliberate evidence recovery, not an
-  // invitation for the old browser to adopt a replica or clear a journal.
-  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM sync_receipts WHERE uid=?').get(owner).n,1);
-  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM sync_replica_mutations WHERE uid=?').get(owner).n,1);
   assert.equal((await call(db,'online/page',{after:null,expectedRevision:null,expectedRecoveryGeneration:2})).status,200);
 }));
 
@@ -263,68 +249,41 @@ void test('legacy erasure cannot finalize an upgraded owner while online receipt
 }));
 
 
-void test('conversion stages all source documents and switches atomically, retaining exact legacy bytes',()=>withFixture(async db=>{
-  const paths=['',...Array.from({length:7},(_,i)=>'history_months/2026-0'+(i+1))];
-  assert.equal((await call(db,'commit',attempt('legacy-conversion01',1,0,paths))).status,200);
-  assert.equal((await call(db,'commit',attempt('legacy-conversion02',2,1,['nutrition_months/2026-12']))).status,200);
-  const source=db.sqlite.prepare('SELECT path,revision,envelope_json FROM sync_documents WHERE uid=? ORDER BY path').all(owner);
-  assert.equal(source.length,9);
-  const env=makeEnv(db), scope=conversionScope(2,'convert-full-archive1');
-  const stage=(row)=>({...scope,path:row.path,sourceRevision:row.revision,sourceDocument:JSON.parse(row.envelope_json),
-    document:input('unused-00000000001',2,witness,[row.path]).documents[0].document});
-  assert.equal((await readOnlineProtocolState(env,claims,{expectedRecoveryGeneration:2})).writeProtocol,3);
-  assert.throws(()=>db.sqlite.prepare('UPDATE sync_state SET write_protocol=4,revision=3 WHERE uid=?').run(owner),/online-conversion-fenced/);
-  for(const row of source.slice(0,8)) await stageOnlineConversionDocument(env,claims,stage(row));
-  await assert.rejects(finishOnlineConversion(env,claims,{...scope,documentCount:9}),/commit-unconfirmed/);
-  assert.deepEqual(db.sqlite.prepare('SELECT path,revision,envelope_json FROM sync_documents WHERE uid=? ORDER BY path').all(owner),source);
-  await stageOnlineConversionDocument(env,claims,stage(source[0])); // exact retry
-  const changed=stage(source[0]); changed.document._sealed.ciphertext='C'.repeat(48);
-  await assert.rejects(stageOnlineConversionDocument(env,claims,changed),/batch-id-conflict/);
-  await stageOnlineConversionDocument(env,claims,stage(source[8]));
-  // Force rollback after some staged documents would have been replaced.
-  db.sqlite.exec("CREATE TRIGGER fail_conversion BEFORE UPDATE ON sync_documents WHEN NEW.path='nutrition_months/2026-12' BEGIN SELECT RAISE(ABORT,'synthetic'); END;");
-  await assert.rejects(finishOnlineConversion(env,claims,{...scope,documentCount:9}),/commit-unconfirmed/);
+void test('fresh activation rejects a nonempty P3 archive without altering any previous ciphertext',()=>withFixture(async db=>{
+  const paths=['','history_months/2026-01'];
+  assert.equal((await call(db,'commit',attempt('unexpected-p3-archive01',1,0,paths))).status,200);
+  const env=makeEnv(db), before=snapshot(db);
+  const proof=await readOnlineProtocolState(env,claims,{expectedRecoveryGeneration:2});
+  assert.equal(proof.writeProtocol,3);
+  assert.equal(proof.revision,1);
+  await assert.rejects(finishOnlineConversion(env,claims,{...conversionScope(1),documentCount:2}));
+  await assert.rejects(finishOnlineConversion(env,claims,{...conversionScope(),documentCount:0}),/revision-changed/);
+  assert.throws(()=>db.sqlite.prepare('UPDATE sync_state SET write_protocol=4,revision=2 WHERE uid=?').run(owner),/online-conversion-fenced/);
   assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM online_conversion_receipts').get().n,0);
-  assert.deepEqual(db.sqlite.prepare('SELECT path,revision,envelope_json FROM sync_documents WHERE uid=? ORDER BY path').all(owner),source);
-  db.sqlite.exec('DROP TRIGGER fail_conversion');
-  const proof=await finishOnlineConversion(env,claims,{...scope,documentCount:9});
-  assert.equal(proof.committedRevision,3);
-  assert.deepEqual(await finishOnlineConversion(env,claims,{...scope,documentCount:9}),proof);
-  assert.deepEqual(db.sqlite.prepare('SELECT path,source_revision AS revision,legacy_envelope_json AS envelope_json FROM online_conversion_documents WHERE uid=? ORDER BY path').all(owner),source);
-  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM online_conversion_documents WHERE converted_envelope_json IS NOT NULL').get().n,0);
-  const page=await readOnlineSessionPage(env,claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:2});
-  assert.equal(page.revision,3); assert.equal(page.complete,false);
-  assert.equal(page.documents.length,8);
-  assert.ok(page.documents.every(d=>d.document._sync.protocolVersion===4&&d.revision===3));
-  assert.notEqual((await call(db,'commit',attempt('legacy-after-convert1',3,3))).status,200);
-  await assert.rejects(stageOnlineConversionDocument(env,claims,stage(source[0])),/revision-changed/);
+  assert.deepEqual(snapshot(db),before);
 }));
 
-void test('conversion rejects a changed source, another session, and a new Recovery generation',()=>withFixture(async(db,_second,recovery)=>{
-  assert.equal((await call(db,'commit',attempt('legacy-conversion03',1))).status,200);
-  const source=db.sqlite.prepare('SELECT path,revision,envelope_json FROM sync_documents WHERE uid=?').get(owner);
-  const scope=conversionScope(1,'convert-source-change');
-  const entry={...scope,path:'',sourceRevision:1,sourceDocument:JSON.parse(source.envelope_json),
-    document:input('unused-00000000001',1).documents[0].document};
-  const wrong=structuredClone(entry);wrong.sourceDocument._sealed.ciphertext='C'.repeat(48);
-  await assert.rejects(stageOnlineConversionDocument(makeEnv(db),claims,wrong),/commit-unconfirmed/);
-  await stageOnlineConversionDocument(makeEnv(db),claims,entry);
-  assert.equal((await call(db,'commit',attempt('legacy-conversion04',2,1))).status,200);
-  await assert.rejects(finishOnlineConversion(makeEnv(db),claims,{...scope,documentCount:1}),/revision-changed/);
-  const next=replaceSession(db);
-  await assert.rejects(finishOnlineConversion(makeEnv(db),next.claims,{...scope,expectedRevision:2,documentCount:1}),/session-replaced/);
-  const newEntry={...entry,...conversionScope(2,'convert-source-restart',next.newWitness),sourceRevision:2,
-    sourceDocument:JSON.parse(db.sqlite.prepare('SELECT envelope_json FROM sync_documents WHERE uid=?').get(owner).envelope_json),
-    document:input('unused-00000000002',2,next.newWitness).documents[0].document};
-  await stageOnlineConversionDocument(makeEnv(db),next.claims,newEntry);
-  recovery.sqlite.prepare("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1").run();
-  await assert.rejects(finishOnlineConversion(makeEnv(db),next.claims,{...conversionScope(2,'convert-source-restart',next.newWitness),documentCount:1}));
+void test('fresh activation refuses data even if the claimed head is zero, and fences a concurrent old write',()=>withFixture(async db=>{
+  const env=makeEnv(db);
+  const before=snapshot(db);
+  const query={...conversionScope(),documentCount:0};
+  await assert.rejects(finishOnlineConversion(env,claims,query,async()=>{
+    assert.equal((await call(db,'commit',attempt('racing-p3-archive01',1,0))).status,200);
+  }),/commit-unconfirmed/);
+  const raced=snapshot(db);
+  assert.equal(raced.revision,1);
+  assert.equal(raced.docs.length,1);
   assert.equal(db.sqlite.prepare('SELECT write_protocol FROM sync_state WHERE uid=?').get(owner).write_protocol,3);
   assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM online_conversion_receipts').get().n,0);
+  assert.notDeepEqual(raced,before);
+  // A restored inconsistent head is not sufficient proof of an empty diary.
+  db.sqlite.prepare('UPDATE sync_state SET revision=0 WHERE uid=?').run(owner);
+  const inconsistent=snapshot(db);
+  await assert.rejects(finishOnlineConversion(env,claims,query),/commit-unconfirmed/);
+  assert.deepEqual(snapshot(db),inconsistent);
 }));
 
-
-void test('conversion HTTP routes enforce the current session, strict scope, and Recovery generation',()=>withFixture(async db=>{
+void test('activation HTTP routes enforce the current session, strict scope, and Recovery generation',()=>withFixture(async db=>{
   const scope=conversionScope();
   const status=await call(db,'online/status',{expectedRecoveryGeneration:2});
   assert.equal(status.status,200);assert.equal(status.body.writeProtocol,3);
@@ -340,20 +299,15 @@ void test('conversion HTTP routes enforce the current session, strict scope, and
   assert.equal((await call(db,'online/convert/finish',finish,{env:makeEnv(db,next.claims)})).status,403);
 }));
 
-void test('bounded erasure drains all converted documents and receipts before terminal proof',()=>withFixture(async db=>{
+void test('bounded erasure drains P4 data, activation and save receipts before terminal proof',()=>withFixture(async db=>{
   const paths=['',...Array.from({length:6},(_,i)=>'history_months/2026-0'+(i+1))];
-  assert.equal((await call(db,'commit',attempt('legacy-erase-online01',1,0,paths))).status,200);
-  const env=makeEnv(db), scope=conversionScope(1,'convert-erase-online01');
-  const source=db.sqlite.prepare('SELECT path,revision,envelope_json FROM sync_documents WHERE uid=? ORDER BY path').all(owner);
-  for(const row of source) await stageOnlineConversionDocument(env,claims,{...scope,path:row.path,sourceRevision:row.revision,
-    sourceDocument:JSON.parse(row.envelope_json),document:input('unused-00000000001',1,witness,[row.path]).documents[0].document});
-  await finishOnlineConversion(env,claims,{...scope,documentCount:source.length});
-  await commitOnlineSessionBatch(env,claims,input('online-erase-batch01',2));
+  await activateFixture(db);
+  const env=makeEnv(db);
+  await commitOnlineSessionBatch(env,claims,input('online-erase-batch01',1,witness,paths));
   const count=table=>db.sqlite.prepare('SELECT count(*) AS n FROM '+table+' WHERE uid=?').get(owner).n;
-  assert.equal(count('online_conversion_documents'),7);
   assert.equal(count('online_conversion_receipts'),1);
   assert.equal(count('online_sync_receipts'),1);
-  const stagedBulk=await bulkFixture(3,'bulk-erasure-test01');
+  const stagedBulk=await bulkFixture(2,'bulk-erasure-test01');
   await writeOnlineBulk(env,claims,stagedBulk.stage(true,stagedBulk.documents.slice(0,8)));
   assert.equal(count('online_bulk_documents'),8);
   db.sqlite.prepare('INSERT INTO health_erasure_jobs (uid,consent_revision,fence_epoch,requested_at_ms) VALUES (?,?,?,?)')
@@ -369,11 +323,11 @@ void test('bounded erasure drains all converted documents and receipts before te
     db.sqlite.prepare('UPDATE health_erasure_jobs SET lease_until_ms=? WHERE uid=?').run(Date.now()-60000,owner);
   }
   assert.deepEqual(steps.filter(s=>s.table?.startsWith('online_')).map(s=>[s.table,s.removed]),[
-    ['online_sync_receipts',1],['online_conversion_documents',4],['online_conversion_documents',3],['online_conversion_receipts',1],
+    ['online_sync_receipts',1],['online_conversion_receipts',1],
     ['online_bulk_documents',4],['online_bulk_documents',4],
   ]);
   assert.equal(steps.at(-1).outcome,'complete');
-  for(const table of ['online_sync_receipts','online_conversion_documents','online_conversion_receipts','online_bulk_documents','cloud_account_keys']) assert.equal(count(table),0);
+  for(const table of ['online_sync_receipts','online_conversion_receipts','online_bulk_documents','cloud_account_keys']) assert.equal(count(table),0);
   assert.equal(db.sqlite.prepare('SELECT '+TERMINAL_HEALTH_ERASURE_PROVEN_SQL+' AS proven FROM sync_subjects s WHERE uid=?').get(owner).proven,1);
   assert.equal(db.sqlite.prepare('SELECT write_protocol FROM sync_state WHERE uid=?').get(owner).write_protocol,4);
 }));

@@ -16,7 +16,7 @@ const REVIEWED = Object.freeze({
   'api/d1-document-store.mjs': ['sync_documents', 'sync_receipts', 'sync_replicas', 'sync_state'],
   'api/logout-worker.mjs': ['auth_sessions'],
   'api/online-session-store.mjs': ['online_sync_receipts', 'sync_documents', 'sync_state', 'online_bulk_documents'],
-  'api/online-conversion-store.mjs': ['online_conversion_documents', 'online_conversion_receipts'],
+  'api/online-conversion-store.mjs': ['online_conversion_receipts'],
   'api/replica-maintenance.mjs': ['sync_replica_mutations', 'sync_replicas', 'sync_state'],
   'auth/kinde-deletion-attempts.mjs': ['kinde_deletion_oauth_attempts'],
   'auth/kinde-deletion-webhook.mjs': ['kinde_account_erasure_provider_events'],
