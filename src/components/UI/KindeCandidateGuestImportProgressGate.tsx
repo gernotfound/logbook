@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { get } from 'idb-keyval';
+import { accountFitnessProtocol } from '../../lib/auth/accountFitnessProtocol';
 import KindeDiaryLoading from './KindeDiaryLoading';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { runKindeGuestImportD1Candidate, type KindeGuestImportD1RunOutcome } from '../../lib/auth/kindeCandidateGuestTransferD1Orchestrator';
@@ -39,6 +40,7 @@ const MAX_AUTO_RESUME_ROUNDS = 8;
 export function KindeCandidateGuestImportProgressGate({
     session, management, children, ordinaryEntry = false, reloadDocument = () => window.location.reload(),
 }: { session: Session; management: ReactNode; children: ReactNode; ordinaryEntry?: boolean; reloadDocument?: () => void }) {
+    const onlineAccount = accountFitnessProtocol() === 4;
     const view = session.view;
     const principal = view.phase === 'consent-confirmed' ? view.principal : null;
     const owner = principal ? userOwner(principal.uid) : null;
@@ -71,6 +73,50 @@ export function KindeCandidateGuestImportProgressGate({
             try {
                 const value = await get<unknown>(guestKindeAccountEscrowStorageKey(owner));
                 if (!alive || ticket !== probe) return;
+                if (onlineAccount) {
+                    const accountKey = 'logbook:v2:' + owner;
+                    const rawAccount = await get<unknown>(accountKey);
+                    if (!alive || ticket !== probe) return;
+                    if (value === undefined) {
+                        const guest = await get<unknown>('logbook:v2:guest');
+                        if (!alive || ticket !== probe) return;
+                        if (readBrowserValueStrict('logbook:v2:guest:kinde-transfer-intent') !== null) {
+                            completed.current = false; setPresence('guest-handoff-unresolved'); return;
+                        }
+                        if (guest !== undefined) {
+                            completed.current = false; setPresence('guest-archive-unresolved'); return;
+                        }
+                    } else if (typeof value !== 'string' || !value.startsWith('tlb-sealed:v1:')) {
+                        throw new LocalCiphertextError();
+                    }
+                    if (rawAccount === undefined && value === undefined) {
+                        completed.current = false; setPresence('absent'); return;
+                    }
+                    const observed = latestSession.current.view;
+                    if (observed.phase !== 'consent-confirmed' || userOwner(observed.principal.uid) !== owner) throw new Error('Sessione cambiata.');
+                    const pinned = { ...observed.principal };
+                    const generation = observed.generation;
+                    const current = () => {
+                        const fresh = latestSession.current.view;
+                        return alive && active.current && ticket === probe && fresh.phase === 'consent-confirmed'
+                            && fresh.generation === generation && fresh.principal.uid === pinned.uid
+                            && fresh.principal.fenceEpoch === pinned.fenceEpoch
+                            && fresh.principal.healthConsentRevision === pinned.healthConsentRevision
+                            && isKindeAccountLocalFitnessClear(owner, pinned.healthConsentRevision);
+                    };
+                    const grant = isVaultUnlocked(owner) ? null : await unlockVaultForOwner(owner, current);
+                    try {
+                        const { inspectOnlineGuestLocalAdmission } = await import('../../lib/sync/onlineSessionLocal');
+                        if (!current()) throw new Error('Sessione cambiata.');
+                        const state = await inspectOnlineGuestLocalAdmission({ owner, consentRevision: pinned.healthConsentRevision,
+                            fenceEpoch: pinned.fenceEpoch, current });
+                        if (await get<unknown>(accountKey) !== rawAccount
+                            || await get<unknown>(guestKindeAccountEscrowStorageKey(owner)) !== value || !current()) throw new Error('Archivio cambiato.');
+                        completed.current = state !== 'escrow-present' && rawAccount !== undefined;
+                        setPresence(state);
+                    } finally { grant?.release(); }
+                    return;
+                }
                 if (value === undefined) {
                     // A missing reservation is NOT proof that the original
                     // guest ciphertext has been retired. Some interrupted
@@ -236,7 +282,7 @@ export function KindeCandidateGuestImportProgressGate({
             document.removeEventListener('visibilitychange', recheck);
             window.removeEventListener('pagehide', onPageHide);
         };
-    }, [owner, view.generation]);
+    }, [owner, view.generation, onlineAccount]);
 
     const run = (action: 'resume' | 'guest-recovery') => {
         if (running.current || guestReopened.current || !principal || !owner
@@ -273,6 +319,21 @@ export function KindeCandidateGuestImportProgressGate({
                 guestReopened.current = true;
                 if (active.current) setGuestReloadRequired(true);
                 reloadDocument();
+                return;
+            }
+            if (onlineAccount) {
+                if (action !== 'resume') throw new Error('Recupero non verificato.');
+                const { runKindeOnlineGuestImport } = await import('../../lib/auth/kindeOnlineFitnessReadiness');
+                if (!current()) throw new Error('Sessione cambiata.');
+                setStep('Trasferimento protetto dei dati e verifica del salvataggio…');
+                const result = await runKindeOnlineGuestImport({ expected: pinned, stillCurrent: current });
+                if (!current()) return;
+                if (result.kind === 'receipt-recovery-required') {
+                    setOutcome({ kind: 'reconciliation-required' });
+                    return;
+                }
+                completed.current = true;
+                setPresence(result.kind === 'account-no-import-required' ? 'account-no-import-required' : 'account-import-complete');
                 return;
             }
             // Resume the original guest-specific journal directly. Generic

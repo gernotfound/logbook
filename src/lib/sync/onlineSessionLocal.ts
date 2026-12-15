@@ -1136,6 +1136,43 @@ function matchesOnlineGuestSource(marker: GuestImport, escrow: GuestKindeAccount
         && marker.guestGeneration === source.guestGeneration && marker.guestCiphertextDigest === source.guestCiphertextDigest;
 }
 
+/** Local admission hint only. The realm still verifies cloud readiness; this
+ * read cannot stage or acknowledge a guest import. A completed marker must
+ * match the same retained escrow and frozen guest ciphertext. */
+export async function inspectOnlineGuestLocalAdmission(expected: {
+    owner: string; consentRevision: number; fenceEpoch: number; current: () => boolean;
+}): Promise<'absent' | 'escrow-present' | 'account-import-complete' | 'account-no-import-required'> {
+    const { owner, current } = expected;
+    if (!current()) fail();
+    const raw = await getArchiveRecord<unknown>(owner);
+    const archive = raw === undefined ? undefined : parseArchive(raw, owner);
+    if (archive && (archive.consentRevision !== expected.consentRevision || archive.fenceEpoch > expected.fenceEpoch)) fail();
+    const escrow = await readGuestKindeAccountEscrow(owner);
+    if (!current()) fail();
+    const marker = archive?.guestImport;
+    let state: 'absent' | 'escrow-present' | 'account-import-complete' | 'account-no-import-required';
+    if (!escrow) {
+        if (marker) fail();
+        state = 'absent';
+    } else {
+        if (escrow.handoff.consentRevision !== expected.consentRevision
+            || escrow.handoff.fenceEpoch > expected.fenceEpoch) fail();
+        if (!marker) state = 'escrow-present';
+        else {
+            if (!matchesOnlineGuestSource(marker, escrow)) fail();
+            if (marker.state === 'staged') state = 'escrow-present';
+            else {
+                await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest,
+                    () => current() && onlineGuestGenerationCurrent(escrow));
+                state = marker.state === 'empty' ? 'account-no-import-required' : 'account-import-complete';
+            }
+        }
+    }
+    if (!equal(await getArchiveRecord<unknown>(owner), raw)
+        || !equal(await readGuestKindeAccountEscrow(owner), escrow) || !current()) fail();
+    return state;
+}
+
 export type OnlineGuestImportOutcome =
     | { kind: 'account-import-finalized-guest-preserved'; documentCount: number }
     | { kind: 'account-no-import-required' }

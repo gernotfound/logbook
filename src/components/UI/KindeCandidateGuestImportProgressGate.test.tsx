@@ -8,6 +8,9 @@ import { finalizeKindeGuestEmptyRegistrationCandidate, inspectKindeGuestEmptyReg
 import { finalizeKindeGuestImportCandidate, inspectKindeGuestImportCompletionLocal } from '../../lib/auth/kindeCandidateGuestTransferCompletion';
 import { isVaultUnlocked, unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 import { readLocal } from '../../lib/sync/localArchiveBootstrap';
+import * as protocol from '../../lib/auth/accountFitnessProtocol';
+import { inspectOnlineGuestLocalAdmission } from '../../lib/sync/onlineSessionLocal';
+import { runKindeOnlineGuestImport } from '../../lib/auth/kindeOnlineFitnessReadiness';
 import { registerGuestImportProgressFixture, UID, OWNER, ESCROW_KEY, GUEST_KEY, mount } from './KindeCandidateGuestImportProgressFixture';
 
 vi.mock('../../lib/auth/kindeCandidateGuestTransferD1Orchestrator', () => ({
@@ -32,9 +35,35 @@ vi.mock('../../lib/sync/localArchiveBootstrap', () => ({
     readLocal: vi.fn(),
 }));
 
+vi.mock('../../lib/sync/onlineSessionLocal', () => ({ inspectOnlineGuestLocalAdmission: vi.fn() }));
+vi.mock('../../lib/auth/kindeOnlineFitnessReadiness', () => ({ runKindeOnlineGuestImport: vi.fn() }));
+
 registerGuestImportProgressFixture();
 
 describe('Kinde candidate guest D1 progress gate', () => {
+    it('uses only P4 local admission and guest transfer when the build selects P4', async () => {
+        const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+        try {
+            await set(GUEST_KEY, 'tlb-sealed:v1:original-guest');
+            await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
+            vi.mocked(inspectOnlineGuestLocalAdmission).mockResolvedValue('escrow-present');
+            vi.mocked(runKindeOnlineGuestImport).mockResolvedValueOnce({ kind: 'receipt-recovery-required' })
+                .mockResolvedValueOnce({ kind: 'account-import-finalized-guest-preserved', documentCount: 2 });
+            mount();
+            fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
+            expect(await screen.findByText(/È necessaria una riconciliazione/)).toBeTruthy();
+            expect(screen.queryByText('Editor fitness account')).toBeNull();
+            fireEvent.click(screen.getByRole('button', { name: 'Riprendi il trasferimento' }));
+            expect(await screen.findByText('Editor fitness account')).toBeTruthy();
+            expect(runKindeOnlineGuestImport).toHaveBeenCalledTimes(2);
+            expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
+            expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
+            expect(finalizeKindeGuestEmptyRegistrationCandidate).not.toHaveBeenCalled();
+            expect(await get(GUEST_KEY)).toBe('tlb-sealed:v1:original-guest');
+            expect(await get(ESCROW_KEY)).toBe('tlb-sealed:v1:escrow');
+        } finally { selected.mockRestore(); }
+    });
+
     it('finishes a new registration after a data-free guest visit without staging business or inventing D1 receipts', async () => {
         const guest = 'tlb-sealed:v1:original-guest-unchanged';
         const escrow = 'tlb-sealed:v1:empty-source-escrow';

@@ -15,6 +15,7 @@ import { initializeLocal, readLocal } from '../../../src/lib/sync/localArchiveBo
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
 import { lockAllVaults, requireUnlockedLocalKey, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
 import { getArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
+import { inspectOnlineGuestLocalAdmission } from '../../../src/lib/sync/onlineSessionLocal';
 import { guestKindeAccountEscrowStorageKey } from '../../../src/lib/sync/guestKindeAccountEscrowRecord';
 import { sealLocalJson } from '../../../src/lib/sync/secureArchiveCipher';
 import { UserDataSchema } from '../../../src/lib/schema';
@@ -133,6 +134,28 @@ async function archive() {
 }
 
 describe('Protocol 4 guest transfer from real frozen escrow, before public activation', () => {
+    it('inspects retained escrow and completed admission without changing either archive', async () => {
+        const f = await createCloudKeyHttpFixture([]);
+        try {
+            const setup = await prepared(f);
+            const expected = { owner, consentRevision: 1, fenceEpoch: 1, current: () => true };
+            const probe = async () => {
+                const grant = await unlockVaultForOwner(owner);
+                try { return await inspectOnlineGuestLocalAdmission(expected); }
+                finally { grant.release(); }
+            };
+            expect(await probe()).toBe('escrow-present');
+            const original = await get(guestKey);
+            const escrow = await get(escrowKey);
+            const result = await runKindeOnlineGuestImport({ ...setup.client, expected: principal });
+            expect(result.kind).toBe('account-import-finalized-guest-preserved');
+            const confirmed = await get(accountKey);
+            expect(await probe()).toBe('account-import-complete');
+            expect(await get(accountKey)).toBe(confirmed);
+            expect(await get(guestKey)).toBe(original);
+            expect(await get(escrowKey)).toBe(escrow);
+        } finally { f.close(); }
+    });
     it('imports all months with one receipt and full readback; preserves guest and escrow bytes', async () => {
         const f = await createCloudKeyHttpFixture([]);
         try {
