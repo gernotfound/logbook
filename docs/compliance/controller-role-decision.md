@@ -35,6 +35,18 @@ L'eventuale responsabilità del gestore come titolare va valutata per le finalit
 
 Questa ricognizione **non** decide la titolarità congiunta, non sostituisce le [linee guida EDPB 07/2020](https://www.edpb.europa.eu/public-consultations/guidelines-072020-on-the-concepts-of-controller-and-processor-in-the-gdpr_it) o i contratti. Per la determinazione definitiva registrare chi stabilisce finalità e mezzi essenziali di ogni trattamento, chi agisce su istruzioni e le eventuali finalità proprie.
 
+## Qualificazione del servizio gratuito e tutele applicabili
+
+Il modello definitivo non prevede corrispettivi, vendita dei dati o pubblicità personalizzata; il gestore è una persona fisica che offre un diario individuale non medico. La qualifica di professionista ai fini consumeristici è funzionale all'attività effettiva, non alla sola forma giuridica o alla presenza di un prezzo ([CGUE C-105/17, Kamenova](https://eur-lex.europa.eu/legal-content/IT/TXT/?uri=CELEX%3A62017CJ0105), punti 35 e seguenti). Non attribuire automaticamente natura commerciale né esenzione.
+
+La [direttiva 2019/770, art. 3(1)](https://eur-lex.europa.eu/eli/dir/2019/770/oj/ita), recepita dal [d.lgs. 173/2021](https://www.normattiva.it/eli/id/2021/11/26//21G00186/CONSOLIDATED) (Codice del consumo, art. 135-octies e seguenti), comprende in determinate condizioni servizi digitali forniti senza prezzo in cambio di dati personali. L'eccezione riguarda dati trattati esclusivamente per fornire il servizio o adempiere obblighi di legge. Verificare anche la disciplina dei contratti a distanza aggiornata dal d.lgs. 26/2023: finalità di statistiche native, sicurezza e ruoli autonomi dei provider non consentono di dare per acquisita l'eccezione. Valutare distintamente qualifica del gestore, controparte e finalità effettive. Non dichiarare i dati sanitari un corrispettivo commerciale.
+
+I Termini devono preservare comunque obblighi e rimedi inderogabili, incluse responsabilità GDPR, dolo/colpa grave (art. 1229 c.c.), buona fede, eventuali norme consumeristiche, foro inderogabile e diritto di ricorso. Avvertenze su perdita dati o assenza di SLA non esonerano da obblighi legali di sicurezza, diligenza o risarcimento. Sospensione e cessazione devono essere proporzionate e rispettare i diritti applicabili; nessuna rinuncia generale ai diritti o foro esclusivo del gestore.
+
+Il [DSA, regolamento 2022/2065](https://eur-lex.europa.eu/eli/reg/2022/2065/oj/ita) distingue servizi intermediari di hosting e piattaforme che diffondono informazioni al pubblico. Il diario privato senza pubblicazione pubblica non è, per tale solo trattamento, una piattaforma online; ciò non esclude automaticamente hosting o altri obblighi qualora ricorrano i presupposti di servizio della società dell'informazione e di intermediazione. Da verificare sul modello non economico e sulle funzioni effettive. Non imporre procedure da social network senza presupposto.
+
+Conclusione preliminare: non risultano dimostrati obblighi di un servizio commerciale a pagamento; mantenere le tutele generali e risolvere la qualificazione in sede di revisione giuridica. Nessuna nuova funzionalità, costo o modifica del modello è autorizzata da questa valutazione.
+
 ## Esito da approvare
 
 - Ruolo del gestore rispetto alle attività rilevate: `[TITOLARE / ALTRO / DA VALIDARE]`.

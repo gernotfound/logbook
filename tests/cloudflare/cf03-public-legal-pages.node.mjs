@@ -117,6 +117,15 @@ void test('public and in-app legal document bodies are identical', () => {
     assert.match(document, /richieste manifestamente infondate o eccessive/);
     assert.match(document, /ricorso giurisdizionale/);
   }
+  for (const document of [privacy, appPrivacy]) {
+    assert.match(document, /strumenti strettamente necessari non è richiesto un consenso separato/);
+    assert.match(document, /Il consenso sanitario riguarda un trattamento distinto/);
+  }
+  for (const document of [terms, appTerms]) {
+    assert.match(document, /dolo o colpa grave/);
+    assert.match(document, /regole inderogabili sulla competenza giurisdizionale/);
+    assert.match(document, /non sostituiscono gli obblighi di sicurezza/);
+  }
   for (const phrase of ['statistiche aggregate di base', 'account registrati e attivi per Kinde', 'Non aggiungiamo strumenti di tracciamento delle visite', 'addestramento di sistemi di intelligenza artificiale', 'entro un mese dalla ricezione', 'altri due mesi']) {
     assert.ok(privacy.includes(phrase), 'privacy product decision: ' + phrase);
   }

@@ -85,11 +85,11 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
           </Section>
 
           <Section title="10. Responsabilità e diritti inderogabili">
-            <p>TheLogBook non promette risultati fisici, nutrizionali o sanitari specifici. L'utente resta responsabile delle proprie decisioni su attività fisica e alimentazione. Nessuna disposizione di questi Termini esclude o limita responsabilità, rimedi, garanzie o altri diritti che la legge non consente di escludere o limitare.</p>
+            <p>TheLogBook non promette risultati fisici, nutrizionali o sanitari specifici. L'utente resta responsabile delle proprie decisioni su attività fisica e alimentazione. Nessuna disposizione di questi Termini esclude o limita responsabilità, rimedi, garanzie o altri diritti che la legge non consente di escludere o limitare, incluse le responsabilità per dolo o colpa grave e i diritti al risarcimento previsti dalla normativa sulla protezione dei dati personali. Le avvertenze sulla disponibilità del servizio e le raccomandazioni di esportazione dei dati non sostituiscono gli obblighi di sicurezza e le altre responsabilità del gestore previste dalla legge.</p>
           </Section>
 
           <Section title="11. Legge applicabile e contatti">
-            <p>Ai presenti Termini si applica la legge italiana, ferme restando le tutele inderogabili eventualmente applicabili, comprese quelle del paese di residenza abituale dell'utente. L'assistenza è disponibile esclusivamente tramite email, senza garanzia di un tempo di risposta per le segnalazioni tecniche ordinarie. Restano fermi i termini di legge, in particolare quelli relativi ai diritti sui dati personali. Per richieste riguardanti il servizio e i dati personali puoi scrivere a <a href="mailto:thelogbook.privacy@gmail.com">thelogbook.privacy@gmail.com</a>.</p>
+            <p>Ai presenti Termini si applica la legge italiana, ferme restando le tutele inderogabili eventualmente applicabili, comprese quelle del paese di residenza abituale dell'utente. Restano ferme le regole inderogabili sulla competenza giurisdizionale e il diritto di rivolgersi alle autorità e al giudice competenti. L'assistenza è disponibile esclusivamente tramite email, senza garanzia di un tempo di risposta per le segnalazioni tecniche ordinarie. Restano fermi i termini di legge, in particolare quelli relativi ai diritti sui dati personali. Per richieste riguardanti il servizio e i dati personali puoi scrivere a <a href="mailto:thelogbook.privacy@gmail.com">thelogbook.privacy@gmail.com</a>.</p>
           </Section>
 
           <div style={{ marginTop: '32px', paddingTop: '16px', borderTop: '1px solid var(--glass-border)', textAlign: 'center' }}>

@@ -61,6 +61,19 @@ Per le **prove residue dopo revoca** il revisore deve considerare separatamente 
 
 Queste sono valutazioni motivate da sottoporre al titolare e alla revisione competente, non una scelta firmata di basi giuridiche. Non introdurre logiche applicative nell'incarico redazionale.
 
+## Cookie e accesso al terminale
+
+L'art. 122 del [Codice privacy](https://www.normattiva.it/eli/id/2003/07/29/003G0218/CONSOLIDATED), l'art. 5(3) ePrivacy e le [linee guida Garante del 10/06/2021](https://www.garanteprivacy.it/web/guest/home/docweb/-/docweb-display/docweb/9677876) richiedono consenso salvo operazioni necessarie alla trasmissione o strettamente necessarie a erogare un servizio esplicitamente richiesto. La [guida EDPB 2/2023](https://www.edpb.europa.eu/documents/guideline/guidelines-22023-on-technical-scope-of-art-53-of-eprivacy-directive_en) chiarisce che il perimetro non si limita ai cookie. La condizione di esenzione dal consenso ePrivacy è distinta dalla base GDPR dei trattamenti personali sottostanti.
+
+| Strumento del prodotto definitivo | Finalità e verifica |
+|---|---|
+| Cookie applicativi di sessione, CSRF, OAuth e ricevuta di cancellazione | Autenticazione, protezione delle richieste e consultazione dell'esito richiesto; valutazione di stretta necessità per ciascuna finalità, durata adeguata e trasparenza. |
+| IndexedDB, localStorage, sessionStorage e cache PWA | Diario locale, bozze, preferenze richieste, sicurezza e funzionamento; applicare l'esenzione solo alle operazioni effettivamente necessarie alla funzione richiesta, non a qualunque uso della memoria locale. |
+| Statistiche native aggregate | Nessun nuovo accesso al terminale per statistiche, cookie statistico o beacon previsto. Verificare asset, rete browser e provider; gli aggregati non dimostrano assenza di trattamento personale sottostante. |
+| Pagine esterne Kinde e Google | Informative e strumenti propri del fornitore; distinguere da quelli del dominio applicativo, accertare eventuali script/trasferimenti integrati nelle pagine TheLogBook. |
+
+Sul modello definitivo solo tecnico, non serve un banner di consenso per strumenti realmente esenti; l'informativa rimane necessaria e può essere contenuta nella Privacy Policy. Non usare il consenso sanitario o l'accettazione dei Termini come consenso cookie. Prima della pubblicazione verificare la configurazione effettiva e l'inventario sul browser; se emergono strumenti non necessari non approvati, risolvere la divergenza con il referente tecnico, senza aggiungere tracking o banner per precauzione in questo incarico.
+
 ## Validazione richiesta
 
 - [ ] Titolare e professionista qualificano trattamento guest e ruolo per ogni flusso.
