@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { get } from 'idb-keyval';
+import { get, del } from 'idb-keyval';
 import { createBackup, createShareBackup, decodeImport, prepareImport } from '../../../src/lib/backup';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { createDefaultNutritionPlanning } from '../../../src/lib/nutritionDefaults';
@@ -1288,6 +1288,62 @@ describe('Protocol 4 explicit selective recovery', () => {
 });
 
 describe('Protocol 4 explicit recovery of retained V5 business', () => {
+    it('never reoffers values already equivalent at cutover after subsequent normal edits', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const oldDate = '2026-10-10';
+            const missingDate = '2026-10-11';
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: [
+                    { type: 'profile.patch', patch: { height: '180' } },
+                    { type: 'nutrition-day.patch', date: oldDate, patch: { weight: 80 } },
+                ],
+            })).toEqual({ kind: 'acknowledged' });
+            const confirmed = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot.data);
+            if (confirmed.kind !== 'ready') throw Error('Fixture readiness missing');
+            const oldData = UserDataSchema.parse({ ...confirmed.value,
+                nutrition: { ...confirmed.value.nutrition, [missingDate]: { date: missingDate, weight: 81 } },
+            }) as unknown as UserData;
+            // Synthetic setup: replace the test device V6 with an actual V5
+            // envelope representing the device immediately before conversion.
+            // The real server revision and ciphertext are left unchanged.
+            const grant = await unlockVaultForOwner(owner);
+            let original: unknown;
+            try {
+                await del('logbook:v2:' + owner);
+                await initializeLocal(owner, oldData);
+                original = await getArchiveRecord(owner);
+                expect(original).toMatchObject({ version: 5 });
+            } finally { grant.release(); }
+            const converted = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot);
+            expect(converted).toMatchObject({ kind: 'ready', value: { revision: 2, recoveryCount: 1 } });
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 2),
+                operation: [
+                    { type: 'profile.patch', patch: { height: '192' } },
+                    { type: 'nutrition-day.patch', date: oldDate, patch: { weight: 84 } },
+                ],
+            })).toEqual({ kind: 'acknowledged' });
+            expect(await recoverKindeOnlineSelection({ ...options, choose: async ({ sources }) => {
+                expect(sources).toHaveLength(1);
+                const source = sources[0];
+                expect(source.units.map(unit => unit.id)).toEqual([JSON.stringify(['legacy-nutrition', missingDate])]);
+                return { sourceId: source.sourceId, choices: [{ unitId: source.units[0].id, decision: 'recover' }] };
+            } })).toEqual({ kind: 'cloud-acknowledged' });
+            expect(f.count('online_sync_receipts', uid)).toBe(3);
+            const final = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot);
+            expect(final).toMatchObject({ kind: 'ready', value: { revision: 4, recoveryCount: 0,
+                data: { profile: { height: '192' }, nutrition: { [oldDate]: { weight: 84 }, [missingDate]: { weight: 81 } } } } });
+            const last = await unlockVaultForOwner(owner);
+            try {
+                const file = JSON.parse((await prepareKindeOnlinePortableBackupJson(options)).json);
+                expect(file.recovery.envelope.legacyRecovery).toEqual(original);
+                expect(file.recovery.envelope.legacyReview.unitIds).toEqual([JSON.stringify(['legacy-nutrition', missingDate])]);
+            } finally { last.release(); }
+        } finally { f.close(); }
+    });
+
     it('converts an actual V5 vault, recovers selected absent days and preserves conflicts and original bytes', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
