@@ -129,7 +129,11 @@ describe('authenticated online readiness, before runtime integration', () => {
             await f.consent(uid);
             if (residue === 'guest-envelope') await set('logbook:v2:guest', 'unreadable-original');
             if (residue === 'guest-reservation') localStorage.setItem('logbook:v2:guest:kinde-transfer-intent', 'unreadable-original');
-            if (residue === 'old-server-head') await f.db.prepare('UPDATE sync_state SET revision=1 WHERE uid=?').bind(uid).run();
+            if (residue === 'old-server-head') {
+                // A server revision is only admissible after the account key exists.
+                expect((await f.call(uid, '/v1/cloud-key/sync')).response.status).toBe(200);
+                await f.db.prepare('UPDATE sync_state SET revision=1 WHERE uid=?').bind(uid).run();
+            }
             const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
             await expect(openKindeOnlineFitnessRealm(options)).rejects.toThrow();
             expect(await get('logbook:v2:' + owner)).toBeUndefined();
