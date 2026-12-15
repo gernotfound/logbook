@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createOnlineSessionTransport } from '../../../src/lib/sync/onlineSessionTransport';
+import { OnlineDeliveryUnavailableError } from '../../../src/lib/sync/onlineSessionLocal';
 
 const query = { after: null, expectedRevision: null, expectedRecoveryGeneration: 2 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -26,4 +27,17 @@ describe('online session HTTP transport', () => {
         const transport = createOnlineSessionTransport(send);
         for (let i = 0; i < 4; i++) await expect(transport.page(query, 'csrf')).rejects.toThrow();
     });
+});
+
+it('distinguishes delivery uncertainty from terminal denial or malformed response', async () => {
+    const send = vi.fn<typeof fetch>()
+        .mockRejectedValueOnce(Error('network'))
+        .mockResolvedValueOnce(json({ error: 'unavailable' }, 503))
+        .mockResolvedValueOnce(json({ error: 'unauthorized' }, 401))
+        .mockResolvedValueOnce(new Response('{}', { headers: { 'Content-Type': 'application/json' } }));
+    const transport = createOnlineSessionTransport(send);
+    await expect(transport.page(query, 'csrf')).rejects.toBeInstanceOf(OnlineDeliveryUnavailableError);
+    await expect(transport.page(query, 'csrf')).rejects.toMatchObject({ name: 'OnlineDeliveryUnavailableError', status: 503 });
+    await expect(transport.page(query, 'csrf')).rejects.toMatchObject({ name: 'KindeCandidateBoundaryError', status: 401 });
+    await expect(transport.page(query, 'csrf')).rejects.not.toBeInstanceOf(OnlineDeliveryUnavailableError);
 });

@@ -9,7 +9,10 @@ import { authenticatedIdentitySource } from '../sync/authenticatedIdentitySource
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
-import { captureOnlineLocalSession, prepareOnlineFitnessArchive, readOnlineFitnessSnapshot } from '../sync/onlineSessionLocal';
+import { captureOnlineLocalSession, prepareOnlineFitnessArchive, readOnlineFitnessSnapshot,
+    submitOnlineDomainOperations, type OnlineFitnessWriteGuard, type OnlineSessionScope } from '../sync/onlineSessionLocal';
+import type { DomainOperationBatch } from '../sync/domainOperations';
+import type { CachedGlobalCatalog } from '../../types';
 import { createOnlineSessionTransport } from '../sync/onlineSessionTransport';
 import { userOwner } from '../sync/owner';
 
@@ -27,9 +30,10 @@ type Snapshot = Awaited<ReturnType<typeof readOnlineFitnessSnapshot>>;
  * it only once all readers, guest transfer, rights and writers support P4.
  * A new trusted read is required after an observed disconnect, including an
  * offline/online bounce during bootstrap. The ADK never leaves this operation. */
-export async function withKindeOnlineFitnessReadiness<T>(
+async function withKindeOnlineArchive<T>(
     { expected, stillCurrent, send = fetch, browserCookies = () => document.cookie }: Options,
-    visit: (ready: { owner: string; access: Access; snapshot: Snapshot; isCurrent: () => boolean }) => Promise<T>,
+    visit: (ready: { owner: string; access: Access; snapshot: Snapshot; scope: OnlineSessionScope;
+        accountKey: Uint8Array; catalog: CachedGlobalCatalog; transport: ReturnType<typeof createOnlineSessionTransport> }) => Promise<T>,
 ): Promise<{ kind: 'ready'; value: T } | { kind: 'pending' }> {
     const principal = { ...expected };
     const owner = userOwner(principal.uid);
@@ -78,8 +82,8 @@ export async function withKindeOnlineFitnessReadiness<T>(
                 requireOnline(scope.current);
                 const catalog = await getCachedCatalog();
                 requireOnline(scope.current);
-                const result = await prepareOnlineFitnessArchive(scope, first.legalConsent, catalog,
-                    accountKey, createOnlineSessionTransport(send));
+                const transport = createOnlineSessionTransport(send);
+                const result = await prepareOnlineFitnessArchive(scope, first.legalConsent, catalog, accountKey, transport);
                 requireOnline(scope.current);
                 if (result.kind === 'pending') return result;
                 const access = await readPinnedKindeFitnessAccess({
@@ -93,9 +97,11 @@ export async function withKindeOnlineFitnessReadiness<T>(
                 const latest = await readOnlineFitnessSnapshot(scope, access.legalConsent, catalog);
                 if (!equal(latest, result.snapshot)) throw new KindeCandidateBoundaryError();
                 requireOnline(scope.current);
-                const value = await visit({ owner, access, snapshot: latest,
-                    isCurrent: () => scope.current() && online() });
-                requireOnline(scope.current);
+                const value = await visit({ owner, access, snapshot: latest, scope, accountKey, catalog, transport });
+                // A durable save's pending/ACK result may survive a wire
+                // interruption; only the read-only visitor requires online
+                // permission at its return boundary.
+                if (!scope.current()) throw new KindeCandidateBoundaryError();
                 return { kind: 'ready', value };
             } finally { accountKey.fill(0); }
         } finally { grant.release(); }
@@ -103,4 +109,31 @@ export async function withKindeOnlineFitnessReadiness<T>(
         closed = true;
         if (typeof window !== 'undefined') window.removeEventListener('offline', disconnect);
     }
+}
+
+export function withKindeOnlineFitnessReadiness<T>(
+    options: Options,
+    visit: (ready: { owner: string; access: Access; snapshot: Snapshot; isCurrent: () => boolean }) => Promise<T>,
+) {
+    return withKindeOnlineArchive(options, async ({ owner, access, snapshot, scope }) => {
+        const isCurrent = () => scope.current() && scope.online();
+        const value = await visit({ owner, access, snapshot, isCurrent });
+        if (!isCurrent()) throw new KindeCandidateBoundaryError();
+        return value;
+    });
+}
+
+/** The UI's revision is an input, not a hint. Fresh readiness may see a newer
+ * server revision; it must never replay the old operation on that new base.
+ * Readiness-pending means no new intent was submitted by this invocation. */
+export async function submitKindeOnlineDomainIntent({
+    expectedRevision, operation, beforeCommit, ...options
+}: Options & { expectedRevision: number; operation: DomainOperationBatch; beforeCommit?: OnlineFitnessWriteGuard }) {
+    const captured = structuredClone(operation);
+    const result = await withKindeOnlineArchive(options, async ({ scope, snapshot, access, catalog, accountKey, transport }) => {
+        if (snapshot.revision !== expectedRevision) throw new KindeCandidateBoundaryError();
+        return submitOnlineDomainOperations(scope, expectedRevision, captured, access.legalConsent,
+            catalog, accountKey, transport, beforeCommit);
+    });
+    return result.kind === 'pending' ? { kind: 'readiness-pending' as const } : { kind: result.value };
 }

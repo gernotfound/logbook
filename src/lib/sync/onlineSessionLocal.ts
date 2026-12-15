@@ -1,6 +1,6 @@
 import equal from 'fast-deep-equal';
 import { z } from 'zod';
-import { captureKindeCandidateSessionFence } from '../auth/kindeCandidateClient';
+import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError } from '../auth/kindeCandidateClient';
 import { userOwner } from './owner';
 import { isKindeAccountLocalFitnessClear } from './kindeOwnerLocalFitnessFence';
 import { requireUnlockedLocalKey } from './secureArchiveSession';
@@ -83,6 +83,15 @@ const resultSchema = z.discriminatedUnion('outcome', [
         currentRevision: int, sameSession: z.boolean(), recoveryGeneration: positive }),
 ]);
 
+/** Only transport loss or a retryable HTTP refusal is delivery uncertainty.
+ * Invalid proofs and terminal denials must not be turned into save success. */
+export class OnlineDeliveryUnavailableError extends KindeCandidateBoundaryError {
+    constructor(status = 0) {
+        super(status);
+        this.name = 'OnlineDeliveryUnavailableError';
+    }
+}
+
 function fail(): never {
     throw new Error('Salvataggio account non verificato: copia locale preservata.');
 }
@@ -94,7 +103,7 @@ function checkCurrent(scope: Scope) {
 }
 function checkOnline(scope: Scope) {
     checkCurrent(scope);
-    if (!scope.online()) fail();
+    if (!scope.online()) throw new OnlineDeliveryUnavailableError();
 }
 function sameScope(archive: Archive, scope: Scope) {
     return archive.owner === scope.owner && archive.consentRevision === scope.consentRevision
@@ -248,6 +257,9 @@ export async function stageOnlineLocalSave(
         })),
     });
     const pending: Pending = { batch, changes, requestHash: await digest(canonical(batch)) };
+    // Do not start a new durable transaction after an observed disconnect.
+    // Once started, its identity fence still protects completion if the wire drops.
+    checkOnline(scope);
     await updateArchiveRecord<unknown>(scope.owner, raw => {
         checkCurrent(scope);
         const current = parseArchive(raw, scope.owner);
@@ -561,13 +573,17 @@ export async function prepareOnlineFitnessArchive(
     return { kind: 'ready' as const, snapshot };
 }
 
+export type OnlineFitnessWriteGuard = (current: Readonly<{
+    owner: string; consentRevision: number; data: UserData;
+}>) => boolean;
+
 /** Reuse the domain reducer and full root/month projection. No semantic
  * clocks, actor slots or auto-rebase: one CAS covers all affected documents,
  * including an empty shard when its last entry is removed or moved. */
 export async function submitOnlineDomainOperations(
     scope: Scope, expectedRevision: number, operation: DomainOperationBatch,
     legalConsent: LegalConsent, catalog: CachedGlobalCatalog, accountKey: Uint8Array,
-    transport: OnlineSessionTransport,
+    transport: OnlineSessionTransport, beforeCommit?: OnlineFitnessWriteGuard,
 ): Promise<'unchanged' | 'acknowledged' | 'pending' | 'recovery-only' | 'refresh-required'> {
     checkOnline(scope);
     const operations = normalizeDomainOperationBatch(structuredClone(operation));
@@ -585,8 +601,22 @@ export async function submitOnlineDomainOperations(
         const next = after.get(path) ?? {};
         if (!equal(previous, next)) replacements.push({ path, business: next });
     }
+    const guard = () => !beforeCommit || beforeCommit({
+        owner: scope.owner, consentRevision: scope.consentRevision, data: structuredClone(current),
+    });
     if (!replacements.length) {
         if (!equal(current, desired)) fail();
+        if (beforeCommit) {
+            // A draft's business witness must still match inside the local
+            // transaction even for a no-op; unchanged is not a cloud ACK.
+            await updateArchiveRecord<unknown>(scope.owner, raw => {
+                checkOnline(scope);
+                if (!equal(parseArchive(raw, scope.owner), archive) || !guard()) fail();
+                checkCurrent(scope);
+                return raw;
+            });
+            checkCurrent(scope);
+        }
         return 'unchanged';
     }
     // A genuinely empty account needs its root/consent alongside the first
@@ -597,9 +627,20 @@ export async function submitOnlineDomainOperations(
         replacements.unshift({ path: '', business: root });
     }
     if (replacements.length > 8) fail();
-    await stageOnlineLocalSave(scope, expectedRevision, replacements, accountKey,
-        record => equal(record, archive));
-    const result = await resumeOnlineLocalSave(scope, accountKey, transport);
-    if (result === 'idle') fail();
-    return result;
+    const intent = await stageOnlineLocalSave(scope, expectedRevision, replacements, accountKey,
+        record => equal(record, archive) && guard());
+    try {
+        const result = await resumeOnlineLocalSave(scope, accountKey, transport);
+        if (result === 'idle') fail();
+        return result;
+    } catch (error) {
+        if (!(error instanceof OnlineDeliveryUnavailableError)) throw error;
+        checkCurrent(scope);
+        // A timeout may conceal a successful D1 commit. Report only the
+        // existence of this exact durable intent, never a cloud ACK, and
+        // never infer that a different tab's pending write belongs to us.
+        const saved = await readOnlineLocalArchive(scope);
+        if (!equal(saved.pending, intent)) throw error;
+        return 'pending';
+    }
 }

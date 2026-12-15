@@ -4,7 +4,7 @@ import { get } from 'idb-keyval';
 import { uid, owner, principal, firstPartySession, bootstrapMocks } from './kindeOwnerBootstrapFixture';
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';
-import { withKindeOnlineFitnessReadiness } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
+import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
 import { isVaultUnlocked } from '../../../src/lib/sync/secureArchiveSession';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 
@@ -89,6 +89,82 @@ describe('authenticated online readiness, before runtime integration', () => {
             expect(visit).not.toHaveBeenCalled();
             expect(await get('logbook:v2:' + owner)).toMatch(/^tlb-sealed:v1:/);
             expect(isVaultUnlocked(owner)).toBe(false);
+        } finally { f.close(); }
+    });
+});
+
+describe('authenticated online domain submission', () => {
+    it('saves profile and nutrition at the visible revision; refuses a stale editor', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const client = firstPartySession(f, (_path, _init, response) => response);
+            const options = { ...client, expected: principal };
+            const guard = vi.fn(() => true);
+            expect(await submitKindeOnlineDomainIntent({
+                ...options, expectedRevision: 1, beforeCommit: guard, operation: [
+                    { type: 'profile.patch', patch: { height: '181' } },
+                    { type: 'activity-steps.set', date: '2026-12-14', steps: 2468 },
+                ],
+            })).toEqual({ kind: 'acknowledged' });
+            expect(guard).toHaveBeenCalledOnce();
+            expect(guard).toHaveBeenCalledWith(expect.objectContaining({ owner, consentRevision: 1 }));
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+            expect(f.count('sync_documents', uid)).toBe(2);
+            const state = await withKindeOnlineFitnessReadiness(options, async ({ snapshot }) => snapshot);
+            expect(state).toMatchObject({ kind: 'ready', value: { revision: 2,
+                data: { profile: { height: '181' }, nutrition: { '2026-12-14': { steps: 2468 } } } } });
+            await expect(submitKindeOnlineDomainIntent({
+                ...options, expectedRevision: 1, operation: { type: 'profile.patch', patch: { height: '182' } },
+            })).rejects.toThrow();
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+            expect(f.count('sync_replicas', uid)).toBe(0);
+        } finally { f.close(); }
+    });
+
+    it('does not send an intent when the atomic editor witness refuses it', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const client = firstPartySession(f, (_path, _init, response) => response);
+            const options = { ...client, expected: principal };
+            await expect(submitKindeOnlineDomainIntent({
+                ...options, expectedRevision: 1, beforeCommit: () => false,
+                operation: { type: 'profile.patch', patch: { height: '181' } },
+            })).rejects.toThrow();
+            expect(f.count('online_sync_receipts', uid)).toBe(0);
+            expect(f.count('sync_documents', uid)).toBe(0);
+            const state = await withKindeOnlineFitnessReadiness(options, async ({ snapshot }) => snapshot.revision);
+            expect(state).toEqual({ kind: 'ready', value: 1 });
+        } finally { f.close(); }
+    });
+
+    it('keeps an ambiguous successful save pending until a real receipt and fresh scan reconcile it', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            let dropped = false;
+            const lossy = firstPartySession(f, (path, _init, response) => {
+                if (path === '/v1/sync/online/commit' && response.status === 200) {
+                    dropped = true; throw Error('lost commit response');
+                }
+                if (dropped && path === '/v1/sync/online/receipt') throw Error('connection interrupted');
+                return response;
+            });
+            expect(await submitKindeOnlineDomainIntent({
+                ...lossy, expected: principal, expectedRevision: 1,
+                operation: { type: 'profile.patch', patch: { height: '181' } },
+            })).toEqual({ kind: 'pending' });
+            expect(dropped).toBe(true);
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+            const paths: string[] = [];
+            const client = firstPartySession(f, (path, _init, response) => { paths.push(path); return response; });
+            expect(await withKindeOnlineFitnessReadiness({ ...client, expected: principal },
+                async ({ snapshot }) => ({ revision: snapshot.revision, height: snapshot.data.profile?.height })))
+                .toEqual({ kind: 'ready', value: { revision: 2, height: '181' } });
+            expect(paths).toContain('/v1/sync/online/receipt');
+            expect(paths).not.toContain('/v1/sync/online/commit');
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
         } finally { f.close(); }
     });
 });
