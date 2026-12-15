@@ -271,6 +271,7 @@ export function KindeCandidateGuestImportProgressGate({
         // new focus, visibility return or same-origin storage change invalidates
         // any displayed readback; only an explicit fresh D1 run can confirm it again.
         window.addEventListener('focus', recheck);
+        if (onlineAccount) window.addEventListener('offline', recheck);
         window.addEventListener('pageshow', recheck);
         window.addEventListener('storage', onStorage);
         document.addEventListener('visibilitychange', recheck);
@@ -280,6 +281,7 @@ export function KindeCandidateGuestImportProgressGate({
             active.current = false;
             lifetime.current += 1;
             window.removeEventListener('focus', recheck);
+            window.removeEventListener('offline', recheck);
             window.removeEventListener('pageshow', recheck);
             window.removeEventListener('storage', onStorage);
             document.removeEventListener('visibilitychange', recheck);
@@ -327,7 +329,6 @@ export function KindeCandidateGuestImportProgressGate({
                 return;
             }
             if (onlineAccount) {
-                if (action === 'guest-recovery') throw new Error('Recupero non verificato.');
                 const { runKindeOnlineGuestImport } = await import('../../lib/auth/kindeOnlineFitnessReadiness');
                 if (!current()) throw new Error('Sessione cambiata.');
                 setStep('Trasferimento protetto dei dati e verifica del salvataggio…');

@@ -227,7 +227,7 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
         } finally { f.close(); }
     });
 
-    it('does not resume an uncommitted import under a replacement session', async () => {
+    it('requires explicit fresh-session confirmation for an uncommitted import and preserves the abandoned sealed batch', async () => {
         const f = await createCloudKeyHttpFixture([]);
         try {
             const saved = await prepared(f);
@@ -259,7 +259,25 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             await expect(runKindeOnlineGuestImport({ ...options(f), restart: { ...offer.witness, requestHash: 'f'.repeat(64) } })).rejects.toThrow();
             expect(await get(accountKey)).toBe(pending);
             expect(f.count('online_sync_receipts', uid)).toBe(0);
-            expect(await runKindeOnlineGuestImport({ ...options(f), restart: offer.witness })).toEqual({
+            // A second replacement cannot inherit the first confirmation.
+            await session(f, saved.admission);
+            await expect(runKindeOnlineGuestImport({ ...options(f), restart: offer.witness })).rejects.toThrow();
+            expect(await get(accountKey)).toBe(pending);
+            expect(f.count('online_sync_receipts', uid)).toBe(0);
+            const fresh = await runKindeOnlineGuestImport(options(f));
+            if (fresh.kind !== 'replacement-confirmation-required') throw Error('Missing current restart offer');
+            expect(fresh.witness.sessionWitness).not.toBe(offer.witness.sessionWitness);
+            // Change the real guest ciphertext after the preview; a stale
+            // confirmation must not authorize even the first upload.
+            await set(guestKey, saved.changed);
+            await expect(runKindeOnlineGuestImport({ ...options(f), restart: fresh.witness })).rejects.toThrow();
+            expect(await get(accountKey)).toBe(pending);
+            expect(await get(guestKey)).toBe(saved.changed);
+            expect(f.count('online_sync_receipts', uid)).toBe(0);
+            // Restore the original SYNTHETIC fixture to test the positive
+            // path independently. Production never rewrites guest bytes.
+            await set(guestKey, saved.guestBytes);
+            expect(await runKindeOnlineGuestImport({ ...options(f), restart: fresh.witness })).toEqual({
                 kind: 'account-import-finalized-guest-preserved', documentCount: 12,
             });
             const final = await archive();

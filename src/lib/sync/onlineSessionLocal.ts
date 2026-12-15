@@ -382,6 +382,8 @@ export async function stageOnlineLocalSave(
     scope: Scope, expectedRevision: number, replacements: ReadonlyArray<Change>, accountKey: Uint8Array,
     beforeCommit?: (archive: Readonly<Archive>, register: RegisterOnlineDraftAttempt) => boolean, closedWorkoutIds: readonly string[] = [],
     guestSource?: GuestSource, draftEffect?: OnlineDraftEffect, recoverySelection?: RecoverySelection,
+    // Only the guest orchestrator supplies this exact former pending record,
+    // under both locks and after current receipt/empty-destination verification.
     replacedGuest?: Pending,
 ): Promise<Pending> {
     checkOnline(scope);
