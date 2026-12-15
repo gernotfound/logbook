@@ -26,11 +26,11 @@ const editBase = async (f: Fixture, revision: number) => ({
     revision, recoveryGeneration: 2, sessionWitness: await hashSessionSecret(f.sessions.get(uid).csrf),
 });
 
-async function switched(f: Fixture) {
-    await f.consent(uid);
-    expect((await f.call(uid, '/v1/cloud-key/sync')).response.status).toBe(200);
-    const session = f.sessions.get(uid);
-    const result = await f.call(uid, '/v1/sync/online/convert/finish', { body: {
+async function switched(f: Fixture, accountUid = uid) {
+    await f.consent(accountUid);
+    expect((await f.call(accountUid, '/v1/cloud-key/sync')).response.status).toBe(200);
+    const session = f.sessions.get(accountUid);
+    const result = await f.call(accountUid, '/v1/sync/online/convert/finish', { body: {
         conversionId: '0123456789abcdef0123456789abcdef', expectedRevision: 0,
         expectedFenceEpoch: 1, consentRevision: 1, expectedRecoveryGeneration: 2,
         sessionWitness: await hashSessionSecret(session.csrf), documentCount: 0,
@@ -527,6 +527,73 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                     expect(file.device.envelope.recovery).toHaveLength(1);
                 } finally { grant.release(); }
             } finally { reopened.close(); }
+        } finally { f.close(); }
+    });
+
+    it('isolates retained editor evidence across A → B → A and never revives the old realm', async () => {
+        const other = 'k_' + 'B'.repeat(43);
+        const otherOwner = 'user:' + other;
+        const f = await createCloudKeyHttpFixture([uid, other]);
+        try {
+            await switched(f);
+            await switched(f, other);
+            let active = uid;
+            const browserCookies = () => '__Host-logbook_csrf=' + f.sessions.get(active).csrf;
+            let dropped = false;
+            const lossy = firstPartySession(f, (path, _init, response) => {
+                if (path === '/v1/sync/online/commit' && response.status === 200) {
+                    dropped = true; throw Error('lost response A');
+                }
+                if (dropped && path === '/v1/sync/online/receipt') throw Error('connection interrupted A');
+                return response;
+            });
+            const aSlot = protectedDeviceKey('draft_routine', owner);
+            const bSlot = protectedDeviceKey('draft_routine', otherOwner);
+            const a = await openKindeOnlineFitnessRealm({ ...lossy, expected: principal, browserCookies, stillCurrent: () => active === uid });
+            try {
+                const draft = await a.openRoutineDraft();
+                draft.write({ name: 'Scheda A', exercises: [] });
+                expect(await a.saveRoutineDraft(draft)).toMatchObject({ outcome: { kind: 'local-pending' }, draftCleared: false });
+                const aBytes = localStorage.getItem(aSlot);
+                active = other;
+                expect(a.isCurrent()).toBe(false);
+                await expect(a.openRoutineDraft()).rejects.toThrow();
+                const bOptions = { ...firstPartySession(f, (_path, _init, response) => response, other),
+                    expected: { ...principal, uid: other }, browserCookies, stillCurrent: () => active === other };
+                const b = await openKindeOnlineFitnessRealm(bOptions);
+                let bBytes: string | null;
+                try {
+                    const bDraft = await b.openRoutineDraft();
+                    expect(bDraft.initial).toMatchObject({ name: '', submitted: false });
+                    bDraft.write({ name: 'Scheda B', exercises: [] });
+                    expect(await b.saveRoutineDraft(bDraft)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+                    expect(b.snapshot()?.data.routines).toMatchObject([{ name: 'Scheda B' }]);
+                    const unsent = await b.openRoutineDraft();
+                    unsent.write({ name: 'Bozza B non inviata', exercises: [] });
+                    bBytes = localStorage.getItem(bSlot);
+                    expect(bBytes).toMatch(/^tlb-sealed:v1:/);
+                    expect(localStorage.getItem(aSlot)).toBe(aBytes);
+                } finally { b.close(); }
+
+                const issued = await issueVerifiedSession(f.db, uid);
+                const cookies = issued.setCookies.map((value: string) => value.split(';')[0]).join('; ');
+                const csrf = issued.setCookies[1].split(';')[0].split('=')[1];
+                f.sessions.set(uid, { cookies, csrf });
+                active = uid;
+                expect(a.isCurrent()).toBe(false);
+                await expect(a.openRoutineDraft()).rejects.toThrow();
+                const next = await openKindeOnlineFitnessRealm({ ...firstPartySession(f, (_path, _init, response) => response),
+                    expected: principal, browserCookies, stillCurrent: () => active === uid });
+                try {
+                    expect(next.snapshot()?.data.routines).toMatchObject([{ name: 'Scheda A' }]);
+                    const recovered = await next.openRoutineDraft(next.snapshot()!.data.routines![0].id);
+                    expect(recovered.initial).toMatchObject({ name: 'Scheda A', submitted: false });
+                    expect(localStorage.getItem(aSlot)).toBeNull();
+                    expect(localStorage.getItem(bSlot)).toBe(bBytes!);
+                    expect(f.count('online_sync_receipts', uid)).toBe(1);
+                    expect(f.count('online_sync_receipts', other)).toBe(1);
+                } finally { next.close(); }
+            } finally { a.close(); }
         } finally { f.close(); }
     });
 
