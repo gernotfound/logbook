@@ -5,6 +5,8 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
+**Ambito:** la tabella e i percorsi journal/replica seguenti descrivono guest e Protocol 3. Per il candidato Protocol 4 usare [account online-first](account-online-sync.md) e `kindeOnlineExport.ts` / `kindeOnlineFitnessReadiness.ts`: backup Schema 3 ripristinabile solo se coerente con il server; copie non confermate in file di evidenze separato, non importabile come backup. Il recupero esplicito di intenti interrotti non è un rollback storico D1. Restano comuni portabilità, integrità, protezione dei dati e diritti.
+
 ## Perimetro e fonti
 
 Applicare il fresh start e la protezione dei dati correnti di AGENTS. Fonti: `src/lib/backup.ts`, `src/lib/db/deviceBackupSnapshot.ts`, `src/lib/auth/kindeCandidatePortableBackup.ts`, `src/lib/backupDeviceRecovery.ts`, `src/lib/backupWorkoutRecovery.ts`, `src/lib/streamJsonImport.ts`, `src/lib/csvExport.ts`, hook delle impostazioni e importer.

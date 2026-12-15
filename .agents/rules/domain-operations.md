@@ -9,7 +9,9 @@
 
 M8 rende esplicito l'intento delle mutazioni business senza introdurre un secondo protocollo di sincronizzazione.
 
-Il percorso normativo per una normale azione utente è:
+**Ambito:** il percorso compiler/journal seguente riguarda guest e baseline Protocol 3. Nel candidato Protocol 4 il reducer Domain Operations resta il confine business; `onlineSessionLocal.ts` proietta il risultato in un intento cifrato durevole V6, poi receipt/CAS. Non introdurre `SemanticOperation` o replica nel nuovo writer; valgono [account online-first](account-online-sync.md) e le invarianti comuni di questo contratto.
+
+Il percorso normativo per una normale azione utente nella baseline è:
 
 1. UI/hook produce una `DomainOperation` tipizzata.
 2. Il reducer puro calcola lo stato e il compiler genera `SemanticOperation`.

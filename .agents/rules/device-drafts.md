@@ -7,6 +7,8 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
+**Ambito:** le regole di replay e journal causale sotto riguardano guest/Protocol 3. Per il candidato account Protocol 4 seguire [account online-first](account-online-sync.md): sessione e revisione server correnti, nessun replay automatico fra sessioni; preservare testimoni, bozze, timer e guard di cleanup fino a equivalenza dimostrata. Non assumere che la presenza del writer V4 dimostri l'integrazione degli editor.
+
 ## Boundary corrente
 
 I salvataggi passano dal vault [cifrato](secure-storage.md) owner-scoped, anche per il guest. Un payload guest testuale significa contenuto interno non avvolto dal record di consenso account: **non** autorizza plaintext at-rest o scritture senza vault attivo. `localWorkout` device e `activeWorkout` cloud restano distinti.

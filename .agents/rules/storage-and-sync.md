@@ -8,6 +8,8 @@
 
 **Stato:** le integrazioni Cloudflare fitness sono parte della baseline aperta dal 12/12; il selettore e il readback del rilascio sono distinti. Lo stato di rilascio documentato è nella [guida operativa](../../docs/operations/current-guide.md); le prove datate non certificano il provider corrente.
 
+**Ambito dei protocolli:** le regole del journal causale, delle repliche e del replay qui sotto descrivono Protocol 3/Envelope 5, ancora baseline pubblica, non il writer target. Per account Protocol 4/Envelope 6 seguire [account online-first](account-online-sync.md); restano comuni durabilità prima della rete, isolamento, cifratura, fail-closed, Recovery e barriera PWA. Guest invariato.
+
 ## Percorsi Cloudflare e replica candidata
 
 Le integrazioni Kinde/Workers/D1 (claim/retirement, receipt, cloud key, recovery e prove di consenso) sono nel [contratto di replica candidata](storage-cloudflare-candidate.md). Consultarlo quando il task attraversa il confine remoto; la sua implementazione non prova che il fitness account sia pubblico. Gli invarianti locali e causali restano qui.
