@@ -657,8 +657,13 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
         const recoveryResolutions = before && pending && proof?.outcome === 'committed'
             ? confirmedRecoveryResolutions(before, pending, proof.committedRevision) : before?.recoveryResolutions;
         const priorDraftAttempts = before?.draftAttempts ?? newOnlineDraftLedger();
-        const draftAttempts = pending ? settleOnlineDraftAttempt(priorDraftAttempts, pending,
+        const settledAttempts = pending ? settleOnlineDraftAttempt(priorDraftAttempts, pending,
             proof?.outcome === 'committed' ? 'confirmed' : 'recovery') : priorDraftAttempts;
+        // A Recovery generation can reuse a revision or a predecessor. The
+        // old ledger is evidence, not proof that a device transaction aborted
+        // or that its target is still safe to clear in the new generation.
+        const draftAttempts = before && before.recoveryGeneration !== scope.recoveryGeneration && settledAttempts
+            ? { ...settledAttempts, archiveId: newOnlineAttemptId() } : settledAttempts;
         await updateArchiveRecord<unknown>(scope.owner, currentRaw => {
             checkCurrent(scope);
             const current = currentRaw === undefined ? undefined : parseArchive(currentRaw, scope.owner);

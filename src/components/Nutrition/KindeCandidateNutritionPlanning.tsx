@@ -1,4 +1,5 @@
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
+import { accountFitnessProtocol } from '../../lib/auth/accountFitnessProtocol';
 import { useNutritionPlanningEditor } from '../../hooks/useNutritionPlanningEditor';
 import { useDialogStore } from '../../store/useDialogStore';
 import { NutritionPlanningForm } from './NutritionPlanningForm';
@@ -12,6 +13,7 @@ export function KindeCandidateNutritionPlanning({ realm }: { realm: Realm }) {
     const snapshot = state.phase === 'ready' ? state.snapshot : null;
     const editor = useNutritionPlanningEditor({
         owner: snapshot?.owner ?? null,
+        requireUnchangedBasis: accountFitnessProtocol() === 4,
         data: snapshot?.data,
         capture: realm.captureEditWitness,
         dispatch: async operation => {

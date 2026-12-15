@@ -187,6 +187,18 @@ describe('P4 explicit selective recovery UI', () => {
         expect(screen.queryByText('Recupero confermato dal server.')).toBeNull();
     });
 
+    it('does not offer already resolved sources as new recovery choices', async () => {
+        const recover = vi.fn<RecoveryAction>().mockImplementation(async choose => {
+            const source = recoveryPreview.sources[0];
+            expect(await choose({ sources: [{ ...source, units: [], resolved: source.units.map(unit => unit.id) }] })).toBeNull();
+            return { kind: 'cancelled' };
+        });
+        render(<KindeOnlineRecoveryPanel session={{ busy: false, recoverOnlineChanges: recover }} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Verifica modifiche da recuperare' }));
+        expect(await screen.findByText('Non ci sono salvataggi interrotti da esaminare.')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Applica scelte' })).toBeNull();
+    });
+
     it('records an explicit keep-current choice without claiming a new server write', async () => {
         vi.spyOn(useDialogStore.getState(), 'showConfirm').mockResolvedValue(true);
         const selected = vi.fn();

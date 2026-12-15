@@ -106,10 +106,11 @@ export function KindeOnlineRecoveryPanel({ session }: { session: Session }) {
         setSourceIndex(0);
         void session.recoverOnlineChanges(async next => {
             if (!current()) return null;
-            if (!next.sources.length) { empty = true; return null; }
+            const sources = next.sources.filter(source => source.units.length > 0);
+            if (!sources.length) { empty = true; return null; }
             return new Promise<Selection>(resolve => {
                 resolver.current = resolve;
-                setPreview(next);
+                setPreview({ sources });
                 setPhase('choosing');
             });
         }, current).then(result => {
@@ -172,7 +173,7 @@ export function KindeOnlineRecoveryPanel({ session }: { session: Session }) {
                         : 'La modifica può essere recuperata senza sovrascrivere cambiamenti successivi.'}</p>
                 {unit.parts.filter(part => !equal(part.original, part.proposed) || !equal(part.current, part.proposed)).map((part, index) =>
                     <details key={index} open={unit.parts.length === 1}>
-                        <summary>{partLabel(part)}</summary>
+                        <summary className="disclosure-summary">{partLabel(part)}</summary>
                         <dl>
                             <dt>Dato attuale</dt><dd><EvidenceValue value={part.current} /></dd>
                             <dt>Modifica interrotta</dt><dd><EvidenceValue value={part.proposed} /></dd>

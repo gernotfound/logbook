@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef } from 'react';
+import equal from 'fast-deep-equal';
 import { getLatestUserWeight } from '../lib/calc/workoutVolume';
 import { calculateMacrosFromKg, calculateTDEEAndMacros, parseFiniteNumericInput } from '../lib/calc/nutrition';
 import type { NutritionPlanning, UserData } from '../types';
@@ -8,6 +9,7 @@ import type { DomainOperation } from '../lib/sync/domainOperations';
 type EditWitness = Readonly<{ owner: string; isCurrent: () => boolean }>;
 type Source = Readonly<{
     owner: string | null;
+    requireUnchangedBasis?: boolean;
     data?: Pick<UserData, 'nutritionPlanning' | 'nutrition' | 'profile'>;
     capture: () => EditWitness | null;
     dispatch: (operation: Extract<DomainOperation, { type: 'nutrition-planning.replace' }>)
@@ -61,7 +63,7 @@ function deriveMacroSplit(avgValue: unknown, boostPercentValue: unknown, onDaysC
 /** The editor builds one domain intent. Its adapter owns the session and the writer. */
 export function useNutritionPlanningEditor(source: Source, showAlert: (message: string) => Promise<unknown>) {
     const { nutritionPlanning: storePlanning, nutrition: nutritionMap, profile } = source.data ?? {};
-    const [localPlanning, setLocalPlanning] = useState<{ witness: EditWitness; values: NutritionPlanningDraft } | null>(null);
+    const [localPlanning, setLocalPlanning] = useState<{ witness: EditWitness; values: NutritionPlanningDraft; basis: NutritionPlanning | undefined } | null>(null);
     const [save, setSave] = useState<{ witness: EditWitness; status: SaveStatus } | null>(null);
     const draftRevision = useRef(0);
     const isCurrent = (witness: EditWitness) => source.owner === witness.owner && witness.isCurrent();
@@ -121,6 +123,7 @@ export function useNutritionPlanningEditor(source: Source, showAlert: (message: 
         // Functional updates compose edits without reviving a previous realm.
         setLocalPlanning(previous => ({
             witness,
+            basis: previous && isCurrent(previous.witness) ? previous.basis : structuredClone(storePlanning),
             values: update(previous && isCurrent(previous.witness) ? previous.values : planning),
         }));
     };
@@ -145,6 +148,10 @@ export function useNutritionPlanningEditor(source: Source, showAlert: (message: 
     const handleSave = async (e?: { preventDefault(): void }) => {
         if (e) e.preventDefault();
         if (savingWitness.current && isCurrent(savingWitness.current)) return;
+        if (source.requireUnchangedBasis && activeDraft && localPlanning && !equal(localPlanning.basis, storePlanning)) {
+            await showAlert('La pianificazione attuale è cambiata. Le modifiche non salvate restano nel modulo; confrontale prima di chiuderlo. Nessun dato del server è stato sovrascritto.');
+            return;
+        }
 
         const weight = numericInput(planning.weight, latestWeight);
         const onDaysCount = parseOnDaysCount(planning.onDaysCount);

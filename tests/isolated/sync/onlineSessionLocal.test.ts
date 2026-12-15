@@ -10,6 +10,7 @@ import { UserDataSchema } from '../../../src/lib/schema';
 import { rootDocument, projectDocuments } from '../../../src/lib/sync/documentProjection';
 import type { UserData, CachedGlobalCatalog, LegalConsent } from '../../../src/types';
 import { captureOnlineLocalSession, readOnlineLocalArchive, stageOnlineLocalSave, resumeOnlineLocalSave, refreshOnlineLocalArchive as refreshArchive, readOnlineFitnessSnapshot, submitOnlineDomainOperations, type OnlineSessionTransport } from '../../../src/lib/sync/onlineSessionLocal';
+import { newOnlineDraftLedger, newOnlineAttemptId, prepareOnlineDraftAttempt, classifyOnlineDraftAttempt, type OnlineDraftAttempt } from '../../../src/lib/sync/onlineDraftAttempt';
 import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { onlineBatchHash, parseOnlineBatch } from '../../../cloudflare/api/online-session-contract.mjs';
 import { owner as fixtureUid, withFixture, D1SqliteAdapter, makeEnv, syntheticSessionHash } from '../../cloudflare/cf02-documents-fixture.mjs';
@@ -436,6 +437,34 @@ it('a renewed Recovery generation cannot replay the former intent or adopt an un
         baseDocuments: [{ path: '', previous: { revision: 7, business: root('170') } }],
     }]);
     expect(fresh.pending).toBeUndefined();
+});
+
+it('does not use a previous Recovery generation as proof of draft abort or confirmation', async () => {
+    const ledger = newOnlineDraftLedger();
+    let confirmed!: OnlineDraftAttempt;
+    const committed = prepareOnlineDraftAttempt(ledger, newOnlineAttemptId(), null);
+    committed.register('draft_routine', marker => { confirmed = marker; });
+    const previous = committed.result()!;
+    let aborted!: OnlineDraftAttempt;
+    const interrupted = prepareOnlineDraftAttempt(previous, newOnlineAttemptId(), 'a'.repeat(64));
+    interrupted.register('draft_routine', marker => { aborted = marker; });
+    await updateArchiveRecord<Record<string, unknown>>(owner, record => ({ ...record!, draftAttempts: previous }));
+    expect(classifyOnlineDraftAttempt(previous, 'draft_routine', confirmed)).toBe('unchanged');
+    expect(classifyOnlineDraftAttempt(previous, 'draft_routine', aborted)).toBe('aborted');
+    const renewed = await captureOnlineLocalSession({ ...principal, recoveryGeneration: 4 },
+        () => current, () => cookie, () => online);
+    const refresh = { inspect: vi.fn(), page: async () => ({ ...pageAt(7, '170'), recoveryGeneration: 4 }) };
+    await expect(refreshOnlineLocalArchive(renewed, key, refresh)).resolves.toBe('ready');
+    const fresh = await readOnlineLocalArchive(renewed);
+    expect(fresh.draftAttempts?.entries).toEqual(previous.entries);
+    expect(fresh.draftAttempts?.archiveId).not.toBe(previous.archiveId);
+    expect(classifyOnlineDraftAttempt(fresh.draftAttempts, 'draft_routine', confirmed)).toBe('unknown');
+    expect(classifyOnlineDraftAttempt(fresh.draftAttempts, 'draft_routine', aborted)).toBe('unknown');
+    const next = prepareOnlineDraftAttempt(fresh.draftAttempts, newOnlineAttemptId(), null);
+    let nextMarker!: OnlineDraftAttempt;
+    next.register('draft_routine', marker => { nextMarker = marker; });
+    expect(classifyOnlineDraftAttempt(fresh.draftAttempts, 'draft_routine', nextMarker)).toBe('aborted');
+    expect(classifyOnlineDraftAttempt(next.result(), 'draft_routine', nextMarker)).toBe('unchanged');
 });
 
 describe('online account domain operations', () => {

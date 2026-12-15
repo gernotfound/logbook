@@ -110,6 +110,27 @@ describe('Kinde account navigation', () => {
         } finally { selected.mockRestore(); }
     });
 
+    it('keeps the P4 planning instance mounted but hidden during same-realm receipt verification', () => {
+        const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+        try {
+            const props = { session, management: { account: null, privacy: null, data: null } };
+            const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
+            fireEvent.click(screen.getByRole('button', { name: 'Nutrizione' }));
+            fireEvent.click(screen.getByRole('tab', { name: 'Pianificazione' }));
+            const planning = screen.getByText('Piano alimentare account');
+            setRealmState({ phase: 'opening', view: trustedView } as typeof ready);
+            rerender(<KindeCandidateFitnessPanel {...props} />);
+            expect(screen.getByText('Piano alimentare account')).toBe(planning);
+            expect(planning.closest('[role="tabpanel"]')).toHaveProperty('style.display', 'none');
+            setRealmState(ready);
+            rerender(<KindeCandidateFitnessPanel {...props} />);
+            expect(screen.getByText('Piano alimentare account')).toBe(planning);
+            setRealmState({ phase: 'closed' });
+            rerender(<KindeCandidateFitnessPanel {...props} />);
+            expect(screen.queryByText('Piano alimentare account')).toBeNull();
+        } finally { selected.mockRestore(); }
+    });
+
     it('remembers only verified fixed navigation, never a destination from an unopened archive', async () => {
         const remember = vi.fn();
         setRealmState({ phase: 'closed' });

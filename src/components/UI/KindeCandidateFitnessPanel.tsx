@@ -385,9 +385,9 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                                     onSelectMeals={() => changeNutritionTab('meals')}
                                     onSelectArchive={() => changeNutritionTab('archive')} />
                             </div>
-                            {phase === 'ready' && <div id={`${nutritionId}-panel-planning`} role="tabpanel"
+                            {(phase === 'ready' || (onlineAccount && (phase === 'opening' || phase === 'recheck-required'))) && <div id={`${nutritionId}-panel-planning`} role="tabpanel"
                                 aria-labelledby={`${nutritionId}-tab-planning`} className="nutrition-sub-view active"
-                                style={{ display: nutritionTab === 'planning' ? 'block' : 'none' }}>
+                                style={{ display: phase === 'ready' && nutritionTab === 'planning' ? 'block' : 'none' }}>
                                 <KindeCandidateNutritionPlanning realm={realm} />
                             </div>}
                         </div>
