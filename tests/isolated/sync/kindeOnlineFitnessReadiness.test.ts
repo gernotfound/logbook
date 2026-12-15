@@ -530,6 +530,60 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
+    it('reconciles an original editor after explicit recovery of its entire exact business target', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const first = firstPartySession(f, (_path, _init, response) => response);
+            const options = { ...first, expected: principal };
+            // Establish a real base root before the routine intent.
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'profile.patch', patch: { height: '170' } } })).toEqual({ kind: 'acknowledged' });
+            const blocked: typeof fetch = (input, init) => String(input) === '/v1/sync/online/commit'
+                ? Promise.reject(Error('not delivered')) : first.send(input, init);
+            const realm = await openKindeOnlineFitnessRealm({ ...options, send: blocked });
+            let id: string;
+            try {
+                const draft = await realm.openRoutineDraft();
+                id = draft.initial.routineId;
+                draft.write({ name: 'Scheda recuperata', exercises: [] });
+                expect(await realm.saveRoutineDraft(draft)).toMatchObject({ outcome: { kind: 'local-pending' }, draftCleared: false });
+            } finally { realm.close(); }
+            const slot = protectedDeviceKey('draft_routine', owner);
+            const bytes = localStorage.getItem(slot);
+            const issued = await issueVerifiedSession(f.db, uid);
+            f.sessions.set(uid, { cookies: issued.setCookies.map((value: string) => value.split(';')[0]).join('; '),
+                csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
+            const next = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            expect(await recoverKindeOnlineSelection({ ...next, choose: async ({ sources }) => {
+                expect(sources).toHaveLength(1);
+                expect(sources[0].units).toHaveLength(1);
+                expect(sources[0].units[0]).toMatchObject({ category: 'catalog', status: 'available' });
+                return { sourceId: sources[0].sourceId, choices: [{ unitId: sources[0].units[0].id, decision: 'recover' }] };
+            } })).toEqual({ kind: 'cloud-acknowledged' });
+            expect(localStorage.getItem(slot)).toBe(bytes);
+            expect(f.count('online_sync_receipts', uid)).toBe(2);
+            const restored = await openKindeOnlineFitnessRealm(next);
+            try {
+                const draft = await restored.openRoutineDraft(id!);
+                expect(draft.initial).toMatchObject({ name: 'Scheda recuperata', submitted: false, editing: true });
+                expect(localStorage.getItem(slot)).toBeNull();
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+                const grant = await unlockVaultForOwner(owner);
+                try {
+                    const file = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(next)).json);
+                    // The initial attempt is still uncommitted; its recovery
+                    // has a different receipt, and the original evidence stays.
+                    expect(file.device.envelope.recovery).toHaveLength(1);
+                    const source = file.device.envelope.recovery[0];
+                    const resolution = file.device.envelope.recoveryResolutions[0];
+                    expect(resolution.sourceId).toBe(source.batch.batchId);
+                    expect(resolution.result.batchId).not.toBe(source.batch.batchId);
+                } finally { grant.release(); }
+            } finally { restored.close(); }
+        } finally { f.close(); }
+    });
+
     it('isolates retained editor evidence across A → B → A and never revives the old realm', async () => {
         const other = 'k_' + 'B'.repeat(43);
         const otherOwner = 'user:' + other;

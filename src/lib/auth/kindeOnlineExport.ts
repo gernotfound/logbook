@@ -146,7 +146,7 @@ async function prepareOnlineExport(options: Options, mode: Mode): Promise<Export
                 const catalog = await getCachedCatalog();
                 check();
                 const data = onlineBusiness(snapshot, access.legalConsent, catalog);
-                if (before.online) await assertOnlineRecoveryDecided(before.online, scope, data, access.legalConsent, catalog, accountKey);
+                if (before.online) await assertOnlineRecoveryDecided(before.online, scope, data, catalog, accountKey);
                 const months = [...new Set(snapshot.documents.filter(doc => doc.path !== '').map(doc => doc.path.split('/')[1]))].sort();
                 const backup = createBackup(data, owner, {
                     scope: 'cloud-and-device', months, readStartedAt: startedAt, readCompletedAt: new Date().toISOString(),

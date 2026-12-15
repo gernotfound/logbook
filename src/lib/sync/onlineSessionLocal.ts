@@ -355,7 +355,8 @@ export async function inspectOnlineDraftAttempt(expected: Pick<Scope, 'owner' | 
         || archive.serverRevision !== observed.revision || archive.pending) fail();
     const state = classifyOnlineDraftAttempt(archive.draftAttempts, name, marker);
     const effect = archive.draftAttempts?.entries[name]?.effect;
-    if ((state === 'confirmed' || state === 'unchanged') && effect
+    const recovered = state === 'recovery' && explicitlyRecoveredDraft(archive, marker);
+    if ((state === 'confirmed' || state === 'unchanged' || recovered) && effect
         && await digest(canonical(sanitizeDocumentValues(readOnlineDraftTarget(observed.data, effect.target)))) === effect.digest) {
         return 'equivalent' as const;
     }
@@ -764,7 +765,7 @@ export async function readOnlineFitnessSnapshot(scope: Scope, legalConsent: Lega
     if (!sameScope(archive, scope) || archive.pending) fail();
     const data = onlineBusiness(archive, legalConsent, catalog);
     checkOnline(scope);
-    const recoveryCount = recoveryPreviews(archive, data, legalConsent, catalog).filter(source => source.units.length > 0).length;
+    const recoveryCount = recoveryPreviews(archive, data, catalog).filter(source => source.units.length > 0).length;
     return { data, revision: archive.serverRevision, recoveryCount: recoveryCount + (archive.legacyRecovery ? 1 : 0) };
 }
 
@@ -1057,22 +1058,40 @@ type RecoveryPreview = {
  * A missing root is an explicitly absent first archive, not a historical
  * catalog snapshot. Use schema defaults and the source's own legal value
  * only for comparison; never recover legal consent or infer old catalog IDs. */
-function recoveryPreviews(archive: Archive, current: UserData, legalConsent: LegalConsent,
-    catalog: CachedGlobalCatalog): RecoveryPreview[] {
+function recoverySourceUnits(source: NonNullable<Archive['recovery']>[number],
+    currentDocuments: ReadonlyMap<string, DocumentData>): RecoveryUnit[] {
+    const proposed = new Map(source.changes.map(({ path, business }) => [path, sanitizeDocumentValues(validatedBusiness(path, business))]));
+    const original = new Map(source.baseDocuments.map(({ path, previous }) => [path,
+        previous ? sanitizeDocumentValues(validatedBusiness(path, previous.business)) : path === ''
+            ? rootDocument(UserDataSchema.parse({ legalConsent: proposed.get('')?.legalConsent }) as unknown as UserData) : {}]));
+    const missingRoot = source.baseDocuments.some(item => item.path === '' && item.previous === null);
+    return compareRecoveryDocuments(original, proposed, currentDocuments, source.closedWorkoutIds)
+        .map(unit => missingRoot && unit.category === 'catalog' && unit.status !== 'already-current'
+            ? { ...unit, status: 'conflict' as const } : unit);
+}
+
+/** An explicit recovery has its own receipt, never the missing original
+ * receipt. A linked device marker can be reconciled only after every unit of
+ * that exact source was selected for recovery and the editor target still
+ * matches its original effect hash. Keep-current is not that proof. */
+function explicitlyRecoveredDraft(archive: Archive, marker: OnlineDraftAttempt): boolean {
+    const source = archive.recovery?.find(item => item.batch.batchId === marker.attemptId
+        && item.requestHash === marker.requestHash && !item.recoverySelection);
+    if (!source) return false;
+    const units = recoverySourceUnits(source, new Map());
+    const choices = (archive.recoveryResolutions ?? []).filter(item =>
+        item.sourceId === source.batch.batchId && item.sourceHash === source.requestHash).flatMap(item => item.choices);
+    return units.length > 0 && units.length === choices.length
+        && units.every(unit => choices.some(choice => choice.unitId === unit.id && choice.decision === 'recover'));
+}
+
+function recoveryPreviews(archive: Archive, current: UserData, catalog: CachedGlobalCatalog): RecoveryPreview[] {
     if (!archive.recovery?.length) return [];
     const currentDocuments = projectDocuments(current, catalog);
     const sources: RecoveryPreview[] = [];
     for (const source of archive.recovery) {
         if (source.recoverySelection) continue;
-        const proposed = new Map(source.changes.map(({ path, business }) => [path, sanitizeDocumentValues(validatedBusiness(path, business))]));
-        const original = new Map(source.baseDocuments.map(({ path, previous }) => [path,
-            previous ? sanitizeDocumentValues(validatedBusiness(path, previous.business)) : path === ''
-                ? { ...rootDocument(UserDataSchema.parse({ legalConsent }) as unknown as UserData),
-                    legalConsent: proposed.get('')?.legalConsent } : {}]));
-        const missingRoot = source.baseDocuments.some(item => item.path === '' && item.previous === null);
-        const units = compareRecoveryDocuments(original, proposed, currentDocuments, source.closedWorkoutIds)
-            .map(unit => missingRoot && unit.category === 'catalog' && unit.status !== 'already-current'
-                ? { ...unit, status: 'conflict' as const } : unit);
+        const units = recoverySourceUnits(source, currentDocuments);
         const resolved = (archive.recoveryResolutions ?? []).filter(item => item.sourceId === source.batch.batchId)
             .flatMap(item => item.choices.map(choice => choice.unitId));
         if (resolved.some(id => !units.some(unit => unit.id === id))) fail();
@@ -1094,7 +1113,7 @@ export async function previewOnlineRecovery(scope: Scope, expectedRevision: numb
     // Verify every retained source, including linked recovery attempts, against
     // its original ciphertext and hash before any selection is offered.
     for (const source of archive.recovery ?? []) await verifyPending(source, scope, accountKey);
-    const sources = recoveryPreviews(archive, current, legalConsent, catalog);
+    const sources = recoveryPreviews(archive, current, catalog);
     checkOnline(scope);
     if (!equal(await readOnlineLocalArchive(scope), archive)) fail();
     return { sources, legacyEvidence: Boolean(archive.legacyRecovery), current, archive };
@@ -1103,11 +1122,11 @@ export async function previewOnlineRecovery(scope: Scope, expectedRevision: numb
 /** A read-only portable export must distinguish retained evidence from an
  * undecided source. The original bytes stay in its nonportable evidence. */
 export async function assertOnlineRecoveryDecided(archive: Archive, scope: Scope, data: UserData,
-    legalConsent: LegalConsent, catalog: CachedGlobalCatalog, accountKey: Uint8Array) {
+    catalog: CachedGlobalCatalog, accountKey: Uint8Array) {
     checkOnline(scope);
     if (archive.pending) fail();
     for (const source of archive.recovery ?? []) await verifyPending(source, scope, accountKey);
-    if (recoveryPreviews(archive, data, legalConsent, catalog).some(source => source.units.length)) fail();
+    if (recoveryPreviews(archive, data, catalog).some(source => source.units.length)) fail();
     checkOnline(scope);
 }
 
@@ -1120,6 +1139,13 @@ export async function submitOnlineRecoverySelection(scope: Scope, expectedRevisi
     if (!source || !equal(source, preview)) fail();
     const currentDocuments = projectDocuments(observed.current, catalog);
     const patched = applyRecoveryChoices(currentDocuments, source.units, choices);
+    const selection = recoverySelectionSchema.parse({ sourceId: source.sourceId, sourceHash: source.sourceHash, choices });
+    if (patched.size === currentDocuments.size && [...patched].every(([path, value]) => equal(value, currentDocuments.get(path)))) {
+        // A keep-current choice or exact equivalent content must never
+        // materialize a synthetic empty root or normalize unrelated data.
+        return commitOnlineProjectedSnapshot(scope, expectedRevision, observed.archive, observed.current, observed.current,
+            legalConsent, catalog, accountKey, transport, [], undefined, undefined, selection);
+    }
     const documents = [...patched].map(([path, business]) => ({
         path, business: validatedBusiness(path, business), revision: expectedRevision + 1,
     }));
@@ -1130,7 +1156,6 @@ export async function submitOnlineRecoverySelection(scope: Scope, expectedRevisi
     for (const path of new Set([...patched.keys(), ...projected.keys()])) {
         if (!equal(validatedBusiness(path, patched.get(path) ?? {}), validatedBusiness(path, projected.get(path) ?? {}))) fail();
     }
-    const selection = recoverySelectionSchema.parse({ sourceId: source.sourceId, sourceHash: source.sourceHash, choices });
     return submitOnlineSnapshot(scope, expectedRevision, observed.current, desired, legalConsent, catalog,
         accountKey, transport, selection, observed.archive);
 }

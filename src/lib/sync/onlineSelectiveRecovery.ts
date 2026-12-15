@@ -142,6 +142,7 @@ export function applyRecoveryChoices(current: Documents, units: readonly Recover
         if (choice.decision === 'keep-current') continue;
         for (const part of unit.parts) {
             if (!equal(read(current, part.path, part.fields), part.current)) throw Error('Anteprima di recupero cambiata.');
+            if (equal(part.current, part.proposed)) continue;
             let container = result.get(part.path);
             if (!container) { container = {}; result.set(part.path, container); }
             for (const field of part.fields.slice(0, -1)) {
