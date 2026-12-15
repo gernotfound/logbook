@@ -15,7 +15,7 @@ const APP_NEW = [
   ['0026_stage_health_withdrawal.sql', '60d0bc83a352c52e32f156038550bafc8fa826848264fda59ec570e501fab7a0'],
   ['0027_single_account_session.sql', '60f467b44972684bc8b0d7379ba462c55e4744f525fa00fcbd21060d8be9b9cd'],
   ['0028_inactivity_verified_origin.sql', 'f8bdce40f92908a931f5093d102b79f1770d0a0f170066efa553271cccbe7476'],
-  ['0029_online_session_sync.sql', '63ea2998da3a4bd84ba96e4b447574040ffe05fa8f5f9ed8369c6d6d51697c43'],
+  ['0029_online_session_sync.sql', '566246d53d6ea588155b859bf351d3600884bcdb64e7a2f5a783dbea769cb2f7'],
 ];
 const RECOVERY_NEW = [
   ['0006_consent_reacceptance_witness.sql', 'ddbecdf662027f7c9e7ccf92219c141aecf4f7de3ae334d15de437133c98b3da'],

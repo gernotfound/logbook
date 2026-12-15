@@ -237,7 +237,9 @@ void test('routes only explicitly named POST endpoints to private service bindin
     const response = await routeCandidateFirstPartyApi(request(path), env);
     assert.equal(response.status, 200, path);
   }
-  assert.equal(calls.data.length, 26);
+  assert.equal(calls.data.length, 25);
+  assert.equal((await routeCandidateFirstPartyApi(request('/v1/sync/online/convert/stage'), env)).status, 404);
+  assert.equal(calls.data.length, 25);
 });
 
 void test('rejects wrong methods, queries and missing bindings before private I/O', async () => {

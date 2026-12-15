@@ -59,7 +59,7 @@ const REVIEWED_D1_CALLS = Object.freeze({
   'api/d1-document-store.mjs': [17, 0, 5, 9],
   'api/logout-worker.mjs': [2, 0, 0, 1],
   'api/online-session-store.mjs': [10, 0, 3, 3],
-  'api/online-conversion-store.mjs': [5, 0, 0, 3],
+  'api/online-conversion-store.mjs': [3, 0, 0, 2],
   'api/replica-maintenance.mjs': [9, 0, 2, 3],
   'auth/kinde-deletion-attempts.mjs': [3, 0, 0, 2],
   'auth/kinde-deletion-status.mjs': [1, 0, 0, 1],
@@ -96,13 +96,13 @@ const REVIEWED_D1_CALLS = Object.freeze({
 // These IDs are change detectors, not proof of runtime authorization.
 // Each Git object ID is stored as five 32-bit words, not as a credential-like hex token.
 const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
-  'api/cloud-key-store.mjs': [976371577, 2692481315, 3630681310, 3528260652, 2201941432],
+  'api/cloud-key-store.mjs': [2182002996, 48946739, 2758124624, 3788858442, 3382292728],
   'api/consent-reacceptance.mjs': [739399109, 2629074739, 3719289507, 3276545602, 2125467168],
   'api/consent-worker.mjs': [1010394592, 1785423653, 990979875, 2673170579, 588954903],
   'api/d1-document-store.mjs': [806478906, 1692535886, 1343069424, 4039802752, 1809055438],
   'api/logout-worker.mjs': [2644622262, 1539395304, 3177572882, 3610191862, 3753433357],
   'api/online-session-store.mjs': [2590087236, 643518266, 1368162003, 3326743798, 4200655153],
-  'api/online-conversion-store.mjs': [438119096, 610586185, 3984143257, 2045291055, 4244419856],
+  'api/online-conversion-store.mjs': [2155523601, 3545626473, 2500410416, 1663871740, 46578537],
   'api/replica-maintenance.mjs': [3384944635, 2828375879, 3607720369, 708023121, 717793404],
   'auth/kinde-deletion-attempts.mjs': [3032207612, 3134535475, 152552805, 3907871211, 2918721715],
   'auth/kinde-deletion-status.mjs': [580029849, 1923168384, 3712605040, 1485134076, 446452176],
@@ -114,7 +114,7 @@ const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
   'auth/kinde-principal-provisioner.mjs': [3497539294, 214431286, 2560170179, 3775271031, 4131412798],
   'auth/session-gate.mjs': [1426224501, 1220062525, 3578740796, 1044232798, 1015673611],
   'auth/session-issuer.mjs': [2093458276, 3876154855, 2339938293, 4143927697, 624196898],
-  'jobs/health-erasure-worker.mjs': [3096805877, 1407151103, 260896690, 3429607619, 740605130],
+  'jobs/health-erasure-worker.mjs': [2347611338, 143289448, 2354908229, 1976817975, 2654571137],
   'jobs/kinde-account-erasure-app-step.mjs': [3388430656, 445025324, 3816183232, 3249516244, 3445162990],
   'jobs/kinde-account-erasure-provider-step.mjs': [662428616, 3915544312, 3993001374, 1192622548, 2945553437],
   'jobs/kinde-account-erasure-requests.mjs': [296786100, 2642038109, 3399065171, 3427044788, 3249376949],

@@ -263,7 +263,7 @@ void test('fresh activation rejects a nonempty P3 archive without altering any p
   assert.deepEqual(snapshot(db),before);
 }));
 
-void test('fresh activation refuses data even if the claimed head is zero, and fences a concurrent old write',()=>withFixture(async db=>{
+void test('fresh activation fences a concurrent old write and rejects head regression',()=>withFixture(async db=>{
   const env=makeEnv(db);
   const before=snapshot(db);
   const query={...conversionScope(),documentCount:0};
@@ -276,7 +276,20 @@ void test('fresh activation refuses data even if the claimed head is zero, and f
   assert.equal(db.sqlite.prepare('SELECT write_protocol FROM sync_state WHERE uid=?').get(owner).write_protocol,3);
   assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM online_conversion_receipts').get().n,0);
   assert.notDeepEqual(raced,before);
-  // A restored inconsistent head is not sufficient proof of an empty diary.
+  // The actual monotonic head guard must reject a regression as well.
+  assert.throws(()=>db.sqlite.prepare('UPDATE sync_state SET revision=0 WHERE uid=?').run(owner),/sync-revision-regression/);
+  assert.deepEqual(snapshot(db),raced);
+}));
+
+void test('fresh activation rejects inconsistent restored data at a zero head',()=>withFixture(async db=>{
+  const env=makeEnv(db), query={...conversionScope(),documentCount:0};
+  assert.equal((await call(db,'commit',attempt('restored-p3-archive1',1,0))).status,200);
+  // Model an inconsistent restored database in this disposable fixture only.
+  const guards=db.sqlite.prepare("SELECT name FROM sqlite_schema WHERE type='trigger' AND tbl_name='sync_state' AND instr(sql,'sync-revision-regression')>0").all();
+  assert.equal(guards.length,1);
+  const guard=guards[0].name;
+  assert.match(guard,/^[a-zA-Z0-9_]+$/);
+  db.sqlite.exec(`DROP TRIGGER ${guard}`);
   db.sqlite.prepare('UPDATE sync_state SET revision=0 WHERE uid=?').run(owner);
   const inconsistent=snapshot(db);
   await assert.rejects(finishOnlineConversion(env,claims,query),/commit-unconfirmed/);
