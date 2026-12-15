@@ -86,6 +86,10 @@ describe('backup device draft recovery', () => {
             'draft:activity-steps:2026-10-04': JSON.stringify({ __logbookDatedDraft: 2, values: { submitted: 'yes', onlineAttempt: JSON.stringify(marker) } }),
         };
         expect(selectBackupDeviceDrafts({ device })).toEqual([]);
+        // Ordinary buffered text is not technical metadata merely because it parses as JSON.
+        const note = '{"onlineAttempt":"ordinary note"}';
+        expect(selectBackupDeviceDrafts({ device: { 'draft:buffered:input:note': note } }))
+            .toEqual([{ name: 'draft:buffered:input:note', value: note }]);
         for (const [name, value] of Object.entries(device)) {
             expect(() => restoreMissingBackupDeviceDrafts([{ name, value }], 'user:a', () => {}))
                 .toThrow('Chiave bozza non autorizzata');

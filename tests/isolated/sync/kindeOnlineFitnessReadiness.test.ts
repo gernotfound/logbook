@@ -112,6 +112,40 @@ describe('authenticated online readiness, before runtime integration', () => {
         } finally { f.close(); }
     });
 
+    it('rejects duplicate workout identities across individually valid months before replacing the local archive', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const id = 'duplicate-history-id';
+            const workout = { id, date: '2026-10-12', exercises: [], pains: [], routineName: 'Una seduta' };
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'history.upsert', workout } })).toEqual({ kind: 'acknowledged' });
+            const before = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot);
+            expect(before).toMatchObject({ kind: 'ready', value: { revision: 2, data: { history: [workout] } } });
+            const bytes = await get('logbook:v2:' + owner);
+            const keyResponse = await f.call(uid, '/v1/cloud-key/recovery-inspect');
+            expect(keyResponse.response.status).toBe(200);
+            const adk = decodeCloudAccountKey(keyResponse.body.key);
+            try {
+                const session = f.sessions.get(uid);
+                const path = 'history_months/2026-11';
+                const result = await f.call(uid, '/v1/sync/online/commit', { body: {
+                    batchId: 'duplicate-shard-workout-01', sessionWitness: await hashSessionSecret(session.csrf),
+                    expectedRevision: 2, expectedRecoveryGeneration: 2, expectedFenceEpoch: 1, consentRevision: 1,
+                    documents: [{ path, document: sealOnlineCloudDocument(adk, uid, path,
+                        { [id]: { ...workout, date: '2026-11-12' } }, 3, 1) }],
+                } });
+                expect(result.response.status).toBe(200);
+                expect(result.body.outcome).toBe('committed');
+                const visit = vi.fn();
+                await expect(withKindeOnlineFitnessReadiness(options, visit)).rejects.toThrow();
+                expect(visit).not.toHaveBeenCalled();
+                expect(await get('logbook:v2:' + owner)).toBe(bytes);
+            } finally { adk.fill(0); }
+        } finally { f.close(); }
+    });
+
     it('does not publish the snapshot if the session changes during the final proof', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
@@ -254,6 +288,20 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
+    function abortMarkedArchiveWrite(slot: string, before: string | null) {
+        let aborted = false;
+        const put = IDBObjectStore.prototype.put;
+        const fault = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value, key) {
+            const request = put.call(this, value, key);
+            if (!aborted && key === 'logbook:v2:' + owner && localStorage.getItem(slot) !== before) {
+                aborted = true;
+                this.transaction.abort();
+            }
+            return request;
+        });
+        return { didAbort: () => aborted, restore: () => fault.mockRestore() };
+    }
+
     it.each(['routine', 'steps', 'cardio'] as const)(
         'recovers a %s draft after its real IndexedDB transaction aborts following the device marker', async kind => {
             const f = await createCloudKeyHttpFixture([uid]);
@@ -287,19 +335,10 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                     const draft = await open(realm, true);
                     const before = localStorage.getItem(slot);
                     expect(before).toMatch(/^tlb-sealed:v1:/);
-                    let aborted = false;
-                    const put = IDBObjectStore.prototype.put;
-                    const fault = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value, key) {
-                        const request = put.call(this, value, key);
-                        if (!aborted && key === 'logbook:v2:' + owner && localStorage.getItem(slot) !== before) {
-                            aborted = true;
-                            this.transaction.abort();
-                        }
-                        return request;
-                    });
+                    const fault = abortMarkedArchiveWrite(slot, before);
                     try { await expect(draft.save()).rejects.toThrow(); }
-                    finally { fault.mockRestore(); }
-                    expect(aborted).toBe(true);
+                    finally { fault.restore(); }
+                    expect(fault.didAbort()).toBe(true);
                     expect(localStorage.getItem(slot)).not.toBe(before);
                     expect(f.count('online_sync_receipts', uid)).toBe(0);
                     const grant = await unlockVaultForOwner(owner);
@@ -478,6 +517,42 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                     .toMatchObject({ kind: 'cloud-acknowledged' });
                 expect(realm.snapshot()?.data.profile?.height).toBe('182');
             } finally { realm.close(); }
+        } finally { f.close(); }
+    });
+
+    it('reopens the exact workout and timer after aborting its closure transaction', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const slot = protectedDeviceKey('draft:active-workout', owner);
+            const first = await openKindeOnlineFitnessRealm(options);
+            let id: string | undefined;
+            try {
+                const draft = await first.openWorkoutDraft({ kind: 'free' });
+                const start = Date.now() - 60_000;
+                const workout = { ...draft.initial.workout, globalStartTime: start };
+                id = workout.id;
+                draft.write({ ...draft.initial, workout, timer: { version: 1, state: 'running', startTime: start, accumulated: 0 } });
+                expect(await first.saveWorkoutDraft(draft)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+                const resumed = await first.openWorkoutDraft();
+                expect(resumed.initial.submitted).toBe(false);
+                const fault = abortMarkedArchiveWrite(slot, localStorage.getItem(slot));
+                try { await expect(first.closeWorkoutDraft(resumed, { kind: 'delete' })).rejects.toThrow(); }
+                finally { fault.restore(); }
+                expect(fault.didAbort()).toBe(true);
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+            } finally { first.close(); }
+            const reopened = await openKindeOnlineFitnessRealm(options);
+            try {
+                const resumed = await reopened.openWorkoutDraft();
+                expect(resumed.initial).toMatchObject({ submitted: false, stale: false, workout: { id }, timer: { state: 'running', accumulated: 0 } });
+                expect(await reopened.closeWorkoutDraft(resumed, { kind: 'delete' })).toMatchObject({
+                    outcome: { kind: 'cloud-acknowledged' }, draftCleared: true,
+                });
+                expect(reopened.snapshot()?.data.activeWorkout).toBeNull();
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+            } finally { reopened.close(); }
         } finally { f.close(); }
     });
 
