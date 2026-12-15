@@ -131,7 +131,7 @@ describe('authenticated online readiness, before runtime integration', () => {
             for (let step = 0; step < 24; step++) {
                 const result = await erasureWorker.scheduled({}, runner);
                 if (result.outcome === 'complete') {
-                    expect(result.keyDisposition).toBe('destroyed');
+                    expect(result).toEqual({ outcome: 'complete', keyDisposition: 'destroyed' });
                     complete = true;
                     break;
                 }
@@ -141,6 +141,8 @@ describe('authenticated online readiness, before runtime integration', () => {
                 f.sqlite.prepare('UPDATE health_erasure_jobs SET lease_until_ms=? WHERE uid=?').run(Date.now() - 60000, uid);
             }
             expect(complete).toBe(true);
+            expect(f.sqlite.prepare('SELECT key_disposition FROM health_erasure_finalizations WHERE uid=? AND consent_revision=?').get(uid, 1))
+                .toEqual({ key_disposition: 'destroyed' });
             for (const table of ['sync_documents', 'online_sync_receipts', 'online_conversion_receipts', 'online_bulk_documents', 'cloud_account_keys']) {
                 expect(f.count(table, uid)).toBe(0);
             }
