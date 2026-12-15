@@ -26,7 +26,7 @@ import { readBrowserValueStrict } from './browserStorage';
 import { GUEST_SESSION_KEY } from './sessionKeys';
 import { sameEmptyRegistrationSource } from './guestKindeEmptyRegistrationRecord';
 import { onlineDraftLedgerSchema, newOnlineDraftLedger, newOnlineAttemptId, prepareOnlineDraftAttempt,
-    settleOnlineDraftAttempt, classifyOnlineDraftAttempt, type OnlineDraftAttempt,
+    settleOnlineDraftAttempt, classifyOnlineDraftAttempt, onlineDraftTarget, readOnlineDraftTarget, type OnlineDraftEffect, type OnlineDraftAttempt,
     type RegisterOnlineDraftAttempt } from './onlineDraftAttempt';
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -319,11 +319,18 @@ export async function assertOnlineLocalArchiveDurable(expected: Pick<Scope, 'own
 /** Called only under the current realm's temporary DEK grant, after readiness.
  * The editor holds its own device-record lock while reading this proof. */
 export async function inspectOnlineDraftAttempt(expected: Pick<Scope, 'owner' | 'sessionWitness' | 'consentRevision' | 'fenceEpoch' | 'recoveryGeneration'>,
-    name: string, marker: OnlineDraftAttempt) {
+    name: string, marker: OnlineDraftAttempt, observed: { revision: number; data: UserData }) {
     const archive = parseArchive(await getArchiveRecord<unknown>(expected.owner), expected.owner);
     if (archive.consentRevision !== expected.consentRevision || archive.fenceEpoch !== expected.fenceEpoch
-        || archive.sessionWitness !== expected.sessionWitness || archive.recoveryGeneration !== expected.recoveryGeneration) fail();
-    return classifyOnlineDraftAttempt(archive.draftAttempts, name, marker);
+        || archive.sessionWitness !== expected.sessionWitness || archive.recoveryGeneration !== expected.recoveryGeneration
+        || archive.serverRevision !== observed.revision || archive.pending) fail();
+    const state = classifyOnlineDraftAttempt(archive.draftAttempts, name, marker);
+    const effect = archive.draftAttempts?.entries[name]?.effect;
+    if ((state === 'confirmed' || state === 'unchanged') && effect
+        && await digest(canonical(sanitizeDocumentValues(readOnlineDraftTarget(observed.data, effect.target)))) === effect.digest) {
+        return 'equivalent' as const;
+    }
+    return state;
 }
 
 function closureLedger(previous?: readonly string[], added?: readonly string[]) {
@@ -335,7 +342,7 @@ function closureLedger(previous?: readonly string[], added?: readonly string[]) 
 export async function stageOnlineLocalSave(
     scope: Scope, expectedRevision: number, replacements: ReadonlyArray<Change>, accountKey: Uint8Array,
     beforeCommit?: (archive: Readonly<Archive>, register: RegisterOnlineDraftAttempt) => boolean, closedWorkoutIds: readonly string[] = [],
-    guestSource?: GuestSource,
+    guestSource?: GuestSource, draftEffect?: OnlineDraftEffect,
 ): Promise<Pending> {
     checkOnline(scope);
     checkAccountKey(accountKey);
@@ -369,7 +376,7 @@ export async function stageOnlineLocalSave(
         checkCurrent(scope);
         const current = parseArchive(raw, scope.owner);
         if (!equal(current, before)) fail();
-        const attempt = prepareOnlineDraftAttempt(current.draftAttempts, batch.batchId, pending.requestHash);
+        const attempt = prepareOnlineDraftAttempt(current.draftAttempts, batch.batchId, pending.requestHash, draftEffect);
         if (beforeCommit && !beforeCommit(current, attempt.register)) fail();
         checkCurrent(scope);
         const draftAttempts = attempt.result();
@@ -837,7 +844,7 @@ export async function submitOnlineDomainOperations(
     scope: Scope, expectedRevision: number, operation: DomainOperationBatch,
     legalConsent: LegalConsent, catalog: CachedGlobalCatalog, accountKey: Uint8Array,
     transport: OnlineSessionTransport, beforeCommit?: OnlineFitnessWriteGuard,
-): Promise<'unchanged' | 'acknowledged' | 'pending' | 'recovery-only' | 'refresh-required'> {
+): Promise<OnlineSaveOutcome> {
     checkOnline(scope);
     const operations = normalizeDomainOperationBatch(structuredClone(operation));
     if (operations.some(op => op.type === 'legal-consent.set')) fail();
@@ -846,16 +853,19 @@ export async function submitOnlineDomainOperations(
     const current = onlineBusiness(archive, legalConsent, catalog);
     const closedWorkoutIds = workoutClosures(archive, current, operations);
     const desired = applyDomainOperations(current, operations);
+    const target = beforeCommit && onlineDraftTarget(operations);
+    const effect = target ? { target, digest: await digest(canonical(sanitizeDocumentValues(readOnlineDraftTarget(desired, target)))) } : undefined;
     return commitOnlineProjectedSnapshot(scope, expectedRevision, archive, current, desired,
-        legalConsent, catalog, accountKey, transport, closedWorkoutIds, beforeCommit);
+        legalConsent, catalog, accountKey, transport, closedWorkoutIds, beforeCommit, effect);
 }
 
-type OnlineSaveOutcome = 'unchanged' | 'acknowledged' | 'pending' | 'recovery-only' | 'refresh-required';
+type OnlineSaveOutcome = 'unchanged' | 'acknowledged' | 'pending' | 'recovery-only' | 'acknowledged-refresh-required';
 
 async function commitOnlineProjectedSnapshot(
     scope: Scope, expectedRevision: number, archive: Archive, current: UserData, desired: UserData,
     legalConsent: LegalConsent, catalog: CachedGlobalCatalog, accountKey: Uint8Array,
     transport: OnlineSessionTransport, closedWorkoutIds: readonly string[], beforeCommit?: OnlineFitnessWriteGuard,
+    draftEffect?: OnlineDraftEffect,
 ): Promise<OnlineSaveOutcome> {
     if (!equal(desired.legalConsent, legalConsent)) fail();
     const before = projectDocuments(current, catalog);
@@ -879,7 +889,7 @@ async function commitOnlineProjectedSnapshot(
             await withOnlineSaveLock(scope, () => updateArchiveRecord<unknown>(scope.owner, raw => {
                 checkOnline(scope);
                 if (!equal(parseArchive(raw, scope.owner), archive)) fail();
-                const attempt = prepareOnlineDraftAttempt(archive.draftAttempts, newOnlineAttemptId(), null);
+                const attempt = prepareOnlineDraftAttempt(archive.draftAttempts, newOnlineAttemptId(), null, draftEffect);
                 if (!guard(attempt.register)) fail();
                 checkCurrent(scope);
                 const draftAttempts = attempt.result();
@@ -909,11 +919,13 @@ async function commitOnlineProjectedSnapshot(
     // with an unrelated pending record before the originating caller sees ACK.
     return withOnlineSaveLock(scope, async () => {
         const intent = await stageOnlineLocalSave(scope, expectedRevision, replacements, accountKey,
-            (record, register) => equal(record, archive) && guard(register), closedWorkoutIds);
+            (record, register) => equal(record, archive) && guard(register), closedWorkoutIds, undefined, draftEffect);
         try {
             const result = await resumeLocked(scope, accountKey, transport, undefined, intent);
             if (result === 'idle') fail();
-            return result;
+            // The exact receipt is already verified. A newer head prevents
+            // installing this image, not classifying its original commit.
+            return result === 'refresh-required' ? 'acknowledged-refresh-required' : result;
         } catch (error) {
             if (!(error instanceof OnlineDeliveryUnavailableError)) throw error;
             checkCurrent(scope);

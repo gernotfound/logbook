@@ -182,7 +182,7 @@ describe('authenticated online domain submission', () => {
                 ],
             })).toEqual({ kind: 'acknowledged' });
             expect(guard).toHaveBeenCalledOnce();
-            expect(guard).toHaveBeenCalledWith(expect.objectContaining({ owner, consentRevision: 1 }));
+            expect(guard).toHaveBeenCalledWith(expect.objectContaining({ owner, consentRevision: 1 }), expect.any(Function));
             expect(f.count('online_sync_receipts', uid)).toBe(1);
             expect(f.count('sync_documents', uid)).toBe(2);
             const state = await withKindeOnlineFitnessReadiness(options, async ({ snapshot }) => snapshot);

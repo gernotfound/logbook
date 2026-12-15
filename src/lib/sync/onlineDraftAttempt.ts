@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { ACCOUNT_EDITOR_DRAFT_KEYS } from './deviceStorageKeys';
+import type { DomainOperation } from './domainOperations';
+import type { UserData } from '../../types';
 
 const id = z.string().regex(/^[a-f0-9]{32}$/);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -11,16 +13,73 @@ export const onlineDraftAttemptSchema = z.strictObject({
     archiveId: id, attemptId: id, previousId: id.nullable(), requestHash: hash.nullable(),
 }).refine(value => value.attemptId !== value.previousId);
 export type OnlineDraftAttempt = z.infer<typeof onlineDraftAttemptSchema>;
+// Store only the hash of the exact resulting editor target, not a second
+// business archive. Unrelated changes (e.g. meals beside a sleep edit) must
+// not force manual recovery. A changed target keeps the original witness.
+const businessId = z.string().min(1).max(160);
+const date = z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/);
+const targetSchema = z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('entity'), collection: z.enum(['routines', 'library', 'trainingCycles', 'history']), id: businessId }),
+    z.strictObject({ kind: z.literal('day-fields'), date, fields: z.array(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]*$/)).min(1).max(64) }),
+    z.strictObject({ kind: z.literal('cardio'), date, id: businessId }),
+    z.strictObject({ kind: z.literal('active-workout') }),
+    z.strictObject({ kind: z.literal('workout-closure'), id: businessId }),
+]);
+const effectSchema = z.strictObject({ target: targetSchema, digest: hash });
+export type OnlineDraftEffect = z.infer<typeof effectSchema>;
+type Target = z.infer<typeof targetSchema>;
+
+export function onlineDraftTarget(operations: readonly DomainOperation[]): Target | undefined {
+    if (operations.length !== 1) return undefined;
+    const op = operations[0];
+    const entity = (collection: 'routines' | 'library' | 'trainingCycles' | 'history', id: unknown) =>
+        targetSchema.parse({ kind: 'entity', collection, id });
+    switch (op.type) {
+        case 'routine.create':
+        case 'routine.upsert': return entity('routines', op.routine.id);
+        case 'routine.edit': return entity('routines', op.id);
+        case 'exercise.upsert': return entity('library', op.exercise.id);
+        case 'exercise.edit': return entity('library', op.id);
+        case 'training-cycle.upsert': return entity('trainingCycles', op.cycle.id);
+        case 'history.upsert': return entity('history', op.workout.id);
+        case 'nutrition-day.patch': return targetSchema.parse({ kind: 'day-fields', date: op.date, fields: Object.keys(op.patch).sort() });
+        case 'activity-steps.set': return { kind: 'day-fields', date: op.date, fields: ['steps', 'stepsCapturedAt', 'stepsSource'] };
+        case 'cardio-session.upsert': return targetSchema.parse({ kind: 'cardio', date: op.date, id: op.session.id });
+        case 'active-workout.set':
+            return op.workout ? { kind: 'active-workout' } : op.deletedWorkoutId
+                ? targetSchema.parse({ kind: 'workout-closure', id: op.deletedWorkoutId }) : undefined;
+        case 'workout.complete': return targetSchema.parse({ kind: 'workout-closure', id: op.expectedActiveWorkoutId });
+        default: return undefined;
+    }
+}
+
+export function readOnlineDraftTarget(data: UserData, target: Target): unknown {
+    switch (target.kind) {
+        case 'entity': return data[target.collection]?.find(item => String(item.id) === target.id) ?? null;
+        case 'day-fields': {
+            const day = data.nutrition?.[target.date] as Record<string, unknown> | undefined;
+            // Presence matters: a missing measurement is not a recorded zero.
+            return target.fields.map(field => day && Object.hasOwn(day, field) && day[field] !== undefined
+                ? { value: day[field] } : null);
+        }
+        case 'cardio': return data.nutrition?.[target.date]?.cardioSessions?.find(item => item.id === target.id) ?? null;
+        case 'active-workout': return data.activeWorkout ?? null;
+        case 'workout-closure': return { active: data.activeWorkout?.id === target.id,
+            history: data.history?.find(item => item.id === target.id) ?? null };
+    }
+}
+
 const entry = z.strictObject({
     attemptId: id, requestHash: hash.nullable(),
     state: z.enum(['staged', 'confirmed', 'recovery', 'unchanged']),
+    effect: effectSchema.optional(),
 }).refine(value => (value.requestHash === null) === (value.state === 'unchanged'));
 export const onlineDraftLedgerSchema = z.strictObject({
     archiveId: id, entries: z.record(draftName, entry),
 }).refine(value => new Set(Object.values(value.entries).map(item => item.attemptId)).size === Object.keys(value.entries).length);
 export type OnlineDraftLedger = z.infer<typeof onlineDraftLedgerSchema>;
-export type OnlineDraftAttemptState = 'aborted' | 'staged' | 'confirmed' | 'recovery' | 'unchanged' | 'unknown';
-export type ResolveOnlineDraftAttempt = (name: string, marker: OnlineDraftAttempt) => Promise<OnlineDraftAttemptState>;
+export type OnlineDraftAttemptState = 'aborted' | 'staged' | 'confirmed' | 'recovery' | 'unchanged' | 'unknown' | 'equivalent';
+export type ResolveOnlineDraftAttempt = (name: string, marker: OnlineDraftAttempt, freshlyLoaded?: boolean) => Promise<OnlineDraftAttemptState>;
 export type RegisterOnlineDraftAttempt = (name: string, persist: (marker: OnlineDraftAttempt) => void) => void;
 
 export const newOnlineAttemptId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
@@ -32,7 +91,7 @@ export const newOnlineDraftLedger = (): OnlineDraftLedger => ({ archiveId: newOn
  * and independent archive identity distinguish abort from a lost/rebuilt vault
  * or a superseded marker. Keep one ledger entry per draft slot, not per save. */
 export function prepareOnlineDraftAttempt(ledger: OnlineDraftLedger | undefined, attemptId: string,
-    requestHash: string | null) {
+    requestHash: string | null, effect?: OnlineDraftEffect) {
     let next = ledger;
     let registered = false;
     const register: RegisterOnlineDraftAttempt = (name, persist) => {
@@ -42,7 +101,7 @@ export function prepareOnlineDraftAttempt(ledger: OnlineDraftLedger | undefined,
             archiveId: ledger.archiveId, attemptId, previousId: ledger.entries[name]?.attemptId ?? null, requestHash,
         });
         next = onlineDraftLedgerSchema.parse({ ...ledger, entries: { ...ledger.entries,
-            [name]: { attemptId, requestHash, state: requestHash === null ? 'unchanged' : 'staged' } } });
+            [name]: { attemptId, requestHash, state: requestHash === null ? 'unchanged' : 'staged', ...(effect ? { effect } : {}) } } });
         registered = true;
         persist(marker);
     };

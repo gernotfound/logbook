@@ -38,7 +38,7 @@ export async function openScopedDatedDraft({
     try {
         let observed = readFencedDatedDraftImage(name, owner, storage);
         const lineage = () => traceWriterLineage(readDatedWriterEvidence(owner, name, storage));
-        const source = lineage();
+        let source = lineage();
         if (JSON.stringify(source.at(-1)?.values ?? null) !== JSON.stringify(observed.values)) {
             throw new DatedDraftConflictError();
         }
@@ -77,6 +77,16 @@ export async function openScopedDatedDraft({
             unregisterRecovery();
             records.close();
         };
+        const clear = () => {
+            verify();
+            observed = { values: null, raw: writeFencedDatedDraft(name, owner, null, observed.raw, storage) };
+            if (witness !== null) clearDatedWriterIntent(writer, owner, witness, generation, storage);
+            for (const item of [...source].reverse()) {
+                clearDatedWriterIntent(item.name, owner, item.raw, generation, storage);
+            }
+            source = [];
+            witness = null;
+        };
         return {
             current: () => { verify(); return observed.values; },
             replace: (values: Values) => {
@@ -87,15 +97,8 @@ export async function openScopedDatedDraft({
                 assertLineage();
                 observed = { values, raw: writeFencedDatedDraft(name, owner, values, observed.raw, storage) };
             },
-            discard: () => {
-                verify();
-                writeFencedDatedDraft(name, owner, null, observed.raw, storage);
-                if (witness !== null) clearDatedWriterIntent(writer, owner, witness, generation, storage);
-                for (const item of [...source].reverse()) {
-                    clearDatedWriterIntent(item.name, owner, item.raw, generation, storage);
-                }
-                close();
-            },
+            clear,
+            discard: () => { clear(); close(); },
             close,
         };
     } catch (error) {

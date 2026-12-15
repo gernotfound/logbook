@@ -215,7 +215,7 @@ export async function openKindeCandidateWorkoutDraft({
                     }
                 }, closure ? { closing: true } : undefined);
                 return { operation: prepared.operation, beforeCommit: prepared.beforeCommit,
-                    ...(closure ? { clearAfterCommit: discard } : {}) };
+                    ...(closure ? { clearAfterCommit: discard, verifyConfirmed: prepared.verifyConfirmed } : {}) };
             },
         };
     } catch (error) {

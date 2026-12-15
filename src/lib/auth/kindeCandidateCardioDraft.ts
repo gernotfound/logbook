@@ -4,6 +4,7 @@ import { isValidBusinessId } from '../businessIdentity';
 import { openScopedDatedDraft } from '../sync/scopedDatedDraft';
 import { generateId, getLocalDateString, parseDateInput } from '../utils/date';
 import { z } from '../zod';
+import { onlineDraftAttemptSchema } from '../sync/onlineDraftAttempt';
 import { recoverOnlineDatedDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
 const draftSchema = z.object({
@@ -102,6 +103,10 @@ export async function openKindeCandidateCardioDraft({
                         return true;
                     },
                     clearAfterCommit: draft.discard,
+                    verifyConfirmed: async () => {
+                        const marker = draft.current()?.onlineAttempt;
+                        return Boolean(resolveAttempt && marker && await resolveAttempt(name, onlineDraftAttemptSchema.parse(JSON.parse(marker)), true) === 'equivalent');
+                    },
                 };
             },
         };

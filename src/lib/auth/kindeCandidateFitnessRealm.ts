@@ -409,7 +409,7 @@ async function openFitnessRealm({
         throw error;
     }
 
-    const submit = async (operation: DomainOperationBatch, beforeCommit?: KindeDraftWriteGuard, saved?: () => void) => {
+    const submit = async (operation: DomainOperationBatch, beforeCommit?: KindeDraftWriteGuard, saved?: () => Promise<void>) => {
         if (busy || !viewPermitted() || needsReconciliation) throw new KindeCandidateBoundaryError();
         busy = true;
         continuity?.clear();
@@ -426,7 +426,7 @@ async function openFitnessRealm({
                     ...request, stillCurrent: permitted, expectedBase: proof, operation,
                     beforeCommit: (record, register) => viewPermitted() && (!beforeCommit || beforeCommit(record, register)),
                 });
-                if (delivered.kind === 'acknowledged') result = { kind: 'cloud-acknowledged' };
+                if (delivered.kind === 'acknowledged' || delivered.kind === 'acknowledged-refresh-required') result = { kind: 'cloud-acknowledged' };
                 else if (delivered.kind === 'unchanged') result = { kind: 'local-only' };
                 else if (delivered.kind === 'pending') result = { kind: 'local-pending', pendingCount: 1 };
                 else {
@@ -445,13 +445,16 @@ async function openFitnessRealm({
             requirePermit();
             // A P4 pending intent is durable but not confirmed. Preserve the
             // editor-only witness until exact cloud ACK (or explicit recovery).
-            if (protocol !== 4 || result.kind !== 'local-pending') saved?.();
+            if (protocol !== 4) await saved?.();
             if (result.kind === 'local-pending') {
                 needsReconciliation = true;
                 saveStatus = vaultBeforeSubmit?.phase === 'active'
                     ? { kind: result.kind, vault: vaultBeforeSubmit } : null;
             } else {
-                try { await load(); } catch {
+                try {
+                    await load();
+                    if (protocol === 4) await saved?.();
+                } catch {
                     visible = null;
                     // The writer already verified the receipt and persisted its ACK.
                     // Failed rehydration blocks new writes without undoing that fact.
@@ -481,17 +484,34 @@ async function openFitnessRealm({
         try {
             const draftCurrent = viewPermitted;
             const scope: KindeDraftScope = { owner, revision: principal.healthConsentRevision, permitted: draftCurrent };
-            if (protocol === 4) scope.resolveAttempt = async (name, marker) => {
+            if (protocol === 4) scope.resolveAttempt = async (name, marker, freshlyLoaded) => {
                 const proof = readiness;
                 if (proof?.protocol !== 4 || !draftCurrent()) throw new KindeCandidateBoundaryError();
-                const grant = await unlockVaultForOwner(owner, () => draftCurrent() && readiness === proof);
-                try {
-                    const result = await inspectOnlineDraftAttempt({ owner, fenceEpoch: principal.fenceEpoch,
-                        consentRevision: principal.healthConsentRevision, recoveryGeneration: proof.recoveryGeneration,
-                        sessionWitness: proof.sessionWitness }, name, marker);
-                    if (!draftCurrent() || readiness !== proof || !grant.isCurrent()) throw new KindeCandidateBoundaryError();
-                    return result;
-                } finally { grant.release(); }
+                const observed = visible;
+                if (!observed) throw new KindeCandidateBoundaryError();
+                if (freshlyLoaded) {
+                    // Cleanup runs just after a complete trusted load; do not
+                    // repeat its cloud scan. Any competing local revision fails closed.
+                    const grant = await unlockVaultForOwner(owner, () => draftCurrent() && readiness === proof);
+                    try {
+                        const result = await inspectOnlineDraftAttempt({ owner, fenceEpoch: principal.fenceEpoch,
+                            consentRevision: principal.healthConsentRevision, recoveryGeneration: proof.recoveryGeneration,
+                            sessionWitness: proof.sessionWitness }, name, marker, { revision: proof.revision, data: observed.data });
+                        if (!draftCurrent() || readiness !== proof || !grant.isCurrent()) throw new KindeCandidateBoundaryError();
+                        return result;
+                    } finally { grant.release(); }
+                }
+                const result = await withKindeOnlineFitnessReadiness({ ...request, stillCurrent: draftCurrent }, async ready => {
+                    if (ready.sessionWitness !== proof.sessionWitness || ready.access.recoveryGeneration !== proof.recoveryGeneration
+                        || ready.snapshot.revision !== proof.revision || !equal(ready.snapshot.data, observed.data)) {
+                        // The initializer was built from the older visible data.
+                        // Never clear a draft and then initialize from that data.
+                        throw new KindeCandidateBoundaryError();
+                    }
+                    return ready.inspectDraftAttempt(name, marker);
+                });
+                if (result.kind !== 'ready' || !draftCurrent() || readiness !== proof) throw new KindeCandidateBoundaryError();
+                return result.value;
             };
             const opened = await create(visible.data, scope);
             if (!draftCurrent()) {
@@ -510,13 +530,16 @@ async function openFitnessRealm({
             .find(draft => draft?.handle === handle);
         if (busy || !visible || !viewPermitted() || !active) throw new KindeCandidateBoundaryError();
         if (closure && workoutDraft?.handle !== handle) throw new KindeCandidateBoundaryError();
-        const { operation, beforeCommit, clearAfterCommit } = closure && workoutDraft
+        const { operation, beforeCommit, clearAfterCommit, verifyConfirmed } = closure && workoutDraft
             ? workoutDraft.prepare(visible.data, closure) : active.prepare(visible.data);
         let draftCleared = false;
         try {
-            const outcome = await submit(operation, beforeCommit, () => {
+            const outcome = await submit(operation, beforeCommit, async () => {
                 if (!clearAfterCommit) return;
-                try { clearAfterCommit(); draftCleared = true; }
+                try {
+                    if (protocol === 4 && (!verifyConfirmed || !await verifyConfirmed())) return;
+                    clearAfterCommit(); draftCleared = true;
+                }
                 catch { /* The business save is durable even if the exact draft cannot be cleared. */ }
             });
             return { outcome, draftCleared };

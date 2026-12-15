@@ -14,9 +14,10 @@ import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepo
 import { assertGuestKindeSourceCiphertextUnchanged } from '../sync/guestKindeSourceCiphertext';
 import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransferPreflight';
 import { captureOnlineLocalSession, prepareOnlineFitnessArchive, readOnlineFitnessSnapshot,
-    submitOnlineDomainOperations, submitOnlinePortableSnapshot, runOnlineGuestImport,
+    submitOnlineDomainOperations, submitOnlinePortableSnapshot, runOnlineGuestImport, inspectOnlineDraftAttempt,
     type OnlineGuestImportOutcome, type OnlineFitnessWriteGuard, type OnlineSessionScope } from '../sync/onlineSessionLocal';
 import type { DomainOperationBatch } from '../sync/domainOperations';
+import type { OnlineDraftAttempt, OnlineDraftAttemptState } from '../sync/onlineDraftAttempt';
 import type { CachedGlobalCatalog } from '../../types';
 import { createOnlineSessionTransport } from '../sync/onlineSessionTransport';
 import { convertOnlineCloudArchive } from '../sync/onlineSessionConversion';
@@ -180,11 +181,18 @@ export function runKindeOnlineGuestImport(options: Options): Promise<OnlineGuest
 
 export function withKindeOnlineFitnessReadiness<T>(
     options: Options,
-    visit: (ready: { owner: string; access: Access; snapshot: Snapshot; sessionWitness: string; isCurrent: () => boolean }) => Promise<T>,
+    visit: (ready: { owner: string; access: Access; snapshot: Snapshot; sessionWitness: string; isCurrent: () => boolean;
+        inspectDraftAttempt: (name: string, marker: OnlineDraftAttempt) => Promise<OnlineDraftAttemptState> }) => Promise<T>,
 ) {
     return withKindeOnlineArchive(options, async ({ owner, access, snapshot, scope }) => {
         const isCurrent = () => scope.current() && scope.online();
-        const value = await visit({ owner, access, snapshot, sessionWitness: scope.sessionWitness, isCurrent });
+        const inspectDraftAttempt = async (name: string, marker: OnlineDraftAttempt) => {
+            if (!isCurrent()) throw new KindeCandidateBoundaryError();
+            const result = await inspectOnlineDraftAttempt(scope, name, marker, snapshot);
+            if (!isCurrent()) throw new KindeCandidateBoundaryError();
+            return result;
+        };
+        const value = await visit({ owner, access, snapshot, sessionWitness: scope.sessionWitness, isCurrent, inspectDraftAttempt });
         if (!isCurrent()) throw new KindeCandidateBoundaryError();
         return value;
     });
@@ -255,7 +263,7 @@ function applyKindeOnlinePortableFile(options: PortableOptions, mode: ImportMode
         // Readiness-pending refers to a pre-existing intent, never this file.
         if (result.kind !== 'ready') throw new KindeCandidateBoundaryError();
         if (result.value === 'unchanged') return { kind: 'already-current' };
-        if (result.value === 'acknowledged') return { kind: 'cloud-acknowledged' };
+        if (result.value === 'acknowledged' || result.value === 'acknowledged-refresh-required') return { kind: 'cloud-acknowledged' };
         if (result.value === 'pending') return { kind: 'local-pending', pendingCount: 1 };
         throw new KindeCandidateBoundaryError();
     });
