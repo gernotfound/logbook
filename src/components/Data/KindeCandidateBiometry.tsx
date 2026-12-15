@@ -43,5 +43,5 @@ export function KindeCandidateBiometry({ realm, isActive = true }: { realm: Real
     const { snapshot } = realm.state;
     return <KindeOnlineEditor realm={realm} snapshot={snapshot} label="il profilo biometrico"
         open={active => active.openProfileDraft()} saveDraft={(active, draft) => active.saveProfileDraft(draft)}
-        render={(draft, save, discard) => <PersistedBiometry realm={realm} snapshot={snapshot} draft={draft} save={save} discard={discard} />} />;
+        View={PersistedBiometry} />;
 }

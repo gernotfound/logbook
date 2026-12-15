@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentType } from 'react';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { useDialogStore } from '../../store/useDialogStore';
 
@@ -7,11 +7,11 @@ type Snapshot = Extract<Realm['state'], { phase: 'ready' }>['snapshot'];
 type DraftSave = Awaited<ReturnType<Realm['savePlanningDraft']>>;
 
 export function KindeOnlineEditor<Draft extends { close: () => void; discard: () => void }>({
-    realm, snapshot, open, saveDraft, render, label,
+    realm, snapshot, open, saveDraft, View, label,
 }: {
     realm: Realm; snapshot: Snapshot; open: (realm: Realm) => Promise<Draft>;
     saveDraft: (realm: Realm, draft: Draft) => Promise<DraftSave>;
-    render: (draft: Draft, save: () => Promise<DraftSave>, discard: () => void) => ReactNode;
+    View: ComponentType<{ realm: Realm; snapshot: Snapshot; draft: Draft; save: () => Promise<DraftSave>; discard: () => void }>;
     label: string;
 }) {
     const latest = useRef({ realm, open });
@@ -51,7 +51,7 @@ export function KindeOnlineEditor<Draft extends { close: () => void; discard: ()
     const entry = opened?.snapshot === snapshot && opened.isCurrent() && error !== snapshot ? opened : null;
     if (!entry) return error === snapshot
         ? <p role="alert">Impossibile aprire {label}. La bozza esistente è conservata. <button type="button" className="btn" onClick={() => { setError(null); setOpened(null); setRetry(value => value + 1); }}>Riprova</button></p>
-        : <p role="status">Apertura {label}…</p>;
+        : <p role="status">Apertura in corso…</p>;
     const save = async () => {
         if (saving.current || !entry.isCurrent()) throw new Error('Sessione cambiata.');
         saving.current = true;
@@ -68,6 +68,6 @@ export function KindeOnlineEditor<Draft extends { close: () => void; discard: ()
             setRetry(value => value + 1);
         } catch { if (entry.isCurrent()) await showAlert('Impossibile eliminare la bozza.'); }
     };
-    return render(entry.draft, save, () => { void discard(); });
+    return <View realm={realm} snapshot={snapshot} draft={entry.draft} save={save} discard={() => { void discard(); }} />;
 }
 

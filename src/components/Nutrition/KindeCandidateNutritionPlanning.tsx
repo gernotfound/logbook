@@ -19,13 +19,14 @@ function OrdinaryPlanning({ realm }: { realm: Realm }) {
     return snapshot ? <NutritionPlanningForm editor={editor} /> : null;
 }
 
-function PersistedPlanningForm({ realm, snapshot, draft, onSave, onDiscard }: {
+function PersistedPlanningForm({ realm, snapshot, draft, save, discard }: {
     realm: Realm; snapshot: Snapshot; draft: KindePlanningDraft;
-    onSave: () => Promise<'durable' | 'local-pending'>; onDiscard: () => void;
+    save: () => ReturnType<Realm['savePlanningDraft']>; discard: () => void;
 }) {
     const showAlert = useDialogStore(state => state.showAlert);
     const editor = useNutritionPlanningEditor({
-        owner: snapshot.owner, data: snapshot.data, capture: realm.captureEditWitness, draft, dispatch: onSave,
+        owner: snapshot.owner, data: snapshot.data, capture: realm.captureEditWitness, draft,
+        dispatch: async () => (await save()).outcome.kind === 'local-pending' ? 'local-pending' : 'durable',
     }, showAlert);
     return <>
         {draft.initial.submitted && <p role="status">Salvataggio da verificare. La bozza è conservata sul dispositivo.</p>}
@@ -33,7 +34,7 @@ function PersistedPlanningForm({ realm, snapshot, draft, onSave, onDiscard }: {
             <NutritionPlanningForm editor={editor} />
         </fieldset>
         {(editor.saveStatus === 'device-draft' || draft.initial.submitted)
-            && <button type="button" className="btn" onClick={onDiscard}>Elimina bozza locale</button>}
+            && <button type="button" className="btn" onClick={discard}>Elimina bozza locale</button>}
     </>;
 }
 
@@ -43,8 +44,5 @@ export function KindeCandidateNutritionPlanning({ realm, isActive = true }: { re
     const { snapshot } = realm.state;
     return <KindeOnlineEditor realm={realm} snapshot={snapshot} label="la pianificazione"
             open={active => active.openPlanningDraft()} saveDraft={(active, draft) => active.savePlanningDraft(draft)}
-            render={(draft, save, discard) => <PersistedPlanningForm realm={realm}
-                snapshot={snapshot}
-                draft={draft} onSave={async () => (await save()).outcome.kind === 'local-pending' ? 'local-pending' : 'durable'}
-                onDiscard={discard} />} />;
+            View={PersistedPlanningForm} />;
 }
