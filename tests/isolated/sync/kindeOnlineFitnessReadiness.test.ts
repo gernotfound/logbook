@@ -11,6 +11,7 @@ import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent, restore
 import { isVaultUnlocked, unlockVaultForOwner, requireUnlockedLocalKey } from '../../../src/lib/sync/secureArchiveSession';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
+import { openKindeCandidateRoutineDraft } from '../../../src/lib/auth/kindeCandidateRoutineDraft';
 import { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenceJson, prepareKindeOnlineDeviceEvidenceJson } from '../../../src/lib/auth/kindeOnlineExport';
 import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { decodeCloudAccountKey } from '../../../src/lib/sync/cloudAccountKeyMaterial';
@@ -525,6 +526,77 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                     expect(classifyOnlineDraftAttempt(file.device.envelope.draftAttempts, 'draft_routine', marker)).toBe('recovery');
                     expect(file.device.envelope.recovery).toHaveLength(1);
                 } finally { grant.release(); }
+            } finally { reopened.close(); }
+        } finally { f.close(); }
+    });
+
+    it('reconciles an exact no-op after cleanup failure and refreshes a stale same-session view automatically', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const realm = await openKindeOnlineFitnessRealm(options);
+            const slot = protectedDeviceKey('draft_routine', owner);
+            try {
+                const first = await realm.openRoutineDraft();
+                first.write({ name: 'Scheda confermata', exercises: [] });
+                expect(await realm.saveRoutineDraft(first)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+                const id = realm.snapshot()!.data.routines![0].id;
+                const same = await realm.openRoutineDraft(id);
+                const removeItem = localStorage.removeItem.bind(localStorage);
+                const failure = vi.spyOn(localStorage, 'removeItem').mockImplementation(key => {
+                    if (key === slot) throw new Error('device cleanup failed');
+                    removeItem(key);
+                });
+                try {
+                    expect(await realm.saveRoutineDraft(same)).toMatchObject({ outcome: { kind: 'local-only' }, draftCleared: false });
+                } finally { failure.mockRestore(); }
+                const retained = localStorage.getItem(slot);
+                expect(retained).toMatch(/^tlb-sealed:v1:/);
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+                expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 2),
+                    operation: { type: 'profile.patch', patch: { height: '183' } } })).toEqual({ kind: 'acknowledged' });
+                // The realm still displays its older view. Opening the exact
+                // draft may refresh it, but must not submit or rewrite it.
+                expect(realm.snapshot()?.data.profile?.height).not.toBe('183');
+                const recovered = await realm.openRoutineDraft(id);
+                expect(recovered.initial).toMatchObject({ name: 'Scheda confermata', submitted: false, editing: true });
+                expect(realm.snapshot()?.data.profile?.height).toBe('183');
+                expect(localStorage.getItem(slot)).toBeNull();
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+            } finally { realm.close(); }
+        } finally { f.close(); }
+    });
+
+    it('preserves a previous P3 submitted marker even when the current target has identical visible content', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const realm = await openKindeOnlineFitnessRealm(options);
+            const data = realm.snapshot()!.data;
+            realm.close();
+            // The real P3 editor writer had no attempt registration parameter.
+            // Simulate that old marker surviving an ambiguous transaction.
+            const legacy = await openKindeCandidateRoutineDraft({ owner, revision: 1, permitted: () => true });
+            let id: string;
+            try {
+                id = legacy.handle.initial.routineId;
+                legacy.handle.write({ name: 'Bozza precedente', exercises: [] });
+                expect(legacy.prepare(data).beforeCommit({ owner, consentRevision: 1, data })).toBe(true);
+            } finally { legacy.handle.close(); }
+            const slot = protectedDeviceKey('draft_routine', owner);
+            const bytes = localStorage.getItem(slot);
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'routine.create', routine: { id: id!, name: 'Bozza precedente', exercises: [] } } })).toEqual({ kind: 'acknowledged' });
+            const reopened = await openKindeOnlineFitnessRealm(options);
+            try {
+                const recovered = await reopened.openRoutineDraft();
+                expect(recovered.initial).toMatchObject({ name: 'Bozza precedente', submitted: true });
+                expect(localStorage.getItem(slot)).toBe(bytes);
+                await expect(reopened.saveRoutineDraft(recovered)).rejects.toThrow('già tentato');
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+                expect(localStorage.getItem(slot)).toBe(bytes);
             } finally { reopened.close(); }
         } finally { f.close(); }
     });

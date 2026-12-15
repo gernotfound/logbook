@@ -55,6 +55,7 @@ type SaveStatus = { kind: 'local-pending' | 'cloud-acknowledged'; vault: Persist
 type DraftHandle = KindeRoutineDraft | KindeExerciseDraft | KindeMeasurementDraft
     | KindeSleepDraft | KindeStepsDraft | KindeCardioDraft | KindeCycleDraft | KindeWorkoutDraft | KindeHistoryWorkoutDraft;
 type DraftSave = { outcome: MutationOutcome; draftCleared: boolean };
+class OnlineDraftViewChanged extends Error {}
 
 export type KindeCandidateFitnessRealm = {
     isCurrent: () => boolean;
@@ -503,18 +504,31 @@ async function openFitnessRealm({
                     } finally { grant.release(); }
                 }
                 const result = await withKindeOnlineFitnessReadiness({ ...request, stillCurrent: draftCurrent }, async ready => {
-                    if (ready.sessionWitness !== proof.sessionWitness || ready.access.recoveryGeneration !== proof.recoveryGeneration
-                        || ready.snapshot.revision !== proof.revision || !equal(ready.snapshot.data, observed.data)) {
+                    if (ready.sessionWitness !== proof.sessionWitness || ready.access.recoveryGeneration !== proof.recoveryGeneration) {
+                        throw new KindeCandidateBoundaryError();
+                    }
+                    if (ready.snapshot.revision !== proof.revision || !equal(ready.snapshot.data, observed.data)) {
                         // The initializer was built from the older visible data.
                         // Never clear a draft and then initialize from that data.
-                        throw new KindeCandidateBoundaryError();
+                        throw new OnlineDraftViewChanged();
                     }
                     return ready.inspectDraftAttempt(name, marker);
                 });
                 if (result.kind !== 'ready' || !draftCurrent() || readiness !== proof) throw new KindeCandidateBoundaryError();
                 return result.value;
             };
-            const opened = await create(visible.data, scope);
+            let opened: KindeCatalogDraftController<T>;
+            try {
+                opened = await create(visible.data, scope);
+            } catch (error) {
+                if (!(error instanceof OnlineDraftViewChanged) || protocol !== 4 || !draftCurrent()) throw error;
+                // No device cleanup occurred before the mismatch. Retry the
+                // open once on a freshly verified same-session view; this is
+                // not a rebase or a retry of the original business intent.
+                const refreshed = await load();
+                if (!draftCurrent()) throw new KindeCandidateBoundaryError();
+                opened = await create(refreshed.data, scope);
+            }
             if (!draftCurrent()) {
                 opened.handle.close();
                 throw new KindeCandidateBoundaryError();
