@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { useKindeAccountSession } from '../../../src/contexts/auth/useKindeAccountSession';
 import { KindeCandidateRestorePanel } from '../../../src/components/UI/KindeCandidateRestorePanel';
+import { KindeOnlineRecoveryPanel } from '../../../src/components/UI/KindeOnlineRecoveryPanel';
+import { useDialogStore } from '../../../src/store/useDialogStore';
 
 type Session = Pick<ReturnType<typeof useKindeAccountSession>, 'busy' | 'restoreCandidateBackup' | 'importCandidateBackup'>;
 const selected = (contents: string) => {
@@ -123,5 +125,80 @@ describe('CF-05 candidate-only restore entry', () => {
         second.unmount();
         await act(async () => { release('{}'); await pending; });
         expect(restore).not.toHaveBeenCalled();
+    });
+});
+
+type RecoveryAction = ReturnType<typeof useKindeAccountSession>['recoverOnlineChanges'];
+type RecoveryPreview = Parameters<Parameters<RecoveryAction>[0]>[0];
+const sourceId = 'interrupted-save-001';
+const recoveryPreview: RecoveryPreview = { sources: [{
+    revision: 3, sourceId, sourceHash: 'a'.repeat(64), resolved: [], units: [
+        { id: 'height-unit', category: 'profile', status: 'available', parts: [{ path: '', fields: ['profile', 'height'],
+            original: { present: true, value: '170' }, proposed: { present: true, value: '180' }, current: { present: true, value: '170' } }] },
+        { id: 'steps-unit', category: 'steps', status: 'conflict', parts: [{ path: 'nutrition_months/2026-12', fields: ['2026-12-10', 'steps'],
+            original: { present: true, value: 1000 }, proposed: { present: true, value: 2000 }, current: { present: true, value: 3000 } }] },
+    ],
+}] };
+
+describe('P4 explicit selective recovery UI', () => {
+    it('sends only selected choices, disables overwrite of divergent data and distinguishes pending', async () => {
+        const accepted = vi.fn();
+        const recover = vi.fn<RecoveryAction>().mockImplementation(async (choose, current) => {
+            const result = await choose(recoveryPreview);
+            expect(current()).toBe(true);
+            accepted(result);
+            return { kind: 'local-pending', pendingCount: 1 };
+        });
+        vi.spyOn(useDialogStore.getState(), 'showConfirm').mockResolvedValue(true);
+        render(<KindeOnlineRecoveryPanel session={{ busy: false, recoverOnlineChanges: recover }} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Verifica modifiche da recuperare' }));
+        const profile = await screen.findByLabelText('Scelta: Profilo');
+        expect(screen.getByText('180')).toBeTruthy();
+        expect(screen.getByText('3000')).toBeTruthy();
+        expect((screen.getByRole('button', { name: 'Applica scelte' }) as HTMLButtonElement).disabled).toBe(true);
+        const steps = screen.getByLabelText('Scelta: Passi — 10/12/2026') as HTMLSelectElement;
+        expect([...steps.options].find(option => option.value === 'recover')?.disabled).toBe(true);
+        fireEvent.change(profile, { target: { value: 'recover' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Applica scelte' }));
+        await screen.findByText(/conferma del server è ancora in attesa/);
+        expect(accepted).toHaveBeenCalledWith({ sourceId, choices: [{ unitId: 'height-unit', decision: 'recover' }] });
+        expect(screen.queryByText('Recupero confermato dal server.')).toBeNull();
+    });
+
+    it.each(['offline', 'unmount'] as const)('abandons an open confirmation on %s and never submits the selection', async boundary => {
+        const accepted = vi.fn();
+        let confirm!: (value: boolean) => void;
+        vi.spyOn(useDialogStore.getState(), 'showConfirm').mockImplementation(() => new Promise(resolve => { confirm = resolve; }));
+        const recover = vi.fn<RecoveryAction>().mockImplementation(async (choose, current) => {
+            accepted(await choose(recoveryPreview), current());
+            return { kind: 'cancelled' };
+        });
+        const ui = render(<KindeOnlineRecoveryPanel session={{ busy: false, recoverOnlineChanges: recover }} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Verifica modifiche da recuperare' }));
+        fireEvent.change(await screen.findByLabelText('Scelta: Profilo'), { target: { value: 'recover' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Applica scelte' }));
+        await act(async () => {
+            if (boundary === 'unmount') ui.unmount();
+            else window.dispatchEvent(new Event('offline'));
+            confirm(true);
+        });
+        expect(accepted).toHaveBeenCalledExactlyOnceWith(null, false);
+        expect(screen.queryByText('180')).toBeNull();
+        expect(screen.queryByText('Recupero confermato dal server.')).toBeNull();
+    });
+
+    it('records an explicit keep-current choice without claiming a new server write', async () => {
+        vi.spyOn(useDialogStore.getState(), 'showConfirm').mockResolvedValue(true);
+        const selected = vi.fn();
+        const recover = vi.fn<RecoveryAction>().mockImplementation(async choose => {
+            selected(await choose(recoveryPreview));
+            return { kind: 'resolved-without-cloud-write' };
+        });
+        render(<KindeOnlineRecoveryPanel session={{ busy: false, recoverOnlineChanges: recover }} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Verifica modifiche da recuperare' }));
+        fireEvent.change(await screen.findByLabelText('Scelta: Passi — 10/12/2026'), { target: { value: 'keep-current' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Applica scelte' }));
+        await screen.findByText(/Nessun nuovo salvataggio sul server era necessario/);
+        expect(selected).toHaveBeenCalledWith({ sourceId, choices: [{ unitId: 'steps-unit', decision: 'keep-current' }] });
     });
 });

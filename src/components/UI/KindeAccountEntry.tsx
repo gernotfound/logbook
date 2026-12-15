@@ -277,7 +277,7 @@ function KindeAccountEntryView({
             <KindeOnlineRecoveryPanel key={view.generation} session={session} />
         </Suspense></div>
         <div className="settings-detail-card">
-                <KindeCandidateJsonPanel label="Copia di recupero" sessionBusy={busy}
+            <KindeCandidateJsonPanel label="Copia di recupero" sessionBusy={busy}
                     prepareFile={session.prepareOnlineRecoveryEvidence} prepareLabel="Prepara copia di recupero"
                     downloadLabel="Scarica copia di recupero" errorMessage="Non è stato possibile verificare tutte le fonti della copia.">
                     <h2>Copia di recupero</h2><p>Conserva separatamente i dati del server e le copie locali, comprese le modifiche non confermate. Non è un backup ripristinabile.</p>

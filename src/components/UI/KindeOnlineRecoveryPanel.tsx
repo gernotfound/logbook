@@ -64,15 +64,20 @@ export function KindeOnlineRecoveryPanel({ session }: { session: Session }) {
     const generation = useRef(0);
     const running = useRef(false);
     const resolver = useRef<((value: Selection) => void) | null>(null);
+    const confirming = useRef(false);
+    const [confirmingChoice, setConfirmingChoice] = useState(false);
     const cancelPreview = () => {
         resolver.current?.(null);
         resolver.current = null;
     };
     useEffect(() => {
         mounted.current = true;
-        const interrupt = () => {
+        const invalidateSelection = () => {
             generation.current++;
             cancelPreview();
+        };
+        const interrupt = () => {
+            invalidateSelection();
             setPreview(null);
             setChoices({});
             if (running.current) setPhase('error');
@@ -82,8 +87,7 @@ export function KindeOnlineRecoveryPanel({ session }: { session: Session }) {
         document.addEventListener('freeze', interrupt);
         return () => {
             mounted.current = false;
-            generation.current++;
-            cancelPreview();
+            invalidateSelection();
             window.removeEventListener('offline', interrupt);
             window.removeEventListener('pagehide', interrupt);
             document.removeEventListener('freeze', interrupt);
@@ -123,20 +127,27 @@ export function KindeOnlineRecoveryPanel({ session }: { session: Session }) {
     };
     const source = preview?.sources[sourceIndex];
     const apply = async () => {
-        if (!source || !resolver.current || !Object.keys(choices).length) return;
+        if (!source || !resolver.current || !Object.keys(choices).length || confirming.current) return;
         const resolve = resolver.current;
         const selected = source.units.flatMap(unit => Object.hasOwn(choices, unit.id)
             ? [{ unitId: unit.id, decision: choices[unit.id] }] : []);
         if (!selected.length) return;
-        const accepted = await useDialogStore.getState().showConfirm(
-            'Applica le sole scelte selezionate? Le altre modifiche rimangono da esaminare. Le copie originali restano conservate.',
-            'Conferma recupero');
-        if (resolver.current !== resolve || !mounted.current || !accepted) return;
-        resolver.current = null;
-        setPreview(null);
-        setChoices({});
-        setPhase('working');
-        resolve({ sourceId: source.sourceId, choices: selected });
+        confirming.current = true;
+        setConfirmingChoice(true);
+        try {
+            const accepted = await useDialogStore.getState().showConfirm(
+                'Applica le sole scelte selezionate? Le altre modifiche rimangono da esaminare. Le copie originali restano conservate.',
+                'Conferma recupero');
+            if (resolver.current !== resolve || !mounted.current || !accepted) return;
+            resolver.current = null;
+            setPreview(null);
+            setChoices({});
+            setPhase('working');
+            resolve({ sourceId: source.sourceId, choices: selected });
+        } finally {
+            confirming.current = false;
+            if (mounted.current) setConfirmingChoice(false);
+        }
     };
     return <section aria-label="Recupera modifiche interrotte">
         <h2>Recupera modifiche interrotte</h2>
@@ -146,7 +157,7 @@ export function KindeOnlineRecoveryPanel({ session }: { session: Session }) {
         </button>}
         {source && phase === 'choosing' && <>
             <label>Salvataggio da verificare
-                <select value={sourceIndex} onChange={event => {
+                <select value={sourceIndex} disabled={confirmingChoice} onChange={event => {
                     setSourceIndex(Number(event.target.value)); setChoices({});
                 }}>
                     {preview?.sources.map((item, index) => <option key={item.sourceId} value={index}>
@@ -169,7 +180,7 @@ export function KindeOnlineRecoveryPanel({ session }: { session: Session }) {
                         </dl>
                     </details>)}
                 <label>Scelta
-                    <select aria-label={'Scelta: ' + groupLabel(unit)} value={choices[unit.id] ?? ''} onChange={event => {
+                    <select aria-label={'Scelta: ' + groupLabel(unit)} value={choices[unit.id] ?? ''} disabled={confirmingChoice} onChange={event => {
                         const decision = event.target.value;
                         setChoices(previous => {
                             const next = { ...previous };
@@ -184,8 +195,8 @@ export function KindeOnlineRecoveryPanel({ session }: { session: Session }) {
                     </select>
                 </label>
             </fieldset>)}
-            <button type="button" className="btn btn-primary" disabled={!Object.keys(choices).length} onClick={() => { void apply(); }}>Applica scelte</button>
-            <button type="button" className="btn" onClick={() => { cancelPreview(); setPreview(null); setChoices({}); setPhase('working'); }}>Annulla</button>
+            <button type="button" className="btn btn-primary" disabled={confirmingChoice || !Object.keys(choices).length} onClick={() => { void apply(); }}>Applica scelte</button>
+            <button type="button" className="btn" disabled={confirmingChoice} onClick={() => { cancelPreview(); setPreview(null); setChoices({}); setPhase('working'); }}>Annulla</button>
         </>}
         {phase === 'empty' && <p role="status">Non ci sono salvataggi interrotti da esaminare.</p>}
         {phase === 'cancelled' && <p role="status">Scelta annullata. Le modifiche restano conservate.</p>}
