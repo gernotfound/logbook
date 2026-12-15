@@ -28,7 +28,7 @@ declare global {
     interface Window { kindeReplicaFixture?: KindeCandidateFitnessRealm }
 }
 
-type ClientKind = 'fitness' | 'planning' | 'consent' | 'withdrawal' | 'account-app';
+type ClientKind = 'fitness' | 'planning' | 'consent' | 'withdrawal' | 'account-app' | 'online-account-app';
 type ClientBundle = { code: string; css: string };
 
 // Bundles depend only on tracked source, not a test's cookies, D1, vault or
@@ -48,13 +48,30 @@ export function buildClient(kind: ClientKind): Promise<ClientBundle> {
 async function compileClient(kind: ClientKind): Promise<ClientBundle> {
     const entries: Record<ClientKind, URL> = {
         'account-app': new URL('./kindeAppBrowserEntry.tsx', import.meta.url),
+        'online-account-app': new URL('./kindeAppBrowserEntry.tsx', import.meta.url),
         planning: new URL('./kindePlanningBrowserEntry.ts', import.meta.url),
         consent: new URL('../../src/lib/auth/kindeCandidateConsent.ts', import.meta.url),
         withdrawal: new URL('../../src/lib/auth/kindeCandidateWithdrawal.ts', import.meta.url),
         fitness: new URL('../../src/lib/auth/kindeCandidateFitnessRealm.ts', import.meta.url),
     };
+    const selectorPath = fileURLToPath(new URL('../../src/lib/auth/accountFitnessProtocol.ts', import.meta.url)).replaceAll('\\', '/');
+    let selectedOnline = false;
     const output = await build({
         configFile: false, envDir: false, publicDir: false, logLevel: 'error',
+        // Select P4 at compile time in this disposable App bundle only. No
+        // runtime override, source edit or production configuration change.
+        plugins: kind === 'online-account-app' ? [{
+            name: 'fixture-online-account-build',
+            enforce: 'pre',
+            transform(code, id) {
+                if (id.replaceAll('\\', '/') !== selectorPath) return;
+                if (selectedOnline || code.split('return 3;').length !== 2) {
+                    throw new Error('Account protocol selector changed');
+                }
+                selectedOnline = true;
+                return code.replace('return 3;', 'return 4;');
+            },
+        }] : [],
         define: {
             __APP_VERSION__: JSON.stringify('kinde-e2e-fixture'),
             // Shared production Settings renders release metadata even in an
@@ -70,10 +87,11 @@ async function compileClient(kind: ClientKind): Promise<ClientBundle> {
                 entry: fileURLToPath(entries[kind]),
                 formats: ['es'],
             },
-            ...((kind === 'planning' || kind === 'account-app')
+            ...((kind === 'planning' || kind === 'account-app' || kind === 'online-account-app')
                 ? { rolldownOptions: { output: { codeSplitting: false } } } : {}),
         },
     });
+    if (kind === 'online-account-app' && !selectedOnline) throw new Error('P4 was not selected in the fixture');
     const builds = Array.isArray(output) ? output : [output];
     const files = builds.flatMap(item => 'output' in item ? item.output : []);
     const chunks = files.filter(file => file.type === 'chunk');

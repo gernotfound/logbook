@@ -69,14 +69,15 @@ export async function withKindeHostedPwa<T>(
         setSubject: (subject: string) => void;
         additionalDevice: () => Promise<Page>;
         activeReplicaCount: () => number;
+        onlineActivationReceipts: () => number;
         activityMarkers: () => number;
         finishHealthErasure: () => Promise<void>;
         holdNextForegroundAccess: () => { observed: () => boolean; release: () => void };
         holdNextLogoutReply: () => { observed: () => boolean; release: () => void };
     }) => Promise<T>,
-    { guestTransfer = false, authGateBudget }: { guestTransfer?: boolean; authGateBudget?: number } = {},
+    { guestTransfer = false, authGateBudget, onlineAccount = false }: { guestTransfer?: boolean; authGateBudget?: number; onlineAccount?: boolean } = {},
 ): Promise<T> {
-    const client = await buildClient('account-app');
+    const client = await buildClient(onlineAccount ? 'online-account-app' : 'account-app');
     // These are the same first-paint assets loaded by index.html in production.
     // The isolated app bundle alone does not include them.
     const appearanceAssets = new Map(await Promise.all([
@@ -222,7 +223,7 @@ export async function withKindeHostedPwa<T>(
         };
         const first = await createDevice();
         const second = await createDevice();
-        const countRows = (table: 'auth_sessions' | 'sync_receipts' | 'kinde_account_activity') => {
+        const countRows = (table: 'auth_sessions' | 'sync_receipts' | 'online_sync_receipts' | 'online_conversion_receipts' | 'kinde_account_activity') => {
             const count = provider.sqlite.prepare('SELECT COUNT(*) AS count FROM ' + table).get()?.count;
             if (typeof count !== 'number') throw new Error('D1 count unavailable for ' + table);
             return count;
@@ -261,7 +262,8 @@ export async function withKindeHostedPwa<T>(
                 return row.count;
             },
             sessions: () => countRows('auth_sessions'),
-            receipts: () => countRows('sync_receipts'),
+            receipts: () => countRows(onlineAccount ? 'online_sync_receipts' : 'sync_receipts'),
+            onlineActivationReceipts: () => countRows('online_conversion_receipts'),
             activityMarkers: () => countRows('kinde_account_activity'),
             setSubject: provider.setSubject,
             finishHealthErasure: async () => {

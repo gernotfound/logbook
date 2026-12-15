@@ -851,3 +851,63 @@ test('account Settings preserve theme, focus and diary navigation across narrow 
         expect(receipts()).toBe(0);
     });
 });
+
+test('the real P4 App preserves an incomplete encrypted plan through navigation, reload and a new session', async ({ browser }) => {
+    test.setTimeout(120_000);
+    await withKindeHostedPwa(browser, async ({ first, second, receipts, onlineActivationReceipts, activeReplicaCount }) => {
+        await first.bringToFront();
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        await openKindeAccountArchive(first, 'nutrition', 'Pianificazione');
+        await expect.poll(onlineActivationReceipts).toBe(1);
+        expect(activeReplicaCount()).toBe(0);
+        const notes = first.getByRole('textbox', { name: /Note/ });
+        const days = first.getByLabel(/Giorni ON/);
+        const value = 'Bozza privata non inviata';
+        await notes.fill(value);
+        await days.fill('');
+        await expect(first.getByText(/Bozza cifrata conservata/)).toBeVisible();
+        const rawDraft = () => first.evaluate(() => {
+            const keys = Object.keys(localStorage).filter(key => key.endsWith(':sealed:draft_nutrition_planning'));
+            return keys.map(key => localStorage.getItem(key));
+        });
+        const sealed = await rawDraft();
+        expect(sealed).toHaveLength(1);
+        expect(sealed[0]).toMatch(/^tlb-sealed:v1:/);
+        expect(sealed[0]).not.toContain(value);
+        expect(receipts()).toBe(0);
+        await first.getByRole('tab', { name: 'Pasti', exact: true }).click();
+        await first.getByRole('tab', { name: 'Pianificazione', exact: true }).click();
+        await expect(notes).toHaveValue(value);
+        await expect(days).toHaveValue('');
+        await first.reload();
+        await openKindeAccountArchive(first, 'nutrition', 'Pianificazione');
+        await expect(notes).toHaveValue(value);
+        await expect(days).toHaveValue('');
+        expect(await rawDraft()).toEqual(sealed);
+        expect(receipts()).toBe(0);
+
+        await second.bringToFront();
+        await signIn(second);
+        await openKindeAccountArchive(second, 'nutrition', 'Pianificazione');
+        await expect(second.getByRole('textbox', { name: /Note/ })).not.toHaveValue(value);
+        await first.bringToFront();
+        await first.reload();
+        await signIn(first);
+        await openKindeAccountArchive(first, 'nutrition', 'Pianificazione');
+        await expect(notes).toHaveValue(value);
+        await expect(days).toHaveValue('');
+        expect(receipts()).toBe(0);
+        await days.fill('3');
+        await first.getByRole('button', { name: 'Salva pianificazione' }).click();
+        await expect.poll(receipts).toBe(1);
+        await expect(notes).toHaveValue(value);
+        await expect(days).toHaveValue('3');
+        await expect.poll(rawDraft).toEqual([]);
+        expect(activeReplicaCount()).toBe(0);
+        expect(onlineActivationReceipts()).toBe(1);
+    }, { onlineAccount: true });
+});

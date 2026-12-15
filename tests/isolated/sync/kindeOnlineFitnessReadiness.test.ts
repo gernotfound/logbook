@@ -192,67 +192,6 @@ describe('authenticated online readiness, before runtime integration', () => {
         } finally { f.close(); }
     });
 
-    it('preserves raw planning input across realm closure and a replacement session, then saves only on explicit action', async () => {
-        const f = await createCloudKeyHttpFixture([uid]);
-        try {
-            await switched(f);
-            const first = await openKindeOnlineFitnessRealm({ ...firstPartySession(f, (_path, _init, response) => response), expected: principal });
-            const slot = protectedDeviceKey('draft_nutrition_planning', owner);
-            const original = await first.openPlanningDraft();
-            original.write({ ...original.initial.values, notes: 'Bozza privata', onDaysCount: '' });
-            const raw = localStorage.getItem(slot);
-            expect(raw).toMatch(/^tlb-sealed:v1:/);
-            expect(raw).not.toContain('Bozza privata');
-            expect(f.count('online_sync_receipts', uid)).toBe(0);
-            first.close();
-            expect(() => original.write({ ...original.initial.values, notes: 'Stale' })).toThrow();
-            const issued = await issueVerifiedSession(f.db, uid);
-            f.sessions.set(uid, { cookies: issued.setCookies.map((x: string) => x.split(';')[0]).join('; '),
-                csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
-            const next = await openKindeOnlineFitnessRealm({ ...firstPartySession(f, (_path, _init, response) => response), expected: principal });
-            try {
-                const recovered = await next.openPlanningDraft();
-                expect(recovered.initial).toMatchObject({ submitted: false, dirty: true,
-                    values: { notes: 'Bozza privata', onDaysCount: '' } });
-                expect(localStorage.getItem(slot)).toBe(raw);
-                await expect(next.savePlanningDraft(recovered)).rejects.toThrow('Pianificazione non valida');
-                expect(f.count('online_sync_receipts', uid)).toBe(0);
-                recovered.write({ ...recovered.initial.values, onDaysCount: '3' });
-                expect(await next.savePlanningDraft(recovered)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
-                expect(next.snapshot()?.data.nutritionPlanning).toMatchObject({ notes: 'Bozza privata', onDaysCount: 3 });
-                expect(localStorage.getItem(slot)).toBeNull();
-                expect(f.count('online_sync_receipts', uid)).toBe(1);
-            } finally { next.close(); }
-        } finally { f.close(); }
-    });
-
-    it('preserves a divergent planning draft and the independently updated server plan', async () => {
-        const f = await createCloudKeyHttpFixture([uid]);
-        try {
-            await switched(f);
-            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
-            const first = await openKindeOnlineFitnessRealm(options);
-            const slot = protectedDeviceKey('draft_nutrition_planning', owner);
-            const original = await first.openPlanningDraft();
-            original.write({ ...original.initial.values, notes: 'Bozza in conflitto' });
-            const raw = localStorage.getItem(slot);
-            first.close();
-            const newer = { ...createDefaultNutritionPlanning(), notes: 'Piano server nuovo' };
-            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
-                operation: { type: 'nutrition-planning.replace', value: newer, origin: 'user-edited' } })).toEqual({ kind: 'acknowledged' });
-            const next = await openKindeOnlineFitnessRealm(options);
-            try {
-                const recovered = await next.openPlanningDraft();
-                expect(recovered.initial.values.notes).toBe('Bozza in conflitto');
-                expect(recovered.matchesBasis(next.snapshot()!.data)).toBe(false);
-                await expect(next.savePlanningDraft(recovered)).rejects.toThrow('pianificazione è cambiata');
-                expect(localStorage.getItem(slot)).toBe(raw);
-                expect(next.snapshot()?.data.nutritionPlanning?.notes).toBe('Piano server nuovo');
-                expect(f.count('online_sync_receipts', uid)).toBe(1);
-            } finally { next.close(); }
-        } finally { f.close(); }
-    });
-
     it('opens a new empty account directly in P4 and reopens without another activation', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
@@ -516,6 +455,67 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 finally { held.delete(name); }
             },
         } });
+    });
+
+    it('preserves raw planning input across realm closure and a replacement session, then saves only on explicit action', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const first = await openKindeOnlineFitnessRealm({ ...firstPartySession(f, (_path, _init, response) => response), expected: principal });
+            const slot = protectedDeviceKey('draft_nutrition_planning', owner);
+            const original = await first.openPlanningDraft();
+            original.write({ ...original.initial.values, notes: 'Bozza privata', onDaysCount: '' });
+            const raw = localStorage.getItem(slot);
+            expect(raw).toMatch(/^tlb-sealed:v1:/);
+            expect(raw).not.toContain('Bozza privata');
+            expect(f.count('online_sync_receipts', uid)).toBe(0);
+            first.close();
+            expect(() => original.write({ ...original.initial.values, notes: 'Stale' })).toThrow();
+            const issued = await issueVerifiedSession(f.db, uid);
+            f.sessions.set(uid, { cookies: issued.setCookies.map((x: string) => x.split(';')[0]).join('; '),
+                csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
+            const next = await openKindeOnlineFitnessRealm({ ...firstPartySession(f, (_path, _init, response) => response), expected: principal });
+            try {
+                const recovered = await next.openPlanningDraft();
+                expect(recovered.initial).toMatchObject({ submitted: false, dirty: true,
+                    values: { notes: 'Bozza privata', onDaysCount: '' } });
+                expect(localStorage.getItem(slot)).toBe(raw);
+                await expect(next.savePlanningDraft(recovered)).rejects.toThrow('Pianificazione non valida');
+                expect(f.count('online_sync_receipts', uid)).toBe(0);
+                recovered.write({ ...recovered.initial.values, onDaysCount: '3' });
+                expect(await next.savePlanningDraft(recovered)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+                expect(next.snapshot()?.data.nutritionPlanning).toMatchObject({ notes: 'Bozza privata', onDaysCount: 3 });
+                expect(localStorage.getItem(slot)).toBeNull();
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+            } finally { next.close(); }
+        } finally { f.close(); }
+    });
+
+    it('preserves a divergent planning draft and the independently updated server plan', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const first = await openKindeOnlineFitnessRealm(options);
+            const slot = protectedDeviceKey('draft_nutrition_planning', owner);
+            const original = await first.openPlanningDraft();
+            original.write({ ...original.initial.values, notes: 'Bozza in conflitto' });
+            const raw = localStorage.getItem(slot);
+            first.close();
+            const newer = { ...createDefaultNutritionPlanning(), notes: 'Piano server nuovo' };
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'nutrition-planning.replace', value: newer, origin: 'user-edited' } })).toEqual({ kind: 'acknowledged' });
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                const recovered = await next.openPlanningDraft();
+                expect(recovered.initial.values.notes).toBe('Bozza in conflitto');
+                expect(recovered.matchesBasis(next.snapshot()!.data)).toBe(false);
+                await expect(next.savePlanningDraft(recovered)).rejects.toThrow('pianificazione è cambiata');
+                expect(localStorage.getItem(slot)).toBe(raw);
+                expect(next.snapshot()?.data.nutritionPlanning?.notes).toBe('Piano server nuovo');
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+            } finally { next.close(); }
+        } finally { f.close(); }
     });
 
     it('reuses the ordinary editor controllers and refreshes the same server archive', async () => {
