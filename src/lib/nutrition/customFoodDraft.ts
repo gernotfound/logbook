@@ -6,6 +6,7 @@ export interface CustomFoodDraft {
     unit: string;
     brand?: string;
     pieceWeight?: string | number;
+    baseQty?: number;
     kcal?: string | number;
     carbs?: string | number;
     pro?: string | number;
@@ -22,6 +23,7 @@ export function customFoodDraftFrom(food: Food): CustomFoodDraft {
         brand: food.brand || '',
         unit: food.unit || 'g',
         pieceWeight: food.servingWeight ?? '',
+        ...(typeof food.baseQty === 'number' && Number.isFinite(food.baseQty) && food.baseQty > 0 && food.baseQty !== 100 ? { baseQty: food.baseQty } : {}),
         kcal: food.kcal !== undefined ? String(food.kcal) : '',
         carbs: food.carbs !== undefined ? String(food.carbs) : '',
         pro: food.pro !== undefined ? String(food.pro) : '',
@@ -32,7 +34,7 @@ export function customFoodDraftFrom(food: Food): CustomFoodDraft {
 export function customFoodValidationInput(draft: CustomFoodDraft) {
     return {
         ...draft,
-        baseQty: 100,
+        baseQty: draft.baseQty ?? 100,
         servingWeight: draft.unit === 'pezzo' ? draft.pieceWeight : null,
     };
 }

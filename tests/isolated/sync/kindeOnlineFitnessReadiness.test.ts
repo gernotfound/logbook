@@ -514,6 +514,100 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
+    it.each(['compatible', 'equivalent', 'dose-conflict', 'removed'] as const)(
+        'recovers a supplement form without consuming the other dated inputs (%s)', async mode => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const first = await openKindeOnlineFitnessRealm(options);
+            const supplement = { id: 'supp-recover', name: 'Integratore prova', unit: 'g', target: 5, portion: 2 };
+            await first.submit({ type: 'supplement.upsert', supplement });
+            const draft = await first.openSupplementDraft();
+            draft.startForm(supplement.id);
+            draft.writeForm('target', '7');
+            const preserved = draft.writeIntake('2026-11-20', supplement.id, '').intakes[0];
+            const slot = protectedDeviceKey('draft_supplements', owner);
+            const raw = localStorage.getItem(slot);
+            first.close();
+            const operation = mode === 'removed' ? { type: 'supplement.delete' as const, id: supplement.id }
+                : { type: 'supplement.edit' as const, supplement: { ...supplement,
+                    name: 'Nome aggiornato', target: mode === 'equivalent' ? 7 : mode === 'dose-conflict' ? 8 : 5 } };
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 2), operation }))
+                .toEqual({ kind: 'acknowledged' });
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                const restored = await next.openSupplementDraft();
+                const review = restored.reviewFormRecovery();
+                expect(review.status).toBe(mode === 'compatible' ? 'available' : mode === 'equivalent' ? 'already-current' : 'conflict');
+                expect(localStorage.getItem(slot)).toBe(raw);
+                if (mode === 'compatible' || mode === 'equivalent') {
+                    expect(review.result).toMatchObject({ name: 'Nome aggiornato', target: 7, portion: 2 });
+                    await expect(next.saveSupplementDraft(restored, { ...review, proposed: { ...review.proposed, target: '99' } }))
+                        .rejects.toThrow('anteprima non più valida');
+                    expect(await next.saveSupplementDraft(restored, review)).toMatchObject({
+                        outcome: { kind: mode === 'compatible' ? 'cloud-acknowledged' : 'local-only' }, draftCleared: true,
+                    });
+                    expect(next.snapshot()?.data.supplements?.[0]).toMatchObject({ name: 'Nome aggiornato', target: 7, portion: 2 });
+                    const reopened = await next.openSupplementDraft();
+                    expect(reopened.initial.form).toBeNull();
+                    expect(reopened.initial.intakes).toEqual([preserved]);
+                    expect(f.count('online_sync_receipts', uid)).toBe(mode === 'compatible' ? 3 : 2);
+                } else {
+                    await expect(next.saveSupplementDraft(restored, review)).rejects.toThrow('anteprima non più valida');
+                    expect(localStorage.getItem(slot)).toBe(raw);
+                    expect(f.count('online_sync_receipts', uid)).toBe(2);
+                }
+            } finally { next.close(); }
+        } finally { f.close(); }
+    });
+
+    it.each(['dose-update', 'unit-change', 'same-id-other-day'] as const)(
+        'recovers only an attributable and unused supplement intake (%s)', async mode => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const first = await openKindeOnlineFitnessRealm(options);
+            const supplement = { id: 'supp-recover-intake', name: 'Integratore prova', unit: 'g', target: 5, portion: 2 };
+            await first.submit({ type: 'supplement.upsert', supplement });
+            const draft = await first.openSupplementDraft();
+            draft.startForm(supplement.id);
+            const date = '2026-11-20';
+            const selected = draft.writeIntake(date, supplement.id, '3').intakes[0];
+            const slot = protectedDeviceKey('draft_supplements', owner);
+            const raw = localStorage.getItem(slot);
+            first.close();
+            const operation = mode === 'same-id-other-day'
+                ? { type: 'supplement-intake.add' as const, date: '2026-11-19', intake: { id: selected.id, supplementId: supplement.id, amount: 3, time: 123 } }
+                : { type: 'supplement.edit' as const, supplement: { ...supplement, target: 8, portion: 4, unit: mode === 'unit-change' ? 'mg' : 'g' } };
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 2), operation }))
+                .toEqual({ kind: 'acknowledged' });
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                const restored = await next.openSupplementDraft();
+                const review = restored.reviewIntakeRecovery(selected.id);
+                expect(review.status).toBe(mode === 'dose-update' ? 'available' : 'conflict');
+                expect(localStorage.getItem(slot)).toBe(raw);
+                if (mode === 'dose-update') {
+                    expect(review.result).toEqual({ date, supplement: supplement.name, unit: 'g', amount: 3 });
+                    expect(await next.saveSupplementDraft(restored, review)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+                    expect(next.snapshot()?.data.nutrition?.[date]?.supplementsIntake).toEqual([
+                        expect.objectContaining({ id: selected.id, supplementId: supplement.id, amount: 3 })]);
+                    const remaining = await next.openSupplementDraft();
+                    expect(remaining.initial.intakes).toEqual([]);
+                    expect(remaining.initial.form?.basis).toMatchObject(supplement);
+                    expect(f.count('online_sync_receipts', uid)).toBe(3);
+                } else {
+                    await expect(next.saveSupplementDraft(restored, review)).rejects.toThrow('anteprima non più valida');
+                    expect(localStorage.getItem(slot)).toBe(raw);
+                    expect(next.snapshot()?.data.nutrition?.[date]).toBeUndefined();
+                    expect(f.count('online_sync_receipts', uid)).toBe(2);
+                }
+            } finally { next.close(); }
+        } finally { f.close(); }
+    });
+
     it('reconciles a lost supplement intake ACK after session replacement without replay or removal of other inputs', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
@@ -836,6 +930,61 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(localStorage.getItem(protectedDeviceKey('draft_custom_food', owner))).toBeNull();
                 expect(f.count('sync_replicas', uid)).toBe(0);
             } finally { realm.close(); }
+        } finally { f.close(); }
+    });
+
+    it.each(['ordinary', 'compatible', 'equivalent', 'nutrient-conflict', 'removed'] as const)(
+        'preserves hidden custom food information and recovers only compatible edits (%s)', async mode => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const first = await openKindeOnlineFitnessRealm(options);
+            const food = { id: 'food-preserve', name: 'Originale', brand: 'Marca', kcal: 100, carbs: 20, pro: 5, fat: 0,
+                baseQty: 50, unit: 'g', servingUnit: 'porzione', category: 'Frutta', fiber: 4, potassium: 120, sodium: 0.1, customExtra: 'preserve' };
+            await first.submit({ type: 'food.upsert', food });
+            const draft = await first.openCustomFoodDraft();
+            const started = draft.start('archive', food.id);
+            draft.write({ ...started.values, name: 'Modifica locale',
+                ...(mode === 'nutrient-conflict' ? { carbs: '25', kcal: '120' } : {}) });
+            const slot = protectedDeviceKey('draft_custom_food', owner);
+            const raw = localStorage.getItem(slot);
+            if (mode === 'ordinary') {
+                expect(await first.saveCustomFoodDraft(draft)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+                expect(first.snapshot()?.data.customFoods?.[0]).toMatchObject({ ...food, name: 'Modifica locale' });
+                expect(localStorage.getItem(slot)).toBeNull();
+                first.close();
+                return;
+            }
+            first.close();
+            const operation = mode === 'removed' ? { type: 'food.delete' as const, id: food.id }
+                : { type: 'food.edit' as const, food: { ...food, fiber: 5, potassium: 135,
+                    name: mode === 'equivalent' ? 'Modifica locale' : food.name } };
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 2), operation }))
+                .toEqual({ kind: 'acknowledged' });
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                const restored = await next.openCustomFoodDraft();
+                const review = restored.reviewRecovery();
+                expect(review.status).toBe(mode === 'compatible' ? 'available' : mode === 'equivalent' ? 'already-current' : 'conflict');
+                expect(localStorage.getItem(slot)).toBe(raw);
+                if (mode === 'compatible' || mode === 'equivalent') {
+                    expect(review.result).toMatchObject({ ...food, name: 'Modifica locale', fiber: 5, potassium: 135 });
+                    await expect(next.saveCustomFoodDraft(restored, { ...review, proposed: { ...review.proposed, name: 'Altra modifica' } }))
+                        .rejects.toThrow('anteprima non più valida');
+                    expect(localStorage.getItem(slot)).toBe(raw);
+                    expect(await next.saveCustomFoodDraft(restored, review)).toMatchObject({
+                        outcome: { kind: mode === 'compatible' ? 'cloud-acknowledged' : 'local-only' }, draftCleared: true,
+                    });
+                    expect(next.snapshot()?.data.customFoods?.[0]).toMatchObject({ ...food, name: 'Modifica locale', fiber: 5, potassium: 135 });
+                    expect(localStorage.getItem(slot)).toBeNull();
+                    expect(f.count('online_sync_receipts', uid)).toBe(mode === 'compatible' ? 3 : 2);
+                } else {
+                    await expect(next.saveCustomFoodDraft(restored, review)).rejects.toThrow('anteprima non più valida');
+                    expect(localStorage.getItem(slot)).toBe(raw);
+                    expect(f.count('online_sync_receipts', uid)).toBe(2);
+                }
+            } finally { next.close(); }
         } finally { f.close(); }
     });
 

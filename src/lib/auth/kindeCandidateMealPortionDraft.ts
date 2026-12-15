@@ -147,7 +147,7 @@ export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope,
                 },
                 discardPristine: () => {
                     const current = device.editable();
-                    if (!current.active || !equal(current.active.values, mealPortionValues(current.active.basis))) return false;
+                    if (!current.active || !matches(current.active, data) || !equal(current.active.values, mealPortionValues(current.active.basis))) return false;
                     // Closing a never-modified editor is not a recovery action.
                     device.discard();
                     return true;

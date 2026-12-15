@@ -35,6 +35,12 @@ describe('shared custom-food draft conversions', () => {
         expect(food).toEqual(before);
     });
 
+    it('keeps the original non-100 reference quantity when editing a supported food', () => {
+        const draft = customFoodDraftFrom({ ...food, baseQty: 50, kcal: 215 });
+        expect(draft.baseQty).toBe(50);
+        expect(validateCustomFood(customFoodValidationInput(draft)).cleanData).toMatchObject({ baseQty: 50, kcal: 215 });
+    });
+
     it('does not invent piece weight and leaves bad numeric text for strict validation', () => {
         const missing = customFoodValidationInput({ ...emptyCustomFoodDraft(), unit: 'pezzo', pieceWeight: '' });
         expect(validateCustomFood(missing).isValid).toBe(false);

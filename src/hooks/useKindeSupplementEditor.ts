@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { useKindeCandidateFitnessLifecycle } from '../contexts/auth/useKindeCandidateFitnessLifecycle';
-import { supplementFormMatches, supplementIntakeMatches, type KindeSupplementDraft, type SupplementDraftRecord } from '../lib/auth/kindeCandidateSupplementDraft';
+import { supplementFormMatches, supplementIntakeMatches, type KindeSupplementDraft, type SupplementDraftRecord, type SupplementRecoveryReview } from '../lib/auth/kindeCandidateSupplementDraft';
 import { EMPTY_SUPPLEMENT_FORM, validateSupplementForm, parseOptionalDose, type SupplementEditorFormValues } from '../lib/nutrition/supplementDraft';
 import { useDialogStore } from '../store/useDialogStore';
 import { useKindeOnlineEditor } from './useKindeOnlineEditor';
@@ -73,8 +73,13 @@ export function useKindeSupplementEditor(realm: Realm, snapshot: Snapshot | null
         ...entry, stale: !!snapshot && !supplementIntakeMatches(entry, snapshot.data),
     }));
     for (const entry of entries) if (entry.date === date) quickInputs[entry.basis.id] = entry.amount;
+    const recover = (review: SupplementRecoveryReview) => lease.save((realm, draft) => realm.saveSupplementDraft(draft, review));
+    const formRecovery = handle && staleForm && !submitted ? { scope: handle, inspect: handle.reviewFormRecovery, current, apply: recover } : null;
+    const intakeRecovery = (id: string) => handle && !submitted && entries.some(entry => entry.id === id && entry.stale) ? {
+        scope: handle, inspect: () => handle.reviewIntakeRecovery(id), current, apply: recover,
+    } : null;
     return {
-        ready: !!handle, failed: lease.failed, reopen: lease.reopen, submitted,
+        formRecovery, intakeRecovery, ready: !!handle, failed: lease.failed, reopen: lease.reopen, submitted,
         form, formVisible, staleForm, entries,
         editor: {
             showForm: formVisible, editing: !!form?.basis, form: form?.values ?? EMPTY_SUPPLEMENT_FORM,

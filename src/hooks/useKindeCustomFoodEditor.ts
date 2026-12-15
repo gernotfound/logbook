@@ -1,6 +1,6 @@
 import { useState, type SetStateAction } from 'react';
 import type { useKindeCandidateFitnessLifecycle } from '../contexts/auth/useKindeCandidateFitnessLifecycle';
-import type { ActiveCustomFoodDraft, CustomFoodLocation, KindeCustomFoodDraft } from '../lib/auth/kindeCandidateCustomFoodDraft';
+import type { ActiveCustomFoodDraft, CustomFoodLocation, KindeCustomFoodDraft, CustomFoodRecoveryReview } from '../lib/auth/kindeCandidateCustomFoodDraft';
 import { validateCustomFood } from '../lib/calc/nutrition';
 import { customFoodValidationInput, emptyCustomFoodDraft, type CustomFoodDraft } from '../lib/nutrition/customFoodDraft';
 import { useDialogStore } from '../store/useDialogStore';
@@ -70,8 +70,13 @@ export function useKindeCustomFoodEditor(realm: Realm, snapshot: Snapshot | null
             return true;
         } catch { if (current()) await showAlert('Errore durante il salvataggio dell’alimento.'); return false; }
     };
+    const stale = !!active && !!snapshot && !!handle && !handle.matchesBasis(snapshot.data.customFoods);
+    const recovery = handle && stale && !submitted ? {
+        scope: handle, inspect: handle.reviewRecovery, current,
+        apply: (review: CustomFoodRecoveryReview) => lease.save((realm, draft) => realm.saveCustomFoodDraft(draft, review)),
+    } : null;
     return {
-        active, submitted, ready: !!handle, failed: lease.failed, reopen: lease.reopen, discard: lease.discard,
+        recovery, stale, active, submitted, ready: !!handle, failed: lease.failed, reopen: lease.reopen, discard: lease.discard,
         start, close, save, setValues,
         values: active?.values ?? emptyCustomFoodDraft(),
         editingId: active && active.basis !== null ? active.id : null,

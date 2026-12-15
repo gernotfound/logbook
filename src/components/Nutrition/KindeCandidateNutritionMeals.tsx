@@ -92,7 +92,8 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
     const foodStatus = online && (tab === 'meals' || tab === 'archive') && <>
         {customFood.failed && <p role="alert">Impossibile aprire la bozza alimento. <button type="button" className="btn" onClick={customFood.reopen}>Riprova</button></p>}
         {customFood.active && <div>
-            <p role="status">{customFood.submitted ? 'Salvataggio alimento da verificare. Bozza conservata.' : 'Bozza alimento cifrata conservata su questo dispositivo.'}</p>
+            <p role="status">{customFood.submitted ? 'Salvataggio alimento da verificare. Bozza conservata.' : customFood.stale ? 'Bozza alimento divergente conservata.' : 'Bozza alimento cifrata conservata su questo dispositivo.'}</p>
+            {customFood.recovery && <KindeDeviceDraftRecovery label="alimento" {...customFood.recovery} />}
             {!customFood.submitted && <>
                 {!customFood.visibleIn(tab) && <button type="button" className="btn" onClick={() => customFood.start(tab)}>Riprendi bozza alimento</button>}
                 <button type="button" className="btn" onClick={() => { void customFood.discard(); }}>Elimina bozza locale</button>
@@ -138,15 +139,20 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
                     {online && supplementDraft.submitted && <p role="status">Salvataggio integratore da verificare. Bozze conservate.</p>}
                     {online && supplementDraft.form && <div>
                         <p role="status">{supplementDraft.staleForm ? 'Scheda integratore divergente conservata.' : 'Bozza integratore cifrata conservata su questo dispositivo.'}</p>
+                        {supplementDraft.formRecovery && <KindeDeviceDraftRecovery label="scheda integratore" {...supplementDraft.formRecovery} />}
                         {!supplementDraft.formVisible && <button type="button" className="btn" onClick={() => supplementDraft.editor.openForm()}>Riprendi scheda</button>}
                         {!supplementDraft.submitted && <button type="button" className="btn" onClick={() => { void supplementDraft.discardForm(); }}>Elimina bozza scheda</button>}
                     </div>}
-                    {online && supplementDraft.entries.map(entry => <div key={entry.id}>
+                    {online && supplementDraft.entries.map(entry => {
+                        const recovery = supplementDraft.intakeRecovery(entry.id);
+                        return <div key={entry.id}>
                         <p role="status">{entry.basis.name} · {entry.date}: {entry.amount || 'quantità incompleta'} {entry.basis.unit}
                             {entry.stale ? ' — integratore cambiato, copia locale conservata' : ' — quantità non registrata'}</p>
+                        {recovery && <KindeDeviceDraftRecovery label="quantità integratore" {...recovery} />}
                         {entry.date !== date && <button type="button" className="btn" onClick={() => selectDate(entry.date)}>Apri giornata</button>}
                         {!supplementDraft.submitted && <button type="button" className="btn" onClick={() => { void supplementDraft.discardIntake(entry.id); }}>Elimina bozza quantità</button>}
-                    </div>)}
+                    </div>;
+                    })}
                     <NutritionSupplementsForm editor={online ? { ...supplementEditor, ...supplementDraft.editor } : supplementEditor}
                         date={date} setSelectedDate={selectDate}
                         closeDisabled={online ? false : undefined}
