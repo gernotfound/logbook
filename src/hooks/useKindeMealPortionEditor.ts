@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { useKindeCandidateFitnessLifecycle } from '../contexts/auth/useKindeCandidateFitnessLifecycle';
-import type { ActiveMealPortionDraft, KindeMealPortionDraft } from '../lib/auth/kindeCandidateMealPortionDraft';
+import type { ActiveMealPortionDraft, KindeMealPortionDraft, MealPortionRecoveryReview } from '../lib/auth/kindeCandidateMealPortionDraft';
 import { matchesMealPortionBasis, mealPortionChanges, type MealPortionValues } from '../lib/nutrition/mealPortionDraft';
 import { useDialogStore } from '../store/useDialogStore';
 import { useKindeOnlineEditor } from './useKindeOnlineEditor';
@@ -68,8 +68,12 @@ export function useKindeMealPortionEditor(realm: Realm, snapshot: Snapshot | nul
             return result.outcome.kind === 'cloud-acknowledged' && result.draftCleared;
         } catch { if (current()) await showAlert('Errore durante il salvataggio del pasto.'); return false; }
     };
+    const recovery = handle && stale && !submitted ? {
+        scope: handle, inspect: handle.reviewRecovery, current,
+        apply: (review: MealPortionRecoveryReview) => lease.save((activeRealm, draft) => activeRealm.saveMealPortionDraft(draft, review)),
+    } : null;
     return {
-        active, submitted, stale, ready: !!handle, failed: lease.failed, reopen: lease.reopen, discard: lease.discard,
+        recovery, active, submitted, stale, ready: !!handle, failed: lease.failed, reopen: lease.reopen, discard: lease.discard,
         resume, start, save,
         item: visible ? active.basis : null,
         input: visible ? { values: active.values, submitted, readOnly: stale, write } : undefined,

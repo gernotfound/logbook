@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useDialogStore } from '../../store/useDialogStore';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import type { RecoveryUnit } from '../../lib/sync/onlineSelectiveRecovery';
+import { BusinessValue, dateLabel, fieldLabel } from './RecoveryBusinessValue';
 
 type Session = Pick<ReturnType<typeof useKindeAccountSession>, 'busy' | 'recoverOnlineChanges'>;
 type Choose = Parameters<Session['recoverOnlineChanges']>[0];
@@ -10,35 +11,6 @@ type Preview = Parameters<Choose>[0];
 type Selection = Awaited<ReturnType<Choose>>;
 type Decision = 'recover' | 'keep-current';
 type Outcome = Awaited<ReturnType<Session['recoverOnlineChanges']>>['kind'];
-const labels: Record<string, string> = {
-    profile: 'Profilo', catalog: 'Schede, esercizi e catalogo personale', history: 'Allenamento nello storico',
-    'workout-lifecycle': 'Sessione di allenamento', 'nutrition-planning': 'Pianificazione alimentare',
-    'nutrition-day': 'Diario del giorno', meals: 'Pasti', measurements: 'Misurazioni', sleep: 'Sonno',
-    steps: 'Passi', cardio: 'Attività cardio', supplements: 'Integratori', 'day-type': 'Tipo di giornata',
-    height: 'Altezza', weight: 'Peso', bf: 'Massa grassa', waist: 'Vita', hip: 'Fianchi', neck: 'Collo',
-    shoulders: 'Spalle', chest: 'Torace', biceps: 'Bicipiti', thighs: 'Cosce', calves: 'Polpacci',
-    sleepHours: 'Ore di sonno', sleepDeep: 'Sonno profondo', sleepLight: 'Sonno leggero', sleepRem: 'Sonno REM',
-    name: 'Nome', routineName: 'Scheda', date: 'Data', exercises: 'Esercizi', sets: 'Serie',
-    activeWorkout: 'Allenamento attivo', activePains: 'Fastidi', library: 'Esercizi personali', routines: 'Schede',
-    trainingCycles: 'Cicli', customFoods: 'Alimenti personali', supplementsIntake: 'Integratori assunti',
-    nutritionPlanning: 'Piano alimentare', nutritionPlanningOrigin: 'Origine del piano',
-    kcal: 'Calorie', pro: 'Proteine', carbs: 'Carboidrati', fat: 'Grassi', notes: 'Note', id: 'Identificativo',
-};
-const fieldLabel = (key: string) => Object.hasOwn(labels, key) ? labels[key] : key.replace(/([a-z])([A-Z])/g, '$1 $2');
-const dateLabel = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) ? value.split('-').reverse().join('/') : value;
-function BusinessValue({ value }: { value: unknown }) {
-    if (value === null || value === undefined) return <>Nessun valore</>;
-    if (typeof value === 'boolean') return <>{value ? 'Sì' : 'No'}</>;
-    if (Array.isArray(value)) return value.length ? <ol>{value.map((item, index) =>
-        <li key={index}><BusinessValue value={item} /></li>)}</ol> : <>Nessun elemento</>;
-    if (typeof value === 'object') {
-        const fields = Object.entries(value);
-        return fields.length ? <dl>{fields.map(([name, item]) => <div key={name}>
-            <dt>{fieldLabel(name)}</dt><dd><BusinessValue value={item} /></dd>
-        </div>)}</dl> : <>Nessun valore</>;
-    }
-    return <>{dateLabel(String(value))}</>;
-}
 function EvidenceValue({ value }: { value: RecoveryUnit['parts'][number]['current'] }) {
     return value.present ? <BusinessValue value={value.value} /> : <>Non presente</>;
 }

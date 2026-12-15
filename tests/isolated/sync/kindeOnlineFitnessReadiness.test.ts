@@ -664,6 +664,58 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
+    it.each(['independent', 'equivalent', 'conflicting', 'removed', 'changed-context'] as const)(
+        'recovers a divergent meal portion only with an exact compatible preview (%s)', async mode => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const first = await openKindeOnlineFitnessRealm(options);
+            const date = '2026-11-20';
+            const meal = { id: 'meal-one', name: 'Pasto sintetico', meal: 'Pranzo', quantity: 100, baseQty: 100, kcal: 200, pro: 10, carbs: 20, fat: 5 };
+            const other = { ...meal, id: 'meal-two' };
+            await first.submit([{ type: 'nutrition-meal.upsert', date, meal }, { type: 'nutrition-meal.upsert', date, meal: other }]);
+            const draft = await first.openMealPortionDraft();
+            draft.start(date, meal.id);
+            draft.write({ quantity: '150', meal: 'Pranzo' });
+            const slot = protectedDeviceKey('draft_meal_portion', owner);
+            const raw = localStorage.getItem(slot);
+            first.close();
+            const operation = mode === 'removed' ? { type: 'nutrition-meal.delete' as const, date, mealId: meal.id }
+                : mode === 'changed-context' ? { type: 'nutrition-meal.upsert' as const, date, meal: { ...meal, baseQty: 50 } }
+                    : { type: 'nutrition-meal.edit' as const, date, mealId: meal.id, meal: 'Cena',
+                        ...(mode === 'equivalent' ? { quantity: 150 } : mode === 'conflicting' ? { quantity: 120 } : {}) };
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 2), operation }))
+                .toEqual({ kind: 'acknowledged' });
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                const restored = await next.openMealPortionDraft();
+                const review = restored.reviewRecovery();
+                expect(review.status).toBe(mode === 'independent' ? 'available' : mode === 'equivalent' ? 'already-current' : 'conflict');
+                expect(localStorage.getItem(slot)).toBe(raw);
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+                if (mode === 'independent' || mode === 'equivalent') {
+                    await expect(next.saveMealPortionDraft(restored, { ...review, proposed: { quantity: 999, meal: 'Pranzo' } }))
+                        .rejects.toThrow('anteprima non più valida');
+                    expect(localStorage.getItem(slot)).toBe(raw);
+                    expect(await next.saveMealPortionDraft(restored, review)).toMatchObject({
+                        outcome: { kind: mode === 'independent' ? 'cloud-acknowledged' : 'local-only' }, draftCleared: true,
+                    });
+                    expect(next.snapshot()?.data.nutrition?.[date]).toMatchObject({
+                        kcal: 500, meals: [expect.objectContaining({ id: meal.id, quantity: 150, meal: 'Cena' }),
+                            expect.objectContaining({ id: other.id, quantity: 100, meal: 'Pranzo' })],
+                    });
+                    expect(localStorage.getItem(slot)).toBeNull();
+                    expect(f.count('online_sync_receipts', uid)).toBe(mode === 'independent' ? 3 : 2);
+                } else {
+                    await expect(next.saveMealPortionDraft(restored, review)).rejects.toThrow('anteprima non più valida');
+                    expect(localStorage.getItem(slot)).toBe(raw);
+                    expect(f.count('online_sync_receipts', uid)).toBe(2);
+                }
+            } finally { next.close(); }
+        } finally { f.close(); }
+    });
+
     it('blocks both reload paths when an open P4 device-only draft changes despite a readable authoritative archive', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
@@ -987,6 +1039,51 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 await expect(next.savePlanningDraft(recovered)).rejects.toThrow('pianificazione è cambiata');
                 expect(localStorage.getItem(slot)).toBe(raw);
                 expect(next.snapshot()?.data.nutritionPlanning?.notes).toBe('Piano server nuovo');
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+            } finally { next.close(); }
+        } finally { f.close(); }
+    });
+
+    it('reconciles an equivalent divergent planning draft only on exact explicit review, without another receipt', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const first = await openKindeOnlineFitnessRealm(options);
+            const original = await first.openPlanningDraft();
+            original.write({ ...original.initial.values, notes: 'Piano equivalente', onDaysCount: '3' });
+            const initialReview = original.reviewRecovery();
+            expect(initialReview.status).toBe('available');
+            if (!initialReview.normalized) throw new Error('Missing fixture plan');
+            first.close();
+            const slot = protectedDeviceKey('draft_nutrition_planning', owner);
+            const raw = localStorage.getItem(slot);
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'nutrition-planning.replace', value: initialReview.normalized, origin: 'user-edited' } }))
+                .toEqual({ kind: 'acknowledged' });
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                const recovered = await next.openPlanningDraft();
+                expect(recovered.matchesBasis(next.snapshot()!.data)).toBe(false);
+                const review = recovered.reviewRecovery();
+                expect(review.status).toBe('already-current');
+                expect(localStorage.getItem(slot)).toBe(raw);
+                await expect(next.savePlanningDraft(recovered, initialReview)).rejects.toThrow('anteprima non più valida');
+                recovered.write({ ...recovered.initial.values, onDaysCount: '' });
+                const invalidRaw = localStorage.getItem(slot);
+                expect(recovered.reviewRecovery().status).toBe('invalid');
+                await expect(next.savePlanningDraft(recovered, review)).rejects.toThrow('anteprima non più valida');
+                expect(localStorage.getItem(slot)).toBe(invalidRaw);
+                recovered.write({ ...recovered.initial.values, notes: 'In conflitto' });
+                const conflict = recovered.reviewRecovery();
+                expect(conflict.status).toBe('conflict');
+                await expect(next.savePlanningDraft(recovered, conflict)).rejects.toThrow('anteprima non più valida');
+                recovered.write(recovered.initial.values);
+                expect(await next.savePlanningDraft(recovered, recovered.reviewRecovery())).toMatchObject({
+                    outcome: { kind: 'local-only' }, draftCleared: true,
+                });
+                expect(next.snapshot()?.data.nutritionPlanning).toEqual(initialReview.normalized);
+                expect(localStorage.getItem(slot)).toBeNull();
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
             } finally { next.close(); }
         } finally { f.close(); }

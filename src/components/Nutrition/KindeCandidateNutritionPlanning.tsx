@@ -1,4 +1,5 @@
 import { KindeOnlineEditor } from '../UI/KindeOnlineEditor';
+import { KindeDeviceDraftRecovery } from '../UI/KindeDeviceDraftRecovery';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { accountFitnessProtocol } from '../../lib/auth/accountFitnessProtocol';
 import type { KindePlanningDraft } from '../../lib/auth/kindeCandidatePlanningDraft';
@@ -21,7 +22,7 @@ function OrdinaryPlanning({ realm }: { realm: Realm }) {
 
 function PersistedPlanningForm({ realm, snapshot, draft, save, discard }: {
     realm: Realm; snapshot: Snapshot; draft: KindePlanningDraft;
-    save: () => ReturnType<Realm['savePlanningDraft']>; discard: () => void;
+    save: (commit?: (realm: Realm, draft: KindePlanningDraft) => ReturnType<Realm['savePlanningDraft']>) => ReturnType<Realm['savePlanningDraft']>; discard: () => void;
 }) {
     const showAlert = useDialogStore(state => state.showAlert);
     const editor = useNutritionPlanningEditor({
@@ -33,6 +34,10 @@ function PersistedPlanningForm({ realm, snapshot, draft, save, discard }: {
         <fieldset disabled={draft.initial.submitted} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <NutritionPlanningForm editor={editor} />
         </fieldset>
+        {!draft.initial.submitted && editor.saveStatus === 'device-draft' && !draft.matchesBasis(snapshot.data)
+            && <KindeDeviceDraftRecovery scope={draft} label="pianificazione"
+                inspect={draft.reviewRecovery} current={() => !!realm.captureEditWitness()?.isCurrent()}
+                apply={review => save((active, handle) => active.savePlanningDraft(handle, review))} />}
         {(editor.saveStatus === 'device-draft' || draft.initial.submitted)
             && <button type="button" className="btn" onClick={discard}>Elimina bozza locale</button>}
     </>;

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { accountFitnessProtocol } from '../../lib/auth/accountFitnessProtocol';
 import { useKindeSupplementEditor } from '../../hooks/useKindeSupplementEditor';
 import { useKindeMealPortionEditor } from '../../hooks/useKindeMealPortionEditor';
+import { KindeDeviceDraftRecovery } from '../UI/KindeDeviceDraftRecovery';
 import { useKindeCustomFoodEditor } from '../../hooks/useKindeCustomFoodEditor';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { useLocalToday } from '../../hooks/useLocalToday';
@@ -83,6 +84,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
         {portion.failed && <p role="alert">Impossibile aprire la bozza porzione. <button type="button" className="btn" onClick={portion.reopen}>Riprova</button></p>}
         {portion.active && <div>
             <p role="status">{portion.submitted ? 'Salvataggio porzione da verificare. Bozza conservata.' : portion.stale ? 'Bozza porzione divergente conservata su questo dispositivo.' : 'Bozza porzione cifrata conservata su questo dispositivo.'}</p>
+            {portion.recovery && <KindeDeviceDraftRecovery label="porzione" {...portion.recovery} />}
             {!portion.item && <button type="button" className="btn" onClick={portion.resume}>Riprendi bozza porzione</button>}
             {!portion.submitted && <button type="button" className="btn" onClick={() => { void portion.discard(); }}>Elimina bozza porzione</button>}
         </div>}
