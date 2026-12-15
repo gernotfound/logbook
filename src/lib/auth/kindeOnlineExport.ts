@@ -13,7 +13,6 @@ import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessF
 import { userOwner } from '../sync/owner';
 import { requireUnlockedLocalKey } from '../sync/secureArchiveSession';
 import { observeArchiveRecord } from '../sync/secureArchiveRepository';
-import { validateLocalEnvelope } from '../sync/localEnvelopeValidation';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { captureOnlineLocalSession, comparablePortableBusiness, onlineBusiness,
     parseOnlineRecoveryArchive, readCompleteOnlineSnapshot, assertOnlineRecoveryDecided, type OnlineSessionScope } from '../sync/onlineSessionLocal';
@@ -33,28 +32,20 @@ async function observeDevice(scope: OnlineSessionScope) {
     if (!scope.current() || !scope.online()) fail();
     const record = await observeArchiveRecord(scope.owner);
     const raw = record?.value;
-    const online = raw && typeof raw === 'object' && 'version' in raw && raw.version === 6
-        ? parseOnlineRecoveryArchive(raw, scope) : undefined;
-    const legacy = raw !== undefined && !online ? validateLocalEnvelope(raw, scope.owner) : undefined;
-    if (raw !== undefined && !online && (!legacy || legacy.consentRevision !== scope.consentRevision)) fail();
+    const online = raw === undefined ? undefined : parseOnlineRecoveryArchive(raw, scope);
     const escrow = await readGuestKindeAccountEscrow(scope.owner);
     if (escrow && escrow.handoff.consentRevision !== scope.consentRevision) fail();
     const device = readStableDeviceRecovery(scope.owner, scope.consentRevision);
     if (!scope.current() || !scope.online()) fail();
-    return { record, online, legacy, escrow, device };
+    return { record, online, escrow, device };
 }
 
 type Device = Awaited<ReturnType<typeof observeDevice>>;
 function assertNoUnresolvedIntent(device: Device) {
-    const { online, legacy, escrow } = device;
-    // A P3 record left after the remote switch is evidence, not the current
-    // authoritative local copy. Do not silently interpret it as a V6 backup.
-    if (legacy || online?.pending || online?.guestImport?.state === 'staged') fail();
-    const original = online?.legacyRecovery && validateLocalEnvelope(online.legacyRecovery, online.owner);
-    // V5 evidence is classified at conversion; the complete authenticated
-    // source and undecided units are checked after the current cloud scan.
+    const { online, escrow } = device;
+    if (online?.pending || online?.guestImport?.state === 'staged') fail();
     if (escrow) {
-        const marker = online?.guestImport ?? original?.guestKindeCompletion ?? original?.guestKindeEmptyRegistration;
+        const marker = online?.guestImport;
         if (!marker || marker.intentId !== escrow.handoff.intentId
             || marker.sourceDigest !== escrow.handoff.sourceDigest
             || marker.guestGeneration !== escrow.handoff.guestGeneration

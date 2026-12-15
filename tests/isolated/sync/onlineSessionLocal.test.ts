@@ -9,11 +9,9 @@ import { LEGAL_VERSIONS } from '../../../src/lib/legalVersions';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { rootDocument, projectDocuments } from '../../../src/lib/sync/documentProjection';
 import type { UserData, CachedGlobalCatalog, LegalConsent } from '../../../src/types';
-import { captureOnlineLocalSession, readOnlineLocalArchive, stageOnlineLocalSave, resumeOnlineLocalSave, refreshOnlineLocalArchive as refreshArchive, convertOnlineLocalArchive as convertArchive, readOnlineFitnessSnapshot, submitOnlineDomainOperations, type OnlineSessionTransport } from '../../../src/lib/sync/onlineSessionLocal';
-import { sealCloudDocument, sealOnlineCloudDocument, openCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
-import { convertOnlineCloudArchive } from '../../../src/lib/sync/onlineSessionConversion';
+import { captureOnlineLocalSession, readOnlineLocalArchive, stageOnlineLocalSave, resumeOnlineLocalSave, refreshOnlineLocalArchive as refreshArchive, readOnlineFitnessSnapshot, submitOnlineDomainOperations, type OnlineSessionTransport } from '../../../src/lib/sync/onlineSessionLocal';
+import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { createOnlineSessionTransport } from '../../../src/lib/sync/onlineSessionTransport';
-import { createCloudflareReplicaTransport } from '../../../src/lib/sync/cloudReplicaTransport';
 import apiWorker from '../../../cloudflare/api/worker.mjs';
 import { onlineBatchHash, parseOnlineBatch } from '../../../cloudflare/api/online-session-contract.mjs';
 import { owner as fixtureUid, withFixture, D1SqliteAdapter, makeEnv, syntheticSessionHash, origin, attempt, call } from '../../cloudflare/cf02-documents-fixture.mjs';
@@ -62,14 +60,6 @@ afterEach(() => {
 // legal-consent/catalog context. Full business validation is tested separately.
 const refreshOnlineLocalArchive = (...args: Parameters<typeof refreshArchive> extends [...infer First, unknown] ? First : never) =>
     refreshArchive(...args, () => {});
-const conversionCatalog: CachedGlobalCatalog = {
-    manifest: { version: 'online-conversion-fixture', updatedAt: '2026-12-14T00:00:00.000Z', schemaVersion: 1,
-        docRefs: { exercises: 'fixture/exercises', foods: 'fixture/foods' }, itemCounts: { exercises: 0, foods: 0 } },
-    exercises: [], foods: [], cachedAt: 0,
-};
-const convertOnlineLocalArchive = (...args: Parameters<typeof convertArchive> extends [...infer First, CachedGlobalCatalog, unknown] ? First : never) =>
-    convertArchive(...args, conversionCatalog, () => {});
-
 const stage = () => stageOnlineLocalSave(scope, 7, [{ path: '', business: root('171') }], key);
 type Intent = Awaited<ReturnType<typeof stage>>;
 function transport(intent: Intent, sameSession = true) {
@@ -558,115 +548,3 @@ describe('online account domain operations', () => {
     });
 });
 
-describe('explicit V5 local cutover', () => {
-    async function legacyArchive() {
-        await del(storageKey);
-        localStorage.setItem('logbook:v2:' + owner + ':health-consent-generation', '1');
-        await initializeLocal(owner, UserDataSchema.parse({ profile: { height: '168' } }) as unknown as UserData);
-        return await getArchiveRecord<Record<string, unknown>>(owner);
-    }
-
-    it('preserves the original encrypted recovery record across refresh and new commits', async () => {
-        const original = await legacyArchive();
-        const inspect = vi.fn();
-        const page = vi.fn(async () => pageAt(7, '170'));
-        expect(await convertOnlineLocalArchive(scope, key, { inspect, page })).toBe('ready');
-        const ready = await readOnlineLocalArchive(scope);
-        expect(ready.legacyRecovery).toEqual(original);
-        expect(ready.documents[0].business).toEqual(root('170'));
-        expect(ready.pending).toBeUndefined();
-        expect(inspect).not.toHaveBeenCalled();
-        await refreshOnlineLocalArchive(scope, key, { inspect, page });
-        const intent = await stage();
-        await resumeOnlineLocalSave(scope, key, transport(intent));
-        expect((await readOnlineLocalArchive(scope)).legacyRecovery).toEqual(original);
-        await expect(readLocal(owner)).rejects.toThrow();
-        expect(await get(storageKey)).toMatch(/^tlb-sealed:v1:/);
-    });
-
-    it('leaves old ciphertext untouched if server scan fails or belongs to another account', async () => {
-        await legacyArchive();
-        const bytes = await get(storageKey);
-        await expect(convertOnlineLocalArchive(scope, key, {
-            inspect: vi.fn(), page: async () => ({ ...pageAt(7, '170'), uid: 'another-owner' }),
-        })).rejects.toThrow();
-        expect(await get(storageKey)).toBe(bytes);
-        await expect(convertOnlineLocalArchive(scope, key, {
-            inspect: vi.fn(), page: async () => { throw new Error('network'); },
-        })).rejects.toThrow();
-        expect(await get(storageKey)).toBe(bytes);
-    });
-
-    it('rejects concurrent legacy writes instead of replacing their newer state', async () => {
-        const original = await legacyArchive();
-        await expect(convertOnlineLocalArchive(scope, key, {
-            inspect: vi.fn(), page: async () => {
-                await updateArchiveRecord<Record<string, unknown>>(owner, current => ({
-                    ...current, revision: Number(current?.revision) + 1,
-                }));
-                return pageAt(7, '170');
-            },
-        })).rejects.toThrow();
-        const actual = await getArchiveRecord<Record<string, unknown>>(owner);
-        expect(actual?.version).toBe(5);
-        expect(actual?.revision).toBe(Number(original?.revision) + 1);
-    });
-});
-
-
-it('converts real encrypted V3 documents through the HTTP boundary and retains the old vault', async () => {
-    await withFixture(async (db: InstanceType<typeof D1SqliteAdapter>) => {
-        const sessionHash = await hashSessionSecret(token(9));
-        const now = Date.now();
-        db.sqlite.prepare(`INSERT INTO auth_sessions
-            (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms)
-            VALUES (?,?,?,?,?,?,?)`).run(sessionHash, uid, 5, scope.sessionWitness, now, now+86400000, now+2592000000);
-        const claims = { uid, authenticated: true, emailVerified: true, csrfVerified: true,
-            rateGatePassed: true, sessionHash, fenceEpoch: 5, healthConsentRevision: 1 };
-        const env = { ...makeEnv(db, claims), CLOUD_ACCOUNT_KEK_V1: Buffer.alloc(32, 41).toString('base64') };
-        const adk = await releaseCloudAccountDataKey(db, env, claims);
-        try {
-            const input = attempt('real-legacy-convert1', 1, 0, ['', 'nutrition_months/2026-12']);
-            const sourceBusiness = [root('178'), {}];
-            const metadata = { protocolVersion: 3 as const, clock: { s00: 1 }, fields: {},
-                writer: { ...input.replica, seq: 1, consentRevision: 1 } };
-            const original = input.documents.map(({ path }, i) => ({
-                path, document: sealCloudDocument(adk, uid, path, sourceBusiness[i], metadata),
-            }));
-            expect((await call(db, 'commit', { ...input, documents: original }, { env })).status).toBe(200);
-            await del(storageKey);
-            localStorage.setItem('logbook:v2:' + owner + ':health-consent-generation', '1');
-            await initializeLocal(owner, UserDataSchema.parse({ profile: { height: '177' } }) as unknown as UserData);
-            const prior = await getArchiveRecord<Record<string, unknown>>(owner);
-            let dropped = false;
-            const send = async (target: RequestInfo | URL, init?: RequestInit) => {
-                const route = String(target);
-                const headers = new Headers(init?.headers);
-                headers.set('Origin', origin);
-                const response = await apiWorker.fetch(new Request(origin + route, { ...init, headers }), env);
-                if (route.endsWith('/convert/finish') && !dropped && response.status === 200) {
-                    dropped = true; throw new Error('lost conversion response');
-                }
-                return response;
-            };
-            const transport = createOnlineSessionTransport(send);
-            const legacy = createCloudflareReplicaTransport(send);
-            expect(await convertOnlineCloudArchive(scope, adk, transport, cap => legacy.scanAll(cap)))
-                .toEqual({ kind: 'converted', revision: 2 });
-            expect(dropped).toBe(true);
-            expect(await convertOnlineLocalArchive(scope, adk, transport)).toBe('ready');
-            const local = await readOnlineLocalArchive(scope);
-            expect(local.legacyRecovery).toEqual(prior);
-            expect(local.documents.map(d => d.business)).toEqual(sourceBusiness);
-            const recovery = db.sqlite.prepare('SELECT path,legacy_envelope_json FROM online_conversion_documents ORDER BY path').all();
-            expect(recovery).toHaveLength(2);
-            for (const [index, row] of recovery.entries()) {
-                const decoded = openCloudDocument(adk, uid, String(row.path), JSON.parse(String(row.legacy_envelope_json)));
-                expect(decoded.business).toEqual(sourceBusiness[index]);
-                expect(JSON.parse(String(row.legacy_envelope_json))).toEqual(original[index].document);
-            }
-            expect(await convertOnlineCloudArchive(scope, adk, transport, async () => { throw Error('legacy read forbidden'); }))
-                .toEqual({ kind: 'already-online', revision: 2 });
-        } finally { adk.fill(0); }
-    });
-});

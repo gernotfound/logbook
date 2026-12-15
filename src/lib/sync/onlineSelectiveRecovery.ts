@@ -3,7 +3,6 @@ import { z } from 'zod';
 import type { DocumentData } from './documentProjection';
 import { setOwnDataProperty } from '../utils/object';
 
-export const LEGACY_DATA_SOURCE_ID = 'legacy-v5-device-data';
 const unitId = z.string().min(1).max(2048);
 const recoveryChoiceSchema = z.strictObject({
     unitId, decision: z.enum(['recover', 'keep-current']),
@@ -16,8 +15,7 @@ export const recoverySelectionSchema = z.strictObject({
 });
 export type RecoverySelection = z.infer<typeof recoverySelectionSchema>;
 type Value = { present: false } | { present: true; value: unknown };
-// null denotes an unavailable preimage, not proof that the value was absent.
-type Part = { path: string; fields: string[]; original: Value | null; proposed: Value; current: Value };
+type Part = { path: string; fields: string[]; original: Value; proposed: Value; current: Value };
 export type RecoveryUnit = {
     id: string; category: string; parts: Part[];
     status: 'available' | 'already-current' | 'conflict';
@@ -129,48 +127,6 @@ export function compareRecoveryDocuments(original: Documents, proposed: Document
             : parts.every(part => equal(part.current, part.original) || equal(part.current, part.proposed)) ? 'available' : 'conflict';
         return [{ id, category, parts, status } as RecoveryUnit];
     });
-}
-
-/** A retained P3 snapshot has no reliable P4 preimage. Offer positive
- * business records only; missing fields never mean deletion. A whole
- * recorded day/workout is one unit until a finer origin is provable.
- * The current catalog and an active workout are not historical evidence. */
-export function compareLegacyRecoveryDocuments(proposed: Documents, current: Documents): RecoveryUnit[] {
-    const units: RecoveryUnit[] = [];
-    const active = read(current, '', ['activeWorkout', 'id']);
-    const historyLocations = new Map<string, string>();
-    for (const [path, value] of current) {
-        if (path.startsWith('history_months/')) for (const id of Object.keys(value)) historyLocations.set(id, path);
-    }
-    const add = (identity: string[], category: string, path: string, fields: string[], blocked = false) => {
-        const value = read(proposed, path, fields);
-        if (!value.present || value.value === null || value.value === '') return;
-        const actual = read(current, path, fields);
-        const status = blocked ? 'conflict' : equal(actual, value) ? 'already-current'
-            : actual.present && actual.value !== null && actual.value !== '' ? 'conflict' : 'available';
-        units.push({ id: unitId.parse(JSON.stringify(identity)), category,
-            parts: [{ path, fields, original: null, proposed: value, current: actual }], status });
-    };
-    for (const [path, document] of [...proposed].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
-        if (path === '') {
-            if (record(document.profile)) {
-                for (const field of Object.keys(document.profile).sort()) {
-                    add(['legacy-profile', field], 'profile', path, ['profile', field], !record(current.get('')?.profile));
-                }
-            }
-            continue;
-        }
-        for (const id of Object.keys(document).sort()) {
-            if (path.startsWith('history_months/')) {
-                const moved = historyLocations.get(id);
-                add(['legacy-history', id], 'history', path, [id],
-                    Boolean(moved && moved !== path) || (active.present && active.value === id));
-            } else if (path.startsWith('nutrition_months/')) {
-                add(['legacy-nutrition', id], 'nutrition-day', path, [id]);
-            }
-        }
-    }
-    return units;
 }
 
 /** Only an explicit selection on the exact preview can write. A conflict

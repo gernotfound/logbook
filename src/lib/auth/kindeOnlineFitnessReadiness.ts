@@ -282,20 +282,20 @@ export function importKindeOnlineBackup(options: PortableOptions) {
  * credentials or a writable archive. Release both grants during the choice
  * and re-pin the exact session, head, source and all three images before apply. */
 export function recoverKindeOnlineSelection(options: Options & {
-    choose: (preview: Pick<Awaited<ReturnType<typeof previewOnlineRecovery>>, 'sources' | 'legacyEvidence'>) =>
+    choose: (preview: Pick<Awaited<ReturnType<typeof previewOnlineRecovery>>, 'sources'>) =>
         Promise<{ sourceId: string; choices: unknown } | null>;
 }) {
     return withKindeOnlineEditConnection(async connected => {
         const fence = captureKindeCandidateSessionFence(options);
         const request = { ...options, expected: { ...options.expected }, stillCurrent: () => connected() && fence.stillCurrent() };
         const preview = await withKindeOnlineArchive(request, async ({ scope, snapshot, access, catalog, accountKey }) => {
-            const { sources, legacyEvidence } = await previewOnlineRecovery(scope, snapshot.revision, access.legalConsent, catalog, accountKey);
-            return { sources, legacyEvidence, base: { revision: snapshot.revision,
+            const { sources } = await previewOnlineRecovery(scope, snapshot.revision, access.legalConsent, catalog, accountKey);
+            return { sources, base: { revision: snapshot.revision,
                 recoveryGeneration: scope.recoveryGeneration, sessionWitness: scope.sessionWitness } };
         });
         if (preview.kind !== 'ready' || !request.stillCurrent()) throw new KindeCandidateBoundaryError();
-        const { base, sources, legacyEvidence } = preview.value;
-        const chosen = await options.choose(structuredClone({ sources, legacyEvidence }));
+        const { base, sources } = preview.value;
+        const chosen = await options.choose(structuredClone({ sources }));
         if (!request.stillCurrent()) throw new KindeCandidateBoundaryError();
         if (chosen === null) return { kind: 'cancelled' as const };
         const source = sources.find(item => item.sourceId === chosen.sourceId);

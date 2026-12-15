@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { get, del } from 'idb-keyval';
+import { get } from 'idb-keyval';
 import { createBackup, createShareBackup, decodeImport, prepareImport } from '../../../src/lib/backup';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { createDefaultNutritionPlanning } from '../../../src/lib/nutritionDefaults';
@@ -13,7 +13,7 @@ import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticated
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { openKindeCandidateRoutineDraft } from '../../../src/lib/auth/kindeCandidateRoutineDraft';
 import { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenceJson, prepareKindeOnlineDeviceEvidenceJson } from '../../../src/lib/auth/kindeOnlineExport';
-import { getArchiveRecord, updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
+import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { initializeLocal } from '../../../src/lib/sync/localArchiveBootstrap';
 import type { UserData } from '../../../src/types';
@@ -43,6 +43,31 @@ async function switched(f: Fixture, accountUid = uid) {
 }
 
 describe('authenticated online readiness, before runtime integration', () => {
+    it('rejects an unexpected V5 account record in readiness and all P4 exports without modifying it', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const calls: string[] = [];
+            const options = { ...firstPartySession(f, (path, _init, response) => { calls.push(path); return response; }), expected: principal };
+            const grant = await createAndMigrateVault(owner);
+            try {
+                localStorage.setItem('logbook:v2:' + owner + ':health-consent-generation', '1');
+                await initializeLocal(owner, UserDataSchema.parse({ profile: { height: '181' } }) as unknown as UserData);
+                const bytes = await get('logbook:v2:' + owner);
+                const visit = vi.fn();
+                await expect(withKindeOnlineFitnessReadiness(options, visit)).rejects.toThrow();
+                expect(visit).not.toHaveBeenCalled();
+                expect(await get('logbook:v2:' + owner)).toBe(bytes);
+                for (const exportFile of [prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenceJson, prepareKindeOnlineDeviceEvidenceJson]) {
+                    await expect(exportFile(options)).rejects.toThrow();
+                    expect(await get('logbook:v2:' + owner)).toBe(bytes);
+                }
+                expect(calls).not.toContain('/v1/sync/online/commit');
+                expect(f.count('online_sync_receipts', uid)).toBe(0);
+            } finally { grant.release(); }
+        } finally { f.close(); }
+    });
+
     it('opens a real switched D1 owner through the first-party boundary, without replica enrollment', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
@@ -1283,133 +1308,6 @@ describe('Protocol 4 explicit selective recovery', () => {
                 expect(envelope.pending).toBeUndefined();
                 expect(envelope.recoveryResolutions?.length ?? 0).toBe(committed ? 1 : 0);
             } finally { last.release(); }
-        } finally { f.close(); }
-    });
-});
-
-describe('Protocol 4 explicit recovery of retained V5 business', () => {
-    it('never reoffers values already equivalent at cutover after subsequent normal edits', async () => {
-        const f = await createCloudKeyHttpFixture([uid]);
-        try {
-            await switched(f);
-            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
-            const oldDate = '2026-10-10';
-            const missingDate = '2026-10-11';
-            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
-                operation: [
-                    { type: 'profile.patch', patch: { height: '180' } },
-                    { type: 'nutrition-day.patch', date: oldDate, patch: { weight: 80 } },
-                ],
-            })).toEqual({ kind: 'acknowledged' });
-            const confirmed = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot.data);
-            if (confirmed.kind !== 'ready') throw Error('Fixture readiness missing');
-            const oldData = UserDataSchema.parse({ ...confirmed.value,
-                nutrition: { ...confirmed.value.nutrition, [missingDate]: { date: missingDate, weight: 81 } },
-            }) as unknown as UserData;
-            // Synthetic setup: replace the test device V6 with an actual V5
-            // envelope representing the device immediately before conversion.
-            // The real server revision and ciphertext are left unchanged.
-            const grant = await unlockVaultForOwner(owner);
-            let original: unknown;
-            try {
-                await del('logbook:v2:' + owner);
-                // The old P3 bootstrap published this generation after its
-                // trusted consent check; P4 does not synthesize that marker.
-                localStorage.setItem('logbook:v2:' + owner + ':health-consent-generation', String(principal.healthConsentRevision));
-                await initializeLocal(owner, oldData);
-                original = await getArchiveRecord(owner);
-                expect(original).toMatchObject({ version: 5, owner, consentRevision: principal.healthConsentRevision });
-            } finally { grant.release(); }
-            const converted = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot);
-            expect(converted).toMatchObject({ kind: 'ready', value: { revision: 2, recoveryCount: 1 } });
-            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 2),
-                operation: [
-                    { type: 'profile.patch', patch: { height: '192' } },
-                    { type: 'nutrition-day.patch', date: oldDate, patch: { weight: 84 } },
-                ],
-            })).toEqual({ kind: 'acknowledged' });
-            expect(await recoverKindeOnlineSelection({ ...options, choose: async ({ sources }) => {
-                expect(sources).toHaveLength(1);
-                const source = sources[0];
-                expect(source.units.map(unit => unit.id)).toEqual([JSON.stringify(['legacy-nutrition', missingDate])]);
-                return { sourceId: source.sourceId, choices: [{ unitId: source.units[0].id, decision: 'recover' }] };
-            } })).toEqual({ kind: 'cloud-acknowledged' });
-            expect(f.count('online_sync_receipts', uid)).toBe(3);
-            const final = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot);
-            expect(final).toMatchObject({ kind: 'ready', value: { revision: 4, recoveryCount: 0,
-                data: { profile: { height: '192' }, nutrition: { [oldDate]: { weight: 84 }, [missingDate]: { weight: 81 } } } } });
-            const last = await unlockVaultForOwner(owner);
-            try {
-                const file = JSON.parse((await prepareKindeOnlinePortableBackupJson(options)).json);
-                expect(file.recovery.envelope.legacyRecovery).toEqual(original);
-                expect(file.recovery.envelope.legacyReview.unitIds).toEqual([JSON.stringify(['legacy-nutrition', missingDate])]);
-            } finally { last.release(); }
-        } finally { f.close(); }
-    });
-
-    it('converts an actual V5 vault, recovers selected absent days and preserves conflicts and original bytes', async () => {
-        const f = await createCloudKeyHttpFixture([uid]);
-        try {
-            await switched(f);
-            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
-            const oldDate = '2026-10-10';
-            const missingDate = '2026-10-11';
-            localStorage.setItem('logbook:v2:' + owner + ':health-consent-generation', '1');
-            const grant = await createAndMigrateVault(owner);
-            let original: unknown;
-            try {
-                await initializeLocal(owner, UserDataSchema.parse({
-                    profile: { height: '180' },
-                    nutrition: { [oldDate]: { date: oldDate, weight: 80 }, [missingDate]: { date: missingDate, weight: 81 } },
-                }) as unknown as UserData);
-                original = await getArchiveRecord(owner);
-                expect(original).toMatchObject({ version: 5, syncProtocolVersion: 3, owner });
-            } finally { grant.release(); }
-            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
-                operation: [
-                    { type: 'profile.patch', patch: { height: '190' } },
-                    { type: 'nutrition-day.patch', date: oldDate, patch: { weight: 83 } },
-                ],
-            })).toEqual({ kind: 'acknowledged' });
-            expect(await recoverKindeOnlineSelection({ ...options, choose: async ({ sources, legacyEvidence }) => {
-                expect(legacyEvidence).toBe(true);
-                expect(sources).toHaveLength(1);
-                const source = sources[0];
-                expect(source.origin).toBe('previous-archive');
-                const missing = source.units.find(unit => unit.id.includes(missingDate))!;
-                const old = source.units.find(unit => unit.id.includes(oldDate))!;
-                expect(missing).toMatchObject({ status: 'available', parts: [{ original: null, proposed: { present: true } }] });
-                expect(old.status).toBe('conflict');
-                return { sourceId: source.sourceId, choices: [{ unitId: missing.id, decision: 'recover' }] };
-            } })).toEqual({ kind: 'cloud-acknowledged' });
-            expect(f.count('online_sync_receipts', uid)).toBe(2);
-            const snapshot = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot);
-            expect(snapshot).toMatchObject({ kind: 'ready', value: { data: { profile: { height: '190' },
-                nutrition: { [oldDate]: { weight: 83 }, [missingDate]: { weight: 81 } } } } });
-            const last = await unlockVaultForOwner(owner);
-            try {
-                const file = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
-                expect(file.device.envelope.legacyRecovery).toEqual(original);
-                expect(file.device.envelope.recoveryResolutions[0].result).toMatchObject({ kind: 'committed', revision: 3 });
-                await expect(prepareKindeOnlinePortableBackupJson(options)).rejects.toThrow();
-            } finally { last.release(); }
-            expect(await recoverKindeOnlineSelection({ ...options, choose: async ({ sources }) => {
-                const source = sources[0];
-                expect(source.resolved).toContain(JSON.stringify(['legacy-nutrition', missingDate]));
-                expect(source.units.some(unit => unit.id.includes(missingDate))).toBe(false);
-                return { sourceId: source.sourceId, choices: source.units.map(unit => ({ unitId: unit.id, decision: 'keep-current' })) };
-            } })).toEqual({ kind: 'resolved-without-cloud-write' });
-            expect(f.count('online_sync_receipts', uid)).toBe(2);
-            expect(await recoverKindeOnlineSelection({ ...options, choose: async ({ sources }) => {
-                expect(sources).toEqual([]);
-                return null;
-            } })).toEqual({ kind: 'cancelled' });
-            const final = await unlockVaultForOwner(owner);
-            try {
-                const file = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
-                expect(file.device.envelope.legacyRecovery).toEqual(original);
-                expect(file.device.envelope.recoveryResolutions).toHaveLength(2);
-            } finally { final.release(); }
         } finally { f.close(); }
     });
 });
