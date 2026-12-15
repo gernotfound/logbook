@@ -9,8 +9,13 @@ import { authenticatedIdentitySource } from '../sync/authenticatedIdentitySource
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
+import { unlockVaultForOwner } from '../sync/secureArchiveSession';
+import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
+import { assertGuestKindeSourceCiphertextUnchanged } from '../sync/guestKindeSourceCiphertext';
+import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransferPreflight';
 import { captureOnlineLocalSession, prepareOnlineFitnessArchive, readOnlineFitnessSnapshot,
-    submitOnlineDomainOperations, submitOnlinePortableSnapshot, type OnlineFitnessWriteGuard, type OnlineSessionScope } from '../sync/onlineSessionLocal';
+    submitOnlineDomainOperations, submitOnlinePortableSnapshot, runOnlineGuestImport,
+    type OnlineGuestImportOutcome, type OnlineFitnessWriteGuard, type OnlineSessionScope } from '../sync/onlineSessionLocal';
 import type { DomainOperationBatch } from '../sync/domainOperations';
 import type { CachedGlobalCatalog } from '../../types';
 import { createOnlineSessionTransport } from '../sync/onlineSessionTransport';
@@ -34,12 +39,18 @@ type EditorBase = Readonly<{ revision: number; recoveryGeneration: number; sessi
  * it only once all readers, guest transfer, rights and writers support P4.
  * A new trusted read is required after an observed disconnect, including an
  * offline/online bounce during bootstrap. The ADK never leaves this operation. */
-async function withKindeOnlineArchive<T>(
+type ScopedOnlineAccess = {
+    owner: string; first: Access; scope: OnlineSessionScope; accountKey: Uint8Array;
+    catalog: CachedGlobalCatalog; transport: ReturnType<typeof createOnlineSessionTransport>;
+    recheckAccess: () => Promise<Access>;
+    authorizeGuestAdmission: (intentId: string) => Promise<void>;
+};
+
+async function withKindeOnlineScope<T>(
     { expected, stillCurrent, send = fetch, browserCookies = () => document.cookie }: Options,
-    visit: (ready: { owner: string; access: Access; snapshot: Snapshot; scope: OnlineSessionScope;
-        accountKey: Uint8Array; catalog: CachedGlobalCatalog; transport: ReturnType<typeof createOnlineSessionTransport> }) => Promise<T>,
-    editorBase?: EditorBase,
-): Promise<{ kind: 'ready'; value: T } | { kind: 'pending' }> {
+    visit: (ready: ScopedOnlineAccess) => Promise<T>,
+    editorBase?: EditorBase, mode: 'fitness' | 'guest-import' = 'fitness',
+): Promise<T> {
     const principal = { ...expected };
     const owner = userOwner(principal.uid);
     const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
@@ -71,7 +82,8 @@ async function withKindeOnlineArchive<T>(
             || (editorBase && editorBase.recoveryGeneration !== first.recoveryGeneration)) throw new KindeCandidateBoundaryError();
         deadline = first.sessionDeadline;
         requireOnline(current);
-        const grant = await createAndMigrateVault(owner, () => current() && online());
+        // Guest import must already have the independently encrypted escrow.
+        const grant = await (mode === 'guest-import' ? unlockVaultForOwner : createAndMigrateVault)(owner, () => current() && online());
         try {
             const scoped = () => current() && grant.isCurrent();
             requireOnline(scoped);
@@ -79,6 +91,20 @@ async function withKindeOnlineArchive<T>(
                 ...principal, recoveryGeneration: first.recoveryGeneration,
             }, scoped, browserCookies, online);
             if (editorBase && scope.sessionWitness !== editorBase.sessionWitness) throw new KindeCandidateBoundaryError();
+            const authorizeGuestAdmission = async (intentId: string) => {
+                if (mode !== 'guest-import' || principal.healthConsentRevision !== 1) throw new KindeCandidateBoundaryError();
+                await assertGuestTransferSessionWitness({ id: intentId }, principal,
+                    { csrfToken: scope.csrfToken, stillCurrent: () => scope.current() && online() }, send);
+                requireOnline(scope.current);
+            };
+            if (mode === 'guest-import') {
+                const escrow = await readGuestKindeAccountEscrow(owner);
+                if (!escrow || escrow.uid !== principal.uid || escrow.handoff.fenceEpoch !== principal.fenceEpoch
+                    || escrow.handoff.consentRevision !== principal.healthConsentRevision) throw new KindeCandidateBoundaryError();
+                await authorizeGuestAdmission(escrow.handoff.intentId);
+                await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scope.current);
+                requireOnline(scope.current);
+            }
             const accountKey = await acquireCloudflareAccountKeyCandidate({
                 expected: { uid: principal.uid, fenceEpoch: principal.fenceEpoch,
                     consentRevision: principal.healthConsentRevision },
@@ -90,32 +116,55 @@ async function withKindeOnlineArchive<T>(
                 const catalog = await getCachedCatalog();
                 requireOnline(scope.current);
                 const transport = createOnlineSessionTransport(send);
-                const result = await prepareOnlineFitnessArchive(scope, first.legalConsent, catalog, accountKey, transport);
-                requireOnline(scope.current);
-                if (result.kind === 'pending') return result;
-                const access = await readPinnedKindeFitnessAccess({
-                    expected: principal, send, browserCookies, stillCurrent: () => scope.current() && online(),
-                });
-                if (access.recoveryGeneration !== first.recoveryGeneration || !access.sessionDeadline
-                    || !equal(access.legalConsent, first.legalConsent)) throw new KindeCandidateBoundaryError();
-                requireOnline(scope.current);
-                // A tab may have committed while the final access read was
-                // pending. Do not grant the earlier projection to a new realm.
-                const latest = await readOnlineFitnessSnapshot(scope, access.legalConsent, catalog);
-                if (!equal(latest, result.snapshot)) throw new KindeCandidateBoundaryError();
-                requireOnline(scope.current);
-                const value = await visit({ owner, access, snapshot: latest, scope, accountKey, catalog, transport });
-                // A durable save's pending/ACK result may survive a wire
-                // interruption; only the read-only visitor requires online
-                // permission at its return boundary.
+                const recheckAccess = async () => {
+                    const access = await readPinnedKindeFitnessAccess({
+                        expected: principal, send, browserCookies, stillCurrent: () => scope.current() && online(),
+                    });
+                    if (access.recoveryGeneration !== first.recoveryGeneration || !access.sessionDeadline
+                        || !equal(access.legalConsent, first.legalConsent)) throw new KindeCandidateBoundaryError();
+                    requireOnline(scope.current);
+                    return access;
+                };
+                const result = await visit({ owner, first, scope, accountKey, catalog, transport,
+                    recheckAccess, authorizeGuestAdmission });
                 if (!scope.current()) throw new KindeCandidateBoundaryError();
-                return { kind: 'ready', value };
+                return result;
             } finally { accountKey.fill(0); }
         } finally { grant.release(); }
     } finally {
         closed = true;
         if (typeof window !== 'undefined') window.removeEventListener('offline', disconnect);
     }
+}
+
+async function withKindeOnlineArchive<T>(
+    options: Options,
+    visit: (ready: { owner: string; access: Access; snapshot: Snapshot; scope: OnlineSessionScope;
+        accountKey: Uint8Array; catalog: CachedGlobalCatalog; transport: ReturnType<typeof createOnlineSessionTransport> }) => Promise<T>,
+    editorBase?: EditorBase,
+): Promise<{ kind: 'ready'; value: T } | { kind: 'pending' }> {
+    return withKindeOnlineScope(options, async ({ owner, first, scope, accountKey, catalog, transport, recheckAccess }) => {
+        const result = await prepareOnlineFitnessArchive(scope, first.legalConsent, catalog, accountKey, transport);
+        if (!scope.current() || !scope.online()) throw new KindeCandidateBoundaryError();
+        if (result.kind === 'pending') return result;
+        const access = await recheckAccess();
+        // A tab may have committed while the final access read was pending.
+        const latest = await readOnlineFitnessSnapshot(scope, access.legalConsent, catalog);
+        if (!equal(latest, result.snapshot) || !scope.current() || !scope.online()) throw new KindeCandidateBoundaryError();
+        return { kind: 'ready', value: await visit({ owner, access, snapshot: latest, scope, accountKey, catalog, transport }) };
+    }, editorBase);
+}
+
+/** Explicit guest registration transfer, not ordinary fitness readiness.
+ * Only an already converted pristine Protocol 4 destination is supported
+ * here; activation coordinates the P3→P4 switch before this boundary. */
+export function runKindeOnlineGuestImport(options: Options): Promise<OnlineGuestImportOutcome> {
+    return withKindeOnlineScope(options, async ({ first, scope, accountKey, catalog, transport, recheckAccess, authorizeGuestAdmission }) => {
+        await recheckAccess();
+        const result = await runOnlineGuestImport(scope, first.legalConsent, catalog, accountKey, transport, authorizeGuestAdmission);
+        if (result.kind !== 'receipt-recovery-required') await recheckAccess();
+        return result;
+    }, undefined, 'guest-import');
 }
 
 export function withKindeOnlineFitnessReadiness<T>(

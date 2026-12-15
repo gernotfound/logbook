@@ -40,7 +40,7 @@ export type KindeGuestOAuthReturnObservation = {
  * vault ownership, D1 business receipt, or permission to delete the guest.
  */
 export async function assertGuestTransferSessionWitness(
-    intent: KindeGuestTransferIntent,
+    intent: Pick<KindeGuestTransferIntent, 'id'>,
     principal: TransferPrincipal,
     fence: ReturnType<typeof captureKindeCandidateSessionFence>,
     send: typeof fetch,

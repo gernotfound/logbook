@@ -1,0 +1,245 @@
+import { describe, expect, it, vi, afterEach } from 'vitest';
+import { get, set } from 'idb-keyval';
+import { uid, owner, principal, firstPartySession } from './kindeOwnerBootstrapFixture';
+import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
+import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';
+import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
+import { GUEST_REGISTRATION_HASH_CONTEXT } from '../../../cloudflare/auth/kinde-oauth-flow.mjs';
+import { runKindeOnlineGuestImport, withKindeOnlineFitnessReadiness } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
+import { inspectKindeGuestTransferSource } from '../../../src/lib/auth/kindeCandidateGuestTransferSource';
+import { reserveKindeGuestTransferIntent } from '../../../src/lib/auth/kindeCandidateGuestTransferIntent';
+import { stageKindeGuestTransferHandoff } from '../../../src/lib/auth/kindeCandidateGuestTransferHandoff';
+import { stageKindeGuestAccountEscrow } from '../../../src/lib/auth/kindeCandidateGuestTransferAccountEscrow';
+import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
+import { initializeLocal, readLocal } from '../../../src/lib/sync/localArchiveBootstrap';
+import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
+import { lockAllVaults, requireUnlockedLocalKey, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
+import { getArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
+import { guestKindeAccountEscrowStorageKey } from '../../../src/lib/sync/guestKindeAccountEscrowRecord';
+import { sealLocalJson } from '../../../src/lib/sync/secureArchiveCipher';
+import { UserDataSchema } from '../../../src/lib/schema';
+import { useAppStore } from '../../../src/store/useAppStore';
+
+const guestKey = 'logbook:v2:guest';
+const accountKey = 'logbook:v2:' + owner;
+const escrowKey = guestKindeAccountEscrowStorageKey(owner);
+const generation = 'c'.repeat(32);
+type Fixture = Awaited<ReturnType<typeof createCloudKeyHttpFixture>>;
+
+afterEach(() => {
+    sessionStorage.clear();
+    useAppStore.getState().resetStore({ force: true });
+});
+
+async function session(f: Fixture, admission?: string) {
+    const issued = await issueVerifiedSession(f.db, uid, admission ?? null);
+    const cookies = issued.setCookies.map((value: string) => value.split(';')[0]).join('; ');
+    const csrf = issued.setCookies[1].split(';')[0].split('=')[1];
+    f.sessions.set(uid, { cookies, csrf });
+}
+
+/** Use the actual guest marker/escrow producers. Only the trusted OIDC
+ * callback's input is synthetic: the deferred-FK registration transaction
+ * creates the binding BEFORE the principal, then the real session issuer
+ * and first-party Worker enforce the exact admission. */
+async function prepared(f: Fixture, empty = false) {
+    sessionStorage.clear();
+    localStorage.setItem('logbook_is_guest', 'true');
+    localStorage.setItem(GUEST_SESSION_KEY, generation);
+    activateGuestSession(generation);
+    const guest = UserDataSchema.parse(empty ? {} : {
+        profile: { height: '183' },
+        history: [{ id: 'guest-workout', date: '2026-12-01', routineName: 'Ospite', exercises: [] }],
+        nutrition: Object.fromEntries(Array.from({ length: 10 }, (_, index) => {
+            const date = '2026-' + String(index + 1).padStart(2, '0') + '-15';
+            return [date, { date, steps: index + 100 }];
+        })),
+    });
+    await createAndMigrateVault('guest');
+    await initializeLocal('guest', guest);
+    useAppStore.setState({
+        userData: guest, dataOwner: 'guest', localWorkout: null,
+        localPersistenceBlocked: false, syncing: false, flushPendingSyncs: async () => {},
+    });
+    const source = await inspectKindeGuestTransferSource();
+    const intent = await reserveKindeGuestTransferIntent(source, 'register');
+    const admission = await hashSessionSecret(GUEST_REGISTRATION_HASH_CONTEXT + intent.id);
+    await f.db.batch([
+        f.db.prepare('INSERT INTO kinde_guest_registration_bindings(uid,guest_transfer_hash) VALUES (?,?)').bind(uid, admission),
+        f.db.prepare("INSERT INTO auth_principals(uid,status,verified_at_ms,auth_epoch) VALUES (?,'active',?,1)").bind(uid, Date.now() - 30000),
+    ]);
+    await session(f, admission);
+    await f.consent(uid);
+    const client = firstPartySession(f, (_path, _init, response) => response);
+    await stageKindeGuestTransferHandoff({ ...client, intent, source });
+    const escrow = await stageKindeGuestAccountEscrow(client);
+    const original = (await readLocal('guest'))!;
+    const changed = sealLocalJson(requireUnlockedLocalKey('guest'), 'guest', guestKey,
+        { ...original, revision: original.revision + 1,
+            data: { ...original.data, profile: { height: '184' } } });
+    const guestBytes = await get(guestKey);
+    const escrowBytes = await get(escrowKey);
+    // Exact persisted mode pivot used by the existing guest switch, without
+    // a browser navigation in the Node fixture. The original guest is kept.
+    lockAllVaults();
+    localStorage.setItem('logbook_is_guest', 'false');
+    invalidateSession();
+
+    expect((await f.call(uid, '/v1/cloud-key/sync')).response.status).toBe(200);
+    expect((await f.call(uid, '/v1/sync/online/convert/finish', { body: {
+        conversionId: '0123456789abcdef0123456789abcdef', expectedRevision: 0,
+        expectedFenceEpoch: 1, consentRevision: 1, expectedRecoveryGeneration: 2,
+        sessionWitness: await hashSessionSecret(f.sessions.get(uid).csrf), documentCount: 0,
+    } })).response.status).toBe(200);
+    return { admission, escrow, guestBytes, escrowBytes, changed, guest };
+}
+
+function options(f: Fixture, observe: Parameters<typeof firstPartySession>[1] = (_p, _i, response) => response) {
+    return { ...firstPartySession(f, observe), expected: principal };
+}
+async function archive() {
+    const grant = await unlockVaultForOwner(owner);
+    try { return await getArchiveRecord<any>(owner); }
+    finally { grant.release(); }
+}
+
+describe('Protocol 4 guest transfer from real frozen escrow, before public activation', () => {
+    it('imports all months with one receipt and full readback; preserves guest and escrow bytes', async () => {
+        const f = await createCloudKeyHttpFixture([]);
+        try {
+            const saved = await prepared(f);
+            const calls: string[] = [];
+            const request = options(f, (path, _init, response) => { calls.push(path); return response; });
+            await expect(withKindeOnlineFitnessReadiness(request, async ready => ready.snapshot)).rejects.toThrow();
+            expect(f.count('online_sync_receipts', uid)).toBe(0);
+            expect(await get(accountKey)).toBeUndefined();
+            expect(await runKindeOnlineGuestImport(request)).toEqual({
+                kind: 'account-import-finalized-guest-preserved', documentCount: 12,
+            });
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+            expect(f.count('sync_documents', uid)).toBe(12);
+            expect(f.count('sync_replicas', uid)).toBe(0);
+            expect(f.count('online_bulk_documents', uid)).toBe(0);
+            expect(calls.filter(path => path === '/v1/sync/online/bulk')).toHaveLength(3);
+            expect(await get(guestKey)).toBe(saved.guestBytes);
+            expect(await get(escrowKey)).toBe(saved.escrowBytes);
+            expect(await archive()).toMatchObject({ serverRevision: 2, guestImport: { state: 'complete',
+                intentId: saved.escrow.handoff.intentId, documentCount: 12 } });
+            const read = await withKindeOnlineFitnessReadiness(request, async ready => ready.snapshot.data);
+            expect(read).toMatchObject({ kind: 'ready', value: { profile: saved.guest.profile,
+                history: saved.guest.history, nutrition: saved.guest.nutrition } });
+            expect(await runKindeOnlineGuestImport(request)).toEqual({
+                kind: 'account-import-finalized-guest-preserved', documentCount: 12,
+            });
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+        } finally { f.close(); }
+    });
+
+    it('recovers a lost final response by receipt and full readback under a renewed matching guest admission, without replay', async () => {
+        const f = await createCloudKeyHttpFixture([]);
+        try {
+            const saved = await prepared(f);
+            let dropped = false;
+            const interrupted = options(f, (path, init, response) => {
+                if (path === '/v1/sync/online/bulk' && JSON.parse(String(init?.body)).phase === 'finish' && response.status === 200) {
+                    dropped = true; throw Error('lost final acknowledgement');
+                }
+                if (dropped && path === '/v1/sync/online/receipt') throw Error('connection interrupted');
+                return response;
+            });
+            expect(await runKindeOnlineGuestImport(interrupted)).toEqual({ kind: 'receipt-recovery-required' });
+            expect(dropped).toBe(true);
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+            const pending = await get(accountKey);
+            expect(await archive()).toMatchObject({ guestImport: { state: 'staged' }, pending: {} });
+            await expect(withKindeOnlineFitnessReadiness(options(f), async ready => ready.snapshot)).rejects.toThrow();
+            expect(await get(accountKey)).toBe(pending);
+            // A plain login is not permission to finish a guest handoff.
+            await session(f);
+            await expect(runKindeOnlineGuestImport(options(f))).rejects.toThrow();
+            expect(await get(accountKey)).toBe(pending);
+            await session(f, saved.admission);
+            const paths: string[] = [];
+            expect(await runKindeOnlineGuestImport(options(f, (path, _init, response) => {
+                paths.push(path); return response;
+            }))).toEqual({ kind: 'account-import-finalized-guest-preserved', documentCount: 12 });
+            expect(paths).toContain('/v1/sync/online/receipt');
+            expect(paths).toContain('/v1/sync/online/page');
+            expect(paths).not.toContain('/v1/sync/online/bulk');
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+            expect(await get(guestKey)).toBe(saved.guestBytes);
+            expect(await get(escrowKey)).toBe(saved.escrowBytes);
+        } finally { f.close(); }
+    });
+
+    it('does not resume an uncommitted import under a replacement session', async () => {
+        const f = await createCloudKeyHttpFixture([]);
+        try {
+            const saved = await prepared(f);
+            let dropped = false;
+            expect(await runKindeOnlineGuestImport(options(f, (path, init, response) => {
+                if (path === '/v1/sync/online/bulk' && JSON.parse(String(init?.body)).phase === 'stage') {
+                    dropped = true; throw Error('lost stage response');
+                }
+                if (dropped && path === '/v1/sync/online/receipt') throw Error('connection interrupted');
+                return response;
+            }))).toEqual({ kind: 'receipt-recovery-required' });
+            const pending = await get(accountKey);
+            expect(f.count('sync_documents', uid)).toBe(0);
+            expect(f.count('online_sync_receipts', uid)).toBe(0);
+            await session(f, saved.admission);
+            const paths: string[] = [];
+            expect(await runKindeOnlineGuestImport(options(f, (path, _init, response) => {
+                paths.push(path); return response;
+            }))).toEqual({ kind: 'receipt-recovery-required' });
+            expect(paths).toContain('/v1/sync/online/receipt');
+            expect(paths).not.toContain('/v1/sync/online/bulk');
+            expect(await get(accountKey)).toBe(pending);
+            expect(await get(guestKey)).toBe(saved.guestBytes);
+            expect(await get(escrowKey)).toBe(saved.escrowBytes);
+            expect(f.count('sync_documents', uid)).toBe(0);
+        } finally { f.close(); }
+    });
+
+    it.each(['changed-source', 'withdrawn-source', 'generation-replaced'] as const)(
+        'stops further uploads after %s without clearing either copy', async change => {
+            const f = await createCloudKeyHttpFixture([]);
+            try {
+                const saved = await prepared(f);
+                let changed = false;
+                const request = options(f, async (path, init, response) => {
+                    if (!changed && path === '/v1/sync/online/bulk' && JSON.parse(String(init?.body)).phase === 'stage') {
+                        changed = true;
+                        if (change === 'changed-source') await set(guestKey, saved.changed);
+                        if (change === 'withdrawn-source') localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'revoked');
+                        if (change === 'generation-replaced') localStorage.setItem(GUEST_SESSION_KEY, 'd'.repeat(32));
+                    }
+                    return response;
+                });
+                await expect(runKindeOnlineGuestImport(request)).rejects.toThrow();
+                expect(changed).toBe(true);
+                expect(f.count('sync_documents', uid)).toBe(0);
+                expect(f.count('online_sync_receipts', uid)).toBe(0);
+                expect(await archive()).toMatchObject({ guestImport: { state: 'staged' }, pending: {} });
+                expect(await get(guestKey)).toBe(change === 'changed-source' ? saved.changed : saved.guestBytes);
+                expect(await get(escrowKey)).toBe(saved.escrowBytes);
+            } finally { f.close(); }
+        },
+    );
+
+    it('records an empty registration without manufacturing a business write or receipt', async () => {
+        const f = await createCloudKeyHttpFixture([]);
+        try {
+            const saved = await prepared(f, true);
+            const request = options(f);
+            expect(await runKindeOnlineGuestImport(request)).toEqual({ kind: 'account-no-import-required' });
+            expect(f.count('sync_documents', uid)).toBe(0);
+            expect(f.count('online_sync_receipts', uid)).toBe(0);
+            expect(await archive()).toMatchObject({ guestImport: { state: 'empty' }, serverRevision: 1 });
+            expect(await get(guestKey)).toBe(saved.guestBytes);
+            expect(await get(escrowKey)).toBe(saved.escrowBytes);
+            expect(await withKindeOnlineFitnessReadiness(request, async ready => ready.snapshot.revision))
+                .toEqual({ kind: 'ready', value: 1 });
+        } finally { f.close(); }
+    });
+});
