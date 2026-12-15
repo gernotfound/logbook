@@ -4,7 +4,8 @@ import { createBackup, createShareBackup, decodeImport, prepareImport } from '..
 import { UserDataSchema } from '../../../src/lib/schema';
 import { createDefaultNutritionPlanning } from '../../../src/lib/nutritionDefaults';
 import { uid, owner, principal, firstPartySession, bootstrapMocks } from './kindeOwnerBootstrapFixture';
-import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
+import { ACCEPT, createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
+import erasureWorker from '../../../cloudflare/jobs/health-erasure-worker.mjs';
 import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';
 import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
 import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent, restoreKindeOnlineBackup, importKindeOnlineBackup, recoverKindeOnlineSelection } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
@@ -96,6 +97,96 @@ describe('authenticated online readiness, before runtime integration', () => {
             expect(paths).toContain('/v1/sync/online/page');
             expect(paths.some(path => path.includes('/replica/'))).toBe(false);
             expect(bootstrapMocks.claimSource.claim).not.toHaveBeenCalled();
+        } finally { f.close(); }
+    });
+
+    it('erases an actual P4 ciphertext generation and renews with a new key without reviving the old batch', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const oldKeyResponse = await f.call(uid, '/v1/cloud-key/recovery-inspect');
+            expect(oldKeyResponse.response.status).toBe(200);
+            const oldKey = decodeCloudAccountKey(oldKeyResponse.body.key);
+            const page = { after: null, expectedRevision: null, expectedRecoveryGeneration: 2 };
+            let oldDocument;
+            try {
+                oldDocument = sealOnlineCloudDocument(oldKey, uid, '', { profile: { height: '181' } }, 2, 1);
+            } finally { oldKey.fill(0); }
+            const batch = {
+                batchId: 'generation-one-save-01', sessionWitness: await hashSessionSecret(f.sessions.get(uid).csrf),
+                expectedRevision: 1, expectedRecoveryGeneration: 2, expectedFenceEpoch: 1, consentRevision: 1,
+                documents: [{ path: '', document: oldDocument }],
+            };
+            expect((await f.call(uid, '/v1/sync/online/commit', { body: batch })).body.outcome).toBe('committed');
+            const saved = await f.call(uid, '/v1/sync/online/page', { body: page });
+            expect(saved.response.status).toBe(200);
+            expect(saved.body.documents).toHaveLength(1);
+            expect(saved.body.documents[0].document).toEqual(oldDocument);
+            await f.withdraw(uid);
+            expect((await f.call(uid, '/v1/sync/online/page', { body: page })).response.status).not.toBe(200);
+            const renew = { ...ACCEPT, action: 'accept-new', expectedRevision: 2 };
+            expect((await f.call(uid, '/v1/consent/reaccept', { body: renew })).response.status).not.toBe(200);
+            const runner = { ...f.env, CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_RECOVERY_GENERATION: '2' };
+            let complete = false;
+            for (let step = 0; step < 24; step++) {
+                const result = await erasureWorker.scheduled({}, runner);
+                if (result.outcome === 'complete') {
+                    expect(result.keyDisposition).toBe('destroyed');
+                    complete = true;
+                    break;
+                }
+                expect(['progress', 'awaiting-keys']).toContain(result.outcome);
+                // Advance only the disposable fixture's lease; production
+                // waits for the real lease to expire before the next tick.
+                f.sqlite.prepare('UPDATE health_erasure_jobs SET lease_until_ms=? WHERE uid=?').run(Date.now() - 60000, uid);
+            }
+            expect(complete).toBe(true);
+            for (const table of ['sync_documents', 'online_sync_receipts', 'online_conversion_receipts', 'online_bulk_documents', 'cloud_account_keys']) {
+                expect(f.count(table, uid)).toBe(0);
+            }
+            const terminal = await f.call(uid, '/v1/consent/status');
+            expect(terminal.response.status).toBe(200);
+            expect(terminal.body).toMatchObject({ status: 'withdrawn', revision: 2 });
+            expect((await f.call(uid, '/v1/consent/reaccept', { body: renew })).body).toEqual({ kind: 'reauthentication-required' });
+            expect((await f.call(uid, '/v1/consent/status')).response.status).toBe(401);
+            const issued = await issueVerifiedSession(f.db, uid);
+            f.sessions.set(uid, { cookies: issued.setCookies.map((x: string) => x.split(';')[0]).join('; '),
+                csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
+            const active = await f.call(uid, '/v1/consent/status');
+            expect(active.response.status).toBe(200);
+            expect(active.body).toMatchObject({ status: 'active', revision: 3 });
+            const keyResponse = await f.call(uid, '/v1/cloud-key/sync');
+            expect(keyResponse.response.status).toBe(200);
+            expect(keyResponse.body.key).not.toBe(oldKeyResponse.body.key);
+            expect((await f.call(uid, '/v1/sync/online/commit', { body: batch })).response.status).not.toBe(200);
+            const empty = await f.call(uid, '/v1/sync/online/page', { body: page });
+            expect(empty.response.status).toBe(200);
+            expect(empty.body.documents).toEqual([]);
+            expect(empty.body.revision).toBeGreaterThanOrEqual(2);
+            const state = await f.call(uid, '/v1/sync/online/status', { body: { expectedRecoveryGeneration: 2 } });
+            expect(state.body.writeProtocol).toBe(4);
+            const newKey = decodeCloudAccountKey(keyResponse.body.key);
+            try {
+                expect(() => openOnlineCloudDocument(newKey, uid, '', oldDocument, 2, 1)).toThrow();
+                const data = { profile: { height: '190' } };
+                const revision = empty.body.revision;
+                const document = sealOnlineCloudDocument(newKey, uid, '', data, revision + 1, 3);
+                const fresh = await f.call(uid, '/v1/sync/online/commit', { body: {
+                    ...batch, batchId: 'generation-three-save-01', expectedRevision: revision,
+                    sessionWitness: await hashSessionSecret(f.sessions.get(uid).csrf),
+                    expectedFenceEpoch: active.body.fenceEpoch, consentRevision: 3, documents: [{ path: '', document }],
+                } });
+                expect(fresh.response.status).toBe(200);
+                expect(fresh.body.outcome).toBe('committed');
+                const readback = await f.call(uid, '/v1/sync/online/page', { body: page });
+                expect(readback.response.status).toBe(200);
+                expect(readback.body.revision).toBe(revision + 1);
+                expect(readback.body.documents).toHaveLength(1);
+                expect(openOnlineCloudDocument(newKey, uid, '', readback.body.documents[0].document, revision + 1, 3)).toEqual(data);
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+                expect(f.count('online_conversion_receipts', uid)).toBe(0);
+                expect(f.count('sync_replicas', uid)).toBe(0);
+            } finally { newKey.fill(0); }
         } finally { f.close(); }
     });
 
