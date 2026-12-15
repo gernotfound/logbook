@@ -15,6 +15,8 @@ import { UserDataSchema } from '../schema';
 import type { CachedGlobalCatalog, LegalConsent, UserData } from '../../types';
 import { findLossyNormalization } from './businessNormalizationIntegrity';
 import { validateLocalEnvelope } from './localEnvelopeValidation';
+import { readGuestKindeAccountEscrow } from './guestKindeAccountEscrowRepository';
+import { withGuestLifecycleLock } from './guestLifecycleLock';
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const path = z.string().regex(/^(?:(?:history_months|nutrition_months)\/[0-9]{4}-(?:0[1-9]|1[0-2]))?$/);
@@ -451,6 +453,7 @@ export function convertOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
         if (original.version !== 5 || original.syncProtocolVersion !== 3) fail();
         const legacy = validateLocalEnvelope(original, scope.owner);
         if (!legacy || legacy.consentRevision !== scope.consentRevision
+            || (legacy.guestKindeImport && !legacy.guestKindeCompletion)
             || legacy.revision >= Number.MAX_SAFE_INTEGER) fail();
         const snapshot = await readCompleteOnlineSnapshot(scope, accountKey, transport);
         const converted = parseArchive({
@@ -506,6 +509,56 @@ export async function readOnlineFitnessSnapshot(scope: Scope, legalConsent: Lega
     const data = onlineBusiness(archive, legalConsent, catalog);
     checkOnline(scope);
     return { data, revision: archive.serverRevision, recoveryCount: (archive.recovery?.length ?? 0) + (archive.legacyRecovery ? 1 : 0) };
+}
+
+
+/** Prepare an already switched Protocol 4 owner. The guest lifecycle lock
+ * excludes old escrow/import staging during the first local installation.
+ * No cloud conversion or old writer is invoked by readiness. An unfinished
+ * guest handoff belongs to its own recovery flow, even if the V4 server is
+ * empty. Ordinary V6 refreshes need only the owner-specific save lock. */
+export async function prepareOnlineFitnessArchive(
+    scope: Scope, legalConsent: LegalConsent, catalog: CachedGlobalCatalog,
+    accountKey: Uint8Array, transport: OnlineSessionTransport & OnlineSessionRefreshTransport,
+) {
+    checkOnline(scope);
+    const raw = await getArchiveRecord<unknown>(scope.owner);
+    checkOnline(scope);
+    const isV6 = raw !== undefined && raw !== null && typeof raw === 'object'
+        && 'version' in raw && raw.version === 6;
+    let refreshed: 'ready' | 'pending';
+    if (isV6) {
+        refreshed = await refreshOnlineLocalArchive(scope, accountKey, transport);
+    } else {
+        refreshed = await withGuestLifecycleLock(async () => {
+            checkOnline(scope);
+            const current = await getArchiveRecord<unknown>(scope.owner);
+            if (!equal(current, raw)) fail();
+            const legacy = current === undefined ? undefined : validateLocalEnvelope(current, scope.owner);
+            if (current !== undefined && (!legacy || legacy.consentRevision !== scope.consentRevision
+                || (legacy.guestKindeImport && !legacy.guestKindeCompletion))) fail();
+            const escrow = await readGuestKindeAccountEscrow(scope.owner);
+            checkOnline(scope);
+            if (escrow && (!legacy?.guestKindeCompletion
+                || legacy.guestKindeCompletion.intentId !== escrow.handoff.intentId
+                || legacy.guestKindeCompletion.sourceDigest !== escrow.handoff.sourceDigest
+                || legacy.guestKindeCompletion.guestGeneration !== escrow.handoff.guestGeneration)) fail();
+            return legacy
+                ? convertOnlineLocalArchive(scope, accountKey, transport)
+                : refreshOnlineLocalArchive(scope, accountKey, transport);
+        });
+    }
+    if (refreshed === 'pending') {
+        // Refresh can report pending only after an exact, retryable receipt
+        // observation. Reconcile under the save lock; another tab may have
+        // finished it meanwhile. Never create a replacement semantic intent.
+        const outcome = await resumeOnlineLocalSave(scope, accountKey, transport);
+        if (outcome === 'pending') return { kind: 'pending' as const };
+        refreshed = await refreshOnlineLocalArchive(scope, accountKey, transport);
+        if (refreshed === 'pending') return { kind: 'pending' as const };
+    }
+    const snapshot = await readOnlineFitnessSnapshot(scope, legalConsent, catalog);
+    return { kind: 'ready' as const, snapshot };
 }
 
 /** Reuse the domain reducer and full root/month projection. No semantic

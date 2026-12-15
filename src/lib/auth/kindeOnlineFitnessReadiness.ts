@@ -1,0 +1,106 @@
+import equal from 'fast-deep-equal';
+import {
+    captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
+    readPinnedKindeFitnessAccess, type KindeCandidateAccess,
+} from './kindeCandidateClient';
+import { isKindeSessionDeadlineCurrent, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
+import { getCachedCatalog } from '../catalog/catalogService';
+import { authenticatedIdentitySource } from '../sync/authenticatedIdentitySource';
+import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
+import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
+import { createAndMigrateVault } from '../sync/secureArchiveMigration';
+import { captureOnlineLocalSession, prepareOnlineFitnessArchive, readOnlineFitnessSnapshot } from '../sync/onlineSessionLocal';
+import { createOnlineSessionTransport } from '../sync/onlineSessionTransport';
+import { userOwner } from '../sync/owner';
+
+type Access = Extract<KindeCandidateAccess, { kind: 'consent-confirmed' }>;
+type Options = {
+    expected: Readonly<Access['principal']>;
+    stillCurrent: () => boolean;
+    send?: typeof fetch;
+    browserCookies?: () => string;
+};
+type Snapshot = Awaited<ReturnType<typeof readOnlineFitnessSnapshot>>;
+
+/** Scoped P4 readiness for the replacement account runtime. This is not a
+ * global owner grant or a switch from P3; the coordinated cutover must select
+ * it only once all readers, guest transfer, rights and writers support P4.
+ * A new trusted read is required after an observed disconnect, including an
+ * offline/online bounce during bootstrap. The ADK never leaves this operation. */
+export async function withKindeOnlineFitnessReadiness<T>(
+    { expected, stillCurrent, send = fetch, browserCookies = () => document.cookie }: Options,
+    visit: (ready: { owner: string; access: Access; snapshot: Snapshot; isCurrent: () => boolean }) => Promise<T>,
+): Promise<{ kind: 'ready'; value: T } | { kind: 'pending' }> {
+    const principal = { ...expected };
+    const owner = userOwner(principal.uid);
+    const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
+    let closed = false;
+    let interrupted = false;
+    let deadline: KindeSessionDeadline | undefined;
+    const disconnect = () => { interrupted = true; };
+    const online = () => {
+        if (navigator.onLine === false) interrupted = true;
+        return !interrupted;
+    };
+    const current = () => {
+        try {
+            return !closed && fence.stillCurrent() && !authenticatedIdentitySource.hasReader()
+                && isKindeAccountLocalFitnessClear(owner, principal.healthConsentRevision)
+                && (!deadline || isKindeSessionDeadlineCurrent(deadline));
+        } catch { return false; }
+    };
+    const requireOnline = (scoped: () => boolean) => {
+        if (!scoped() || !online()) throw new KindeCandidateBoundaryError();
+    };
+    if (typeof window !== 'undefined') window.addEventListener('offline', disconnect);
+    try {
+        requireOnline(current);
+        const first = await readPinnedKindeFitnessAccess({
+            expected: principal, send, browserCookies, stillCurrent: () => current() && online(),
+        });
+        if (first.recoveryGeneration === undefined || !first.sessionDeadline) throw new KindeCandidateBoundaryError();
+        deadline = first.sessionDeadline;
+        requireOnline(current);
+        const grant = await createAndMigrateVault(owner, () => current() && online());
+        try {
+            const scoped = () => current() && grant.isCurrent();
+            requireOnline(scoped);
+            const scope = await captureOnlineLocalSession({
+                ...principal, recoveryGeneration: first.recoveryGeneration,
+            }, scoped, browserCookies, online);
+            const accountKey = await acquireCloudflareAccountKeyCandidate({
+                expected: { uid: principal.uid, fenceEpoch: principal.fenceEpoch,
+                    consentRevision: principal.healthConsentRevision },
+                purpose: 'sync', stillCurrent: () => scope.current() && online(),
+                csrfToken: () => scope.csrfToken, send,
+            });
+            try {
+                requireOnline(scope.current);
+                const catalog = await getCachedCatalog();
+                requireOnline(scope.current);
+                const result = await prepareOnlineFitnessArchive(scope, first.legalConsent, catalog,
+                    accountKey, createOnlineSessionTransport(send));
+                requireOnline(scope.current);
+                if (result.kind === 'pending') return result;
+                const access = await readPinnedKindeFitnessAccess({
+                    expected: principal, send, browserCookies, stillCurrent: () => scope.current() && online(),
+                });
+                if (access.recoveryGeneration !== first.recoveryGeneration || !access.sessionDeadline
+                    || !equal(access.legalConsent, first.legalConsent)) throw new KindeCandidateBoundaryError();
+                requireOnline(scope.current);
+                // A tab may have committed while the final access read was
+                // pending. Do not grant the earlier projection to a new realm.
+                const latest = await readOnlineFitnessSnapshot(scope, access.legalConsent, catalog);
+                if (!equal(latest, result.snapshot)) throw new KindeCandidateBoundaryError();
+                requireOnline(scope.current);
+                const value = await visit({ owner, access, snapshot: latest,
+                    isCurrent: () => scope.current() && online() });
+                requireOnline(scope.current);
+                return { kind: 'ready', value };
+            } finally { accountKey.fill(0); }
+        } finally { grant.release(); }
+    } finally {
+        closed = true;
+        if (typeof window !== 'undefined') window.removeEventListener('offline', disconnect);
+    }
+}
