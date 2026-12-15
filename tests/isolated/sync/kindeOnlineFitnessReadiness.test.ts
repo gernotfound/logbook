@@ -6,6 +6,7 @@ import { createDefaultNutritionPlanning } from '../../../src/lib/nutritionDefaul
 import { uid, owner, principal, firstPartySession, bootstrapMocks } from './kindeOwnerBootstrapFixture';
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';
+import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
 import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent, restoreKindeOnlineBackup, importKindeOnlineBackup } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
 import { isVaultUnlocked } from '../../../src/lib/sync/secureArchiveSession';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
@@ -364,7 +365,8 @@ describe('Protocol 4 portable file workflows (not public activation)', () => {
             const invalid = [
                 portableBackup({}, 'user:k_' + 'B'.repeat(43)),
                 portableBackup({}, owner, 'device'),
-                { ...portableBackup({}), userData: { profile: { unknownField: 'not portable' } } },
+                { ...portableBackup({}), userData: { extraBusiness: { value: 'not portable' } } },
+                { ...portableBackup({}), userData: { profile: { hips: '97' } } },
             ];
             for (const backup of invalid) {
                 await expect(restoreKindeOnlineBackup({ ...options, backup, confirm })).rejects.toThrow();
@@ -407,6 +409,55 @@ describe('Protocol 4 portable file workflows (not public activation)', () => {
             expect(f.count('online_sync_receipts', uid)).toBe(1);
             expect(await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot.data.profile?.height))
                 .toEqual({ kind: 'ready', value: '181' });
+        } finally { f.close(); }
+    });
+
+    it('invalidates an accepted preview after a real same-owner replacement login', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const first = firstPartySession(f, (_path, _init, response) => response);
+            const options = { ...first, expected: principal,
+                browserCookies: () => '__Host-logbook_csrf=' + f.sessions.get(uid).csrf };
+            const file = portableBackup({ profile: { height: '188' } });
+            await expect(restoreKindeOnlineBackup({ ...options, backup: file, confirm: async () => {
+                const issued = await issueVerifiedSession(f.db, uid);
+                const cookies = issued.setCookies.map((value: string) => value.split(';')[0]).join('; ');
+                const csrf = issued.setCookies[1].split(';')[0].split('=')[1];
+                f.sessions.set(uid, { cookies, csrf });
+                return true;
+            } })).rejects.toThrow();
+            expect(f.count('online_sync_receipts', uid)).toBe(0);
+            expect(f.count('sync_documents', uid)).toBe(0);
+            const next = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            expect(await restoreKindeOnlineBackup({ ...next, backup: file, confirm: async () => true }))
+                .toEqual({ kind: 'cloud-acknowledged' });
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+        } finally { f.close(); }
+    });
+
+    it('keeps extensible profile data and does not reopen a workout closed by an explicit restore', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const file = portableBackup({
+                profile: { height: '188', unknownField: 'preserved' },
+                activeWorkout: { id: 'portable-workout', exercises: [], globalStartTime: Date.now() - 60000 },
+            });
+            expect(file.userData.activeWorkout?.id).toBe('portable-workout');
+            expect(await restoreKindeOnlineBackup({ ...options, backup: file, confirm: async () => true }))
+                .toEqual({ kind: 'cloud-acknowledged' });
+            const snapshot = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot);
+            expect(snapshot).toMatchObject({ kind: 'ready', value: { data: {
+                profile: { unknownField: 'preserved' }, activeWorkout: { id: 'portable-workout' },
+            } } });
+            expect(await restoreKindeOnlineBackup({ ...options, backup: portableBackup({}), confirm: async () => true }))
+                .toEqual({ kind: 'cloud-acknowledged' });
+            await expect(restoreKindeOnlineBackup({ ...options, backup: file, confirm: async () => true })).rejects.toThrow('già chiuso');
+            expect(f.count('online_sync_receipts', uid)).toBe(2);
+            expect(await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot.data.activeWorkout))
+                .toEqual({ kind: 'ready', value: null });
         } finally { f.close(); }
     });
 
