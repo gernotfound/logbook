@@ -1,5 +1,4 @@
 import type { SupplementEditorFormValues } from '../../lib/nutrition/supplementDraft';
-export type { SupplementEditorFormValues } from '../../lib/nutrition/supplementDraft';
 
 interface SupplementEditorFormProps {
     editing: boolean;
