@@ -48,6 +48,20 @@ Restano da dimostrare: attività foreground autentica senza falso aggiornamento 
 
 **Prima di operare in Production:** motivazione legale dei 12 mesi, responsabilità e informativa validate; prova tecnica CF-06/08/09 e GO specifico a cron, account e dati. La presenza di una colonna «evento» non abilita automaticamente job o cancellazioni.
 
+## Criteri operativi di conservazione da approvare
+
+Distinguere termine della finalità, coda/retry tecnica e scadenza effettiva di ogni copia. Non attribuire a una ricevuta o a un cookie il termine del relativo record server.
+
+| Dato | Criterio di chiusura e verifica |
+|---|---|
+| Dati fitness e chiavi | Revoca comunicata, cancellazione account o inattività; verifica terminale su app e Recovery, fallimenti ancora pendenti non qualificati come cancellazione. |
+| Prove di consenso e revoca | Conservare soltanto campi necessari alla dimostrazione di scelte e impedimento del replay; riesame al termine della finalità, delle finestre di restore e delle esigenze probatorie documentate. Condizione art. 9 da validare per inferenze residue. |
+| Log di sicurezza | Distinguere log applicativi e provider; limitare alla finestra necessaria per rilevazione e istruttoria, escludere salute/token. Durata effettiva e motivazione da verificare prima del GO. |
+| Casi DSR e incidenti | Minimizzare subito contenuti e allegati superflui; dopo chiusura conservare prova minima dell'adempimento, non tutto il messaggio. Legal hold solo motivato per concreta controversia/obbligo, con termine e riesame. Definire durata sulla base degli obblighi e della prescrizione effettivamente applicabile, non inventare un termine. |
+| Cookie tecnici applicativi | Codice: sessione e CSRF 7 giorni browser, OAuth 10 minuti, OAuth cancellazione 5 minuti, ricevuta cancellazione 45 giorni; sessione assoluta server 30 giorni. Verificare rinnovi, revoca e altri cookie/runtime separatamente. |
+
+L'inattività è una regola di retention, non scoring. Valutare tuttavia art. 22 per effetto materiale della cancellazione; assicurare prima dell'irreversibilità precondizioni verificabili, protezione delle sessioni valide e canale di contestazione senza introdurre preavviso email contrario alla decisione del PO. Nessuna scadenza nuova approvata o attivata da questa scheda.
+
 ## Basi giuridiche e criteri di proporzionalità
 
 - **Account e servizio richiesto:** art. 6(1)(b) quando il trattamento è effettivamente necessario all'esecuzione del servizio.

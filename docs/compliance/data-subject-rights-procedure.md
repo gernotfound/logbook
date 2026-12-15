@@ -5,7 +5,7 @@
 ## Perimetro e canale
 
 - **Contatto privacy dichiarato:** thelogbook.privacy@gmail.com. Il PO ne ha confermato il funzionamento il 5/11/2026; non è verificato il monitoraggio regolare, il presidio sostitutivo né il ciclo di cancellazione delle email. La casella è **Gmail consumer**, non un servizio con DPA Google Workspace attestato.
-- **Confine pubblico osservato nel repository:** pagine e gateway Kinde **identity-only**. Funzioni fitness cloud, consenso trusted D1, export rights-only e cancellazione Kinde-last sono candidati senza GO integrato. Non rappresentare le capacità di codice, CI o test locali come esiti Production.
+- **Confine pubblico:** il cutover fitness v2 è registrato in #1063; account online-only e ospite locale sono il contratto corrente. Funzioni, consenso trusted D1, export rights-only e cancellazione Kinde-last richiedono prove integrate prima del GO legale. Non rappresentare le capacità di codice, CI o test locali come esiti Production.
 - **Guest:** archivio locale gestito sul dispositivo; distinguere capacità effettive di esportazione e cancellazione del dispositivo dall'assistenza del titolare. Non affermare di poter leggere o cancellare da remoto un archivio guest.
 - Eventuali residui remoti fuori dal target richiedono inventario e mandato separati, non una migrazione automatica; consultare il registro fornitori soltanto se pertinente alla richiesta.
 
@@ -23,7 +23,7 @@
 |---|---|
 | **Informazione/accesso (art. 15)** | Identificare tutte le categorie pertinenti della [matrice](processing-record-template.md): identità Kinde, sessioni, eventuale ciphertext e dati locali accessibili, prove di consenso, log, email/case file. L'export JSON/CSV, se disponibile, non sostituisce automaticamente tutte le informazioni dell'art. 15. Non divulgare altri owner, segreti o dati di terzi. |
 | **Rettifica (art. 16)** | Distinguere dato modificabile dall'interessato, attributi Kinde e dati non direttamente modificabili. Verificare esito e propagazione; non sovrascrivere ricevute/epoch di sicurezza. |
-| **Cancellazione (art. 17)** | Distinguere: revoca salute (account preservato), eliminazione account (identità Kinde per ultima) e inattività (decisione 12 mesi non attestata attiva). Non comunicare “completato” prima della prova trusted dell'erasure applicabile; verificare marker minimi, copie provider e dispositivi offline. |
+| **Cancellazione (art. 17)** | Distinguere: revoca salute (account preservato), eliminazione account (identità Kinde per ultima) e inattività (decisione 12 mesi, esecuzione reale da attestare). Non comunicare “completato” prima della prova trusted dell'erasure applicabile; verificare marker minimi, copie provider e dispositivi offline. |
 | **Limitazione (art. 18)** | Nessun interruttore generico di restriction verificato: gestione individuale con valutazione competente; non improvvisare flag o cancellazioni. Registrare esigenza e misura sicura approvata, eventualmente assegnare l'implementazione a un referente tecnico individuato dal titolare. |
 | **Portabilità (art. 20)** | Verificare condizioni di applicabilità, dati effettivamente coperti, formato, identità/owner e completezza. Esportazioni locali/copy JSON/CSV possono non includere account, metadati e backup; non dichiararle complete senza confronto col dataset. |
 | **Opposizione (art. 21)** | Individuare i singoli trattamenti su art. 6(1)(e)/(f), compresi eventuali log di sicurezza; documentare valutazione e decisione, senza presumere che tutto il servizio sia fondato sul legittimo interesse. |

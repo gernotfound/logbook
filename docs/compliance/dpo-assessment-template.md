@@ -52,6 +52,17 @@ Per ogni riga indicare **SÌ / NO / DA VERIFICARE**, la motivazione e un'evidenz
 
 Non esiste qui una soglia numerica universale da applicare meccanicamente. Motivare la valutazione complessiva confrontando **tutti** i fattori; non confondere la valutazione DPO dell'art. 37 con lo screening DPIA dell'art. 35, che ha presupposti e decisione propri.
 
+## Valutazione iniziale per l'apertura gratuita (15/12/2026)
+
+| Condizione | Valutazione istruttoria |
+|---|---|
+| Art. 37(1)(a) | Non ricorre nel modello dichiarato: titolare persona fisica, non autorità pubblica. |
+| Art. 37(1)(b) | Non è dimostrato monitoraggio regolare e sistematico su larga scala come attività principale. Il diario personale è distinto da osservazione comportamentale del gestore; verificare comunque log e finalità effettive. |
+| Art. 37(1)(c) | Il trattamento potenziale di dati salute appartiene alle attività principali. La larga scala non è dimostrata: il PO dichiara un solo account di prova, non censimento del provider; apertura pubblica, durata longitudinale e varietà possono cambiare il quadro. |
+| Art. 37(4) | Nessun obbligo aggiuntivo specifico individuato per il modello descritto; confermare il perimetro giuridico effettivo. |
+
+**Conclusione preliminare:** non emerge al momento necessità dimostrata di designare un DPO; non procedere a nomine o acquisti precauzionali. Prima dell'apertura il titolare approva l'analisi di scala prevista, poi riesamina periodicamente (proposta trimestrale) e prima di espansioni significative, nuovi dataset o monitoraggio. Usare conteggi aggregati e volume/durata/portata senza introdurre analytics o accessi a dati salute. Nessun numero di utenti costituisce soglia legale automatica. Se una condizione art. 37 diventa vera, designare un DPO con requisiti di indipendenza e comunicare i contatti. Il titolare non può nominarsi DPO di sé stesso quando determina finalità e mezzi.
+
 ## Decisione documentata
 
 - **RPD/DPO obbligatorio per il soggetto e le attività valutate:** `[SÌ / NO / DA APPROFONDIRE]`.

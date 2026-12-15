@@ -1,6 +1,6 @@
 # Basi giuridiche e libertà del consenso — istruttoria T3 / LEGAL-1
 
-> **Bozza di valutazione, non un parere né una scelta di basi giuridiche definitive.** Ricognizione 1 dicembre 2026, baseline GitHub `main` `fdf8dcf833c4ffd4ed6e633240b483800c3aeab7`. La PWA pubblica espone oggi l'identità Kinde; l'apertura del fitness Kinde/D1 a terzi è NO-GO. Prima di firmare, aggiornare fatti e provider sullo SHA/release e sulla configurazione live. Nessuna frase di questa scheda autorizza una diversa forma di consenso o l'uso dei dati salute.
+> **Bozza di valutazione, non un parere né una scelta di basi giuridiche definitive.** Ricognizione 1 dicembre 2026, baseline GitHub `main` `fdf8dcf833c4ffd4ed6e633240b483800c3aeab7`. Il cutover fitness v2 è avvenuto secondo le evidenze storiche in #1063; account online-only e sessione unica sono il contratto corrente. Il rilascio tecnico non equivale a GO legale per utenti esterni. Prima di firmare, aggiornare fatti e provider sullo SHA/release e sulla configurazione live. Nessuna frase di questa scheda autorizza una diversa forma di consenso o l'uso dei dati salute.
 
 ## Metodo di selezione e questioni trasversali
 
@@ -25,7 +25,7 @@
 | Consenso guest e archivio solo-device | Qualifica del trattamento e del ruolo del gestore **da accertare**, senza presumere replica cloud | Eventuali dati salute nel vault locale, relazione art. 9 da definire | Nessun trasferimento automatico di dati/consenso guest a Kinde; verificare che la UI pubblica sia realmente disponibile. |
 | Replica, ACK, journal e recupero | (b) se realmente indispensabili alle funzioni richieste; (f) solo per sicurezza distinta e LIA | Può rivelare salute anche senza plaintext | Prove di owner, epoch, anti-replay, minimizzazione dei marker, necessità e termini distinti dal payload. |
 | Revoca, prova consenso, deny/Recovery e ricevute di cancellazione | (c) solo quando è identificato uno specifico obbligo; (f) possibile per difesa da replay/contestazioni, previa LIA | **Rischio art. 9 residuo** se i marker indicano un rapporto sanitario; esaminare condizione idonea anche dopo revoca | Non conservare automaticamente tutti i metadata «per sicurezza»: ridurre campi, identificabilità, destinatari e durata alla necessità dimostrata. |
-| Cancellazione per inattività 12 mesi | (b) o (f) secondo giustificazione concreta; non assumere (c) | Possibile inferenza su uso fitness nei marker | La soglia è **decisione di prodotto**, non imposta dal GDPR, e il job Kinde/D1 non è provato attivo; verificare rischio per chi usa solo offline e trasparenza senza email preventiva. |
+| Cancellazione per inattività 12 mesi | (b) o (f) secondo giustificazione concreta; non assumere (c) | Possibile inferenza su uso fitness nei marker | La soglia è **decisione di prodotto**, non imposta dal GDPR, e il job Kinde/D1 non è provato attivo; verificare il rischio di cancellazione per errore, la trasparenza senza email preventiva e l'effettivo funzionamento online-only. |
 | Richieste diritti / incidenti / corrispondenza privacy | (c) ove il GDPR impone risposta/registrazione; per contenzioso eventuale ulteriore base valutata | Possibile ricezione incidentale di dati salute | Casella consumer Gmail senza DPA; minimizzare allegati e contenuti; retention e accessi da approvare. |
 | Cloudflare Web Analytics futuro | Base art. 6 specifica al trattamento effettivo, **non** automaticamente (b)/(f) | Evitare qualsiasi dato che riveli salute anche da URL/referrer | Nessun beacon attivo dimostrato; valutare **ePrivacy** e scelta/consenso ove necessari, separati dal consenso salute. |
 
@@ -40,6 +40,20 @@ Compilare **prima** dell'eventuale attivazione; non basta una conclusione «legi
 | 3. Bilanciamento | Cosa si aspetta l'interessato? Salute, rischio di correlazione, minori esclusi mediante sola autodichiarazione, danni da esposizione, frequenza/scala, controllo effettivo sui dati? `[RISCHI / GARANZIE]` |
 | 4. Salvaguardie e trasparenza | Restrizioni IAM, cifratura, scadenze, opzione di opposizione art. 21, documentazione del trattamento e informativa. `[PROVA TECNICA / TESTO]` |
 | 5. Conclusione del titolare | `[INTERESSE VALIDO / NON SUFFICIENTE / DA APPROFONDIRE]`, data, revisore, norma e ragioni. **Nessuna approvazione oggi registrata.** |
+
+## Valutazione applicata del legittimo interesse (da approvare)
+
+| Trattamento | Interesse e necessità | Bilanciamento e condizioni dell'esito |
+|---|---|---|
+| Rate limiting, sicurezza richieste e accessi | Proteggere account, dati e disponibilità del servizio gratuito. Identificatori tecnici e finestre di rate limiting sono necessari per distinguere richieste abusive; non occorrono contenuti fitness o profilazione individuale. | Aspettativa ragionevole di sicurezza, ma IP e metadati possono identificare. Limitare accessi e durata al rischio concreto, escludere payload, token, URL sensibili e telemetria di comportamento; verificare log effettivi e opposizione art. 21. Esito favorevole solo per il minimo necessario, non per ogni log del provider. |
+| Marker di attività online/inattività | Evitare conservazione di account abbandonati e consumo di risorse; registrare il solo ultimo uso autenticato rilevato, non frequenza o contenuti del diario. | Perdita irreversibile in caso di errore: escludere sessioni valide, verificare origine/ultimo marker e concorrenza, informare prima dell'accettazione, fornire diritto di contestazione e portabilità. Non fondare su legittimo interesse la cancellazione senza garanzie tecniche provate. |
+| Difesa anti-replay e anti-resurrection | Evitare riattivazione di dati cancellati: marker minimi separati e necessari finché esiste una via di replay/ripristino. | Nessun contenuto salute, accessi ristretti, nessun uso ulteriore, scadenze motivate dal rischio reale; se il marker rivela salute serve anche condizione art. 9 autonoma. Esito sospeso finché inventario, necessità e retention non sono verificati. |
+
+Non estendere art. 6(1)(f) a finalità opzionali, pubblicità o dati particolari. Per prova del consenso valutare art. 6(1)(c) in rapporto all'art. 7(1) e art. 5(2), per gestione dei diritti in rapporto agli artt. 12–22, per incidenti in rapporto all'art. 33(5); ciò non autorizza conservazione indiscriminata o art. 9 implicito. Art. 9(2)(f) richiede una concreta necessità di accertare, esercitare o difendere un diritto, non una formula generale per tutti i marker. Se manca condizione art. 9, minimizzare o riprogettare il record prima del GO senza indebolire le difese.
+
+## Aggiornamenti legali
+
+Distinguere aggiornamento informativo, accettazione dei Termini e nuovo consenso per finalità o condizioni materiali mutate. Il GDPR non impone una scadenza fissa universale del consenso; non trasformare la mancata riaccettazione in revoca o cancellazione. Conservare prove delle versioni effettivamente presentate e della scelta positiva, e verificare rinnovo non distruttivo prima di cambiare versioni client/Worker. [EDPB 05/2020](https://www.edpb.europa.eu/documents/guideline/guidelines-052020-on-consent-under-regulation-2016679_en).
 
 ## Problema del consenso sanitario da sottoporre espressamente al revisore
 

@@ -92,7 +92,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         for (const name of [
             'Confermo di avere almeno 18 anni.',
             'Ho letto e accetto i Termini e Condizioni.',
-            'Acconsento esplicitamente al trattamento dei dati sanitari per il servizio.',
+            'Acconsento esplicitamente al trattamento dei dati sanitari per il servizio, inclusi quelli che possono emergere da allenamenti, alimentazione, misurazioni e annotazioni.',
         ]) {
             fireEvent.click(screen.getByRole('checkbox', { name }));
         }

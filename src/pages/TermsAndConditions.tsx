@@ -53,7 +53,7 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
 
           <Section title="4. Dati personali e consenso salute">
             <p>Le modalità di trattamento, i fornitori, la conservazione e i diritti sono descritti nell'Informativa sulla privacy. Le informazioni inserite possono rivelare dati relativi alla salute. Il consenso esplicito e separato è necessario per usare le funzioni fitness ed è revocabile in qualsiasi momento da Impostazioni → Privacy.</p>
-            <p>La revoca sospende le funzioni fitness e avvia la cancellazione dei dati pertinenti; per gli account gli effetti cloud richiedono che la revoca sia comunicata al server. L'identità di accesso rimane, salvo cancellazione separata o inattività. Una nuova attivazione richiede il completamento della cancellazione precedente e un nuovo consenso.</p>
+            <p>La revoca sospende le funzioni fitness. Per gli account, la revoca comunicata al server avvia la cancellazione dei dati fitness e delle relative chiavi cloud; per l'ospite avvia la cancellazione dei dati fitness locali. L'identità di accesso rimane, salvo cancellazione separata o inattività. Una nuova attivazione richiede il completamento della cancellazione precedente e un nuovo consenso.</p>
             <p>L'esportazione prima della revoca è facoltativa e non condiziona la revoca. Restano esercitabili i diritti previsti dalla legge.</p>
           </Section>
 
