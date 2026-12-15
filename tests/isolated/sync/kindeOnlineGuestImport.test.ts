@@ -116,8 +116,8 @@ async function prepared(f: Fixture, empty = false) {
     localStorage.setItem('logbook_is_guest', 'false');
     invalidateSession();
 
-    // The new orchestrator, not the fixture, must convert the unused P3
-    // destination. No replica claim or business mutation is pre-created.
+    // The new orchestrator must activate the empty destination. No
+    // legacy scan, replica claim or business mutation is pre-created.
     expect(f.sqlite.prepare('SELECT write_protocol,revision FROM sync_state WHERE uid=?').get(uid))
         .toMatchObject({ write_protocol: 3, revision: 0 });
     return { admission, escrow, guestBytes, escrowBytes, changed, guest };
@@ -151,6 +151,7 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             expect(f.count('online_bulk_documents', uid)).toBe(0);
             expect(calls.filter(path => path === '/v1/sync/online/bulk')).toHaveLength(3);
             expect(calls.filter(path => path === '/v1/sync/online/convert/finish')).toHaveLength(1);
+            expect(calls).not.toContain('/v1/sync/scan');
             expect(f.count('online_conversion_receipts', uid)).toBe(1);
             expect(await get(guestKey)).toBe(saved.guestBytes);
             expect(await get(escrowKey)).toBe(saved.escrowBytes);

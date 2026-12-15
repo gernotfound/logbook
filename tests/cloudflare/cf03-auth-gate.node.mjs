@@ -95,7 +95,6 @@ void test('route policy covers the exact trusted D1 surface with independent aut
     ['/v1/sync/online/commit', true, true, true, 8 * 950_000 + 8_192],
     ['/v1/sync/online/bulk', true, true, true, 8 * 950_000 + 8_192],
     ['/v1/sync/online/status', true, true, true, 128],
-    ['/v1/sync/online/convert/stage', true, true, true, 2 * 950_000 + 8_192],
     ['/v1/sync/online/convert/finish', true, true, true, 512],
     ['/v1/sync/replica/claim', true, true, true, 4096],
     ['/v1/sync/replica/retire', true, true, true, 4096],
@@ -164,7 +163,7 @@ void test('public status, snapshot and receipt traffic charge separate session b
       ['/v1/sync/control', 'sync-read'], ['/v1/sync/read', 'sync-read'], ['/v1/sync/scan', 'sync-read'],
       ['/v1/sync/receipt', 'sync-receipt'], ['/v1/sync/commit', 'sync'], ['/v1/sync/commit/status', 'sync'],
       ['/v1/sync/online/page', 'sync-read'], ['/v1/sync/online/receipt', 'sync-receipt'], ['/v1/sync/online/commit', 'sync'], ['/v1/sync/online/bulk', 'sync'],
-      ['/v1/sync/online/status', 'sync-read'], ['/v1/sync/online/convert/stage', 'sync'], ['/v1/sync/online/convert/finish', 'sync'],
+      ['/v1/sync/online/status', 'sync-read'], ['/v1/sync/online/convert/finish', 'sync'],
       ['/v1/sync/replica/claim', 'sync'], ['/v1/cloud-key/sync', 'sync'], ['/v1/consent/initial', 'sync'],
     ];
     for (const [route, bucket] of routes) {

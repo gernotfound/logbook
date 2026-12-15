@@ -720,7 +720,7 @@ export async function readOnlineFitnessSnapshot(scope: Scope, legalConsent: Lega
 
 /** Prepare an already switched Protocol 4 owner. The guest lifecycle lock
  * excludes old escrow/import staging during the first local installation.
- * No cloud conversion or old writer is invoked by readiness. An unfinished
+ * No cloud activation or old writer is invoked by readiness. An unfinished
  * guest handoff belongs to its own recovery flow, even if the V4 server is
  * empty. Ordinary V6 refreshes need only the owner-specific save lock. */
 export async function prepareOnlineFitnessArchive(
@@ -1168,7 +1168,7 @@ export function runOnlineGuestImport(
         if (raw === undefined) {
             await prepareDestination(guestScope, assertSource);
             await assertSource();
-            // Conversion of a genuinely pristine P3 account advances 0→1.
+            // Verified activation of a genuinely pristine destination advances 0→1.
             // A cleared or previously used destination is not pristine.
             const remote = await readCompleteOnlineSnapshot(guestScope, accountKey, guarded);
             if (remote.revision !== 1 || remote.documents.length) fail();

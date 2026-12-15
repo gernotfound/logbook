@@ -918,7 +918,7 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
 
 
 const portableBackup = (data: unknown, source = owner, scope: 'device' | 'cloud-and-device' = 'cloud-and-device') =>
-    JSON.parse(JSON.stringify(createBackup(UserDataSchema.parse(data), source, { scope, months: [] })));
+    JSON.parse(JSON.stringify(createBackup(UserDataSchema.parse(data), source, { scope, months: [] }, undefined, 4)));
 const monthsOfSteps = () => Object.fromEntries(Array.from({ length: 10 }, (_, index) => {
     const date = '2026-' + String(index + 1).padStart(2, '0') + '-15';
     return [date, { date, steps: index + 100 }];
@@ -968,7 +968,7 @@ describe('Protocol 4 portable file workflows (not public activation)', () => {
         } finally { f.close(); }
     });
 
-    it('merges own backup and shared library without replacing existing values; leaves conflict evidence in the original file', async () => {
+    it('merges own P4 backup and shared library without replacing existing values', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switched(f);
@@ -976,12 +976,11 @@ describe('Protocol 4 portable file workflows (not public activation)', () => {
             const initial = portableBackup({ profile: { height: '180' }, library: [{ id: 'existing', name: 'Originale', isDefault: false }] });
             expect(await restoreKindeOnlineBackup({ ...options, backup: initial, confirm: async () => true }))
                 .toEqual({ kind: 'cloud-acknowledged' });
-            const file = portableBackup({ profile: { height: '199' }, nutrition: monthsOfSteps(),
-                pendingConflicts: { nutritionPlanning: createDefaultNutritionPlanning() } }, owner, 'device');
+            const file = portableBackup({ profile: { height: '199' }, nutrition: monthsOfSteps() }, owner, 'device');
             const original = JSON.stringify(file);
             const confirm = vi.fn(async (_summary: string) => true);
             expect(await importKindeOnlineBackup({ ...options, backup: file, confirm })).toEqual({ kind: 'cloud-acknowledged' });
-            expect(confirm).toHaveBeenCalledWith(expect.stringContaining('resta nel file originale'));
+            expect(confirm).toHaveBeenCalledWith(expect.stringContaining('I valori esistenti vengono conservati'));
             expect(JSON.stringify(file)).toBe(original);
             const share = JSON.parse(JSON.stringify(createShareBackup(UserDataSchema.parse({
                 library: [{ id: 'existing', name: 'Non sostituire', isDefault: false }, { id: 'new', name: 'Nuovo', isDefault: false }],
@@ -1008,6 +1007,8 @@ describe('Protocol 4 portable file workflows (not public activation)', () => {
             const invalid = [
                 portableBackup({}, 'user:k_' + 'B'.repeat(43)),
                 portableBackup({}, owner, 'device'),
+                { ...portableBackup({}), syncProtocolVersion: 3 },
+                portableBackup({ pendingConflicts: { nutritionPlanning: createDefaultNutritionPlanning() } }),
                 { ...portableBackup({}), userData: { extraBusiness: { value: 'not portable' } } },
                 { ...portableBackup({}), userData: { profile: { hips: '97' } } },
             ];

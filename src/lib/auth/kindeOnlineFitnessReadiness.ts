@@ -11,11 +11,12 @@ import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountK
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { unlockVaultForOwner } from '../sync/secureArchiveSession';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
+import { getArchiveRecord } from '../sync/secureArchiveRepository';
 import { assertGuestKindeSourceCiphertextUnchanged } from '../sync/guestKindeSourceCiphertext';
 import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransferPreflight';
 import { captureOnlineLocalSession, prepareOnlineFitnessArchive, readOnlineFitnessSnapshot,
     submitOnlineDomainOperations, submitOnlinePortableSnapshot, runOnlineGuestImport, inspectOnlineDraftAttempt,
-    previewOnlineRecovery, submitOnlineRecoverySelection,
+    previewOnlineRecovery, submitOnlineRecoverySelection, parseOnlineRecoveryArchive,
     type OnlineGuestImportOutcome, type OnlineFitnessWriteGuard, type OnlineSessionScope } from '../sync/onlineSessionLocal';
 import type { DomainOperationBatch } from '../sync/domainOperations';
 import type { OnlineDraftAttempt, OnlineDraftAttemptState } from '../sync/onlineDraftAttempt';
@@ -94,6 +95,12 @@ async function withKindeOnlineScope<T>(
                 ...principal, recoveryGeneration: first.recoveryGeneration,
             }, scoped, browserCookies, online);
             if (editorBase && scope.sessionWitness !== editorBase.sessionWitness) throw new KindeCandidateBoundaryError();
+            // Reject unsupported local account formats before obtaining a cloud
+            // key or invoking any fitness/guest writer. The shared vault is
+            // still used for key provisioning, not legacy archive adoption.
+            const existing = await getArchiveRecord<unknown>(owner);
+            requireOnline(scope.current);
+            if (existing !== undefined) parseOnlineRecoveryArchive(existing, scope);
             const authorizeGuestAdmission = async (intentId: string) => {
                 if (mode !== 'guest-import' || principal.healthConsentRevision !== 1) throw new KindeCandidateBoundaryError();
                 await assertGuestTransferSessionWitness({ id: intentId }, principal,
@@ -231,16 +238,14 @@ function applyKindeOnlinePortableFile(options: PortableOptions, mode: ImportMode
         const request = { expected, send: options.send, browserCookies: options.browserCookies,
             stillCurrent: fence.stillCurrent };
         const decoded = decodeKindePortableFile(options.backup, owner, mode, true);
+        // The shared share format remains usable by guest and account. A
+        // personal account backup must originate from the supported P4 format.
+        if ((!decoded.share && (options.backup as { syncProtocolVersion?: unknown }).syncProtocolVersion !== 4)
+            || decoded.data.pendingConflicts !== undefined) throw new KindeCandidateBoundaryError();
         const preview = await withKindeOnlineFitnessReadiness(request, async ready => {
             const prepared = prepareImport(ready.snapshot.data, decoded.data, mode, decoded.coverage);
-            // Old distributed conflict alternatives are evidence, not current
-            // business or permission to replay. Explicitly disclose this
-            // exclusion; the source file retains the original alternative.
-            const { pendingConflicts, ...desired } = prepared.data;
-            const summary = summarizeKindePortableFile(mode, desired, prepared.collisions)
-                + (pendingConflicts?.nutritionPlanning
-                    ? '\nIl file contiene anche una proposta nutrizionale in conflitto del sistema precedente: resta nel file originale e non sarà applicata.'
-                    : '');
+            const desired = prepared.data;
+            const summary = summarizeKindePortableFile(mode, desired, prepared.collisions);
             if (ready.access.recoveryGeneration === undefined) throw new KindeCandidateBoundaryError();
             return { base: { revision: ready.snapshot.revision, recoveryGeneration: ready.access.recoveryGeneration,
                 sessionWitness: ready.sessionWitness }, data: ready.snapshot.data, desired, summary };

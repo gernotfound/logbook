@@ -73,7 +73,7 @@ Per le verifiche di dettaglio usare [account guest](../../.agents/rules/account-
 
 ## Completamento della migrazione dopo il cutover
 
-**Priorità PO 14/12 — redesign account online-first:** [contratto obiettivo](../../.agents/rules/account-online-sync.md). Blocco reale a cinque registrazioni, sessione unica e attività server attestate. Sostituire Protocol 3 senza perdere dati; guest offline invariato, account server-autorevole, salvataggi interrotti protetti e niente replay automatico tra sessioni. Stato/roadmap #1063. Informative #1843 dopo stabilizzazione; non pubblicare o cambiare versioni legali ora.
+**Priorità PO 14/12 — redesign account online-first:** [contratto obiettivo](../../.agents/rules/account-online-sync.md). Blocco reale a cinque registrazioni, sessione unica e attività server attestate. PO 15/12: fresh start account P4 senza migrazione V5/P3 o copie legacy; destinazioni vuote verificate, residui inattesi bloccanti, nessun reset implicito. Guest offline invariato, account server-autorevole, salvataggi interrotti protetti e niente replay automatico tra sessioni. Stato/roadmap #1063. Informative #1843 dopo stabilizzazione; non pubblicare o cambiare versioni legali ora.
 
 Seguire la tabella vigente della #1063: parità grafico-funzionale GO-1; Auth/trasferimento; sync, guest offline, account online con recovery delle interruzioni e dispositivi; diritti/lifecycle; Recovery e Free essenziali; accettazione tecnica e rilascio. C0–C5 sono categorie di prove residue, non un nuovo gate per ripetere il cutover. GO-5b separato, E dopo priorità funzionale. Nessuna spunta da solo merge/deploy.
 
