@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KindeDeviceDraftRecovery } from './KindeDeviceDraftRecovery';
 import { useDialogStore } from '../../store/useDialogStore';
 
+// The shared setup mock always accepts. Use the actual queued dialog store
+// here so cancellation and delayed callbacks exercise the real contract.
+vi.mock('../../store/useDialogStore', async () => vi.importActual<typeof import('../../store/useDialogStore')>('../../store/useDialogStore'));
+
 const scope = {};
 const available = {
     original: { quantity: 100, meal: 'Pranzo' },
@@ -15,26 +19,31 @@ type Review = Omit<typeof available, 'status'> & { status: 'available' | 'alread
 const inspect = vi.fn<() => Review>();
 const apply = vi.fn<(_review: Review) => Promise<void>>();
 const current = vi.fn<() => boolean>();
-const showConfirm = vi.fn<() => Promise<boolean>>();
-const showAlert = vi.fn<() => Promise<void>>();
 function mount() {
     return render(<KindeDeviceDraftRecovery scope={scope} label="porzione"
         inspect={inspect} current={current} apply={apply} />);
 }
 const compare = () => fireEvent.click(screen.getByRole('button', { name: /Confronta bozza porzione/ }));
+function requestRecovery() {
+    fireEvent.click(screen.getByRole('button', { name: 'Recupera modifica' }));
+    expect(useDialogStore.getState()).toMatchObject({ isOpen: true, type: 'confirm', title: 'Conferma recupero' });
+}
+const answer = async (approved: boolean) => {
+    await act(async () => {
+        if (approved) useDialogStore.getState().onConfirm();
+        else useDialogStore.getState().onCancel();
+    });
+};
 
 beforeEach(() => {
+    useDialogStore.getState().cancelAll();
     inspect.mockReset().mockReturnValue(available);
     apply.mockReset().mockResolvedValue(undefined);
     current.mockReset().mockReturnValue(true);
-    showConfirm.mockReset().mockResolvedValue(true);
-    showAlert.mockReset().mockResolvedValue(undefined);
-    useDialogStore.setState({ showConfirm, showAlert });
 });
-const originalDialogs = useDialogStore.getState();
 afterEach(() => {
     cleanup();
-    useDialogStore.setState({ showConfirm: originalDialogs.showConfirm, showAlert: originalDialogs.showAlert });
+    useDialogStore.getState().cancelAll();
 });
 
 describe('device draft recovery confirmation', () => {
@@ -47,11 +56,12 @@ describe('device draft recovery confirmation', () => {
         expect(result).not.toBeNull();
         expect(within(result as HTMLElement).getByText('Cena')).toBeTruthy();
         expect(apply).not.toHaveBeenCalled();
-        showConfirm.mockResolvedValueOnce(false);
-        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Recupera modifica' })); });
+        requestRecovery();
+        await answer(false);
         expect(apply).not.toHaveBeenCalled();
         compare();
-        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Recupera modifica' })); });
+        requestRecovery();
+        await answer(true);
         expect(apply).toHaveBeenCalledExactlyOnceWith(available);
     });
 
@@ -62,25 +72,43 @@ describe('device draft recovery confirmation', () => {
         const action = screen.getByRole('button', { name: 'Recupera modifica' }) as HTMLButtonElement;
         expect(action.disabled).toBe(true);
         fireEvent.click(action);
-        expect(showConfirm).not.toHaveBeenCalled();
+        expect(useDialogStore.getState().isOpen).toBe(false);
         expect(apply).not.toHaveBeenCalled();
         expect(screen.queryByText('Risultato dopo la conferma')).toBeNull();
     });
 
+    it('requires a new comparison when the input changes during confirmation', async () => {
+        mount();
+        compare();
+        requestRecovery();
+        inspect.mockReturnValue({ ...available, proposed: { quantity: '180', meal: 'Pranzo' },
+            result: { quantity: 180, meal: 'Cena' } });
+        await answer(true);
+        expect(apply).not.toHaveBeenCalled();
+        expect(useDialogStore.getState()).toMatchObject({ isOpen: true, type: 'alert',
+            message: 'La bozza o i dati sono cambiati. Ripeti il confronto.' });
+        await answer(true);
+        compare();
+        requestRecovery();
+        await answer(true);
+        expect(apply).toHaveBeenCalledExactlyOnceWith(inspect.mock.results.at(-1)?.value);
+    });
+
     it.each(['offline', 'pagehide', 'freeze', 'owner-change', 'unmount'] as const)(
         'rejects confirmation after %s without applying the preview', async reason => {
-            let resolve!: (approved: boolean) => void;
-            showConfirm.mockImplementationOnce(() => new Promise<boolean>(done => { resolve = done; }));
             const view = mount();
             compare();
-            fireEvent.click(screen.getByRole('button', { name: 'Recupera modifica' }));
-            expect(showConfirm).toHaveBeenCalledOnce();
+            requestRecovery();
+            // The late answer is delivered through the original queue, even
+            // if the form has been hidden or unmounted.
+            const confirm = useDialogStore.getState().onConfirm;
             await act(async () => {
                 if (reason === 'owner-change') current.mockReturnValue(false);
                 else if (reason === 'unmount') view.unmount();
                 else (reason === 'freeze' ? document : window).dispatchEvent(new Event(reason));
-                resolve(true);
+                confirm();
             });
             expect(apply).not.toHaveBeenCalled();
+            expect(useDialogStore.getState().isOpen).toBe(false);
         });
 });

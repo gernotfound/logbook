@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import equal from 'fast-deep-equal';
 import { useDialogStore } from '../../store/useDialogStore';
 import { BusinessValue } from './RecoveryBusinessValue';
 
@@ -52,6 +53,12 @@ export function KindeDeviceDraftRecovery<T extends Review>({ scope, label, inspe
                 ? 'Il dato attuale contiene già la modifica. Confermare la riconciliazione della bozza locale?'
                 : 'Recuperare la modifica senza sovrascrivere i dati correnti in conflitto?', 'Conferma recupero')
                 || !mounted.current || observed !== epoch.current || !current()) return;
+            // A changed device form should be refused before entering the
+            // realm's mutation lifecycle; the CAS still repeats the check.
+            if (!equal(review, inspect())) {
+                void showAlert('La bozza o i dati sono cambiati. Ripeti il confronto.');
+                return;
+            }
             await apply(review);
         } catch {
             if (mounted.current && observed === epoch.current && current()) void showAlert('Recupero non confermato. La bozza resta conservata.');
