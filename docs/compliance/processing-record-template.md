@@ -43,7 +43,7 @@ La matrice per dataset è uno strumento interno di **analisi**, ma prima di qual
 
 ## Istruttoria per finalità e separazione delle basi
 
-La [valutazione Art. 6/9 con eventuale LIA](legal-basis-assessment.md) esamina, per ciascuna riga, necessità del contratto, obbligo legale specifico, interesse legittimo bilanciato e trattamento sanitario anche **dopo revoca**. Non approva da sola le ipotesi della matrice. La [DPIA preliminare](dpia-risk-assessment-draft.md) classifica qualitativamente gli scenari iniziali; il rischio residuo resta da determinare sulla baseline verificata e da approvare.
+La [valutazione Art. 6/9 con eventuale LIA](legal-basis-assessment.md) esamina, per ciascuna riga, necessità del contratto, obbligo legale specifico, interesse legittimo bilanciato e trattamento sanitario anche **dopo revoca**. Non approva da sola le ipotesi della matrice. La [DPIA preliminare](dpia-risk-assessment-draft.md) identifica gli scenari di danno; probabilità, gravità e rischio residuo restano da valutare sulla baseline verificata.
 
 Secondo le [FAQ del Garante sul registro](https://www.garanteprivacy.it/registro-delle-attivita-di-trattamento), un numero ridotto di addetti non elimina automaticamente la necessità di un registro se si trattano categorie particolari o trattamenti non occasionali; confermare il perimetro giuridico e la versione firmata del registro.
 

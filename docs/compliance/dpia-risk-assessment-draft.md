@@ -57,23 +57,7 @@ I criteri sono **indizi**, non un punteggio numerico che da solo sostituisce la 
 | D8 — Richiesta diritti gestita male | Divulgazione a terzo, diniego o mancato rispetto termini | Presidio canale, identità proporzionata, case file minimizzato, risposta sicura; LEGAL-5 | Procedura organizzativa operativa, evidenza risposte e retention |
 | D9 — Incidente provider non rilevato | Ritardo di contenimento/notifica, esposizione prolungata | IAM/MFA e runbook art. 33/34, responsabilità e contatti provider; LEGAL-3/5 | Presidio incidenti, prove delle notifiche e test tabletop non distruttivo |
 
-### Valutazione qualitativa iniziale (15/12/2026)
-
-Gravità: grave = divulgazione sensibile, perdita irreversibile o impedimento rilevante di diritti; significativa = danno contenibile/reversibile ma concreto. Probabilità iniziale: plausibile per una via di errore realistica senza le difese; non è una frequenza misurata. Non abbassare il rischio residuo sulla base di misure solo progettate.
-
-| Scenario | Gravità iniziale | Probabilità iniziale motivata | Rischio residuo |
-|---|---|---|---|
-| D1 | Grave | Plausibile: sessione concorrente o controllo owner incompleto | Non chiuso: prove exact-SHA e runtime |
-| D2 | Grave | Plausibile: compromissione, perdita o uso errato chiave privilegiata | Non chiuso: custodia e recuperabilità |
-| D3 | Grave | Plausibile: disconnessioni, crash e aggiornamenti sono eventi ordinari | Non chiuso: continuità editor e recovery |
-| D4 | Grave | Plausibile: ACK perso, replay o restore concorrente a revoca | Non chiuso: erasure su app/Recovery |
-| D5 | Grave | Plausibile: marker mancante o attività concorrente a job | Non chiuso: confine temporale e contestazione |
-| D6 | Grave | Plausibile: metadati correlabili, invio involontario o accesso extra SEE | Non chiuso: contratto/log/canale diritti |
-| D7 | Grave | Plausibile: guasto o perdita chiave/copia | Non chiuso: recuperabilità dimostrata |
-| D8 | Grave | Plausibile: richiedente non autenticato o risposta al destinatario errato | Non chiuso: esercitazione e canale sicuro |
-| D9 | Significativa o grave secondo i dati | Plausibile: mancata rilevazione o assenza del gestore | Non chiuso: presidio e tabletop |
-
-Nessun rischio residuo accettato. Il titolare deve determinare il rischio dopo misure osservate, documentando controprove, proporzionalità e responsabilità. Considerare obbligatoria sul piano operativo la DPIA completa prima di utenti esterni; se il rischio residuo rimane elevato si applica art. 36, consultazione preventiva prima del trattamento. Valutare consultazione degli interessati o loro rappresentanti ex art. 35(9), se appropriata, con feedback sintetico e senza raccolta di dati salute di terzi prima del GO.
+Per ogni scenario valutare probabilità, gravità, misure effettive e rischio residuo. Nessun rischio residuo è stato approvato.
 
 ## 5. Evidenze, decisione e riesame
 
