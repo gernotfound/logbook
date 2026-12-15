@@ -5,7 +5,7 @@
 ## Perimetro e canale
 
 - **Contatto privacy dichiarato:** thelogbook.privacy@gmail.com. Il PO ne ha confermato il funzionamento il 5/11/2026; non è verificato il monitoraggio regolare, il presidio sostitutivo né il ciclo di cancellazione delle email. La casella è **Gmail consumer**, non un servizio con DPA Google Workspace attestato.
-- **Confine pubblico osservato nel repository:** pagine e gateway Kinde **identity-only**. Funzioni fitness cloud, consenso trusted D1, export rights-only e cancellazione Kinde-last sono candidati senza GO integrato. Non rappresentare le capacità di codice, CI o test locali come esiti Production.
+- **Confine pubblico:** il cutover fitness v2 è registrato in #1063; account online-only e ospite locale sono il contratto corrente. Funzioni, consenso trusted D1, export rights-only e cancellazione Kinde-last richiedono prove integrate prima del GO legale. Non rappresentare le capacità di codice, CI o test locali come esiti Production.
 - **Guest:** archivio locale gestito sul dispositivo; distinguere capacità effettive di esportazione e cancellazione del dispositivo dall'assistenza del titolare. Non affermare di poter leggere o cancellare da remoto un archivio guest.
 - Eventuali residui remoti fuori dal target richiedono inventario e mandato separati, non una migrazione automatica; consultare il registro fornitori soltanto se pertinente alla richiesta.
 
@@ -23,7 +23,7 @@
 |---|---|
 | **Informazione/accesso (art. 15)** | Identificare tutte le categorie pertinenti della [matrice](processing-record-template.md): identità Kinde, sessioni, eventuale ciphertext e dati locali accessibili, prove di consenso, log, email/case file. L'export JSON/CSV, se disponibile, non sostituisce automaticamente tutte le informazioni dell'art. 15. Non divulgare altri owner, segreti o dati di terzi. |
 | **Rettifica (art. 16)** | Distinguere dato modificabile dall'interessato, attributi Kinde e dati non direttamente modificabili. Verificare esito e propagazione; non sovrascrivere ricevute/epoch di sicurezza. |
-| **Cancellazione (art. 17)** | Distinguere: revoca salute (account preservato), eliminazione account (identità Kinde per ultima) e inattività (decisione 12 mesi non attestata attiva). Non comunicare “completato” prima della prova trusted dell'erasure applicabile; verificare marker minimi, copie provider e dispositivi offline. |
+| **Cancellazione (art. 17)** | Distinguere: revoca salute (account preservato), eliminazione account (identità Kinde per ultima) e inattività (decisione 12 mesi, esecuzione reale da attestare). Non comunicare “completato” prima della prova trusted dell'erasure applicabile; verificare marker minimi, copie provider e dispositivi offline. |
 | **Limitazione (art. 18)** | Nessun interruttore generico di restriction verificato: gestione individuale con valutazione competente; non improvvisare flag o cancellazioni. Registrare esigenza e misura sicura approvata, eventualmente assegnare l'implementazione a un referente tecnico individuato dal titolare. |
 | **Portabilità (art. 20)** | Verificare condizioni di applicabilità, dati effettivamente coperti, formato, identità/owner e completezza. Esportazioni locali/copy JSON/CSV possono non includere account, metadati e backup; non dichiararle complete senza confronto col dataset. |
 | **Opposizione (art. 21)** | Individuare i singoli trattamenti su art. 6(1)(e)/(f), compresi eventuali log di sicurezza; documentare valutazione e decisione, senza presumere che tutto il servizio sia fondato sul legittimo interesse. |
@@ -32,13 +32,17 @@
 
 ## Percorso multi-sistema e verifica della revoca
 
-1. Classificare contesto **guest locale**, **Kinde identity-only**, **candidato Kinde/D1 fitness**, o **legacy separato**. Registrare quale stato è stato *osservato* e quale è soltanto atteso. Verificare l'account attraverso sessione e prova proporzionata anche quando l'email è cambiata o non è più verificabile; non bloccare automaticamente i diritti.
+1. Classificare contesto **guest locale**, **identità Kinde**, **account fitness online Kinde/D1**, o **residui di servizi ritirati solo se pertinenti**. Registrare quale stato è stato *osservato* e quale è soltanto atteso. Verificare l'account attraverso sessione e prova proporzionata anche quando l'email è cambiata o non è più verificabile; non bloccare automaticamente i diritti.
 2. Prima di ogni azione identificare perimetro e proprietario: dispositivo/IndexedDB, identità e sessioni Kinde, Workers e D1 app/Recovery, eventuali copie/backup/log dei fornitori, casella Gmail e case file. Verificare le capacità e gli accessi disponibili, senza recuperare segreti o dati di altri account.
 3. Per la **revoca salute**, distinguere evento locale pending, conferma trusted, job richiesto/in corso/failed/complete e pulizia locale owner-scoped. Solo lo stato server finale con prove di epoch/chiave/marker applicabili può attestare erasure cloud. La riaccettazione dopo revoca non recupera il journal cancellato e non è consentita sul vecchio archivio. I file esportati e dispositivi perennemente offline non sono rimovibili a distanza.
 4. Per la **cancellazione account**, seguire il contratto candidato [CF-06](../../.agents/rules/account-cf06-erasure.md): deny/anti-resurrection, prova di eliminazione dell'app e Recovery e soltanto alla fine l'identità Kinde. Ricevuta di avvio, timeout, lost ACK o cookie recovery **non** equivalgono a completion.
 5. Per l'**inattività**, la soglia decisa è 12 mesi di calendario UTC dall'ultima attività autenticata osservata online, consultazioni comprese, senza email preventiva. È una **decisione prodotto da validare**, non prova che cron o cancellazione siano attivi. Non utilizzare la sola assenza di sync per dichiarare inattività.
 6. Acquisire le prove minime di esito per ogni sistema realmente interessato; annotare limiti, backup, ragioni di eventuale conservazione o impossibilità. Non esportare dati salute via email non protetta come comodità operativa.
 7. Inviare la risposta con attività compiute, esclusioni motivate, eventuale limitazione/proroga e possibilità di reclamo; chiudere solo dopo la prova della risposta e dell'esito. In caso di impedimento tecnico, mantenere il caso aperto e assegnare il requisito al referente tecnico incaricato senza dichiarare successo.
+
+## Modalità di risposta e limiti del canale
+
+Il PO ha confermato Gmail come unico recapito il 15/12. Non fissare SLA tecnico ordinario; mantenere i termini GDPR anche durante guasti e chiusura del servizio. Una richiesta di assistenza che sostanzialmente esercita un diritto va classificata come tale anche se non cita il GDPR. Non chiedere di inviare backup, foto, misure o documenti sanitari in chiaro; guidare all'export self-service quando sufficiente, verificando invece le ulteriori informazioni o copie dovute dall'art. 15. Se il canale sicuro per una risposta completa manca, registrare e risolvere la dipendenza: non è motivo per ignorare la richiesta. L'identificazione proporzionata non autorizza accesso a dati di altri owner.
 
 ## Scheda minima per un caso di esercizio dei diritti (bozza organizzativa)
 

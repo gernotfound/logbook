@@ -8,7 +8,7 @@
 - **Aggiornamento tecnico 14/12**: il fitness pubblico v2 è distribuito dal 12/12; la 2.1038.0 impone account online-only e sessione unica (più schede ammesse), guest offline. D1 app/Recovery 27/6 attestate, Recovery open/2. Restano da verificare flussi reali, copertura inattività degli account senza marker, diritti e accettazione funzionale. Il cutover non costituisce approvazione della DPIA o accettazione del rischio residuo.
 - **Dati**: email/sessione/identificativi, IP e log infrastrutturali, dichiarazione 18+, allenamento, nutrizione, misure e note che possono rivelare salute, journal/ACK, marker consenso, ricevute, log, export in chiaro e richieste inviate alla casella Gmail consumer.
 - **Flussi progettati**: (1) dispositivo/guest locale; (2) account → Kinde/Google opzionale; (3) dispositivo cifrato → Worker API → D1 app/Recovery separate; (4) scelta/revoca → Worker trusted → job e prove terminali; (5) backup esportato dall'interessato; (6) metadata/log/copie provider; (7) esercizio diritti → casella privacy.
-- **Confini**: dati fitness ciphertext sul server, ma gestione trusted delle chiavi server-side; **non chiamare E2EE**. Nessun coach o palestra, nessuna condivisione cross-owner. D1 EU non garantisce localizzazione di edge, OAuth, email, log o supporto tecnico.
+- **Confini**: dati fitness ciphertext sul server, ma gestione trusted delle chiavi server-side; **non chiamare E2EE**. Nessun accesso dedicato coach/palestra o condivisione cross-owner; nessuna esclusione per professione. Eventuale trattamento di dati altrui richiede valutazione art. 6/9/14/28 e non eredita il consenso dell'owner. Solo statistiche native aggregate, no beacon o profilazione. D1 EU non garantisce localizzazione di edge, OAuth, email, log o supporto tecnico.
 - **Fornitori**: [registro](vendor-transfer-register.md) e [due diligence](vendor-dpa-due-diligence.md), documenti contrattuali tenant-specific **non tutti acquisiti**.
 
 ## 2. Screening concreto del rischio elevato (art. 35(1), criteri WP248 / Garante)
@@ -57,7 +57,23 @@ I criteri sono **indizi**, non un punteggio numerico che da solo sostituisce la 
 | D8 — Richiesta diritti gestita male | Divulgazione a terzo, diniego o mancato rispetto termini | Presidio canale, identità proporzionata, case file minimizzato, risposta sicura; LEGAL-5 | Procedura organizzativa operativa, evidenza risposte e retention |
 | D9 — Incidente provider non rilevato | Ritardo di contenimento/notifica, esposizione prolungata | IAM/MFA e runbook art. 33/34, responsabilità e contatti provider; LEGAL-3/5 | Presidio incidenti, prove delle notifiche e test tabletop non distruttivo |
 
-Per ogni riga: `[P-INIZIALE / G-INIZIALE / MISURA EFFETTIVA / PROVA / P-RESIDUALE / G-RESIDUALE / R-RESIDUO / APPROVATORE]`. **Attualmente: non valutati, nessun rischio residuo accettato.**
+### Valutazione qualitativa iniziale (15/12/2026)
+
+Gravità: grave = divulgazione sensibile, perdita irreversibile o impedimento rilevante di diritti; significativa = danno contenibile/reversibile ma concreto. Probabilità iniziale: plausibile per una via di errore realistica senza le difese; non è una frequenza misurata. Non abbassare il rischio residuo sulla base di misure solo progettate.
+
+| Scenario | Gravità iniziale | Probabilità iniziale motivata | Rischio residuo |
+|---|---|---|---|
+| D1 | Grave | Plausibile: sessione concorrente o controllo owner incompleto | Non chiuso: prove exact-SHA e runtime |
+| D2 | Grave | Plausibile: compromissione, perdita o uso errato chiave privilegiata | Non chiuso: custodia e recuperabilità |
+| D3 | Grave | Plausibile: disconnessioni, crash e aggiornamenti sono eventi ordinari | Non chiuso: continuità editor e recovery |
+| D4 | Grave | Plausibile: ACK perso, replay o restore concorrente a revoca | Non chiuso: erasure su app/Recovery |
+| D5 | Grave | Plausibile: marker mancante o attività concorrente a job | Non chiuso: confine temporale e contestazione |
+| D6 | Grave | Plausibile: metadati correlabili, invio involontario o accesso extra SEE | Non chiuso: contratto/log/canale diritti |
+| D7 | Grave | Plausibile: guasto o perdita chiave/copia | Non chiuso: recuperabilità dimostrata |
+| D8 | Grave | Plausibile: richiedente non autenticato o risposta al destinatario errato | Non chiuso: esercitazione e canale sicuro |
+| D9 | Significativa o grave secondo i dati | Plausibile: mancata rilevazione o assenza del gestore | Non chiuso: presidio e tabletop |
+
+Nessun rischio residuo accettato. Il titolare deve determinare il rischio dopo misure osservate, documentando controprove, proporzionalità e responsabilità. Considerare obbligatoria sul piano operativo la DPIA completa prima di utenti esterni; se il rischio residuo rimane elevato si applica art. 36, consultazione preventiva prima del trattamento. Valutare consultazione degli interessati o loro rappresentanti ex art. 35(9), se appropriata, con feedback sintetico e senza raccolta di dati salute di terzi prima del GO.
 
 ## 5. Evidenze, decisione e riesame
 

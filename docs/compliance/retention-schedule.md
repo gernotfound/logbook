@@ -30,7 +30,7 @@ Restano da dimostrare: attività foreground autentica senza falso aggiornamento 
 | **D1 Time Travel e altre copie** | Retention nativa provider, rischio residuo per cancellazione; rollback storico TheLogBook non supportato | Fonti Cloudflare: 7 giorni Workers Free o 30 giorni Workers Paid nei database compatibili. Non sono i termini di ogni backup, log o marker | Piano Workers non verificato per autorizzazione insufficiente del connettore; D1 app e Recovery necessitano di prova distinta |
 | **Kinde backup/PITR** | Continuità e recupero identità | Backup almeno giornalieri/PITR secondo Kinde; durata residua dopo cancellazione non fornita nelle fonti esaminate | Chiedere conferma contrattuale/documentale al fornitore |
 | **Google Sign-In** | Login opzionale | Google tratta dati di identità secondo i propri termini; Kinde riceve il profilo essenziale consentito | Dashboard Kinde: Google attivo, email e profilo base; nessuno scope Gmail/Drive/contatti visualizzato |
-| **Cloudflare Web Analytics** | Statistiche aggregate di traffico e prestazioni | Solo per configurazione e finalità approvate, senza trasmissione di contenuti salute o identità | Autorizzato come feature futura; readback Cloudflare 14/12/2026: `auto_install=false` e `ruleset.enabled=false` (non esclude un'iniezione manuale nel browser) |
+| **Statistiche native Cloudflare/Kinde** | Consultazione di aggregati di traffico e account | Nessun nuovo archivio di statistiche applicative o export individuale; retention dei dataset sottostanti secondo condizioni effettive dei provider, da verificare | PO 15/12: nessun beacon Web Analytics/RUM o cookie statistico; readback RUM 14/12 storico, verificare asset/runtime e provider |
 | **Email al contatto Privacy (Gmail consumer)** | Risposta a richieste ed esercizio diritti | Tempo necessario a istruire la richiesta e documentarne l'esito, salvo obblighi legali e tutela concreta di diritti; eliminare il superfluo | Google non offre DPA da responsabile per Gmail consumer; verificare idoneità, accessi e procedura di pulizia |
 
 ## Controlli di ciclo di vita, trigger e scadenze — ancora da approvare
@@ -48,13 +48,31 @@ Restano da dimostrare: attività foreground autentica senza falso aggiornamento 
 
 **Prima di operare in Production:** motivazione legale dei 12 mesi, responsabilità e informativa validate; prova tecnica CF-06/08/09 e GO specifico a cron, account e dati. La presenza di una colonna «evento» non abilita automaticamente job o cancellazioni.
 
+## Criteri operativi di conservazione da approvare
+
+Distinguere termine della finalità, coda/retry tecnica e scadenza effettiva di ogni copia. Non attribuire a una ricevuta o a un cookie il termine del relativo record server.
+
+| Dato | Criterio di chiusura e verifica |
+|---|---|
+| Dati fitness e chiavi | Revoca comunicata, cancellazione account o inattività; verifica terminale su app e Recovery, fallimenti ancora pendenti non qualificati come cancellazione. |
+| Prove di consenso e revoca | Conservare soltanto campi necessari alla dimostrazione di scelte e impedimento del replay; riesame al termine della finalità, delle finestre di restore e delle esigenze probatorie documentate. Condizione art. 9 da validare per inferenze residue. |
+| Log di sicurezza | Distinguere log applicativi e provider; limitare alla finestra necessaria per rilevazione e istruttoria, escludere salute/token. Durata effettiva e motivazione da verificare prima del GO. |
+| Casi DSR e incidenti | Minimizzare subito contenuti e allegati superflui; dopo chiusura conservare prova minima dell'adempimento, non tutto il messaggio. Legal hold solo motivato per concreta controversia/obbligo, con termine e riesame. Definire durata sulla base degli obblighi e della prescrizione effettivamente applicabile, non inventare un termine. |
+| Cookie tecnici applicativi | Codice: sessione e CSRF 7 giorni browser, OAuth 10 minuti, OAuth cancellazione 5 minuti, ricevuta cancellazione 45 giorni; sessione assoluta server 30 giorni. Verificare rinnovi, revoca e altri cookie/runtime separatamente. |
+
+L'inattività è una regola di retention, non scoring. Valutare tuttavia art. 22 per effetto materiale della cancellazione; assicurare prima dell'irreversibilità precondizioni verificabili, protezione delle sessioni valide e canale di contestazione senza introdurre preavviso email contrario alla decisione del PO. Nessuna scadenza nuova approvata o attivata da questa scheda.
+
+## Cessazione del servizio
+
+Decisione PO 15/12: tentare avviso prima della chiusura programmata e permettere il recupero dei dati ove possibile; non promettere preavviso in caso di cessazione improvvisa. Applicare la procedura di [cessazione](privacy-operations-playbook.md#cessazione-del-servizio), distinguendo la scadenza individuale per inattività senza email. Eliminare i dati controllati quando non più necessari, salvo obblighi applicabili e prove minime giustificate. Verificare app, Recovery, identità, provider, log e copie; nessun reset, dismissione o modifica live è autorizzata da questa scelta.
+
 ## Basi giuridiche e criteri di proporzionalità
 
 - **Account e servizio richiesto:** art. 6(1)(b) quando il trattamento è effettivamente necessario all'esecuzione del servizio.
 - **Dati che rivelano salute:** condizione aggiuntiva dell'art. 9(2)(a), consenso esplicito separato e revocabile; non è sostituito da cifratura o semplice accettazione dei termini.
 - **Sicurezza e prevenzione abusi:** art. 6(1)(f), previo bilanciamento e minimizzazione dei dati tecnici necessari.
 - **Obblighi, richieste privacy, prove di erasure:** art. 6(1)(c) quando applicabile; difesa di diritti e dati residui richiedono una finalità e un termine effettivamente motivati.
-- **Analytics aggregate:** esaminare la configurazione effettiva e l'applicabilità delle norme ePrivacy prima di abilitare il beacon. L'assenza di cookie non è una conclusione automatica su ogni obbligo.
+- **Statistiche native:** verificare la configurazione, i trattamenti sottostanti, la base/necessità e la retention dei provider. Nessun beacon o nuovo tracciamento autorizzato. L'assenza di cookie statistici non elimina gli obblighi relativi ai dati tecnici personali.
 
 Per scegliere le basi delle singole finalità usare [istruttoria Art. 6/9 e LIA](legal-basis-assessment.md). Per le risposte degli interessati e la durata dei fascicoli usare [playbook organizzativo](privacy-operations-playbook.md). Nessuna retention è qui equiparata a un termine di legge senza prova dell'obbligo.
 

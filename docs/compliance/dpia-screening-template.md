@@ -6,11 +6,11 @@
 
 ## Contesto del trattamento
 
-- **Interessati:** persone maggiorenni. Non è previsto l'uso da parte di minori; numeri, geografie e volumi del futuro servizio non sono ancora misurabili con evidenze di produzione fitness.
+- **Interessati:** persone maggiorenni, principalmente residenti in Italia; nessun blocco geografico. Non è previsto l'uso da parte di minori; numeri, geografie e volumi del futuro servizio non sono ancora misurabili con evidenze di produzione fitness.
 - **Categorie:** credenziali e identità, profilo e preferenze, allenamento, alimentazione, peso e altre misure. In base al contenuto, alcuni dati possono rivelare informazioni sulla salute (art. 9 GDPR).
-- **Finalità:** registrazione volontaria di attività personali, consultazione, sincronizzazione, esportazione, recupero e protezione contro accessi e ripristini impropri. Non risultano finalità di pubblicità comportamentale, vendita dei dati, profilazione commerciale o decisioni automatizzate con effetti giuridici nel contratto di prodotto.
-- **Architettura:** dispositivo con conservazione e journal offline; Kinde per identità (tenant Europa–Irlanda confermato); Workers per front-end/API; due D1 in giurisdizione UE, dati fitness cifrati sul server, Recovery separata. Cifratura trusted con chiave cloud gestita server-side: **non dichiarare E2EE**. Google è accesso opzionale. Casella privacy Gmail consumer distinta da Google Sign-In.
-- **Confine reale:** oggi il sito pubblico espone il percorso di identità; il GO del fitness cloud non è stato dato. Un test o una configurazione futura non è prova dell'esecuzione in produzione.
+- **Finalità:** registrazione volontaria di attività personali, consultazione, sincronizzazione, esportazione, recupero e protezione contro accessi e ripristini impropri. Il contratto di prodotto esclude pubblicità personalizzata, vendita dati, profilazione commerciale, addestramento IA e raccolta statistica aggiuntiva; solo aggregati nativi Cloudflare/Kinde. L'inattività automatica richiede la valutazione separata indicata sotto.
+- **Architettura:** dispositivo con conservazione cifrata e journal durevole; ospite offline, account online-only con recupero delle interruzioni e sessione unica; Kinde per identità (tenant Europa–Irlanda confermato); Workers per front-end/API; due D1 in giurisdizione UE, dati fitness cifrati sul server, Recovery separata. Cifratura trusted con chiave cloud gestita server-side: **non dichiarare E2EE**. Google è accesso opzionale. Casella privacy Gmail consumer distinta da Google Sign-In.
+- **Confine reale:** il cutover fitness v2 è registrato in #1063; non costituisce GO legale o accettazione del rischio residuo. Un test o una configurazione futura non è prova dell'esecuzione in produzione.
 
 ## Indicatori di rischio elevato
 
@@ -19,7 +19,7 @@
 | Dati particolari o altamente personali | **Presente.** Cronologia longitudinale di misure, alimentazione e allenamenti può rivelare salute e abitudini intime |
 | Volume, scala, frequenza e durata | **Da definire sulla crescita effettiva.** Non attribuire automaticamente «larga scala» a una PWA individuale senza volumi; la persistenza longitudinale aumenta comunque l'impatto di una violazione |
 | Monitoraggio sistematico o profilazione del gestore | **Non previsto come finalità.** L'utente registra le proprie informazioni; rivalutare se si aggiungono analisi del gestore, scoring o telemetria associabile all'utente |
-| Decisioni automatizzate significative | **Non previste** dalla progettazione attuale; rivalutare per futuri algoritmi che incidano su diritti, accesso o opportunità |
+| Decisioni automatizzate significative | **Da valutare** per la cancellazione deterministica per inattività: non è scoring, ma perdita di accesso/dati può essere significativa; documentare art. 22 e garanzie prima del GO |
 | Soggetti vulnerabili | **Non previsti come target**; l'esclusione dei minori non elimina la sensibilità dei dati sulla salute |
 | Incroci di dataset o nuovi usi | **Non previsti** brokerage, dataset terzi, advertising e modelli AI su dati dell'utente; modifiche richiedono nuovo screening |
 | Infrastruttura e trasferimenti | **Da presidiare.** D1 UE non implica Worker, email, metadati e log solo UE. Kinde usa il tenant Irlanda e il mittente email predefinito, con AWS Australia dichiarata per tale funzione |
