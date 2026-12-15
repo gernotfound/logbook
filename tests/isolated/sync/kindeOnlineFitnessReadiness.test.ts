@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'idb-keyval';
+import { createBackup, createShareBackup } from '../../../src/lib/backup';
+import { UserDataSchema } from '../../../src/lib/schema';
+import { createDefaultNutritionPlanning } from '../../../src/lib/nutritionDefaults';
 import { uid, owner, principal, firstPartySession, bootstrapMocks } from './kindeOwnerBootstrapFixture';
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';
-import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
+import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent, restoreKindeOnlineBackup, importKindeOnlineBackup } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
 import { isVaultUnlocked } from '../../../src/lib/sync/secureArchiveSession';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
@@ -265,6 +268,172 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(f.count('online_sync_receipts', uid)).toBe(2);
                 expect(f.count('sync_replicas', uid)).toBe(0);
             } finally { realm.close(); }
+        } finally { f.close(); }
+    });
+});
+
+
+const portableBackup = (data: unknown, source = owner, scope: 'device' | 'cloud-and-device' = 'cloud-and-device') =>
+    JSON.parse(JSON.stringify(createBackup(UserDataSchema.parse(data), source, { scope, months: [] })));
+const monthsOfSteps = () => Object.fromEntries(Array.from({ length: 10 }, (_, index) => {
+    const date = '2026-' + String(index + 1).padStart(2, '0') + '-15';
+    return [date, { date, steps: index + 100 }];
+}));
+
+describe('Protocol 4 portable file workflows (not public activation)', () => {
+    it('restores ten months with one receipt, preserves current consent, clears removed months and repeats without a write', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const uploads: unknown[] = [];
+            const client = firstPartySession(f, (path, init, response) => {
+                if (path === '/v1/sync/online/bulk') uploads.push(JSON.parse(String(init?.body)));
+                return response;
+            });
+            const options = { ...client, expected: principal };
+            const file = portableBackup({ profile: { height: '188' }, nutrition: monthsOfSteps(),
+                legalConsent: { hasAcceptedTerms: true, hasAcceptedHealthData: true,
+                    acceptedAt: '2020-01-01T00:00:00.000Z', privacyVersion: 'old', termsVersion: 'old' } });
+            const confirm = vi.fn(async (_summary: string) => {
+                expect(isVaultUnlocked(owner)).toBe(false);
+                expect(f.count('online_sync_receipts', uid)).toBe(0);
+                return true;
+            });
+            expect(await restoreKindeOnlineBackup({ ...options, backup: file, confirm })).toEqual({ kind: 'cloud-acknowledged' });
+            expect(confirm).toHaveBeenCalledOnce();
+            expect(uploads).toHaveLength(3);
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+            expect(f.count('sync_documents', uid)).toBe(11);
+            expect(f.count('online_bulk_documents', uid)).toBe(0);
+            const restored = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot);
+            expect(restored).toMatchObject({ kind: 'ready', value: { revision: 2, data: {
+                profile: { height: '188' }, nutrition: monthsOfSteps(),
+            } } });
+            if (restored.kind !== 'ready') throw new Error('missing snapshot');
+            expect(restored.value.data.legalConsent?.acceptedAt).not.toBe('2020-01-01T00:00:00.000Z');
+            expect(await restoreKindeOnlineBackup({ ...options, backup: file, confirm: async () => true }))
+                .toEqual({ kind: 'already-current' });
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+            expect(await restoreKindeOnlineBackup({ ...options, backup: portableBackup({}), confirm: async () => true }))
+                .toEqual({ kind: 'cloud-acknowledged' });
+            expect(f.count('online_sync_receipts', uid)).toBe(2);
+            const cleared = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot);
+            expect(cleared).toMatchObject({ kind: 'ready', value: { revision: 3, data: { nutrition: {} } } });
+            expect(f.count('sync_documents', uid)).toBe(11);
+            expect(f.count('sync_replicas', uid)).toBe(0);
+        } finally { f.close(); }
+    });
+
+    it('merges own backup and shared library without replacing existing values; leaves conflict evidence in the original file', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const initial = portableBackup({ profile: { height: '180' }, library: [{ id: 'existing', name: 'Originale', isDefault: false }] });
+            expect(await restoreKindeOnlineBackup({ ...options, backup: initial, confirm: async () => true }))
+                .toEqual({ kind: 'cloud-acknowledged' });
+            const file = portableBackup({ profile: { height: '199' }, nutrition: monthsOfSteps(),
+                pendingConflicts: { nutritionPlanning: createDefaultNutritionPlanning() } }, owner, 'device');
+            const original = JSON.stringify(file);
+            const confirm = vi.fn(async (_summary: string) => true);
+            expect(await importKindeOnlineBackup({ ...options, backup: file, confirm })).toEqual({ kind: 'cloud-acknowledged' });
+            expect(confirm).toHaveBeenCalledWith(expect.stringContaining('resta nel file originale'));
+            expect(JSON.stringify(file)).toBe(original);
+            const share = JSON.parse(JSON.stringify(createShareBackup(UserDataSchema.parse({
+                library: [{ id: 'existing', name: 'Non sostituire', isDefault: false }, { id: 'new', name: 'Nuovo', isDefault: false }],
+            }))));
+            expect(await importKindeOnlineBackup({ ...options, backup: share, confirm: async () => true }))
+                .toEqual({ kind: 'cloud-acknowledged' });
+            const result = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot);
+            expect(result).toMatchObject({ kind: 'ready', value: { revision: 4, data: {
+                profile: { height: '180' }, nutrition: monthsOfSteps(),
+                library: [{ id: 'existing', name: 'Originale' }, { id: 'new', name: 'Nuovo' }],
+            } } });
+            if (result.kind !== 'ready') throw new Error('missing snapshot');
+            expect(result.value.data.pendingConflicts).toBeUndefined();
+        } finally { f.close(); }
+    });
+
+    it('rejects foreign, incomplete restore and lossy files before provisioning, and cancellation submits nothing', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const paths: string[] = [];
+            const options = { ...firstPartySession(f, (path, _init, response) => { paths.push(path); return response; }), expected: principal };
+            const confirm = vi.fn(async (_summary: string) => false);
+            const invalid = [
+                portableBackup({}, 'user:k_' + 'B'.repeat(43)),
+                portableBackup({}, owner, 'device'),
+                { ...portableBackup({}), userData: { profile: { unknownField: 'not portable' } } },
+            ];
+            for (const backup of invalid) {
+                await expect(restoreKindeOnlineBackup({ ...options, backup, confirm })).rejects.toThrow();
+            }
+            expect(paths).toEqual([]);
+            expect(confirm).not.toHaveBeenCalled();
+            expect(await get('logbook:v2:' + owner)).toBeUndefined();
+            expect(await restoreKindeOnlineBackup({ ...options, backup: portableBackup({ profile: { height: '188' } }), confirm }))
+                .toEqual({ kind: 'cancelled' });
+            expect(f.count('online_sync_receipts', uid)).toBe(0);
+            expect(f.count('sync_documents', uid)).toBe(0);
+        } finally { f.close(); }
+    });
+
+    it('requires a new preview after an intervening edit, same-revision Recovery change or offline bounce', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const backup = portableBackup({ profile: { height: '188' } });
+            await expect(restoreKindeOnlineBackup({ ...options, backup, confirm: async () => {
+                expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                    operation: { type: 'profile.patch', patch: { height: '181' } } })).toEqual({ kind: 'acknowledged' });
+                return true;
+            } })).rejects.toThrow();
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+            await expect(restoreKindeOnlineBackup({ ...options, backup, confirm: async () => {
+                f.registry.exec("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1");
+                f.registry.exec("UPDATE recovery_control SET mode='open',generation=4 WHERE singleton=1");
+                return true;
+            } })).rejects.toThrow();
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+            const events = new EventTarget();
+            vi.stubGlobal('window', events);
+            await expect(restoreKindeOnlineBackup({ ...options, backup, confirm: async () => {
+                events.dispatchEvent(new Event('offline'));
+                events.dispatchEvent(new Event('online'));
+                return true;
+            } })).rejects.toThrow();
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+            expect(await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot.data.profile?.height))
+                .toEqual({ kind: 'ready', value: '181' });
+        } finally { f.close(); }
+    });
+
+    it('reports the exact interrupted restore as pending, then reconciles its committed receipt without retransmitting', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            let dropped = false;
+            const lossy = firstPartySession(f, (path, init, response) => {
+                if (path === '/v1/sync/online/bulk' && JSON.parse(String(init?.body)).phase === 'finish' && response.status === 200) {
+                    dropped = true; throw Error('lost final acknowledgement');
+                }
+                if (dropped && path === '/v1/sync/online/receipt') throw Error('connection interrupted');
+                return response;
+            });
+            const backup = portableBackup({ nutrition: monthsOfSteps() });
+            expect(await restoreKindeOnlineBackup({ ...lossy, expected: principal, backup, confirm: async () => true }))
+                .toEqual({ kind: 'local-pending', pendingCount: 1 });
+            expect(dropped).toBe(true);
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+            const paths: string[] = [];
+            const client = firstPartySession(f, (path, _init, response) => { paths.push(path); return response; });
+            expect(await withKindeOnlineFitnessReadiness({ ...client, expected: principal }, async ready => ready.snapshot))
+                .toMatchObject({ kind: 'ready', value: { revision: 2, data: { nutrition: monthsOfSteps() } } });
+            expect(paths).toContain('/v1/sync/online/receipt');
+            expect(paths).not.toContain('/v1/sync/online/bulk');
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
         } finally { f.close(); }
     });
 });

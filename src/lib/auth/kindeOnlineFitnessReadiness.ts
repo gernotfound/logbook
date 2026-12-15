@@ -10,11 +10,14 @@ import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessF
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { captureOnlineLocalSession, prepareOnlineFitnessArchive, readOnlineFitnessSnapshot,
-    submitOnlineDomainOperations, type OnlineFitnessWriteGuard, type OnlineSessionScope } from '../sync/onlineSessionLocal';
+    submitOnlineDomainOperations, submitOnlinePortableSnapshot, type OnlineFitnessWriteGuard, type OnlineSessionScope } from '../sync/onlineSessionLocal';
 import type { DomainOperationBatch } from '../sync/domainOperations';
 import type { CachedGlobalCatalog } from '../../types';
 import { createOnlineSessionTransport } from '../sync/onlineSessionTransport';
 import { userOwner } from '../sync/owner';
+import { prepareImport, type ImportMode } from '../backup';
+import { decodeKindePortableFile, summarizeKindePortableFile } from './kindePortableFile';
+import { withKindeOnlineEditConnection } from './kindeBrowserLifecycle';
 
 type Access = Extract<KindeCandidateAccess, { kind: 'consent-confirmed' }>;
 type Options = {
@@ -141,4 +144,67 @@ export async function submitKindeOnlineDomainIntent({
             catalog, accountKey, transport, beforeCommit);
     }, base);
     return result.kind === 'pending' ? { kind: 'readiness-pending' as const } : { kind: result.value };
+}
+
+
+type PortableOptions = Options & { backup: unknown; confirm: (summary: string) => Promise<boolean> };
+type PortableOutcome = { kind: 'cancelled' | 'already-current' | 'cloud-acknowledged' }
+    | { kind: 'local-pending'; pendingCount: number };
+
+/** Preview and confirmation use separate scoped grants. No ADK or DEK grant
+ * remains held while the user decides. Revalidate the exact server revision,
+ * Recovery generation, session witness and business projection before the
+ * one durable snapshot intent; never re-run the merge on a newer baseline. */
+function applyKindeOnlinePortableFile(options: PortableOptions, mode: ImportMode): Promise<PortableOutcome> {
+    return withKindeOnlineEditConnection(async connected => {
+        if (!connected() || typeof options.confirm !== 'function') throw new KindeCandidateBoundaryError();
+        const expected = { ...options.expected };
+        const owner = userOwner(expected.uid);
+        const fence = captureKindeCandidateSessionFence(options);
+        const request = { expected, send: options.send, browserCookies: options.browserCookies,
+            stillCurrent: fence.stillCurrent };
+        const decoded = decodeKindePortableFile(options.backup, owner, mode, true);
+        const preview = await withKindeOnlineFitnessReadiness(request, async ready => {
+            const prepared = prepareImport(ready.snapshot.data, decoded.data, mode, decoded.coverage);
+            // Old distributed conflict alternatives are evidence, not current
+            // business or permission to replay. Explicitly disclose this
+            // exclusion; the source file retains the original alternative.
+            const { pendingConflicts, ...desired } = prepared.data;
+            const summary = summarizeKindePortableFile(mode, desired, prepared.collisions)
+                + (pendingConflicts?.nutritionPlanning
+                    ? '\nIl file contiene anche una proposta nutrizionale in conflitto del sistema precedente: resta nel file originale e non sarà applicata.'
+                    : '');
+            if (ready.access.recoveryGeneration === undefined) throw new KindeCandidateBoundaryError();
+            return { base: { revision: ready.snapshot.revision, recoveryGeneration: ready.access.recoveryGeneration,
+                sessionWitness: ready.sessionWitness }, data: ready.snapshot.data, desired, summary };
+        });
+        if (preview.kind !== 'ready') throw new KindeCandidateBoundaryError();
+        if (!fence.stillCurrent() || !connected()) throw new KindeCandidateBoundaryError();
+        const accepted = await options.confirm(preview.value.summary);
+        if (!fence.stillCurrent()) throw new KindeCandidateBoundaryError();
+        if (!accepted) return { kind: 'cancelled' };
+        if (!connected()) throw new KindeCandidateBoundaryError();
+        const { base, data, desired } = preview.value;
+        const result = await withKindeOnlineArchive(request, async ({ scope, snapshot, access, catalog, accountKey, transport }) => {
+            if (!connected() || snapshot.revision !== base.revision || !equal(snapshot.data, data)) {
+                throw new Error('Archivio cambiato durante l’anteprima. Ripeti l’operazione.');
+            }
+            return submitOnlinePortableSnapshot(scope, base.revision, data, desired, access.legalConsent,
+                catalog, accountKey, transport);
+        }, base);
+        // Readiness-pending refers to a pre-existing intent, never this file.
+        if (result.kind !== 'ready') throw new KindeCandidateBoundaryError();
+        if (result.value === 'unchanged') return { kind: 'already-current' };
+        if (result.value === 'acknowledged') return { kind: 'cloud-acknowledged' };
+        if (result.value === 'pending') return { kind: 'local-pending', pendingCount: 1 };
+        throw new KindeCandidateBoundaryError();
+    });
+}
+
+export function restoreKindeOnlineBackup(options: PortableOptions) {
+    return applyKindeOnlinePortableFile(options, 'restore');
+}
+
+export function importKindeOnlineBackup(options: PortableOptions) {
+    return applyKindeOnlinePortableFile(options, 'merge');
 }

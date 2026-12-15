@@ -18,6 +18,7 @@ import { validateLocalEnvelope } from './localEnvelopeValidation';
 import { readGuestKindeAccountEscrow } from './guestKindeAccountEscrowRepository';
 import { withGuestLifecycleLock } from './guestLifecycleLock';
 import { normalizeBusinessId, requireBusinessId } from '../businessIdentity';
+import { sanitizeDocumentValues } from '../utils/object';
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const path = z.string().regex(/^(?:(?:history_months|nutrition_months)\/[0-9]{4}-(?:0[1-9]|1[0-2]))?$/);
@@ -724,6 +725,17 @@ export async function submitOnlineDomainOperations(
     const current = onlineBusiness(archive, legalConsent, catalog);
     const closedWorkoutIds = workoutClosures(archive, current, operations);
     const desired = applyDomainOperations(current, operations);
+    return commitOnlineProjectedSnapshot(scope, expectedRevision, archive, current, desired,
+        legalConsent, catalog, accountKey, transport, closedWorkoutIds, beforeCommit);
+}
+
+type OnlineSaveOutcome = 'unchanged' | 'acknowledged' | 'pending' | 'recovery-only' | 'refresh-required';
+
+async function commitOnlineProjectedSnapshot(
+    scope: Scope, expectedRevision: number, archive: Archive, current: UserData, desired: UserData,
+    legalConsent: LegalConsent, catalog: CachedGlobalCatalog, accountKey: Uint8Array,
+    transport: OnlineSessionTransport, closedWorkoutIds: readonly string[], beforeCommit?: OnlineFitnessWriteGuard,
+): Promise<OnlineSaveOutcome> {
     if (!equal(desired.legalConsent, legalConsent)) fail();
     const before = projectDocuments(current, catalog);
     const after = projectDocuments(desired, catalog);
@@ -779,4 +791,56 @@ export async function submitOnlineDomainOperations(
         if (!equal(saved.pending, intent)) throw error;
         return 'pending';
     }
+}
+
+
+/** Explicit portable-file replacement, not an ordinary domain operation.
+ * Prove the complete business projection before creating any new intent.
+ * History is keyed by ID in monthly shards; physical traversal order is not
+ * a business field. All other arrays retain their order. */
+function comparablePortableBusiness(data: UserData) {
+    const normalized = sanitizeDocumentValues(UserDataSchema.parse(data) as unknown as UserData);
+    return { ...normalized, history: [...(normalized.history ?? [])].sort((a, b) =>
+        String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0) };
+}
+
+export async function submitOnlinePortableSnapshot(
+    scope: Scope, expectedRevision: number, previewBase: UserData, desiredInput: UserData,
+    legalConsent: LegalConsent, catalog: CachedGlobalCatalog, accountKey: Uint8Array,
+    transport: OnlineSessionTransport,
+): Promise<OnlineSaveOutcome> {
+    checkOnline(scope);
+    const desired = sanitizeDocumentValues(structuredClone(desiredInput));
+    const archive = await readOnlineLocalArchive(scope);
+    if (!sameScope(archive, scope) || archive.pending || archive.serverRevision !== expectedRevision) fail();
+    const current = onlineBusiness(archive, legalConsent, catalog);
+    if (!equal(current, previewBase) || !equal(desired.legalConsent, legalConsent)
+        || desired.pendingConflicts !== undefined) fail();
+
+    const normalized = UserDataSchema.parse(desired) as unknown as UserData;
+    if (findLossyNormalization(desired, normalized)) fail();
+    const target = projectDocuments(normalized, catalog);
+    const documents = [...target].map(([path, business]) => ({
+        path, business: validatedBusiness(path, business), revision: expectedRevision + 1,
+    }));
+    const replay = onlineBusiness({ ...archive, documents }, legalConsent, catalog);
+    if (!equal(comparablePortableBusiness(replay), comparablePortableBusiness(normalized))) {
+        throw new Error('Backup non rappresentabile senza perdita nell’archivio account. Conserva il file originale.');
+    }
+    const previousActive = current.activeWorkout?.id;
+    const nextActive = normalized.activeWorkout?.id;
+    const historical = new Set((normalized.history ?? []).map(workout => requireBusinessId(workout.id, 'Allenamento storico')));
+    if (nextActive && (historical.has(nextActive) || (nextActive !== previousActive
+        && ((archive.closedWorkoutIds ?? []).includes(nextActive)
+            || (current.history ?? []).some(workout => workout.id === nextActive))))) {
+        throw new Error('Il backup riaprirebbe un allenamento già chiuso. Conserva il file originale.');
+    }
+    // A restore may explicitly remove an active workout or old history.
+    // Preserve closed identities so an existing device draft cannot revive it.
+    const closed = new Set((current.history ?? []).map(workout => requireBusinessId(workout.id, 'Allenamento storico'))
+        .filter(id => !historical.has(id)));
+    if (previousActive && previousActive !== nextActive) closed.add(previousActive);
+    const next = equal(comparablePortableBusiness(current), comparablePortableBusiness(normalized)) ? current : normalized;
+    return commitOnlineProjectedSnapshot(scope, expectedRevision, archive, current, next,
+        legalConsent, catalog, accountKey, transport, [...closed], () => true);
 }

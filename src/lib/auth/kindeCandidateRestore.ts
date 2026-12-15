@@ -1,6 +1,7 @@
 import equal from 'fast-deep-equal';
 import { withKindeOnlineEditConnection } from './kindeBrowserLifecycle';
-import { decodeImport, prepareImport } from '../backup';
+import { prepareImport } from '../backup';
+import { decodeKindePortableFile, summarizeKindePortableFile } from './kindePortableFile';
 import type { UserData } from '../../types';
 import { UserDataSchema } from '../schema';
 import { sanitizeDocumentValues } from '../utils/object';
@@ -71,17 +72,7 @@ async function applyKindePortableFile({
     requireCurrent(connected);
     const principal = { ...expected };
     const owner = userOwner(principal.uid);
-    // Restore keeps its full same-owner coverage requirement. Incremental
-    // import accepts the public share format or an attributable own backup,
-    // never a foreign or anonymous personal archive.
-    if (!backup || typeof backup !== 'object' || Array.isArray(backup)) throw new KindeCandidateBoundaryError();
-    const header = backup as { owner?: unknown; type?: unknown };
-    if (!(header.type === 'backup' && header.owner === owner)
-        && !(mode === 'merge' && header.type === 'share')) throw new KindeCandidateBoundaryError();
-    const decoded = decodeImport(backup, owner);
-    if (decoded.ownerUnknown || (mode === 'restore' && (decoded.share || decoded.coverage?.scope !== 'cloud-and-device'))
-        || (mode === 'merge' && !confirm)) throw new KindeCandidateBoundaryError();
-
+    const decoded = decodeKindePortableFile(backup, owner, mode, Boolean(confirm));
     const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
     const current = () => fence.stillCurrent()
         && isKindeAccountLocalFitnessClear(owner, principal.healthConsentRevision);
@@ -133,14 +124,7 @@ async function applyKindePortableFile({
         const prepared = prepareImport(before.data, decoded.data, mode, decoded.coverage);
         const restored = canonicalBusiness(prepared.data);
         if (confirm) {
-            const summary = (mode === 'merge' ? 'Importazione incrementale' : 'Ripristino') + ': '
-                + (restored.library?.length ?? 0) + ' esercizi, ' + (restored.routines?.length ?? 0)
-                + ' schede, ' + (restored.trainingCycles?.length ?? 0) + ' cicli, '
-                + (restored.history?.length ?? 0) + ' allenamenti e '
-                + Object.keys(restored.nutrition ?? {}).length + ' giornate dopo l’operazione.\n'
-                + prepared.collisions + ' collisioni su identificativi o giornate.\n'
-                + (mode === 'merge' ? 'I valori esistenti vengono conservati.' : 'I campi presenti nel file sostituiranno quelli correnti.')
-                + '\nConsenso, sessioni e prove di recupero device non vengono importati. Procedere?';
+            const summary = summarizeKindePortableFile(mode, restored, prepared.collisions);
             const accepted = await confirm(summary);
             requireCurrent(scoped);
             if (!accepted) return { kind: 'cancelled' };
