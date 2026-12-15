@@ -388,7 +388,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             {(phase === 'ready' || (onlineAccount && (phase === 'opening' || phase === 'recheck-required'))) && <div id={`${nutritionId}-panel-planning`} role="tabpanel"
                                 aria-labelledby={`${nutritionId}-tab-planning`} className="nutrition-sub-view active"
                                 style={{ display: phase === 'ready' && nutritionTab === 'planning' ? 'block' : 'none' }}>
-                                <KindeCandidateNutritionPlanning realm={realm} />
+                                <KindeCandidateNutritionPlanning realm={realm} isActive={!settingsOpen && section === 'nutrition' && nutritionTab === 'planning'} />
                             </div>}
                         </div>
                         <div id="view-data" className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione dati account"

@@ -8,6 +8,7 @@ import { revalidateKindeArchiveProof } from './kindeCandidateReadinessContinuity
 import type { KindeArchiveContinuity } from '../sync/kindeArchiveContinuity';
 import { submitKindeCandidateDomainIntent } from './kindeCandidateDomainIntent';
 import { isKindeSessionDeadlineCurrent, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
+import { openKindeCandidatePlanningDraft, type KindePlanningDraft } from './kindeCandidatePlanningDraft';
 import { openKindeCandidateRoutineDraft, type KindeRoutineDraft } from './kindeCandidateRoutineDraft';
 import { openKindeCandidateExerciseDraft, type KindeExerciseDraft } from './kindeCandidateExerciseDraft';
 import { openKindeCandidateMeasurementDraft, type KindeMeasurementDraft } from './kindeCandidateMeasurementDraft';
@@ -53,7 +54,7 @@ type RealmReadiness = { vault: PersistedVaultControl } & (
     { protocol: 4; revision: number; recoveryGeneration: number; sessionWitness: string }
 );
 type SaveStatus = { kind: 'local-pending' | 'cloud-acknowledged'; vault: PersistedVaultControl };
-type DraftHandle = KindeRoutineDraft | KindeExerciseDraft | KindeMeasurementDraft
+type DraftHandle = KindePlanningDraft | KindeRoutineDraft | KindeExerciseDraft | KindeMeasurementDraft
     | KindeSleepDraft | KindeStepsDraft | KindeCardioDraft | KindeCycleDraft | KindeWorkoutDraft | KindeHistoryWorkoutDraft;
 type DraftSave = { outcome: MutationOutcome; draftCleared: boolean };
 class OnlineDraftViewChanged extends Error {}
@@ -67,6 +68,8 @@ export type KindeCandidateFitnessRealm = {
     retainForeground: () => boolean;
     revalidateForeground: () => Promise<boolean>;
     submit: (operation: DomainOperationBatch, verifyBasis?: (data: Readonly<UserData>) => boolean) => Promise<MutationOutcome>;
+    openPlanningDraft: () => Promise<KindePlanningDraft>;
+    savePlanningDraft: (draft: KindePlanningDraft) => Promise<DraftSave>;
     openRoutineDraft: (routineId?: string) => Promise<KindeRoutineDraft>;
     saveRoutineDraft: (draft: KindeRoutineDraft) => Promise<DraftSave>;
     openExerciseDraft: (exerciseId?: string) => Promise<KindeExerciseDraft>;
@@ -117,6 +120,7 @@ async function openFitnessRealm({
     let closed = false;
     let busy = false;
     let visible: KindeCandidateFitnessSnapshot | null = null;
+    let planningDraft: KindeCatalogDraftController<KindePlanningDraft> | null = null;
     let routineDraft: KindeCatalogDraftController<KindeRoutineDraft> | null = null;
     let exerciseDraft: KindeCatalogDraftController<KindeExerciseDraft> | null = null;
     let measurementDraft: KindeCatalogDraftController<KindeMeasurementDraft> | null = null;
@@ -199,6 +203,8 @@ async function openFitnessRealm({
     const request = { expected: principal, stillCurrent: current, send, browserCookies };
     const readinessRequest = { ...request, ...(continuity ? { continuity } : {}) };
     const closeDrafts = () => {
+        planningDraft?.handle.close();
+        planningDraft = null;
         routineDraft?.handle.close();
         exerciseDraft?.handle.close();
         measurementDraft?.handle.close();
@@ -543,7 +549,7 @@ async function openFitnessRealm({
 
     const saveDraft = async (handle: DraftHandle, closure?: KindeWorkoutClosure): Promise<DraftSave> => {
         if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
-        const active = [routineDraft, exerciseDraft, measurementDraft, sleepDraft, stepsDraft, cardioDraft, cycleDraft,
+        const active = [planningDraft, routineDraft, exerciseDraft, measurementDraft, sleepDraft, stepsDraft, cardioDraft, cycleDraft,
             workoutDraft, historyWorkoutDraft]
             .find(draft => draft?.handle === handle);
         if (busy || !visible || !viewPermitted() || !active) throw new KindeCandidateBoundaryError();
@@ -598,6 +604,15 @@ async function openFitnessRealm({
             if (!busy) closeDrafts();
             return submit(operation, verifyBasis ? record => !!record && verifyBasis(record.data) : undefined);
         },
+        openPlanningDraft: () => {
+            if (protocol !== 4) throw new KindeCandidateBoundaryError();
+            return openDraft((data, scope) => {
+                planningDraft?.handle.close();
+                planningDraft = null;
+                return openKindeCandidatePlanningDraft(scope, data);
+            }, draft => { planningDraft = draft; });
+        },
+        savePlanningDraft: saveDraft,
         openRoutineDraft: routineId => openDraft((data, scope) => {
             const routine = routineId === undefined ? undefined : data.routines?.find(item => item.id === routineId);
             if (routineId !== undefined && !routine) throw new KindeCandidateBoundaryError();
