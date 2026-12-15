@@ -72,12 +72,11 @@ Per un incarico esplicito di dismissione o manutenzione delle verifiche residue,
 - CodeQL fa parte di `Canonical Verification`. Snyk **non è un job attivo nei workflow correnti del repository**; un suo eventuale riutilizzo richiede verifica nel provider e non può sostituire da solo i controlli di sicurezza bloccanti.
 - Ruleset e required check sono stato GitHub esterno: verificarli direttamente prima di cambiare nomi dei check o comportamento di merge.
 
-### Analytics: Cloudflare Web Analytics Free autorizzato, altri provider ritirati
+### Statistiche native Cloudflare e Kinde
 
-- **Decisione di prodotto 17/11/2026:** Cloudflare Web Analytics Free è autorizzato per visite e metriche aggregate di prestazioni, compatibilità e qualità della PWA. Il precedente divieto assoluto di pageview/analytics **non si applica a Cloudflare Web Analytics**, dopo le verifiche previste in [Telemetria e privacy](telemetry-and-privacy.md). L'attivazione futura richiede un nuovo mandato e i controlli previsti; la decisione non costituisce già deploy o raccolta attiva.
-- Non attivare altre piattaforme Analytics o SDK di monitoraggio come effetto di questa decisione.
-- **MUST:** escludere dati sanitari, dati di account/sessione, URL sensibili, eventi individuali e report automatici di errori client. Verificare che la soluzione rispetti le quote Cloudflare Free, non introduca costi e conservi i gate privacy/CI. La limitazione dell'iniezione edge non vieta una futura integrazione manuale revisionata; preservare gli smoke byte-esatti.
-- **NOTE:** l'assenza di SDK dal codice non prova l'erasure presso i vecchi provider; non è motivo per riattivare servizi dismessi.
+- **MUST (PO 15/12/2026):** solo report aggregati di base già disponibili nei pannelli dei provider; nessun beacon Web Analytics/RUM, manuale o automatico, o nuova raccolta client. Il precedente mandato prospettico del 17/11 è superato. [Telemetria e privacy](telemetry-and-privacy.md).
+- Non attivare altre piattaforme Analytics o SDK di monitoraggio, introdurre costi, usare dati personali per finalità commerciali o addestrare IA. Preservare i log tecnici minimi necessari, i limiti Free, CSP e smoke byte-esatti; verificare configurazione e runtime senza deduzioni dal solo asset.
+
 
 ### Monitoraggio errori esterno
 

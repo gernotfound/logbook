@@ -262,3 +262,31 @@ void test('revision greater than one cannot reuse the first acceptance as an act
     assert.equal('acceptedAt' in status.body, false);
   } finally { f.close(); }
 });
+
+void test('initial and post-erasure consent routes cannot replace an active generation for a legal update', async () => {
+  const f = await fixture();
+  try {
+    assert.equal((await call(f, '/v1/consent/initial', { body: acceptance })).status, 200);
+    const before = f.sqlite.prepare('SELECT * FROM health_consent_acceptances').all();
+    const subject = f.sqlite.prepare('SELECT * FROM sync_subjects').all();
+    const principal = f.sqlite.prepare('SELECT * FROM auth_principals').all();
+    const floor = f.registry.prepare('SELECT * FROM recovery_owner_fences').all();
+    const privacyVersion = '1.3.11';
+    const termsVersion = '1.2.7';
+    f.env.CONSENT_PRIVACY_VERSION = privacyVersion;
+    f.env.CONSENT_TERMS_VERSION = termsVersion;
+    f.env.AUTH_GATE = { fetch: request => sessionGate.fetch(request, {
+      DB: f.db, API_ORIGIN: ORIGIN, CONSENT_PRIVACY_VERSION: privacyVersion,
+      CONSENT_TERMS_VERSION: termsVersion, API_RATE_LIMITER: { limit: async () => ({ success: true }) },
+    }) };
+    const decision = { ...acceptance.acceptance, privacyVersion, termsVersion };
+    assert.equal((await call(f, '/v1/consent/initial', { body: { ...acceptance, acceptance: decision } })).status, 409);
+    assert.equal((await call(f, '/v1/consent/reaccept', { body: { action: 'accept-new', expectedRevision: 1, acceptance: decision } })).status, 400);
+    assert.equal((await call(f, '/v1/consent/reaccept', { body: { action: 'accept-new', expectedRevision: 2, acceptance: decision } })).status, 409);
+    assert.equal(count(f.sqlite, 'health_erasure_jobs'), 0);
+    assert.deepEqual(f.sqlite.prepare('SELECT * FROM health_consent_acceptances').all(), before);
+    assert.deepEqual(f.sqlite.prepare('SELECT * FROM sync_subjects').all(), subject);
+    assert.deepEqual(f.sqlite.prepare('SELECT * FROM auth_principals').all(), principal);
+    assert.deepEqual(f.registry.prepare('SELECT * FROM recovery_owner_fences').all(), floor);
+  } finally { f.close(); }
+});

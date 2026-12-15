@@ -7,19 +7,19 @@
 | Funzione | Responsabilità | Stato |
 |---|---|---|
 | Titolare / decisioni legali | Sceglie trattamenti, approva criteri di conservazione, risposte non standard, incidenti e fornitori; ottiene revisione competente | Identità dichiarata, **processo non approvato** |
-| Presidio casella privacy | Legge richieste, registra ricezione UTC, monitora scadenze, inoltra per competenza, invia risposta approvata | `[NOME/DELEGA, CONTATTO, ACCESSO, FREQUENZA]` **mancanti** |
+| Presidio casella privacy | Legge richieste, registra ricezione UTC, monitora scadenze, inoltra per competenza, invia risposta approvata | Titolare persona fisica, contatto Gmail già dichiarato e confermato il 15/12; accessi, frequenza e continuità effettivi da verificare |
 | Sostituzione/assenze | Garantisce continuità del presidio anche in ferie, assenza o indisponibilità; non necessariamente una seconda persona, ma serve una regola realistica approvata | `[PIANO DI CONTINUITÀ]` **mancante** |
 | Referente incidenti | Valuta tempestivamente possibili violazioni personali, coinvolge il titolare e segue le scadenze del [runbook](incident-breach-runbook.md) | `[RESPONSABILE / ESERCITAZIONE]` **mancante** |
 | Verifica professionale | Convalida basi, tempi, modelli, diritti, eccezioni e rischio residuo prima di aprire a terzi | `[CONSULENTE / DATA / ESITO]` **mancante** |
 
-**Proposta da approvare**, non disposizione già attiva: consultare il canale in ogni giorno lavorativo e assicurare una via sostitutiva durante le assenze. Le sigle storiche delle chat di sviluppo (T1–T4) non designano responsabili operativi né conferiscono accesso ai dati. Non inventare dipendenti, turni o alert. La casella pubblicata è Gmail **consumer**; la sua idoneità è nella [due diligence](vendor-dpa-due-diligence.md). Non assumere MFA attiva, accessi minimi o backup automatici senza prova.
+**Decisione PO 15/12:** assistenza solo via Gmail, senza SLA per segnalazioni tecniche ordinarie; le richieste di diritti seguono le scadenze legali e gli incidenti il runbook. Proposta organizzativa da verificare: presidiare la casella e gli alert ogni giorno, anche durante assenze o giorni festivi (notifica incidenti entro 72 ore ove dovuta); non basta l'apertura sporadica. Non inventare sostituti o canali ulteriori. Le sigle storiche delle chat di sviluppo (T1–T4) non designano responsabili operativi né conferiscono accesso ai dati. Non inventare dipendenti, turni o alert. La casella pubblicata è Gmail **consumer**; la sua idoneità è nella [due diligence](vendor-dpa-due-diligence.md). Non assumere MFA attiva, accessi minimi o backup automatici senza prova.
 
 ## 2. Ciclo di una richiesta (DSR)
 
 1. **Ricezione**: registrare istante UTC effettivo, canale, diritto richiesto e recapito minimo in uno spazio riservato con accessi limitati; conservare originale solo dove necessario, senza trascrivere messaggi sanitari in strumenti non approvati.
 2. **Identificazione proporzionata**: non presumere che email = proprietario; se la richiesta riguarda un account, verificare mediante percorso autorizzato attuale. Chiedere ulteriori informazioni soltanto con ragionevoli dubbi e nella misura necessaria (art. 12(6)). Non chiedere documenti d'identità sistematicamente.
 3. **Scadenza**: calcolare **un mese di calendario** dalla ricezione secondo la normativa applicabile, non un arbitrario `+30 giorni`. Solo nei casi previsti motivare una proroga fino a due ulteriori mesi e **comunicarla entro il primo mese**. Registrare data di risposta e prova di invio, non solo data del job.
-4. **Istruttoria**: distinguere guest locale, identity-only Kinde e fitness candidato; individuare sistemi applicabili: dispositivo (solo con collaborazione utente), Kinde, D1 app/Recovery se realmente attive, log/backup provider, casella stessa. Per accesso/rettifica/portabilità/limitazione/opposizione/cancellazione usare la [procedura diritti](data-subject-rights-procedure.md).
+4. **Istruttoria**: distinguere guest locale, identità Kinde e fitness account online-only; individuare sistemi applicabili: dispositivo (solo con collaborazione utente), Kinde, D1 app/Recovery se realmente attive, log/backup provider, casella stessa. Per accesso/rettifica/portabilità/limitazione/opposizione/cancellazione usare la [procedura diritti](data-subject-rights-procedure.md).
 5. **Dipendenza tecnica**: aprire richiesta al referente tecnico incaricato dal titolare **senza trascrivere identità o contenuti reali in GitHub**; la richiesta di diritti non autorizza accessi Production, DELETE, export dati salute o callback amministrativi.
 6. **Risposta**: usare un canale verificato e adeguato alla sensibilità; non allegare in chiaro backup sanitari per comodità. Distinguere `presa in carico`, `in esecuzione`, `parzialmente soddisfatta`, `completata e provata`, `rifiutata con motivo`. Informare sui diritti di reclamo; non dichiarare cancellazione sulla base di ACK assente o job pending.
 7. **Chiusura**: registrare esito e motivazione per ogni trattamento effettivamente interessato, eventuali limiti su dispositivi offline/copied export, prova minima della risposta ed eventuale retention giustificata.
@@ -38,6 +38,8 @@ La [scheda minima DSR](data-subject-rights-procedure.md#scheda-minima-per-un-cas
 | Richieste concorrenti o stesso account in cancellazione | Mantenere separati flussi e responsabilità; niente re-identificazione tramite cookie/UID non validato | Timeline essenziale ed esito per diritto |
 | Email sensibile inoltrata per errore / casella compromessa | Trattare come **potenziale incidente**; contenere e passare al [runbook art. 33/34](incident-breach-runbook.md) senza attendere la fine del DSR | Ora della conoscenza, classificazione, decisione e prove minimizzate |
 | Presidio assente / accesso casella perso | Attivare il piano sostitutivo **solo se approvato**; il termine GDPR non è sospeso automaticamente dalla mancata lettura interna | Data effettiva di ricezione e comunicazioni |
+
+Per una cessazione programmata tentare preavviso ed esportazione; rispettare i diritti anche in caso di interruzione improvvisa. Nessuna cancellazione o dismissione è autorizzata da questa procedura.
 
 ## 4. Controllo del trattamento e approvazione
 

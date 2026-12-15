@@ -12,7 +12,7 @@ Questa cartella raccoglie i documenti operativi che servono per trasformare le s
 
 La fonte di verità tecnica è il repository corrente. Configurazioni di Cloudflare (Workers/D1/DNS), Kinde/Google OAuth/email, GitHub e account amministrativi vanno verificate nel provider prima dell'apertura. Eventuali obblighi relativi ai servizi precedenti sono trattati esclusivamente nel [registro fornitori](vendor-transfer-register.md). Il fresh start non trasferisce account o dati pre-lancio; verificare i flussi del nuovo servizio, inclusi log, email e giurisdizioni.
 
-## Modello di utilizzo deciso dal product owner — 5 novembre 2026
+## Modello di utilizzo deciso dal product owner
 
 TheLogBook è, allo stato dichiarato, un **progetto amatoriale**, non erogato attraverso un'impresa o società. Il product owner **intende permettere anche ad altre persone di creare un account e registrare i propri dati**, senza un modello di distribuzione commerciale. Questa è una decisione per l'utilizzo previsto, **non una prova che altri utenti siano già iscritti**. Non attribuire al progetto ragione sociale, partita IVA, forma societaria o finalità commerciali inesistenti.
 
@@ -20,15 +20,15 @@ TheLogBook è, allo stato dichiarato, un **progetto amatoriale**, non erogato at
 
 La natura amatoriale o gratuita **non determina un'esenzione GDPR**: l'art. 2, par. 2, lett. c e il considerando 18 delimitano l'eccezione alle attività esclusivamente personali o domestiche. **Dato il previsto accesso di utenti esterni, non assumere l'applicabilità di tale eccezione per erogare la PWA**. Una persona fisica può essere titolare del trattamento anche senza società, ma identità, recapiti, basi giuridiche, misure e obblighi applicabili devono essere determinati prima di acquisire dati reali di altri utenti. Riferimenti: [Regolamento UE 2016/679, art. 2 e considerando 18](https://eur-lex.europa.eu/legal-content/IT/TXT/?uri=CELEX:32016R0679) e [Commissione europea — ambito di applicazione del GDPR](https://commission.europa.eu/law/law-topic/data-protection/information-business-and-organisations/application-gdpr_en).
 
-**Decisione di prodotto presa:** consentire in prospettiva la registrazione di persone diverse dall'autore, in una fase amatoriale gratuita. **Stato di rilascio per utenti esterni: NO-GO** fino alla chiusura documentata dei punti del gate seguente, incluse verifiche legali e tecniche. Questa decisione non costituisce autorizzazione a iscrivere utenti reali né cambia configurazioni, accessi, registrazioni, consent gate o deployment Production.
+**Decisioni PO 15/12:** servizio gratuito per maggiorenni, pubblico principalmente italiano senza geoblocco, diario non medico, libero uso lecito indipendentemente dalla professione; assistenza Gmail senza SLA tecnico, diritti nei termini di legge; solo statistiche native Cloudflare/Kinde, niente tracking aggiuntivo, vendita dati, pubblicità personalizzata, profilazione commerciale o addestramento IA. Inattività 12 mesi senza email; per cessazione tentare preavviso ed export quando possibile. Guest offline, account online-only.
 
-**Distinzione operativa:** NO-GO è una decisione di rilascio/compliance, **non una prova che la registrazione sia tecnicamente disabilitata** o che il sito non sia raggiungibile. La presenza dei moduli di registrazione, dei testi legali nell'app o di una release Production non autorizza né attesta il trattamento di dati reali di utenti esterni. Prima di dichiarare GO occorre verificare separatamente l'esposizione effettiva della registrazione, la documentazione approvata e i controlli del runtime; non usare utenti reali per collaudi distruttivi.
+**Distinzione operativa:** l'accettazione legale ancora aperta non significa che la registrazione sia tecnicamente disabilitata o che il sito non sia raggiungibile. La presenza dei moduli di registrazione, dei testi legali nell'app o di una release Production non autorizza né attesta il trattamento di dati reali di utenti esterni. Prima di dichiarare GO occorre verificare separatamente l'esposizione effettiva della registrazione, la documentazione approvata e i controlli del runtime; non usare utenti reali per collaudi distruttivi.
 
 ## Gate legale prima del primo utilizzatore esterno
 
 **Stato: NON PRONTO per trattare dati reali di terzi.** Questo gate riguarda anche una fase gratuita con una sola persona esterna. L'uso personale del product owner non dimostra che siano soddisfatti gli obblighi applicabili a un servizio offerto ad altre persone.
 
-La PWA gestisce dati potenzialmente rientranti nelle categorie particolari dell'art. 9 GDPR. Il codice prova alcuni comportamenti tecnici; l'identità del titolare e il recapito email sono ora dichiarati dal product owner, mentre le basi giuridiche e la conservazione delle **prove residue** dopo revoca, nonché gli obblighi contrattuali, restano da accertare. Il percorso Kinde/D1 di cancellazione automatica alla revoca è candidato senza GO fitness né collaudo autenticato completo attestato. Non rimuovere i segnaposto pubblici sostituendoli con dati presunti e non definire una policy legale sulla sola base dei test.
+La PWA gestisce dati potenzialmente rientranti nelle categorie particolari dell'art. 9 GDPR. Il codice prova alcuni comportamenti tecnici; l'identità del titolare e il recapito email sono ora dichiarati dal product owner, mentre le basi giuridiche e la conservazione delle **prove residue** dopo revoca, nonché gli obblighi contrattuali, restano da accertare. Il percorso Kinde/D1 di cancellazione automatica alla revoca richiede ancora accettazione funzionale completa; il rilascio non ne prova l'esito su tutti i dispositivi. Non rimuovere i segnaposto pubblici sostituendoli con dati presunti e non definire una policy legale sulla sola base dei test.
 
 | Blocco | Fonte interna | Evidenza necessaria per la chiusura |
 |---|---|---|
@@ -40,7 +40,7 @@ La PWA gestisce dati potenzialmente rientranti nelle categorie particolari dell'
 | Ruoli, fornitori e trasferimenti internazionali | `controller-role-decision.md`, `vendor-transfer-register.md` | Identificazione dei ruoli fattuali, DPA quando richiesti, elenco fornitori e verifica dei meccanismi applicabili ai trasferimenti |
 | Valutazioni e procedure organizzative | `dpia-screening-template.md`, `dpo-assessment-template.md`, `incident-breach-runbook.md` | Screening DPIA e DPO documentati, eventuali ulteriori adempimenti eseguiti, canale diritti e gestione incidenti assegnati |
 | Consegna tecnica a utenti reali (beta gratuita) | `health-consent-release-gate.md`, `technical-organizational-measures.md`, `../operations/e2e-reliability.md` | Collaudi autenticati autorizzati con dati sintetici, evidenze Production distinte dalla CI e decisione GO documentata |
-| Possibile cancellazione per inattività | `retention-schedule.md`, `.agents/rules/account-cf06-erasure.md`, `docs/operations/cf06-deletion-receipt-and-reconciliation.md` | Decisione prodotto: 12 mesi UTC di attività autenticata online senza email. Il candidato CF-06 Kinde/D1 non è attestato attivo. Prima di attivare: revisione legale, tutela utenti offline, preflight tecnico e GO specifico, con verifica delle condizioni normative applicabili |
+| Possibile cancellazione per inattività | `retention-schedule.md`, `.agents/rules/account-cf06-erasure.md`, `docs/operations/cf06-deletion-receipt-and-reconciliation.md` | Decisione prodotto: 12 mesi UTC di attività autenticata online senza email. La decorrenza è la creazione verificata se mai utilizzato, altrimenti l'ultima attività autenticata rilevata. Il solo rilascio dello scheduler non prova una cancellazione effettiva. Restano revisione legale, verifica del ciclo e proporzionalità; vedere la scheda retention |
 
 **Regola di chiusura:** i segnaposto e le annotazioni di lavoro restano nella documentazione interna, non nei testi pubblicati nella PWA. I componenti pubblici attuali contengono già identità del titolare, contatto e dichiarazioni sulle basi giuridiche: **la pubblicazione non equivale all'approvazione professionale**. Prima dei primi utenti esterni completare e validare tutte le informazioni mancanti, adeguare il comportamento tecnico dove necessario e incrementare le versioni legali applicabili in `src/lib/legalVersions.ts` se cambiano i testi. La rimozione dei segnaposto pubblici non rende conforme il trattamento né sana una retention priva di giustificazione. La decisione GO/NO-GO per terzi va registrata con chi l'ha approvata e le prove pertinenti. Per la revoca consultare [il protocollo tecnico](health-consent-technical-protocol.md) e [la procedura per i diritti](data-subject-rights-procedure.md).
 
@@ -50,7 +50,7 @@ La PWA gestisce dati potenzialmente rientranti nelle categorie particolari dell'
 
 | File | Scopo | Stato prima dell'apertura a utenti esterni |
 |---|---|---|
-| [`processing-record-template.md`](processing-record-template.md) | Registro trattamenti / RoPA | Compilare e firmare |
+| [`processing-record-template.md`](processing-record-template.md) | Registro trattamenti / RoPA | Matrice compilata; garanzie, durate e approvazione da completare |
 | [`legal-basis-assessment.md`](legal-basis-assessment.md) | Istruttoria per art. 6, art. 9, consenso salute e LIA | Ipotesi documentate; basi e libertà consenso da validare |
 | [`controller-role-decision.md`](controller-role-decision.md) | Ruoli e prime evidenze fattuali per gestore e fornitori | Istruttoria tecnica compilata; validazione giuridica mancante |
 | [`dpia-screening-template.md`](dpia-screening-template.md) | Screening Art. 35 e decisione DPIA | Completare e firmare |
@@ -60,11 +60,11 @@ La PWA gestisce dati potenzialmente rientranti nelle categorie particolari dell'
 | [`vendor-transfer-register.md`](vendor-transfer-register.md) | Fornitori, subprocessori e trasferimenti | Verificare contratti e localizzazioni |
 | [`vendor-dpa-due-diligence.md`](vendor-dpa-due-diligence.md) | Matrice contrattuale Cloudflare, Kinde, Google OAuth e Gmail consumer | Applicabilità DPA/trasferimenti al tenant da dimostrare |
 | [`technical-organizational-measures.md`](technical-organizational-measures.md) | TOM / misure Art. 32 | Verificare elementi esterni |
-| [`dpo-assessment-template.md`](dpo-assessment-template.md) | Valutazione obbligo DPO | Compilare e riesaminare su aumento scala |
-| [`data-subject-rights-procedure.md`](data-subject-rights-procedure.md) | Accesso, rettifica, portabilità, cancellazione, revoche | Assegnare canale privacy |
+| [`dpo-assessment-template.md`](dpo-assessment-template.md) | Valutazione obbligo DPO | Valutazione iniziale presente; nessun obbligo dimostrato, approvazione e riesame scala |
+| [`data-subject-rights-procedure.md`](data-subject-rights-procedure.md) | Accesso, rettifica, portabilità, cancellazione, revoche | Gmail scelto dal PO; sicurezza, presidio, gestione effettiva da provare |
 | [`privacy-operations-playbook.md`](privacy-operations-playbook.md) | Presidio organizzativo, ruoli, continuità, scadenze, eccezioni e incidenti | Solo bozza, senza personale/accessi/retention approvati |
 | [`public-notice-runtime-reconciliation.md`](public-notice-runtime-reconciliation.md) | Handoff per coerenza Privacy/Termini pubblici e funzioni realmente abilitate | **Bozza interna** per referente tecnico incaricato e revisore; nessuna modifica a pagine pubbliche o versioni legali; LEGAL-4 ancora aperta |
-| [`health-consent-release-gate.md`](health-consent-release-gate.md) | Decisione prodotto e gate Kinde/D1 | Target fitness NO-GO; prova integrata, documenti/versioni coerenti e validazione legale |
+| [`health-consent-release-gate.md`](health-consent-release-gate.md) | Decisione prodotto e gate Kinde/D1 | Accettazione per utenti reali aperta; prova integrata, documenti/versioni coerenti e validazione legale |
 | [`health-consent-technical-protocol.md`](health-consent-technical-protocol.md) | Matrice revoca/riaccettazione candidata Kinde/D1 | Server, offline/ACK perso, erasure e diritti da dimostrare sul runtime target |
 
 ## Regola di aggiornamento

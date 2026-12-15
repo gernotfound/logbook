@@ -4,7 +4,7 @@
 
 ## Ambito effettivo e documenti di riferimento
 
-- **Modello dichiarato:** TheLogBook è attualmente un progetto amatoriale gestito da una persona fisica, con possibile apertura futura ad altri utenti maggiorenni.
+- **Modello dichiarato:** TheLogBook è attualmente un progetto amatoriale gestito da una persona fisica, destinato gratuitamente ad altri maggiorenni, principalmente in Italia senza blocco geografico.
 - **Trattamenti da valutare:** misurazioni, alimentazione, allenamenti, sonno e annotazioni potenzialmente riferibili alla salute; identità/account **Kinde** nel target; dati locali guest; sincronizzazione cifrata, consenso, diritti, cancellazione e log tecnici dei fornitori. La cifratura non elimina di per sé la natura personale dei dati.
 - **Monitoraggio:** il client corrente non include analytics comportamentali o invio automatico di diagnostica; ciò **non esclude** da solo il «monitoraggio regolare e sistematico» ai sensi dell'art. 37. Distinguere l'autotracciamento richiesto dall'utente dalle eventuali osservazioni, analisi o valutazioni sistematiche effettuate per finalità dell'operatore. Non presumere che calcoli fitness, frequenza di registrazione o dati di sensori costituiscano, da soli, monitoraggio dell'interessato da parte del titolare.
 - **Stato delle prove:** numero effettivo di utenti, durata/scala e configurazioni dei provider devono essere verificati e datati; dichiarazioni di prodotto, test e codice non sono un censimento live.
@@ -19,7 +19,7 @@ Fonti interne: [dossier e gate per utenti esterni](README.md), [ruoli GDPR](cont
 | Soggetto valutato e forma effettiva | `[SOGGETTO/FORMA]` — non presumere una società |
 | Ruolo rispetto ai trattamenti esaminati | `[TITOLARE / RESPONSABILE / CONTITOLARE / DA VERIFICARE]`, con rinvio alla decisione sui ruoli |
 | Attività principali e trattamenti concretamente eseguiti | `[ATTIVITÀ / FINALITÀ / FLUSSI / RIFERIMENTI]` |
-| Ambito geografico e popolazione interessata | `[GEOGRAFIA / MAGGIORENNI / ALTRE CATEGORIE]` |
+| Ambito geografico e popolazione interessata | Italia come pubblico principale, senza blocco degli accessi esteri; maggiorenni (decisione PO 15/12). Distribuzione effettiva da verificare. |
 | Utenti/account realmente osservati e periodo | `[NUMERO / DATA / FONTE / NON VERIFICATO]` |
 | Eventuali altri soggetti con accesso ai dati | `[SOGGETTO / TIPO DI ACCESSO / EVIDENZA]` |
 | Data, baseline repository e fonti esterne consultate | `[DATA / MAIN_SHA / DOCUMENTI E PROVE LIVE]` |

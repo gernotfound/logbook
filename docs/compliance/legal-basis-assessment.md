@@ -1,6 +1,6 @@
 # Basi giuridiche e libertà del consenso — istruttoria T3 / LEGAL-1
 
-> **Bozza di valutazione, non un parere né una scelta di basi giuridiche definitive.** Ricognizione 1 dicembre 2026, baseline GitHub `main` `fdf8dcf833c4ffd4ed6e633240b483800c3aeab7`. La PWA pubblica espone oggi l'identità Kinde; l'apertura del fitness Kinde/D1 a terzi è NO-GO. Prima di firmare, aggiornare fatti e provider sullo SHA/release e sulla configurazione live. Nessuna frase di questa scheda autorizza una diversa forma di consenso o l'uso dei dati salute.
+> **Bozza di valutazione, non un parere né una scelta di basi giuridiche definitive.** Ricognizione 1 dicembre 2026, baseline GitHub `main` `fdf8dcf833c4ffd4ed6e633240b483800c3aeab7`. Il cutover fitness v2 è avvenuto secondo le evidenze storiche in #1063; account online-only e sessione unica sono il contratto corrente. Il rilascio tecnico non equivale a GO legale per utenti esterni. Prima di firmare, aggiornare fatti e provider sullo SHA/release e sulla configurazione live. Nessuna frase di questa scheda autorizza una diversa forma di consenso o l'uso dei dati salute.
 
 ## Metodo di selezione e questioni trasversali
 
@@ -25,9 +25,9 @@
 | Consenso guest e archivio solo-device | Qualifica del trattamento e del ruolo del gestore **da accertare**, senza presumere replica cloud | Eventuali dati salute nel vault locale, relazione art. 9 da definire | Nessun trasferimento automatico di dati/consenso guest a Kinde; verificare che la UI pubblica sia realmente disponibile. |
 | Replica, ACK, journal e recupero | (b) se realmente indispensabili alle funzioni richieste; (f) solo per sicurezza distinta e LIA | Può rivelare salute anche senza plaintext | Prove di owner, epoch, anti-replay, minimizzazione dei marker, necessità e termini distinti dal payload. |
 | Revoca, prova consenso, deny/Recovery e ricevute di cancellazione | (c) solo quando è identificato uno specifico obbligo; (f) possibile per difesa da replay/contestazioni, previa LIA | **Rischio art. 9 residuo** se i marker indicano un rapporto sanitario; esaminare condizione idonea anche dopo revoca | Non conservare automaticamente tutti i metadata «per sicurezza»: ridurre campi, identificabilità, destinatari e durata alla necessità dimostrata. |
-| Cancellazione per inattività 12 mesi | (b) o (f) secondo giustificazione concreta; non assumere (c) | Possibile inferenza su uso fitness nei marker | La soglia è **decisione di prodotto**, non imposta dal GDPR, e il job Kinde/D1 non è provato attivo; verificare rischio per chi usa solo offline e trasparenza senza email preventiva. |
+| Cancellazione per inattività 12 mesi | (b) o (f) secondo giustificazione concreta; non assumere (c) | Possibile inferenza su uso fitness nei marker | La soglia è **decisione di prodotto**, non imposta dal GDPR, e il job Kinde/D1 non è provato attivo; verificare il rischio di cancellazione per errore, la trasparenza senza email preventiva e l'effettivo funzionamento online-only. |
 | Richieste diritti / incidenti / corrispondenza privacy | (c) ove il GDPR impone risposta/registrazione; per contenzioso eventuale ulteriore base valutata | Possibile ricezione incidentale di dati salute | Casella consumer Gmail senza DPA; minimizzare allegati e contenuti; retention e accessi da approvare. |
-| Cloudflare Web Analytics futuro | Base art. 6 specifica al trattamento effettivo, **non** automaticamente (b)/(f) | Evitare qualsiasi dato che riveli salute anche da URL/referrer | Nessun beacon attivo dimostrato; valutare **ePrivacy** e scelta/consenso ove necessari, separati dal consenso salute. |
+| Statistiche native Cloudflare/Kinde | Art. 6(1)(f) candidato per i trattamenti personali sottostanti imputabili al gestore; soli aggregati nel pannello | Nessuna salute, nessun incrocio con diario o account individuale | No Web Analytics/RUM, tracciamento client o cookie statistici (PO 15/12). Verificare dati sottostanti, scopi/ruoli, accessi e retention dei provider; consultazione di aggregati non equivale a liceità automatica della raccolta |
 
 ## LIA — verifica ripetibile per ogni riga con art. 6(1)(f)
 
@@ -41,9 +41,13 @@ Compilare **prima** dell'eventuale attivazione; non basta una conclusione «legi
 | 4. Salvaguardie e trasparenza | Restrizioni IAM, cifratura, scadenze, opzione di opposizione art. 21, documentazione del trattamento e informativa. `[PROVA TECNICA / TESTO]` |
 | 5. Conclusione del titolare | `[INTERESSE VALIDO / NON SUFFICIENTE / DA APPROFONDIRE]`, data, revisore, norma e ragioni. **Nessuna approvazione oggi registrata.** |
 
+**Aggiornamenti legali:** preservare le prove di consenso e non richiedere la revoca o la cancellazione dei dati per accettare nuove versioni; [contratto consenso](../../.agents/rules/health-consent.md).
+
 ## Problema del consenso sanitario da sottoporre espressamente al revisore
 
 La scelta di prodotto prevede una **sola esperienza fitness**, senza versione ridotta dopo il rifiuto/revoca del consenso sanitario; il backup è facoltativo *prima* della revoca e l'account Kinde resta. Questa è una specifica UX, **non** prova che l'art. 7 sia soddisfatto. Valutare se il trattamento dei dati sanitari sia strettamente necessario per le funzioni richieste e se il consenso esplicito sia effettivamente libero; esaminare alternative realistiche, possibilità di accedere alla sola identità, conseguenze della revoca, proporzionalità dell'erasure e trasparenza. Non inventare soluzioni UX o basi giuridiche in assenza di valutazione competente. L'assenza di un PIN aggiuntivo non altera questa analisi.
+
+Per informazioni eventualmente riferite a terzi, il solo consenso dell'owner non è consenso di quegli interessati. Valutare qualificazione dei ruoli, informazione art. 14, art. 6 e, per la salute, art. 9; non dichiarare supporto a trattamenti professionali per conto terzi senza garanzie art. 28 e verifica competente.
 
 Per le **prove residue dopo revoca** il revisore deve considerare separatamente base art. 6 e condizione art. 9, minimizzazione e i limiti anti-resurrection: eliminare marker troppo presto potrebbe consentire il ripristino illecito, conservarli indefinitamente potrebbe violare minimizzazione. Nessuna soglia è qui dichiarata giuridicamente approvata.
 
