@@ -27,6 +27,10 @@ void test('public documents are static, correctly labeled and linked for Google 
   assert.match(privacy, /href="\/terms">Termini/);
   assert.match(terms, /href="\/privacy">Privacy/);
   assert.match(about, /Allenamenti, alimentazione e progressi/);
+  assert.match(about, /modalità ospite senza registrarti/);
+  assert.match(about, /funzionalità fitness con account richiedono una connessione a Internet/);
+  assert.match(about, /modifiche non ancora confermate potrebbero non essere disponibili su altri dispositivi/);
+  assert.doesNotMatch(about, /in sviluppo|in corso di migrazione|in preparazione|componenti precedenti/i);
   assert.match(privacy, /identificatore univoco/);
   assert.match(privacy, /Google Sign-In/);
   assert.match(privacy, /Kinde/);

@@ -1,6 +1,6 @@
 # Misure tecniche e organizzative — TheLogBook
 
-> Scheda TOM Art. 32 **non validata**. Ricognizione documentale 01/12/2026: il pubblico resta **identity-only Kinde**, il fitness Cloudflare/D1 senza GO. La sezione corrente distingue misure candidate, readback e prove mancanti; le misure legacy non attestano il nuovo backend; i readback storici sono nella cronologia Git. Vedere [guida operativa](../operations/current-guide.md). "Presente nel codice" non equivale a "configurato live" o conforme al GDPR.
+> Scheda TOM Art. 32 **non validata**. Il cutover pubblico fitness Kinde/Cloudflare del 12/12/2026 non equivale ad accettazione legale o tecnica completa. La scheda distingue misure previste, prove e controlli mancanti; lo stato corrente è in #1063, le prove storiche in Git. Vedere [guida operativa](../operations/current-guide.md). "Presente nel codice" non equivale a "configurato live" o conforme al GDPR.
 
 **Fonte tecnica:** [AGENTS](../../AGENTS.md) e i contratti specialistici collegati. Le righe su provider e smoke descrivono evidenze da acquisire o checkpoint datati, non nuove verifiche live.
 
