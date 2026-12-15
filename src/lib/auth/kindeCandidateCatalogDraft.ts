@@ -1,4 +1,6 @@
 import { openScopedDeviceRecord } from '../sync/scopedDeviceRecord';
+import { draftRegistry } from '../utils/draftRegistry';
+import { requiredUpdateRecoveryRegistry } from '../sync/requiredUpdateRecovery';
 import type { ACCOUNT_EDITOR_DRAFT_KEYS } from '../sync/deviceStorageKeys';
 import { decodeWorkoutRecoveryDraft, encodeAccountWorkoutRecoveryDraft } from '../sync/workoutRecoveryDraftRecord';
 import type { DomainOperation } from '../sync/domainOperations';
@@ -93,6 +95,17 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
             if (device.read().raw !== raw) throw new Error('Bozza cambiata: copia più recente conservata.');
             return draft;
         };
+        // The archive readback cannot prove a device-only form's latest
+        // ciphertext. Like dated editors, a mounted P4 editor must attest
+        // its exact observed record before either reload path; do not rewrite it.
+        const verify = () => { current(); };
+        if (resolveAttempt) draftRegistry.register(verify);
+        const unregisterRecovery = resolveAttempt ? requiredUpdateRecoveryRegistry.register(verify) : undefined;
+        const close = () => {
+            if (resolveAttempt) draftRegistry.unregister(verify);
+            unregisterRecovery?.();
+            device.close();
+        };
         const persist = (next: T, onlineAttempt?: OnlineDraftAttempt) => {
             const validated = parse(next);
             raw = device.replace(raw, encodeAccountWorkoutRecoveryDraft(key, owner, revision, validated, onlineAttempt));
@@ -106,7 +119,7 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
         };
         const discard = () => {
             raw = device.replace(raw, null);
-            device.close();
+            close();
         };
         // A composite slot may retain other untouched inputs after exactly
         // one acknowledged operation. Never clear those along with its marker.
@@ -118,10 +131,10 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
                 if (remaining.submitted) throw new Error('Riconciliazione bozza non verificabile.');
                 persist(remaining);
             }
-            device.close();
+            close();
         };
         return {
-            current, discard, clear, close: device.close,
+            current, discard, clear, close,
             mayReconcileSubmitted: !resolveAttempt || attemptStatus === 'equivalent',
             captureRaw: () => { current(); return raw; },
             editable: () => {

@@ -75,6 +75,19 @@ test('real P4 PWA update preserves unsaved editor ciphertext and blocks an unver
             expect(JSON.stringify(sealed)).not.toContain('Alimento prima del nuovo worker');
             expect(receipts()).toBe(0);
             await stageUpdate(first, switchPwaBuild);
+            // The archive remains readable, but the currently displayed form
+            // has lost its exact durable copy. This alone must stop activation.
+            const foodKey = Object.keys(sealed).find(key => key.endsWith(':sealed:draft_custom_food'));
+            if (!foodKey || !sealed[foodKey]) throw new Error('Missing food draft witness');
+            await first.evaluate(key => localStorage.removeItem(key), foodKey);
+            await first.getByRole('button', { name: 'Aggiorna applicazione', exact: true }).click();
+            await expect(first.locator('.reload-prompt-toast p[role="alert"]')).toContainText('Impossibile salvare tutte le bozze');
+            expect(await release(first)).toContain(pwa.previousVersion + ' ');
+            expect(await first.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.waiting?.state)).toBe('installed');
+            expect(await first.evaluate(key => localStorage.getItem(key), foodKey)).toBeNull();
+            expect(receipts()).toBe(0);
+            await first.evaluate(({ key, raw }) => localStorage.setItem(key, raw), { key: foodKey, raw: sealed[foodKey] });
+            expect(await drafts(first)).toEqual(sealed);
             // Target the archive itself, not the independent device wrapping
             // key (whose read failure is deliberately translated to a user error).
             const ownerKey = Object.keys(sealed)[0].split(':sealed:')[0];
@@ -92,7 +105,7 @@ test('real P4 PWA update preserves unsaved editor ciphertext and blocks an unver
                     return original.call(this, query);
                 };
             }, ownerKey);
-            await first.getByRole('button', { name: 'Aggiorna applicazione', exact: true }).click();
+            await first.getByRole('button', { name: 'Riprova aggiornamento', exact: true }).click();
             await expect(first.locator('.reload-prompt-toast p[role="alert"]')).toContainText('Synthetic P4 IndexedDB read failure');
             expect(await first.evaluate(() => (window as Window & { p4ArchiveReadFailures?: number }).p4ArchiveReadFailures)).toBeGreaterThan(0);
             expect(await release(first)).toContain(pwa.previousVersion + ' ');

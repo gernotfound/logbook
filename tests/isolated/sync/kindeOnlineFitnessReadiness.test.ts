@@ -22,6 +22,9 @@ import { decodeCloudAccountKey } from '../../../src/lib/sync/cloudAccountKeyMate
 import { sealOnlineCloudDocument, openOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { selectBackupDeviceDrafts } from '../../../src/lib/backupDeviceDraftSelection';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
+import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
+import { requiredUpdateRecoveryRegistry } from '../../../src/lib/sync/requiredUpdateRecovery';
+import { verifyKindeCandidateReload } from '../../../src/lib/sync/kindeCandidateReloadFence';
 import { sealLocalText } from '../../../src/lib/sync/secureArchiveCipher';
 import { classifyOnlineDraftAttempt, newOnlineDraftLedger, newOnlineAttemptId, prepareOnlineDraftAttempt, settleOnlineDraftAttempt } from '../../../src/lib/sync/onlineDraftAttempt';
 
@@ -658,6 +661,53 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(localStorage.getItem(slot)).toBe(raw);
                 expect(f.count('online_sync_receipts', uid)).toBe(2);
             } finally { next.close(); }
+        } finally { f.close(); }
+    });
+
+    it('blocks both reload paths when an open P4 device-only draft changes despite a readable authoritative archive', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const realm = await openKindeOnlineFitnessRealm({ ...firstPartySession(f, (_path, _init, response) => response), expected: principal });
+            try {
+                const food = await realm.openCustomFoodDraft();
+                const opened = food.start('archive');
+                food.write({ ...opened.values, name: 'Bozza da conservare', carbs: '' });
+                const slot = protectedDeviceKey('draft_custom_food', owner);
+                const raw = localStorage.getItem(slot)!;
+                const archive = await get('logbook:v2:' + owner);
+                const normalReload = () => draftRegistry.flushAll({ strict: true });
+                const recoveryReload = () => requiredUpdateRecoveryRegistry.captureAll();
+                expect(raw).toMatch(/^tlb-sealed:v1:/);
+                expect(normalReload).not.toThrow();
+                expect(recoveryReload).not.toThrow();
+                expect(localStorage.getItem(slot)).toBe(raw);
+                for (const damaged of [null, raw + 'tampered']) {
+                    if (damaged === null) localStorage.removeItem(slot);
+                    else localStorage.setItem(slot, damaged);
+                    // The realm's archive-only check remains valid; the
+                    // independent mounted draft check must still fail closed.
+                    await expect(verifyKindeCandidateReload()).resolves.toEqual(expect.any(Number));
+                    expect(normalReload).toThrow('Impossibile salvare tutte le bozze');
+                    expect(recoveryReload).toThrow('Impossibile mettere al sicuro');
+                    expect(localStorage.getItem(slot)).toBe(damaged);
+                    expect(await get('logbook:v2:' + owner)).toBe(archive);
+                    expect(f.count('online_sync_receipts', uid)).toBe(0);
+                }
+                localStorage.setItem(slot, raw);
+                expect(normalReload).not.toThrow();
+                expect(recoveryReload).not.toThrow();
+                food.close();
+                expect(normalReload).not.toThrow();
+                expect(recoveryReload).not.toThrow();
+                const resumed = await realm.openCustomFoodDraft();
+                expect(resumed.initial.active?.values.name).toBe('Bozza da conservare');
+                expect(localStorage.getItem(slot)).toBe(raw);
+                resumed.discard();
+                expect(localStorage.getItem(slot)).toBeNull();
+                expect(normalReload).not.toThrow();
+                expect(recoveryReload).not.toThrow();
+            } finally { realm.close(); }
         } finally { f.close(); }
     });
 
