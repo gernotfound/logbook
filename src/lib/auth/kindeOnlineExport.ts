@@ -39,7 +39,7 @@ async function observeDevice(scope: OnlineSessionScope) {
     if (raw !== undefined && !online && (!legacy || legacy.consentRevision !== scope.consentRevision)) fail();
     const escrow = await readGuestKindeAccountEscrow(scope.owner);
     if (escrow && escrow.handoff.consentRevision !== scope.consentRevision) fail();
-    const device = readStableDeviceRecovery(scope.owner);
+    const device = readStableDeviceRecovery(scope.owner, scope.consentRevision);
     if (!scope.current() || !scope.online()) fail();
     return { record, online, legacy, escrow, device };
 }

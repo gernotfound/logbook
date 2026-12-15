@@ -8,7 +8,7 @@ import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixtu
 import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';
 import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
 import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent, restoreKindeOnlineBackup, importKindeOnlineBackup } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
-import { isVaultUnlocked, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
+import { isVaultUnlocked, unlockVaultForOwner, requireUnlockedLocalKey } from '../../../src/lib/sync/secureArchiveSession';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenceJson, prepareKindeOnlineDeviceEvidenceJson } from '../../../src/lib/auth/kindeOnlineExport';
@@ -17,6 +17,7 @@ import { decodeCloudAccountKey } from '../../../src/lib/sync/cloudAccountKeyMate
 import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { selectBackupDeviceDrafts } from '../../../src/lib/backupDeviceDraftSelection';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
+import { sealLocalText } from '../../../src/lib/sync/secureArchiveCipher';
 
 type Fixture = Awaited<ReturnType<typeof createCloudKeyHttpFixture>>;
 const editBase = async (f: Fixture, revision: number) => ({
@@ -288,6 +289,14 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(deviceOnly.device.recovery).toEqual(device);
                 expect(selectBackupDeviceDrafts({ device })).toEqual([]);
                 expect(names.map(name => localStorage.getItem(protectedDeviceKey(name, owner)))).toEqual(originals);
+                const slot = protectedDeviceKey('draft_measurement', owner);
+                const stale = sealLocalText(requireUnlockedLocalKey(owner), owner, slot,
+                    JSON.stringify({ ...JSON.parse(device.draft_measurement), consentRevision: 3 }));
+                localStorage.setItem(slot, stale);
+                await expect(prepareKindeOnlinePortableBackupJson(options)).rejects.toThrow();
+                await expect(prepareKindeOnlineRecoveryEvidenceJson(options)).rejects.toThrow();
+                await expect(prepareKindeOnlineDeviceEvidenceJson(options)).rejects.toThrow();
+                expect(localStorage.getItem(slot)).toBe(stale);
                 expect(f.count('online_sync_receipts', uid)).toBe(0);
             } finally { grant.release(); }
         } finally { f.close(); }
