@@ -16,7 +16,7 @@ import { observeArchiveRecord } from '../sync/secureArchiveRepository';
 import { validateLocalEnvelope } from '../sync/localEnvelopeValidation';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { captureOnlineLocalSession, comparablePortableBusiness, onlineBusiness,
-    parseOnlineRecoveryArchive, readCompleteOnlineSnapshot, type OnlineSessionScope } from '../sync/onlineSessionLocal';
+    parseOnlineRecoveryArchive, readCompleteOnlineSnapshot, assertOnlineRecoveryDecided, type OnlineSessionScope } from '../sync/onlineSessionLocal';
 import { createOnlineSessionTransport } from '../sync/onlineSessionTransport';
 import { observeOnlineWriteProtocol } from '../sync/onlineSessionConversion';
 
@@ -49,7 +49,7 @@ function assertNoUnresolvedIntent(device: Device) {
     const { online, legacy, escrow } = device;
     // A P3 record left after the remote switch is evidence, not the current
     // authoritative local copy. Do not silently interpret it as a V6 backup.
-    if (legacy || online?.pending || online?.recovery?.length || online?.guestImport?.state === 'staged') fail();
+    if (legacy || online?.pending || online?.guestImport?.state === 'staged') fail();
     const original = online?.legacyRecovery && validateLocalEnvelope(online.legacyRecovery, online.owner);
     if (original && (original.pending.length || original.cloudflareDelivery || original.cloudflareReplicaClaim
         || original.cloudflareReplicaRetirement || original.cloudflareReplicaCancellation
@@ -146,6 +146,7 @@ async function prepareOnlineExport(options: Options, mode: Mode): Promise<Export
                 const catalog = await getCachedCatalog();
                 check();
                 const data = onlineBusiness(snapshot, access.legalConsent, catalog);
+                if (before.online) await assertOnlineRecoveryDecided(before.online, scope, data, access.legalConsent, catalog, accountKey);
                 const months = [...new Set(snapshot.documents.filter(doc => doc.path !== '').map(doc => doc.path.split('/')[1]))].sort();
                 const backup = createBackup(data, owner, {
                     scope: 'cloud-and-device', months, readStartedAt: startedAt, readCompletedAt: new Date().toISOString(),

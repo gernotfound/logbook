@@ -1113,7 +1113,7 @@ describe('Protocol 4 explicit selective recovery', () => {
             expect(result).toEqual({ kind: 'cloud-acknowledged' });
             expect(f.count('online_sync_receipts', uid)).toBe(3);
             const state = await withKindeOnlineFitnessReadiness(options, async ({ snapshot }) => snapshot);
-            expect(state).toMatchObject({ kind: 'ready', value: { revision: 4, data: { profile: { height: '180' },
+            expect(state).toMatchObject({ kind: 'ready', value: { revision: 4, recoveryCount: 1, data: { profile: { height: '180' },
                 nutrition: { [date]: { weight: 80, steps: 3000, isDayOn: true } } } } });
             expect(await recoverKindeOnlineSelection({ ...options, choose: async ({ sources }) => {
                 const source = sources[0];
@@ -1129,7 +1129,7 @@ describe('Protocol 4 explicit selective recovery', () => {
                 })),
             }) })).toEqual({ kind: 'cloud-acknowledged' });
             const final = await withKindeOnlineFitnessReadiness(options, async ({ snapshot }) => snapshot);
-            expect(final).toMatchObject({ kind: 'ready', value: { revision: 5, data: { nutrition: {
+            expect(final).toMatchObject({ kind: 'ready', value: { revision: 5, recoveryCount: 0, data: { nutrition: {
                 [date]: { weight: 81, steps: 3000, isDayOn: true },
             } } } });
             const last = await unlockVaultForOwner(owner);
@@ -1137,6 +1137,9 @@ describe('Protocol 4 explicit selective recovery', () => {
                 const envelope = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json).device.envelope;
                 expect(envelope.recovery).toEqual([original]);
                 expect(envelope.recoveryResolutions).toHaveLength(2);
+                const backup = JSON.parse((await prepareKindeOnlinePortableBackupJson(options)).json);
+                expect(backup.userData.nutrition[date]).toMatchObject({ weight: 81, steps: 3000, isDayOn: true });
+                expect(backup.recovery.envelope.recovery).toEqual([original]);
                 expect(envelope.recoveryResolutions.every((item: { result: { kind: string } }) =>
                     item.result.kind === 'committed')).toBe(true);
             } finally { last.release(); }

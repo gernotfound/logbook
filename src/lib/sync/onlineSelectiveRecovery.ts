@@ -70,7 +70,7 @@ export function compareRecoveryDocuments(original: Documents, proposed: Document
             const catalog = catalogFields.filter(key => !equal(before[key], after[key]));
             // A catalog/training operation may change references across these
             // collections. Keep the affected collection changes together.
-            if (catalog.length) add(['catalog'], 'catalog', path, catalog.map(key => [key]));
+            if (catalog.length) add(['catalog'], 'catalog', path, catalogFields.map(key => [key]));
             if (lifecycle) add(['workout-lifecycle'], 'workout-lifecycle', path, lifecycleFields.map(key => [key]));
             if (['nutritionPlanning', 'nutritionPlanningOrigin'].some(key => !equal(before[key], after[key]))) {
                 add(['nutrition-planning'], 'nutrition-planning', path, [['nutritionPlanning'], ['nutritionPlanningOrigin']]);
