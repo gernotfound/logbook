@@ -30,6 +30,8 @@ La parallelizzazione riguarda l'orchestrazione, non la semantica del gate **sull
 
 **MUST:** le suite Node di `tests/isolated/**/*.test.ts` girano con `vitest.isolated.config.ts`; le suite React `tests/isolated/**/*.test.tsx` girano con il runner Vitest standard in `jsdom`, inclusi i suoi setup Auth/storage. Escludere l'intera directory `tests/isolated/**` dal runner standard lascerebbe i test TSX presenti ma mai eseguiti, senza fallire la CI. Ogni nuova suite va verificata anche per discovery reale del runner.
 
+Le prove reali di update P4 compilano due build Vite/SW separati, selezionando P4 esclusivamente nel transform del runner E2E. La discovery deve assegnare entrambi i percorsi a un solo shard Chromium ciascuno; le build P3 e i relativi gate restano separati. Testare ciphertext di editor non confermati, blocco readback, identità effettiva del nuovo shell/worker, ACK perso e nessun reinvio o cleanup di bozze estranee. Il selettore pubblico non cambia.
+
 ## Avvio locale diagnostico
 
 Solo quando il lavoro locale è disponibile e autorizzato: leggere `package.json`, `.node-version` e i workflow per Node/npm e Java richiesti dall'Emulator; eseguire `npm ci`, predisporre `.env` da `.env.example` con configurazione locale appropriata e avviare con `npm run dev`. Non copiare credenziali Production o secret server nel bundle client, né avviare le suite contro i provider reali. Il setup/dev server non costituisce validazione: il gate finale resta `verify:m8` o CI equivalente sullo SHA esatto.

@@ -8,7 +8,8 @@ import { createPublicAuthProxy } from '../../cloudflare/auth-proxy.mjs';
 import {
     CALLBACK, ISSUER, ORIGIN, START, fixture as createKindeHttpFixture,
 } from '../../tests/cloudflare/kinde-http-worker-fixture.mjs';
-import { buildClient, startHttpsFixture } from './kindeReplicaFixture';
+import { assertLoopbackE2eUrl } from '../../scripts/e2e-environment.mjs';
+import { buildClient, proxyPwaAsset, startHttpsFixture } from './kindeReplicaFixture';
 
 const entry = '/kinde-account-app.mjs';
 const stylesheet = '/kinde-account-app.css';
@@ -70,14 +71,27 @@ export async function withKindeHostedPwa<T>(
         additionalDevice: () => Promise<Page>;
         activeReplicaCount: () => number;
         onlineActivationReceipts: () => number;
+        switchPwaBuild: () => void;
+        loseOnlineCommitReply: () => void;
+        restoreOnlineReceiptReadback: () => void;
+        onlineCommitRequests: readonly string[];
         activityMarkers: () => number;
         finishHealthErasure: () => Promise<void>;
         holdNextForegroundAccess: () => { observed: () => boolean; release: () => void };
         holdNextLogoutReply: () => { observed: () => boolean; release: () => void };
     }) => Promise<T>,
-    { guestTransfer = false, authGateBudget, onlineAccount = false }: { guestTransfer?: boolean; authGateBudget?: number; onlineAccount?: boolean } = {},
+    { guestTransfer = false, authGateBudget, onlineAccount = false, pwaBuilds }: {
+        guestTransfer?: boolean; authGateBudget?: number; onlineAccount?: boolean;
+        pwaBuilds?: { previous: string; next: string };
+    } = {},
 ): Promise<T> {
-    const client = await buildClient(onlineAccount ? 'online-account-app' : 'account-app');
+    if (pwaBuilds && (!onlineAccount || guestTransfer)) throw new Error('Real P4 upgrade fixture requires the ordinary account origin');
+    const client = pwaBuilds ? null : await buildClient(onlineAccount ? 'online-account-app' : 'account-app');
+    let pwaPreview = pwaBuilds ? assertLoopbackE2eUrl(pwaBuilds.previous) : null;
+    const nextPwaPreview = pwaBuilds ? assertLoopbackE2eUrl(pwaBuilds.next) : null;
+    let loseCommitReply = false;
+    let blockReceipt = false;
+    const onlineCommitRequests: string[] = [];
     // These are the same first-paint assets loaded by index.html in production.
     // The isolated app bundle alone does not include them.
     const appearanceAssets = new Map(await Promise.all([
@@ -125,6 +139,12 @@ export async function withKindeHostedPwa<T>(
             const url = new URL(incoming.url ?? '/', origin);
             if (url.origin !== origin) { outgoing.writeHead(400).end(); return; }
             if (incoming.method === 'GET') {
+                // Authentication and private API requests must never receive a
+                // Vite fallback or be forwarded to the static asset preview.
+                if (pwaPreview && !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/v1/')) {
+                    await proxyPwaAsset(pwaPreview, incoming, outgoing, url.pathname + url.search);
+                    return;
+                }
                 const appearance = appearanceAssets.get(url.pathname);
                 if (appearance) {
                     outgoing.writeHead(200, { 'Content-Type': appearance.contentType }).end(appearance.content);
@@ -137,11 +157,11 @@ export async function withKindeHostedPwa<T>(
                     }).end(`<!doctype html><html lang="it"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TheLogBook</title><script src="/appearance.js"></script><link rel="stylesheet" href="/appearance.css"><link rel="stylesheet" href="${stylesheet}"><div id="root"></div><script type="module" src="${entry}"></script></html>`);
                     return;
                 }
-                if (url.pathname === entry) {
+                if (url.pathname === entry && client) {
                     outgoing.writeHead(200, { 'Content-Type': 'text/javascript' }).end(client.code);
                     return;
                 }
-                if (url.pathname === stylesheet) {
+                if (url.pathname === stylesheet && client) {
                     outgoing.writeHead(200, { 'Content-Type': 'text/css' }).end(client.css);
                     return;
                 }
@@ -163,6 +183,16 @@ export async function withKindeHostedPwa<T>(
             let body = '';
             incoming.setEncoding('utf8');
             for await (const chunk of incoming) body += chunk;
+            const commit = url.pathname === '/v1/sync/online/commit';
+            if (commit) {
+                const batch = JSON.parse(body);
+                if (typeof batch.batchId !== 'string') throw new Error('Missing P4 batch identity');
+                onlineCommitRequests.push(batch.batchId);
+            }
+            if (url.pathname === '/v1/sync/online/receipt' && blockReceipt) {
+                outgoing.writeHead(503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end('{"error":"unavailable"}');
+                return;
+            }
             const response = await frontend.fetch(new Request(ORIGIN + url.pathname + url.search, {
                 method: incoming.method, headers, body: body || null,
             }), {
@@ -171,6 +201,14 @@ export async function withKindeHostedPwa<T>(
                 KINDE_HTTP: { fetch: (request: Request) => provider.handler(request, provider.env) },
                 D1_API: { fetch: (request: Request) => api.fetch(request, apiEnv) },
             });
+            if (commit && loseCommitReply && response.status === 200) {
+                // D1 really committed. Hide only the response and subsequent
+                // receipt readback, not the authorization or write itself.
+                loseCommitReply = false;
+                blockReceipt = true;
+                outgoing.writeHead(503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end('{"error":"unavailable"}');
+                return;
+            }
             // Hold the real response after D1 revoked the old session, but
             // before the browser can apply its headers.
             if (url.pathname === '/api/auth/logout' && logoutReply && !logoutReply.entered) {
@@ -199,7 +237,7 @@ export async function withKindeHostedPwa<T>(
         if (guestTransfer) proxy = await startGuestTransferProxy(listening.origin, issuerListening.origin);
         const createDevice = async () => {
             const context = await browser.newContext({
-                serviceWorkers: 'block', ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 },
+                serviceWorkers: pwaBuilds ? 'allow' : 'block', ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 },
                 ...(proxy && { proxy: { server: proxy.origin } }),
             });
             contexts.push(context);
@@ -231,6 +269,16 @@ export async function withKindeHostedPwa<T>(
         return await run({
             first, second, tokenExchanges: provider.calls, oauthStatuses,
             additionalDevice: createDevice,
+            switchPwaBuild: () => {
+                if (!nextPwaPreview) throw new Error('No alternate P4 PWA build configured');
+                pwaPreview = nextPwaPreview;
+            },
+            loseOnlineCommitReply: () => {
+                if (!onlineAccount || loseCommitReply || blockReceipt) throw new Error('Cannot arm commit fault');
+                loseCommitReply = true;
+            },
+            restoreOnlineReceiptReadback: () => { blockReceipt = false; },
+            onlineCommitRequests,
             holdNextForegroundAccess: () => {
                 if (foregroundAccess) throw new Error('A foreground access check is already held');
                 let resume!: () => void;

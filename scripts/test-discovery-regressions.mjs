@@ -6,7 +6,7 @@ import { loadConfigFromFile } from 'vite';
 import { compareAssignments, collectDiscoveryResults, normalizePlaywrightLocation, normalizePlaywrightTestIdentity, playwrightDiscoveryArgs, validateUpgradeShardAssignment, validateReleaseNoticeCoverage, validateKindeReplicaSafariCoverage, validatePureNodeOwnership, ungroupedTestFiles, ungroupedMajorSuiteTests, validateStressAssignment, discoverNativeNodeTests } from './check-test-discovery.mjs';
 import { isCriticalTest } from './critical-test-selection.mjs';
 import { validateMutationSelection } from './check-mutation-selection.mjs';
-import { withSafariCIWorkers } from './e2e-safari-workers.mjs';
+import { withSafariCIWorkers, needsOnlinePwaBuild, needsAlternatePwaBuild } from './e2e-safari-workers.mjs';
 
 await test('rejects test files at tests/ root without rejecting shared fixtures or nested suites', () => {
   assert.deepEqual(ungroupedTestFiles([
@@ -200,11 +200,13 @@ await test('all required real PWA upgrade journeys are discovered exactly once r
   const stale = 'e2e/pwa/pwa-upgrade.spec.ts › network release detects a stale signed-out tab even after another tab activated the new worker';
   const kinde = 'e2e/pwa/kinde-pwa-upgrade.spec.ts › real two-build PWA update protects an interrupted Kinde journal and confirms its exact D1 receipt once';
   const transition = 'e2e/pwa/kinde-pwa-upgrade.spec.ts › recovers a journal written offline by the previous released account PWA after online-only upgrade';
+  const online0 = 'e2e/pwa/kinde-online-pwa-upgrade.spec.ts › real P4 PWA update preserves unsaved editor ciphertext and blocks an unverifiable reload';
+  const online1 = 'e2e/pwa/kinde-online-pwa-upgrade.spec.ts › real P4 PWA update reconciles a committed lost ACK without resending or clearing other drafts';
   assert.deepEqual(validateUpgradeShardAssignment({
-    'chromium-1': [kinde], 'chromium-2': [guest, stale], 'chromium-3': [transition], 'chromium-4': [],
+    'chromium-1': [kinde], 'chromium-2': [guest, stale, online0], 'chromium-3': [transition], 'chromium-4': [online1],
   }), []);
   assert.deepEqual(validateUpgradeShardAssignment({
-    'chromium-1': [guest], 'chromium-2': [stale], 'chromium-3': [transition], 'chromium-4': [kinde],
+    'chromium-1': [guest, online1], 'chromium-2': [stale], 'chromium-3': [transition, online0], 'chromium-4': [kinde],
   }), []);
   assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, stale, transition] }).join('\n'), /kinde-pwa-upgrade.*none/);
   assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, stale, kinde] }).join('\n'), /recovers a journal written offline.*none/);
@@ -213,6 +215,8 @@ await test('all required real PWA upgrade journeys are discovered exactly once r
   assert.match(validateUpgradeShardAssignment({ 'chromium-1': [kinde], 'chromium-2': [guest, guest, stale] }).join('\n'), /pwa-upgrade.*chromium-2, chromium-2/);
   assert.match(validateUpgradeShardAssignment({ 'mobile-safari-1': [guest], 'chromium-2': [kinde, stale] }).join('\n'), /pwa-upgrade.*mobile-safari/);
   assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, kinde, stale + ' unrelated'] }).join('\n'), /network release detects.*none/);
+  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, stale, kinde, transition, online0] }).join('\n'), /kinde-online-pwa-upgrade.*lost ACK.*none/);
+  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, stale, kinde, transition, online0, online0, online1] }).join('\n'), /kinde-online-pwa-upgrade.*unsaved.*chromium-1, chromium-1/);
 });
 
 await test('the lightweight release notice journey remains in both browser engines', () => {
@@ -497,4 +501,15 @@ await test('jsdom runner rejects unsafe client endpoints before UI test setup', 
     assert.notEqual(probe.status, 0, key + ' must be rejected before UI test setup');
     assert.match(probe.stderr + probe.stdout, /Configurazione test non isolata/);
   }
+});
+
+await test('P4 upgrade builds follow actual Chromium selection and never replace the P3 bundle', () => {
+  const p4 = '[chromium] › pwa/kinde-online-pwa-upgrade.spec.ts:1:1 › P4 update';
+  const p3 = '[chromium] › pwa/kinde-pwa-upgrade.spec.ts:1:1 › existing update';
+  assert.equal(needsOnlinePwaBuild(p4), true);
+  assert.equal(needsAlternatePwaBuild([], p4), false);
+  assert.equal(needsOnlinePwaBuild(p3), false);
+  assert.equal(needsAlternatePwaBuild([], p3), true);
+  assert.equal(needsOnlinePwaBuild(p3 + '\n' + p4), true);
+  assert.throws(() => needsOnlinePwaBuild(''), /--list/);
 });

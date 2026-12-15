@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { generateIcons } from './resize_icons.mjs';
 import { createIsolatedE2eEnvironment } from './e2e-environment.mjs';
-import { withSafariCIWorkers, needsAlternatePwaBuild } from './e2e-safari-workers.mjs';
+import { withSafariCIWorkers, needsAlternatePwaBuild, needsOnlinePwaBuild } from './e2e-safari-workers.mjs';
+import { onlineAccountTestBuild } from './e2e-online-account-build.mjs';
 
 const require = createRequire(import.meta.url);
 // Suppress inherited VITE_*, secrets and deployment flags before Vite runs.
@@ -18,6 +19,7 @@ Object.assign(process.env, safeEnvironment);
 
 const nextDirectory = await mkdtemp(join(tmpdir(), 'logbook-e2e-next-'));
 const servers = [];
+let onlineDirectory;
 let historicalWorkspace;
 let historicalRoot;
 const checkoutRoot = process.cwd();
@@ -39,6 +41,7 @@ const playwrightList = execFileSync(process.execPath, [
   require.resolve('@playwright/test/cli'), 'test', ...playwrightArgs, '--list',
 ], { encoding: 'utf8', env: process.env });
 const needsUpgradeBundle = needsAlternatePwaBuild(playwrightArgs, playwrightList);
+const needsOnlineUpgradeBundle = needsOnlinePwaBuild(playwrightList);
 // The transition test uses the actual released revision, not a copied writer
 // or a hand-made old envelope. Never build it in the main checkout.
 const historicalAccountSha = '9e33873d7c220dae5240f9dad1fc9057f4dfc1d3';
@@ -85,6 +88,24 @@ try {
       build: { outDir: nextDirectory },
       preview: { host: '127.0.0.1', port: 0, strictPort: true },
     }));
+  }
+  let onlineAssets = {};
+  if (needsOnlineUpgradeBundle) {
+    onlineDirectory = await mkdtemp(join(tmpdir(), 'logbook-e2e-p4-'));
+    for (const [label, suffix] of [['previous', 'PREVIOUS'], ['next', 'NEXT']]) {
+      const directory = join(onlineDirectory, label);
+      const version = require('../package.json').version + '-e2e-p4-' + label;
+      const selected = onlineAccountTestBuild();
+      await build({ envDir: false, plugins: [selected.plugin],
+        define: { __APP_VERSION__: JSON.stringify(version) },
+        build: { outDir: directory, emptyOutDir: true },
+      });
+      selected.assertSelected();
+      const server = await preview({ build: { outDir: directory }, preview: { host: '127.0.0.1', port: 0, strictPort: true } });
+      servers.push(server);
+      onlineAssets['LOGBOOK_E2E_P4_' + suffix + '_URL'] = origin(server);
+      onlineAssets['LOGBOOK_E2E_P4_' + suffix + '_VERSION'] = version;
+    }
   }
   let historicalAssets = {};
   if (needsHistoricalAccountBuild) {
@@ -139,6 +160,7 @@ try {
         LOGBOOK_TEST_URL: origin(servers[0]),
         ...bridgeAssets,
         ...historicalAssets,
+        ...onlineAssets,
         ...(needsUpgradeBundle ? {
           LOGBOOK_E2E_NEXT_URL: origin(servers[1]),
           LOGBOOK_E2E_NEXT_VERSION: nextVersion,
@@ -165,6 +187,7 @@ try {
     } finally {
       if (historicalWorkspace) await rm(historicalWorkspace, { recursive: true, force: true });
       await rm(nextDirectory, { recursive: true, force: true });
+      if (onlineDirectory) await rm(onlineDirectory, { recursive: true, force: true });
     }
   }
 }
