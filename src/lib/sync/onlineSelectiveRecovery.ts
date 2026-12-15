@@ -4,7 +4,7 @@ import type { DocumentData } from './documentProjection';
 import { setOwnDataProperty } from '../utils/object';
 
 const unitId = z.string().min(1).max(2048);
-export const recoveryChoiceSchema = z.strictObject({
+const recoveryChoiceSchema = z.strictObject({
     unitId, decision: z.enum(['recover', 'keep-current']),
 });
 export const recoveryChoicesSchema = z.array(recoveryChoiceSchema).min(1)
@@ -13,7 +13,6 @@ export const recoverySelectionSchema = z.strictObject({
     sourceId: z.string().min(16).max(128), sourceHash: z.string().regex(/^[a-f0-9]{64}$/),
     choices: recoveryChoicesSchema,
 });
-export type RecoveryChoice = z.infer<typeof recoveryChoiceSchema>;
 export type RecoverySelection = z.infer<typeof recoverySelectionSchema>;
 type Value = { present: false } | { present: true; value: unknown };
 type Part = { path: string; fields: string[]; original: Value; proposed: Value; current: Value };
