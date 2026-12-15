@@ -34,7 +34,7 @@ Il cutover fitness v2 è stato autorizzato ed eseguito il 12/12; il rilascio 2.1
 
 ## Due diligence contrattuale approfondita
 
-La [matrice dedicata](vendor-dpa-due-diligence.md) distingue **documenti pubblici disponibili** da DPA/adesioni verificabili per il tenant, ruoli per finalità, scelte di subprocessori, trattamenti oltre il SEE, retention, accessi e richieste ancora da inviare. Documenta anche la posizione esplicita di Google su **Gmail consumer non processor** e l'eventuale decisione di prodotto relativa al canale delle richieste. Non sono stati acquisiti documenti privati né contattati fornitori: LEGAL-3 rimane aperta.
+La [matrice dedicata](vendor-dpa-due-diligence.md) è la fonte delle evidenze contrattuali per finalità e tenant, subprocessori, trasferimenti, retention e accessi. Aggiornamento 15/12: DPA IONOS ricevuto con conferma contrattuale, allegati 1/2 e TOM da acquisire; richieste Kinde/Cloudflare già inviate dal PO, risposte attese; fonti Google e dichiarazioni PO sulle protezioni Gmail consolidate. Non ripetere le richieste né pubblicare contratti privati. LEGAL-3 rimane aperta.
 
 ## Checklist obbligatoria prima del GO per ciascun provider effettivo
 
@@ -52,7 +52,7 @@ La [matrice dedicata](vendor-dpa-due-diligence.md) distingue **documenti pubblic
 |---|---|---|---|
 | Account e autenticazione | PWA → Kinde; Google solo se selezionato dall'utente | **Tenant Kinde Europa–Irlanda verificato** in dashboard; `Kinde default` selezionato per le email, AWS email in Australia secondo elenco subprocessori del provider | Acquisire DPA Kinde e garanzie di trasferimento; confermati direttamente tenant e modalità email, non le durate dei backup |
 | Dati fitness cifrati, stato consenso e marker | PWA → Cloudflare Workers / D1 applicativa e Recovery | Database D1 vincolati UE, Worker/edge non necessariamente UE | DPA Cloudflare con SCC/DPF documentati; verificare configurazione e contratto del tenant |
-| Log, metadati e statistiche Web Analytics | Richieste al sito → Cloudflare; Auth → Kinde | Trattamenti infrastrutturali possono coinvolgere altre regioni | Script settings: logpush false, observability null sui quattro Worker; confermare retention di eventuali log edge/provider, piano Workers e condizioni contrattuali |
+| Log, metadati e statistiche native aggregate | Richieste al sito → Cloudflare; Auth → Kinde | Trattamenti infrastrutturali possono coinvolgere altre regioni | Script settings: logpush false, observability null sui quattro Worker; confermare retention di eventuali log edge/provider, piano Workers e condizioni contrattuali |
 | Corrispondenza per diritti privacy | Utente → casella Google Gmail personale del titolare | Trattamento secondo privacy policy Google consumer, non DPA da responsabile | Determinare ruolo, idoneità e criterio organizzativo di conservazione |
 
 Non inserire dati di salute in chiaro, credenziali, token o email personali nel registro. Eliminare un SDK non prova che il provider abbia eliminato automaticamente log o backup pregressi; questi non sono però servizi da ripristinare. La cronologia Git conserva le evidenze rimosse dal contesto operativo.
