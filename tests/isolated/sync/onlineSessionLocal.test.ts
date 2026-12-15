@@ -9,7 +9,7 @@ import { LEGAL_VERSIONS } from '../../../src/lib/legalVersions';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { rootDocument, projectDocuments } from '../../../src/lib/sync/documentProjection';
 import type { UserData, CachedGlobalCatalog, LegalConsent } from '../../../src/types';
-import { captureOnlineLocalSession, readOnlineLocalArchive, stageOnlineLocalSave, resumeOnlineLocalSave, refreshOnlineLocalArchive, convertOnlineLocalArchive, readOnlineFitnessSnapshot, submitOnlineDomainOperations } from '../../../src/lib/sync/onlineSessionLocal';
+import { captureOnlineLocalSession, readOnlineLocalArchive, stageOnlineLocalSave, resumeOnlineLocalSave, refreshOnlineLocalArchive, convertOnlineLocalArchive, readOnlineFitnessSnapshot, submitOnlineDomainOperations, type OnlineSessionTransport } from '../../../src/lib/sync/onlineSessionLocal';
 import { sealCloudDocument, sealOnlineCloudDocument, openCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { convertOnlineCloudArchive } from '../../../src/lib/sync/onlineSessionConversion';
 import { createOnlineSessionTransport } from '../../../src/lib/sync/onlineSessionTransport';
@@ -17,7 +17,7 @@ import { createCloudflareReplicaTransport } from '../../../src/lib/sync/cloudRep
 import apiWorker from '../../../cloudflare/api/worker.mjs';
 import { onlineBatchHash, parseOnlineBatch } from '../../../cloudflare/api/online-session-contract.mjs';
 import { owner as fixtureUid, withFixture, D1SqliteAdapter, makeEnv, syntheticSessionHash, origin, attempt, call } from '../../cloudflare/cf02-documents-fixture.mjs';
-import { commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage } from '../../../cloudflare/api/online-session-store.mjs';
+import { commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage, writeOnlineBulk } from '../../../cloudflare/api/online-session-store.mjs';
 import { finishOnlineConversion } from '../../../cloudflare/api/online-conversion-store.mjs';
 import { releaseCloudAccountDataKey } from '../../../cloudflare/api/cloud-key-store.mjs';
 import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';
@@ -347,6 +347,42 @@ it('round trips the real owner vault through the actual SQLite commit, receipt a
             expect(db.sqlite.prepare('SELECT count(*) AS n FROM online_sync_receipts').get()?.n).toBe(2);
             expect(db.sqlite.prepare('SELECT request_hash FROM online_sync_receipts WHERE batch_id=?').get(original.batch.batchId)?.request_hash)
                 .toBe(original.requestHash);
+
+            // An import with nine monthly shards stays one durable intent.
+            // Lose both a stage response and the final ACK against real SQLite.
+            const replacements = [{ path: '', business: root('175') },
+                ...Array.from({ length: 9 }, (_, i) => ({
+                    path: 'nutrition_months/2026-0' + (i + 1), business: {},
+                }))];
+            const bulkIntent = await stageOnlineLocalSave(replacement, 3, replacements, adk);
+            const bytes = await get(storageKey);
+            expect(bytes).toMatch(/^tlb-sealed:v1:/);
+            const upload = vi.fn<NonNullable<OnlineSessionTransport['bulk']>>(async body => {
+                expect((await readOnlineLocalArchive(replacement)).pending).toEqual(bulkIntent);
+                const reply = await writeOnlineBulk(env, nextClaims, body);
+                if (body.phase === 'finish') throw new Error('lost final acknowledgement');
+                return reply;
+            });
+            upload.mockImplementationOnce(async body => {
+                await writeOnlineBulk(env, nextClaims, body);
+                throw new Error('lost first stage response');
+            });
+            const bulkTransport = { ...nextTransport, bulk: upload };
+            expect(await resumeOnlineLocalSave(replacement, adk, bulkTransport)).toBe('pending');
+            expect(await get(storageKey)).toBe(bytes);
+            expect(db.sqlite.prepare('SELECT count(*) AS n FROM sync_documents').get()?.n).toBe(1);
+            expect(db.sqlite.prepare('SELECT count(*) AS n FROM online_sync_receipts').get()?.n).toBe(2);
+            expect(await resumeOnlineLocalSave(replacement, adk, bulkTransport)).toBe('acknowledged');
+            const final = await readOnlineLocalArchive(replacement);
+            expect(final.pending).toBeUndefined();
+            expect(final.serverRevision).toBe(4);
+            expect(final.documents).toHaveLength(10);
+            expect(db.sqlite.prepare('SELECT count(*) AS n FROM sync_documents').get()?.n).toBe(10);
+            expect(db.sqlite.prepare('SELECT count(*) AS n FROM online_sync_receipts').get()?.n).toBe(3);
+            expect(db.sqlite.prepare('SELECT request_hash FROM online_sync_receipts WHERE batch_id=?').get(bulkIntent.batch.batchId)?.request_hash)
+                .toBe(bulkIntent.requestHash);
+            expect(upload.mock.calls.map(([body]) => body.phase)).toEqual(['stage', 'stage', 'stage', 'finish']);
+            expect(upload.mock.calls[0][0]).toEqual(upload.mock.calls[1][0]);
             expect(db.sqlite.prepare('SELECT envelope_json FROM sync_documents WHERE uid=? AND path=\'\'').get(uid)?.envelope_json)
                 .not.toContain('height');
         } finally { adk.fill(0); }

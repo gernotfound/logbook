@@ -8,7 +8,7 @@ import { getArchiveRecord, updateArchiveRecord } from './secureArchiveRepository
 import { sealOnlineCloudDocument, openOnlineCloudDocument } from './cloudDocumentCipher';
 import { normalizeRemote } from './cloudMergeEngine';
 import { assertCloudBusinessPreserved } from './cloudBusinessIntegrity';
-import { checkDocSize } from '../checkDocSize';
+import { calculateDocSizeBytes, checkDocSize } from '../checkDocSize';
 import { applyRemoteDocuments, projectDocuments, type DocumentData } from './documentProjection';
 import { applyDomainOperations, normalizeDomainOperationBatch, type DomainOperationBatch } from './domainOperations';
 import { UserDataSchema } from '../schema';
@@ -37,16 +37,19 @@ const sealed = z.strictObject({
         ciphertext: z.string().min(22).max(950_000).regex(/^[A-Za-z0-9_-]+$/),
     }),
 });
+const MAX_ONLINE_DOCUMENTS = 8192;
+const MAX_ONLINE_CIPHERTEXT_BYTES = 64 * 1024 * 1024;
+const WIRE_BATCH_DOCUMENTS = 8;
 const batchSchema = z.strictObject({
     batchId: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
     sessionWitness: hash, expectedRevision: int.max(Number.MAX_SAFE_INTEGER - 1), expectedRecoveryGeneration: positive,
     expectedFenceEpoch: positive, consentRevision: generation,
-    documents: z.array(z.strictObject({ path, document: sealed })).min(1).max(8),
+    documents: z.array(z.strictObject({ path, document: sealed })).min(1).max(MAX_ONLINE_DOCUMENTS),
 });
 const closureIdsSchema = z.array(z.string().refine(id => normalizeBusinessId(id) === id))
     .refine(ids => new Set(ids).size === ids.length);
 const pendingSchema = z.strictObject({
-    batch: batchSchema, requestHash: hash, changes: z.array(change).min(1).max(8),
+    batch: batchSchema, requestHash: hash, changes: z.array(change).min(1).max(MAX_ONLINE_DOCUMENTS),
     closedWorkoutIds: closureIdsSchema.optional(),
 });
 const archiveSchema = z.strictObject({
@@ -63,6 +66,8 @@ type Archive = z.infer<typeof archiveSchema>;
 type Change = z.infer<typeof change>;
 type Principal = { uid: string; fenceEpoch: number; healthConsentRevision: number; recoveryGeneration: number };
 type ReceiptQuery = Omit<Batch, 'documents'> & { requestHash: string };
+type BulkFinish = Omit<Batch, 'documents'> & { phase: 'finish'; manifest: Array<{ path: string; hash: string }> };
+type BulkStage = ReceiptQuery & { phase: 'stage'; start: boolean; documentCount: number; documents: Batch['documents'] };
 export type OnlineSessionScope = Readonly<{
     owner: string; uid: string; sessionWitness: string; fenceEpoch: number; consentRevision: number; recoveryGeneration: number;
     csrfToken: string; current: () => boolean; online: () => boolean;
@@ -71,6 +76,7 @@ type Scope = OnlineSessionScope;
 export type OnlineSessionTransport = {
     inspect: (query: ReceiptQuery, csrfToken: string) => Promise<unknown>;
     commit: (batch: Batch, csrfToken: string) => Promise<unknown>;
+    bulk?: (input: BulkStage | BulkFinish, csrfToken: string) => Promise<unknown>;
 };
 const pageSchema = z.strictObject({
     uid: z.string(), revision: int, fenceEpoch: positive, consentRevision: generation, recoveryGeneration: positive,
@@ -81,6 +87,10 @@ type PageQuery = { after: string | null; expectedRevision: number | null; expect
 export type OnlineSessionRefreshTransport = Pick<OnlineSessionTransport, 'inspect'> & {
     page: (query: PageQuery, csrfToken: string) => Promise<unknown>;
 };
+const stageResultSchema = z.strictObject({
+    outcome: z.literal('staged'), batchId: z.string(), requestHash: hash,
+    paths: z.array(path).min(1).max(WIRE_BATCH_DOCUMENTS), recoveryGeneration: positive,
+});
 const resultSchema = z.discriminatedUnion('outcome', [
     z.strictObject({ outcome: z.literal('committed'), batchId: z.string(), requestHash: hash,
         currentRevision: int, committedRevision: positive, sameSession: z.boolean(), recoveryGeneration: positive }),
@@ -179,11 +189,15 @@ function validatePending(pending: Pending, consentRevision: number) {
     const { batch, changes } = pending;
     if (batch.consentRevision !== consentRevision || !uniquePaths(batch.documents)
         || !uniquePaths(changes) || changes.length !== batch.documents.length) fail();
+    const paths = new Set(changes.map(doc => doc.path));
+    let bytes = 0;
     for (const entry of batch.documents) {
-        if (!changes.some(doc => doc.path === entry.path)
+        if (!paths.has(entry.path)
             || entry.document._sync.revision !== batch.expectedRevision + 1
             || entry.document._sync.consentRevision !== batch.consentRevision) fail();
         checkDocSize(entry.document, entry.path || 'User Profile');
+        bytes += calculateDocSizeBytes(entry.document);
+        if (bytes > MAX_ONLINE_CIPHERTEXT_BYTES) fail();
     }
     for (const doc of changes) validatedBusiness(doc.path, doc.business);
 }
@@ -260,7 +274,7 @@ export async function stageOnlineLocalSave(
     const before = await readOnlineLocalArchive(scope);
     if (!sameScope(before, scope) || before.pending || before.serverRevision !== expectedRevision
         || before.revision >= Number.MAX_SAFE_INTEGER || expectedRevision >= Number.MAX_SAFE_INTEGER) fail();
-    const changes = z.array(change).min(1).max(8).parse(captured)
+    const changes = z.array(change).min(1).max(MAX_ONLINE_DOCUMENTS).parse(captured)
         .map(entry => ({ path: entry.path, business: validatedBusiness(entry.path, entry.business) }));
     if (!uniquePaths(changes)) fail();
     const batch = batchSchema.parse({
@@ -273,7 +287,8 @@ export async function stageOnlineLocalSave(
         })),
     });
     const closures = closureIdsSchema.parse([...closedWorkoutIds]);
-    const pending: Pending = { batch, changes, requestHash: await digest(canonical(batch)),
+    const finish = await bulkManifest(batch, () => checkOnline(scope));
+    const pending: Pending = { batch, changes, requestHash: await digest(canonical(finish ?? batch)),
         ...(closures.length ? { closedWorkoutIds: closures } : {}) };
     // Do not start a new durable transaction after an observed disconnect.
     // Once started, its identity fence still protects completion if the wire drops.
@@ -289,6 +304,21 @@ export async function stageOnlineLocalSave(
     return pending;
 }
 
+/** The manifest is derived from the exact already-sealed bytes, not from
+ * a reprojected business snapshot. Its digest is persisted as requestHash
+ * before the first upload; ordinary <=8-document receipts are unchanged. */
+async function bulkManifest(batch: Batch, check: () => void): Promise<BulkFinish | undefined> {
+    if (batch.documents.length <= WIRE_BATCH_DOCUMENTS) return undefined;
+    const { documents, ...scope } = batch;
+    const manifest: BulkFinish['manifest'] = [];
+    // Code point order is shared with the server and SQLite for these ASCII paths.
+    for (const { path, document } of [...documents].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)) {
+        check();
+        manifest.push({ path, hash: await digest(canonical(document)) });
+    }
+    check();
+    return { ...scope, phase: 'finish', manifest };
+}
 function receiptQuery(pending: Pending): ReceiptQuery {
     const { documents: _documents, ...scope } = pending.batch;
     return { ...scope, requestHash: pending.requestHash };
@@ -309,13 +339,45 @@ function verifyResult(raw: unknown, pending: Pending, scope: Scope) {
 }
 
 async function verifyPending(pending: Pending, scope: Scope, accountKey: Uint8Array) {
-    if (await digest(canonical(pending.batch)) !== pending.requestHash) fail();
+    const finish = await bulkManifest(pending.batch, () => checkCurrent(scope));
+    if (await digest(canonical(finish ?? pending.batch)) !== pending.requestHash) fail();
     checkCurrent(scope);
+    const changes = new Map(pending.changes.map(change => [change.path, change.business]));
     for (const { path, document } of pending.batch.documents) {
+        checkCurrent(scope);
         const decoded = openOnlineCloudDocument(accountKey, scope.uid, path, document,
             pending.batch.expectedRevision + 1, pending.batch.consentRevision);
-        if (!equal(decoded, pending.changes.find(change => change.path === path)?.business)) fail();
+        if (!equal(decoded, changes.get(path))) fail();
     }
+    return finish;
+}
+
+/** Stage replies are only transport progress. A new session/revision stops
+ * before every chunk and the final receipt owns the whole business commit. */
+async function deliverBulk(
+    pending: Pending, finish: BulkFinish, scope: Scope, transport: NonNullable<OnlineSessionTransport['bulk']>,
+): Promise<unknown> {
+    const documents = pending.batch.documents;
+    for (let offset = 0; offset < documents.length; offset += WIRE_BATCH_DOCUMENTS) {
+        checkOnline(scope);
+        const chunk = documents.slice(offset, offset + WIRE_BATCH_DOCUMENTS);
+        const raw = await transport({ ...receiptQuery(pending), phase: 'stage', start: offset === 0,
+            documentCount: documents.length, documents: structuredClone(chunk) }, scope.csrfToken);
+        checkCurrent(scope);
+        const staged = stageResultSchema.safeParse(raw);
+        if (!staged.success) {
+            // A concurrent exact finalization can return the real receipt
+            // instead of a stage reply. Never interpret any other shape as ACK.
+            const receipt = verifyResult(raw, pending, scope);
+            if (receipt.outcome !== 'committed') fail();
+            return receipt;
+        }
+        if (staged.data.batchId !== pending.batch.batchId || staged.data.requestHash !== pending.requestHash
+            || staged.data.recoveryGeneration !== scope.recoveryGeneration
+            || !equal(staged.data.paths, chunk.map(entry => entry.path))) fail();
+    }
+    checkOnline(scope);
+    return transport(finish, scope.csrfToken);
 }
 
 /** Receipt first, then at most one exact retry. Old sessions can only inspect
@@ -333,7 +395,7 @@ async function resumeLocked(
     const before = await readOnlineLocalArchive(scope);
     const pending = before.pending;
     if (!pending) return 'idle';
-    await verifyPending(pending, scope, accountKey);
+    const finish = await verifyPending(pending, scope, accountKey);
     const inspect = async () => {
         checkOnline(scope);
         const result = await transport.inspect(receiptQuery(pending), scope.csrfToken);
@@ -346,8 +408,13 @@ async function resumeLocked(
         // Another tab may already have resolved the durable record.
         if (!equal(await readOnlineLocalArchive(scope), before)) fail();
         checkOnline(scope);
+        const bulk = transport.bulk;
+        if (finish && !bulk) fail();
         try {
-            result = verifyResult(await transport.commit(structuredClone(pending.batch), scope.csrfToken), pending, scope);
+            const reply = finish && bulk
+                ? await deliverBulk(pending, finish, scope, bulk)
+                : await transport.commit(structuredClone(pending.batch), scope.csrfToken);
+            result = verifyResult(reply, pending, scope);
             checkCurrent(scope);
         } catch {
             // A response can be lost after the write; never create a new ID.
@@ -395,7 +462,7 @@ export async function readCompleteOnlineSnapshot(scope: Scope, accountKey: Uint8
             if ((after !== null && item.path <= after) || item.revision > revision
                 || ciphertextByPath.has(item.path)) fail();
             byteCount += new TextEncoder().encode(JSON.stringify(item.document)).byteLength;
-            if (byteCount > 64 * 1024 * 1024) fail();
+            if (byteCount > MAX_ONLINE_CIPHERTEXT_BYTES) fail();
             const decoded = openOnlineCloudDocument(accountKey, scope.uid, item.path, item.document,
                 item.revision, scope.consentRevision);
             validatedBusiness(item.path, decoded);
@@ -695,7 +762,7 @@ export async function submitOnlineDomainOperations(
         if (!root) fail();
         replacements.unshift({ path: '', business: root });
     }
-    if (replacements.length > 8) fail();
+    if (replacements.length > MAX_ONLINE_DOCUMENTS) fail();
     const intent = await stageOnlineLocalSave(scope, expectedRevision, replacements, accountKey,
         record => equal(record, archive) && guard(), closedWorkoutIds);
     try {
