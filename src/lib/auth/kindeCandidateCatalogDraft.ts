@@ -1,4 +1,5 @@
 import { openScopedDeviceRecord } from '../sync/scopedDeviceRecord';
+import type { ACCOUNT_EDITOR_DRAFT_KEYS } from '../sync/deviceStorageKeys';
 import { decodeWorkoutRecoveryDraft, encodeAccountWorkoutRecoveryDraft } from '../sync/workoutRecoveryDraftRecord';
 import type { DomainOperation } from '../sync/domainOperations';
 import type { UserData } from '../../types';
@@ -20,8 +21,7 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
     owner, key, revision, permitted, parse, initialize, expectedRaw,
 }: {
     owner: string;
-    key: 'draft_routine' | 'draft_exercise' | 'draft_measurement' | 'draft_sleep'
-        | 'draft_training_cycle' | 'draft:active-workout' | 'draft:history-workout';
+    key: typeof ACCOUNT_EDITOR_DRAFT_KEYS[number];
     revision: number;
     permitted: () => boolean;
     parse: (value: unknown) => T;

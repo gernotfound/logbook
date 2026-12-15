@@ -1,8 +1,9 @@
 import { readDeviceValueStrict } from './sync/deviceStorageRead';
 import { stableStorageKeyInventory } from './sync/stableStorageKeyInventory';
+import { ACCOUNT_EDITOR_DRAFT_KEYS } from './sync/deviceStorageKeys';
 
 const RECOVERY_DEVICE_KEYS = new Set([
-    'workout', 'timer', 'draft_exercise', 'draft_routine', 'history-editor-context',
+    'workout', 'timer', 'history-editor-context', ...ACCOUNT_EDITOR_DRAFT_KEYS,
 ]);
 const isRecoveryDeviceKey = (name: string) =>
     RECOVERY_DEVICE_KEYS.has(name) || name.startsWith('draft:')

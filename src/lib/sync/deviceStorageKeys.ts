@@ -8,3 +8,10 @@ export const protectedDeviceKey = (name: string, owner = storageOwner()) => {
     if (!name || name.startsWith('sealed:')) throw new Error('Chiave dispositivo protetta non valida.');
     return deviceKey('sealed:' + name, owner);
 };
+
+// Shared inventory of account catalog/editor records. These keys are raw
+// recovery evidence; their inclusion does not grant portable restore.
+export const ACCOUNT_EDITOR_DRAFT_KEYS = [
+    'draft_routine', 'draft_exercise', 'draft_measurement', 'draft_sleep',
+    'draft_training_cycle', 'draft:active-workout', 'draft:history-workout',
+] as const;

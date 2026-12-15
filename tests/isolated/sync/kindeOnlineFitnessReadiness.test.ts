@@ -15,6 +15,8 @@ import { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenc
 import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { decodeCloudAccountKey } from '../../../src/lib/sync/cloudAccountKeyMaterial';
 import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
+import { selectBackupDeviceDrafts } from '../../../src/lib/backupDeviceDraftSelection';
+import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
 
 type Fixture = Awaited<ReturnType<typeof createCloudKeyHttpFixture>>;
 const editBase = async (f: Fixture, revision: number) => ({
@@ -219,6 +221,47 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(f.count('online_sync_receipts', uid)).toBe(2);
                 expect(f.count('sync_replicas', uid)).toBe(0);
             } finally { realm.close(); }
+        } finally { f.close(); }
+    });
+
+    it('exports real measurement, sleep and cycle drafts without making their account witnesses portable', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const realm = await openKindeOnlineFitnessRealm(options);
+            try {
+                const measurement = await realm.openMeasurementDraft('2026-11-20');
+                measurement.write({ ...measurement.initial.values, weight: '81' });
+                measurement.close();
+                const sleep = await realm.openSleepDraft('2026-11-20');
+                sleep.write({ ...sleep.initial.values, sleepHours: '7' });
+                sleep.close();
+                const cycle = await realm.openCycleDraft();
+                cycle.write({ ...cycle.initial.values, name: 'Ciclo da recuperare' });
+                cycle.close();
+            } finally { realm.close(); }
+            const names = ['draft_measurement', 'draft_sleep', 'draft_training_cycle'];
+            const originals = names.map(name => localStorage.getItem(protectedDeviceKey(name, owner)));
+            expect(originals.every(value => value?.startsWith('tlb-sealed:v1:'))).toBe(true);
+            // An unreadable record for a different owner is outside this export.
+            localStorage.setItem(protectedDeviceKey('draft_measurement', 'user:other'), 'unreadable');
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const portable = JSON.parse((await prepareKindeOnlinePortableBackupJson(options)).json);
+                const evidence = JSON.parse((await prepareKindeOnlineRecoveryEvidenceJson(options)).json);
+                const deviceOnly = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                const device = portable.recovery.device;
+                expect(Object.keys(device).sort()).toEqual([...names].sort());
+                expect(JSON.parse(device.draft_measurement)).toMatchObject({ owner, consentRevision: 1, data: { values: { weight: '81' } } });
+                expect(JSON.parse(device.draft_sleep)).toMatchObject({ owner, consentRevision: 1, data: { values: { sleepHours: '7' } } });
+                expect(JSON.parse(device.draft_training_cycle)).toMatchObject({ owner, consentRevision: 1, data: { values: { name: 'Ciclo da recuperare' } } });
+                expect(evidence.device.recovery).toEqual(device);
+                expect(deviceOnly.device.recovery).toEqual(device);
+                expect(selectBackupDeviceDrafts({ device })).toEqual([]);
+                expect(names.map(name => localStorage.getItem(protectedDeviceKey(name, owner)))).toEqual(originals);
+                expect(f.count('online_sync_receipts', uid)).toBe(0);
+            } finally { grant.release(); }
         } finally { f.close(); }
     });
 

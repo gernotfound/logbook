@@ -449,11 +449,13 @@ export function resumeOnlineLocalSave(scope: Scope, accountKey: Uint8Array, tran
 async function resumeLocked(
     scope: Scope, accountKey: Uint8Array, transport: OnlineSessionTransport,
     verifyGuestReadback?: (pending: Pending, revision: number) => Promise<void>,
+    expectedIntent?: Pending,
 ): Promise<'idle' | 'acknowledged' | 'pending' | 'recovery-only' | 'refresh-required'> {
     checkOnline(scope);
     checkAccountKey(accountKey);
     const before = await readOnlineLocalArchive(scope);
     const pending = before.pending;
+    if (expectedIntent && !equal(pending, expectedIntent)) fail();
     if (!pending) return 'idle';
     const guest = before.guestImport?.state === 'staged' ? before.guestImport : undefined;
     if (Boolean(guest) !== Boolean(verifyGuestReadback)) fail();
@@ -549,7 +551,8 @@ export async function readCompleteOnlineSnapshot(scope: Scope, accountKey: Uint8
  * An exact committed receipt permits removal only alongside a fresh full
  * snapshot; it never installs the old batch as today's authoritative state.
  */
-export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, transport: OnlineSessionRefreshTransport) {
+export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, transport: OnlineSessionRefreshTransport,
+    validateSnapshot: (snapshot: Pick<Archive, 'documents'>) => void) {
     return withOnlineSaveLock(scope, async (): Promise<'ready' | 'pending'> => {
         checkAccountKey(accountKey);
         const raw = await getArchiveRecord<unknown>(scope.owner);
@@ -583,6 +586,7 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
             }
         }
         const snapshot = await readCompleteOnlineSnapshot(scope, accountKey, transport);
+        validateSnapshot(snapshot);
         if (snapshot.revision < (before?.serverRevision ?? 0)
             || snapshot.revision < (proof?.currentRevision ?? 0)) fail();
         if (pending && proof?.outcome === 'committed') {
@@ -621,7 +625,8 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
  * evidence; neither its journal nor its historical business state is replayed.
  * A concurrent V5 writer, failed scan or changed consent leaves V5 unchanged.
  */
-export function convertOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, transport: OnlineSessionRefreshTransport) {
+export function convertOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, transport: OnlineSessionRefreshTransport,
+    validateSnapshot: (snapshot: Pick<Archive, 'documents'>) => void) {
     return withOnlineSaveLock(scope, async () => {
         checkAccountKey(accountKey);
         const raw = await getArchiveRecord<unknown>(scope.owner);
@@ -634,6 +639,7 @@ export function convertOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
             || (legacy.guestKindeImport && !legacy.guestKindeCompletion)
             || legacy.revision >= Number.MAX_SAFE_INTEGER) fail();
         const snapshot = await readCompleteOnlineSnapshot(scope, accountKey, transport);
+        validateSnapshot(snapshot);
         // Legacy local closure evidence prevents reopening an absent old ID;
         // it cannot override an active workout returned by the V4 server.
         const closedWorkoutIds = closureLedger(legacy.closedWorkoutIds,
@@ -709,6 +715,7 @@ export async function prepareOnlineFitnessArchive(
     checkOnline(scope);
     const isV6 = raw !== undefined && raw !== null && typeof raw === 'object'
         && 'version' in raw && raw.version === 6;
+    const validateSnapshot = (snapshot: Pick<Archive, 'documents'>) => { onlineBusiness(snapshot, legalConsent, catalog); };
     let refreshed: 'ready' | 'pending';
     if (isV6) {
         // An existing V6 record alone is not proof that a guest transfer
@@ -726,7 +733,7 @@ export async function prepareOnlineFitnessArchive(
             const legacy = archive.legacyRecovery && validateLocalEnvelope(archive.legacyRecovery, scope.owner);
             if (!legacy || !legacyGuestTransferCompleted(legacy, escrow)) fail();
         }
-        refreshed = await refreshOnlineLocalArchive(scope, accountKey, transport);
+        refreshed = await refreshOnlineLocalArchive(scope, accountKey, transport, validateSnapshot);
     } else {
         refreshed = await withGuestLifecycleLock(async () => {
             checkOnline(scope);
@@ -739,8 +746,8 @@ export async function prepareOnlineFitnessArchive(
             checkOnline(scope);
             if (escrow && (!legacy || !legacyGuestTransferCompleted(legacy, escrow))) fail();
             return legacy
-                ? convertOnlineLocalArchive(scope, accountKey, transport)
-                : refreshOnlineLocalArchive(scope, accountKey, transport);
+                ? convertOnlineLocalArchive(scope, accountKey, transport, validateSnapshot)
+                : refreshOnlineLocalArchive(scope, accountKey, transport, validateSnapshot);
         });
     }
     if (refreshed === 'pending') {
@@ -749,7 +756,7 @@ export async function prepareOnlineFitnessArchive(
         // finished it meanwhile. Never create a replacement semantic intent.
         const outcome = await resumeOnlineLocalSave(scope, accountKey, transport);
         if (outcome === 'pending') return { kind: 'pending' as const };
-        refreshed = await refreshOnlineLocalArchive(scope, accountKey, transport);
+        refreshed = await refreshOnlineLocalArchive(scope, accountKey, transport, validateSnapshot);
         if (refreshed === 'pending') return { kind: 'pending' as const };
     }
     const snapshot = await readOnlineFitnessSnapshot(scope, legalConsent, catalog);
@@ -863,22 +870,31 @@ async function commitOnlineProjectedSnapshot(
         replacements.unshift({ path: '', business: root });
     }
     if (replacements.length > MAX_ONLINE_DOCUMENTS) fail();
-    const intent = await stageOnlineLocalSave(scope, expectedRevision, replacements, accountKey,
-        record => equal(record, archive) && guard(), closedWorkoutIds);
-    try {
-        const result = await resumeOnlineLocalSave(scope, accountKey, transport);
-        if (result === 'idle') fail();
-        return result;
-    } catch (error) {
-        if (!(error instanceof OnlineDeliveryUnavailableError)) throw error;
-        checkCurrent(scope);
-        // A timeout may conceal a successful D1 commit. Report only the
-        // existence of this exact durable intent, never a cloud ACK, and
-        // never infer that a different tab's pending write belongs to us.
-        const saved = await readOnlineLocalArchive(scope);
-        if (!equal(saved.pending, intent)) throw error;
-        return 'pending';
-    }
+    const projected = new Map(archive.documents.map(doc => [doc.path, doc]));
+    for (const change of replacements) projected.set(change.path, { ...change, revision: expectedRevision + 1 });
+    const reconstructed = onlineBusiness({ documents: [...projected.values()] }, legalConsent, catalog);
+    if (!equal(comparablePortableBusiness(reconstructed), comparablePortableBusiness(desired))) fail();
+    // Hold the same owner lock across durable stage and delivery. A generic
+    // refresh/resume in another tab cannot consume this intent or replace it
+    // with an unrelated pending record before the originating caller sees ACK.
+    return withOnlineSaveLock(scope, async () => {
+        const intent = await stageOnlineLocalSave(scope, expectedRevision, replacements, accountKey,
+            record => equal(record, archive) && guard(), closedWorkoutIds);
+        try {
+            const result = await resumeLocked(scope, accountKey, transport, undefined, intent);
+            if (result === 'idle') fail();
+            return result;
+        } catch (error) {
+            if (!(error instanceof OnlineDeliveryUnavailableError)) throw error;
+            checkCurrent(scope);
+            // A timeout may conceal a successful D1 commit. Report only the
+            // existence of this exact durable intent, never a cloud ACK, and
+            // never infer that a different tab's pending write belongs to us.
+            const saved = await readOnlineLocalArchive(scope);
+            if (!equal(saved.pending, intent)) throw error;
+            return 'pending';
+        }
+    });
 }
 
 

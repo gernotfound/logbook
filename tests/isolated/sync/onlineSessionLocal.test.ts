@@ -9,7 +9,7 @@ import { LEGAL_VERSIONS } from '../../../src/lib/legalVersions';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { rootDocument, projectDocuments } from '../../../src/lib/sync/documentProjection';
 import type { UserData, CachedGlobalCatalog, LegalConsent } from '../../../src/types';
-import { captureOnlineLocalSession, readOnlineLocalArchive, stageOnlineLocalSave, resumeOnlineLocalSave, refreshOnlineLocalArchive, convertOnlineLocalArchive, readOnlineFitnessSnapshot, submitOnlineDomainOperations, type OnlineSessionTransport } from '../../../src/lib/sync/onlineSessionLocal';
+import { captureOnlineLocalSession, readOnlineLocalArchive, stageOnlineLocalSave, resumeOnlineLocalSave, refreshOnlineLocalArchive as refreshArchive, convertOnlineLocalArchive as convertArchive, readOnlineFitnessSnapshot, submitOnlineDomainOperations, type OnlineSessionTransport } from '../../../src/lib/sync/onlineSessionLocal';
 import { sealCloudDocument, sealOnlineCloudDocument, openCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { convertOnlineCloudArchive } from '../../../src/lib/sync/onlineSessionConversion';
 import { createOnlineSessionTransport } from '../../../src/lib/sync/onlineSessionTransport';
@@ -57,6 +57,13 @@ afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
 });
+
+// Transport/storage fixtures intentionally exercise raw snapshots without a
+// legal-consent/catalog context. Full business validation is tested separately.
+const refreshOnlineLocalArchive = (...args: Parameters<typeof refreshArchive> extends [...infer First, unknown] ? First : never) =>
+    refreshArchive(...args, () => {});
+const convertOnlineLocalArchive = (...args: Parameters<typeof convertArchive> extends [...infer First, unknown] ? First : never) =>
+    convertArchive(...args, () => {});
 
 const stage = () => stageOnlineLocalSave(scope, 7, [{ path: '', business: root('171') }], key);
 type Intent = Awaited<ReturnType<typeof stage>>;
