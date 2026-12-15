@@ -2,11 +2,11 @@
 
 **Fonte normativa tecnica:** [AGENTS](../../AGENTS.md), [Consenso salute](../../.agents/rules/health-consent.md), [CF-05](../../.agents/rules/health-cloudflare-candidate.md) e [CF-06](../../.agents/rules/account-cf06-erasure.md). L'indice compliance mantiene separate approvazione legale e verifiche tecniche.
 
-**Perimetro:** candidato Kinde/Workers/D1; il pubblico resta identity-only. Binding e test non attestano il GO fitness. Verificare [guida operativa](../operations/current-guide.md) e provider.
+**Perimetro:** Kinde/Workers/D1 con fitness pubblico dal cutover del 12/12/2026; accettazione legale e funzionale per utenti reali ancora aperta. Binding, test e deploy non attestano da soli il ciclo di revoca e cancellazione. Verificare [guida operativa](../operations/current-guide.md) e provider.
 
 Nessun fallback verso endpoint ritirati; nessun consenso o erasure dedotti dalla sola presenza del codice.
 
-## Percorso di revoca sanitaria Kinde/D1 — backend privato distribuito, UI non pubblica
+## Percorso di revoca sanitaria Kinde/D1
 
 | Fase | Invariante richiesto al candidato | Prova non ancora sostituibile da CI |
 |---|---|---|
@@ -18,7 +18,7 @@ Nessun fallback verso endpoint ritirati; nessun consenso o erasure dedotti dalla
 | Diritti dopo la revoca | L'export rights-only è un percorso distinto, eventualmente **parziale** e limitato ai ciphertext ancora disponibili durante il job: non sostituisce un backup completo locale/cloud. | Scope, AEAD, paginazione bounded e informazioni dovute per art. 15; no plaintext in log/email. |
 | Nuovo consenso e account deletion | Riaccettazione soltanto dopo erasure terminale pari, con nuova epoca/revisione dispari, witness indipendente, nuova autenticazione, nuova ADK e preparazione esplicita del dispositivo; nessun riuso di dati o journal precedenti; l'identità Kinde **non** è cancellata dalla sola revoca sanitaria. Cancellazione completa account è percorso separato Kinde-last, con prova app + Recovery. | Flussi distinti, sessioni cambiate, recovery e conferma della cancellazione Kinde. |
 
-La decisione del product owner resta: **nessuna modalità fitness ridotta dopo la revoca**; i dispositivi sempre offline e i file esportati non sono cancellabili da remoto. L'inattività a **12 mesi di calendario UTC dall'ultima attività autenticata online**, senza preavviso email, è una scelta da validare, non una funzionalità Production qui attestata. Per termini, eccezioni e limitazioni dei diritti usare [procedura interessati](data-subject-rights-procedure.md); per conservazione e provider consultare [retention](retention-schedule.md) e [fornitori](vendor-transfer-register.md). Il collaudo integrato compete a [CF-09 #1063](https://github.com/gernotfound/logbook/issues/1063); le valutazioni normative sono documentate nel [dossier compliance](README.md).
+La decisione del product owner resta: **nessuna modalità fitness ridotta dopo la revoca**; i dispositivi sempre offline e i file esportati non sono cancellabili da remoto. L'inattività a **12 mesi di calendario UTC**, senza preavviso email, decorre dalla creazione verificata se non è mai stato osservato un utilizzo, altrimenti dall'ultima attività autenticata online. È una scelta del servizio da validare giuridicamente; per prove e configurazione del ciclo vedere la scheda retention. Per termini, eccezioni e limitazioni dei diritti usare [procedura interessati](data-subject-rights-procedure.md); per conservazione e provider consultare [retention](retention-schedule.md) e [fornitori](vendor-transfer-register.md). Il collaudo integrato compete a [CF-09 #1063](https://github.com/gernotfound/logbook/issues/1063); le valutazioni normative sono documentate nel [dossier compliance](README.md).
 
 ## Export dei diritti dopo revoca
 

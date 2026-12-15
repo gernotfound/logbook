@@ -4,7 +4,7 @@
 
 ## Ambito effettivo e documenti di riferimento
 
-- **Modello dichiarato:** TheLogBook è attualmente un progetto amatoriale gestito da una persona fisica, con possibile apertura futura ad altri utenti maggiorenni.
+- **Modello dichiarato:** TheLogBook è attualmente un progetto amatoriale gestito da una persona fisica, destinato gratuitamente ad altri maggiorenni, principalmente in Italia senza blocco geografico.
 - **Trattamenti da valutare:** misurazioni, alimentazione, allenamenti, sonno e annotazioni potenzialmente riferibili alla salute; identità/account **Kinde** nel target; dati locali guest; sincronizzazione cifrata, consenso, diritti, cancellazione e log tecnici dei fornitori. La cifratura non elimina di per sé la natura personale dei dati.
 - **Monitoraggio:** il client corrente non include analytics comportamentali o invio automatico di diagnostica; ciò **non esclude** da solo il «monitoraggio regolare e sistematico» ai sensi dell'art. 37. Distinguere l'autotracciamento richiesto dall'utente dalle eventuali osservazioni, analisi o valutazioni sistematiche effettuate per finalità dell'operatore. Non presumere che calcoli fitness, frequenza di registrazione o dati di sensori costituiscano, da soli, monitoraggio dell'interessato da parte del titolare.
 - **Stato delle prove:** numero effettivo di utenti, durata/scala e configurazioni dei provider devono essere verificati e datati; dichiarazioni di prodotto, test e codice non sono un censimento live.
@@ -19,7 +19,7 @@ Fonti interne: [dossier e gate per utenti esterni](README.md), [ruoli GDPR](cont
 | Soggetto valutato e forma effettiva | `[SOGGETTO/FORMA]` — non presumere una società |
 | Ruolo rispetto ai trattamenti esaminati | `[TITOLARE / RESPONSABILE / CONTITOLARE / DA VERIFICARE]`, con rinvio alla decisione sui ruoli |
 | Attività principali e trattamenti concretamente eseguiti | `[ATTIVITÀ / FINALITÀ / FLUSSI / RIFERIMENTI]` |
-| Ambito geografico e popolazione interessata | `[GEOGRAFIA / MAGGIORENNI / ALTRE CATEGORIE]` |
+| Ambito geografico e popolazione interessata | Italia come pubblico principale, senza blocco degli accessi esteri; maggiorenni (decisione PO 15/12). Distribuzione effettiva da verificare. |
 | Utenti/account realmente osservati e periodo | `[NUMERO / DATA / FONTE / NON VERIFICATO]` |
 | Eventuali altri soggetti con accesso ai dati | `[SOGGETTO / TIPO DI ACCESSO / EVIDENZA]` |
 | Data, baseline repository e fonti esterne consultate | `[DATA / MAIN_SHA / DOCUMENTI E PROVE LIVE]` |
@@ -51,6 +51,17 @@ Per ogni riga indicare **SÌ / NO / DA VERIFICARE**, la motivazione e un'evidenz
 | Osservazione sistematica: attore, finalità, tracciamento nel tempo, automazione e destinatari dei risultati | `[FLUSSO E CONTROPROVE, ANCHE DI ASSENZA]` |
 
 Non esiste qui una soglia numerica universale da applicare meccanicamente. Motivare la valutazione complessiva confrontando **tutti** i fattori; non confondere la valutazione DPO dell'art. 37 con lo screening DPIA dell'art. 35, che ha presupposti e decisione propri.
+
+## Valutazione iniziale per l'apertura gratuita (15/12/2026)
+
+| Condizione | Valutazione istruttoria |
+|---|---|
+| Art. 37(1)(a) | Non ricorre nel modello dichiarato: titolare persona fisica, non autorità pubblica. |
+| Art. 37(1)(b) | Non è dimostrato monitoraggio regolare e sistematico su larga scala come attività principale. Il diario personale è distinto da osservazione comportamentale del gestore; verificare comunque log e finalità effettive. |
+| Art. 37(1)(c) | Il trattamento potenziale di dati salute appartiene alle attività principali. La larga scala non è dimostrata: il PO dichiara un solo account di prova, non censimento del provider; apertura pubblica, durata longitudinale e varietà possono cambiare il quadro. |
+| Art. 37(4) | Nessun obbligo aggiuntivo specifico individuato per il modello descritto; confermare il perimetro giuridico effettivo. |
+
+**Conclusione preliminare:** non emerge al momento necessità dimostrata di designare un DPO; non procedere a nomine o acquisti precauzionali. Prima dell'apertura il titolare approva l'analisi di scala prevista, poi riesamina periodicamente (proposta trimestrale) e prima di espansioni significative, nuovi dataset o monitoraggio. Usare conteggi aggregati e volume/durata/portata senza introdurre analytics o accessi a dati salute. Nessun numero di utenti costituisce soglia legale automatica. Se una condizione art. 37 diventa vera, designare un DPO con requisiti di indipendenza e comunicare i contatti. Il titolare non può nominarsi DPO di sé stesso quando determina finalità e mezzi.
 
 ## Decisione documentata
 
