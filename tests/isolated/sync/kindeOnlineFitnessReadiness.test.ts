@@ -438,6 +438,7 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(evidence.device.recovery).toEqual(device);
                 expect(deviceOnly.device.recovery).toEqual(device);
                 expect(selectBackupDeviceDrafts({ device })).toEqual([]);
+                expect(decodeImport(portable, owner)).toMatchObject({ deviceDrafts: [], deviceWorkoutRaw: null, deviceTimerRaw: null });
                 expect(names.map(name => localStorage.getItem(protectedDeviceKey(name, owner)))).toEqual(originals);
                 const slot = protectedDeviceKey('draft_measurement', owner);
                 const stale = sealLocalText(requireUnlockedLocalKey(owner), owner, slot,

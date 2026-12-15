@@ -225,14 +225,17 @@ export function decodeImport(payload: unknown, owner: string) {
     delete business.legalConsent;
     parsePreservingImportBusiness(business);
 
-    const device = !share && isRecord(normalized.recovery) && isRecord(normalized.recovery.device)
+    const onlineEvidence = normalized.syncProtocolVersion === 4;
+    const device = !share && !onlineEvidence && isRecord(normalized.recovery) && isRecord(normalized.recovery.device)
         ? normalized.recovery.device : null;
     // Device-only recovery is optional: an oversized or damaged draft section
     // must not invalidate otherwise valid business data. Report the omission
     // explicitly before confirmation and keep the original file untouched.
     let deviceDrafts: ReturnType<typeof selectBackupDeviceDrafts> = [];
     let deviceDraftRecoveryWarning: string | null = null;
-    if (!share) {
+    if (!share && onlineEvidence && normalized.recovery !== undefined) {
+        deviceDraftRecoveryWarning = 'Le copie di recupero Protocollo 4 restano nel file originale e non sono bozze portabili.';
+    } else if (!share) {
         try {
             deviceDrafts = selectBackupDeviceDrafts(normalized.recovery);
         } catch (error) {

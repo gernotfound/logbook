@@ -79,6 +79,20 @@ describe('backup device draft recovery', () => {
         expect(storage.write).not.toHaveBeenCalled();
     });
 
+    it('keeps online submission markers as evidence even in a file with older metadata', () => {
+        const marker = { archiveId: 'a'.repeat(32), attemptId: 'b'.repeat(32), previousId: null, requestHash: 'c'.repeat(64) };
+        const device = {
+            draft_routine: JSON.stringify({ __logbookWorkoutRecoveryDraft: 1, data: { submitted: true }, onlineAttempt: marker }),
+            'draft:activity-steps:2026-10-04': JSON.stringify({ __logbookDatedDraft: 2, values: { submitted: 'yes', onlineAttempt: JSON.stringify(marker) } }),
+        };
+        expect(selectBackupDeviceDrafts({ device })).toEqual([]);
+        for (const [name, value] of Object.entries(device)) {
+            expect(() => restoreMissingBackupDeviceDrafts([{ name, value }], 'user:a', () => {}))
+                .toThrow('Chiave bozza non autorizzata');
+        }
+        expect(storage.write).not.toHaveBeenCalled();
+    });
+
     it('rejects malformed or oversized draft bytes before any write', () => {
         expect(() => selectBackupDeviceDrafts({ device: { draft_routine: '{' } })).toThrow('non JSON');
         expect(() => selectBackupDeviceDrafts({ device: [] })).toThrow('sezione bozze');
