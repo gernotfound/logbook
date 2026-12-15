@@ -25,7 +25,7 @@ import { assertGuestKindeSourceCiphertextUnchanged, isGuestKindeTransferHealthCo
 import { readBrowserValueStrict } from './browserStorage';
 import { GUEST_SESSION_KEY } from './sessionKeys';
 import { sameEmptyRegistrationSource } from './guestKindeEmptyRegistrationRecord';
-import { compareRecoveryDocuments, applyRecoveryChoices, recoverySelectionSchema, recoveryChoicesSchema,
+import { compareRecoveryDocuments, compareLegacyRecoveryDocuments, LEGACY_DATA_SOURCE_ID, applyRecoveryChoices, recoverySelectionSchema, recoveryChoicesSchema,
     type RecoverySelection, type RecoveryUnit } from './onlineSelectiveRecovery';
 import { onlineDraftLedgerSchema, newOnlineDraftLedger, newOnlineAttemptId, prepareOnlineDraftAttempt,
     settleOnlineDraftAttempt, classifyOnlineDraftAttempt, onlineDraftTarget, readOnlineDraftTarget, type OnlineDraftEffect, type OnlineDraftAttempt,
@@ -237,14 +237,21 @@ function parseArchive(raw: unknown, owner: string): Archive {
             if (!changedPaths.has(path) || (previous && previous.revision > recovery.batch.expectedRevision)) fail();
             if (previous) validatedBusiness(path, previous.business);
         }
-        if (ids.has(recovery.batch.batchId) || recovery.batch.expectedRevision > archive.serverRevision
+        if (recovery.batch.batchId === LEGACY_DATA_SOURCE_ID || ids.has(recovery.batch.batchId) || recovery.batch.expectedRevision > archive.serverRevision
             || recovery.batch.expectedRecoveryGeneration > archive.recoveryGeneration) fail();
         ids.add(recovery.batch.batchId);
     }
     const resolved = new Set<string>();
-    const checkSelection = (selection: RecoverySelection) => {
+    const checkSource = (selection: RecoverySelection) => {
+        if (selection.sourceId === LEGACY_DATA_SOURCE_ID) {
+            if (!archive.legacyRecovery) fail();
+            return;
+        }
         const source = archive.recovery?.find(item => item.batch.batchId === selection.sourceId);
         if (!source || source.requestHash !== selection.sourceHash || source.recoverySelection) fail();
+    };
+    const checkSelection = (selection: RecoverySelection) => {
+        checkSource(selection);
         for (const choice of selection.choices) {
             const identity = JSON.stringify([selection.sourceId, choice.unitId]);
             if (resolved.has(identity)) fail();
@@ -256,10 +263,7 @@ function parseArchive(raw: unknown, owner: string): Archive {
         checkSelection(resolution);
     }
     if (pending?.recoverySelection) checkSelection(pending.recoverySelection);
-    for (const item of archive.recovery ?? []) if (item.recoverySelection) {
-        const source = archive.recovery?.find(candidate => candidate.batch.batchId === item.recoverySelection?.sourceId);
-        if (!source || source.recoverySelection || source.requestHash !== item.recoverySelection.sourceHash) fail();
-    }
+    for (const item of archive.recovery ?? []) if (item.recoverySelection) checkSource(item.recoverySelection);
     return archive;
 }
 
@@ -1051,6 +1055,7 @@ function confirmedRecoveryResolutions(archive: Archive, pending: Pending, revisi
 
 type RecoveryPreview = {
     revision: number; sourceId: string; sourceHash: string;
+    origin: 'interrupted-save' | 'previous-archive';
     units: RecoveryUnit[]; resolved: string[];
 };
 
@@ -1096,9 +1101,40 @@ function recoveryPreviews(archive: Archive, current: UserData, catalog: CachedGl
             .flatMap(item => item.choices.map(choice => choice.unitId));
         if (resolved.some(id => !units.some(unit => unit.id === id))) fail();
         sources.push({ revision: archive.serverRevision, sourceId: source.batch.batchId, sourceHash: source.requestHash,
-            units: units.filter(unit => !resolved.includes(unit.id)), resolved });
+            origin: 'interrupted-save', units: units.filter(unit => !resolved.includes(unit.id)), resolved });
     }
     return sources;
+}
+
+/** Read only supported positive business data from the authenticated V5
+ * envelope. Do not treat its journal/baseline/causal alternatives as P4
+ * receipts or infer catalog relationships, active workout or consent.
+ * Hash the whole retained raw envelope: the normalized view is not a witness. */
+async function legacyRecoveryPreview(archive: Archive, current: UserData,
+    catalog: CachedGlobalCatalog): Promise<RecoveryPreview | undefined> {
+    if (!archive.legacyRecovery) return undefined;
+    const legacy = validateLocalEnvelope(archive.legacyRecovery, archive.owner);
+    if (!legacy || legacy.consentRevision !== archive.consentRevision) fail();
+    const sourceHash = await digest(canonical(archive.legacyRecovery));
+    const selected = (archive.recoveryResolutions ?? []).filter(item => item.sourceId === LEGACY_DATA_SOURCE_ID);
+    const attempts = [archive.pending, ...(archive.recovery ?? [])].flatMap(item =>
+        item?.recoverySelection?.sourceId === LEGACY_DATA_SOURCE_ID ? [item.recoverySelection] : []);
+    if ([...selected, ...attempts].some(item => item.sourceHash !== sourceHash)) fail();
+    // Use only profile properties actually stored in the old record. Schema
+    // defaults must not manufacture additional recovery proposals.
+    const raw = archive.legacyRecovery.data as Record<string, unknown> | undefined;
+    const rawProfile = raw?.profile;
+    const profile = legacy.data.profile && rawProfile && typeof rawProfile === 'object'
+        ? Object.fromEntries(Object.entries(legacy.data.profile).filter(([field]) => Object.hasOwn(rawProfile, field))) : {};
+    const proposed = projectDocuments(UserDataSchema.parse({
+        profile, history: legacy.data.history, nutrition: legacy.data.nutrition,
+    }) as unknown as UserData, catalog);
+    proposed.set('', { profile: sanitizeDocumentValues(profile) });
+    const units = compareLegacyRecoveryDocuments(proposed, projectDocuments(current, catalog));
+    const resolved = selected.flatMap(item => item.choices.map(choice => choice.unitId));
+    if (resolved.some(id => !units.some(unit => unit.id === id))) fail();
+    return { revision: archive.serverRevision, sourceId: LEGACY_DATA_SOURCE_ID, sourceHash, origin: 'previous-archive',
+        units: units.filter(unit => !resolved.includes(unit.id) && unit.status !== 'already-current'), resolved };
 }
 
 /** A recovery intent is not a new independent source: its original remains
@@ -1114,6 +1150,8 @@ export async function previewOnlineRecovery(scope: Scope, expectedRevision: numb
     // its original ciphertext and hash before any selection is offered.
     for (const source of archive.recovery ?? []) await verifyPending(source, scope, accountKey);
     const sources = recoveryPreviews(archive, current, catalog);
+    const previous = await legacyRecoveryPreview(archive, current, catalog);
+    if (previous?.units.length) sources.push(previous);
     checkOnline(scope);
     if (!equal(await readOnlineLocalArchive(scope), archive)) fail();
     return { sources, legacyEvidence: Boolean(archive.legacyRecovery), current, archive };
@@ -1127,6 +1165,8 @@ export async function assertOnlineRecoveryDecided(archive: Archive, scope: Scope
     if (archive.pending) fail();
     for (const source of archive.recovery ?? []) await verifyPending(source, scope, accountKey);
     if (recoveryPreviews(archive, data, catalog).some(source => source.units.length)) fail();
+    const previous = await legacyRecoveryPreview(archive, data, catalog);
+    if (previous?.units.length) fail();
     checkOnline(scope);
 }
 
