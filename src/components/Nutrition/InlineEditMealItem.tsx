@@ -1,10 +1,12 @@
 import { useId, useRef, useState } from 'react';
+import { mealPortionChanges, mealPortionQuantity, mealPortionValues, type MealPortionInput } from '../../lib/nutrition/mealPortionDraft';
 import { getLoggedMealPortion } from '../../lib/nutrition/calculateLoggedMealTotals';
 import { Pencil, Trash2, Save } from 'lucide-react';
 import type { LoggedMealItem } from '../../types';
 
 interface EditMealItemModalProps {
     item: LoggedMealItem;
+    deviceDraft?: MealPortionInput;
     onClose: () => void;
     onSave: (changes: Pick<LoggedMealItem, 'id'> & Partial<Pick<LoggedMealItem, 'quantity' | 'meal'>>) => Promise<boolean>;
     onDelete: (itemId: string) => Promise<boolean>;
@@ -12,16 +14,19 @@ interface EditMealItemModalProps {
 
 const MEAL_TYPES = ['Colazione', 'Pranzo', 'Cena', 'Spuntini'];
 
-export default function EditMealItemModal({ item, onClose, onSave, onDelete }: EditMealItemModalProps) {
+export default function EditMealItemModal({ item, onClose, onSave, onDelete, deviceDraft }: EditMealItemModalProps) {
     const inputId = useId();
-    const [quantity, setQuantity] = useState<number | string>(getLoggedMealPortion(item).quantity);
-    const [meal, setMeal] = useState<string>(item.meal || 'Colazione');
+    const [local, setLocal] = useState(() => mealPortionValues(item));
+    const values = deviceDraft?.values ?? local;
+    const { quantity, meal } = values;
+    const change = (next: typeof values) => deviceDraft ? deviceDraft.write(next) : setLocal(next);
     const [saving, setSaving] = useState(false);
     const submitting = useRef(false);
 
-    const parsedQty = Number(quantity);
-    const validQty = quantity !== '' && Number.isFinite(parsedQty) && parsedQty >= 0;
-    const numQty = validQty ? parsedQty : 0;
+    const parsedQty = mealPortionQuantity(quantity);
+    const validQty = parsedQty !== null;
+    const numQty = parsedQty ?? 0;
+    const locked = saving || !!deviceDraft?.submitted;
     const { ratio } = getLoggedMealPortion({ ...item, quantity: numQty });
 
     const currentKcal = Math.round((Number(item.kcal) || 0) * ratio);
@@ -30,7 +35,7 @@ export default function EditMealItemModal({ item, onClose, onSave, onDelete }: E
     const currentFat = Math.round((Number(item.fat) || 0) * ratio * 10) / 10;
 
     const submit = async (operation: () => Promise<boolean>) => {
-        if (submitting.current) return;
+        if (submitting.current || deviceDraft?.submitted) return;
         submitting.current = true;
         setSaving(true);
         try {
@@ -44,11 +49,10 @@ export default function EditMealItemModal({ item, onClose, onSave, onDelete }: E
         }
     };
 
-    const handleSave = () => submit(() => onSave({
-        id: item.id,
-        ...(numQty !== getLoggedMealPortion(item).quantity ? { quantity: numQty } : {}),
-        ...(meal !== (item.meal || 'Colazione') ? { meal } : {}),
-    }));
+    const handleSave = () => {
+        const changes = mealPortionChanges(item, values);
+        if (changes) return submit(() => onSave(changes));
+    };
 
     const handleDelete = () => submit(() => onDelete(item.id));
 
@@ -99,8 +103,8 @@ export default function EditMealItemModal({ item, onClose, onSave, onDelete }: E
                 <select 
                     id={`${inputId}-meal`}
                     value={meal} 
-                    onChange={e => setMeal(e.target.value)}
-                    disabled={saving}
+                    onChange={e => change({ ...values, meal: e.target.value })}
+                    disabled={locked}
                     style={{ marginBottom: 0 }}
                 >
                     {MEAL_TYPES.map(mt => (
@@ -120,9 +124,9 @@ export default function EditMealItemModal({ item, onClose, onSave, onDelete }: E
                     step="1"
                     min="0"
                     value={quantity} 
-                    onChange={e => setQuantity(e.target.value)}
+                    onChange={e => change({ ...values, quantity: e.target.value })}
                     onFocus={e => e.target.select()}
-                    disabled={saving}
+                    disabled={locked}
                     aria-invalid={!validQty}
                     style={{ marginBottom: 0, fontSize: 'var(--font-size-section)', fontWeight: 'bold' }}
                     autoFocus
@@ -167,7 +171,7 @@ export default function EditMealItemModal({ item, onClose, onSave, onDelete }: E
                     className="btn" 
                     style={{ background: 'var(--danger-soft)', color: 'var(--danger-color)', border: '1px solid var(--danger-color)', flex: 1, marginBottom: 0 }}
                     onClick={() => { void handleDelete(); }}
-                    disabled={saving}
+                    disabled={locked}
                 >
                     <Trash2 size={16} aria-hidden="true" style={{marginRight: '6px'}} /> Rimuovi
                 </button>
@@ -176,7 +180,7 @@ export default function EditMealItemModal({ item, onClose, onSave, onDelete }: E
                     className="btn btn-primary" 
                     style={{ flex: 2, marginBottom: 0 }}
                     onClick={() => { void handleSave(); }}
-                    disabled={saving || !validQty}
+                    disabled={locked || !validQty}
                 >
                     <Save size={16} aria-hidden="true" style={{marginRight: '6px'}} /> Salva
                 </button>

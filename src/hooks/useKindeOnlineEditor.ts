@@ -51,11 +51,11 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
     }, [snapshot, retry]);
     const entry = snapshot && opened?.snapshot === snapshot && opened.isCurrent() && error !== snapshot ? opened : null;
     const reopen = () => { setError(null); setOpened(null); setRetry(value => value + 1); };
-    const save = async () => {
+    const save = async (commit = saveDraft) => {
         if (saving.current || !entry?.isCurrent()) throw new Error('Sessione cambiata.');
         saving.current = true;
         try {
-            return await saveDraft(realm, entry.draft);
+            return await commit(realm, entry.draft);
         } finally { saving.current = false; }
     };
     const discard = async () => {

@@ -9,6 +9,7 @@ import {
 } from '../../lib/auth/kindeCandidateFitnessRealm';
 import type { DomainOperationBatch } from '../../lib/sync/domainOperations';
 import type { UserData } from '../../types';
+import type { KindeMealPortionDraft } from '../../lib/auth/kindeCandidateMealPortionDraft';
 import type { KindeCustomFoodDraft } from '../../lib/auth/kindeCandidateCustomFoodDraft';
 import type { KindeProfileDraft } from '../../lib/auth/kindeCandidateProfileDraft';
 import type { KindePlanningDraft } from '../../lib/auth/kindeCandidatePlanningDraft';
@@ -340,6 +341,8 @@ export function useKindeCandidateFitnessLifecycle({
             ? await active.submit(operation, verifyBasis) : await active.submit(operation) }))).outcome;
     };
 
+    const saveMealPortionDraft = (draft: KindeMealPortionDraft) => runMutation(active => active.saveMealPortionDraft(draft));
+    const removeMealPortionDraft = (draft: KindeMealPortionDraft) => runMutation(active => active.removeMealPortionDraft(draft));
     const saveCustomFoodDraft = (draft: KindeCustomFoodDraft) => runMutation(active => active.saveCustomFoodDraft(draft));
     const saveProfileDraft = (draft: KindeProfileDraft) => runMutation(active => active.saveProfileDraft(draft));
     const savePlanningDraft = (draft: KindePlanningDraft) => runMutation(active => active.savePlanningDraft(draft));
@@ -389,6 +392,8 @@ export function useKindeCandidateFitnessLifecycle({
         state: state.phase !== 'closed' && (!enabled || state.view !== session.view)
             ? CLOSED : state,
         open, submit, recheck, suspend, captureEditWitness,
+        openMealPortionDraft: () => openDraft(active => active.openMealPortionDraft()),
+        saveMealPortionDraft, removeMealPortionDraft,
         openCustomFoodDraft: () => openDraft(active => active.openCustomFoodDraft()),
         saveCustomFoodDraft,
         openProfileDraft: () => openDraft(active => active.openProfileDraft()),

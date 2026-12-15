@@ -457,6 +457,83 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } });
     });
 
+    it('preserves a portion draft across session replacement, scopes it to one date and saves only the selected meal', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const first = await openKindeOnlineFitnessRealm({ ...firstPartySession(f, (_path, _init, response) => response), expected: principal });
+            const date = '2026-11-20';
+            const meal = { id: 'meal-one', name: 'Pasto sintetico', meal: 'Pranzo', quantity: 100, baseQty: 100, kcal: 200, pro: 10, carbs: 20, fat: 5 };
+            const other = { ...meal, id: 'meal-two', name: 'Altro pasto' };
+            await first.submit([{ type: 'nutrition-meal.upsert', date, meal }, { type: 'nutrition-meal.upsert', date, meal: other }]);
+            const slot = protectedDeviceKey('draft_meal_portion', owner);
+            const draft = await first.openMealPortionDraft();
+            const opened = draft.start(date, meal.id);
+            draft.write({ ...opened.values, quantity: '', meal: 'Cena' });
+            const raw = localStorage.getItem(slot);
+            expect(raw).toMatch(/^tlb-sealed:v1:/);
+            expect(raw).not.toContain('Pasto sintetico');
+            expect(() => draft.start(date, other.id)).toThrow('Riprendi la bozza');
+            expect(localStorage.getItem(slot)).toBe(raw);
+            first.close();
+            expect(() => draft.write({ quantity: 300, meal: 'Cena' })).toThrow();
+            const issued = await issueVerifiedSession(f.db, uid);
+            f.sessions.set(uid, { cookies: issued.setCookies.map((x: string) => x.split(';')[0]).join('; '),
+                csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
+            const next = await openKindeOnlineFitnessRealm({ ...firstPartySession(f, (_path, _init, response) => response), expected: principal });
+            try {
+                const restored = await next.openMealPortionDraft();
+                expect(restored.initial.active).toMatchObject({ date, basis: { id: meal.id }, values: { quantity: '', meal: 'Cena' } });
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+                await expect(next.saveMealPortionDraft(restored)).rejects.toThrow('Porzione non valida');
+                expect(localStorage.getItem(slot)).toBe(raw);
+                restored.write({ quantity: '150', meal: 'Cena' });
+                expect(await next.saveMealPortionDraft(restored)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+                expect(next.snapshot()?.data.nutrition?.[date]).toMatchObject({
+                    kcal: 500, meals: [expect.objectContaining({ id: meal.id, quantity: 150, meal: 'Cena' }),
+                        expect.objectContaining({ id: other.id, quantity: 100, meal: 'Pranzo' })],
+                });
+                expect(localStorage.getItem(slot)).toBeNull();
+                const removal = await next.openMealPortionDraft();
+                removal.start(date, meal.id);
+                expect(await next.removeMealPortionDraft(removal)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+                expect(next.snapshot()?.data.nutrition?.[date]).toMatchObject({ kcal: 200, meals: [expect.objectContaining({ id: other.id })] });
+                expect(localStorage.getItem(slot)).toBeNull();
+                expect(f.count('online_sync_receipts', uid)).toBe(3);
+            } finally { next.close(); }
+        } finally { f.close(); }
+    });
+
+    it('refuses to edit or delete a changed meal while preserving the original encrypted portion draft', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const first = await openKindeOnlineFitnessRealm(options);
+            const date = '2026-11-20';
+            const meal = { id: 'meal-one', name: 'Pasto sintetico', meal: 'Pranzo', quantity: 100, baseQty: 100, kcal: 200, pro: 10, carbs: 20, fat: 5 };
+            await first.submit({ type: 'nutrition-meal.upsert', date, meal });
+            const draft = await first.openMealPortionDraft();
+            draft.start(date, meal.id);
+            draft.write({ quantity: '150', meal: 'Cena' });
+            const slot = protectedDeviceKey('draft_meal_portion', owner);
+            const raw = localStorage.getItem(slot);
+            first.close();
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 2),
+                operation: { type: 'nutrition-meal.edit', date, mealId: meal.id, quantity: 120 } })).toEqual({ kind: 'acknowledged' });
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                const restored = await next.openMealPortionDraft();
+                expect(restored.matchesBasis(next.snapshot()!.data)).toBe(false);
+                await expect(next.saveMealPortionDraft(restored)).rejects.toThrow('Pasto cambiato');
+                await expect(next.removeMealPortionDraft(restored)).rejects.toThrow('Pasto cambiato');
+                expect(next.snapshot()?.data.nutrition?.[date]?.meals).toEqual([expect.objectContaining({ id: meal.id, quantity: 120, meal: 'Pranzo' })]);
+                expect(localStorage.getItem(slot)).toBe(raw);
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+            } finally { next.close(); }
+        } finally { f.close(); }
+    });
+
     it('keeps a custom food draft and its stable ID through close, session replacement and explicit save', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {

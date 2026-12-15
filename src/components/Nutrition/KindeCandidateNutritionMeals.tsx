@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { accountFitnessProtocol } from '../../lib/auth/accountFitnessProtocol';
+import { useKindeMealPortionEditor } from '../../hooks/useKindeMealPortionEditor';
 import { useKindeCustomFoodEditor } from '../../hooks/useKindeCustomFoodEditor';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { useLocalToday } from '../../hooks/useLocalToday';
@@ -38,6 +39,10 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
     const online = accountFitnessProtocol() === 4;
     const customFood = useKindeCustomFoodEditor(realm, online && isActive && (tab === 'meals' || tab === 'archive') ? snapshot : null,
         location => location === 'meals' ? onSelectMeals() : onSelectArchive());
+    // The realm serializes asynchronous capability opens. Both slots can
+    // retain evidence, but opening the second waits for the first to settle.
+    const portion = useKindeMealPortionEditor(realm, online && isActive && tab === 'meals' && (customFood.ready || customFood.failed)
+        ? snapshot : null, date, selectDate);
     const day = data?.nutrition?.[date];
     const supplements = data?.supplements ?? EMPTY_SUPPLEMENTS;
     const historySource = tab === 'history' ? data?.nutrition : undefined;
@@ -70,6 +75,15 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
 
     if (!snapshot) return null;
     if (online && isActive && (tab === 'meals' || tab === 'archive') && !customFood.ready && !customFood.failed) return <p role="status">Apertura in corso…</p>;
+    if (online && isActive && tab === 'meals' && !portion.ready && !portion.failed) return <p role="status">Apertura in corso…</p>;
+    const portionStatus = online && tab === 'meals' && <>
+        {portion.failed && <p role="alert">Impossibile aprire la bozza porzione. <button type="button" className="btn" onClick={portion.reopen}>Riprova</button></p>}
+        {portion.active && <div>
+            <p role="status">{portion.submitted ? 'Salvataggio porzione da verificare. Bozza conservata.' : 'Bozza porzione cifrata conservata su questo dispositivo.'}</p>
+            {!portion.item && <button type="button" className="btn" onClick={portion.resume}>Riprendi bozza porzione</button>}
+            {!portion.submitted && <button type="button" className="btn" onClick={() => { void portion.discard(); }}>Elimina bozza porzione</button>}
+        </div>}
+    </>;
     const foodStatus = online && (tab === 'meals' || tab === 'archive') && <>
         {customFood.failed && <p role="alert">Impossibile aprire la bozza alimento. <button type="button" className="btn" onClick={customFood.reopen}>Riprova</button></p>}
         {customFood.active && <div>
@@ -83,6 +97,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
     return (
         <div key={tab} className="nutrition-sub-view active">
                 {foodStatus}
+                {portionStatus}
                 {tab === 'meals' && <NutritionMealsForm hook={online ? {
                     ...editor, showCustomModal: customFood.visibleIn('meals'), editingFoodId: customFood.editingId,
                     cfData: customFood.values, setCfData: customFood.setValues,
@@ -104,7 +119,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
                     },
                 }} dataOwner={snapshot.owner}
                     capture={realm.captureEditWitness} supplementsLibrary={supplements}
-                    removeIntake={supplementActions.removeIntake} setSelectedDate={selectDate} />}
+                    removeIntake={supplementActions.removeIntake} setSelectedDate={selectDate} portionEditor={online ? portion : undefined} />}
                 {tab === 'history' && <NutritionHistory nutritionHistory={history}
                         visibleCount={historyVisibleCount}
                         onShowMore={() => setHistoryVisibleCount(count => count + NUTRITION_HISTORY_PAGE_SIZE)}

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { CaptureNutritionSession, useNutritionMealEditor } from '../../hooks/useNutritionMealEditor';
+import type { MealPortionInput } from '../../lib/nutrition/mealPortionDraft';
 import { useDialogStore } from '../../store/useDialogStore';
 import type { LoggedMealItem, Supplement } from '../../types';
 import { NutritionDateNavigator } from './meals/NutritionDateNavigator';
@@ -10,7 +11,7 @@ import { NutritionSupplementIntakes } from './meals/NutritionSupplementIntakes';
 const MEAL_TYPES = ['Colazione', 'Pranzo', 'Cena', 'Spuntini'] as const;
 
 export function NutritionMealsForm({
-    hook, dataOwner, capture, supplementsLibrary, removeIntake, setSelectedDate,
+    hook, dataOwner, capture, supplementsLibrary, removeIntake, setSelectedDate, portionEditor,
 }: {
     hook: ReturnType<typeof useNutritionMealEditor>;
     dataOwner: string | null;
@@ -18,6 +19,8 @@ export function NutritionMealsForm({
     supplementsLibrary: Supplement[];
     removeIntake: (id: string) => Promise<void>;
     setSelectedDate?: (date: string) => void;
+    portionEditor?: { item: LoggedMealItem | null; input?: MealPortionInput;
+        start: (item: LoggedMealItem | null) => void; save: (removing?: boolean) => Promise<boolean> };
 }) {
     const {
         todayNutrition, dailyTarget, isDayOn, setDayType,
@@ -32,11 +35,15 @@ export function NutritionMealsForm({
     const [editContext, setEditContext] = useState<{
         owner: string | null; date: string; item: LoggedMealItem;
     } | null>(null);
-    const editingMealItem = editContext !== null && editContext.owner === dataOwner && editContext.date === targetDateStr
-        ? editContext.item : null;
+    const editingMealItem = portionEditor ? portionEditor.item
+        : editContext !== null && editContext.owner === dataOwner && editContext.date === targetDateStr
+            ? editContext.item : null;
     const setEditingMealItem = (item: LoggedMealItem | null) => {
+        if (portionEditor) { portionEditor.start(item); return; }
         setEditContext(item ? { owner: dataOwner, date: targetDateStr, item } : null);
     };
+    const savePortion = portionEditor ? () => portionEditor.save() : updateMealItem;
+    const removeEditedPortion = portionEditor ? () => portionEditor.save(true) : undefined;
     const visibleMealItems = (type: string) => {
         const visible = meals.filter(item => item.meal === type
             && (editingMealItem?.id !== item.id || editingMealItem.meal === type));
@@ -135,7 +142,9 @@ export function NutritionMealsForm({
                     mealItems={visibleMealItems(mealType)}
                     editingMealItem={editingMealItem}
                     onEditingMealItemChange={setEditingMealItem}
-                    onUpdateMealItem={updateMealItem}
+                    deviceDraft={portionEditor?.input}
+                    onUpdateMealItem={savePortion}
+                    onRemoveEditedMeal={removeEditedPortion}
                     onRemoveFood={removeFood}
                 />
             ))}
@@ -145,7 +154,9 @@ export function NutritionMealsForm({
                     mealItems={visibleMealItems('quick')}
                     editingMealItem={editingMealItem}
                     onEditingMealItemChange={setEditingMealItem}
-                    onUpdateMealItem={updateMealItem}
+                    deviceDraft={portionEditor?.input}
+                    onUpdateMealItem={savePortion}
+                    onRemoveEditedMeal={removeEditedPortion}
                     onRemoveFood={removeFood}
                 />
             )}

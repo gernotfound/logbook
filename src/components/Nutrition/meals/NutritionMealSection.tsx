@@ -1,6 +1,7 @@
 import { Pencil } from 'lucide-react';
 import type { LoggedMealItem } from '../../../types';
 import type { useNutritionMealEditor } from '../../../hooks/useNutritionMealEditor';
+import type { MealPortionInput } from '../../../lib/nutrition/mealPortionDraft';
 import InlineEditMealItem from '../InlineEditMealItem';
 import { calculateRawLoggedMealTotals, getLoggedMealPortion } from '../../../lib/nutrition/calculateLoggedMealTotals';
 
@@ -10,6 +11,8 @@ interface NutritionMealSectionProps {
     mealType: string;
     mealItems: LoggedMealItem[];
     editingMealItem: LoggedMealItem | null;
+    deviceDraft?: MealPortionInput;
+    onRemoveEditedMeal?: (id: string) => Promise<boolean>;
     onEditingMealItemChange: (item: LoggedMealItem | null) => void;
     onUpdateMealItem: NutritionMealsHook['updateMealItem'];
     onRemoveFood: NutritionMealsHook['removeFood'];
@@ -18,7 +21,7 @@ interface NutritionMealSectionProps {
 export function NutritionMealSection({
     mealType,
     mealItems,
-    editingMealItem,
+    editingMealItem, deviceDraft, onRemoveEditedMeal,
     onEditingMealItemChange,
     onUpdateMealItem,
     onRemoveFood,
@@ -47,9 +50,10 @@ export function NutritionMealSection({
                             <InlineEditMealItem
                                 key={`edit-${item.id}`}
                                 item={editingMealItem}
+                                deviceDraft={deviceDraft}
                                 onClose={() => onEditingMealItemChange(null)}
                                 onSave={onUpdateMealItem}
-                                onDelete={onRemoveFood}
+                                onDelete={onRemoveEditedMeal ?? onRemoveFood}
                             />
                         );
                     }

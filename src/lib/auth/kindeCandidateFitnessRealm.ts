@@ -8,6 +8,7 @@ import { revalidateKindeArchiveProof } from './kindeCandidateReadinessContinuity
 import type { KindeArchiveContinuity } from '../sync/kindeArchiveContinuity';
 import { submitKindeCandidateDomainIntent } from './kindeCandidateDomainIntent';
 import { isKindeSessionDeadlineCurrent, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
+import { openKindeCandidateMealPortionDraft, type KindeMealPortionDraft, type KindeMealPortionController } from './kindeCandidateMealPortionDraft';
 import { openKindeCandidateCustomFoodDraft, type KindeCustomFoodDraft } from './kindeCandidateCustomFoodDraft';
 import { openKindeCandidateProfileDraft, type KindeProfileDraft } from './kindeCandidateProfileDraft';
 import { openKindeCandidatePlanningDraft, type KindePlanningDraft } from './kindeCandidatePlanningDraft';
@@ -56,7 +57,7 @@ type RealmReadiness = { vault: PersistedVaultControl } & (
     { protocol: 4; revision: number; recoveryGeneration: number; sessionWitness: string }
 );
 type SaveStatus = { kind: 'local-pending' | 'cloud-acknowledged'; vault: PersistedVaultControl };
-type DraftHandle = KindeCustomFoodDraft | KindeProfileDraft | KindePlanningDraft | KindeRoutineDraft | KindeExerciseDraft | KindeMeasurementDraft
+type DraftHandle = KindeMealPortionDraft | KindeCustomFoodDraft | KindeProfileDraft | KindePlanningDraft | KindeRoutineDraft | KindeExerciseDraft | KindeMeasurementDraft
     | KindeSleepDraft | KindeStepsDraft | KindeCardioDraft | KindeCycleDraft | KindeWorkoutDraft | KindeHistoryWorkoutDraft;
 type DraftSave = { outcome: MutationOutcome; draftCleared: boolean };
 class OnlineDraftViewChanged extends Error {}
@@ -70,6 +71,9 @@ export type KindeCandidateFitnessRealm = {
     retainForeground: () => boolean;
     revalidateForeground: () => Promise<boolean>;
     submit: (operation: DomainOperationBatch, verifyBasis?: (data: Readonly<UserData>) => boolean) => Promise<MutationOutcome>;
+    openMealPortionDraft: () => Promise<KindeMealPortionDraft>;
+    saveMealPortionDraft: (draft: KindeMealPortionDraft) => Promise<DraftSave>;
+    removeMealPortionDraft: (draft: KindeMealPortionDraft) => Promise<DraftSave>;
     openCustomFoodDraft: () => Promise<KindeCustomFoodDraft>;
     saveCustomFoodDraft: (draft: KindeCustomFoodDraft) => Promise<DraftSave>;
     openProfileDraft: () => Promise<KindeProfileDraft>;
@@ -126,6 +130,7 @@ async function openFitnessRealm({
     let closed = false;
     let busy = false;
     let visible: KindeCandidateFitnessSnapshot | null = null;
+    let mealPortionDraft: KindeMealPortionController | null = null;
     let customFoodDraft: KindeCatalogDraftController<KindeCustomFoodDraft> | null = null;
     let profileDraft: KindeCatalogDraftController<KindeProfileDraft> | null = null;
     let planningDraft: KindeCatalogDraftController<KindePlanningDraft> | null = null;
@@ -211,6 +216,8 @@ async function openFitnessRealm({
     const request = { expected: principal, stillCurrent: current, send, browserCookies };
     const readinessRequest = { ...request, ...(continuity ? { continuity } : {}) };
     const closeDrafts = () => {
+        mealPortionDraft?.handle.close();
+        mealPortionDraft = null;
         customFoodDraft?.handle.close();
         customFoodDraft = null;
         profileDraft?.handle.close();
@@ -497,10 +504,10 @@ async function openFitnessRealm({
         }
     };
 
-    const openDraft = async <T extends DraftHandle>(
-        create: (data: UserData, scope: KindeDraftScope) => Promise<KindeCatalogDraftController<T>>,
-        register: (controller: KindeCatalogDraftController<T>) => void,
-    ): Promise<T> => {
+    const openDraft = async <C extends KindeCatalogDraftController<DraftHandle>>(
+        create: (data: UserData, scope: KindeDraftScope) => Promise<C>,
+        register: (controller: C) => void,
+    ): Promise<C['handle']> => {
         if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
         if (busy || !visible || !viewPermitted()) throw new KindeCandidateBoundaryError();
         busy = true;
@@ -538,7 +545,7 @@ async function openFitnessRealm({
                 if (result.kind !== 'ready' || !draftCurrent() || readiness !== proof) throw new KindeCandidateBoundaryError();
                 return result.value;
             };
-            let opened: KindeCatalogDraftController<T>;
+            let opened: C;
             try {
                 opened = await create(visible.data, scope);
             } catch (error) {
@@ -559,15 +566,18 @@ async function openFitnessRealm({
         } finally { busy = false; }
     };
 
-    const saveDraft = async (handle: DraftHandle, closure?: KindeWorkoutClosure): Promise<DraftSave> => {
+    const saveDraft = async (handle: DraftHandle, closure?: KindeWorkoutClosure | 'remove-meal'): Promise<DraftSave> => {
         if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
-        const active = [customFoodDraft, profileDraft, planningDraft, routineDraft, exerciseDraft, measurementDraft, sleepDraft, stepsDraft, cardioDraft, cycleDraft,
+        const active = [mealPortionDraft, customFoodDraft, profileDraft, planningDraft, routineDraft, exerciseDraft, measurementDraft, sleepDraft, stepsDraft, cardioDraft, cycleDraft,
             workoutDraft, historyWorkoutDraft]
             .find(draft => draft?.handle === handle);
         if (busy || !visible || !viewPermitted() || !active) throw new KindeCandidateBoundaryError();
-        if (closure && workoutDraft?.handle !== handle) throw new KindeCandidateBoundaryError();
-        const { operation, beforeCommit, clearAfterCommit, verifyConfirmed } = closure && workoutDraft
-            ? workoutDraft.prepare(visible.data, closure) : active.prepare(visible.data);
+        if (closure === 'remove-meal' && mealPortionDraft?.handle !== handle) throw new KindeCandidateBoundaryError();
+        if (closure && closure !== 'remove-meal' && workoutDraft?.handle !== handle) throw new KindeCandidateBoundaryError();
+        const { operation, beforeCommit, clearAfterCommit, verifyConfirmed } = closure === 'remove-meal' && mealPortionDraft
+            ? mealPortionDraft.prepareRemoval(visible.data)
+            : closure && closure !== 'remove-meal' && workoutDraft
+                ? workoutDraft.prepare(visible.data, closure) : active.prepare(visible.data);
         let draftCleared = false;
         try {
             const outcome = await submit(operation, beforeCommit, async () => {
@@ -616,6 +626,16 @@ async function openFitnessRealm({
             if (!busy) closeDrafts();
             return submit(operation, verifyBasis ? record => !!record && verifyBasis(record.data) : undefined);
         },
+        openMealPortionDraft: () => {
+            if (protocol !== 4) throw new KindeCandidateBoundaryError();
+            return openDraft((data, scope) => {
+                mealPortionDraft?.handle.close();
+                mealPortionDraft = null;
+                return openKindeCandidateMealPortionDraft(scope, data);
+            }, draft => { mealPortionDraft = draft; });
+        },
+        saveMealPortionDraft: saveDraft,
+        removeMealPortionDraft: draft => saveDraft(draft, 'remove-meal'),
         openCustomFoodDraft: () => {
             if (protocol !== 4) throw new KindeCandidateBoundaryError();
             return openDraft((data, scope) => {

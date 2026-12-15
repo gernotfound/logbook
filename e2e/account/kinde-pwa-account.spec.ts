@@ -996,3 +996,53 @@ test('P4 food creation shares one encrypted draft between archive and meals, wit
         expect(activeReplicaCount()).toBe(0);
     }, { onlineAccount: true });
 });
+
+test('P4 meal portion recovers an incomplete input after navigation and reload, without automatic save', async ({ browser }) => {
+    test.setTimeout(120_000);
+    await withKindeHostedPwa(browser, async ({ first, receipts, activeReplicaCount }) => {
+        await first.bringToFront();
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        await openKindeAccountArchive(first, 'nutrition', 'Alimenti');
+        await first.getByRole('button', { name: 'Crea alimento', exact: true }).click();
+        await first.getByLabel('Nome alimento *').fill('Pasto sintetico');
+        await first.getByLabel('Pro (g)', { exact: true }).fill('10');
+        await first.getByLabel('Carbo (g)', { exact: true }).fill('20');
+        await first.getByLabel('Grassi (g)', { exact: true }).fill('5');
+        await first.getByRole('button', { name: 'Salva alimento', exact: true }).click();
+        await expect.poll(receipts).toBe(1);
+        await first.getByRole('button', { name: 'Aggiungi Pasto sintetico a Pranzo' }).click();
+        await expect.poll(receipts).toBe(2);
+        await openKindeAccountArchive(first, 'nutrition', 'Pasti');
+        await first.getByRole('button', { name: 'Modifica porzione di Pasto sintetico' }).click();
+        const quantity = first.getByLabel(/^Quantità \(/);
+        await quantity.fill('');
+        await first.getByLabel('Pasto', { exact: true }).selectOption('Cena');
+        const rawDraft = () => first.evaluate(() => Object.keys(localStorage)
+            .filter(key => key.endsWith(':sealed:draft_meal_portion')).map(key => localStorage.getItem(key)));
+        const sealed = await rawDraft();
+        expect(sealed).toHaveLength(1);
+        expect(sealed[0]).toMatch(/^tlb-sealed:v1:/);
+        expect(receipts()).toBe(2);
+        await first.getByRole('button', { name: 'Chiudi modifica porzione' }).click();
+        await expect(quantity).toHaveCount(0);
+        await first.getByRole('button', { name: 'Riprendi bozza porzione' }).click();
+        await expect(quantity).toHaveValue('');
+        await first.getByRole('tab', { name: 'Storico', exact: true }).click();
+        await first.reload();
+        await openKindeAccountArchive(first, 'nutrition', 'Pasti');
+        await expect(quantity).toHaveValue('');
+        await expect(first.getByLabel('Pasto', { exact: true })).toHaveValue('Cena');
+        expect(await rawDraft()).toEqual(sealed);
+        expect(receipts()).toBe(2);
+        await quantity.fill('150');
+        await first.getByRole('button', { name: 'Salva', exact: true }).click();
+        await expect.poll(receipts).toBe(3);
+        await expect.poll(rawDraft).toEqual([]);
+        await expect(first.getByRole('button', { name: 'Modifica porzione di Pasto sintetico' })).toContainText('150');
+        expect(activeReplicaCount()).toBe(0);
+    }, { onlineAccount: true });
+});

@@ -23,6 +23,7 @@ const targetSchema = z.discriminatedUnion('kind', [
     z.strictObject({ kind: z.literal('entity'), collection: z.enum(['routines', 'library', 'trainingCycles', 'history', 'customFoods']), id: businessId }),
     z.strictObject({ kind: z.literal('day-fields'), date, fields: z.array(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]*$/)).min(1).max(64) }),
     z.strictObject({ kind: z.literal('cardio'), date, id: businessId }),
+    z.strictObject({ kind: z.literal('meal-portion'), date, id: businessId }),
     z.strictObject({ kind: z.literal('nutrition-planning') }),
     z.strictObject({ kind: z.literal('profile-fields'), fields: z.array(z.enum(['dob', 'height', 'gender'])).min(1).max(3) }),
     z.strictObject({ kind: z.literal('active-workout') }),
@@ -49,6 +50,8 @@ export function onlineDraftTarget(operations: readonly DomainOperation[]): Targe
         case 'exercise.edit': return entity('library', op.id);
         case 'training-cycle.upsert': return entity('trainingCycles', op.cycle.id);
         case 'history.upsert': return entity('history', op.workout.id);
+        case 'nutrition-meal.edit':
+        case 'nutrition-meal.delete': return valid({ kind: 'meal-portion', date: op.date, id: op.mealId });
         case 'food.upsert':
         case 'food.edit': return entity('customFoods', op.food.id);
         case 'profile.patch': return valid({ kind: 'profile-fields', fields: Object.keys(op.patch).sort() });
@@ -73,6 +76,7 @@ export function readOnlineDraftTarget(data: UserData, target: Target): unknown {
             return target.fields.map(field => day && Object.hasOwn(day, field) && day[field] !== undefined
                 ? { value: day[field] } : null);
         }
+        case 'meal-portion': return { meal: data.nutrition?.[target.date]?.meals?.find(item => item.id === target.id) ?? null };
         case 'cardio': return data.nutrition?.[target.date]?.cardioSessions?.find(item => item.id === target.id) ?? null;
         case 'profile-fields': return target.fields.map(field => data.profile?.[field] === undefined ? null : { value: data.profile[field] });
         case 'nutrition-planning': return { plan: data.nutritionPlanning ?? null, origin: data.nutritionPlanningOrigin ?? null };
