@@ -14,8 +14,8 @@ const valuesSchema = z.strictObject({
     kcal: rawNumber.optional(), carbs: rawNumber.optional(), pro: rawNumber.optional(), fat: rawNumber.optional(),
 });
 const activeSchema = z.strictObject({
-    id: idSchema, basis: z.json(), location: z.enum(['meals', 'archive']), values: valuesSchema,
-});
+    id: idSchema, basis: z.union([z.null(), z.record(z.string(), z.json())]), location: z.enum(['meals', 'archive']), values: valuesSchema,
+}).refine(record => record.basis === null || normalizeBusinessId(record.basis.id) === normalizeBusinessId(record.id));
 const recordSchema = z.strictObject({ version: z.literal(1), submitted: z.boolean(), active: activeSchema.nullable() })
     .refine(record => !record.submitted || record.active !== null);
 type RecordDraft = z.infer<typeof recordSchema>;
@@ -32,7 +32,7 @@ export type KindeCustomFoodDraft = {
 
 const findFood = (foods: Food[] | undefined, id: string | number) =>
     foods?.find(food => normalizeBusinessId(food.id) === normalizeBusinessId(id));
-const basisFor = (food: Food | undefined) => food ? z.json().parse(JSON.parse(JSON.stringify(food))) : null;
+const basisFor = (food: Food | undefined) => food ? z.record(z.string(), z.json()).parse(JSON.parse(JSON.stringify(food))) : null;
 const matches = (active: ActiveCustomFoodDraft, foods: Food[] | undefined) =>
     equal(active.basis, basisFor(findFood(foods, active.id)));
 

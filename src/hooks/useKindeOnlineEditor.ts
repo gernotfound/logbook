@@ -34,7 +34,9 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
                 try {
                     handle = await openCurrent(active);
                     if (cancelled || !witness.isCurrent()) { handle.close(); return; }
-                    setOpened({ snapshot, draft: handle, isCurrent: witness.isCurrent });
+                    // The same snapshot may be shown again after leaving this tab.
+                    // A released device lease must not become visible again.
+                    setOpened({ snapshot, draft: handle, isCurrent: () => !cancelled && witness.isCurrent() });
                     setError(null);
                 } catch {
                     if (!cancelled) setError(snapshot);

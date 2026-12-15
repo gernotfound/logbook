@@ -48,7 +48,8 @@ export function useKindeCustomFoodEditor(realm: Realm, snapshot: Snapshot | null
         } catch { if (current()) void showAlert('Impossibile conservare la modifica. La bozza precedente è conservata.'); }
     };
     const save = async (): Promise<boolean> => {
-        if (!handle || !active || !current() || submitted) return false;
+        const session = realm.captureEditWitness();
+        if (!handle || !active || !current() || !session?.isCurrent() || submitted) return false;
         const validation = validateCustomFood(customFoodValidationInput(active.values));
         if (!validation.isValid || !validation.cleanData) {
             await showAlert('Attenzione: errori nei dati dell’alimento:\n' + Object.values(validation.errors).join('\n'));
@@ -61,7 +62,7 @@ export function useKindeCustomFoodEditor(realm: Realm, snapshot: Snapshot | null
             }
             const result = await lease.save();
             if (result.outcome.kind !== 'cloud-acknowledged' || !result.draftCleared) return false;
-            if (active.basis !== null && active.location === 'meals' && lease.entry?.isCurrent()) select('archive');
+            if (active.basis !== null && active.location === 'meals' && session.isCurrent()) select('archive');
             return true;
         } catch { if (current()) await showAlert('Errore durante il salvataggio dell’alimento.'); return false; }
     };

@@ -978,6 +978,10 @@ test('P4 food creation shares one encrypted draft between archive and meals, wit
         await expect(first.getByRole('tab', { name: 'Alimenti', selected: true })).toBeVisible();
         await expect(first.getByLabel('Nome alimento *')).toHaveValue('Alimento privato');
         await expect(first.getByLabel('Pro (g)', { exact: true })).toHaveValue('5');
+        await first.getByRole('tab', { name: 'Storico', exact: true }).click();
+        await first.getByRole('tab', { name: 'Alimenti', exact: true }).click();
+        await expect(first.getByLabel('Nome alimento *')).toHaveValue('Alimento privato');
+        expect(await rawDraft()).toEqual(sealed);
         await first.reload();
         await openKindeAccountArchive(first, 'nutrition', 'Alimenti');
         await expect(first.getByLabel('Nome alimento *')).toHaveValue('Alimento privato');
