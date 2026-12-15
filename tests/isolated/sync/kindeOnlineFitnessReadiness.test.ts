@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'idb-keyval';
 import { uid, owner, principal, firstPartySession, bootstrapMocks } from './kindeOwnerBootstrapFixture';
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
@@ -171,6 +171,21 @@ describe('authenticated online domain submission', () => {
 });
 
 describe('Protocol 4 shared fitness realm (not public activation)', () => {
+    beforeEach(() => {
+        const held = new Set<string>();
+        vi.stubGlobal('navigator', { locks: {
+            request: async (name: string, options: { ifAvailable?: boolean }, callback: (lock: { name: string } | null) => Promise<unknown>) => {
+                if (held.has(name)) {
+                    if (options.ifAvailable) return callback(null);
+                    throw new Error('Unexpected competing blocking lock: ' + name);
+                }
+                held.add(name);
+                try { return await callback({ name }); }
+                finally { held.delete(name); }
+            },
+        } });
+    });
+
     it('reuses the ordinary editor controllers and refreshes the same server archive', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
