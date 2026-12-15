@@ -488,10 +488,42 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(localStorage.getItem(slot)).toBe(raw);
                 recovered.write({ ...recovered.initial.active!.values, carbs: '20' });
                 expect(await next.saveCustomFoodDraft(recovered)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
-                expect(next.snapshot()?.data.customFoods).toEqual([expect.objectContaining({ id: created.id, name: 'Alimento privato', carbs: 20 })]);
+                expect(next.snapshot()?.data.customFoods).toEqual([expect.objectContaining({ id: created.id, name: 'Alimento privato', carbs: 20, isCustom: true })]);
                 expect(localStorage.getItem(slot)).toBeNull();
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
             } finally { next.close(); }
+        } finally { f.close(); }
+    });
+
+    it('round-trips personal exercise creation and food duplication/edit through the real P4 writer without losing the origin flag', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const realm = await openKindeOnlineFitnessRealm({ ...firstPartySession(f, (_path, _init, response) => response), expected: principal });
+            try {
+                const exercise = await realm.openExerciseDraft();
+                exercise.write({ ...exercise.initial.values, name: 'Rematore sintetico' });
+                expect(await realm.saveExerciseDraft(exercise)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+                const saved = realm.snapshot()?.data.library?.find(item => item.name === 'Rematore sintetico');
+                expect(saved).toMatchObject({ isDefault: false, name: 'Rematore sintetico' });
+                expect(localStorage.getItem(protectedDeviceKey('draft_exercise', owner))).toBeNull();
+
+                const food = { id: 'food-created', name: 'Alimento sintetico', kcal: 100, carbs: 20, pro: 5, fat: 0 };
+                await expect(realm.submit({ type: 'food.upsert', food })).resolves.toMatchObject({ kind: 'cloud-acknowledged' });
+                const duplicate = { ...food, id: 'food-duplicate', name: 'Copia sintetica', isCustom: false };
+                await expect(realm.submit({ type: 'food.upsert', food: duplicate })).resolves.toMatchObject({ kind: 'cloud-acknowledged' });
+                const draft = await realm.openCustomFoodDraft();
+                const opened = draft.start('meals', food.id);
+                draft.write({ ...opened.values, name: 'Alimento corretto' });
+                expect(await realm.saveCustomFoodDraft(draft)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+                expect(realm.snapshot()?.data.customFoods).toEqual([
+                    expect.objectContaining({ id: food.id, name: 'Alimento corretto', isCustom: true, kcal: 100 }),
+                    expect.objectContaining({ id: duplicate.id, name: 'Copia sintetica', isCustom: true, kcal: 100 }),
+                ]);
+                expect(f.count('online_sync_receipts', uid)).toBe(4);
+                expect(localStorage.getItem(protectedDeviceKey('draft_custom_food', owner))).toBeNull();
+                expect(f.count('sync_replicas', uid)).toBe(0);
+            } finally { realm.close(); }
         } finally { f.close(); }
     });
 

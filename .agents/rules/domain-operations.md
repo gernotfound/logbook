@@ -142,7 +142,7 @@ registrare una nuova assunzione per quell'ID.
 
 `food.edit` richiede un alimento già presente nell'archivio personale al
 momento del commit, anche con un ID numerico valido come zero. Crea e
-duplica tramite `food.upsert` con un nuovo ID. La rimozione della voce
+duplica tramite `food.upsert` con un nuovo ID, esplicitamente personale (`isCustom: true`); una modifica conserva l'origine della voce presente. La creazione di esercizi personali registra `isDefault: false`. Il reducer deve produrre questi flag prima della proiezione, così il confronto integrale P4 fra intento e readback resta esatto e il ledger della bozza non dipende da normalizzazioni implicite. La rimozione della voce
 non cambia le copie nutrizionali già registrate nei pasti.
 
 `routine.edit` applica nome ed esercizi alla scheda presente al momento del

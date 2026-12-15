@@ -21,7 +21,10 @@ type LibraryCatalogOperation = Extract<DomainOperation, { type:
 export function applyLibraryCatalogOperation(data: UserData, operation: LibraryCatalogOperation): void {
     switch (operation.type) {
         case 'exercise.upsert': {
-            const exercise = { ...operation.exercise, id: requireId(operation.exercise.id, 'Esercizio') };
+            // The cloud projection adds the personal-origin flag. Record it at
+            // the domain boundary so the reducer and authenticated readback agree.
+            const exercise = { ...operation.exercise, id: requireId(operation.exercise.id, 'Esercizio'),
+                isDefault: operation.exercise.isDefault ?? false };
             data.library = upsertById(data.library, exercise, item => requireId(item.id, 'Esercizio'), 'Archivio esercizi')
                 .sort((a, b) => a.name.localeCompare(b.name, 'it'));
             break;
@@ -34,7 +37,7 @@ export function applyLibraryCatalogOperation(data: UserData, operation: LibraryC
             for (const field of EXERCISE_EDITOR_FIELDS) {
                 if (Object.hasOwn(operation.fields, field)) Reflect.set(patch, field, operation.fields[field]);
             }
-            const exercise = applyPatch(existing, patch);
+            const exercise = applyPatch({ ...existing, isDefault: false }, patch);
             data.library = upsertById(data.library, exercise, item => requireId(item.id, 'Esercizio'), 'Archivio esercizi')
                 .sort((a, b) => a.name.localeCompare(b.name, 'it'));
             break;
@@ -60,11 +63,14 @@ export function applyLibraryCatalogOperation(data: UserData, operation: LibraryC
         case 'food.upsert':
         case 'food.edit': {
             const id = requireId(operation.food.id, 'Alimento');
-            if (operation.type === 'food.edit'
-                && !data.customFoods?.some(item => requireId(item.id, 'Alimento') === id)) {
+            const existing = data.customFoods?.find(item => requireId(item.id, 'Alimento') === id);
+            if (operation.type === 'food.edit' && !existing) {
                 throw new Error('Alimento non più presente nell’archivio.');
             }
-            const food = { ...operation.food, id: operation.food.id };
+            // Creation/duplication is personal even when the source was a
+            // catalog food. An edit preserves the existing origin; projection
+            // must not introduce a flag absent from the intended business value.
+            const food = { ...operation.food, id: operation.food.id, isCustom: existing?.isCustom ?? true };
             data.customFoods = upsertById(data.customFoods, food, item => requireId(item.id, 'Alimento'), 'Archivio alimenti');
             break;
         }
