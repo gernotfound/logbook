@@ -32,13 +32,17 @@
 
 ## Percorso multi-sistema e verifica della revoca
 
-1. Classificare contesto **guest locale**, **Kinde identity-only**, **candidato Kinde/D1 fitness**, o **legacy separato**. Registrare quale stato è stato *osservato* e quale è soltanto atteso. Verificare l'account attraverso sessione e prova proporzionata anche quando l'email è cambiata o non è più verificabile; non bloccare automaticamente i diritti.
+1. Classificare contesto **guest locale**, **identità Kinde**, **account fitness online Kinde/D1**, o **residui di servizi ritirati solo se pertinenti**. Registrare quale stato è stato *osservato* e quale è soltanto atteso. Verificare l'account attraverso sessione e prova proporzionata anche quando l'email è cambiata o non è più verificabile; non bloccare automaticamente i diritti.
 2. Prima di ogni azione identificare perimetro e proprietario: dispositivo/IndexedDB, identità e sessioni Kinde, Workers e D1 app/Recovery, eventuali copie/backup/log dei fornitori, casella Gmail e case file. Verificare le capacità e gli accessi disponibili, senza recuperare segreti o dati di altri account.
 3. Per la **revoca salute**, distinguere evento locale pending, conferma trusted, job richiesto/in corso/failed/complete e pulizia locale owner-scoped. Solo lo stato server finale con prove di epoch/chiave/marker applicabili può attestare erasure cloud. La riaccettazione dopo revoca non recupera il journal cancellato e non è consentita sul vecchio archivio. I file esportati e dispositivi perennemente offline non sono rimovibili a distanza.
 4. Per la **cancellazione account**, seguire il contratto candidato [CF-06](../../.agents/rules/account-cf06-erasure.md): deny/anti-resurrection, prova di eliminazione dell'app e Recovery e soltanto alla fine l'identità Kinde. Ricevuta di avvio, timeout, lost ACK o cookie recovery **non** equivalgono a completion.
 5. Per l'**inattività**, la soglia decisa è 12 mesi di calendario UTC dall'ultima attività autenticata osservata online, consultazioni comprese, senza email preventiva. È una **decisione prodotto da validare**, non prova che cron o cancellazione siano attivi. Non utilizzare la sola assenza di sync per dichiarare inattività.
 6. Acquisire le prove minime di esito per ogni sistema realmente interessato; annotare limiti, backup, ragioni di eventuale conservazione o impossibilità. Non esportare dati salute via email non protetta come comodità operativa.
 7. Inviare la risposta con attività compiute, esclusioni motivate, eventuale limitazione/proroga e possibilità di reclamo; chiudere solo dopo la prova della risposta e dell'esito. In caso di impedimento tecnico, mantenere il caso aperto e assegnare il requisito al referente tecnico incaricato senza dichiarare successo.
+
+## Modalità di risposta e limiti del canale
+
+Il PO ha confermato Gmail come unico recapito il 15/12. Non fissare SLA tecnico ordinario; mantenere i termini GDPR anche durante guasti e chiusura del servizio. Una richiesta di assistenza che sostanzialmente esercita un diritto va classificata come tale anche se non cita il GDPR. Non chiedere di inviare backup, foto, misure o documenti sanitari in chiaro; guidare all'export self-service quando sufficiente, verificando invece le ulteriori informazioni o copie dovute dall'art. 15. Se il canale sicuro per una risposta completa manca, registrare e risolvere la dipendenza: non è motivo per ignorare la richiesta. L'identificazione proporzionata non autorizza accesso a dati di altri owner.
 
 ## Scheda minima per un caso di esercizio dei diritti (bozza organizzativa)
 
