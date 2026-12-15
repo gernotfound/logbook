@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { compareRecoveryDocuments, applyRecoveryChoices } from '../../../src/lib/sync/onlineSelectiveRecovery';
+import { compareRecoveryDocuments, compareLegacyRecoveryDocuments, applyRecoveryChoices } from '../../../src/lib/sync/onlineSelectiveRecovery';
 import type { DocumentData } from '../../../src/lib/sync/documentProjection';
 
 const docs = (entries: [string, DocumentData][]) => new Map(entries);
@@ -46,5 +46,28 @@ describe('online recovery comparison without replay', () => {
         const units = compareRecoveryDocuments(before, after, current);
         expect(units[0].status).toBe('conflict');
         expect(() => applyRecoveryChoices(current, units, choices(units[0].id))).toThrow();
+    });
+});
+
+describe('retained V5 data is positive evidence only', () => {
+    it('offers missing records, not deletion or replacement of a different current value', () => {
+        const old = docs([['', { profile: { height: '181', nickname: 'Old' } }],
+            ['nutrition_months/2026-10', { '2026-10-10': { date: '2026-10-10', weight: 80 }, '2026-10-11': { date: '2026-10-11', weight: 81 } }],
+            ['history_months/2026-10', { w1: { id: 'w1', date: '2026-10-10' } }]]);
+        const current = docs([['', { profile: { height: '185', note: 'new' }, activeWorkout: { id: 'w1' } }],
+            ['nutrition_months/2026-10', { '2026-10-10': { date: '2026-10-10', weight: 82 } }]]);
+        const units = compareLegacyRecoveryDocuments(old, current);
+        expect(units.every(unit => unit.parts.every(part => part.original === null))).toBe(true);
+        expect(units.find(unit => unit.id.includes('height'))?.status).toBe('conflict');
+        expect(units.find(unit => unit.id.includes('w1'))?.status).toBe('conflict');
+        expect(units.find(unit => unit.id.includes('2026-10-10'))?.status).toBe('conflict');
+        const available = units.filter(unit => unit.status === 'available');
+        expect(available.map(unit => unit.category)).toEqual(['profile', 'nutrition-day']);
+        const patched = applyRecoveryChoices(current, units, available.map(unit => ({ unitId: unit.id, decision: 'recover' })));
+        expect(patched.get('')).toEqual({ profile: { height: '185', note: 'new', nickname: 'Old' }, activeWorkout: { id: 'w1' } });
+        expect(patched.get('nutrition_months/2026-10')).toEqual({
+            '2026-10-10': { date: '2026-10-10', weight: 82 }, '2026-10-11': { date: '2026-10-11', weight: 81 },
+        });
+        expect(() => applyRecoveryChoices(current, units, choices(units.find(unit => unit.id.includes('height'))!.id))).toThrow();
     });
 });

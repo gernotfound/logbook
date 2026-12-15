@@ -13,7 +13,10 @@ import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticated
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { openKindeCandidateRoutineDraft } from '../../../src/lib/auth/kindeCandidateRoutineDraft';
 import { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenceJson, prepareKindeOnlineDeviceEvidenceJson } from '../../../src/lib/auth/kindeOnlineExport';
-import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
+import { getArchiveRecord, updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
+import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
+import { initializeLocal } from '../../../src/lib/sync/localArchiveBootstrap';
+import type { UserData } from '../../../src/types';
 import { decodeCloudAccountKey } from '../../../src/lib/sync/cloudAccountKeyMaterial';
 import { sealOnlineCloudDocument, openOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { selectBackupDeviceDrafts } from '../../../src/lib/backupDeviceDraftSelection';
@@ -1280,6 +1283,70 @@ describe('Protocol 4 explicit selective recovery', () => {
                 expect(envelope.pending).toBeUndefined();
                 expect(envelope.recoveryResolutions?.length ?? 0).toBe(committed ? 1 : 0);
             } finally { last.release(); }
+        } finally { f.close(); }
+    });
+});
+
+describe('Protocol 4 explicit recovery of retained V5 business', () => {
+    it('converts an actual V5 vault, recovers selected absent days and preserves conflicts and original bytes', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const oldDate = '2026-10-10';
+            const missingDate = '2026-10-11';
+            localStorage.setItem('logbook:v2:' + owner + ':health-consent-generation', '1');
+            const grant = await createAndMigrateVault(owner);
+            let original: unknown;
+            try {
+                await initializeLocal(owner, UserDataSchema.parse({
+                    profile: { height: '180' },
+                    nutrition: { [oldDate]: { date: oldDate, weight: 80 }, [missingDate]: { date: missingDate, weight: 81 } },
+                }) as unknown as UserData);
+                original = await getArchiveRecord(owner);
+                expect(original).toMatchObject({ version: 5, syncProtocolVersion: 3, owner });
+            } finally { grant.release(); }
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: [
+                    { type: 'profile.patch', patch: { height: '190' } },
+                    { type: 'nutrition-day.patch', date: oldDate, patch: { weight: 83 } },
+                ],
+            })).toEqual({ kind: 'acknowledged' });
+            expect(await recoverKindeOnlineSelection({ ...options, choose: async ({ sources, legacyEvidence }) => {
+                expect(legacyEvidence).toBe(true);
+                expect(sources).toHaveLength(1);
+                const source = sources[0];
+                expect(source.origin).toBe('previous-archive');
+                const missing = source.units.find(unit => unit.id.includes(missingDate))!;
+                const old = source.units.find(unit => unit.id.includes(oldDate))!;
+                expect(missing).toMatchObject({ status: 'available', parts: [{ original: null, proposed: { present: true } }] });
+                expect(old.status).toBe('conflict');
+                return { sourceId: source.sourceId, choices: [{ unitId: missing.id, decision: 'recover' }] };
+            } })).toEqual({ kind: 'cloud-acknowledged' });
+            expect(f.count('online_sync_receipts', uid)).toBe(2);
+            const snapshot = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot);
+            expect(snapshot).toMatchObject({ kind: 'ready', value: { data: { profile: { height: '190' },
+                nutrition: { [oldDate]: { weight: 83 }, [missingDate]: { weight: 81 } } } } });
+            const last = await unlockVaultForOwner(owner);
+            try {
+                const file = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                expect(file.device.envelope.legacyRecovery).toEqual(original);
+                expect(file.device.envelope.recoveryResolutions[0].result).toMatchObject({ kind: 'committed', revision: 3 });
+                await expect(prepareKindeOnlinePortableBackupJson(options)).rejects.toThrow();
+            } finally { last.release(); }
+            expect(await recoverKindeOnlineSelection({ ...options, choose: async ({ sources }) => {
+                const source = sources[0];
+                expect(source.resolved).toContain(JSON.stringify(['legacy-nutrition', missingDate]));
+                expect(source.units.some(unit => unit.id.includes(missingDate))).toBe(false);
+                return { sourceId: source.sourceId, choices: source.units.map(unit => ({ unitId: unit.id, decision: 'keep-current' })) };
+            } })).toEqual({ kind: 'resolved-without-cloud-write' });
+            expect(f.count('online_sync_receipts', uid)).toBe(2);
+            const final = await unlockVaultForOwner(owner);
+            try {
+                const file = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                expect(file.device.envelope.legacyRecovery).toEqual(original);
+                expect(file.device.envelope.recoveryResolutions).toHaveLength(2);
+            } finally { final.release(); }
         } finally { f.close(); }
     });
 });
