@@ -230,7 +230,7 @@ void test('routes only explicitly named POST endpoints to private service bindin
     '/v1/consent/status', '/v1/consent/initial', '/v1/consent/reaccept', '/v1/consent/withdraw', '/v1/account/activity',
     '/v1/cloud-key/sync', '/v1/cloud-key/recovery-inspect', '/v1/cloud-key/rights-export', '/v1/rights/scan',
     '/v1/sync/read', '/v1/sync/scan', '/v1/sync/receipt',
-    '/v1/sync/commit', '/v1/sync/commit/status', '/v1/sync/online/page', '/v1/sync/online/receipt', '/v1/sync/online/commit',
+    '/v1/sync/commit', '/v1/sync/commit/status', '/v1/sync/online/page', '/v1/sync/online/receipt', '/v1/sync/online/commit', '/v1/sync/online/bulk',
     '/v1/sync/online/status', '/v1/sync/online/convert/stage', '/v1/sync/online/convert/finish', '/v1/sync/replica/claim',
     '/v1/sync/replica/retire', '/v1/sync/replica/status', '/v1/sync/replica/cancel',
   ]) {

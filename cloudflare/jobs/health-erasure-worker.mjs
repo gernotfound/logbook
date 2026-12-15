@@ -144,6 +144,7 @@ WHERE f.uid = ? AND f.consent_revision = ? AND f.fence_epoch = ?
   AND NOT EXISTS (SELECT 1 FROM online_sync_receipts WHERE uid = f.uid)
   AND NOT EXISTS (SELECT 1 FROM online_conversion_documents WHERE uid = f.uid)
   AND NOT EXISTS (SELECT 1 FROM online_conversion_receipts WHERE uid = f.uid)
+  AND NOT EXISTS (SELECT 1 FROM online_bulk_documents WHERE uid = f.uid)
   AND (
     (f.key_disposition = 'destroyed' AND f.key_issued_at_ms IS NOT NULL
       AND EXISTS (SELECT 1 FROM cloud_key_issuance i
@@ -262,6 +263,7 @@ const AWAIT_KEYS = [
   '  AND NOT EXISTS (SELECT 1 FROM online_sync_receipts WHERE uid = health_erasure_jobs.uid)',
   '  AND NOT EXISTS (SELECT 1 FROM online_conversion_documents WHERE uid = health_erasure_jobs.uid)',
   '  AND NOT EXISTS (SELECT 1 FROM online_conversion_receipts WHERE uid = health_erasure_jobs.uid)',
+  '  AND NOT EXISTS (SELECT 1 FROM online_bulk_documents WHERE uid = health_erasure_jobs.uid)',
 ].join('\n');
 
 /**

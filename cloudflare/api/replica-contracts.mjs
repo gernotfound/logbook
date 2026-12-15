@@ -11,7 +11,7 @@ const REPLICA_HANDLER_ROUTES = [
   '/v1/sync/replica/claim', '/v1/sync/replica/retire',
   '/v1/sync/replica/status', '/v1/sync/replica/cancel',
   '/v1/sync/commit', '/v1/sync/commit/status',
-  '/v1/sync/online/page', '/v1/sync/online/receipt', '/v1/sync/online/commit',
+  '/v1/sync/online/page', '/v1/sync/online/receipt', '/v1/sync/online/commit', '/v1/sync/online/bulk',
   '/v1/sync/online/status', '/v1/sync/online/convert/stage', '/v1/sync/online/convert/finish',
 ];
 const BODY_LIMIT_BYTES = new Map(REPLICA_HANDLER_ROUTES.map(path => {

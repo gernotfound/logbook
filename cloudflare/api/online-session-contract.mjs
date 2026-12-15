@@ -109,3 +109,24 @@ export function parseOnlineConversionFinish(raw) {
 export function parseOnlineProtocolQuery(raw) {
   return z.strictObject({ expectedRecoveryGeneration: int.min(1) }).parse(raw);
 }
+
+const bulkScope = inputSchema.omit({ documents:true });
+const bulkStage = bulkScope.extend({
+  phase:z.literal('stage'), requestHash:z.string().regex(HASH),
+  documentCount:int.min(9).max(8192), start:z.boolean(), documents:inputSchema.shape.documents,
+});
+const bulkFinish = bulkScope.extend({
+  phase:z.literal('finish'),
+  manifest:z.array(z.strictObject({path:z.string().max(32).regex(PATH),hash:z.string().regex(HASH)})).min(9).max(8192),
+});
+export function parseOnlineBulk(raw) {
+  const value=z.discriminatedUnion('phase',[bulkStage,bulkFinish]).parse(raw);
+  if (value.consentRevision%2!==1) throw new TypeError('invalid-online-bulk');
+  if (value.phase==='stage') {
+    const {phase:_phase,requestHash:_hash,documentCount:_count,start:_start,...batch}=value;
+    parseOnlineBatch(batch);
+  } else if (value.manifest.some((entry,index)=>index>0 && entry.path<=value.manifest[index-1].path)) {
+    throw new TypeError('invalid-online-bulk-manifest');
+  }
+  return value;
+}

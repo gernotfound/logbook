@@ -264,6 +264,14 @@
       "health-chunk",
       "Exact owner conversion receipt; erase on withdrawal.",
       "Reject stale conversion evidence under independent cutoff."
+    ],
+    "online_bulk_documents": [
+      "uid",
+      "health-ciphertext",
+      "health-chunk",
+      "health-chunk",
+      "Transient encrypted staged bulk upload; not authoritative, erase on withdrawal.",
+      "Never adopt or replay as a current diary."
     ]
   },
   "recovery": {
@@ -566,7 +574,9 @@
         "committed_revision",
         "consent_revision",
         "fence_epoch",
-        "document_count"
+        "document_count",
+        "bulk_manifest_json",
+        "bulk_recovery_generation"
       ],
       "online_conversion_documents": [
         "uid",
@@ -591,6 +601,21 @@
         "fence_epoch",
         "recovery_generation",
         "document_count"
+      ],
+      "online_bulk_documents": [
+        "uid",
+        "path",
+        "batch_id",
+        "request_hash",
+        "session_witness",
+        "expected_revision",
+        "consent_revision",
+        "fence_epoch",
+        "recovery_generation",
+        "document_count",
+        "envelope_json",
+        "envelope_hash",
+        "envelope_bytes"
       ]
     },
     "recovery": {
@@ -724,6 +749,10 @@
         "RESTRICT"
       ],
       "online_conversion_receipts": [
+        "sync_subjects",
+        "RESTRICT"
+      ],
+      "online_bulk_documents": [
         "sync_subjects",
         "RESTRICT"
       ]

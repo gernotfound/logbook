@@ -14,6 +14,7 @@ export const HEALTH_DATA_CLEANUP_TABLES = Object.freeze([
   Object.freeze({ name: 'online_sync_receipts', key: 'batch_id' }),
   Object.freeze({ name: 'online_conversion_documents', key: 'path' }),
   Object.freeze({ name: 'online_conversion_receipts', key: 'uid' }),
+  Object.freeze({ name: 'online_bulk_documents', key: 'path' }),
 ]);
 
 // All owner health children must be absent if the parent subject is absent.
@@ -22,5 +23,5 @@ export const HEALTH_CHILD_TABLES = Object.freeze([
   'sync_state', 'sync_documents', 'sync_receipts', 'sync_replicas', 'sync_replica_mutations',
   'health_consent_acceptances', 'health_erasure_jobs', 'health_erasure_finalizations',
   'cloud_account_keys', 'cloud_key_issuance',
-  'online_sync_receipts', 'online_conversion_documents', 'online_conversion_receipts',
+  'online_sync_receipts', 'online_conversion_documents', 'online_conversion_receipts', 'online_bulk_documents',
 ]);

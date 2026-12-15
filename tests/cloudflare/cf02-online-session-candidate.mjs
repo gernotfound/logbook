@@ -5,7 +5,7 @@ import { runOneHealthErasureStep } from '../../cloudflare/jobs/health-erasure-wo
 import { TERMINAL_HEALTH_ERASURE_PROVEN_SQL } from '../../cloudflare/sql/terminal-health-erasure-proof.mjs';
 import { withFixture, owner, syntheticSessionHash, makeEnv, attempt, call, claim, retire } from './cf02-documents-fixture.mjs';
 import { onlineBatchHash } from '../../cloudflare/api/online-session-contract.mjs';
-import { commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage } from '../../cloudflare/api/online-session-store.mjs';
+import { commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage, writeOnlineBulk } from '../../cloudflare/api/online-session-store.mjs';
 import { finishOnlineConversion, stageOnlineConversionDocument, readOnlineProtocolState } from '../../cloudflare/api/online-conversion-store.mjs';
 
 const witness = 'c'.repeat(64);
@@ -353,6 +353,9 @@ void test('bounded erasure drains all converted documents and receipts before te
   assert.equal(count('online_conversion_documents'),7);
   assert.equal(count('online_conversion_receipts'),1);
   assert.equal(count('online_sync_receipts'),1);
+  const stagedBulk=await bulkFixture(3,'bulk-erasure-test01');
+  await writeOnlineBulk(env,claims,stagedBulk.stage(true,stagedBulk.documents.slice(0,8)));
+  assert.equal(count('online_bulk_documents'),8);
   db.sqlite.prepare('INSERT INTO health_erasure_jobs (uid,consent_revision,fence_epoch,requested_at_ms) VALUES (?,?,?,?)')
     .run(owner,1,5,Date.now()-1000);
   const primary=new D1(db.sqlite), steps=[];
@@ -367,9 +370,79 @@ void test('bounded erasure drains all converted documents and receipts before te
   }
   assert.deepEqual(steps.filter(s=>s.table?.startsWith('online_')).map(s=>[s.table,s.removed]),[
     ['online_sync_receipts',1],['online_conversion_documents',4],['online_conversion_documents',3],['online_conversion_receipts',1],
+    ['online_bulk_documents',4],['online_bulk_documents',4],
   ]);
   assert.equal(steps.at(-1).outcome,'complete');
-  for(const table of ['online_sync_receipts','online_conversion_documents','online_conversion_receipts','cloud_account_keys']) assert.equal(count(table),0);
+  for(const table of ['online_sync_receipts','online_conversion_documents','online_conversion_receipts','online_bulk_documents','cloud_account_keys']) assert.equal(count(table),0);
   assert.equal(db.sqlite.prepare('SELECT '+TERMINAL_HEALTH_ERASURE_PROVEN_SQL+' AS proven FROM sync_subjects s WHERE uid=?').get(owner).proven,1);
   assert.equal(db.sqlite.prepare('SELECT write_protocol FROM sync_state WHERE uid=?').get(owner).write_protocol,4);
+}));
+
+async function bulkFixture(revision=1,id='bulk-archive-00001',sessionWitness=witness) {
+  const paths=['',...Array.from({length:9},(_,i)=>'nutrition_months/2026-0'+(i+1))];
+  const {documents,...scope}=input(id,revision,sessionWitness,paths);
+  const manifest=await Promise.all(documents.map(async ({path,document})=>({path,hash:await onlineBatchHash(document)})));
+  const finish={...scope,phase:'finish',manifest};
+  const query={...scope,requestHash:await onlineBatchHash(finish)};
+  const stage=(start,docs)=>({...query,phase:'stage',documentCount:manifest.length,start,documents:docs});
+  return {documents,finish,query,stage};
+}
+
+void test('large bulk upload is invisible until exact manifest commits all months atomically',()=>withFixture(async db=>{
+  await activateFixture(db);
+  const bulk=await bulkFixture(), before=snapshot(db);
+  assert.equal((await call(db,'online/bulk',bulk.stage(true,bulk.documents.slice(0,8)))).body.outcome,'staged');
+  assert.deepEqual(snapshot(db),before);
+  assert.equal((await call(db,'online/bulk',bulk.finish)).status,503);
+  assert.deepEqual(snapshot(db),before);
+  assert.equal((await call(db,'online/bulk',bulk.stage(false,bulk.documents.slice(8)))).body.outcome,'staged');
+  // A repeated initial page cannot clear the completed prefix.
+  assert.equal((await call(db,'online/bulk',bulk.stage(true,bulk.documents.slice(0,8)))).body.outcome,'staged');
+  const changed=structuredClone(bulk.finish);
+  changed.manifest[9].hash='a'.repeat(64);
+  assert.notEqual((await call(db,'online/bulk',changed)).status,200);
+  assert.deepEqual(snapshot(db),before);
+  const result=await call(db,'online/bulk',bulk.finish);
+  assert.equal(result.status,200);
+  assert.equal(result.body.outcome,'committed');
+  assert.equal(result.body.requestHash,bulk.query.requestHash);
+  assert.equal(result.body.committedRevision,2);
+  assert.equal(snapshot(db).docs.length,10);
+  assert.equal(snapshot(db).receipts.length,1);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM online_bulk_documents').get().n,0);
+  assert.deepEqual((await call(db,'online/receipt',bulk.query)).body,result.body);
+  assert.deepEqual((await call(db,'online/bulk',bulk.finish)).body,result.body);
+  assert.equal(snapshot(db).revision,2);
+}));
+
+void test('bulk apply rolls back documents and receipt on a late row failure; retry is exact',()=>withFixture(async db=>{
+  await activateFixture(db);
+  const bulk=await bulkFixture(),before=snapshot(db),env=makeEnv(db);
+  await writeOnlineBulk(env,claims,bulk.stage(true,bulk.documents.slice(0,8)));
+  await writeOnlineBulk(env,claims,bulk.stage(false,bulk.documents.slice(8)));
+  db.sqlite.exec("CREATE TRIGGER synthetic_bulk_failure BEFORE INSERT ON sync_documents WHEN NEW.path='nutrition_months/2026-09' BEGIN SELECT RAISE(ABORT,'synthetic'); END;");
+  assert.notEqual((await call(db,'online/bulk',bulk.finish)).status,200);
+  assert.deepEqual(snapshot(db),before);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM online_bulk_documents').get().n,10);
+  db.sqlite.exec('DROP TRIGGER synthetic_bulk_failure');
+  assert.equal((await call(db,'online/bulk',bulk.finish)).body.outcome,'committed');
+  assert.equal(snapshot(db).docs.length,10);
+}));
+
+void test('bulk stage cannot publish under a new session, changed revision or Recovery generation',()=>withFixture(async db=>{
+  await activateFixture(db);
+  const bulk=await bulkFixture(), before=snapshot(db);
+  assert.equal((await call(db,'online/bulk',bulk.stage(true,bulk.documents.slice(0,8)))).status,200);
+  const next=replaceSession(db),nextEnv=makeEnv(db,next.claims);
+  assert.equal((await call(db,'online/bulk',bulk.stage(false,bulk.documents.slice(8)),{env:nextEnv})).status,403);
+  assert.equal((await call(db,'online/bulk',bulk.finish,{env:nextEnv})).status,403);
+  assert.deepEqual(snapshot(db),before);
+  const replacement=await bulkFixture(1,'bulk-replacement-01',next.newWitness);
+  assert.equal((await call(db,'online/bulk',replacement.stage(true,replacement.documents.slice(0,8)),{env:nextEnv})).status,200);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM online_bulk_documents WHERE batch_id=?').get(bulk.query.batchId).n,0);
+  assert.equal((await call(db,'online/bulk',{...replacement.finish,expectedRecoveryGeneration:4},{env:nextEnv})).status,409);
+  assert.equal((await call(db,'online/commit',input('bulk-intervening01',1,next.newWitness),{env:nextEnv})).status,200);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM online_bulk_documents').get().n,0);
+  assert.notEqual((await call(db,'online/bulk',replacement.finish,{env:nextEnv})).status,200);
+  assert.equal(snapshot(db).docs.length,1);
 }));

@@ -142,7 +142,7 @@ void test('terminal account completion cannot omit a physical erasure category',
   const requiredEmpty = Object.entries(inventory.application)
     .filter(([, entry]) => ['account-chunk', 'health-chunk', 'health-terminal'].includes(entry[3]))
     .map(([name]) => name);
-  assert.equal(requiredEmpty.length, 11, 'review the physical erasure categories if policy changes');
+  assert.equal(requiredEmpty.length, 12, 'review the physical erasure categories if policy changes');
   for (const name of requiredEmpty) {
     // Match a positive EXISTS inside the BEFORE INSERT fence, not a mere
     // table name or a NOT EXISTS in unrelated trigger code.

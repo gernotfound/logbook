@@ -1,4 +1,4 @@
-import { parseOnlineBatch, onlineBatchHash, parseOnlinePage, parseOnlineDocument, parseOnlineReceiptQuery } from './online-session-contract.mjs';
+import { parseOnlineBatch, onlineBatchHash, parseOnlinePage, parseOnlineDocument, parseOnlineReceiptQuery, parseOnlineBulk } from './online-session-contract.mjs';
 import { activeSessionPredicateSql, activeSessionArgs } from '../auth/session-write-fence.mjs';
 import { requireCurrentIndependentSyncFence } from '../recovery/runtime-sync-fence.mjs';
 
@@ -157,4 +157,81 @@ export async function readOnlineSessionPage(env, claims, input) {
   await requireCurrentIndependentSyncFence(env,claims,generation);
   return {uid:claims.uid,revision:row.revision,fenceEpoch:row.fence_epoch,consentRevision:row.consent_revision,recoveryGeneration:generation,
     documents,nextAfter:complete?null:documents.at(-1).path,complete};
+}
+
+/** Bounded upload of the already-durable bulk intent. Only the final
+ * manifest receipt changes the diary. Repeating start for the same attempt
+ * preserves its prefix; replacing a stale upload cannot change business. */
+export async function writeOnlineBulk(env,claims,raw,expectedGeneration=null,beforeWrite=async()=>{}) {
+  const input=parseOnlineBulk(raw);
+  checkClaims(claims,input);
+  const generation=await requireCurrentIndependentSyncFence(env,claims,expectedGeneration);
+  if (input.expectedRecoveryGeneration!==generation) throw new OnlineCommitConflict('recovery-generation-changed');
+  const hash=input.phase==='stage'?input.requestHash:await onlineBatchHash(input);
+  const before=await observe(env,claims,input,hash,generation);
+  if (!before.sameSession) throw new OnlineCommitConflict('session-replaced');
+  if (before.outcome==='committed') {
+    await requireCurrentIndependentSyncFence(env,claims,generation);
+    return before;
+  }
+  if (before.outcome!=='retryable') throw new OnlineCommitConflict('revision-changed');
+  // The CASE couples trusted AuthGate's token hash and legal receipt to
+  // the primary transaction, in addition to the SQL witness/revision guard.
+  const hashSql=`CASE WHEN ${activeSessionPredicateSql}
+    AND EXISTS (SELECT 1 FROM auth_sessions t WHERE t.token_hash=? AND t.csrf_hash=?)
+    AND EXISTS (SELECT 1 FROM health_consent_acceptances c WHERE c.uid=? AND c.consent_revision=?
+      AND c.privacy_version=? AND c.terms_version=?) THEN ? ELSE '' END`;
+  const hashArgs=[...activeSessionArgs(claims.sessionHash,claims.uid,claims.fenceEpoch),
+    claims.sessionHash,input.sessionWitness,claims.uid,input.consentRevision,
+    env.CONSENT_PRIVACY_VERSION,env.CONSENT_TERMS_VERSION,hash];
+  if (input.phase==='stage') {
+    const entries=await Promise.all(input.documents.map(async ({path,document})=>{
+      const envelope=JSON.stringify(document);
+      return {path,envelope,hash:await onlineBatchHash(document),bytes:new TextEncoder().encode(envelope).byteLength};
+    }));
+    const statements=[];
+    // If the session or base changes, the first guarded INSERT aborts the
+    // entire batch, including this deletion of obsolete transient uploads.
+    if (input.start) statements.push(env.DB.prepare('DELETE FROM online_bulk_documents WHERE uid=? AND batch_id!=?')
+      .bind(claims.uid,input.batchId));
+    for (const entry of entries) statements.push(env.DB.prepare(`INSERT INTO online_bulk_documents
+      (uid,path,batch_id,request_hash,session_witness,expected_revision,consent_revision,fence_epoch,
+        recovery_generation,document_count,envelope_json,envelope_hash,envelope_bytes)
+      VALUES (?,?,?,${hashSql},?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(uid,path) DO NOTHING`).bind(claims.uid,entry.path,input.batchId,...hashArgs,
+      input.sessionWitness,input.expectedRevision,input.consentRevision,input.expectedFenceEpoch,
+      generation,input.documentCount,entry.envelope,entry.hash,entry.bytes));
+    await beforeWrite();
+    await requireCurrentIndependentSyncFence(env,claims,generation);
+    try { await env.DB.batch(statements); } catch { /* Exact primary readback is mandatory. */ }
+    const rows=await env.DB.withSession('first-primary').prepare(`SELECT path,envelope_hash FROM online_bulk_documents
+      WHERE uid=? AND batch_id=? AND request_hash=? AND session_witness=? AND expected_revision=?
+        AND consent_revision=? AND fence_epoch=? AND recovery_generation=? AND document_count=?
+        AND path IN (SELECT value FROM json_each(?))`).bind(claims.uid,input.batchId,hash,input.sessionWitness,
+      input.expectedRevision,input.consentRevision,input.expectedFenceEpoch,generation,input.documentCount,
+      JSON.stringify(entries.map(entry=>entry.path))).all();
+    const after=await observe(env,claims,input,hash,generation);
+    await requireCurrentIndependentSyncFence(env,claims,generation);
+    if (!after.sameSession) throw new OnlineCommitConflict('session-replaced');
+    if (after.outcome==='committed') return after;
+    if (after.outcome!=='retryable') throw new OnlineCommitConflict('revision-changed');
+    if (rows?.results?.length!==entries.length || entries.some(entry=>!rows.results.some(
+      row=>row.path===entry.path && row.envelope_hash===entry.hash))) throw new OnlineCommitConflict('commit-unconfirmed');
+    return {outcome:'staged',batchId:input.batchId,requestHash:hash,paths:entries.map(entry=>entry.path),recoveryGeneration:generation};
+  }
+  await beforeWrite();
+  await requireCurrentIndependentSyncFence(env,claims,generation);
+  try {
+    await env.DB.prepare(`INSERT INTO online_sync_receipts
+      (uid,batch_id,request_hash,session_witness,expected_revision,committed_revision,consent_revision,
+        fence_epoch,document_count,bulk_manifest_json,bulk_recovery_generation)
+      VALUES (?,?,${hashSql},?,?,?,?,?,?,?,?)`).bind(claims.uid,input.batchId,...hashArgs,
+      input.sessionWitness,input.expectedRevision,input.expectedRevision+1,input.consentRevision,
+      input.expectedFenceEpoch,input.manifest.length,JSON.stringify(input.manifest),generation).run();
+  } catch { /* A missing or ambiguous receipt is not a successful import. */ }
+  const result=await observe(env,claims,input,hash,generation);
+  await requireCurrentIndependentSyncFence(env,claims,generation);
+  if (!result.sameSession) throw new OnlineCommitConflict('session-replaced');
+  if (result.outcome!=='committed') throw new OnlineCommitConflict(result.outcome==='retryable'?'commit-unconfirmed':'revision-changed');
+  return result;
 }

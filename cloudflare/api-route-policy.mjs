@@ -28,6 +28,7 @@ const ROUTES = Object.freeze({
   '/v1/sync/online/page': withBodyCap(FITNESS_WRITE, 256),
   '/v1/sync/online/receipt': withBodyCap(FITNESS_WRITE, 512),
   '/v1/sync/online/commit': withBodyCap(FITNESS_WRITE, BATCH_BYTES),
+  '/v1/sync/online/bulk': withBodyCap(FITNESS_WRITE, BATCH_BYTES),
   '/v1/sync/online/status': withBodyCap(FITNESS_WRITE, 128),
   '/v1/sync/online/convert/stage': withBodyCap(FITNESS_WRITE, 2 * MAX_CANDIDATE_DOCUMENT_BYTES + 8_192),
   '/v1/sync/online/convert/finish': withBodyCap(FITNESS_WRITE, 512),
