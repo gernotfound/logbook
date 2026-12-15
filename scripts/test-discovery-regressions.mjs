@@ -219,6 +219,17 @@ await test('all required real PWA upgrade journeys are discovered exactly once r
   assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, stale, kinde, transition, online0, online0, online1] }).join('\n'), /kinde-online-pwa-upgrade.*unsaved.*chromium-1, chromium-1/);
 });
 
+await test('both real P4 upgrade journeys must run exactly once on WebKit', () => {
+  const online0 = 'e2e/pwa/kinde-online-pwa-upgrade.spec.ts › real P4 PWA update preserves unsaved editor ciphertext and blocks an unverifiable reload';
+  const online1 = 'e2e/pwa/kinde-online-pwa-upgrade.spec.ts › real P4 PWA update reconciles a committed lost ACK without resending or clearing other drafts';
+  assert.deepEqual(validateUpgradeShardAssignment({
+    'mobile-safari-1': [online0], 'mobile-safari-4': [online1],
+  }, 'mobile-safari'), []);
+  assert.match(validateUpgradeShardAssignment({ 'mobile-safari-1': [online0] }, 'mobile-safari').join('\n'), /lost ACK.*none/);
+  assert.match(validateUpgradeShardAssignment({ 'mobile-safari-1': [online0, online0, online1] }, 'mobile-safari').join('\n'), /unsaved.*mobile-safari-1, mobile-safari-1/);
+  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [online0, online1] }, 'mobile-safari').join('\n'), /requires exactly one mobile-safari shard/);
+});
+
 await test('the lightweight release notice journey remains in both browser engines', () => {
   const notice = 'e2e/pwa/pwa-release-notice.spec.ts › published release notice survives Safari-style restore and reconnect without navigation';
   assert.deepEqual(validateReleaseNoticeCoverage({ chromium: [notice], 'mobile-safari': [notice] }), []);
@@ -503,10 +514,13 @@ await test('jsdom runner rejects unsafe client endpoints before UI test setup', 
   }
 });
 
-await test('P4 upgrade builds follow actual Chromium selection and never replace the P3 bundle', () => {
+await test('P4 upgrade builds follow actual selection in both engines and never replace the P3 bundle', () => {
   const p4 = '[chromium] › pwa/kinde-online-pwa-upgrade.spec.ts:1:1 › P4 update';
   const p3 = '[chromium] › pwa/kinde-pwa-upgrade.spec.ts:1:1 › existing update';
+  const safariP4 = p4.replace('[chromium]', '[mobile-safari]');
   assert.equal(needsOnlinePwaBuild(p4), true);
+  assert.equal(needsOnlinePwaBuild(safariP4), true);
+  assert.equal(needsAlternatePwaBuild([], safariP4), false);
   assert.equal(needsAlternatePwaBuild([], p4), false);
   assert.equal(needsOnlinePwaBuild(p3), false);
   assert.equal(needsAlternatePwaBuild([], p3), true);

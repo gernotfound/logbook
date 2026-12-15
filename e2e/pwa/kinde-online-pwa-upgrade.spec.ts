@@ -50,14 +50,14 @@ async function updated(page: Page, previousEntry: string | null, nextVersion: st
     await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
 }
 
-test('real P4 PWA update preserves unsaved editor ciphertext and blocks an unverifiable reload', async () => {
+test('real P4 PWA update preserves unsaved editor ciphertext and blocks an unverifiable reload', async ({ browser, browserName }) => {
     test.setTimeout(150_000);
     const pwa = builds();
     // TLS trust is restricted to this loopback synthetic fixture, exactly as
     // for the original P3 real-worker tests.
-    const browser = await chromium.launch({ args: ['--ignore-certificate-errors'] });
+    const launched = browserName === 'chromium' ? await chromium.launch({ args: ['--ignore-certificate-errors'] }) : null;
     try {
-        await withKindeHostedPwa(browser, async ({ first, receipts, activeReplicaCount, onlineActivationReceipts, switchPwaBuild }) => {
+        await withKindeHostedPwa(launched ?? browser, async ({ first, receipts, activeReplicaCount, onlineActivationReceipts, switchPwaBuild }) => {
             await startAccount(first);
             expect(await release(first)).toContain(pwa.previousVersion + ' ');
             expect(onlineActivationReceipts()).toBe(1);
@@ -138,15 +138,15 @@ test('real P4 PWA update preserves unsaved editor ciphertext and blocks an unver
             expect(activeReplicaCount()).toBe(0);
             expect(onlineActivationReceipts()).toBe(1);
         }, { onlineAccount: true, pwaBuilds: pwa });
-    } finally { await browser.close(); }
+    } finally { await launched?.close(); }
 });
 
-test('real P4 PWA update reconciles a committed lost ACK without resending or clearing other drafts', async () => {
+test('real P4 PWA update reconciles a committed lost ACK without resending or clearing other drafts', async ({ browser, browserName }) => {
     test.setTimeout(150_000);
     const pwa = builds();
-    const browser = await chromium.launch({ args: ['--ignore-certificate-errors'] });
+    const launched = browserName === 'chromium' ? await chromium.launch({ args: ['--ignore-certificate-errors'] }) : null;
     try {
-        await withKindeHostedPwa(browser, async ({
+        await withKindeHostedPwa(launched ?? browser, async ({
             first, receipts, activeReplicaCount, onlineActivationReceipts, switchPwaBuild,
             loseOnlineCommitReply, restoreOnlineReceiptReadback, onlineCommitRequests,
         }) => {
@@ -194,5 +194,5 @@ test('real P4 PWA update reconciles a committed lost ACK without resending or cl
             expect(activeReplicaCount()).toBe(0);
             expect(onlineActivationReceipts()).toBe(1);
         }, { onlineAccount: true, pwaBuilds: pwa });
-    } finally { await browser.close(); }
+    } finally { await launched?.close(); }
 });

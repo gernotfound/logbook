@@ -32,5 +32,5 @@ export function needsOnlinePwaBuild(listing) {
   const discovered = listing.split(/\r?\n/).filter(line => /^\s*\[(?:chromium|mobile-safari)\]\s+›\s+/.test(line));
   if (!discovered.length) throw new Error('Playwright --list did not report any recognized test identities');
   return discovered.some(line =>
-    /^\s*\[chromium\]\s+›\s+(?:e2e[\\/])?pwa[\\/]kinde-online-pwa-upgrade\.spec\.ts:\d+:\d+\s+›\s+/.test(line));
+    /^\s*\[(?:chromium|mobile-safari)\]\s+›\s+(?:e2e[\\/])?pwa[\\/]kinde-online-pwa-upgrade\.spec\.ts:\d+:\d+\s+›\s+/.test(line));
 }
