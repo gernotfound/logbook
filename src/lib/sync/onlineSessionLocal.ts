@@ -59,6 +59,13 @@ const pendingSchema = z.strictObject({
     batch: batchSchema, requestHash: hash, changes: z.array(change).min(1).max(MAX_ONLINE_DOCUMENTS),
     closedWorkoutIds: closureIdsSchema.optional(),
 });
+// Preserve only the affected preimages when a pending intent leaves the
+// editable archive. The old server snapshot would otherwise be replaced by
+// refresh, making an actual local change indistinguishable from stale data.
+const recoveryBaseSchema = z.strictObject({ path, previous: localDocument.omit({ path: true }).nullable() });
+const recoverySchema = pendingSchema.extend({
+    baseDocuments: z.array(recoveryBaseSchema).min(1).max(MAX_ONLINE_DOCUMENTS),
+});
 const guestSourceSchema = z.strictObject({
     intentId: z.string().regex(/^[a-f0-9]{32}$/), sourceDigest: hash,
     guestGeneration: z.string().regex(/^[a-f0-9]{32}$/), guestCiphertextDigest: hash,
@@ -74,7 +81,7 @@ const archiveSchema = z.strictObject({
     version: z.literal(6), dataSchemaVersion: z.literal(1), syncProtocolVersion: z.literal(4),
     owner: z.string(), sessionWitness: hash, fenceEpoch: positive, consentRevision: generation, recoveryGeneration: positive,
     revision: int, serverRevision: int, documents: z.array(localDocument),
-    pending: pendingSchema.optional(), recovery: z.array(pendingSchema).optional(),
+    pending: pendingSchema.optional(), recovery: z.array(recoverySchema).optional(),
     legacyRecovery: z.record(z.string(), z.unknown()).optional(),
     guestImport: guestImportSchema.optional(),
     closedWorkoutIds: closureIdsSchema.optional(),
@@ -206,6 +213,12 @@ function parseArchive(raw: unknown, owner: string): Archive {
     const ids = new Set(pending ? [pending.batch.batchId] : []);
     for (const recovery of archive.recovery ?? []) {
         validatePending(recovery, archive.consentRevision);
+        const changedPaths = new Set(recovery.changes.map(entry => entry.path));
+        if (!uniquePaths(recovery.baseDocuments) || recovery.baseDocuments.length !== changedPaths.size) fail();
+        for (const { path, previous } of recovery.baseDocuments) {
+            if (!changedPaths.has(path) || (previous && previous.revision > recovery.batch.expectedRevision)) fail();
+            if (previous) validatedBusiness(path, previous.business);
+        }
         if (ids.has(recovery.batch.batchId) || recovery.batch.expectedRevision > archive.serverRevision
             || recovery.batch.expectedRecoveryGeneration > archive.recoveryGeneration) fail();
         ids.add(recovery.batch.batchId);
@@ -556,7 +569,18 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
                 checkCurrent(scope);
                 if (proof.outcome === 'retryable') return 'pending';
             }
-            if (proof?.outcome !== 'committed') recovery.push(pending);
+            if (proof?.outcome !== 'committed') {
+                // The durable pending record and its preimages are read from
+                // the same authenticated archive; the transaction below
+                // requires that archive to remain unchanged until quarantine.
+                if (!before) fail();
+                const prior = new Map(before.documents.map(doc => [doc.path, doc]));
+                const baseDocuments = pending.changes.map(({ path }) => {
+                    const previous = prior.get(path);
+                    return { path, previous: previous ? { revision: previous.revision, business: previous.business } : null };
+                });
+                recovery.push({ ...pending, baseDocuments });
+            }
         }
         const snapshot = await readCompleteOnlineSnapshot(scope, accountKey, transport);
         if (snapshot.revision < (before?.serverRevision ?? 0)
