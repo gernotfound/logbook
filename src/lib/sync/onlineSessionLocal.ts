@@ -17,6 +17,7 @@ import { findLossyNormalization } from './businessNormalizationIntegrity';
 import { validateLocalEnvelope } from './localEnvelopeValidation';
 import { readGuestKindeAccountEscrow } from './guestKindeAccountEscrowRepository';
 import { withGuestLifecycleLock } from './guestLifecycleLock';
+import { normalizeBusinessId, requireBusinessId } from '../businessIdentity';
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const path = z.string().regex(/^(?:(?:history_months|nutrition_months)\/[0-9]{4}-(?:0[1-9]|1[0-2]))?$/);
@@ -42,8 +43,11 @@ const batchSchema = z.strictObject({
     expectedFenceEpoch: positive, consentRevision: generation,
     documents: z.array(z.strictObject({ path, document: sealed })).min(1).max(8),
 });
+const closureIdsSchema = z.array(z.string().refine(id => normalizeBusinessId(id) === id))
+    .refine(ids => new Set(ids).size === ids.length);
 const pendingSchema = z.strictObject({
     batch: batchSchema, requestHash: hash, changes: z.array(change).min(1).max(8),
+    closedWorkoutIds: closureIdsSchema.optional(),
 });
 const archiveSchema = z.strictObject({
     version: z.literal(6), dataSchemaVersion: z.literal(1), syncProtocolVersion: z.literal(4),
@@ -51,6 +55,7 @@ const archiveSchema = z.strictObject({
     revision: int, serverRevision: int, documents: z.array(localDocument),
     pending: pendingSchema.optional(), recovery: z.array(pendingSchema).optional(),
     legacyRecovery: z.record(z.string(), z.unknown()).optional(),
+    closedWorkoutIds: closureIdsSchema.optional(),
 });
 type Batch = z.infer<typeof batchSchema>;
 type Pending = z.infer<typeof pendingSchema>;
@@ -232,11 +237,22 @@ export async function readOnlineLocalArchive(scope: Scope): Promise<Archive> {
     return archive;
 }
 
+/** Offline reload verification is a durability check, not an edit grant. */
+export async function assertOnlineLocalArchiveDurable(expected: Pick<Scope, 'owner' | 'sessionWitness' | 'consentRevision' | 'fenceEpoch' | 'recoveryGeneration'>) {
+    const archive = parseArchive(await getArchiveRecord<unknown>(expected.owner), expected.owner);
+    if (archive.consentRevision !== expected.consentRevision || archive.fenceEpoch !== expected.fenceEpoch
+        || archive.sessionWitness !== expected.sessionWitness || archive.recoveryGeneration !== expected.recoveryGeneration) fail();
+}
+
+function closureLedger(previous?: readonly string[], added?: readonly string[]) {
+    return [...new Set([...(previous ?? []), ...(added ?? [])])];
+}
+
 /** Stage one complete set of document replacements, never a partial document
  * or a rebase. New edits wait until the one pending save is resolved. */
 export async function stageOnlineLocalSave(
     scope: Scope, expectedRevision: number, replacements: ReadonlyArray<Change>, accountKey: Uint8Array,
-    beforeCommit?: (archive: Readonly<Archive>) => boolean,
+    beforeCommit?: (archive: Readonly<Archive>) => boolean, closedWorkoutIds: readonly string[] = [],
 ): Promise<Pending> {
     checkOnline(scope);
     checkAccountKey(accountKey);
@@ -256,7 +272,9 @@ export async function stageOnlineLocalSave(
                 entry.business, expectedRevision + 1, scope.consentRevision),
         })),
     });
-    const pending: Pending = { batch, changes, requestHash: await digest(canonical(batch)) };
+    const closures = closureIdsSchema.parse([...closedWorkoutIds]);
+    const pending: Pending = { batch, changes, requestHash: await digest(canonical(batch)),
+        ...(closures.length ? { closedWorkoutIds: closures } : {}) };
     // Do not start a new durable transaction after an observed disconnect.
     // Once started, its identity fence still protects completion if the wire drops.
     checkOnline(scope);
@@ -346,8 +364,9 @@ async function resumeLocked(
         const docs = new Map(current.documents.map(doc => [doc.path, doc]));
         for (const change of pending.changes) docs.set(change.path, { ...change, revision: committedRevision });
         const { pending: _pending, ...rest } = current;
+        const closedWorkoutIds = closureLedger(current.closedWorkoutIds, pending.closedWorkoutIds);
         return parseArchive({ ...rest, serverRevision: committedRevision, revision: current.revision + 1,
-            documents: [...docs.values()] }, scope.owner);
+            documents: [...docs.values()], ...(closedWorkoutIds.length ? { closedWorkoutIds } : {}) }, scope.owner);
     });
     checkCurrent(scope);
     return 'acknowledged';
@@ -430,6 +449,8 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
                     || (actual._sync.revision === proof.committedRevision && !equal(actual, document))) fail();
             }
         }
+        const closedWorkoutIds = closureLedger(before?.closedWorkoutIds,
+            proof?.outcome === 'committed' ? pending?.closedWorkoutIds : undefined);
         await updateArchiveRecord<unknown>(scope.owner, currentRaw => {
             checkCurrent(scope);
             const current = currentRaw === undefined ? undefined : parseArchive(currentRaw, scope.owner);
@@ -441,6 +462,7 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
                 revision: before ? before.revision + 1 : 0, serverRevision: snapshot.revision,
                 documents: snapshot.documents, ...(recovery.length ? { recovery } : {}),
                 ...(before?.legacyRecovery ? { legacyRecovery: before.legacyRecovery } : {}),
+                ...(closedWorkoutIds.length ? { closedWorkoutIds } : {}),
             }, scope.owner);
         });
         checkCurrent(scope);
@@ -468,12 +490,17 @@ export function convertOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
             || (legacy.guestKindeImport && !legacy.guestKindeCompletion)
             || legacy.revision >= Number.MAX_SAFE_INTEGER) fail();
         const snapshot = await readCompleteOnlineSnapshot(scope, accountKey, transport);
+        // Legacy local closure evidence prevents reopening an absent old ID;
+        // it cannot override an active workout returned by the V4 server.
+        const closedWorkoutIds = closureLedger(legacy.closedWorkoutIds,
+            legacy.lastClosedWorkoutId ? [legacy.lastClosedWorkoutId] : undefined);
         const converted = parseArchive({
             version: 6, dataSchemaVersion: 1, syncProtocolVersion: 4, owner: scope.owner,
             sessionWitness: scope.sessionWitness, fenceEpoch: scope.fenceEpoch,
             consentRevision: scope.consentRevision, recoveryGeneration: scope.recoveryGeneration,
             revision: legacy.revision + 1, serverRevision: snapshot.revision,
             documents: snapshot.documents, legacyRecovery: original,
+            ...(closedWorkoutIds.length ? { closedWorkoutIds } : {}),
         }, scope.owner);
         await updateArchiveRecord<unknown>(scope.owner, current => {
             checkCurrent(scope);
@@ -573,6 +600,43 @@ export async function prepareOnlineFitnessArchive(
     return { kind: 'ready' as const, snapshot };
 }
 
+/** A stale device draft cannot start or complete an ID already closed on
+ * this device or in server history. The current server-active ID is still
+ * authoritative even if a V5 local closure was never committed. An ordinary
+ * closure joins the ledger only with its exact ACK; uncommitted evidence
+ * stays with the quarantined intent, not the next session's editable base. */
+function workoutClosures(archive: Archive, current: UserData, operations: ReturnType<typeof normalizeDomainOperationBatch>) {
+    const closed = new Set(archive.closedWorkoutIds ?? []);
+    const historical = new Set((current.history ?? []).map(workout => requireBusinessId(workout.id, 'Allenamento storico')));
+    const added = new Set<string>();
+    let active = current.activeWorkout ? requireBusinessId(current.activeWorkout.id, 'Allenamento attivo') : null;
+    const mark = (id: string) => { closed.add(id); added.add(id); };
+    const cannotReopen = (id: string) => active !== id && (closed.has(id) || historical.has(id));
+    for (const op of operations) {
+        if (op.type === 'active-workout.set') {
+            if (op.workout) {
+                const id = requireBusinessId(op.workout.id, 'Allenamento attivo');
+                if (op.deletedWorkoutId !== undefined || (active !== null && active !== id) || cannotReopen(id)) fail();
+                active = id;
+            } else {
+                const id = op.deletedWorkoutId === undefined ? active : requireBusinessId(op.deletedWorkoutId, 'Allenamento eliminato');
+                if (active !== null && id !== active) fail();
+                if (id) mark(id);
+                active = null;
+            }
+        } else if (op.type === 'workout.complete') {
+            const id = requireBusinessId(op.workout.id, 'Allenamento completato');
+            if ((active !== null && active !== id) || cannotReopen(id) || historical.has(id)) fail();
+            mark(id);
+            historical.add(id);
+            active = null;
+        } else if (op.type === 'history.upsert') {
+            historical.add(requireBusinessId(op.workout.id, 'Allenamento storico'));
+        }
+    }
+    return [...added];
+}
+
 export type OnlineFitnessWriteGuard = (current: Readonly<{
     owner: string; consentRevision: number; data: UserData;
 }>) => boolean;
@@ -591,6 +655,7 @@ export async function submitOnlineDomainOperations(
     const archive = await readOnlineLocalArchive(scope);
     if (!sameScope(archive, scope) || archive.pending || archive.serverRevision !== expectedRevision) fail();
     const current = onlineBusiness(archive, legalConsent, catalog);
+    const closedWorkoutIds = workoutClosures(archive, current, operations);
     const desired = applyDomainOperations(current, operations);
     if (!equal(desired.legalConsent, legalConsent)) fail();
     const before = projectDocuments(current, catalog);
@@ -606,14 +671,18 @@ export async function submitOnlineDomainOperations(
     });
     if (!replacements.length) {
         if (!equal(current, desired)) fail();
-        if (beforeCommit) {
+        const ledger = closureLedger(archive.closedWorkoutIds, closedWorkoutIds);
+        const ledgerChanged = ledger.length !== (archive.closedWorkoutIds?.length ?? 0);
+        if (beforeCommit || ledgerChanged) {
             // A draft's business witness must still match inside the local
             // transaction even for a no-op; unchanged is not a cloud ACK.
             await updateArchiveRecord<unknown>(scope.owner, raw => {
                 checkOnline(scope);
                 if (!equal(parseArchive(raw, scope.owner), archive) || !guard()) fail();
                 checkCurrent(scope);
-                return raw;
+                if (!ledgerChanged) return raw;
+                if (archive.revision >= Number.MAX_SAFE_INTEGER) fail();
+                return parseArchive({ ...archive, revision: archive.revision + 1, closedWorkoutIds: ledger }, scope.owner);
             });
             checkCurrent(scope);
         }
@@ -628,7 +697,7 @@ export async function submitOnlineDomainOperations(
     }
     if (replacements.length > 8) fail();
     const intent = await stageOnlineLocalSave(scope, expectedRevision, replacements, accountKey,
-        record => equal(record, archive) && guard());
+        record => equal(record, archive) && guard(), closedWorkoutIds);
     try {
         const result = await resumeOnlineLocalSave(scope, accountKey, transport);
         if (result === 'idle') fail();

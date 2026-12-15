@@ -1,15 +1,17 @@
 import { openScopedDeviceRecord } from '../sync/scopedDeviceRecord';
 import { decodeWorkoutRecoveryDraft, encodeAccountWorkoutRecoveryDraft } from '../sync/workoutRecoveryDraftRecord';
 import type { DomainOperation } from '../sync/domainOperations';
-import type { LocalWriteGuard } from '../sync/localDomainCommit';
-import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import type { UserData } from '../../types';
+
+// Drafts compare business state and owner/consent, not replica metadata.
+type KindeDraftCommitBasis = Readonly<{ owner: string; consentRevision?: number; data: UserData }>;
+export type KindeDraftWriteGuard = (current: KindeDraftCommitBasis | undefined) => boolean;
 
 export type KindeCatalogDraftController<Handle> = {
     handle: Handle;
     prepare: (data: UserData) => {
         operation: DomainOperation;
-        beforeCommit: LocalWriteGuard;
+        beforeCommit: KindeDraftWriteGuard;
         clearAfterCommit?: () => void;
     };
 };
@@ -65,10 +67,10 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
                 return value;
             },
             persist,
-            prepareCommit: (submitted: T, operation: DomainOperation, verify?: (envelope: LocalEnvelope) => void,
+            prepareCommit: (submitted: T, operation: DomainOperation, verify?: (envelope: KindeDraftCommitBasis) => void,
                 attempt?: Partial<T>) => ({
                 operation,
-                beforeCommit: (envelope: LocalEnvelope | undefined) => {
+                beforeCommit: (envelope: KindeDraftCommitBasis | undefined) => {
                     if (current() !== submitted || envelope?.consentRevision !== revision || envelope.owner !== owner) return false;
                     verify?.(envelope);
                     // The exact attempt survives a crash or an ambiguous outcome

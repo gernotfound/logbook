@@ -113,11 +113,11 @@ async function withKindeOnlineArchive<T>(
 
 export function withKindeOnlineFitnessReadiness<T>(
     options: Options,
-    visit: (ready: { owner: string; access: Access; snapshot: Snapshot; isCurrent: () => boolean }) => Promise<T>,
+    visit: (ready: { owner: string; access: Access; snapshot: Snapshot; sessionWitness: string; isCurrent: () => boolean }) => Promise<T>,
 ) {
     return withKindeOnlineArchive(options, async ({ owner, access, snapshot, scope }) => {
         const isCurrent = () => scope.current() && scope.online();
-        const value = await visit({ owner, access, snapshot, isCurrent });
+        const value = await visit({ owner, access, snapshot, sessionWitness: scope.sessionWitness, isCurrent });
         if (!isCurrent()) throw new KindeCandidateBoundaryError();
         return value;
     });

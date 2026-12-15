@@ -7,6 +7,7 @@ import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';
 import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
 import { isVaultUnlocked } from '../../../src/lib/sync/secureArchiveSession';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
+import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 
 const schema = readFileSync(new URL('../../../cloudflare/api/online-session/schema.sql', import.meta.url), 'utf8');
 type Fixture = Awaited<ReturnType<typeof createCloudKeyHttpFixture>>;
@@ -165,6 +166,60 @@ describe('authenticated online domain submission', () => {
             expect(paths).toContain('/v1/sync/online/receipt');
             expect(paths).not.toContain('/v1/sync/online/commit');
             expect(f.count('online_sync_receipts', uid)).toBe(1);
+        } finally { f.close(); }
+    });
+});
+
+describe('Protocol 4 shared fitness realm (not public activation)', () => {
+    it('reuses the ordinary editor controllers and refreshes the same server archive', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const client = firstPartySession(f, (_path, _init, response) => response);
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected: principal });
+            try {
+                expect(realm.snapshot()?.owner).toBe(owner);
+                expect(await realm.submit({ type: 'profile.patch', patch: { height: '181' } }))
+                    .toEqual({ kind: 'cloud-acknowledged' });
+                const draft = await realm.openStepsDraft('2026-11-20');
+                draft.write('5432');
+                expect(await realm.saveStepsDraft(draft)).toMatchObject({
+                    outcome: { kind: 'cloud-acknowledged' }, draftCleared: true,
+                });
+                expect(realm.snapshot()?.data).toMatchObject({
+                    profile: { height: '181' }, nutrition: { '2026-11-20': { steps: 5432 } },
+                });
+                expect(realm.retainForeground()).toBe(true);
+                expect(await realm.revalidateForeground()).toBe(true);
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+                expect(f.count('sync_replicas', uid)).toBe(0);
+            } finally { realm.close(); }
+        } finally { f.close(); }
+    });
+
+    it('closes a workout durably and refuses to reopen the same deleted ID after refresh', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const client = firstPartySession(f, (_path, _init, response) => response);
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected: principal });
+            try {
+                const draft = await realm.openWorkoutDraft({ kind: 'free' });
+                const workout = { ...draft.initial.workout, globalStartTime: Date.now() - 60_000 };
+                draft.write({ ...draft.initial, workout });
+                expect(await realm.saveWorkoutDraft(draft)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+                expect(realm.snapshot()?.data.activeWorkout?.id).toBe(workout.id);
+                const resumed = await realm.openWorkoutDraft();
+                expect(await realm.closeWorkoutDraft(resumed, { kind: 'delete' })).toMatchObject({
+                    outcome: { kind: 'cloud-acknowledged' }, draftCleared: true,
+                });
+                expect(realm.snapshot()?.data.activeWorkout).toBeNull();
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+                await realm.refresh();
+                await expect(realm.submit({ type: 'active-workout.set', workout })).rejects.toThrow();
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+                expect(f.count('sync_replicas', uid)).toBe(0);
+            } finally { realm.close(); }
         } finally { f.close(); }
     });
 });
