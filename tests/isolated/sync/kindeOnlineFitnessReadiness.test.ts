@@ -1506,7 +1506,7 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
-    it('reconciles an original editor after explicit recovery of its entire exact business target', async () => {
+    it.each(['recover', 'keep-current'] as const)('concludes the original editor after an explicit complete decision (%s)', async decision => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switched(f);
@@ -1535,16 +1535,18 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(sources).toHaveLength(1);
                 expect(sources[0].units).toHaveLength(1);
                 expect(sources[0].units[0]).toMatchObject({ category: 'catalog', status: 'available' });
-                return { sourceId: sources[0].sourceId, choices: [{ unitId: sources[0].units[0].id, decision: 'recover' }] };
-            } })).toEqual({ kind: 'cloud-acknowledged' });
+                return { sourceId: sources[0].sourceId, choices: [{ unitId: sources[0].units[0].id, decision }] };
+            } })).toEqual({ kind: decision === 'recover' ? 'cloud-acknowledged' : 'resolved-without-cloud-write' });
             expect(localStorage.getItem(slot)).toBe(bytes);
-            expect(f.count('online_sync_receipts', uid)).toBe(2);
+            const receiptCount = decision === 'recover' ? 2 : 1;
+            expect(f.count('online_sync_receipts', uid)).toBe(receiptCount);
             const restored = await openKindeOnlineFitnessRealm(next);
             try {
-                const draft = await restored.openRoutineDraft(id!);
-                expect(draft.initial).toMatchObject({ name: 'Scheda recuperata', submitted: false, editing: true });
+                const draft = await restored.openRoutineDraft(decision === 'recover' ? id! : undefined);
+                expect(draft.initial).toMatchObject({ name: decision === 'recover' ? 'Scheda recuperata' : '', submitted: false, editing: decision === 'recover' });
+                expect(!!restored.snapshot()?.data.routines?.some(item => item.id === id!)).toBe(decision === 'recover');
                 expect(localStorage.getItem(slot)).toBeNull();
-                expect(f.count('online_sync_receipts', uid)).toBe(2);
+                expect(f.count('online_sync_receipts', uid)).toBe(receiptCount);
                 const grant = await unlockVaultForOwner(owner);
                 try {
                     const file = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(next)).json);
@@ -1554,7 +1556,9 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                     const source = file.device.envelope.recovery[0];
                     const resolution = file.device.envelope.recoveryResolutions[0];
                     expect(resolution.sourceId).toBe(source.batch.batchId);
-                    expect(resolution.result.batchId).not.toBe(source.batch.batchId);
+                    expect(resolution.choices[0].decision).toBe(decision);
+                    if (decision === 'recover') expect(resolution.result.batchId).not.toBe(source.batch.batchId);
+                    else expect(resolution.result).toEqual({ kind: 'unchanged', revision: 2 });
                 } finally { grant.release(); }
             } finally { restored.close(); }
         } finally { f.close(); }

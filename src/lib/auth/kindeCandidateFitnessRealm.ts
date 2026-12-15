@@ -573,38 +573,18 @@ async function openFitnessRealm({
         } finally { busy = false; }
     };
 
-    const saveDraft = async (handle: DraftHandle, closure?: KindeWorkoutClosure | 'remove-meal' | SupplementIntakeSelection | ProfileRecoverySelection | PlanningRecoveryReview | MealPortionRecoveryReview | CustomFoodRecoveryReview | SupplementRecoveryReview): Promise<DraftSave> => {
+    const requireDraft = <C extends KindeCatalogDraftController<DraftHandle>>(controller: C | null, handle: DraftHandle): C => {
+        if (!controller || controller.handle !== handle) throw new KindeCandidateBoundaryError();
+        return controller;
+    };
+
+    const saveDraft = async (handle: DraftHandle, prepare?: KindeCatalogDraftController<DraftHandle>['prepare']): Promise<DraftSave> => {
         if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
         const active = [supplementDraft, mealPortionDraft, customFoodDraft, profileDraft, planningDraft, routineDraft, exerciseDraft, measurementDraft, sleepDraft, stepsDraft, cardioDraft, cycleDraft,
             workoutDraft, historyWorkoutDraft]
             .find(draft => draft?.handle === handle);
         if (busy || !visible || !viewPermitted() || !active) throw new KindeCandidateBoundaryError();
-        let prepared: ReturnType<KindeCatalogDraftController<DraftHandle>['prepare']>;
-        if (closure === 'remove-meal') {
-            if (!mealPortionDraft || mealPortionDraft.handle !== handle) throw new KindeCandidateBoundaryError();
-            prepared = mealPortionDraft.prepareRemoval(visible.data);
-        } else if (closure?.kind === 'supplement-intake') {
-            if (!supplementDraft || supplementDraft.handle !== handle) throw new KindeCandidateBoundaryError();
-            prepared = supplementDraft.prepareIntake(visible.data, closure);
-        } else if (closure?.kind === 'profile-recovery') {
-            if (!profileDraft || profileDraft.handle !== handle) throw new KindeCandidateBoundaryError();
-            prepared = profileDraft.prepareRecovery(visible.data, closure);
-        } else if (closure?.kind === 'planning-recovery') {
-            if (!planningDraft || planningDraft.handle !== handle) throw new KindeCandidateBoundaryError();
-            prepared = planningDraft.prepareRecovery(visible.data, closure);
-        } else if (closure?.kind === 'meal-portion-recovery') {
-            if (!mealPortionDraft || mealPortionDraft.handle !== handle) throw new KindeCandidateBoundaryError();
-            prepared = mealPortionDraft.prepareRecovery(visible.data, closure);
-        } else if (closure?.kind === 'food-recovery') {
-            if (!customFoodDraft || customFoodDraft.handle !== handle) throw new KindeCandidateBoundaryError();
-            prepared = customFoodDraft.prepareRecovery(visible.data, closure);
-        } else if (closure?.kind === 'supplement-form-recovery' || closure?.kind === 'supplement-intake-recovery') {
-            if (!supplementDraft || supplementDraft.handle !== handle) throw new KindeCandidateBoundaryError();
-            prepared = supplementDraft.prepareRecovery(visible.data, closure);
-        } else if (closure) {
-            if (!workoutDraft || workoutDraft.handle !== handle) throw new KindeCandidateBoundaryError();
-            prepared = workoutDraft.prepare(visible.data, closure);
-        } else prepared = active.prepare(visible.data);
+        const prepared = (prepare ?? active.prepare)(visible.data);
         const { operation, beforeCommit, clearAfterCommit, verifyConfirmed } = prepared;
         let draftCleared = false;
         try {
@@ -662,8 +642,10 @@ async function openFitnessRealm({
                 return openKindeCandidateSupplementDraft(scope, data);
             }, draft => { supplementDraft = draft; });
         },
-        saveSupplementDraft: (draft, selection) => saveDraft(draft, selection),
-        saveSupplementIntakeDraft: (draft, selection) => saveDraft(draft, selection),
+        saveSupplementDraft: (draft, selection) => saveDraft(draft, selection
+            ? data => requireDraft(supplementDraft, draft).prepareRecovery(data, selection) : undefined),
+        saveSupplementIntakeDraft: (draft, selection) => saveDraft(draft,
+            data => requireDraft(supplementDraft, draft).prepareIntake(data, selection)),
         openMealPortionDraft: () => {
             if (protocol !== 4) throw new KindeCandidateBoundaryError();
             return openDraft((data, scope) => {
@@ -672,8 +654,9 @@ async function openFitnessRealm({
                 return openKindeCandidateMealPortionDraft(scope, data);
             }, draft => { mealPortionDraft = draft; });
         },
-        saveMealPortionDraft: (draft, selection) => saveDraft(draft, selection),
-        removeMealPortionDraft: draft => saveDraft(draft, 'remove-meal'),
+        saveMealPortionDraft: (draft, selection) => saveDraft(draft, selection
+            ? data => requireDraft(mealPortionDraft, draft).prepareRecovery(data, selection) : undefined),
+        removeMealPortionDraft: draft => saveDraft(draft, data => requireDraft(mealPortionDraft, draft).prepareRemoval(data)),
         openCustomFoodDraft: () => {
             if (protocol !== 4) throw new KindeCandidateBoundaryError();
             return openDraft((data, scope) => {
@@ -682,7 +665,8 @@ async function openFitnessRealm({
                 return openKindeCandidateCustomFoodDraft(scope, data);
             }, draft => { customFoodDraft = draft; });
         },
-        saveCustomFoodDraft: (draft, selection) => saveDraft(draft, selection),
+        saveCustomFoodDraft: (draft, selection) => saveDraft(draft, selection
+            ? data => requireDraft(customFoodDraft, draft).prepareRecovery(data, selection) : undefined),
         openProfileDraft: () => {
             if (protocol !== 4) throw new KindeCandidateBoundaryError();
             return openDraft((data, scope) => {
@@ -691,7 +675,8 @@ async function openFitnessRealm({
                 return openKindeCandidateProfileDraft(scope, data);
             }, draft => { profileDraft = draft; });
         },
-        saveProfileDraft: (draft, selection) => saveDraft(draft, selection),
+        saveProfileDraft: (draft, selection) => saveDraft(draft, selection
+            ? data => requireDraft(profileDraft, draft).prepareRecovery(data, selection) : undefined),
         openPlanningDraft: () => {
             if (protocol !== 4) throw new KindeCandidateBoundaryError();
             return openDraft((data, scope) => {
@@ -700,7 +685,8 @@ async function openFitnessRealm({
                 return openKindeCandidatePlanningDraft(scope, data);
             }, draft => { planningDraft = draft; });
         },
-        savePlanningDraft: (draft, selection) => saveDraft(draft, selection),
+        savePlanningDraft: (draft, selection) => saveDraft(draft, selection
+            ? data => requireDraft(planningDraft, draft).prepareRecovery(data, selection) : undefined),
         openRoutineDraft: routineId => openDraft((data, scope) => {
             const routine = routineId === undefined ? undefined : data.routines?.find(item => item.id === routineId);
             if (routineId !== undefined && !routine) throw new KindeCandidateBoundaryError();
@@ -757,7 +743,7 @@ async function openFitnessRealm({
             return openKindeCandidateWorkoutDraft({ ...scope, origin, data, expectedRaw });
         }, draft => { workoutDraft = draft; }),
         saveWorkoutDraft: saveDraft,
-        closeWorkoutDraft: saveDraft,
+        closeWorkoutDraft: (draft, closure) => saveDraft(draft, data => requireDraft(workoutDraft, draft).prepare(data, closure)),
         openHistoryWorkoutDraft: workoutId => openDraft((data, scope) => {
             historyWorkoutDraft?.handle.close();
             historyWorkoutDraft = null;

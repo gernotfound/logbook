@@ -364,8 +364,9 @@ export async function inspectOnlineDraftAttempt(expected: Pick<Scope, 'owner' | 
         || archive.serverRevision !== observed.revision || archive.pending) fail();
     const state = classifyOnlineDraftAttempt(archive.draftAttempts, name, marker);
     const effect = archive.draftAttempts?.entries[name]?.effect;
-    const recovered = state === 'recovery' && explicitlyRecoveredDraft(archive, marker);
-    if ((state === 'confirmed' || state === 'unchanged' || recovered) && effect
+    const decision = state === 'recovery' ? resolvedDraftDecision(archive, marker) : undefined;
+    if (decision === 'kept-current' && name !== 'draft:active-workout' && effect) return 'kept-current' as const;
+    if ((state === 'confirmed' || state === 'unchanged' || decision === 'recovered') && effect
         && await digest(canonical(sanitizeDocumentValues(readOnlineDraftTarget(observed.data, effect.target)))) === effect.digest) {
         return 'equivalent' as const;
     }
@@ -1064,19 +1065,19 @@ function recoverySourceUnits(source: NonNullable<Archive['recovery']>[number],
             ? { ...unit, status: 'conflict' as const } : unit);
 }
 
-/** An explicit recovery has its own receipt, never the missing original
- * receipt. A linked device marker can be reconciled only after every unit of
- * that exact source was selected for recovery and the editor target still
- * matches its original effect hash. Keep-current is not that proof. */
-function explicitlyRecoveredDraft(archive: Archive, marker: OnlineDraftAttempt): boolean {
+/** A recovery decision has its own durable proof, never the missing original
+ * receipt. Only a fully decided exact source can release the selected form
+ * input; keeping current is a distinct conclusion, not an equivalent ACK. */
+function resolvedDraftDecision(archive: Archive, marker: OnlineDraftAttempt): 'recovered' | 'kept-current' | undefined {
     const source = archive.recovery?.find(item => item.batch.batchId === marker.attemptId
         && item.requestHash === marker.requestHash && !item.recoverySelection);
-    if (!source) return false;
+    if (!source) return undefined;
     const units = recoverySourceUnits(source, new Map());
     const choices = (archive.recoveryResolutions ?? []).filter(item =>
         item.sourceId === source.batch.batchId && item.sourceHash === source.requestHash).flatMap(item => item.choices);
-    return units.length > 0 && units.length === choices.length
-        && units.every(unit => choices.some(choice => choice.unitId === unit.id && choice.decision === 'recover'));
+    if (!units.length || units.length !== choices.length
+        || !units.every(unit => choices.some(choice => choice.unitId === unit.id))) return undefined;
+    return choices.some(choice => choice.decision === 'keep-current') ? 'kept-current' : 'recovered';
 }
 
 function recoveryPreviews(archive: Archive, current: UserData, catalog: CachedGlobalCatalog): RecoveryPreview[] {

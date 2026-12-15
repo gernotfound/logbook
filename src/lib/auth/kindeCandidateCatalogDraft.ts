@@ -23,7 +23,7 @@ export async function recoverOnlineDatedDraft(name: string, draft: {
     if (!resolveAttempt || values.submitted !== 'yes') throw new Error('Tentativo bozza non verificabile.');
     const marker = onlineDraftAttemptSchema.parse(JSON.parse(values.onlineAttempt));
     const status = await resolveAttempt(name, marker);
-    if (status === 'equivalent') { draft.clear(); return; }
+    if (status === 'equivalent' || status === 'kept-current') { draft.clear(); return; }
     if (status !== 'aborted') return;
     const { onlineAttempt: _marker, ...original } = values;
     draft.replace({ ...original, submitted: 'no' });
@@ -73,7 +73,7 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
                 attemptStatus = await resolveAttempt(key, marker);
                 // A continuing workout has device-only timer/check-in state.
                 // Reconcile it in its own controller, never delete that copy.
-                if (attemptStatus === 'equivalent' && expectedRaw === undefined
+                if ((attemptStatus === 'equivalent' || (attemptStatus === 'kept-current' && key !== 'draft:active-workout')) && expectedRaw === undefined
                     && (key !== 'draft:active-workout' || ('closing' in draft && draft.closing === true))) {
                     const remaining = afterEquivalent?.(draft) ?? null;
                     const next = remaining === null ? null : parse(remaining);

@@ -100,7 +100,7 @@ export const onlineDraftLedgerSchema = z.strictObject({
     archiveId: id, entries: z.record(draftName, entry),
 }).refine(value => new Set(Object.values(value.entries).map(item => item.attemptId)).size === Object.keys(value.entries).length);
 export type OnlineDraftLedger = z.infer<typeof onlineDraftLedgerSchema>;
-export type OnlineDraftAttemptState = 'aborted' | 'staged' | 'confirmed' | 'recovery' | 'unchanged' | 'unknown' | 'equivalent';
+export type OnlineDraftAttemptState = 'aborted' | 'staged' | 'confirmed' | 'recovery' | 'unchanged' | 'unknown' | 'equivalent' | 'kept-current';
 export type ResolveOnlineDraftAttempt = (name: string, marker: OnlineDraftAttempt, freshlyLoaded?: boolean) => Promise<OnlineDraftAttemptState>;
 export type RegisterOnlineDraftAttempt = (name: string, persist: (marker: OnlineDraftAttempt) => void) => void;
 
