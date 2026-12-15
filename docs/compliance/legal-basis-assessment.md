@@ -41,20 +41,7 @@ Compilare **prima** dell'eventuale attivazione; non basta una conclusione «legi
 | 4. Salvaguardie e trasparenza | Restrizioni IAM, cifratura, scadenze, opzione di opposizione art. 21, documentazione del trattamento e informativa. `[PROVA TECNICA / TESTO]` |
 | 5. Conclusione del titolare | `[INTERESSE VALIDO / NON SUFFICIENTE / DA APPROFONDIRE]`, data, revisore, norma e ragioni. **Nessuna approvazione oggi registrata.** |
 
-## Valutazione applicata del legittimo interesse (da approvare)
-
-| Trattamento | Interesse e necessità | Bilanciamento e condizioni dell'esito |
-|---|---|---|
-| Rate limiting, sicurezza richieste e accessi | Proteggere account, dati e disponibilità del servizio gratuito. Identificatori tecnici e finestre di rate limiting sono necessari per distinguere richieste abusive; non occorrono contenuti fitness o profilazione individuale. | Aspettativa ragionevole di sicurezza, ma IP e metadati possono identificare. Limitare accessi e durata al rischio concreto, escludere payload, token, URL sensibili e telemetria di comportamento; verificare log effettivi e opposizione art. 21. Esito favorevole solo per il minimo necessario, non per ogni log del provider. |
-| Statistiche aggregate native (traffico/account) | Conoscere in modo approssimativo l'uso del servizio gratuito e dimensionare risorse; i report preesistenti evitano una nuova misurazione client. | Impatto limitato se il gestore consulta solo aggregati, senza correlare IP, UID o contenuti; non esportare dati identificabili. Verificare trattamento sottostante, ruoli, retention, aspettative e diritto di opposizione ove applicabile. Esito subordinato a prova provider e assenza di tracker aggiunti. |
-| Marker di attività online/inattività | Evitare conservazione di account abbandonati e consumo di risorse; registrare il solo ultimo uso autenticato rilevato, non frequenza o contenuti del diario. | Perdita irreversibile in caso di errore: escludere sessioni valide, verificare origine/ultimo marker e concorrenza, informare prima dell'accettazione, fornire diritto di contestazione e portabilità. Non fondare su legittimo interesse la cancellazione senza garanzie tecniche provate. |
-| Difesa anti-replay e anti-resurrection | Evitare riattivazione di dati cancellati: marker minimi separati e necessari finché esiste una via di replay/ripristino. | Nessun contenuto salute, accessi ristretti, nessun uso ulteriore, scadenze motivate dal rischio reale; se il marker rivela salute serve anche condizione art. 9 autonoma. Esito sospeso finché inventario, necessità e retention non sono verificati. |
-
-Non estendere art. 6(1)(f) a finalità opzionali, pubblicità o dati particolari. Per prova del consenso valutare art. 6(1)(c) in rapporto all'art. 7(1) e art. 5(2), per gestione dei diritti in rapporto agli artt. 12–22, per incidenti in rapporto all'art. 33(5); ciò non autorizza conservazione indiscriminata o art. 9 implicito. Art. 9(2)(f) richiede una concreta necessità di accertare, esercitare o difendere un diritto, non una formula generale per tutti i marker. Se manca condizione art. 9, minimizzare o riprogettare il record prima del GO senza indebolire le difese.
-
-## Aggiornamenti legali
-
-Distinguere aggiornamento informativo, accettazione dei Termini e nuovo consenso per finalità o condizioni materiali mutate. Il GDPR non impone una scadenza fissa universale del consenso; non trasformare la mancata riaccettazione in revoca o cancellazione. Conservare prove delle versioni effettivamente presentate e della scelta positiva, e verificare rinnovo non distruttivo prima di cambiare versioni client/Worker. [EDPB 05/2020](https://www.edpb.europa.eu/documents/guideline/guidelines-052020-on-consent-under-regulation-2016679_en).
+**Aggiornamenti legali:** preservare le prove di consenso e non richiedere la revoca o la cancellazione dei dati per accettare nuove versioni; [contratto consenso](../../.agents/rules/health-consent.md).
 
 ## Problema del consenso sanitario da sottoporre espressamente al revisore
 

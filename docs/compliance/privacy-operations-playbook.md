@@ -39,25 +39,7 @@ La [scheda minima DSR](data-subject-rights-procedure.md#scheda-minima-per-un-cas
 | Email sensibile inoltrata per errore / casella compromessa | Trattare come **potenziale incidente**; contenere e passare al [runbook art. 33/34](incident-breach-runbook.md) senza attendere la fine del DSR | Ora della conoscenza, classificazione, decisione e prove minimizzate |
 | Presidio assente / accesso casella perso | Attivare il piano sostitutivo **solo se approvato**; il termine GDPR non è sospeso automaticamente dalla mancata lettura interna | Data effettiva di ricezione e comunicazioni |
 
-## Cessazione del servizio
-
-Decisione PO 15/12: tentare il preavviso quando possibile, offrire esportazione dei dati e ammettere interruzioni improvvise. Non confondere chiusura del servizio con cancellazione individuale per inattività (nessuna email preventiva).
-
-1. Per cessazione pianificata definire data, periodo ragionevole di recupero, modalità disponibili e comunicazione agli utenti attraverso i canali leciti; niente invii automatici nuovi o uso marketing degli indirizzi.
-2. Verificare che gli interessati possano esportare i propri archivi e continuare a esercitare i diritti; predisporre modalità di contatto durante/dopo la chiusura nei limiti applicabili. Non promettere il recupero di copie locali non raggiungibili.
-3. Per cessazione improvvisa documentare evento, misure di continuità ragionevoli, possibilità residua di comunicazione/esportazione e, se vi è perdita di dati personali, valutare gli obblighi data breach.
-4. Approvare e verificare separatamente erasure dei dati e chiavi applicative, Recovery/anti-resurrection, identità Kinde per ultima, copie/log dei fornitori e conservazione minima giustificata. Nessuna dismissione, cancellazione o alterazione Production è autorizzata da questa procedura.
-5. Conservare soltanto la prova minima dell'adempimento, con criterio/durata documentati, e non promettere l'eliminazione immediata di ogni copia provider.
-
-## Esercitazione sintetica prima del GO
-
-Eseguire senza dati reali: (1) richiesta di accesso da un recapito diverso, verifica proporzionata senza invio di documenti per default; (2) revoca durante disconnessione, distinguendo blocco locale e conferma server; (3) contestazione della scadenza account con marker mancante; (4) email contenente accidentalmente dati sensibili, niente inoltro o allegato in chiaro; (5) sospetta violazione presso provider ricevuta in giorno non lavorativo, calcolo delle 72 ore da conoscenza e decisione motivata. Registrare per ogni simulazione data, partecipante, tempi, esito ed eventuale correzione, senza caricare fascicoli o messaggi in GitHub. Non inviare notifiche reali al Garante per una simulazione.
-
-### Esercizi documentali eseguiti con dati interamente sintetici (15/12/2026)
-
-- **DSR:** richiesta di accesso ricevuta il 15/12/2026; prima scadenza 15/01/2027 (un mese di calendario, non 30 giorni); ove ricorrano le condizioni e la proroga sia comunicata entro tale termine, scadenza estesa 15/03/2027. Email diversa da quella dell'account: chiedere soltanto prova proporzionata, non allegati sanitari; identificare i dati richiesti e i limiti dell'export. Una risposta incompleta non chiude il caso. Esito: percorso/scadenze verificati su scenario, non test della casella o del runtime.
-- **Incidente:** conoscenza ragionevole di una divulgazione di informazioni salute il 15/12/2026 alle 17:00 UTC. Se rischio per gli interessati, notifica senza ritardo e ove possibile entro il 18/12/2026 alle 17:00 UTC; se rischio elevato informare anche gli interessati senza ritardo, salvo eccezioni documentate. Non attendere la root cause definitiva, registrare le informazioni disponibili e integrare. Una perdita di disponibilità o un errore di salvataggio va qualificato caso per caso; la cifratura non esclude ogni rischio. Esito: scenario istruttorio, nessuna notifica reale, nessuna esercitazione operativa con provider.
-- **Chiusura o revoca durante guasto:** blocco locale non prova cancellazione server. Informare correttamente, mantenere il case file e ottenere prova terminale app/Recovery prima di dichiarare erasure; non inviare la persona a una copia non raggiungibile. Esito: invariante organizzativa confermata, prova runtime ancora richiesta.
+Per una cessazione programmata tentare preavviso ed esportazione; rispettare i diritti anche in caso di interruzione improvvisa. Nessuna cancellazione o dismissione è autorizzata da questa procedura.
 
 ## 4. Controllo del trattamento e approvazione
 
