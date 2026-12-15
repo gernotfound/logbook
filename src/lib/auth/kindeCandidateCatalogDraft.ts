@@ -8,6 +8,9 @@ import type { UserData } from '../../types';
 import { onlineDraftAttemptSchema, type OnlineDraftAttempt, type OnlineDraftAttemptState,
     type RegisterOnlineDraftAttempt, type ResolveOnlineDraftAttempt } from '../sync/onlineDraftAttempt';
 
+// A known editor validation/conflict before staging is not an Auth failure.
+export class KindeDraftConflictError extends Error {}
+
 // Drafts compare business state and owner/consent, not replica metadata.
 type KindeDraftCommitBasis = Readonly<{ owner: string; consentRevision?: number; data: UserData }>;
 export type KindeDraftWriteGuard = (current: KindeDraftCommitBasis | undefined, register?: RegisterOnlineDraftAttempt) => boolean;

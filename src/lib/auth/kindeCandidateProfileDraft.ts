@@ -2,7 +2,7 @@ import equal from 'fast-deep-equal';
 import { z } from '../zod';
 import { PROFILE_FIELDS, type ProfileField, type ProfileDraftInput } from '../profileDraft';
 import type { UserData, UserProfile } from '../../types';
-import { openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
+import { openKindeCatalogDraft, KindeDraftConflictError, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
 const field = z.strictObject({ value: z.string(), basis: z.string().nullable() });
 const schema = z.strictObject({
@@ -61,7 +61,7 @@ export async function openKindeCandidateProfileDraft(scope: KindeDraftScope, dat
             const submitted = device.editable();
             const entries = structuredClone(selection ? selection.entries : review(submitted.edits, current.profile));
             if (!entries.length || new Set(entries.map(entry => entry.field)).size !== entries.length) {
-                throw new Error('Nessuna selezione profilo verificabile.');
+                throw new KindeDraftConflictError('Nessuna selezione profilo verificabile.');
             }
             // An explicit selection may acknowledge an already-current field,
             // but never overwrite a divergent value or silently adopt a new base.
@@ -70,7 +70,7 @@ export async function openKindeCandidateProfileDraft(scope: KindeDraftScope, dat
                 if (selection ? entries.some(entry => entry.status === 'conflict'
                     || !equal(entry, fresh.find(candidate => candidate.field === entry.field)))
                     : !matches(submitted.edits, profile)) {
-                    throw new Error('Profilo cambiato: bozza conservata.');
+                    throw new KindeDraftConflictError('Profilo cambiato: bozza conservata.');
                 }
             };
             verify(current.profile);

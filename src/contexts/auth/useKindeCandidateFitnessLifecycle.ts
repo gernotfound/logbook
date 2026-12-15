@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
 import { CloudReplicaTransportError } from '../../lib/sync/cloudReplicaTransport';
+import { KindeDraftConflictError } from '../../lib/auth/kindeCandidateCatalogDraft';
 import {
     openKindeCandidateFitnessRealm, openKindeOnlineFitnessRealm,
     type KindeCandidateFitnessRealm,
@@ -313,6 +314,17 @@ export function useKindeCandidateFitnessLifecycle({
                 : { phase: 'recheck-required', view });
             return result;
         } catch (error) {
+            if (accountFitnessProtocol() === 4 && error instanceof KindeDraftConflictError
+                && realm.current === active && latestView.current === view && !isOffline() && active.isCurrent()) {
+                const snapshot = active.snapshot();
+                if (snapshot) {
+                    // A pre-stage rejection has not invalidated the verified
+                    // archive. Reopen editor leases, not the entire account.
+                    editEpoch.current += 1;
+                    setState({ phase: 'ready', view, snapshot, hasPendingJournal: false });
+                    throw error;
+                }
+            }
             if (realm.current === active) {
                 // Terminal failures must release this scope so a fresh
                 // identity/consent bootstrap can be explicitly requested.

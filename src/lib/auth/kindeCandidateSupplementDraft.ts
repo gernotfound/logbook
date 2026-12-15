@@ -8,7 +8,7 @@ import { sanitizeDocumentValues } from '../utils/object';
 import { generateId } from '../utils/date';
 import { supplementFormFrom, validateSupplementForm, parseOptionalDose, type SupplementEditorFormValues } from '../nutrition/supplementDraft';
 import type { DomainOperation } from '../sync/domainOperations';
-import { openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
+import { openKindeCatalogDraft, KindeDraftConflictError, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 import { reconcileDraftGroups } from './kindeDraftRecovery';
 
 const idSchema = z.string().refine(id => normalizeBusinessId(id) === id);
@@ -176,13 +176,13 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
                 if (selected) {
                     const fresh = reviewSupplement(form, data);
                     if ((fresh.status !== 'available' && fresh.status !== 'already-current') || !equal(fresh, selected)) {
-                        throw new Error('Integratore cambiato: anteprima non più valida, scheda conservata.');
+                        throw new KindeDraftConflictError('Integratore cambiato: anteprima non più valida, scheda conservata.');
                     }
-                } else if (!supplementFormMatches(form, data)) throw new Error('Integratore cambiato: scheda conservata.');
+                } else if (!supplementFormMatches(form, data)) throw new KindeDraftConflictError('Integratore cambiato: scheda conservata.');
             };
             verify(current);
             const validated = validateSupplementForm(form.values);
-            if (!validated.ok) throw new Error(validated.message);
+            if (!validated.ok) throw new KindeDraftConflictError(validated.message);
             const supplement = selected ? selected.result : proposedSupplement(form);
             if (!supplement) throw new Error('Scheda integratore non verificabile.');
             const operation: DomainOperation = {
@@ -200,13 +200,13 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
                 if (selected) {
                     const fresh = reviewIntake(entry, data);
                     if (fresh.status !== 'available' || !equal(fresh, selected)) {
-                        throw new Error('Integratore cambiato: anteprima non più valida, quantità conservata.');
+                        throw new KindeDraftConflictError('Integratore cambiato: anteprima non più valida, quantità conservata.');
                     }
-                } else if (!supplementIntakeMatches(entry, data)) throw new Error('Integratore cambiato: quantità conservata.');
+                } else if (!supplementIntakeMatches(entry, data)) throw new KindeDraftConflictError('Integratore cambiato: quantità conservata.');
             };
             verify(current);
             const amount = parseOptionalDose(entry.amount);
-            if (amount == null) throw new Error('Inserisci una quantità valida da assumere.');
+            if (amount == null) throw new KindeDraftConflictError('Inserisci una quantità valida da assumere.');
             return device.prepareCommit(submitted, {
                 type: 'supplement-intake.add', date: entry.date,
                 intake: { id: entry.id, supplementId: entry.basis.id, amount, time: Date.now() },

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
+import { KindeDraftConflictError } from '../../../src/lib/auth/kindeCandidateCatalogDraft';
+import type { KindePlanningDraft } from '../../../src/lib/auth/kindeCandidatePlanningDraft';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import type { KindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { openKindeCandidateFitnessRealm, openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
@@ -148,6 +150,36 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
             expect(result.current.captureEditWitness()?.isCurrent()).toBe(true);
             expect(witness?.isCurrent()).toBe(false);
             expect(fake.submit).toHaveBeenCalledOnce();
+        } finally { selected.mockRestore(); }
+    });
+
+    it.each([true, false])('only preserves a P4 realm for a pre-stage editor conflict (%s)', async beforeStage => {
+        const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+        try {
+            const fake = mockRealm();
+            const error = new KindeDraftConflictError('Anteprima non più valida');
+            const draft = { close: vi.fn(), discard: vi.fn() } as unknown as KindePlanningDraft;
+            fake.openPlanningDraft.mockResolvedValue(draft);
+            fake.savePlanningDraft.mockImplementationOnce(async () => {
+                if (!beforeStage) fake.snapshot.mockReturnValue(null as never);
+                throw error;
+            });
+            vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValueOnce(fake as KindeCandidateFitnessRealm);
+            const session = confirmed();
+            const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
+            await act(async () => { await result.current.open(); });
+            const witness = result.current.captureEditWitness();
+            await act(async () => { expect(await result.current.openPlanningDraft()).toBe(draft); });
+            await act(async () => { await expect(result.current.savePlanningDraft(draft)).rejects.toBe(error); });
+            expect(result.current.state.phase).toBe(beforeStage ? 'ready' : 'unavailable');
+            expect(fake.close).toHaveBeenCalledTimes(beforeStage ? 0 : 1);
+            expect(witness?.isCurrent()).toBe(false);
+            expect(fake.savePlanningDraft).toHaveBeenCalledOnce();
+            expect(fake.submit).not.toHaveBeenCalled();
+            if (beforeStage) {
+                expect(result.current.captureEditWitness()?.isCurrent()).toBe(true);
+                expect(result.current.state).toMatchObject({ snapshot });
+            }
         } finally { selected.mockRestore(); }
     });
 

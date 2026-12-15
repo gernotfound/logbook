@@ -6,7 +6,7 @@ import { requireDate } from '../sync/domainOperations/validation';
 import { sanitizeDocumentValues } from '../utils/object';
 import { matchesMealPortionBasis, mealPortionChanges, mealPortionValues, type MealPortionValues } from '../nutrition/mealPortionDraft';
 import type { DomainOperation } from '../sync/domainOperations';
-import { openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
+import { openKindeCatalogDraft, KindeDraftConflictError, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
 const valuesSchema = z.strictObject({ quantity: z.union([z.number(), z.string()]), meal: z.string() });
 // The original item is a witness, not a new domain input: do not normalize
@@ -98,12 +98,12 @@ export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope,
                 if (selected) {
                     const fresh = reviewPortion(active, data);
                     if (removing || (fresh.status !== 'available' && fresh.status !== 'already-current')
-                        || !equal(fresh, selected)) throw new Error('Pasto cambiato: anteprima non più valida, bozza conservata.');
-                } else if (!matches(active, data)) throw new Error('Pasto cambiato: bozza conservata.');
+                        || !equal(fresh, selected)) throw new KindeDraftConflictError('Pasto cambiato: anteprima non più valida, bozza conservata.');
+                } else if (!matches(active, data)) throw new KindeDraftConflictError('Pasto cambiato: bozza conservata.');
             };
             verify(current);
             const changes = selected ? selected.changes : mealPortionChanges(active.basis, active.values);
-            if (!removing && !changes) throw new Error('Porzione non valida: bozza conservata.');
+            if (!removing && !changes) throw new KindeDraftConflictError('Porzione non valida: bozza conservata.');
             const operation: DomainOperation = removing
                 ? { type: 'nutrition-meal.delete', date: active.date, mealId: active.basis.id }
                 : { type: 'nutrition-meal.edit', date: active.date, mealId: active.basis.id,

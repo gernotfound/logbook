@@ -3,7 +3,7 @@ import { z } from '../zod';
 import { getLatestUserWeight } from '../calc/workoutVolume';
 import { normalizeNutritionPlanningDraft, planningEditorValues, type PlanningDraftInput } from '../nutrition/planningDraft';
 import type { UserData } from '../../types';
-import { openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
+import { openKindeCatalogDraft, KindeDraftConflictError, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
 const numberInput = z.union([z.number(), z.string()]);
 const ratios = z.object({ carbsPerKg: numberInput, proPerKg: numberInput, fatPerKg: numberInput });
@@ -83,12 +83,12 @@ export async function openKindeCandidatePlanningDraft(scope: KindeDraftScope, da
                 if (selected) {
                     const fresh = reviewPlanning(submitted, data);
                     if ((fresh.status !== 'available' && fresh.status !== 'already-current') || !equal(selected, fresh)) {
-                        throw new Error('La pianificazione è cambiata: anteprima non più valida, bozza conservata.');
+                        throw new KindeDraftConflictError('La pianificazione è cambiata: anteprima non più valida, bozza conservata.');
                     }
-                } else if (!matchesBasis(data)) throw new Error('La pianificazione è cambiata: bozza conservata.');
+                } else if (!matchesBasis(data)) throw new KindeDraftConflictError('La pianificazione è cambiata: bozza conservata.');
             };
             verify(current);
-            if (!value) throw new Error('Pianificazione non valida: bozza conservata.');
+            if (!value) throw new KindeDraftConflictError('Pianificazione non valida: bozza conservata.');
             return device.prepareCommit(submitted, { type: 'nutrition-planning.replace', value, origin: 'user-edited' },
                 envelope => verify(envelope.data), { dirty: true });
         };

@@ -7,7 +7,7 @@ import { generateId } from '../utils/date';
 import { sanitizeDocumentValues } from '../utils/object';
 import { reconcileDraftGroups } from './kindeDraftRecovery';
 import type { Food, UserData } from '../../types';
-import { openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
+import { openKindeCatalogDraft, KindeDraftConflictError, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
 const idSchema = z.union([z.string(), z.number()]).refine(id => normalizeBusinessId(id) !== null);
 const rawNumber = z.union([z.string(), z.number()]);
@@ -117,13 +117,13 @@ export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, 
                 if (selected) {
                     const fresh = reviewFood(active, data);
                     if ((fresh.status !== 'available' && fresh.status !== 'already-current') || !equal(fresh, selected)) {
-                        throw new Error('Alimento cambiato: anteprima non più valida, bozza conservata.');
+                        throw new KindeDraftConflictError('Alimento cambiato: anteprima non più valida, bozza conservata.');
                     }
-                } else if (!matches(active, data.customFoods)) throw new Error('Alimento cambiato: bozza conservata.');
+                } else if (!matches(active, data.customFoods)) throw new KindeDraftConflictError('Alimento cambiato: bozza conservata.');
             };
             verify(current);
             const food = selected ? selected.result : proposedFood(active);
-            if (!food) throw new Error('Alimento non valido: bozza conservata.');
+            if (!food) throw new KindeDraftConflictError('Alimento non valido: bozza conservata.');
             return device.prepareCommit(submitted, {
                 type: findFood(current.customFoods, active.id) ? 'food.edit' : 'food.upsert', food,
             }, envelope => verify(envelope.data));
