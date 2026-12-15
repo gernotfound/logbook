@@ -1,0 +1,70 @@
+import { useEffect, useRef, useState } from 'react';
+import type { useKindeCandidateFitnessLifecycle } from '../contexts/auth/useKindeCandidateFitnessLifecycle';
+import { useDialogStore } from '../store/useDialogStore';
+
+type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
+type Snapshot = Extract<Realm['state'], { phase: 'ready' }>['snapshot'];
+type DraftSave = Awaited<ReturnType<Realm['savePlanningDraft']>>;
+
+export function useKindeOnlineEditor<Draft extends { close: () => void; discard: () => void }>({
+    realm, snapshot, open, saveDraft,
+}: {
+    realm: Realm; snapshot: Snapshot | null; open: (realm: Realm) => Promise<Draft>;
+    saveDraft: (realm: Realm, draft: Draft) => Promise<DraftSave>;
+}) {
+    const latest = useRef({ realm, open });
+    const saving = useRef(false);
+    const [opened, setOpened] = useState<{ snapshot: Snapshot; draft: Draft; isCurrent: () => boolean } | null>(null);
+    const [error, setError] = useState<Snapshot | null>(null);
+    const [retry, setRetry] = useState(0);
+    const showConfirm = useDialogStore(state => state.showConfirm);
+    const showAlert = useDialogStore(state => state.showAlert);
+    useEffect(() => { latest.current = { realm, open }; }, [realm, open]);
+    useEffect(() => {
+        if (!snapshot) return;
+        let cancelled = false;
+        let handle: Draft | undefined;
+        // A StrictMode cleanup must not start a second device-lock acquisition.
+        queueMicrotask(() => {
+            if (cancelled) return;
+            void (async () => {
+                const { realm: active, open: openCurrent } = latest.current;
+                const witness = active.captureEditWitness();
+                if (!witness?.isCurrent()) { setError(snapshot); return; }
+                try {
+                    handle = await openCurrent(active);
+                    if (cancelled || !witness.isCurrent()) { handle.close(); return; }
+                    setOpened({ snapshot, draft: handle, isCurrent: witness.isCurrent });
+                    setError(null);
+                } catch {
+                    if (!cancelled) setError(snapshot);
+                }
+            })();
+        });
+        return () => {
+            cancelled = true;
+            // A save owns its draft until the atomic marker/receipt path settles.
+            if (!saving.current) handle?.close();
+        };
+    }, [snapshot, retry]);
+    const entry = snapshot && opened?.snapshot === snapshot && opened.isCurrent() && error !== snapshot ? opened : null;
+    const reopen = () => { setError(null); setOpened(null); setRetry(value => value + 1); };
+    const save = async () => {
+        if (saving.current || !entry?.isCurrent()) throw new Error('Sessione cambiata.');
+        saving.current = true;
+        try {
+            return await saveDraft(realm, entry.draft);
+        } finally { saving.current = false; }
+    };
+    const discard = async () => {
+        if (saving.current || !entry?.isCurrent()) return false;
+        if (!await showConfirm('Eliminare la bozza da questo dispositivo?') || !entry.isCurrent() || saving.current) return false;
+        try {
+            entry.draft.discard();
+            reopen();
+            return true;
+        } catch { if (entry.isCurrent()) await showAlert('Impossibile eliminare la bozza.'); return false; }
+    };
+    return { entry, failed: !!snapshot && error === snapshot, reopen, save, discard };
+}
+

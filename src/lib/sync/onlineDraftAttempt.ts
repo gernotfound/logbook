@@ -20,7 +20,7 @@ export type OnlineDraftAttempt = z.infer<typeof onlineDraftAttemptSchema>;
 const businessId = z.string().min(1).max(160);
 const date = z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/);
 const targetSchema = z.discriminatedUnion('kind', [
-    z.strictObject({ kind: z.literal('entity'), collection: z.enum(['routines', 'library', 'trainingCycles', 'history']), id: businessId }),
+    z.strictObject({ kind: z.literal('entity'), collection: z.enum(['routines', 'library', 'trainingCycles', 'history', 'customFoods']), id: businessId }),
     z.strictObject({ kind: z.literal('day-fields'), date, fields: z.array(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]*$/)).min(1).max(64) }),
     z.strictObject({ kind: z.literal('cardio'), date, id: businessId }),
     z.strictObject({ kind: z.literal('nutrition-planning') }),
@@ -39,7 +39,7 @@ export function onlineDraftTarget(operations: readonly DomainOperation[]): Targe
         const parsed = targetSchema.safeParse(target);
         return parsed.success ? parsed.data : undefined;
     };
-    const entity = (collection: 'routines' | 'library' | 'trainingCycles' | 'history', id: unknown) =>
+    const entity = (collection: 'routines' | 'library' | 'trainingCycles' | 'history' | 'customFoods', id: unknown) =>
         valid({ kind: 'entity', collection, id: normalizeBusinessId(id) });
     switch (op.type) {
         case 'routine.create':
@@ -49,6 +49,8 @@ export function onlineDraftTarget(operations: readonly DomainOperation[]): Targe
         case 'exercise.edit': return entity('library', op.id);
         case 'training-cycle.upsert': return entity('trainingCycles', op.cycle.id);
         case 'history.upsert': return entity('history', op.workout.id);
+        case 'food.upsert':
+        case 'food.edit': return entity('customFoods', op.food.id);
         case 'profile.patch': return valid({ kind: 'profile-fields', fields: Object.keys(op.patch).sort() });
         case 'nutrition-planning.replace': return { kind: 'nutrition-planning' };
         case 'nutrition-day.patch': return valid({ kind: 'day-fields', date: op.date, fields: Object.keys(op.patch).sort() });
@@ -64,7 +66,7 @@ export function onlineDraftTarget(operations: readonly DomainOperation[]): Targe
 
 export function readOnlineDraftTarget(data: UserData, target: Target): unknown {
     switch (target.kind) {
-        case 'entity': return data[target.collection]?.find(item => String(item.id) === target.id) ?? null;
+        case 'entity': return data[target.collection]?.find(item => normalizeBusinessId(item.id) === target.id) ?? null;
         case 'day-fields': {
             const day = data.nutrition?.[target.date] as unknown as Record<string, unknown> | undefined;
             // Presence matters: a missing measurement is not a recorded zero.

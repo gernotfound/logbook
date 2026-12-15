@@ -382,6 +382,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             <div id={`${nutritionId}-panel-${lastDiaryTab}`} role="tabpanel" aria-labelledby={`${nutritionId}-tab-${lastDiaryTab}`}
                                 style={{ display: phase === 'ready' && nutritionTab !== 'planning' ? 'block' : 'none' }}>
                                 <KindeCandidateNutritionMeals realm={realm} tab={lastDiaryTab} diaryId={nutritionId}
+                                    isActive={!settingsOpen && section === 'nutrition' && nutritionTab !== 'planning'}
                                     onSelectMeals={() => changeNutritionTab('meals')}
                                     onSelectArchive={() => changeNutritionTab('archive')} />
                             </div>

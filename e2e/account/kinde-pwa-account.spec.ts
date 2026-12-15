@@ -949,3 +949,46 @@ test('the real P4 biometric editor keeps an encrypted draft through reload and c
         expect(onlineActivationReceipts()).toBe(1);
     }, { onlineAccount: true });
 });
+
+test('P4 food creation shares one encrypted draft between archive and meals, without automatic save', async ({ browser }) => {
+    test.setTimeout(120_000);
+    await withKindeHostedPwa(browser, async ({ first, receipts, activeReplicaCount }) => {
+        await first.bringToFront();
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        await openKindeAccountArchive(first, 'nutrition', 'Alimenti');
+        await first.getByRole('button', { name: 'Crea alimento', exact: true }).click();
+        await first.getByLabel('Nome alimento *').fill('Alimento privato');
+        await first.getByLabel('Pro (g)', { exact: true }).fill('5');
+        await expect(first.getByText('Bozza alimento cifrata conservata su questo dispositivo.')).toBeVisible();
+        const rawDraft = () => first.evaluate(() => Object.keys(localStorage)
+            .filter(key => key.endsWith(':sealed:draft_custom_food')).map(key => localStorage.getItem(key)));
+        const sealed = await rawDraft();
+        expect(sealed).toHaveLength(1);
+        expect(sealed[0]).toMatch(/^tlb-sealed:v1:/);
+        expect(sealed[0]).not.toContain('Alimento privato');
+        expect(receipts()).toBe(0);
+        await first.getByRole('button', { name: 'Annulla', exact: true }).click();
+        await expect(first.getByLabel('Nome alimento *')).toHaveCount(0);
+        await first.getByRole('tab', { name: 'Pasti' }).click();
+        await first.getByRole('button', { name: 'Riprendi bozza alimento' }).click();
+        await expect(first.getByRole('tab', { name: 'Alimenti', selected: true })).toBeVisible();
+        await expect(first.getByLabel('Nome alimento *')).toHaveValue('Alimento privato');
+        await expect(first.getByLabel('Pro (g)', { exact: true })).toHaveValue('5');
+        await first.reload();
+        await openKindeAccountArchive(first, 'nutrition', 'Alimenti');
+        await expect(first.getByLabel('Nome alimento *')).toHaveValue('Alimento privato');
+        expect(await rawDraft()).toEqual(sealed);
+        expect(receipts()).toBe(0);
+        await first.getByLabel('Carbo (g)', { exact: true }).fill('20');
+        await first.getByLabel('Grassi (g)', { exact: true }).fill('0');
+        await first.getByRole('button', { name: 'Salva alimento', exact: true }).click();
+        await expect.poll(receipts).toBe(1);
+        await expect.poll(rawDraft).toEqual([]);
+        await expect(first.getByText('Alimento privato', { exact: true })).toBeVisible();
+        expect(activeReplicaCount()).toBe(0);
+    }, { onlineAccount: true });
+});

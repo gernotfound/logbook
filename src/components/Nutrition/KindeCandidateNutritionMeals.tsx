@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { accountFitnessProtocol } from '../../lib/auth/accountFitnessProtocol';
+import { useKindeCustomFoodEditor } from '../../hooks/useKindeCustomFoodEditor';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { useLocalToday } from '../../hooks/useLocalToday';
 import { useNutritionFoodArchive } from '../../hooks/useNutritionFoodArchive';
@@ -17,10 +19,11 @@ import './TrackingViews.css';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 
-export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeals, onSelectArchive }: {
+export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeals, onSelectArchive, isActive = true }: {
     realm: Realm;
     tab: Exclude<NutritionSubTab, 'planning'>;
     diaryId: string;
+    isActive?: boolean;
     onSelectMeals: () => void;
     onSelectArchive: () => void;
 }) {
@@ -32,6 +35,9 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
     const showAlert = useDialogStore(state => state.showAlert);
     const snapshot = realm.state.phase === 'ready' ? realm.state.snapshot : null;
     const data = snapshot?.data;
+    const online = accountFitnessProtocol() === 4;
+    const customFood = useKindeCustomFoodEditor(realm, online && isActive && (tab === 'meals' || tab === 'archive') ? snapshot : null,
+        location => location === 'meals' ? onSelectMeals() : onSelectArchive());
     const day = data?.nutrition?.[date];
     const supplements = data?.supplements ?? EMPTY_SUPPLEMENTS;
     const historySource = tab === 'history' ? data?.nutrition : undefined;
@@ -63,9 +69,27 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
     });
 
     if (!snapshot) return null;
+    if (online && isActive && (tab === 'meals' || tab === 'archive') && !customFood.ready && !customFood.failed) return <p role="status">Apertura in corso…</p>;
+    const foodStatus = online && (tab === 'meals' || tab === 'archive') && <>
+        {customFood.failed && <p role="alert">Impossibile aprire la bozza alimento. <button type="button" className="btn" onClick={customFood.reopen}>Riprova</button></p>}
+        {customFood.active && <div>
+            <p role="status">{customFood.submitted ? 'Salvataggio alimento da verificare. Bozza conservata.' : 'Bozza alimento cifrata conservata su questo dispositivo.'}</p>
+            {!customFood.submitted && <>
+                {!customFood.visibleIn(tab) && <button type="button" className="btn" onClick={() => customFood.start(tab)}>Riprendi bozza alimento</button>}
+                <button type="button" className="btn" onClick={() => { void customFood.discard(); }}>Elimina bozza locale</button>
+            </>}
+        </div>}
+    </>;
     return (
         <div key={tab} className="nutrition-sub-view active">
-                {tab === 'meals' && <NutritionMealsForm hook={{
+                {foodStatus}
+                {tab === 'meals' && <NutritionMealsForm hook={online ? {
+                    ...editor, showCustomModal: customFood.visibleIn('meals'), editingFoodId: customFood.editingId,
+                    cfData: customFood.values, setCfData: customFood.setValues,
+                    setShowCustomModal: show => { if (show) customFood.start('meals'); else customFood.close(); },
+                    startEditCustomFood: food => customFood.start('meals', food), cancelCustomFood: customFood.close,
+                    saveCustomFood: customFood.save,
+                } : {
                     ...editor,
                     saveCustomFood: async () => {
                         const wasEditing = editor.editingFoodId !== null;
@@ -91,7 +115,14 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
                         }} />}
                 {tab === 'supplements' && <NutritionSupplementsForm editor={supplementEditor}
                     date={date} setSelectedDate={selectDate} />}
-                {tab === 'archive' && <NutritionFoodArchiveForm editor={foodArchive} />}
+                {tab === 'archive' && <NutritionFoodArchiveForm editor={online ? {
+                    ...foodArchive, showModal: customFood.visibleIn('archive'), editingFoodId: customFood.editingId,
+                    cfData: customFood.values, setCfData: customFood.setValues,
+                    setShowModal: show => { if (show) customFood.start('archive'); else customFood.close(); },
+                    openCreateModal: () => customFood.start('archive'),
+                    openEditModal: food => customFood.start('meals', food), closeModal: customFood.close,
+                    handleSaveFood: async () => { await customFood.save(); },
+                } : foodArchive} />}
         </div>
     );
 }

@@ -8,6 +8,7 @@ import { revalidateKindeArchiveProof } from './kindeCandidateReadinessContinuity
 import type { KindeArchiveContinuity } from '../sync/kindeArchiveContinuity';
 import { submitKindeCandidateDomainIntent } from './kindeCandidateDomainIntent';
 import { isKindeSessionDeadlineCurrent, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
+import { openKindeCandidateCustomFoodDraft, type KindeCustomFoodDraft } from './kindeCandidateCustomFoodDraft';
 import { openKindeCandidateProfileDraft, type KindeProfileDraft } from './kindeCandidateProfileDraft';
 import { openKindeCandidatePlanningDraft, type KindePlanningDraft } from './kindeCandidatePlanningDraft';
 import { openKindeCandidateRoutineDraft, type KindeRoutineDraft } from './kindeCandidateRoutineDraft';
@@ -55,7 +56,7 @@ type RealmReadiness = { vault: PersistedVaultControl } & (
     { protocol: 4; revision: number; recoveryGeneration: number; sessionWitness: string }
 );
 type SaveStatus = { kind: 'local-pending' | 'cloud-acknowledged'; vault: PersistedVaultControl };
-type DraftHandle = KindeProfileDraft | KindePlanningDraft | KindeRoutineDraft | KindeExerciseDraft | KindeMeasurementDraft
+type DraftHandle = KindeCustomFoodDraft | KindeProfileDraft | KindePlanningDraft | KindeRoutineDraft | KindeExerciseDraft | KindeMeasurementDraft
     | KindeSleepDraft | KindeStepsDraft | KindeCardioDraft | KindeCycleDraft | KindeWorkoutDraft | KindeHistoryWorkoutDraft;
 type DraftSave = { outcome: MutationOutcome; draftCleared: boolean };
 class OnlineDraftViewChanged extends Error {}
@@ -69,6 +70,8 @@ export type KindeCandidateFitnessRealm = {
     retainForeground: () => boolean;
     revalidateForeground: () => Promise<boolean>;
     submit: (operation: DomainOperationBatch, verifyBasis?: (data: Readonly<UserData>) => boolean) => Promise<MutationOutcome>;
+    openCustomFoodDraft: () => Promise<KindeCustomFoodDraft>;
+    saveCustomFoodDraft: (draft: KindeCustomFoodDraft) => Promise<DraftSave>;
     openProfileDraft: () => Promise<KindeProfileDraft>;
     saveProfileDraft: (draft: KindeProfileDraft) => Promise<DraftSave>;
     openPlanningDraft: () => Promise<KindePlanningDraft>;
@@ -123,6 +126,7 @@ async function openFitnessRealm({
     let closed = false;
     let busy = false;
     let visible: KindeCandidateFitnessSnapshot | null = null;
+    let customFoodDraft: KindeCatalogDraftController<KindeCustomFoodDraft> | null = null;
     let profileDraft: KindeCatalogDraftController<KindeProfileDraft> | null = null;
     let planningDraft: KindeCatalogDraftController<KindePlanningDraft> | null = null;
     let routineDraft: KindeCatalogDraftController<KindeRoutineDraft> | null = null;
@@ -207,6 +211,8 @@ async function openFitnessRealm({
     const request = { expected: principal, stillCurrent: current, send, browserCookies };
     const readinessRequest = { ...request, ...(continuity ? { continuity } : {}) };
     const closeDrafts = () => {
+        customFoodDraft?.handle.close();
+        customFoodDraft = null;
         profileDraft?.handle.close();
         profileDraft = null;
         planningDraft?.handle.close();
@@ -555,7 +561,7 @@ async function openFitnessRealm({
 
     const saveDraft = async (handle: DraftHandle, closure?: KindeWorkoutClosure): Promise<DraftSave> => {
         if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
-        const active = [profileDraft, planningDraft, routineDraft, exerciseDraft, measurementDraft, sleepDraft, stepsDraft, cardioDraft, cycleDraft,
+        const active = [customFoodDraft, profileDraft, planningDraft, routineDraft, exerciseDraft, measurementDraft, sleepDraft, stepsDraft, cardioDraft, cycleDraft,
             workoutDraft, historyWorkoutDraft]
             .find(draft => draft?.handle === handle);
         if (busy || !visible || !viewPermitted() || !active) throw new KindeCandidateBoundaryError();
@@ -610,6 +616,15 @@ async function openFitnessRealm({
             if (!busy) closeDrafts();
             return submit(operation, verifyBasis ? record => !!record && verifyBasis(record.data) : undefined);
         },
+        openCustomFoodDraft: () => {
+            if (protocol !== 4) throw new KindeCandidateBoundaryError();
+            return openDraft((data, scope) => {
+                customFoodDraft?.handle.close();
+                customFoodDraft = null;
+                return openKindeCandidateCustomFoodDraft(scope, data);
+            }, draft => { customFoodDraft = draft; });
+        },
+        saveCustomFoodDraft: saveDraft,
         openProfileDraft: () => {
             if (protocol !== 4) throw new KindeCandidateBoundaryError();
             return openDraft((data, scope) => {
