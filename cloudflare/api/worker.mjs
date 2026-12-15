@@ -303,13 +303,14 @@ async function handler(request, env) {
     const current = await readRightsAccessState(env.DB, uid, consentRevision,
       fenceEpoch, claims.sessionHash);
     if (!current || current.revision !== page.revision
+      || current.write_protocol !== page.writeProtocol || ![3, 4].includes(page.writeProtocol)
       || current.fence_epoch !== page.fenceEpoch
       || current.consent_revision !== page.consentRevision) {
       throw new BadInput('access-revoked', 403);
     }
     await prove(current);
     const { kind: _kind, subject: _subject, ...data } = page;
-    return reply(data);
+    return reply({ ...data, recoveryGeneration: rightsGeneration });
   }
   if (route === '/v1/sync/commit/status') {
     // A conflict/timeout is ambiguous. The original CAS is impossible only

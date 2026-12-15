@@ -28,6 +28,7 @@ export interface CloudReplicaSnapshot {
 
 export interface CloudReplicaCompleteScan {
     recoveryGeneration?: number;
+    writeProtocol?: 3 | 4;
     revision: number;
     fenceEpoch: number;
     consentRevision: number;
@@ -237,6 +238,7 @@ function parseMutationResponse(
 async function collectCompleteScan(
     fetchPage: (after: string | null, revision: number | null) => Promise<unknown>,
     maxCollectedBytes?: number,
+    rights = false,
 ): Promise<CloudReplicaCompleteScan> {
             if (maxCollectedBytes !== undefined && (!Number.isSafeInteger(maxCollectedBytes)
                 || maxCollectedBytes < 1 || maxCollectedBytes > MAX_EXPORT_SCAN_BYTES)) {
@@ -247,6 +249,7 @@ async function collectCompleteScan(
             let fenceEpoch: number | null = null;
             let consentRevision: number | null = null;
             let recoveryGeneration: number | undefined;
+            let writeProtocol: 3 | 4 | undefined;
             const documents: CloudReplicaCompleteScan['documents'] = [];
             let collectedBytes = 0;
             for (let index = 0; index < MAX_SCAN_PAGES; index += 1) {
@@ -262,7 +265,10 @@ async function collectCompleteScan(
                     || (fenceEpoch !== null && value.fenceEpoch !== fenceEpoch)
                     || (consentRevision !== null && value.consentRevision !== consentRevision)
                     || (value.recoveryGeneration !== undefined && (!safeRevision(value.recoveryGeneration) || value.recoveryGeneration < 1))
-                    || (index > 0 && value.recoveryGeneration !== recoveryGeneration)) {
+                    || (index > 0 && value.recoveryGeneration !== recoveryGeneration)
+                    || (rights && ((value.writeProtocol !== 3 && value.writeProtocol !== 4)
+                        || value.recoveryGeneration === undefined
+                        || (index > 0 && value.writeProtocol !== writeProtocol)))) {
                     throw new CloudReplicaTransportError(0);
                 }
                 const page: CloudReplicaCompleteScan['documents'] = [];
@@ -301,9 +307,11 @@ async function collectCompleteScan(
                 fenceEpoch = value.fenceEpoch as number;
                 consentRevision = value.consentRevision as number;
                 recoveryGeneration = value.recoveryGeneration as number | undefined;
+                if (rights) writeProtocol = value.writeProtocol as 3 | 4;
                 if (value.complete) {
                     return { revision: expectedRevision, fenceEpoch, consentRevision, documents,
-                        ...(recoveryGeneration === undefined ? {} : { recoveryGeneration }) };
+                        ...(recoveryGeneration === undefined ? {} : { recoveryGeneration }),
+                        ...(writeProtocol === undefined ? {} : { writeProtocol }) };
                 }
                 after = value.nextAfter as string;
             }
@@ -646,7 +654,7 @@ export function createCloudflareRightsScanTransport(
                     throw new CloudReplicaTransportError(0);
                 }
                 return readBoundedResponse(response, MAX_DOCUMENT_RESPONSE_BYTES);
-            }, maxCollectedBytes);
+            }, maxCollectedBytes, true);
         },
     };
 }

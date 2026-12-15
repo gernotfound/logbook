@@ -60,7 +60,7 @@ describe('Cloudflare transport: paginated and rights-only AEAD checkpoint', () =
         const paths = ['', ...Array.from({ length: 8 }, (_, i) =>
             `nutrition_months/2026-${String(i + 1).padStart(2, '0')}`)];
         const page = (selected: string[], complete: boolean) => ({
-            revision: 2, fenceEpoch: 1, consentRevision: 1, complete,
+            revision: 2, fenceEpoch: 1, consentRevision: 1, recoveryGeneration: 2, writeProtocol: 4, complete,
             nextAfter: complete ? null : selected.at(-1),
             documents: selected.map(path => ({ path, revision: 2, document: { _sealed: {} } })),
         });
@@ -71,7 +71,7 @@ describe('Cloudflare transport: paginated and rights-only AEAD checkpoint', () =
         }));
         const rights = createCloudflareRightsScanTransport(fetcher as typeof fetch);
         await expect(rights.scanAll('test-csrf')).resolves.toEqual({
-            revision: 2, fenceEpoch: 1, consentRevision: 1,
+            revision: 2, fenceEpoch: 1, consentRevision: 1, recoveryGeneration: 2, writeProtocol: 4,
             documents: pages.flatMap(p => p.documents),
         });
         expect(fetcher).toHaveBeenCalledTimes(2);
@@ -87,10 +87,28 @@ describe('Cloudflare transport: paginated and rights-only AEAD checkpoint', () =
             .toEqual({ after: paths[7], expectedRevision: 2 });
     });
 
+    it('rights scans reject a missing or changing protocol or Recovery proof between pages', async () => {
+        const paths = ['', ...Array.from({ length: 7 }, (_, i) =>
+            `nutrition_months/2026-${String(i + 1).padStart(2, '0')}`)];
+        const first = { revision: 2, fenceEpoch: 1, consentRevision: 1, recoveryGeneration: 2, writeProtocol: 4,
+            complete: false, nextAfter: paths.at(-1),
+            documents: paths.map(path => ({ path, revision: 2, document: { _sealed: {} } })) };
+        const last = { ...first, complete: true, nextAfter: null, documents: [] };
+        for (const changed of [{ writeProtocol: 3 }, { writeProtocol: undefined },
+            { recoveryGeneration: 4 }, { recoveryGeneration: undefined }]) {
+            let count = 0;
+            const send = vi.fn(async () => Response.json(count++ === 0 ? first : { ...last, ...changed },
+                { headers: { 'Cache-Control': 'no-store' } }));
+            await expect(createCloudflareRightsScanTransport(send as typeof fetch).scanAll('test-csrf'))
+                .rejects.toBeInstanceOf(CloudReplicaTransportError);
+            expect(send).toHaveBeenCalledTimes(2);
+        }
+    });
+
     it('bounds aggregate export pages before retaining another page, without changing ordinary sync scans', async () => {
         const paths = ['', ...Array.from({ length: 8 }, (_, i) =>
             `nutrition_months/2026-${String(i + 1).padStart(2, '0')}`)];
-        const first = { revision: 2, fenceEpoch: 1, consentRevision: 1,
+        const first = { revision: 2, fenceEpoch: 1, consentRevision: 1, recoveryGeneration: 2, writeProtocol: 4,
             complete: false, nextAfter: paths[7],
             documents: paths.slice(0, 8).map(path => ({ path, revision: 2,
                 document: { _sealed: { ciphertext: 'synthetic-only' } } })) };
@@ -128,7 +146,7 @@ describe('Cloudflare transport: paginated and rights-only AEAD checkpoint', () =
     });
 
     it('rights-only scan fails closed on missing CSRF, stale page, unsafe cache and oversized response', async () => {
-        const valid = { revision: 1, fenceEpoch: 1, consentRevision: 1,
+        const valid = { revision: 1, fenceEpoch: 1, consentRevision: 1, recoveryGeneration: 2, writeProtocol: 4,
             complete: true, nextAfter: null, documents: [] };
         const send = vi.fn(async () => Response.json(valid, {
             headers: { 'Cache-Control': 'no-store' },

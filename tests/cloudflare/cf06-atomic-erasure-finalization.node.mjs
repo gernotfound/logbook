@@ -277,7 +277,15 @@ void test('0010 applies additively to an existing 0009 database with a withdrawn
     owner(f, 'owner-a');
     await populate0009(f);
     withdraw(f);
-    await awaitKeys(f);
+    // Construct the historical awaiting-keys job with 0009's own SQL.
+    // The current worker requires the current schema, not a legacy fallback.
+    const token = 'e'.repeat(64);
+    assert.equal(f.sqlite.prepare("UPDATE health_erasure_jobs SET status='processing',lease_epoch=1,lease_token=?,lease_until_ms=? WHERE uid=?")
+      .run(token, Date.now()+30000, 'owner-a').changes, 1);
+    for (const table of ['sync_documents','sync_receipts','sync_replica_mutations','sync_replicas']) {
+      assert.equal(f.sqlite.prepare('DELETE FROM '+table+' WHERE uid=?').run('owner-a').changes, 1);
+    }
+    assert.equal(f.sqlite.prepare("UPDATE health_erasure_jobs SET phase='awaiting-keys' WHERE uid=?").run('owner-a').changes, 1);
     const before = {
       consentRevision: subject(f).consent_revision,
       fenceEpoch: subject(f).fence_epoch,

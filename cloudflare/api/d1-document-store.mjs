@@ -100,7 +100,7 @@ export async function readDocumentPage(db, uid, consentRevision, fenceEpoch, aft
 // erasure job remains pending. No consent or session data comes from the body.
 const RIGHTS_HEAD_SQL = `
   SELECT a.uid, a.status, a.consent_revision, a.fence_epoch,
-    a.erased_before_revision, s.revision
+    a.erased_before_revision, s.revision, s.write_protocol
   FROM sync_subjects a
   JOIN sync_state s ON s.uid = a.uid
   JOIN auth_principals p ON p.uid = a.uid
@@ -157,7 +157,7 @@ export async function readRightsDocumentPage(db, uid, consentRevision, authEpoch
   }));
   const hasMore = page.results.length > 8;
   return {
-    kind: 'page', subject: rights,
+    kind: 'page', subject: rights, writeProtocol: rights.write_protocol,
     revision: rights.revision, fenceEpoch: rights.fence_epoch,
     consentRevision: rights.consent_revision,
     documents: items, nextAfter: hasMore ? items.at(-1).path : null,
