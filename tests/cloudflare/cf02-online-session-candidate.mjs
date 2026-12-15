@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { D1 } from './cloud-key-http-fixture.mjs';
 import { runOneHealthErasureStep } from '../../cloudflare/jobs/health-erasure-worker.mjs';
 import { TERMINAL_HEALTH_ERASURE_PROVEN_SQL } from '../../cloudflare/sql/terminal-health-erasure-proof.mjs';
-import { withFixture, owner, syntheticSessionHash, makeEnv, attempt, call, claim } from './cf02-documents-fixture.mjs';
+import { withFixture, owner, syntheticSessionHash, makeEnv, attempt, call, claim, retire } from './cf02-documents-fixture.mjs';
 import { onlineBatchHash } from '../../cloudflare/api/online-session-contract.mjs';
 import { commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage } from '../../cloudflare/api/online-session-store.mjs';
 import { finishOnlineConversion, stageOnlineConversionDocument, readOnlineProtocolState } from '../../cloudflare/api/online-conversion-store.mjs';
@@ -105,6 +105,34 @@ void test('lost response is reconciled by exact receipt; a failed document rolls
   db.sqlite.exec("CREATE TRIGGER synthetic_fail_doc BEFORE INSERT ON sync_documents WHEN NEW.path='history_months/2026-12' BEGIN SELECT RAISE(ABORT,'synthetic failure'); END;");
   await assert.rejects(commitOnlineSessionBatch(env,claims,input('online-failure-01',2,witness,['','history_months/2026-12'])),/commit-unconfirmed/);
   assert.deepEqual(snapshot(db),before);
+}));
+
+void test('old protocol cannot read, acknowledge or modify an upgraded owner even with a valid current session',()=>withFixture(async db=>{
+  const legacy=attempt('old-reader-receipt01',1,0);
+  assert.equal((await call(db,'commit',legacy)).status,200);
+  const oldClaim=claim('old-reader-mutation01',1,'another-synthetic-device',{s00:1});
+  assert.equal((await call(db,'replica/claim',oldClaim)).status,200);
+  const hash=db.sqlite.prepare('SELECT request_hash FROM sync_receipts WHERE uid=? AND batch_id=?').get(owner,legacy.batchId).request_hash;
+  const status={batchId:legacy.batchId,expectedRevision:0,expectedFenceEpoch:5,consentRevision:1,requestHash:hash};
+  const source=db.sqlite.prepare('SELECT path,revision,envelope_json FROM sync_documents WHERE uid=?').get(owner);
+  const scope=conversionScope(2,'convert-old-reader01');
+  await stageOnlineConversionDocument(makeEnv(db),claims,{...scope,path:source.path,sourceRevision:source.revision,
+    sourceDocument:JSON.parse(source.envelope_json),document:input('unused-00000000001',2).documents[0].document});
+  const oldRoutes=[['read',{paths:['']}],['scan',{after:null,expectedRevision:null}],['control',{}],
+    ['receipt',{batchId:legacy.batchId}],['commit/status',status],['commit',legacy],
+    ['replica/status',oldClaim],['replica/claim',oldClaim],['replica/cancel',oldClaim]];
+  for(const [route,body] of oldRoutes) assert.equal((await call(db,route,body)).status,200,route);
+  await finishOnlineConversion(makeEnv(db),claims,{...scope,documentCount:1});
+  const before=snapshot(db);
+  for(const [route,body] of [...oldRoutes,['replica/retire',retire('old-reader-retire01',3)]]) {
+    assert.equal((await call(db,route,body)).status,403,route);
+  }
+  assert.deepEqual(snapshot(db),before);
+  // Old receipts are retained for deliberate evidence recovery, not an
+  // invitation for the old browser to adopt a replica or clear a journal.
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM sync_receipts WHERE uid=?').get(owner).n,1);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM sync_replica_mutations WHERE uid=?').get(owner).n,1);
+  assert.equal((await call(db,'online/page',{after:null,expectedRevision:null,expectedRecoveryGeneration:2})).status,200);
 }));
 
 void test('old protocol and direct revision advance cannot mutate an upgraded owner',()=>withFixture(async db=>{
