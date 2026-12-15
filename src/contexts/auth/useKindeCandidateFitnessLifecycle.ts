@@ -8,6 +8,7 @@ import {
     type KindeCandidateFitnessSnapshot,
 } from '../../lib/auth/kindeCandidateFitnessRealm';
 import type { DomainOperationBatch } from '../../lib/sync/domainOperations';
+import type { UserData } from '../../types';
 import type { KindeRoutineDraft } from '../../lib/auth/kindeCandidateRoutineDraft';
 import type { KindeExerciseDraft } from '../../lib/auth/kindeCandidateExerciseDraft';
 import type { KindeMeasurementDraft } from '../../lib/auth/kindeCandidateMeasurementDraft';
@@ -325,9 +326,16 @@ export function useKindeCandidateFitnessLifecycle({
         }
     };
 
-    const submit = async (operation: DomainOperationBatch) => (
-        await runMutation(async active => ({ outcome: await active.submit(operation) }))
-    ).outcome;
+    const submit = async (operation: DomainOperationBatch, verifyBasis?: (data: Readonly<UserData>) => boolean) => {
+        if (verifyBasis) {
+            // Refuse an already-observable divergence before hiding the editor.
+            // The realm repeats the guard at the atomic archive transaction.
+            const snapshot = realm.current?.snapshot();
+            if (!snapshot || !verifyBasis(snapshot.data)) throw new KindeCandidateBoundaryError();
+        }
+        return (await runMutation(async active => ({ outcome: verifyBasis
+            ? await active.submit(operation, verifyBasis) : await active.submit(operation) }))).outcome;
+    };
 
     const saveRoutineDraft = (draft: KindeRoutineDraft) => runMutation(active => active.saveRoutineDraft(draft));
     const saveExerciseDraft = (draft: KindeExerciseDraft) => runMutation(active => active.saveExerciseDraft(draft));

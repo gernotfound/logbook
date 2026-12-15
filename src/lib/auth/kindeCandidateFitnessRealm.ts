@@ -66,7 +66,7 @@ export type KindeCandidateFitnessRealm = {
     refresh: () => Promise<KindeCandidateFitnessSnapshot>;
     retainForeground: () => boolean;
     revalidateForeground: () => Promise<boolean>;
-    submit: (operation: DomainOperationBatch) => Promise<MutationOutcome>;
+    submit: (operation: DomainOperationBatch, verifyBasis?: (data: Readonly<UserData>) => boolean) => Promise<MutationOutcome>;
     openRoutineDraft: (routineId?: string) => Promise<KindeRoutineDraft>;
     saveRoutineDraft: (draft: KindeRoutineDraft) => Promise<DraftSave>;
     openExerciseDraft: (exerciseId?: string) => Promise<KindeExerciseDraft>;
@@ -593,10 +593,10 @@ async function openFitnessRealm({
             try { return await load(); }
             finally { busy = false; }
         },
-        submit: async operation => {
+        submit: async (operation, verifyBasis) => {
             if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
             if (!busy) closeDrafts();
-            return submit(operation);
+            return submit(operation, verifyBasis ? record => !!record && verifyBasis(record.data) : undefined);
         },
         openRoutineDraft: routineId => openDraft((data, scope) => {
             const routine = routineId === undefined ? undefined : data.routines?.find(item => item.id === routineId);

@@ -12,7 +12,7 @@ type Source = Readonly<{
     requireUnchangedBasis?: boolean;
     data?: Pick<UserData, 'nutritionPlanning' | 'nutrition' | 'profile'>;
     capture: () => EditWitness | null;
-    dispatch: (operation: Extract<DomainOperation, { type: 'nutrition-planning.replace' }>)
+    dispatch: (operation: Extract<DomainOperation, { type: 'nutrition-planning.replace' }>, expected?: { basis: NutritionPlanning | undefined })
         => Promise<'durable' | 'local-pending'>;
 }>;
 type SaveStatus = 'idle' | 'saving' | 'unsaved' | 'local-pending';
@@ -215,11 +215,12 @@ export function useNutritionPlanningEditor(source: Source, showAlert: (message: 
         savingWitness.current = witness;
         setSave({ witness, status: 'saving' });
         try {
-            const result = await source.dispatch({
-                type: 'nutrition-planning.replace',
-                value: updatedPlanning,
-                origin: 'user-edited',
-            });
+            const operation = { type: 'nutrition-planning.replace', value: updatedPlanning, origin: 'user-edited' } as const;
+            // Carry the editor's original basis to the transactional writer;
+            // a fresh realm snapshot is not permission to overwrite that basis.
+            const result = source.requireUnchangedBasis
+                ? await source.dispatch(operation, { basis: structuredClone(activeDraft && localPlanning ? localPlanning.basis : storePlanning) })
+                : await source.dispatch(operation);
             // A superseded Auth epoch must not clear the next session's edits or status.
             if (!isCurrent(witness)) return;
             if (draftRevision.current === revisionAtSubmit) {

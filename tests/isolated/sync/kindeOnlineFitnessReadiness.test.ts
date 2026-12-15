@@ -271,6 +271,33 @@ describe('authenticated online domain submission', () => {
         } finally { f.close(); }
     });
 
+    it('rejects a stale planning basis even after the realm obtains the current server revision', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const initial = { ...createDefaultNutritionPlanning(), weight: 75 };
+            const desired = { ...initial, weight: 81 };
+            const newer = { ...initial, weight: 90 };
+            await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'nutrition-planning.replace', value: initial, origin: 'user-edited' } });
+            const realm = await openKindeOnlineFitnessRealm(options);
+            try {
+                expect(realm.snapshot()?.data.nutritionPlanning?.weight).toBe(75);
+                await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 2),
+                    operation: { type: 'nutrition-planning.replace', value: newer, origin: 'user-edited' } });
+                await realm.refresh();
+                expect(realm.snapshot()?.data.nutritionPlanning?.weight).toBe(90);
+                const guard = vi.fn((data: Readonly<UserData>) => data.nutritionPlanning?.weight === 75);
+                await expect(realm.submit({ type: 'nutrition-planning.replace', value: desired, origin: 'user-edited' }, guard)).rejects.toThrow();
+                expect(guard).toHaveBeenCalledWith(expect.objectContaining({ nutritionPlanning: expect.objectContaining({ weight: 90 }) }));
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+                const readback = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot);
+                expect(readback).toMatchObject({ kind: 'ready', value: { revision: 3, data: { nutritionPlanning: { weight: 90 } } } });
+            } finally { realm.close(); }
+        } finally { f.close(); }
+    });
+
     it('does not send an intent when the atomic editor witness refuses it', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {

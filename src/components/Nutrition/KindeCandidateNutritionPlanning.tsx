@@ -1,3 +1,4 @@
+import equal from 'fast-deep-equal';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { accountFitnessProtocol } from '../../lib/auth/accountFitnessProtocol';
 import { useNutritionPlanningEditor } from '../../hooks/useNutritionPlanningEditor';
@@ -16,8 +17,10 @@ export function KindeCandidateNutritionPlanning({ realm }: { realm: Realm }) {
         requireUnchangedBasis: accountFitnessProtocol() === 4,
         data: snapshot?.data,
         capture: realm.captureEditWitness,
-        dispatch: async operation => {
-            const outcome = await realm.submit(operation);
+        dispatch: async (operation, expected) => {
+            const outcome = expected
+                ? await realm.submit(operation, data => equal(data.nutritionPlanning, expected.basis))
+                : await realm.submit(operation);
             return outcome.kind === 'local-pending' ? 'local-pending' : 'durable';
         },
     }, showAlert);
