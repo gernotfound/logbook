@@ -28,6 +28,7 @@ export type KindeCustomFoodDraft = {
     matchesBasis: (foods: Food[] | undefined) => boolean;
     close: () => void;
     discard: () => void;
+    discardPristine: () => boolean;
 };
 
 const findFood = (foods: Food[] | undefined, id: string | number) =>
@@ -76,6 +77,15 @@ export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, 
                 matchesBasis: foods => {
                     const active = device.current().active;
                     return !!active && matches(active, foods);
+                },
+                discardPristine: () => {
+                    const current = device.editable();
+                    if (!current.active) return false;
+                    const { basis, values } = current.active;
+                    const initial = basis === null ? emptyCustomFoodDraft() : customFoodDraftFrom(basis as unknown as Food);
+                    if (!equal(values, initial)) return false;
+                    device.discard();
+                    return true;
                 },
                 close: device.close, discard: device.discard,
             },

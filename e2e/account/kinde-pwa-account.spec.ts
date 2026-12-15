@@ -1018,6 +1018,9 @@ test('P4 meal portion recovers an incomplete input after navigation and reload, 
         await expect.poll(receipts).toBe(2);
         await openKindeAccountArchive(first, 'nutrition', 'Pasti');
         await first.getByRole('button', { name: 'Modifica porzione di Pasto sintetico' }).click();
+        await first.getByRole('button', { name: 'Chiudi modifica porzione' }).click();
+        await expect(first.getByRole('button', { name: 'Riprendi bozza porzione' })).toHaveCount(0);
+        await first.getByRole('button', { name: 'Modifica porzione di Pasto sintetico' }).click();
         const quantity = first.getByLabel(/^Quantità \(/);
         await quantity.fill('');
         await first.getByLabel('Pasto', { exact: true }).selectOption('Cena');

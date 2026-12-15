@@ -26,7 +26,7 @@ export default function EditMealItemModal({ item, onClose, onSave, onDelete, dev
     const parsedQty = mealPortionQuantity(quantity);
     const validQty = parsedQty !== null;
     const numQty = parsedQty ?? 0;
-    const locked = saving || !!deviceDraft?.submitted;
+    const locked = saving || !!deviceDraft?.submitted || !!deviceDraft?.readOnly;
     const { ratio } = getLoggedMealPortion({ ...item, quantity: numQty });
 
     const currentKcal = Math.round((Number(item.kcal) || 0) * ratio);
@@ -35,7 +35,7 @@ export default function EditMealItemModal({ item, onClose, onSave, onDelete, dev
     const currentFat = Math.round((Number(item.fat) || 0) * ratio * 10) / 10;
 
     const submit = async (operation: () => Promise<boolean>) => {
-        if (submitting.current || deviceDraft?.submitted) return;
+        if (submitting.current || deviceDraft?.submitted || deviceDraft?.readOnly) return;
         submitting.current = true;
         setSaving(true);
         try {

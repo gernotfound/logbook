@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { useKindeCandidateFitnessLifecycle } from '../contexts/auth/useKindeCandidateFitnessLifecycle';
 import type { ActiveMealPortionDraft, KindeMealPortionDraft } from '../lib/auth/kindeCandidateMealPortionDraft';
-import { mealPortionChanges, type MealPortionValues } from '../lib/nutrition/mealPortionDraft';
+import { matchesMealPortionBasis, mealPortionChanges, type MealPortionValues } from '../lib/nutrition/mealPortionDraft';
 import { useDialogStore } from '../store/useDialogStore';
 import { useKindeOnlineEditor } from './useKindeOnlineEditor';
 import type { LoggedMealItem } from '../types';
@@ -19,6 +19,7 @@ export function useKindeMealPortionEditor(realm: Realm, snapshot: Snapshot | nul
     const local = state?.handle === handle ? state : null;
     const active = handle ? local?.active ?? handle.initial.active : null;
     const submitted = !!handle?.initial.submitted;
+    const stale = !!active && !!snapshot && !matchesMealPortionBasis(snapshot.data, active.date, active.basis);
     const current = () => !!lease.entry?.isCurrent() && !!realm.captureEditWitness()?.isCurrent();
     const visible = !!active && active.date === date && (local?.visible ?? true);
     const start = (item: LoggedMealItem | null) => {
@@ -27,7 +28,11 @@ export function useKindeMealPortionEditor(realm: Realm, snapshot: Snapshot | nul
             return;
         }
         if (!item) {
-            if (active) setState({ handle, active, visible: false });
+            if (!active) return;
+            try {
+                if (!submitted && handle.discardPristine()) { lease.reopen(); return; }
+                setState({ handle, active, visible: false });
+            } catch { if (current()) void showAlert('Impossibile chiudere la bozza. Copia conservata.'); }
             return;
         }
         if (submitted) {
@@ -64,9 +69,9 @@ export function useKindeMealPortionEditor(realm: Realm, snapshot: Snapshot | nul
         } catch { if (current()) await showAlert('Errore durante il salvataggio del pasto.'); return false; }
     };
     return {
-        active, submitted, ready: !!handle, failed: lease.failed, reopen: lease.reopen, discard: lease.discard,
+        active, submitted, stale, ready: !!handle, failed: lease.failed, reopen: lease.reopen, discard: lease.discard,
         resume, start, save,
         item: visible ? active.basis : null,
-        input: visible ? { values: active.values, submitted, write } : undefined,
+        input: visible ? { values: active.values, submitted, readOnly: stale, write } : undefined,
     };
 }

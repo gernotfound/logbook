@@ -4,7 +4,7 @@ import type { LoggedMealItem, UserData } from '../../types';
 import { LoggedMealItemSchema } from '../schemas/schema_nutrition';
 import { requireDate } from '../sync/domainOperations/validation';
 import { sanitizeDocumentValues } from '../utils/object';
-import { mealPortionChanges, mealPortionValues, type MealPortionValues } from '../nutrition/mealPortionDraft';
+import { matchesMealPortionBasis, mealPortionChanges, mealPortionValues, type MealPortionValues } from '../nutrition/mealPortionDraft';
 import type { DomainOperation } from '../sync/domainOperations';
 import { openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
@@ -28,13 +28,14 @@ export type KindeMealPortionDraft = {
     matchesBasis: (data: UserData) => boolean;
     close: () => void;
     discard: () => void;
+    discardPristine: () => boolean;
 };
 export type KindeMealPortionController = KindeCatalogDraftController<KindeMealPortionDraft> & {
     prepareRemoval: KindeCatalogDraftController<KindeMealPortionDraft>['prepare'];
 };
 const findMeal = (data: UserData, date: string, id: string) => data.nutrition?.[date]?.meals?.find(item => item.id === id);
 const matches = (active: ActiveMealPortionDraft, data: UserData) =>
-    equal(active.basis, sanitizeDocumentValues(findMeal(data, active.date, active.basis.id)));
+    matchesMealPortionBasis(data, active.date, active.basis);
 
 export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope, data: UserData): Promise<KindeMealPortionController> {
     if (!scope.resolveAttempt) throw new Error('Editor porzione online non disponibile.');
@@ -84,6 +85,13 @@ export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope,
                 matchesBasis: current => {
                     const active = device.current().active;
                     return !!active && matches(active, current);
+                },
+                discardPristine: () => {
+                    const current = device.editable();
+                    if (!current.active || !equal(current.active.values, mealPortionValues(current.active.basis))) return false;
+                    // Closing a never-modified editor is not a recovery action.
+                    device.discard();
+                    return true;
                 },
                 close: device.close, discard: device.discard,
             },

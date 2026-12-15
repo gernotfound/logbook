@@ -1,9 +1,11 @@
-import type { LoggedMealItem } from '../../types';
+import equal from 'fast-deep-equal';
+import { sanitizeDocumentValues } from '../utils/object';
+import type { LoggedMealItem, UserData } from '../../types';
 import { getLoggedMealPortion } from './calculateLoggedMealTotals';
 
 export type MealPortionValues = { quantity: string | number; meal: string };
 export type MealPortionInput = {
-    values: MealPortionValues; submitted: boolean;
+    values: MealPortionValues; submitted: boolean; readOnly?: boolean;
     write: (values: MealPortionValues) => void;
 };
 
@@ -26,4 +28,9 @@ export function mealPortionChanges(item: LoggedMealItem, values: MealPortionValu
         ...(quantity !== basis.quantity ? { quantity } : {}),
         ...(values.meal !== basis.meal ? { meal: values.meal } : {}),
     };
+}
+
+export function matchesMealPortionBasis(data: UserData, date: string, basis: LoggedMealItem): boolean {
+    const current = data.nutrition?.[date]?.meals?.find(item => item.id === basis.id);
+    return equal(basis, sanitizeDocumentValues(current));
 }

@@ -36,9 +36,13 @@ export function useKindeCustomFoodEditor(realm: Realm, snapshot: Snapshot | null
     };
     const close = () => {
         if (!handle || !active || !current()) return;
-        // Closing the form is not consent to destroy its only local copy.
-        setState({ handle, active, visible: false });
-        if (active.basis !== null && active.location === 'meals') select('archive');
+        try {
+            // Closing a modified form preserves evidence. A pristine form
+            // has no unsaved user input and must not reserve the editor slot.
+            if (!submitted && handle.discardPristine()) lease.reopen();
+            else setState({ handle, active, visible: false });
+            if (active.basis !== null && active.location === 'meals') select('archive');
+        } catch { if (current()) void showAlert('Impossibile chiudere la bozza. Copia conservata.'); }
     };
     const setValues = (value: SetStateAction<CustomFoodDraft>) => {
         if (!handle || !active || !current() || submitted) return;

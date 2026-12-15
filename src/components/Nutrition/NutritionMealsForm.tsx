@@ -5,6 +5,7 @@ import { useDialogStore } from '../../store/useDialogStore';
 import type { LoggedMealItem, Supplement } from '../../types';
 import { NutritionDateNavigator } from './meals/NutritionDateNavigator';
 import { NutritionFoodSearch } from './meals/NutritionFoodSearch';
+import InlineEditMealItem from './InlineEditMealItem';
 import { NutritionMealSection } from './meals/NutritionMealSection';
 import { NutritionSupplementIntakes } from './meals/NutritionSupplementIntakes';
 
@@ -19,7 +20,7 @@ export function NutritionMealsForm({
     supplementsLibrary: Supplement[];
     removeIntake: (id: string) => Promise<void>;
     setSelectedDate?: (date: string) => void;
-    portionEditor?: { item: LoggedMealItem | null; input?: MealPortionInput;
+    portionEditor?: { item: LoggedMealItem | null; input?: MealPortionInput; stale: boolean;
         start: (item: LoggedMealItem | null) => void; save: (removing?: boolean) => Promise<boolean> };
 }) {
     const {
@@ -35,7 +36,7 @@ export function NutritionMealsForm({
     const [editContext, setEditContext] = useState<{
         owner: string | null; date: string; item: LoggedMealItem;
     } | null>(null);
-    const editingMealItem = portionEditor ? portionEditor.item
+    const editingMealItem = portionEditor ? (portionEditor.stale ? null : portionEditor.item)
         : editContext !== null && editContext.owner === dataOwner && editContext.date === targetDateStr
             ? editContext.item : null;
     const setEditingMealItem = (item: LoggedMealItem | null) => {
@@ -134,6 +135,12 @@ export function NutritionMealsForm({
                 saveCustomFood={saveCustomFood}
                 addFood={addFood}
             />
+
+            {portionEditor?.stale && portionEditor.item && <section className="tracking-panel" aria-label="Bozza locale divergente">
+                <p role="status">Il pasto originale è cambiato o non esiste più. Questa copia locale non è un pasto registrato.</p>
+                <InlineEditMealItem item={portionEditor.item} deviceDraft={portionEditor.input}
+                    onClose={() => portionEditor.start(null)} onSave={async () => false} onDelete={async () => false} />
+            </section>}
 
             {MEAL_TYPES.map(mealType => (
                 <NutritionMealSection

@@ -79,7 +79,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
     const portionStatus = online && tab === 'meals' && <>
         {portion.failed && <p role="alert">Impossibile aprire la bozza porzione. <button type="button" className="btn" onClick={portion.reopen}>Riprova</button></p>}
         {portion.active && <div>
-            <p role="status">{portion.submitted ? 'Salvataggio porzione da verificare. Bozza conservata.' : 'Bozza porzione cifrata conservata su questo dispositivo.'}</p>
+            <p role="status">{portion.submitted ? 'Salvataggio porzione da verificare. Bozza conservata.' : portion.stale ? 'Bozza porzione divergente conservata su questo dispositivo.' : 'Bozza porzione cifrata conservata su questo dispositivo.'}</p>
             {!portion.item && <button type="button" className="btn" onClick={portion.resume}>Riprendi bozza porzione</button>}
             {!portion.submitted && <button type="button" className="btn" onClick={() => { void portion.discard(); }}>Elimina bozza porzione</button>}
         </div>}
