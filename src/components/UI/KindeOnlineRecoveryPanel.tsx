@@ -125,7 +125,7 @@ export function KindeOnlineRecoveryPanel({ session }: { session: Session }) {
     };
     return <section aria-label="Recupera modifiche interrotte">
         <h2>Recupera modifiche interrotte</h2>
-        <p>Controlla le modifiche rimaste sul dispositivo e confrontale con i dati attuali. Non viene ripetuto automaticamente un vecchio salvataggio.</p>
+        <p>Controlla le modifiche rimaste sul dispositivo e confrontale con i dati attuali. Non viene ripetuto automaticamente un vecchio salvataggio. Scegliendo di mantenere il dato attuale rinunci ad applicare la modifica; la prova del tentativo resta conservata.</p>
         {!preview && <button type="button" className="btn" disabled={session.busy || phase === 'working'} onClick={inspect}>
             {phase === 'working' ? 'Verifica in corso…' : 'Verifica modifiche da recuperare'}
         </button>}

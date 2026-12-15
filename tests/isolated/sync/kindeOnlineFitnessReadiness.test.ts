@@ -1564,6 +1564,101 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
+    it('retains a submitted profile draft until all exact source units have a durable decision', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const first = firstPartySession(f, (_path, _init, response) => response);
+            const options = { ...first, expected: principal };
+            await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'profile.patch', patch: { height: '170', gender: 'M' } } });
+            const blocked: typeof fetch = (input, init) => String(input) === '/v1/sync/online/commit'
+                ? Promise.reject(Error('not delivered')) : first.send(input, init);
+            const realm = await openKindeOnlineFitnessRealm({ ...options, send: blocked });
+            try {
+                const draft = await realm.openProfileDraft();
+                draft.write('height', '180');
+                draft.write('gender', 'F');
+                expect(await realm.saveProfileDraft(draft)).toMatchObject({ outcome: { kind: 'local-pending' }, draftCleared: false });
+            } finally { realm.close(); }
+            const slot = protectedDeviceKey('draft_profile', owner);
+            const bytes = localStorage.getItem(slot);
+            expect(bytes).not.toBeNull();
+            const issued = await issueVerifiedSession(f.db, uid);
+            f.sessions.set(uid, { cookies: issued.setCookies.map((value: string) => value.split(';')[0]).join('; '),
+                csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
+            const next = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            expect(await recoverKindeOnlineSelection({ ...next, choose: async ({ sources }) => {
+                expect(sources[0].units).toHaveLength(2);
+                return { sourceId: sources[0].sourceId, choices: [{ unitId: sources[0].units[0].id, decision: 'keep-current' }] };
+            } })).toEqual({ kind: 'resolved-without-cloud-write' });
+            const partial = await openKindeOnlineFitnessRealm(next);
+            try {
+                expect((await partial.openProfileDraft()).initial.submitted).toBe(true);
+                expect(localStorage.getItem(slot)).toBe(bytes);
+            } finally { partial.close(); }
+            expect(await recoverKindeOnlineSelection({ ...next, choose: async ({ sources }) => {
+                expect(sources[0].units).toHaveLength(1);
+                return { sourceId: sources[0].sourceId, choices: [{ unitId: sources[0].units[0].id, decision: 'keep-current' }] };
+            } })).toEqual({ kind: 'resolved-without-cloud-write' });
+            const complete = await openKindeOnlineFitnessRealm(next);
+            try {
+                expect((await complete.openProfileDraft()).initial).toEqual({ edits: {}, submitted: false });
+                expect(complete.snapshot()?.data.profile).toMatchObject({ height: '170', gender: 'M' });
+                expect(localStorage.getItem(slot)).toBeNull();
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+            } finally { complete.close(); }
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const envelope = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(next)).json).device.envelope;
+                expect(envelope.recovery).toHaveLength(1);
+                expect(envelope.recoveryResolutions).toHaveLength(2);
+                expect(envelope.recoveryResolutions.every((item: { result: { kind: string } }) => item.result.kind === 'unchanged')).toBe(true);
+            } finally { grant.release(); }
+        } finally { f.close(); }
+    });
+
+    it('releases only the selected supplement input after keeping the current archive', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const first = firstPartySession(f, (_path, _init, response) => response);
+            const options = { ...first, expected: principal };
+            const supplement = { id: 'keep-current-supp', name: 'Integratore prova', unit: 'g', portion: 2 };
+            await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'supplement.upsert', supplement } });
+            const blocked: typeof fetch = (input, init) => String(input) === '/v1/sync/online/commit'
+                ? Promise.reject(Error('not delivered')) : first.send(input, init);
+            const realm = await openKindeOnlineFitnessRealm({ ...options, send: blocked });
+            const date = '2026-11-20', otherDate = '2026-11-19';
+            let remaining: Awaited<ReturnType<typeof realm.openSupplementDraft>>['initial'];
+            try {
+                const draft = await realm.openSupplementDraft();
+                draft.startForm(supplement.id);
+                draft.writeForm('target', '6');
+                draft.writeIntake(date, supplement.id, '4');
+                remaining = draft.writeIntake(otherDate, supplement.id, '');
+                expect(await realm.saveSupplementIntakeDraft(draft, { kind: 'supplement-intake', date, supplementId: supplement.id }))
+                    .toMatchObject({ outcome: { kind: 'local-pending' }, draftCleared: false });
+            } finally { realm.close(); }
+            const issued = await issueVerifiedSession(f.db, uid);
+            f.sessions.set(uid, { cookies: issued.setCookies.map((value: string) => value.split(';')[0]).join('; '),
+                csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
+            const next = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            expect(await recoverKindeOnlineSelection({ ...next, choose: async ({ sources }) => {
+                expect(sources[0].units).toHaveLength(1);
+                return { sourceId: sources[0].sourceId, choices: [{ unitId: sources[0].units[0].id, decision: 'keep-current' }] };
+            } })).toEqual({ kind: 'resolved-without-cloud-write' });
+            const restored = await openKindeOnlineFitnessRealm(next);
+            try {
+                const draft = await restored.openSupplementDraft();
+                expect(draft.initial).toEqual({ ...remaining!, intakes: remaining!.intakes.filter(entry => entry.date === otherDate) });
+                expect(restored.snapshot()?.data.nutrition?.[date]).toBeUndefined();
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+            } finally { restored.close(); }
+        } finally { f.close(); }
+    });
+
     it('isolates retained editor evidence across A → B → A and never revives the old realm', async () => {
         const other = 'k_' + 'B'.repeat(43);
         const otherOwner = 'user:' + other;

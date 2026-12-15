@@ -15,7 +15,7 @@ const available = {
     result: { quantity: 150, meal: 'Cena' },
     status: 'available' as const,
 };
-type Review = Omit<typeof available, 'status'> & { status: 'available' | 'already-current' | 'conflict' | 'invalid' };
+type Review = Omit<typeof available, 'status'> & { retained?: unknown; status: 'available' | 'already-current' | 'conflict' | 'invalid' };
 const inspect = vi.fn<() => Review>();
 const apply = vi.fn<(_review: Review) => Promise<void>>();
 const current = vi.fn<() => boolean>();
@@ -75,6 +75,20 @@ describe('device draft recovery confirmation', () => {
         expect(useDialogStore.getState().isOpen).toBe(false);
         expect(apply).not.toHaveBeenCalled();
         expect(screen.queryByText('Risultato dopo la conferma')).toBeNull();
+    });
+
+    it('shows retained conflicts separately from the result and requires explicit confirmation', async () => {
+        const partial = { ...available, retained: { height: '184' } };
+        inspect.mockReturnValue(partial);
+        mount();
+        compare();
+        const retained = screen.getByText('Modifiche in conflitto conservate sul dispositivo').nextElementSibling;
+        expect(retained).not.toBeNull();
+        expect(within(retained as HTMLElement).getByText('184')).toBeTruthy();
+        requestRecovery();
+        expect(useDialogStore.getState().message).toContain('Le altre rimarranno sul dispositivo');
+        await answer(true);
+        expect(apply).toHaveBeenCalledExactlyOnceWith(partial);
     });
 
     it('requires a new comparison when the input changes during confirmation', async () => {

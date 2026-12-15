@@ -3,7 +3,7 @@ const labels: Record<string, string> = {
     'workout-lifecycle': 'Sessione di allenamento', 'nutrition-planning': 'Pianificazione alimentare',
     'nutrition-day': 'Diario del giorno', meals: 'Pasti', measurements: 'Misurazioni', sleep: 'Sonno',
     steps: 'Passi', cardio: 'Attività cardio', supplements: 'Integratori', 'day-type': 'Tipo di giornata',
-    height: 'Altezza', weight: 'Peso', bf: 'Massa grassa', waist: 'Vita', hip: 'Fianchi', neck: 'Collo',
+    dob: 'Data di nascita', gender: 'Sesso', height: 'Altezza', weight: 'Peso', bf: 'Massa grassa', waist: 'Vita', hip: 'Fianchi', neck: 'Collo',
     shoulders: 'Spalle', chest: 'Torace', biceps: 'Bicipiti', thighs: 'Cosce', calves: 'Polpacci',
     sleepHours: 'Ore di sonno', sleepDeep: 'Sonno profondo', sleepLight: 'Sonno leggero', sleepRem: 'Sonno REM',
     name: 'Nome', routineName: 'Scheda', date: 'Data', exercises: 'Esercizi', sets: 'Serie',

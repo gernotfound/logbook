@@ -4,7 +4,7 @@ import { useDialogStore } from '../../store/useDialogStore';
 import { BusinessValue } from './RecoveryBusinessValue';
 
 type Review = {
-    original: unknown; proposed: unknown; current: unknown; result: unknown;
+    original: unknown; proposed: unknown; current: unknown; result: unknown; retained?: unknown;
     status: 'available' | 'already-current' | 'conflict' | 'invalid';
 };
 const recoverable = (review: Review) => review.status === 'available' || review.status === 'already-current';
@@ -49,9 +49,11 @@ export function KindeDeviceDraftRecovery<T extends Review>({ scope, label, inspe
         applying.current = true;
         setBusy(true);
         try {
-            if (!await showConfirm(review.status === 'already-current'
-                ? 'Il dato attuale contiene già la modifica. Confermare la riconciliazione della bozza locale?'
-                : 'Recuperare la modifica senza sovrascrivere i dati correnti in conflitto?', 'Conferma recupero')
+            if (!await showConfirm(review.retained !== undefined
+                ? 'Recuperare soltanto le modifiche senza conflitti? Le altre rimarranno sul dispositivo.'
+                : review.status === 'already-current'
+                    ? 'Il dato attuale contiene già la modifica. Confermare la riconciliazione della bozza locale?'
+                    : 'Recuperare la modifica senza sovrascrivere i dati correnti in conflitto?', 'Conferma recupero')
                 || !mounted.current || observed !== epoch.current || !current()) return;
             // A changed device form should be refused before entering the
             // realm's mutation lifecycle; the CAS still repeats the check.
@@ -76,6 +78,9 @@ export function KindeDeviceDraftRecovery<T extends Review>({ scope, label, inspe
             <dt>Prima della modifica</dt><dd><BusinessValue value={review.original} /></dd>
             <dt>Bozza locale</dt><dd><BusinessValue value={review.proposed} /></dd>
             <dt>Dato attuale</dt><dd><BusinessValue value={review.current} /></dd>
+            {review.retained !== undefined && <>
+                <dt>Modifiche in conflitto conservate sul dispositivo</dt><dd><BusinessValue value={review.retained} /></dd>
+            </>}
             {recoverable(review) && <>
                 <dt>Risultato dopo la conferma</dt><dd><BusinessValue value={review.result} /></dd>
             </>}
