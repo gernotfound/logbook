@@ -96,6 +96,8 @@ const archiveSchema = z.strictObject({
     pending: pendingSchema.optional(), recovery: z.array(recoverySchema).optional(),
     recoveryResolutions: z.array(resolutionSchema).optional(),
     legacyRecovery: z.record(z.string(), z.unknown()).optional(),
+    legacyReview: z.strictObject({ sourceHash: hash, unitIds: z.array(z.string().min(1).max(2048))
+        .refine(ids => new Set(ids).size === ids.length), additionalEvidence: z.boolean() }).optional(),
     guestImport: guestImportSchema.optional(),
     draftAttempts: onlineDraftLedgerSchema.optional(),
     closedWorkoutIds: closureIdsSchema.optional(),
@@ -201,6 +203,7 @@ function parseArchive(raw: unknown, owner: string): Archive {
     // The local vault authenticates these business copies independently of the
     // ADK. Reject loss or malformed data rather than treating it as empty.
     for (const doc of archive.documents) validatedBusiness(doc.path, doc.business);
+    if (Boolean(archive.legacyRecovery) !== Boolean(archive.legacyReview)) fail();
     if (archive.legacyRecovery) {
         const legacy = validateLocalEnvelope(archive.legacyRecovery, owner);
         if (!legacy || legacy.consentRevision !== archive.consentRevision) fail();
@@ -244,7 +247,7 @@ function parseArchive(raw: unknown, owner: string): Archive {
     const resolved = new Set<string>();
     const checkSource = (selection: RecoverySelection) => {
         if (selection.sourceId === LEGACY_DATA_SOURCE_ID) {
-            if (!archive.legacyRecovery) fail();
+            if (!archive.legacyRecovery || archive.legacyReview?.sourceHash !== selection.sourceHash) fail();
             return;
         }
         const source = archive.recovery?.find(item => item.batch.batchId === selection.sourceId);
@@ -680,7 +683,7 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
                 revision: before ? before.revision + 1 : 0, serverRevision: snapshot.revision,
                 documents: snapshot.documents, draftAttempts, ...(recovery.length ? { recovery } : {}),
                 ...(recoveryResolutions ? { recoveryResolutions } : {}),
-                ...(before?.legacyRecovery ? { legacyRecovery: before.legacyRecovery } : {}),
+                ...(before?.legacyRecovery ? { legacyRecovery: before.legacyRecovery, legacyReview: before.legacyReview } : {}),
                 ...(before?.guestImport ? { guestImport: before.guestImport } : {}),
                 ...(closedWorkoutIds.length ? { closedWorkoutIds } : {}),
             }, scope.owner);
@@ -698,7 +701,7 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
  * A concurrent V5 writer, failed scan or changed consent leaves V5 unchanged.
  */
 export function convertOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, transport: OnlineSessionRefreshTransport,
-    validateSnapshot: (snapshot: Pick<Archive, 'documents'>) => void) {
+    catalog: CachedGlobalCatalog, validateSnapshot: (snapshot: Pick<Archive, 'documents'>) => void) {
     return withOnlineSaveLock(scope, async () => {
         checkAccountKey(accountKey);
         const raw = await getArchiveRecord<unknown>(scope.owner);
@@ -712,6 +715,20 @@ export function convertOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
             || legacy.revision >= Number.MAX_SAFE_INTEGER) fail();
         const snapshot = await readCompleteOnlineSnapshot(scope, accountKey, transport);
         validateSnapshot(snapshot);
+        const currentDocuments = new Map(snapshot.documents.map(doc => [doc.path, sanitizeDocumentValues(doc.business)]));
+        if (!currentDocuments.has('')) currentDocuments.set('', rootDocument(UserDataSchema.parse({}) as unknown as UserData));
+        const legacyDocuments = legacyPositiveDocuments(original, legacy.data, catalog);
+        const unitIds = compareLegacyRecoveryDocuments(legacyDocuments, currentDocuments)
+            .filter(unit => unit.status !== 'already-current').map(unit => unit.id);
+        const oldRoot = projectDocuments(legacy.data, catalog).get('') ?? {};
+        const defaults = projectDocuments(UserDataSchema.parse({}) as unknown as UserData, catalog).get('') ?? {};
+        // Non-supported business alternatives and technical evidence cannot
+        // be declared resolved by recovering a subset of positive records.
+        const additionalEvidence = hasUnresolvedLegacyState(legacy)
+            || Object.keys(oldRoot).some(field => !['profile', 'legalConsent'].includes(field)
+                && !equal(oldRoot[field], defaults[field]) && !equal(oldRoot[field], currentDocuments.get('')?.[field]));
+        const legacyReview = { sourceHash: await digest(canonical(original)), unitIds, additionalEvidence };
+        checkOnline(scope);
         // Legacy local closure evidence prevents reopening an absent old ID;
         // it cannot override an active workout returned by the V4 server.
         const closedWorkoutIds = closureLedger(legacy.closedWorkoutIds,
@@ -721,7 +738,7 @@ export function convertOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
             sessionWitness: scope.sessionWitness, fenceEpoch: scope.fenceEpoch,
             consentRevision: scope.consentRevision, recoveryGeneration: scope.recoveryGeneration,
             revision: legacy.revision + 1, serverRevision: snapshot.revision,
-            documents: snapshot.documents, legacyRecovery: original, draftAttempts: newOnlineDraftLedger(),
+            documents: snapshot.documents, legacyRecovery: original, legacyReview, draftAttempts: newOnlineDraftLedger(),
             ...(closedWorkoutIds.length ? { closedWorkoutIds } : {}),
         }, scope.owner);
         await updateArchiveRecord<unknown>(scope.owner, current => {
@@ -770,7 +787,10 @@ export async function readOnlineFitnessSnapshot(scope: Scope, legalConsent: Lega
     const data = onlineBusiness(archive, legalConsent, catalog);
     checkOnline(scope);
     const recoveryCount = recoveryPreviews(archive, data, catalog).filter(source => source.units.length > 0).length;
-    return { data, revision: archive.serverRevision, recoveryCount: recoveryCount + (archive.legacyRecovery ? 1 : 0) };
+    const previous = await legacyRecoveryPreview(archive, data, catalog);
+    checkOnline(scope);
+    return { data, revision: archive.serverRevision, recoveryCount: recoveryCount
+        + (previous?.units.length || archive.legacyReview?.additionalEvidence ? 1 : 0) };
 }
 
 
@@ -819,7 +839,7 @@ export async function prepareOnlineFitnessArchive(
             checkOnline(scope);
             if (escrow && (!legacy || !legacyGuestTransferCompleted(legacy, escrow))) fail();
             return legacy
-                ? convertOnlineLocalArchive(scope, accountKey, transport, validateSnapshot)
+                ? convertOnlineLocalArchive(scope, accountKey, transport, catalog, validateSnapshot)
                 : refreshOnlineLocalArchive(scope, accountKey, transport, validateSnapshot);
         });
     }
@@ -1106,6 +1126,26 @@ function recoveryPreviews(archive: Archive, current: UserData, catalog: CachedGl
     return sources;
 }
 
+function hasUnresolvedLegacyState(original: NonNullable<ReturnType<typeof validateLocalEnvelope>>) {
+    return Boolean(original.pending.length || original.cloudflareDelivery || original.cloudflareReplicaClaim
+        || original.cloudflareReplicaRetirement || original.cloudflareReplicaCancellation
+        || original.cloudIntegrityFence || original.archivedConsentJournals?.length
+        || original.retiredReplicaConflictCapsule || original.retiredReplicaTransferDraft
+        || original.data.pendingConflicts || (original.guestKindeImport && !original.guestKindeCompletion));
+}
+
+function legacyPositiveDocuments(raw: Record<string, unknown>, data: UserData, catalog: CachedGlobalCatalog) {
+    // Use only profile properties actually stored in the old record. Schema
+    // defaults must not manufacture additional recovery proposals.
+    const rawData = raw.data as Record<string, unknown> | undefined;
+    const rawProfile = rawData?.profile;
+    const profile = data.profile && rawProfile && typeof rawProfile === 'object'
+        ? Object.fromEntries(Object.entries(data.profile).filter(([field]) => Object.hasOwn(rawProfile, field))) : {};
+    const proposed = projectDocuments(UserDataSchema.parse({ profile, history: data.history, nutrition: data.nutrition }) as unknown as UserData, catalog);
+    proposed.set('', { profile: sanitizeDocumentValues(profile) });
+    return proposed;
+}
+
 /** Read only supported positive business data from the authenticated V5
  * envelope. Do not treat its journal/baseline/causal alternatives as P4
  * receipts or infer catalog relationships, active workout or consent.
@@ -1116,21 +1156,16 @@ async function legacyRecoveryPreview(archive: Archive, current: UserData,
     const legacy = validateLocalEnvelope(archive.legacyRecovery, archive.owner);
     if (!legacy || legacy.consentRevision !== archive.consentRevision) fail();
     const sourceHash = await digest(canonical(archive.legacyRecovery));
+    if (!archive.legacyReview || archive.legacyReview.sourceHash !== sourceHash) fail();
     const selected = (archive.recoveryResolutions ?? []).filter(item => item.sourceId === LEGACY_DATA_SOURCE_ID);
     const attempts = [archive.pending, ...(archive.recovery ?? [])].flatMap(item =>
         item?.recoverySelection?.sourceId === LEGACY_DATA_SOURCE_ID ? [item.recoverySelection] : []);
     if ([...selected, ...attempts].some(item => item.sourceHash !== sourceHash)) fail();
-    // Use only profile properties actually stored in the old record. Schema
-    // defaults must not manufacture additional recovery proposals.
-    const raw = archive.legacyRecovery.data as Record<string, unknown> | undefined;
-    const rawProfile = raw?.profile;
-    const profile = legacy.data.profile && rawProfile && typeof rawProfile === 'object'
-        ? Object.fromEntries(Object.entries(legacy.data.profile).filter(([field]) => Object.hasOwn(rawProfile, field))) : {};
-    const proposed = projectDocuments(UserDataSchema.parse({
-        profile, history: legacy.data.history, nutrition: legacy.data.nutrition,
-    }) as unknown as UserData, catalog);
-    proposed.set('', { profile: sanitizeDocumentValues(profile) });
-    const units = compareLegacyRecoveryDocuments(proposed, projectDocuments(current, catalog));
+    const proposed = legacyPositiveDocuments(archive.legacyRecovery, legacy.data, catalog);
+    const allUnits = compareLegacyRecoveryDocuments(proposed, projectDocuments(current, catalog));
+    const eligible = new Set(archive.legacyReview.unitIds);
+    const units = allUnits.filter(unit => eligible.has(unit.id));
+    if (units.length !== eligible.size) fail();
     const resolved = selected.flatMap(item => item.choices.map(choice => choice.unitId));
     if (resolved.some(id => !units.some(unit => unit.id === id))) fail();
     return { revision: archive.serverRevision, sourceId: LEGACY_DATA_SOURCE_ID, sourceHash, origin: 'previous-archive',
@@ -1154,7 +1189,7 @@ export async function previewOnlineRecovery(scope: Scope, expectedRevision: numb
     if (previous?.units.length) sources.push(previous);
     checkOnline(scope);
     if (!equal(await readOnlineLocalArchive(scope), archive)) fail();
-    return { sources, legacyEvidence: Boolean(archive.legacyRecovery), current, archive };
+    return { sources, legacyEvidence: Boolean(archive.legacyReview?.additionalEvidence || previous?.units.length), current, archive };
 }
 
 /** A read-only portable export must distinguish retained evidence from an
@@ -1166,7 +1201,7 @@ export async function assertOnlineRecoveryDecided(archive: Archive, scope: Scope
     for (const source of archive.recovery ?? []) await verifyPending(source, scope, accountKey);
     if (recoveryPreviews(archive, data, catalog).some(source => source.units.length)) fail();
     const previous = await legacyRecoveryPreview(archive, data, catalog);
-    if (previous?.units.length) fail();
+    if (previous?.units.length || archive.legacyReview?.additionalEvidence) fail();
     checkOnline(scope);
 }
 

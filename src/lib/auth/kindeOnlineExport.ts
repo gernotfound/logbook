@@ -51,11 +51,8 @@ function assertNoUnresolvedIntent(device: Device) {
     // authoritative local copy. Do not silently interpret it as a V6 backup.
     if (legacy || online?.pending || online?.guestImport?.state === 'staged') fail();
     const original = online?.legacyRecovery && validateLocalEnvelope(online.legacyRecovery, online.owner);
-    if (original && (original.pending.length || original.cloudflareDelivery || original.cloudflareReplicaClaim
-        || original.cloudflareReplicaRetirement || original.cloudflareReplicaCancellation
-        || original.cloudIntegrityFence || original.archivedConsentJournals?.length
-        || original.retiredReplicaConflictCapsule || original.retiredReplicaTransferDraft
-        || original.data.pendingConflicts || (original.guestKindeImport && !original.guestKindeCompletion))) fail();
+    // V5 evidence is classified at conversion; the complete authenticated
+    // source and undecided units are checked after the current cloud scan.
     if (escrow) {
         const marker = online?.guestImport ?? original?.guestKindeCompletion ?? original?.guestKindeEmptyRegistration;
         if (!marker || marker.intentId !== escrow.handoff.intentId

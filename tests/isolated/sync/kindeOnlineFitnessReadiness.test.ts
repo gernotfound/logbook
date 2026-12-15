@@ -1341,6 +1341,10 @@ describe('Protocol 4 explicit recovery of retained V5 business', () => {
                 return { sourceId: source.sourceId, choices: source.units.map(unit => ({ unitId: unit.id, decision: 'keep-current' })) };
             } })).toEqual({ kind: 'resolved-without-cloud-write' });
             expect(f.count('online_sync_receipts', uid)).toBe(2);
+            expect(await recoverKindeOnlineSelection({ ...options, choose: async ({ sources }) => {
+                expect(sources).toEqual([]);
+                return null;
+            } })).toEqual({ kind: 'cancelled' });
             const final = await unlockVaultForOwner(owner);
             try {
                 const file = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);

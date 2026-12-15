@@ -62,8 +62,13 @@ afterEach(() => {
 // legal-consent/catalog context. Full business validation is tested separately.
 const refreshOnlineLocalArchive = (...args: Parameters<typeof refreshArchive> extends [...infer First, unknown] ? First : never) =>
     refreshArchive(...args, () => {});
-const convertOnlineLocalArchive = (...args: Parameters<typeof convertArchive> extends [...infer First, unknown] ? First : never) =>
-    convertArchive(...args, () => {});
+const conversionCatalog: CachedGlobalCatalog = {
+    manifest: { version: 'online-conversion-fixture', updatedAt: '2026-12-14T00:00:00.000Z', schemaVersion: 1,
+        docRefs: { exercises: 'fixture/exercises', foods: 'fixture/foods' }, itemCounts: { exercises: 0, foods: 0 } },
+    exercises: [], foods: [], cachedAt: 0,
+};
+const convertOnlineLocalArchive = (...args: Parameters<typeof convertArchive> extends [...infer First, CachedGlobalCatalog, unknown] ? First : never) =>
+    convertArchive(...args, conversionCatalog, () => {});
 
 const stage = () => stageOnlineLocalSave(scope, 7, [{ path: '', business: root('171') }], key);
 type Intent = Awaited<ReturnType<typeof stage>>;
