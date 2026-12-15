@@ -505,9 +505,77 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 await expect(next.saveSupplementIntakeDraft(left, { kind: 'supplement-intake', date: otherDay, supplementId: a.id })).rejects.toThrow('Integratore cambiato');
                 expect(next.snapshot()?.data.nutrition?.[otherDay]).toBeUndefined();
                 expect(f.count('online_sync_receipts', uid)).toBe(3);
-                expect(left.discardIntake(recorded.intakes.find(item => item.date === otherDay)!.id).intakes).toHaveLength(1);
+                expect(left.discardIntake(recorded.intakes.find(item => item.date === otherDay)!).intakes).toHaveLength(1);
                 expect(localStorage.getItem(slot)).not.toBeNull();
             } finally { next.close(); }
+        } finally { f.close(); }
+    });
+
+    it('reconciles a lost supplement intake ACK after session replacement without replay or removal of other inputs', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            let interrupt = false;
+            let lost = false;
+            const lossy = firstPartySession(f, (path, _init, response) => {
+                if (interrupt && path === '/v1/sync/online/commit' && response.status === 200) {
+                    lost = true;
+                    throw new Error('lost commit response');
+                }
+                if (lost && path === '/v1/sync/online/receipt') throw new Error('connection interrupted');
+                return response;
+            });
+            const realm = await openKindeOnlineFitnessRealm({ ...lossy, expected: principal });
+            const supplement = { id: 'supp-ack', name: 'Integratore prova', unit: 'g', portion: 2 };
+            await realm.submit({ type: 'supplement.upsert', supplement });
+            const draft = await realm.openSupplementDraft();
+            draft.startForm(supplement.id);
+            draft.writeForm('target', '6');
+            const date = '2026-11-20', otherDate = '2026-11-19';
+            const original = draft.writeIntake(date, supplement.id, '3').intakes[0];
+            const changed = draft.writeIntake(date, supplement.id, '4').intakes[0];
+            const records = draft.writeIntake(otherDate, supplement.id, '');
+            const slot = protectedDeviceKey('draft_supplements', owner);
+            const bytes = localStorage.getItem(slot);
+            expect(() => draft.discardIntake(original)).toThrow('Bozza cambiata');
+            expect(localStorage.getItem(slot)).toBe(bytes);
+            interrupt = true;
+            expect(await realm.saveSupplementIntakeDraft(draft, { kind: 'supplement-intake', date, supplementId: supplement.id }))
+                .toMatchObject({ outcome: { kind: 'local-pending' }, draftCleared: false });
+            expect(lost).toBe(true);
+            expect(f.count('online_sync_receipts', uid)).toBe(2);
+            expect(localStorage.getItem(slot)).not.toBeNull();
+            realm.close();
+
+            const issued = await issueVerifiedSession(f.db, uid);
+            f.sessions.set(uid, { cookies: issued.setCookies.map((x: string) => x.split(';')[0]).join('; '),
+                csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
+            const paths: string[] = [];
+            const options = { ...firstPartySession(f, (path, _init, response) => { paths.push(path); return response; }), expected: principal };
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                const remaining = await next.openSupplementDraft();
+                expect(remaining.initial).toEqual({ ...records, intakes: records.intakes.filter(item => item.id !== changed.id) });
+                expect(remaining.initial.form?.values.target).toBe('6');
+                expect(next.snapshot()?.data.nutrition?.[date]?.supplementsIntake).toEqual([
+                    expect.objectContaining({ id: changed.id, supplementId: supplement.id, amount: 4 }),
+                ]);
+                expect(next.snapshot()?.data.nutrition?.[otherDate]).toBeUndefined();
+                expect(paths).toContain('/v1/sync/online/receipt');
+                expect(paths).not.toContain('/v1/sync/online/commit');
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+            } finally { next.close(); }
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const raw = localStorage.getItem(slot);
+                const evidence = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                expect(JSON.parse(evidence.device.recovery.draft_supplements)).toMatchObject({
+                    owner, consentRevision: 1, data: { submitted: false, form: { values: { target: '6' } },
+                        intakes: [expect.objectContaining({ date: otherDate, amount: '' })] },
+                });
+                expect(selectBackupDeviceDrafts({ device: evidence.device.recovery })).toEqual([]);
+                expect(localStorage.getItem(slot)).toBe(raw);
+            } finally { grant.release(); }
         } finally { f.close(); }
     });
 

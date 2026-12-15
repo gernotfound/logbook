@@ -46,8 +46,8 @@ export type KindeSupplementDraft = {
     closePristineForm: () => SupplementDraftRecord;
     writeIntake: (date: string, supplementId: string, amount: string) => SupplementDraftRecord;
     ensureIntake: (date: string, supplementId: string) => SupplementDraftRecord;
-    discardForm: () => SupplementDraftRecord;
-    discardIntake: (id: string) => SupplementDraftRecord;
+    discardForm: (expected: NonNullable<SupplementDraftRecord['form']>) => SupplementDraftRecord;
+    discardIntake: (expected: SupplementIntakeDraft) => SupplementDraftRecord;
     close: () => void;
     discard: () => void;
 };
@@ -125,10 +125,16 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
                 },
                 writeIntake: (date, id, amount) => changeIntake(date, id, amount),
                 ensureIntake: (date, id) => changeIntake(date, id),
-                discardForm: () => store({ ...device.editable(), form: null }),
-                discardIntake: id => {
+                discardForm: expected => {
                     const current = device.editable();
-                    return store({ ...current, intakes: current.intakes.filter(item => item.id !== id) });
+                    if (!equal(current.form, expected)) throw new Error('Bozza cambiata dopo la conferma: copia conservata.');
+                    return store({ ...current, form: null });
+                },
+                discardIntake: expected => {
+                    const current = device.editable();
+                    const observed = current.intakes.find(item => item.id === expected.id);
+                    if (!equal(observed, expected)) throw new Error('Bozza cambiata dopo la conferma: copia conservata.');
+                    return store({ ...current, intakes: current.intakes.filter(item => item.id !== expected.id) });
                 },
                 close: device.close, discard: device.discard,
             },

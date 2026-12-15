@@ -30,6 +30,10 @@ export function useKindeSupplementEditor(realm: Realm, snapshot: Snapshot | null
         catch (error) { if (current()) void showAlert(error instanceof Error ? error.message : 'Impossibile conservare la modifica.'); return false; }
     };
     const openForm = (supplement?: Supplement) => {
+        if (handle && current() && submitted && record && form && (!supplement || form.basis?.id === supplement.id)) {
+            setState({ handle, record, formVisible: true });
+            return;
+        }
         if (!handle || !current() || submitted) { void showAlert('Editor integratore non disponibile. Riprova dopo la verifica.'); return; }
         update(draft => draft.startForm(supplement?.id), true);
     };
@@ -78,7 +82,10 @@ export function useKindeSupplementEditor(realm: Realm, snapshot: Snapshot | null
             openForm, closeForm, save, changeForm, changeQuickInput, recordIntake,
         },
         intakeDisabled: (id: string) => !handle || submitted || entries.some(entry => entry.date === date && entry.basis.id === id && entry.stale),
-        discardForm: () => confirmDiscard(draft => draft.discardForm()),
-        discardIntake: (id: string) => confirmDiscard(draft => draft.discardIntake(id)),
+        discardForm: async () => { if (form) await confirmDiscard(draft => draft.discardForm(form)); },
+        discardIntake: async (id: string) => {
+            const expected = record?.intakes.find(item => item.id === id);
+            if (expected) await confirmDiscard(draft => draft.discardIntake(expected));
+        },
     };
 }
