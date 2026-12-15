@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { get, set } from 'idb-keyval';
+import { createHash } from 'node:crypto';
 import { uid, owner, principal, firstPartySession } from './kindeOwnerBootstrapFixture';
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';
@@ -63,7 +64,7 @@ async function prepared(f: Fixture, empty = false) {
     });
     const source = await inspectKindeGuestTransferSource();
     const intent = await reserveKindeGuestTransferIntent(source, 'register');
-    const admission = await hashSessionSecret(GUEST_REGISTRATION_HASH_CONTEXT + intent.id);
+    const admission = createHash('sha256').update(GUEST_REGISTRATION_HASH_CONTEXT + intent.id).digest('hex');
     await f.db.batch([
         f.db.prepare('INSERT INTO kinde_guest_registration_bindings(uid,guest_transfer_hash) VALUES (?,?)').bind(uid, admission),
         f.db.prepare("INSERT INTO auth_principals(uid,status,verified_at_ms,auth_epoch) VALUES (?,'active',?,1)").bind(uid, Date.now() - 30000),
@@ -99,7 +100,7 @@ function options(f: Fixture, observe: Parameters<typeof firstPartySession>[1] = 
 }
 async function archive() {
     const grant = await unlockVaultForOwner(owner);
-    try { return await getArchiveRecord<any>(owner); }
+    try { return await getArchiveRecord<unknown>(owner); }
     finally { grant.release(); }
 }
 
