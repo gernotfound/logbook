@@ -6,7 +6,7 @@ import KindeDiaryLoading from './KindeDiaryLoading';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { runKindeGuestImportD1Candidate, type KindeGuestImportD1RunOutcome } from '../../lib/auth/kindeCandidateGuestTransferD1Orchestrator';
 import { stageKindeGuestAccountBusinessImport } from '../../lib/auth/kindeCandidateGuestTransferAccountEscrow';
-import { reopenKindeGuestViewForReconciliation } from '../../lib/auth/kindeCandidateGuestModeRecovery';
+import { reopenKindeGuestViewForReconciliation, reopenKindeOnlineGuestViewForReconciliation } from '../../lib/auth/kindeCandidateGuestModeRecovery';
 import {
     finalizeKindeGuestEmptyRegistrationCandidate,
     inspectKindeGuestEmptyRegistrationLocal,
@@ -292,7 +292,7 @@ export function KindeCandidateGuestImportProgressGate({
     const run = (action: 'resume' | 'guest-recovery' | 'restart') => {
         if (running.current || guestReopened.current || !principal || !owner
             || presence !== 'escrow-present'
-            || (action === 'guest-recovery' && !guestSourceDiverged)
+            || (action === 'guest-recovery' && !(guestSourceDiverged || canInspectOnlineGuest))
             || (action === 'restart' && (!onlineAccount || restartOffer?.generation !== view.generation))) return;
         const pinned = {
             uid: principal.uid,
@@ -301,16 +301,16 @@ export function KindeCandidateGuestImportProgressGate({
         };
         const generation = view.generation;
         const lease = lifetime.current;
-        const current = () => {
+        const sameSession = () => {
             const observed = latestSession.current.view;
             return active.current && lifetime.current === lease
                 && observed.phase === 'consent-confirmed'
                 && observed.generation === generation
                 && observed.principal.uid === pinned.uid
                 && observed.principal.fenceEpoch === pinned.fenceEpoch
-                && observed.principal.healthConsentRevision === pinned.healthConsentRevision
-                && isKindeAccountLocalFitnessClear(owner, pinned.healthConsentRevision);
+                && observed.principal.healthConsentRevision === pinned.healthConsentRevision;
         };
+        const current = () => sameSession() && isKindeAccountLocalFitnessClear(owner, pinned.healthConsentRevision);
         running.current = true;
         setBusy(true);
         setFailed(false);
@@ -320,8 +320,9 @@ export function KindeCandidateGuestImportProgressGate({
         void (async () => {
             if (!current()) throw new Error('Sessione cambiata.');
             if (action === 'guest-recovery') {
-                await reopenKindeGuestViewForReconciliation({
-                    expected: pinned, stillCurrent: current,
+                const reopen = onlineAccount ? reopenKindeOnlineGuestViewForReconciliation : reopenKindeGuestViewForReconciliation;
+                await reopen({
+                    expected: pinned, stillCurrent: onlineAccount ? sameSession : current,
                 });
                 guestReopened.current = true;
                 if (active.current) setGuestReloadRequired(true);
@@ -465,6 +466,7 @@ export function KindeCandidateGuestImportProgressGate({
         || outcome?.kind === 'account-readback-confirmed-guest-diverged'
         || outcome?.kind === 'account-batch-acknowledged-guest-diverged';
     const guestConsentUnavailable = outcome?.kind === 'guest-source-consent-unavailable';
+    const canInspectOnlineGuest = onlineAccount && !restartOffer && (failed || outcome?.kind === 'reconciliation-required');
 
     if (guestReloadRequired) {
         return <section aria-label="Ripresa della copia ospite">
@@ -551,6 +553,11 @@ export function KindeCandidateGuestImportProgressGate({
                 <button type="button" className="btn btn-primary" disabled={busy}
                     onClick={() => run('guest-recovery')}>
                     Torna alla copia ospite per confrontare i dati
+                </button>
+            )}
+            {canInspectOnlineGuest && (
+                <button type="button" className="btn" disabled={busy} onClick={() => run('guest-recovery')}>
+                    Verifica la copia ospite in sola lettura
                 </button>
             )}
             {onlineAccount && restartOffer?.generation === view.generation && <>

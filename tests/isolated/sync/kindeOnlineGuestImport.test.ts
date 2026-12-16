@@ -6,12 +6,14 @@ import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixtu
 import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
 import { GUEST_REGISTRATION_HASH_CONTEXT } from '../../../cloudflare/auth/kinde-oauth-flow.mjs';
 import { runKindeOnlineGuestImport, withKindeOnlineFitnessReadiness } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
+import { reopenKindeOnlineGuestViewForReconciliation } from '../../../src/lib/auth/kindeCandidateGuestModeRecovery';
 import { inspectKindeGuestTransferSource } from '../../../src/lib/auth/kindeCandidateGuestTransferSource';
 import { reserveKindeGuestTransferIntent } from '../../../src/lib/auth/kindeCandidateGuestTransferIntent';
 import { stageKindeGuestTransferHandoff } from '../../../src/lib/auth/kindeCandidateGuestTransferHandoff';
 import { stageKindeGuestAccountEscrow } from '../../../src/lib/auth/kindeCandidateGuestTransferAccountEscrow';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localArchiveBootstrap';
+import { commitDomainOperations } from '../../../src/lib/sync/localDomainCommit';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
 import { lockAllVaults, requireUnlockedLocalKey, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
 import { getArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
@@ -224,6 +226,74 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             expect(f.count('online_sync_receipts', uid)).toBe(1);
             expect(await get(guestKey)).toBe(saved.guestBytes);
             expect(await get(escrowKey)).toBe(saved.escrowBytes);
+        } finally { f.close(); }
+    });
+
+    it.each(['committed', 'empty'] as const)('opens a changed guest read-only after checking an exact %s account state', async outcome => {
+        const f = await createCloudKeyHttpFixture([]);
+        try {
+            const saved = await prepared(f);
+            let dropped = false;
+            const interrupted = options(f, (path, init, response) => {
+                if (path === '/v1/sync/online/bulk'
+                    && JSON.parse(String(init?.body)).phase === (outcome === 'committed' ? 'finish' : 'stage')) {
+                    dropped = true; throw Error('missing transfer response');
+                }
+                if (dropped && path === '/v1/sync/online/receipt') throw Error('connection interrupted');
+                return response;
+            });
+            expect(await runKindeOnlineGuestImport(interrupted)).toEqual({ kind: 'receipt-recovery-required' });
+            const pending = await get(accountKey);
+            const receipts = outcome === 'committed' ? 1 : 0;
+            expect(f.count('online_sync_receipts', uid)).toBe(receipts);
+            await set(guestKey, saved.changed);
+            useAppStore.getState().resetStore({ force: true });
+            await session(f);
+            await expect(reopenKindeOnlineGuestViewForReconciliation(options(f))).rejects.toThrow();
+            expect(localStorage.getItem('logbook_is_guest')).toBe('false');
+            await session(f, saved.admission);
+            const withdrawalKey = 'logbook:v2:guest:health-consent-withdrawal';
+            let observedReceipt = false;
+            await expect(reopenKindeOnlineGuestViewForReconciliation(options(f, (path, _init, response) => {
+                if (path === '/v1/sync/online/receipt') {
+                    observedReceipt = true;
+                    localStorage.setItem(withdrawalKey, 'revoked');
+                }
+                return response;
+            }))).rejects.toThrow();
+            expect(observedReceipt).toBe(true);
+            expect(localStorage.getItem('logbook_is_guest')).toBe('false');
+            expect(await get(accountKey)).toBe(pending);
+            expect(await get(guestKey)).toBe(saved.changed);
+            expect(f.count('online_sync_receipts', uid)).toBe(receipts);
+            // Reset the synthetic guest permission before the positive case.
+            localStorage.removeItem(withdrawalKey);
+            const calls: string[] = [];
+            expect(await reopenKindeOnlineGuestViewForReconciliation(options(f, (path, _init, response) => {
+                calls.push(path);
+                return response;
+            }))).toMatchObject({ kind: 'original-guest-mode-restored-reload-required', generation });
+            const sync = calls.filter(path => path.startsWith('/v1/sync/online/'));
+            expect(sync[0]).toBe('/v1/sync/online/receipt');
+            expect(sync.at(-1)).toBe('/v1/sync/online/receipt');
+            expect(sync.slice(1, -1)).toContain('/v1/sync/online/page');
+            expect(new Set(sync.slice(1, -1))).toEqual(new Set(['/v1/sync/online/page']));
+            expect(calls).toContain('/v1/cloud-key/recovery-inspect');
+            expect(calls).not.toContain('/v1/cloud-key/sync');
+            expect(await get(accountKey)).toBe(pending);
+            expect(await get(escrowKey)).toBe(saved.escrowBytes);
+            expect(await get(guestKey)).toBe(saved.changed);
+            const grant = await unlockVaultForOwner('guest');
+            try {
+                const restored = await readLocal('guest');
+                expect(restored?.guestKindeHandoff?.intentId).toBe(saved.escrow.handoff.intentId);
+                expect(restored?.data.profile?.height).toBe('184');
+                await expect(commitDomainOperations('guest', { type: 'profile.patch', patch: { height: '185' } }, saved.guest))
+                    .rejects.toThrow('Trasferimento ospite in corso');
+                expect(await get(guestKey)).toBe(saved.changed);
+            } finally { grant.release(); }
+            expect(localStorage.getItem('logbook_is_guest')).toBe('true');
+            expect(f.count('online_sync_receipts', uid)).toBe(receipts);
         } finally { f.close(); }
     });
 

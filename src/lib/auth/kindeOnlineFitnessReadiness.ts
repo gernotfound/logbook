@@ -12,11 +12,12 @@ import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { unlockVaultForOwner } from '../sync/secureArchiveSession';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { getArchiveRecord } from '../sync/secureArchiveRepository';
-import { assertGuestKindeSourceCiphertextUnchanged } from '../sync/guestKindeSourceCiphertext';
+import { assertGuestKindeSourceCiphertextUnchanged, inspectGuestKindeSourceCiphertextStatus } from '../sync/guestKindeSourceCiphertext';
+import { createGuestKindeD1ReadFence } from './kindeCandidateGuestTransferD1ReadFence';
 import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransferPreflight';
 import { captureOnlineLocalSession, prepareOnlineFitnessArchive, readOnlineFitnessSnapshot,
     submitOnlineDomainOperations, submitOnlinePortableSnapshot, runOnlineGuestImport, inspectOnlineDraftAttempt,
-    previewOnlineRecovery, submitOnlineRecoverySelection, parseOnlineRecoveryArchive,
+    previewOnlineRecovery, submitOnlineRecoverySelection, parseOnlineRecoveryArchive, inspectStagedOnlineGuestTransfer,
     type OnlineGuestImportOutcome, type OnlineGuestRestartWitness, type OnlineFitnessWriteGuard, type OnlineSessionScope } from '../sync/onlineSessionLocal';
 import type { DomainOperationBatch } from '../sync/domainOperations';
 import type { OnlineDraftAttempt, OnlineDraftAttemptState } from '../sync/onlineDraftAttempt';
@@ -53,7 +54,7 @@ type ScopedOnlineAccess = {
 async function withKindeOnlineScope<T>(
     { expected, stillCurrent, send = fetch, browserCookies = () => document.cookie }: Options,
     visit: (ready: ScopedOnlineAccess) => Promise<T>,
-    editorBase?: EditorBase, mode: 'fitness' | 'guest-import' = 'fitness',
+    editorBase?: EditorBase, mode: 'fitness' | 'guest-import' | 'guest-recovery' = 'fitness',
 ): Promise<T> {
     const principal = { ...expected };
     const owner = userOwner(principal.uid);
@@ -87,7 +88,7 @@ async function withKindeOnlineScope<T>(
         deadline = first.sessionDeadline;
         requireOnline(current);
         // Guest import must already have the independently encrypted escrow.
-        const grant = await (mode === 'guest-import' ? unlockVaultForOwner : createAndMigrateVault)(owner, () => current() && online());
+        const grant = await (mode === 'fitness' ? createAndMigrateVault : unlockVaultForOwner)(owner, () => current() && online());
         try {
             const scoped = () => current() && grant.isCurrent();
             requireOnline(scoped);
@@ -102,7 +103,7 @@ async function withKindeOnlineScope<T>(
             requireOnline(scope.current);
             if (existing !== undefined) parseOnlineRecoveryArchive(existing, scope);
             const authorizeGuestAdmission = async (intentId: string) => {
-                if (mode !== 'guest-import' || principal.healthConsentRevision !== 1) throw new KindeCandidateBoundaryError();
+                if (mode === 'fitness' || principal.healthConsentRevision !== 1) throw new KindeCandidateBoundaryError();
                 await assertGuestTransferSessionWitness({ id: intentId }, principal,
                     { csrfToken: scope.csrfToken, stillCurrent: () => scope.current() && online() }, send);
                 requireOnline(scope.current);
@@ -118,7 +119,7 @@ async function withKindeOnlineScope<T>(
             const accountKey = await acquireCloudflareAccountKeyCandidate({
                 expected: { uid: principal.uid, fenceEpoch: principal.fenceEpoch,
                     consentRevision: principal.healthConsentRevision },
-                purpose: 'sync', stillCurrent: () => scope.current() && online(),
+                purpose: mode === 'guest-recovery' ? 'recovery-inspect' : 'sync', stillCurrent: () => scope.current() && online(),
                 csrfToken: () => scope.csrfToken, send,
             });
             try {
@@ -197,6 +198,27 @@ export function runKindeOnlineGuestImport(options: Options & { restart?: OnlineG
         if (result.kind !== 'receipt-recovery-required') await recheckAccess();
         return result;
     }, undefined, 'guest-import');
+}
+
+/** An explicitly requested read-only proof for a changed guest. This mode
+ * cannot provision keys, activate a destination or retry the staged batch. */
+export function proveKindeOnlineDivergentGuest(options: Options & { intentId: string }) {
+    const fence = createGuestKindeD1ReadFence(options.stillCurrent, options.send ?? fetch);
+    return withKindeOnlineScope({ ...options, stillCurrent: fence.current, send: fence.send },
+        async ({ scope, accountKey, transport, recheckAccess, authorizeGuestAdmission }) => {
+            const escrow = await readGuestKindeAccountEscrow(scope.owner);
+            if (!escrow || escrow.handoff.intentId !== options.intentId) throw new KindeCandidateBoundaryError();
+            await authorizeGuestAdmission(options.intentId);
+            const current = () => scope.current() && scope.online();
+            if (await inspectGuestKindeSourceCiphertextStatus(escrow.guestCiphertextDigest, current) !== 'changed-requires-new-choice') {
+                throw new KindeCandidateBoundaryError();
+            }
+            await inspectStagedOnlineGuestTransfer(scope, escrow, accountKey, transport);
+            await recheckAccess();
+            await authorizeGuestAdmission(options.intentId);
+            if (!equal(await readGuestKindeAccountEscrow(scope.owner), escrow) || !current()) throw new KindeCandidateBoundaryError();
+            return escrow.handoff;
+        }, undefined, 'guest-recovery');
 }
 
 export function withKindeOnlineFitnessReadiness<T>(

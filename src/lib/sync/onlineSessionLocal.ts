@@ -1211,6 +1211,34 @@ export async function inspectOnlineGuestLocalAdmission(expected: {
     return state;
 }
 
+/** Read the only possible outcome of the exact staged batch. An ambiguous,
+ * advanced or incomplete server head never permits reopening the guest. */
+export async function inspectStagedOnlineGuestTransfer(scope: Scope, escrow: GuestKindeAccountEscrowRecord,
+    accountKey: Uint8Array, transport: OnlineSessionRefreshTransport) {
+    checkOnline(scope);
+    if (!onlineGuestGenerationCurrent(escrow) || escrow.uid !== scope.uid
+        || escrow.handoff.consentRevision !== scope.consentRevision || escrow.handoff.fenceEpoch !== scope.fenceEpoch) fail();
+    const raw = await getArchiveRecord<unknown>(scope.owner);
+    const archive = parseOnlineRecoveryArchive(raw, scope);
+    const pending = archive.pending;
+    if (!pending || archive.guestImport?.state !== 'staged' || !matchesOnlineGuestSource(archive.guestImport, escrow)
+        || archive.recoveryGeneration !== scope.recoveryGeneration || archive.fenceEpoch !== scope.fenceEpoch) fail();
+    await verifyPending(pending, scope, accountKey);
+    const query = receiptQuery(pending);
+    const proof = verifyResult(await transport.inspect(query, scope.csrfToken), pending, scope);
+    const cloud = await readCompleteOnlineSnapshot(scope, accountKey, transport);
+    if (proof.currentRevision !== cloud.revision) fail();
+    if (proof.outcome === 'committed') {
+        if (cloud.revision !== proof.committedRevision || cloud.documents.length !== pending.batch.documents.length
+            || pending.batch.documents.some(entry => !equal(cloud.ciphertextByPath.get(entry.path), entry.document))) fail();
+    } else if (cloud.revision !== 1 || cloud.documents.length) fail();
+
+    const latest = verifyResult(await transport.inspect(query, scope.csrfToken), pending, scope);
+    if (!equal(proof, latest) || !equal(await getArchiveRecord<unknown>(scope.owner), raw)
+        || !equal(await readGuestKindeAccountEscrow(scope.owner), escrow) || !onlineGuestGenerationCurrent(escrow)) fail();
+    checkOnline(scope);
+}
+
 export type OnlineGuestRestartWitness = Readonly<{ batchId: string; requestHash: string; sessionWitness: string; recoveryGeneration: number }>;
 
 export type OnlineGuestImportOutcome =

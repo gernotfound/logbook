@@ -123,6 +123,25 @@ export async function reopenKindeGuestViewForReconciliation({
     });
 }
 
+/** Protocol 4 attests the exact receipt and complete encrypted server head
+ * without writing a P3 reconciliation marker or touching either archive. */
+export async function reopenKindeOnlineGuestViewForReconciliation(
+    options: Parameters<typeof inspectKindeGuestImportD1Readback>[0],
+): Promise<GuestModeRecovery> {
+    const fence = captureKindeCandidateSessionFence(options);
+    return reopenGuestView(fence.stillCurrent, async (intent, _guestBytes, modeCurrent) => {
+        const owner = userOwner(options.expected.uid);
+        const accountKey = 'logbook:v2:' + owner;
+        const escrowKey = guestKindeAccountEscrowStorageKey(owner);
+        const [accountBytes, escrowBytes] = await getMany<unknown>([accountKey, escrowKey]);
+        if (!modeCurrent() || typeof accountBytes !== 'string'
+            || typeof escrowBytes !== 'string') throw new KindeCandidateBoundaryError();
+        const { proveKindeOnlineDivergentGuest } = await import('./kindeOnlineFitnessReadiness');
+        const handoff = await proveKindeOnlineDivergentGuest({ ...options, intentId: intent.id, stillCurrent: modeCurrent });
+        return { handoff, accountKey, accountBytes, escrowKey, escrowBytes };
+    });
+}
+
 async function storeGuestReadbackProof({
     owner, account, guestBytes, accountKey, accountBytes, escrowKey, escrowBytes, current,
     csrfToken, coverage, uid, intentId, batchId, d1Revision,
