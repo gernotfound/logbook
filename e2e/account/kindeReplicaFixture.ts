@@ -14,7 +14,7 @@ import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
 import { routeCandidateFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
 import type { KindeCandidateFitnessRealm } from '../../src/lib/auth/kindeCandidateFitnessRealm';
 import { assertLoopbackE2eUrl } from '../../scripts/e2e-environment.mjs';
-import { createCloudKeyHttpFixture, ORIGIN } from '../../tests/cloudflare/cloud-key-http-fixture.mjs';
+import { ACCEPT, createCloudKeyHttpFixture, ORIGIN } from '../../tests/cloudflare/cloud-key-http-fixture.mjs';
 
 const uid = 'k_' + 'T'.repeat(43);
 const expected = { uid, fenceEpoch: 1, healthConsentRevision: 1 } as const;
@@ -236,12 +236,14 @@ export async function withKindeReplicaDevices<T>(
         additionalDevice: () => Promise<Page>;
         replicaCount: () => number; mutationCount: () => number;
         switchPwaBuild: () => void;
+        activateCurrentLegalVersions: () => void;
     }) => Promise<T>,
     { planningUi = false, foregroundActivity = false, initialConsent = true, loseCommitAndReceiptReadback = false,
-        enableWithdrawal = false, pwaBuilds = null }: {
+        enableWithdrawal = false, pwaBuilds = null, previousLegalVersions }: {
         planningUi?: boolean; foregroundActivity?: boolean; initialConsent?: boolean;
         loseCommitAndReceiptReadback?: boolean; enableWithdrawal?: boolean;
         pwaBuilds?: { previous: string; next: string } | null;
+        previousLegalVersions?: { privacyVersion: string; termsVersion: string };
     } = {},
 ): Promise<T> {
     const client = pwaBuilds ? null : await buildClient('fitness');
@@ -299,7 +301,21 @@ export async function withKindeReplicaDevices<T>(
     };
 
     try {
-        if (initialConsent) await fixture.consent(uid);
+        // Only the pinned old-build scenario creates a proof under its own
+        // versions. The proof stays immutable when Worker versions change.
+        if (previousLegalVersions) {
+            const bindings = { CONSENT_PRIVACY_VERSION: previousLegalVersions.privacyVersion,
+                CONSENT_TERMS_VERSION: previousLegalVersions.termsVersion };
+            Object.assign(fixture.env, bindings);
+            Object.assign(fixture.gateEnv, bindings);
+        }
+        if (initialConsent && previousLegalVersions) {
+            const accepted = await fixture.call(uid, '/v1/consent/initial', {
+                body: { ...ACCEPT, acceptance: { ...ACCEPT.acceptance, ...previousLegalVersions } },
+            });
+            expect(accepted.response.status).toBe(200);
+            expect(accepted.body.status).toBe('active');
+        } else if (initialConsent) await fixture.consent(uid);
         // Protocol tests exercise independent local replicas using a shared valid
         // credential. Separate OAuth logins and their revocation are tested by
         // the hosted PWA fixture; the real authorization gate is never bypassed.
@@ -412,6 +428,12 @@ export async function withKindeReplicaDevices<T>(
             switchPwaBuild: () => {
                 if (!nextPwaPreview) throw new Error('No PWA upgrade fixture configured');
                 pwaPreview = nextPwaPreview;
+            },
+            activateCurrentLegalVersions: () => {
+                const bindings = { CONSENT_PRIVACY_VERSION: ACCEPT.acceptance.privacyVersion,
+                    CONSENT_TERMS_VERSION: ACCEPT.acceptance.termsVersion };
+                Object.assign(env, bindings);
+                Object.assign(fixture.gateEnv, bindings);
             },
             allowFirstCommit: () => { refuseFirstCommit = false; },
             beforeFirstDocumentRead: action => { beforeFirstReads.push(action); },

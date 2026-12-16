@@ -216,9 +216,9 @@ test('real two-build PWA update protects an interrupted Kinde journal and confir
   }
 });
 
-// Deliberate compatibility boundary: the previous public writer produces the
-// sealed record with no network. Only the new public diary may drain it.
-test('recovers a journal written offline by the previous released account PWA after online-only upgrade', async () => {
+// A pre-GO test account can have a durable offline journal from the pinned
+// old release, but its obsolete legal proof must not authorize its replay.
+test('preserves the previous release journal while rejecting its obsolete legal proof', async () => {
   test.setTimeout(120_000);
   const previous = process.env.LOGBOOK_E2E_OFFLINE_RELEASE_URL;
   const previousBridge = process.env.LOGBOOK_E2E_OFFLINE_RELEASE_BRIDGE;
@@ -228,7 +228,7 @@ test('recovers a journal written offline by the previous released account PWA af
   }
   const browser = await chromium.launch({ args: ['--ignore-certificate-errors'] });
   try {
-    await withKindeReplicaDevices(browser, async ({ first, receipts, firstCommitStatuses, allowFirstCommit, switchPwaBuild }) => {
+    await withKindeReplicaDevices(browser, async ({ first, receipts, firstCommitStatuses, switchPwaBuild, activateCurrentLegalVersions }) => {
       await first.bringToFront();
       const nav = first.getByRole('navigation', { name: 'Navigazione principale' });
       await expect(nav).toBeVisible();
@@ -264,30 +264,21 @@ test('recovers a journal written offline by the previous released account PWA af
       await expect(first.getByRole('button', { name: 'Aggiorna applicazione', exact: true })).toBeVisible();
       expect(await readKindeSealedArchive(first)).toBe(pending);
       expect(receipts()).toBe(0);
-      allowFirstCommit();
       await first.getByRole('button', { name: 'Aggiorna applicazione', exact: true }).click();
       await expect.poll(() => first.evaluate(() => window.kindePwaBridge === undefined)).toBe(true);
-      await expect(nav).toBeVisible();
-      await openKindeAccountArchive(first, 'data', 'Biometria');
-      await expect(first.getByLabel(/^Altezza/)).toHaveValue('187');
-      expect(firstCommitStatuses).toEqual([200]);
-      expect(receipts()).toBe(1);
-      await closeKindeAccountArchive(first);
-      await first.addScriptTag({ type: 'module', url: new URL(newBridge, first.url()).href });
-      await first.waitForFunction(() => Boolean(window.kindePwaBridge));
-      await openKindeWithDeadline(first);
-      expect(await first.evaluate(() => window.kindePwaBridge!.version)).toBe(process.env.LOGBOOK_E2E_NEXT_VERSION);
-      expect(await first.evaluate(() => window.kindePwaBridge!.snapshot()?.data.profile?.height)).toBe('187');
-      const recovered = await readKindeSealedArchive(first);
-      await first.context().setOffline(true);
-      await expect.poll(() => first.evaluate(() => navigator.onLine)).toBe(false);
-      await expect(first.evaluate(() => window.kindePwaBridge!.submit({
-        type: 'profile.patch', patch: { height: '199' },
-      }))).rejects.toThrow();
-      expect(await readKindeSealedArchive(first)).toBe(recovered);
-      expect(receipts()).toBe(1);
-      await first.evaluate(() => window.kindePwaBridge!.close());
-      await first.context().setOffline(false);
-    }, { pwaBuilds: { previous, next }, initialConsent: true });
+      const blocked = first.getByText('Le versioni dei documenti legali non sono più attuali. Le funzioni fitness restano bloccate.', { exact: true });
+      await expect(blocked).toBeVisible();
+      await expect(nav).toHaveCount(0);
+      expect(await readKindeSealedArchive(first)).toBe(pending);
+      expect(receipts()).toBe(0);
+      activateCurrentLegalVersions();
+      await first.reload();
+      await expect(blocked).toBeVisible();
+      await expect(nav).toHaveCount(0);
+      expect(await readKindeSealedArchive(first)).toBe(pending);
+      expect(firstCommitStatuses.filter(status => status === 200)).toEqual([]);
+      expect(receipts()).toBe(0);
+    }, { pwaBuilds: { previous, next }, initialConsent: true,
+      previousLegalVersions: { privacyVersion: '1.3.10', termsVersion: '1.2.6' } });
   } finally { await browser.close(); }
 });
