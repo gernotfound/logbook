@@ -4,7 +4,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { findPendingAccountDeletion } from '../sync/accountGate';
 import { readBrowserValueStrict, writeBrowserValue } from '../sync/browserStorage';
 import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
-import { isGuestKindeTransferHealthConsentClear } from '../sync/guestKindeSourceCiphertext';
+import { isGuestKindeTransferHealthConsentClear, inspectGuestKindeSourceCiphertextStatus } from '../sync/guestKindeSourceCiphertext';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
 import type { GuestKindeHandoffRecord } from '../sync/guestKindeHandoffRecord';
@@ -27,10 +27,11 @@ import {
 import { computeKindeGuestHandoffSourceDigest } from './kindeCandidateGuestTransferHandoff';
 import { readKindeGuestTransferIntentForModeRecovery,
     type KindeGuestTransferIntent } from './kindeCandidateGuestTransferIntent';
-import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError } from './kindeCandidateClient';
+import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError, readPinnedKindeFitnessAccess } from './kindeCandidateClient';
 import { createGuestKindeD1ReadFence } from './kindeCandidateGuestTransferD1ReadFence';
 import { inspectKindeGuestImportD1Readback } from './kindeCandidateGuestTransferD1Readback';
 import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransferPreflight';
+import { isKindeSessionDeadlineCurrent } from './kindeCandidateSessionDeadline';
 
 const GUEST = 'logbook:v2:guest';
 const MAX_GUEST_CIPHERTEXT_LENGTH = 64 * 1024 * 1024;
@@ -44,7 +45,7 @@ type GuestModeRecovery = Readonly<{
 type DivergentGuestProof = {
     handoff: GuestKindeHandoffRecord;
     accountKey: string;
-    accountBytes: string;
+    accountBytes: string | undefined;
     escrowKey: string;
     escrowBytes: string;
 };
@@ -120,6 +121,51 @@ export async function reopenKindeGuestViewForReconciliation({
         } finally {
             grant.release();
         }
+    });
+}
+
+/**
+ * P4 can reopen the locally authenticated guest copy without claiming that
+ * any account delivery succeeded. No P3 readback, ADK, receipt, or writer is
+ * involved. The original guest reservation and handoff keep it read-only.
+ */
+export async function reopenKindeOnlineGuestCopy({
+    expected, stillCurrent, send = fetch, browserCookies = () => document.cookie,
+}: Parameters<typeof inspectKindeGuestImportD1Readback>[0]): Promise<GuestModeRecovery> {
+    const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
+    return reopenGuestView(fence.stillCurrent, async (intent, guestBytes, modeCurrent) => {
+        const owner = userOwner(expected.uid);
+        const accountKey = 'logbook:v2:' + owner;
+        const escrowKey = guestKindeAccountEscrowStorageKey(owner);
+        const [accountBytes, escrowBytes] = await getMany<unknown>([accountKey, escrowKey]);
+        let deadline: Awaited<ReturnType<typeof readPinnedKindeFitnessAccess>>['sessionDeadline'] | undefined;
+        const accessCurrent = () => modeCurrent() && navigator.onLine !== false
+            && (!deadline || isKindeSessionDeadlineCurrent(deadline))
+            && isKindeAccountLocalFitnessClear(owner, expected.healthConsentRevision);
+        if (!accessCurrent() || (accountBytes !== undefined && typeof accountBytes !== 'string')
+            || typeof escrowBytes !== 'string') throw new KindeCandidateBoundaryError();
+        const access = await readPinnedKindeFitnessAccess({ expected, stillCurrent: accessCurrent, send, browserCookies });
+        if (access.recoveryGeneration === undefined) throw new KindeCandidateBoundaryError();
+        deadline = access.sessionDeadline;
+        await assertGuestTransferSessionWitness(intent, expected, { ...fence, stillCurrent: accessCurrent }, send);
+        const grant = await unlockVaultForOwner(owner, accessCurrent);
+        try {
+            const current = () => accessCurrent() && grant.isCurrent();
+            const escrow = await readGuestKindeAccountEscrow(owner);
+            if (!current() || !escrow || escrow.uid !== expected.uid
+                || escrow.handoff.intentId !== intent.id
+                || escrow.handoff.consentRevision !== expected.healthConsentRevision
+                || escrow.handoff.fenceEpoch !== expected.fenceEpoch
+                || await inspectGuestKindeSourceCiphertextStatus(escrow.guestCiphertextDigest, current) !== 'changed-requires-new-choice') {
+                throw new KindeCandidateBoundaryError();
+            }
+            const latestAccess = await readPinnedKindeFitnessAccess({ expected, stillCurrent: current, send, browserCookies });
+            if (!current() || latestAccess.recoveryGeneration !== access.recoveryGeneration
+                || !equal(latestAccess.legalConsent, access.legalConsent)
+                || !equal(await getMany<unknown>([GUEST, accountKey, escrowKey]), [guestBytes, accountBytes, escrowBytes])
+                || !current()) throw new KindeCandidateBoundaryError();
+            return { handoff: escrow.handoff, accountKey, accountBytes, escrowKey, escrowBytes };
+        } finally { grant.release(); }
     });
 }
 

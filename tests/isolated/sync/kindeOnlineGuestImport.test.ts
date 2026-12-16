@@ -6,6 +6,10 @@ import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixtu
 import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
 import { GUEST_REGISTRATION_HASH_CONTEXT } from '../../../cloudflare/auth/kinde-oauth-flow.mjs';
 import { runKindeOnlineGuestImport, withKindeOnlineFitnessReadiness } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
+import * as protocol from '../../../src/lib/auth/accountFitnessProtocol';
+import { cancelKindeGuestTransferSafely } from '../../../src/lib/auth/kindeCandidateGuestTransferCancellation';
+import { reopenKindeOnlineGuestCopy } from '../../../src/lib/auth/kindeCandidateGuestModeRecovery';
+import { assertGuestTransferDeviceWriteAllowed } from '../../../src/lib/sync/guestKindeTransferMutationFence';
 import { inspectKindeGuestTransferSource } from '../../../src/lib/auth/kindeCandidateGuestTransferSource';
 import { reserveKindeGuestTransferIntent } from '../../../src/lib/auth/kindeCandidateGuestTransferIntent';
 import { stageKindeGuestTransferHandoff } from '../../../src/lib/auth/kindeCandidateGuestTransferHandoff';
@@ -259,6 +263,65 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             expect(await get(accountKey)).toBe(staged);
             expect(await get(guestKey)).toBe(saved.changed);
             expect(await get(escrowKey)).toBe(saved.escrowBytes);
+
+            // The read-only escape hatch must also work if the account is
+            // already committed but the device never received the final ACK.
+            useAppStore.getState().resetStore({ force: true });
+            paths.length = 0;
+            await expect(reopenKindeOnlineGuestCopy(options(f, (path, _init, response) => {
+                paths.push(path); return response;
+            }))).resolves.toMatchObject({ kind: 'original-guest-mode-restored-reload-required' });
+            expect(paths.some(path => path.startsWith('/v1/sync/') || path.startsWith('/v1/cloud-key/'))).toBe(false);
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+            expect(f.count('sync_documents', uid)).toBe(committedDocs);
+            expect(await get(accountKey)).toBe(staged);
+            expect(await get(guestKey)).toBe(saved.changed);
+            expect(await get(escrowKey)).toBe(saved.escrowBytes);
+        } finally { f.close(); }
+    });
+
+    it('reopens only the exact divergent guest generation read-only with no account write', async () => {
+        const f = await createCloudKeyHttpFixture([]);
+        try {
+            const saved = await prepared(f);
+            await set(guestKey, saved.changed);
+            useAppStore.getState().resetStore({ force: true });
+            const requestPaths: string[] = [];
+            await session(f); // Same owner without the original OAuth admission.
+            await expect(reopenKindeOnlineGuestCopy(options(f))).rejects.toThrow();
+            expect(localStorage.getItem('logbook_is_guest')).toBe('false');
+            expect(await get(guestKey)).toBe(saved.changed);
+            expect(await get(escrowKey)).toBe(saved.escrowBytes);
+            await session(f, saved.admission);
+            const request = options(f, (path, _init, response) => {
+                requestPaths.push(path); return response;
+            });
+            const bytes = await get(accountKey);
+            await expect(reopenKindeOnlineGuestCopy(request)).resolves.toEqual({
+                kind: 'original-guest-mode-restored-reload-required',
+                generation, intentId: saved.escrow.handoff.intentId,
+            });
+            expect(requestPaths).toContain('/api/auth/kinde/transfer/status');
+            expect(requestPaths.some(path => path.startsWith('/v1/sync/') || path.startsWith('/v1/cloud-key/'))).toBe(false);
+            expect(f.count('online_conversion_receipts', uid)).toBe(0);
+            expect(f.count('online_sync_receipts', uid)).toBe(0);
+            expect(await get(accountKey)).toBe(bytes);
+            expect(await get(guestKey)).toBe(saved.changed);
+            expect(await get(escrowKey)).toBe(saved.escrowBytes);
+            expect(localStorage.getItem('logbook_is_guest')).toBe('true');
+            const grant = await unlockVaultForOwner('guest');
+            try {
+                expect((await readLocal('guest'))?.data.profile?.height).toBe('184');
+                expect(() => assertGuestTransferDeviceWriteAllowed('guest')).toThrow();
+                const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+                try {
+                    await expect(cancelKindeGuestTransferSafely({
+                        ...request, intentId: saved.escrow.handoff.intentId,
+                    })).rejects.toThrow(/Copia ospite cambiata/);
+                    expect(await get(escrowKey)).toBe(saved.escrowBytes);
+                    expect(await get(guestKey)).toBe(saved.changed);
+                } finally { selected.mockRestore(); }
+            } finally { grant.release(); }
         } finally { f.close(); }
     });
 

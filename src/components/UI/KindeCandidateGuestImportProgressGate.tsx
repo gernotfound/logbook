@@ -6,7 +6,7 @@ import KindeDiaryLoading from './KindeDiaryLoading';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { runKindeGuestImportD1Candidate, type KindeGuestImportD1RunOutcome } from '../../lib/auth/kindeCandidateGuestTransferD1Orchestrator';
 import { stageKindeGuestAccountBusinessImport } from '../../lib/auth/kindeCandidateGuestTransferAccountEscrow';
-import { reopenKindeGuestViewForReconciliation } from '../../lib/auth/kindeCandidateGuestModeRecovery';
+import { reopenKindeGuestViewForReconciliation, reopenKindeOnlineGuestCopy } from '../../lib/auth/kindeCandidateGuestModeRecovery';
 import {
     finalizeKindeGuestEmptyRegistrationCandidate,
     inspectKindeGuestEmptyRegistrationLocal,
@@ -294,8 +294,8 @@ export function KindeCandidateGuestImportProgressGate({
     const run = (action: 'resume' | 'guest-recovery' | 'restart') => {
         if (running.current || guestReopened.current || !principal || !owner
             || presence !== 'escrow-present'
-            || onlineSourceChanged
-            || (action === 'guest-recovery' && !guestSourceDiverged)
+            || (onlineSourceChanged && action !== 'guest-recovery')
+            || (action === 'guest-recovery' && !(onlineAccount ? onlineSourceChanged : guestSourceDiverged))
             || (action === 'restart' && (!onlineAccount || restartOffer?.generation !== view.generation))) return;
         const pinned = {
             uid: principal.uid,
@@ -323,7 +323,8 @@ export function KindeCandidateGuestImportProgressGate({
         void (async () => {
             if (!current()) throw new Error('Sessione cambiata.');
             if (action === 'guest-recovery') {
-                await reopenKindeGuestViewForReconciliation({
+                const reopen = onlineAccount ? reopenKindeOnlineGuestCopy : reopenKindeGuestViewForReconciliation;
+                await reopen({
                     expected: pinned, stillCurrent: current,
                 });
                 guestReopened.current = true;
@@ -542,8 +543,12 @@ export function KindeCandidateGuestImportProgressGate({
                     o eliminata.</p>
             )}
             {onlineSourceChanged && (
-                <p role="alert">La copia ospite è cambiata dopo la preparazione. Il trasferimento è sospeso:
-                    non ripetiamo l’invio e non sovrascriviamo nessuna copia.</p>
+                <>
+                    <p role="alert">La copia ospite è cambiata dopo la preparazione. Il trasferimento è sospeso:
+                        non ripetiamo l’invio e non sovrascriviamo nessuna copia.</p>
+                    <button type="button" className="btn btn-primary" disabled={busy}
+                        onClick={() => run('guest-recovery')}>Apri la copia ospite in sola lettura</button>
+                </>
             )}
             {guestConsentUnavailable && (
                 <p role="alert">Il consenso sanitario della modalità ospite è

@@ -10,6 +10,7 @@ import { isVaultUnlocked, unlockVaultForOwner } from '../../lib/sync/secureArchi
 import { readLocal } from '../../lib/sync/localArchiveBootstrap';
 import * as protocol from '../../lib/auth/accountFitnessProtocol';
 import { inspectOnlineGuestLocalAdmission } from '../../lib/sync/onlineSessionLocal';
+import { reopenKindeOnlineGuestCopy } from '../../lib/auth/kindeCandidateGuestModeRecovery';
 import { runKindeOnlineGuestImport } from '../../lib/auth/kindeOnlineFitnessReadiness';
 import { registerGuestImportProgressFixture, UID, OWNER, ESCROW_KEY, GUEST_KEY, mount } from './KindeCandidateGuestImportProgressFixture';
 
@@ -35,6 +36,10 @@ vi.mock('../../lib/sync/localArchiveBootstrap', () => ({
     readLocal: vi.fn(),
 }));
 
+vi.mock('../../lib/auth/kindeCandidateGuestModeRecovery', () => ({
+    reopenKindeGuestViewForReconciliation: vi.fn(),
+    reopenKindeOnlineGuestCopy: vi.fn(),
+}));
 vi.mock('../../lib/sync/onlineSessionLocal', () => ({ inspectOnlineGuestLocalAdmission: vi.fn() }));
 vi.mock('../../lib/auth/kindeOnlineFitnessReadiness', () => ({ runKindeOnlineGuestImport: vi.fn() }));
 
@@ -71,7 +76,8 @@ describe('Kinde candidate guest D1 progress gate', () => {
             await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
             vi.mocked(inspectOnlineGuestLocalAdmission).mockResolvedValue('escrow-present');
             vi.mocked(runKindeOnlineGuestImport).mockResolvedValue({ kind: 'guest-source-changed' });
-            mount();
+            const reload = vi.fn();
+            mount(undefined, reload);
             fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
             expect(await screen.findByText(/La copia ospite è cambiata/)).toBeTruthy();
             fireEvent(window, new Event('focus'));
@@ -81,6 +87,13 @@ describe('Kinde candidate guest D1 progress gate', () => {
             expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
             expect(await get(GUEST_KEY)).toBe('tlb-sealed:v1:guest-changed');
             expect(await get(ESCROW_KEY)).toBe('tlb-sealed:v1:escrow');
+            vi.mocked(reopenKindeOnlineGuestCopy).mockResolvedValue({
+                kind: 'original-guest-mode-restored-reload-required', generation: 'c'.repeat(32), intentId: 'd'.repeat(32),
+            });
+            fireEvent.click(screen.getByRole('button', { name: 'Apri la copia ospite in sola lettura' }));
+            expect(await screen.findByText(/Ricarica la scheda per consultare la copia ospite/)).toBeTruthy();
+            expect(reopenKindeOnlineGuestCopy).toHaveBeenCalledOnce();
+            expect(reload).toHaveBeenCalledOnce();
         } finally { selected.mockRestore(); }
     });
 

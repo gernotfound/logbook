@@ -1,3 +1,4 @@
+import { accountFitnessProtocol } from '../../lib/auth/accountFitnessProtocol';
 import type { GuestOriginalRecoveryAction } from '../../lib/auth/kindeCandidateGuestOriginalRecovery';
 import { useEffect, useRef, useState } from 'react';
 import { KindeCandidateGuestReconciliationPanel } from './KindeCandidateGuestReconciliationPanel';
@@ -299,6 +300,7 @@ export function KindeCandidateGuestTransitionGate({
     const inspectBusiness = (verifyCurrentD1Checkpoint: boolean, stageForCheckpointDigest?: string,
         resumeForBatchId?: string, selectAccountAfterReadback = false, selectEquivalentForCheckpointDigest?: string,
         originalImportAction?: GuestOriginalRecoveryAction) => {
+        if (accountFitnessProtocol() === 4) return;
         void run(async current => {
             const observation = await inspectKindeGuestReconciliationCandidate({
                 stillCurrent: current, verifyCurrentD1Checkpoint,
@@ -435,7 +437,7 @@ export function KindeCandidateGuestTransitionGate({
                     </button>
                 </>
             )}
-            {own && !expired && !needsReload && (
+            {accountFitnessProtocol() === 3 && own && !expired && !needsReload && (
                 <>
                     <button className="btn" type="button" disabled={busy}
                         onClick={inspectOriginalBusiness}>

@@ -2,6 +2,7 @@ import equal from 'fast-deep-equal';
 import { get } from 'idb-keyval';
 import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
 import { userOwner } from '../sync/owner';
+import { accountFitnessProtocol } from './accountFitnessProtocol';
 import {
     inspectKindeGuestTransferReservation, cancelKindeGuestTransferIntent,
     abandonKindeGuestTransferIntentExplicitly,
@@ -34,6 +35,9 @@ export async function cancelKindeGuestTransferSafely({
     const staged = await inspectStagedKindeGuestHandoff(stillCurrent);
     if (!stillCurrent()) throw new Error('Operazione interrotta: dati conservati.');
     if (staged.kind === 'staged') {
+        if (accountFitnessProtocol() === 4 && staged.source !== 'intact') {
+            throw new Error('Copia ospite cambiata: il tentativo e le copie cifrate restano conservati.');
+        }
         if (original.mode !== 'register' || staged.record.intentId !== intentId
             || !equal(original.source, {
                 guestGeneration: staged.record.guestGeneration,
