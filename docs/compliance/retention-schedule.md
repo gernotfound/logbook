@@ -91,6 +91,20 @@ Per scegliere le basi delle singole finalità usare [istruttoria Art. 6/9 e LIA]
 
 **Diritti e conservazione dei fascicoli:** per richieste privacy ricevute via Gmail consumer occorre stabilire un responsabile del presidio, frequenza di controllo, criterio di identificazione, retention delle email/allegati/case file e verifiche di cancellazione. Non sostituire una durata inventata alla valutazione degli obblighi. Vedere [procedura diritti](data-subject-rights-procedure.md) e [matrice Art. 30](processing-record-template.md).
 
+### Proposta operativa per la sola corrispondenza e le prove organizzative
+
+Criteri da validare prima dell'uso su casi reali (art. 5(1)(c), (e), (2) GDPR; [sintesi del Garante sui principi](https://www.garanteprivacy.it/it/home/principi-fondamentali-del-trattamento)). Nessuna durata è approvata per implicito e nessuna pulizia è autorizzata automaticamente. Non applicare questi criteri alle D1, ai marker Recovery, ai log o ai backup dei provider.
+
+| Categoria | Termine o momento proposto, con motivazione |
+|---|---|
+| Allegati/contenuti personali eccedenti | Evitare ulteriore copia; appena accertata l'inutilità, eliminare in sicurezza se non necessari per un incidente o una tutela concreta. Nessuna conservazione preventiva dell'intero archivio. |
+| Email, allegati necessari, bozze e copie di lavoro | Soltanto durante l'istruttoria e fino all'esito comunicato, poi riesame tempestivo; proposta: controllo entro 30 giorni dalla chiusura, con rimozione prima se la necessità è già cessata. Il controllo non è un obbligo di conservare per 30 giorni. |
+| Prova minima di una richiesta chiusa | Separare dal messaggio iniziale: ID, date, diritto, verifica sintetica, decisione, esito e riferimento alla prova di risposta. Proposta da motivare e convalidare: riesame al più tardi entro 12 mesi dalla chiusura (verifica annuale delle procedure), con cancellazione anticipata quando non più necessaria; nessun rinnovo automatico in assenza di una ragione documentata. Non qualificare i 12 mesi come un termine di legge o un minimo di conservazione. |
+| Registro e prove minime di violazione di dati personali | Distinguere il registro obbligatorio ai sensi dell'art. 33(5) dalle copie tecniche temporanee: mantenere fatti, effetti, decisioni e rimedi necessari; eliminare il superfluo. Riesame almeno annuale proposto; il termine effettivo del registro va validato separatamente, non applicare la scadenza ordinaria delle richieste. |
+| Reclamo, contenzioso o obbligo di conservazione concretamente individuato | Separare i soli dati necessari, motivazione, accessi, fonte dell'obbligo e data/evento di riesame. Rimuovere il vincolo quando viene meno; niente conservazione indefinita generalizzata. |
+
+A ogni riesame annotare soltanto la decisione e il motivo necessari: eliminazione, residuo da conservare e prossima revisione, o blocco legittimo. Controllare anche cestino, copie locali e allegati; distinguere la rimozione osservabile nella casella dal termine di cancellazione delle copie del provider, ancora da verificare. La minore disponibilità non autorizza a sottrarre dati a una richiesta di accesso pendente; seguire il percorso concorrente documentato nella procedura diritti. Nessuna nuova base art. 6/9 viene scelta da questa proposta.
+
 ## Verifiche legali e operative residue dopo il cutover
 
 1. Risposta Kinde 15/12 esaminata; richiesta accesso e chiarimenti 16/12 inviata. Attendere risposta, acquisire DPA/SCC e prova di applicabilità/adesione, chiarire durata massima/criterio backup e log di consegna email, cancellazione definitiva e ripetizione delle cancellazioni dopo restore. Il termine dichiarato di 30 giorni lavorativi riguarda la fine dei servizi Kinde, non la cancellazione del singolo utente. [Due diligence](vendor-dpa-due-diligence.md).

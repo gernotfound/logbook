@@ -52,6 +52,18 @@ L'accesso deve riferirsi, per quanto possibile, ai dati disponibili alla ricezio
 
 Il PO ha confermato Gmail come unico recapito il 15/12. Non fissare SLA tecnico ordinario; mantenere i termini GDPR anche durante guasti e chiusura del servizio. Una richiesta di assistenza che sostanzialmente esercita un diritto va classificata come tale anche se non cita il GDPR. Non chiedere di inviare backup, foto, misure o documenti sanitari in chiaro; guidare all'export self-service quando sufficiente, verificando invece le ulteriori informazioni o copie dovute dall'art. 15. Se il canale sicuro per una risposta completa manca, registrare e risolvere la dipendenza: non è motivo per ignorare la richiesta. L'identificazione proporzionata non autorizza accesso a dati di altri owner. Se il richiedente non può accedere all'app, valutare un metodo alternativo di identificazione e consegna adeguato (ad esempio un canale autenticato già disponibile, oppure file cifrato con credenziale comunicata separatamente attraverso un recapito verificato, solo se la soluzione è realmente idonea e approvata). Non confermare neppure l'esistenza di un archivio a un richiedente non verificato. Fornire nei termini le parti che possono essere comunicate legittimamente e indicare con precisione eventuali parti mancanti, motivi e prossimi passi; una risposta parziale non chiude il caso né proroga automaticamente i termini.
 
+### Risposte essenziali proposte
+
+Sono tracce da adattare al diritto effettivamente esercitato, non messaggi automatici né attestazioni di esecuzione. Compilare i campi soltanto con fatti verificati; non inserire dati sanitari, segreti o identificativi eccedenti nell'oggetto o nel corpo email. Usare il canale sicuro verificato per le copie.
+
+| Quando | Formula minima (da personalizzare e validare) |
+|---|---|
+| Ricezione | «Ho ricevuto la richiesta il [DATA]. La esaminerò e ti fornirò riscontro nei termini applicabili. Non inviare password o allegati contenenti dati sanitari.» |
+| Dubbio ragionevole sull'identità | «Per poter trattare la richiesta in sicurezza, ho bisogno di [INFORMAZIONE MINIMA / VERIFICA ALTERNATIVA], perché [MOTIVO]. Ti indico come fornirla in modo sicuro.» Non confermare l'esistenza di un account o divulgare dati prima della verifica. |
+| Esito intermedio / impedimento | «Ho effettuato [AZIONE VERIFICATA]. Rimane da verificare [PARTE E MOTIVO]; non posso ancora confermarne il completamento. Ti aggiornerò entro [DATA COERENTE CON LA SCADENZA].» L'aggiornamento non proroga da solo il termine. |
+| Proroga ex art. 12(3), soltanto se motivata | «Per [COMPLESSITÀ / NUMERO DI RICHIESTE E MOTIVO CONCRETO] è necessario più tempo. Ti comunico la proroga entro il termine originario; il termine aggiornato è [DATA CALCOLATA].» |
+| Esito completo o mancato seguito | Per ciascun diritto indicare azione/esito provati, informazioni o copia dovute, eventuali limiti e motivi. In caso di mancato seguito: «Non posso dare seguito a [PARTE] per [MOTIVAZIONE SPECIFICA]. Puoi presentare reclamo al Garante per la protezione dei dati personali (www.garanteprivacy.it) e proporre ricorso giurisdizionale.» Non usare formule generiche di rifiuto. |
+
 ## Scheda minima per un caso di esercizio dei diritti (bozza organizzativa)
 
 Compilare **solo in un archivio privato autorizzato**, con accesso limitato: **non** inserire casi reali, UID, email, copie di documenti, token o dati sanitari in GitHub, issue, PR, log CI o fixture. Lo schema è pronto per essere valutato, ma non stabilisce un sistema di ticketing né una durata di conservazione.
@@ -72,7 +84,7 @@ Se un'operazione sul server è `pending`, `failed`, non raggiungibile o richiede
 ## Presidio da predisporre e approvare prima degli utenti esterni
 
 - [ ] Responsabile e sostituto della casella con frequenza di controllo che rispetti le scadenze; accessi minimi, MFA, canale di escalation e registro ricezioni senza informazioni sanitarie superflue.
-- [ ] Modello di identificazione proporzionato, comunicazione di risposta/proroga/rifiuto e modalità di trasmissione sicura; template da validare.
+- [ ] Validare i modelli di risposta/proroga/rifiuto e provare identificazione proporzionata e modalità di trasmissione sicura; le tracce redazionali sono predisposte, non sono un canale già disponibile.
 - [ ] Retention del case file, inbox/allegati e risposte, criteri di eliminazione, eventuale legal hold motivato e verifica dei diritti anche presso i fornitori.
 - [ ] Collaudi integrati autorizzati del candidato su revoca, account deletion, rights-only, offline, reinstallazione/dispositivo alternativo e backup, con evidenze separate da test e CI; fonte tecnica #1063.
 - [ ] Validazione professionale della matrice, degli obblighi e delle eccezioni; registrare revisore, data e versione applicabile.
