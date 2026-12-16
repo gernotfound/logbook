@@ -18,7 +18,7 @@ I criteri sono **indizi**, non un punteggio numerico che da solo sostituisce la 
 | Criterio | Evidenza sul progetto e controevidenza | Esito dell'istruttoria |
 |---|---|---|
 | 1. Valutazione / scoring / previsione | Tracciamento personale, ma nessun scoring del gestore o decisione profilante dichiarata | **Non previsto nel contratto attuale**, verificare codice finale |
-| 2. Decisioni automatizzate significative | Nessuna decisione con effetto giuridico progettata; erasure automatica per inattività può **produrre perdita di accesso e dati** | **Da approfondire:** qualificazione e impatto del processo di cancellazione, senza assimilarlo automaticamente all'art. 22 |
+| 2. Decisioni automatizzate significative | Erasure automatica per inattività configurata in Production (readback 16/12): può **produrre perdita di accesso e dati**; la qualificazione giuridica dell'effetto non è determinata dalla finalità tecnica | **Da approfondire:** qualificazione e impatto del processo di cancellazione, senza assimilarlo automaticamente all'art. 22 |
 | 3. Monitoraggio sistematico degli interessati | Dati immessi dall'utente, non telemetria di comportamento del gestore; login, sicurezza e statistiche native aggregate sono flussi separati; nessun Web Analytics/RUM previsto | **Da verificare** livello di osservazione/identificabilità effettivo |
 | 4. Dati sensibili / molto personali | Cronologie salute, dolore, sonno, misure corporee e inferenze possibili | **Presente** |
 | 5. Larga scala | Nessuna misura affidabile del numero di interessati fitness esterni, scala geografica/durata/volume; scenari 100/500/1.000 non sono utenti osservati | **Non dimostrato**; rivalutare prima del GO e alla crescita |

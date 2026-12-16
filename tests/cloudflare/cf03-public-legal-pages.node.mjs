@@ -128,7 +128,8 @@ void test('public and in-app legal document bodies are identical', () => {
   }
   for (const document of [privacy, appPrivacy]) {
     assert.match(document, /I dati del diario provengono dalle informazioni che inserisci o importi/);
-    assert.match(document, /la data dell'attività autenticata rilevata/);
+    assert.match(document, /gli istanti del primo e dell'ultimo utilizzo autenticato rilevato online/);
+    assert.match(document, /non conserviamo una cronologia delle singole interazioni/);
     assert.match(document, /prima copia dei dati/);
     assert.match(document, /Le esportazioni del diario non sostituiscono necessariamente una richiesta di accesso/);
     assert.match(document, /trasmissione diretta a un altro titolare se tecnicamente fattibile/);
