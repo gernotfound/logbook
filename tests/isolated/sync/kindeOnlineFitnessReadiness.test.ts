@@ -1907,6 +1907,43 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
+    it.each([
+        { online: '07:30', conflicts: false },
+        { online: '08:00', conflicts: true },
+    ])('keeps the online sleep record and reconciles only the equivalent draft ($online)', async ({ online, conflicts }) => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const originalDate = '2026-11-20';
+            const requestedDate = '2026-11-21';
+            const slot = protectedDeviceKey('draft_sleep', owner);
+            const first = await openKindeOnlineFitnessRealm(options);
+            const original = await first.openSleepDraft(originalDate);
+            original.write({ ...original.initial.values, sleepHours: '07:30' });
+            const savedDraft = localStorage.getItem(slot);
+            expect(savedDraft).toMatch(/^tlb-sealed:v1:/);
+            first.close();
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'nutrition-day.patch', date: originalDate, patch: { sleepHours: online } } }))
+                .toEqual({ kind: 'acknowledged' });
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                const recovered = await next.openSleepDraft(requestedDate);
+                expect(recovered.conflictsWithCurrent).toBe(conflicts);
+                expect(recovered.initial.date).toBe(conflicts ? originalDate : requestedDate);
+                if (conflicts) {
+                    expect(recovered.initial.values.sleepHours).toBe('07:30');
+                    await expect(next.saveSleepDraft(recovered)).rejects.toThrow('sonno è cambiato');
+                }
+                expect(localStorage.getItem(slot)).toBe(conflicts ? savedDraft : null);
+                expect(next.snapshot()?.data.nutrition?.[originalDate]?.sleepHours).toBe(online);
+                expect(next.snapshot()?.data.nutrition?.[requestedDate]).toBeUndefined();
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+            } finally { next.close(); }
+        } finally { f.close(); }
+    });
+
     it('exports real measurement, sleep and cycle drafts without making their account witnesses portable', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {

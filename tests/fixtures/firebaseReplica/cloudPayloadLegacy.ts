@@ -22,7 +22,7 @@ import { syncStaticCatalog } from '../../../src/lib/catalog/staticCatalogAdapter
 import { resolveEffectiveExercises, resolveEffectiveFoods } from '../../../src/lib/catalog/deltaResolver';
 import { readAccountCloudDocument } from '../../../src/lib/sync/cloudDocumentRead';
 import { CloudCiphertextError } from '../../../src/lib/sync/cloudDocumentCipher';
-import { withTimeout } from '../../../src/lib/db/db_core';
+import { withTimeout } from './withTimeout';
 import { loadHistoryMonths } from './db/db_training';
 import { loadNutritionMonths } from './db/db_nutrition';
 import { requireCompleteHistoryMonthDocument, requireCompleteNutritionMonthDocument } from '../../../src/lib/sync/monthlyIntegrity';

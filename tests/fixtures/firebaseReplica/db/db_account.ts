@@ -12,7 +12,7 @@ import { auth, getDb, waitForPendingWrites, signOut } from '../firebase';
 
 
 
-import { withTimeout } from '../../../../src/lib/db/db_core';
+import { withTimeout } from '../withTimeout';
 import { assertDeletionDeadlineActive, withDeletionDeadline } from '../../../../src/lib/deletionDeadline';
 import { readBrowserValueStrict } from '../../../../src/lib/sync/browserStorage';
 import { captureSession, isCurrentSession, isActiveGuestSession } from '../../../../src/lib/sync/session';

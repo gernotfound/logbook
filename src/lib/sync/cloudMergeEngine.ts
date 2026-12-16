@@ -36,7 +36,7 @@ export interface PreparedEncryptedDocumentChanges {
 }
 
 /**
- * Single semantic/cipher boundary for Firestore and the isolated D1 candidate.
+ * Shared semantic and encryption boundary for sealed cloud documents.
  * The caller must verify the account session, replica, consent and stable
  * frontier from its own trusted control snapshot BEFORE invoking this function.
  * No network/IndexedDB access or journal ACK is performed here.

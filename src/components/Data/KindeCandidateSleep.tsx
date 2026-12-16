@@ -94,7 +94,10 @@ function SleepDraftEditor({ editor, realm, onClose }: {
                 <button type="button" className="btn btn-danger" disabled={working}
                     onClick={() => { void discard(); }}>Elimina bozza</button>
             </div>
-            {!submitted && !blockedUi && (
+            {draft.conflictsWithCurrent && (
+                <p role="status">La bozza è conservata su questo dispositivo. Il dato online non è cambiato.</p>
+            )}
+            {!submitted && !blockedUi && !draft.conflictsWithCurrent && (
                 <DataSleep
                     selectedDate={date}
                     sleepHook={{

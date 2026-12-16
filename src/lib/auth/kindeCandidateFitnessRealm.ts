@@ -573,6 +573,20 @@ async function openFitnessRealm({
         } finally { busy = false; }
     };
 
+    const verifyDatedDraftEffect = (permitted: () => boolean) => protocol === 4
+        ? async (check: (data: UserData) => boolean): Promise<boolean> => {
+            const proof = readiness;
+            const observed = visible;
+            if (proof?.protocol !== 4 || !observed || !permitted()) return false;
+            const checked = await withKindeOnlineFitnessReadiness({
+                ...request, stillCurrent: permitted,
+            }, async ready => ready.sessionWitness === proof.sessionWitness &&
+                ready.access.recoveryGeneration === proof.recoveryGeneration &&
+                ready.snapshot.revision === proof.revision &&
+                equal(ready.snapshot.data, observed.data) && check(ready.snapshot.data));
+            return checked.kind === 'ready' && checked.value && readiness === proof && permitted();
+        } : undefined;
+
     const requireDraft = <C extends KindeCatalogDraftController<DraftHandle>>(controller: C | null, handle: DraftHandle): C => {
         if (!controller || controller.handle !== handle) throw new KindeCandidateBoundaryError();
         return controller;
@@ -706,18 +720,7 @@ async function openFitnessRealm({
             measurementDraft = null;
             return openKindeCandidateMeasurementDraft({
                 ...scope, date, day: data.nutrition?.[date], profile: data.profile, nutrition: data.nutrition,
-                verifyEquivalent: protocol === 4 ? async check => {
-                    const proof = readiness;
-                    const observed = visible;
-                    if (proof?.protocol !== 4 || !observed || !scope.permitted()) return false;
-                    const checked = await withKindeOnlineFitnessReadiness({
-                        ...request, stillCurrent: scope.permitted,
-                    }, async ready => ready.sessionWitness === proof.sessionWitness &&
-                        ready.access.recoveryGeneration === proof.recoveryGeneration &&
-                        ready.snapshot.revision === proof.revision &&
-                        equal(ready.snapshot.data, observed.data) && check(ready.snapshot.data));
-                    return checked.kind === 'ready' && checked.value && readiness === proof && scope.permitted();
-                } : undefined,
+                verifyEquivalent: verifyDatedDraftEffect(scope.permitted),
             });
         }, draft => { measurementDraft = draft; }),
         saveRoutineDraft: saveDraft,
@@ -727,7 +730,8 @@ async function openFitnessRealm({
             sleepDraft?.handle.close();
             sleepDraft = null;
             return openKindeCandidateSleepDraft({
-                ...scope, date, day: data.nutrition?.[date],
+                ...scope, date, day: data.nutrition?.[date], nutrition: data.nutrition,
+                verifyEquivalent: verifyDatedDraftEffect(scope.permitted),
             });
         }, draft => { sleepDraft = draft; }),
         saveSleepDraft: saveDraft,

@@ -1,7 +1,7 @@
 import { getDb } from '../firebase';
 import { doc, getDocFromServer } from 'firebase/firestore';
 import { readAccountCloudDocument } from '../../../../src/lib/sync/cloudDocumentRead';
-import { withTimeout } from '../../../../src/lib/db/db_core';
+import { withTimeout } from '../withTimeout';
 import { requireCompleteNutritionMonthDocument } from '../../../../src/lib/sync/monthlyIntegrity';
 import { assertCloudBusinessPreserved } from '../../../../src/lib/sync/cloudBusinessIntegrity';
 

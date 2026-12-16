@@ -9,9 +9,10 @@ import { useAppStore } from '../../../src/store/useAppStore';
 const original = () => useAppStore.getState();
 afterEach(() => { cleanup(); });
 
-function fixture() {
+function fixture(conflictsWithCurrent = false) {
     let current = true;
     const draft: KindeSleepDraft = {
+        conflictsWithCurrent,
         initial: {
             date: '2026-11-20', hasExisting: false, submitted: false,
             values: { sleepHours: '', sleepDeep: '', sleepLight: '',
@@ -82,6 +83,17 @@ describe('Kinde candidate sleep UI', () => {
         } finally {
             useAppStore.setState({ dispatchDomainOperation: state.dispatchDomainOperation });
         }
+    });
+
+    it('keeps a divergent draft without offering a choice between values', async () => {
+        const { draft, realm } = fixture(true);
+        render(<SleepHarness realm={realm} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Inserisci o riprendi sonno' }));
+        expect(await screen.findByText(/La bozza è conservata su questo dispositivo/)).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Salva sonno' })).toBeNull();
+        expect(screen.queryByLabelText('Ore di sonno totali')).toBeNull();
+        expect(realm.saveSleepDraft).not.toHaveBeenCalled();
+        expect(draft.discard).not.toHaveBeenCalled();
     });
 
     it('hides all account sleep controls without ready consent and does not adopt guest data', () => {

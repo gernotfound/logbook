@@ -9,7 +9,8 @@ import { applyRemoteDocuments } from '../../../../src/lib/sync/documentProjectio
 import { applyDocumentChanges } from './transactionWriter';
 import { requireCloudAccountDataKey } from './cloudAccountKeyAccess';
 import { getCachedCatalog } from '../../../../src/lib/catalog/catalogService';
-import { SyncTimeoutError, withTimeout } from '../../../../src/lib/db/db_core';
+import { SyncTimeoutError } from '../../../../src/lib/db/db_core';
+import { withTimeout } from '../withTimeout';
 import { isAccountDeletionPending } from '../../../../src/lib/sync/accountGate';
 import type { SemanticOperation } from '../../../../src/lib/sync/semanticProjection';
 import { classifySyncFailure } from '../../../../src/lib/sync/syncFailure';
