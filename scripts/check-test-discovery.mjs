@@ -196,7 +196,7 @@ export function validateUpgradeShardAssignment(shards) {
     'e2e/pwa/pwa-upgrade.spec.ts › two real PWA builds wait, reject unsafe reload, then activate without losing data or reloading another tab',
     'e2e/pwa/pwa-upgrade.spec.ts › network release detects a stale signed-out tab even after another tab activated the new worker',
     'e2e/pwa/kinde-pwa-upgrade.spec.ts › real two-build PWA update protects an interrupted Kinde journal and confirms its exact D1 receipt once',
-    'e2e/pwa/kinde-pwa-upgrade.spec.ts › recovers a journal written offline by the previous released account PWA after online-only upgrade',
+    'e2e/pwa/kinde-pwa-upgrade.spec.ts › preserves the previous release journal while rejecting its obsolete legal proof',
   ]) {
     const assigned = Object.entries(shards)
       .flatMap(([shard, tests]) => tests.filter(test => test === path).map(() => shard));
