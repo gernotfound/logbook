@@ -8,6 +8,7 @@ async function signIn(page: Page) {
     await expect.poll(async () =>
         await page.getByText('Identità e consenso verificati.', { exact: true }).isVisible()
         || await page.getByRole('button', { name: 'Conferma consenso' }).isVisible()
+        || await page.getByRole('region', { name: 'Preparazione nuovo archivio' }).isVisible()
         || await page.getByRole('navigation', { name: 'Navigazione principale' }).isVisible()
     ).toBe(true);
     const cookies = await page.context().cookies(page.url());
@@ -362,9 +363,11 @@ test('starts and completes a workout from the styled account PWA', async ({ brow
     });
 });
 
-test('downloads and restores a Kinde account backup from Settings across two profiles', async ({ browser }) => {
+for (const onlineAccount of [false, true]) test(
+    `downloads and restores a Kinde account backup from Settings across two profiles (P${onlineAccount ? 4 : 3})`,
+    async ({ browser }) => {
     test.setTimeout(90_000);
-    await withKindeHostedPwa(browser, async ({ first, second, receipts }) => {
+    await withKindeHostedPwa(browser, async ({ first, second, receipts, activeReplicaCount }) => {
         await signIn(first);
         await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
         await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
@@ -388,6 +391,7 @@ test('downloads and restores a Kinde account backup from Settings across two pro
         const backup = await readFile(await download.path());
         expect(JSON.parse(backup.toString('utf8'))).toMatchObject({
             format: 'logbook-backup', version: 3, type: 'backup',
+            syncProtocolVersion: onlineAccount ? 4 : 3,
             coverage: { scope: 'cloud-and-device' }, userData: { profile: { height: '184' } },
         });
         expect(receipts()).toBe(1);
@@ -428,10 +432,13 @@ test('downloads and restores a Kinde account backup from Settings across two pro
         await openKindeAccountArchive(second, 'data', 'Biometria');
         await expect(second.getByLabel(/^Altezza/)).toHaveValue('184');
         expect(receipts()).toBe(3);
-    });
+        if (onlineAccount) expect(activeReplicaCount()).toBe(0);
+    }, { onlineAccount });
 });
 
-test('finishes terminal health erasure through the PWA on only the device that confirms', async ({ browser }) => {
+for (const onlineAccount of [false, true]) test(
+    `finishes terminal health erasure through the PWA on only the device that confirms (P${onlineAccount ? 4 : 3})`,
+    async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeHostedPwa(browser, async ({ first, second, receipts, finishHealthErasure }) => {
         await signIn(first);
@@ -464,10 +471,22 @@ test('finishes terminal health erasure through the PWA on only the device that c
         await first.reload();
         await signIn(first);
         await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible();
+        const draftKey = `logbook:v2:${owner}:sealed:draft_profile`;
+        if (onlineAccount) {
+            await openKindeAccountArchive(first, 'data', 'Biometria');
+            await first.getByLabel(/^Altezza/).fill('188');
+            await expect.poll(() => first.evaluate(key => localStorage.getItem(key), draftKey))
+                .toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
+            expect(receipts()).toBe(1);
+        }
         await first.getByRole('navigation', { name: 'Navigazione principale' })
             .getByRole('button', { name: 'Home', exact: true }).click();
         await first.getByRole('button', { name: 'Apri impostazioni' }).click();
         await first.getByRole('button', { name: /Privacy/ }).click();
+        // Reopening P4 under the new login can reseal the same business
+        // checkpoint. Capture the precise pre-withdrawal ciphertext.
+        const beforeWithdrawal = await readKindeSealedArchive(first, owner);
+        expect(beforeWithdrawal).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
         await first.getByRole('checkbox', { name: /Confermo di voler revocare il consenso/ }).check();
         await first.getByRole('button', { name: 'Revoca consenso e avvia cancellazione' }).click();
         await expect(first.getByText('Le funzioni fitness sono sospese.', { exact: false })).toBeVisible();
@@ -476,7 +495,25 @@ test('finishes terminal health erasure through the PWA on only the device that c
             name: 'Rimuovi i dati sanitari da questo dispositivo', exact: true,
         });
         await expect(cleanup(first)).toHaveCount(0);
-        expect(await readKindeSealedArchive(first, owner)).toBe(retainedArchive);
+        expect(await readKindeSealedArchive(first, owner)).toBe(beforeWithdrawal);
+
+        if (onlineAccount) {
+            // The public rights panel remains read-only after withdrawal:
+            // still-readable cloud data is not a restorable backup or a draft.
+            await first.getByRole('button', { name: 'Verifica dati cloud ancora disponibili' }).click();
+            const link = first.getByRole('link', { name: 'Scarica documenti cloud disponibili' });
+            await expect(link).toBeVisible();
+            const [download] = await Promise.all([first.waitForEvent('download'), link.click()]);
+            const json = JSON.parse(await readFile(await download.path(), 'utf8'));
+            expect(json).toMatchObject({
+                format: 'thelogbook-cloud-rights-export', type: 'rights-only',
+                coverage: { includesDeviceDrafts: false, includesDeviceData: false, restorableBackup: false },
+                documents: [{ path: '', business: { profile: { height: '184' } } }],
+            });
+            expect(receipts()).toBe(1);
+            expect(await first.evaluate(key => localStorage.getItem(key), draftKey))
+                .toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
+        }
 
         await finishHealthErasure();
         for (const [page, theme, viewport] of [
@@ -500,11 +537,34 @@ test('finishes terminal health erasure through the PWA on only the device that c
             hasText: 'I dati sanitari di questo account sono stati rimossi dal dispositivo.',
         })).toBeVisible();
         expect(await readKindeSealedArchive(second, owner)).toBeUndefined();
-        expect(await readKindeSealedArchive(first, owner)).toBe(retainedArchive);
+        expect(await readKindeSealedArchive(first, owner)).toBe(beforeWithdrawal);
         const marker = `logbook:v2:${owner}:health-consent-withdrawal`;
         expect(await second.evaluate(key => localStorage.getItem(key), marker)).toBe('withdrawn');
         await expect(second.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
-    });
+        if (onlineAccount) {
+            expect(receipts()).toBe(0);
+            const renewed = second.getByRole('region', { name: 'Nuovo consenso sanitario' });
+            await expect(renewed).toBeVisible();
+            await renewed.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+            await renewed.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+            await renewed.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+            await renewed.getByRole('button', { name: 'Conferma consenso' }).click();
+            await expect(second.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
+            await signIn(second);
+            const prepare = second.getByRole('region', { name: 'Preparazione nuovo archivio' });
+            await expect(prepare).toBeVisible();
+            await prepare.getByRole('checkbox', { name: /rimozione dei dati sanitari locali precedenti/ }).check();
+            await prepare.getByRole('button', { name: 'Prepara nuovo archivio' }).click();
+            await openKindeAccountArchive(second, 'data', 'Biometria');
+            await expect(second.getByLabel(/^Altezza/)).toHaveValue('');
+            expect(receipts()).toBe(0);
+            await second.getByLabel(/^Altezza/).fill('182');
+            await second.getByRole('button', { name: 'Salva profilo biometrico' }).click();
+            await expect.poll(receipts).toBe(1);
+            // The retained copy on the offline device was not consulted.
+            expect(await readKindeSealedArchive(first, owner)).toBe(beforeWithdrawal);
+        }
+    }, { onlineAccount });
 });
 
 for (const onlineAccount of [false, true]) test(
