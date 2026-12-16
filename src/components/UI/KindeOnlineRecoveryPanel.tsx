@@ -10,7 +10,6 @@ type Session = Pick<ReturnType<typeof useKindeAccountSession>, 'busy' | 'recover
 type Choose = Parameters<Session['recoverOnlineChanges']>[0];
 type Preview = Parameters<Choose>[0];
 type Selection = Awaited<ReturnType<Choose>>;
-type Decision = 'recover' | 'keep-current';
 type Outcome = Awaited<ReturnType<Session['recoverOnlineChanges']>>['kind'];
 function EvidenceValue({ value }: { value: RecoveryUnit['parts'][number]['current'] }) {
     return value.present ? <BusinessValue value={value.value} /> : <>Non presente</>;
@@ -32,7 +31,6 @@ export function KindeOnlineRecoveryPanel({ session }: { session: Session }) {
     const [phase, setPhase] = useState<'idle' | 'working' | 'choosing' | 'error' | 'empty' | Outcome>('idle');
     const [preview, setPreview] = useState<Preview | null>(null);
     const [sourceIndex, setSourceIndex] = useState(0);
-    const [choices, setChoices] = useState<Record<string, Decision>>({});
     const mounted = useRef(false);
     const generation = useRef(0);
     const running = useRef(false);
@@ -52,7 +50,6 @@ export function KindeOnlineRecoveryPanel({ session }: { session: Session }) {
         const interrupt = () => {
             invalidateSelection();
             setPreview(null);
-            setChoices({});
             if (running.current) setPhase('error');
         };
         window.addEventListener('offline', interrupt);
@@ -75,7 +72,6 @@ export function KindeOnlineRecoveryPanel({ session }: { session: Session }) {
         running.current = true;
         setPhase('working');
         setPreview(null);
-        setChoices({});
         setSourceIndex(0);
         void session.recoverOnlineChanges(async next => {
             if (!current()) return null;
@@ -95,29 +91,31 @@ export function KindeOnlineRecoveryPanel({ session }: { session: Session }) {
             if (current()) {
                 resolver.current = null;
                 setPreview(null);
-                setChoices({});
             }
         });
     };
     const source = preview?.sources[sourceIndex];
     const apply = async () => {
-        if (!source || !resolver.current || !Object.keys(choices).length || confirming.current) return;
+        if (!source?.units.length || !resolver.current || confirming.current) return;
         const resolve = resolver.current;
-        const selected = source.units.flatMap(unit => Object.hasOwn(choices, unit.id)
-            ? [{ unitId: unit.id, decision: choices[unit.id] }] : []);
-        if (!selected.length) return;
+        // A divergent target has no proof that an interrupted operation is
+        // newer. Retain the current value and resolve against the exact
+        // preview; the prior encrypted intent remains recovery evidence.
+        const decisions = source.units.map(unit => ({
+            unitId: unit.id,
+            decision: unit.status === 'conflict' ? 'keep-current' : 'recover',
+        }));
         confirming.current = true;
         setConfirmingChoice(true);
         try {
             const accepted = await useDialogStore.getState().showConfirm(
-                'Applica le sole scelte selezionate? Le altre modifiche rimangono da esaminare. Le copie originali restano conservate.',
+                'Confermi il recupero delle modifiche compatibili? Per i dati in conflitto viene mantenuto il valore attuale. Le copie originali restano conservate.',
                 'Conferma recupero');
             if (resolver.current !== resolve || !mounted.current || !accepted) return;
             resolver.current = null;
             setPreview(null);
-            setChoices({});
             setPhase('working');
-            resolve({ sourceId: source.sourceId, choices: selected });
+            resolve({ sourceId: source.sourceId, choices: decisions });
         } finally {
             confirming.current = false;
             if (mounted.current) setConfirmingChoice(false);
@@ -125,14 +123,14 @@ export function KindeOnlineRecoveryPanel({ session }: { session: Session }) {
     };
     return <section aria-label="Recupera modifiche interrotte">
         <h2>Recupera modifiche interrotte</h2>
-        <p>Controlla le modifiche rimaste sul dispositivo e confrontale con i dati attuali. Non viene ripetuto automaticamente un vecchio salvataggio. Scegliendo di mantenere il dato attuale rinunci ad applicare la modifica; la prova del tentativo resta conservata.</p>
+        <p>L’app verifica quali modifiche interrotte può recuperare. Per i dati in conflitto mantiene il valore attuale e conserva una copia del tentativo.</p>
         {!preview && <button type="button" className="btn" disabled={session.busy || phase === 'working'} onClick={inspect}>
             {phase === 'working' ? 'Verifica in corso…' : 'Verifica modifiche da recuperare'}
         </button>}
         {source && phase === 'choosing' && <>
             <label>Salvataggio da verificare
                 <select value={sourceIndex} disabled={confirmingChoice} onChange={event => {
-                    setSourceIndex(Number(event.target.value)); setChoices({});
+                    setSourceIndex(Number(event.target.value));
                 }}>
                     {preview?.sources.map((item, index) => <option key={item.sourceId} value={index}>
                         Salvataggio {index + 1} ({item.units.length} modifiche)
@@ -141,7 +139,7 @@ export function KindeOnlineRecoveryPanel({ session }: { session: Session }) {
             </label>
             {source.units.map(unit => <fieldset key={unit.id}>
                 <legend>{groupLabel(unit)}</legend>
-                <p>{unit.status === 'conflict' ? 'I dati sono cambiati dopo il tentativo. Non verranno sovrascritti.'
+                <p>{unit.status === 'conflict' ? 'Viene mantenuto il valore attuale. La modifica interrotta resta conservata.'
                     : unit.status === 'already-current' ? 'Il dato attuale corrisponde già alla modifica.'
                         : 'La modifica può essere recuperata senza sovrascrivere cambiamenti successivi.'}</p>
                 {unit.parts.filter(part => !equal(part.original, part.proposed) || !equal(part.current, part.proposed)).map((part, index) =>
@@ -153,29 +151,14 @@ export function KindeOnlineRecoveryPanel({ session }: { session: Session }) {
                             <dt>Prima del salvataggio</dt><dd><EvidenceValue value={part.original} /></dd>
                         </dl>
                     </details>)}
-                <label>Scelta
-                    <select aria-label={'Scelta: ' + groupLabel(unit)} value={choices[unit.id] ?? ''} disabled={confirmingChoice} onChange={event => {
-                        const decision = event.target.value;
-                        setChoices(previous => {
-                            const next = { ...previous };
-                            if (decision === 'recover' || decision === 'keep-current') next[unit.id] = decision;
-                            else delete next[unit.id];
-                            return next;
-                        });
-                    }}>
-                        <option value="">Decidi dopo</option>
-                        <option value="recover" disabled={unit.status === 'conflict'}>Recupera modifica</option>
-                        <option value="keep-current">Mantieni dato attuale</option>
-                    </select>
-                </label>
             </fieldset>)}
-            <button type="button" className="btn btn-primary" disabled={confirmingChoice || !Object.keys(choices).length} onClick={() => { void apply(); }}>Applica scelte</button>
-            <button type="button" className="btn" disabled={confirmingChoice} onClick={() => { cancelPreview(); setPreview(null); setChoices({}); setPhase('working'); }}>Annulla</button>
+            <button type="button" className="btn btn-primary" disabled={confirmingChoice} onClick={() => { void apply(); }}>Conferma esito del recupero</button>
+            <button type="button" className="btn" disabled={confirmingChoice} onClick={() => { cancelPreview(); setPreview(null); setPhase('working'); }}>Annulla</button>
         </>}
         {phase === 'empty' && <p role="status">Non ci sono salvataggi interrotti da esaminare.</p>}
         {phase === 'cancelled' && <p role="status">Scelta annullata. Le modifiche restano conservate.</p>}
         {phase === 'cloud-acknowledged' && <p role="status">Recupero confermato dal server.</p>}
-        {phase === 'resolved-without-cloud-write' && <p role="status">Scelte registrate. Nessun nuovo salvataggio sul server era necessario.</p>}
+        {phase === 'resolved-without-cloud-write' && <p role="status">Verifica completata. Nessun nuovo salvataggio sul server era necessario.</p>}
         {phase === 'local-pending' && <p role="status">Recupero salvato sul dispositivo. La conferma del server è ancora in attesa.</p>}
         {phase === 'error' && <p role="alert">Recupero non confermato. Riapri la verifica prima di riprovare. Le copie originali restano conservate.</p>}
     </section>;

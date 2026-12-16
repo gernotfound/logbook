@@ -21,6 +21,7 @@ const basisSchema = z.strictObject({
 });
 const recordSchema = z.strictObject({
     version: z.literal(1), basis: basisSchema, values: valuesSchema, submitted: z.boolean(), dirty: z.boolean(),
+    retained: z.array(z.strictObject({ basis: basisSchema, values: valuesSchema })).optional(),
 });
 type RecordDraft = z.infer<typeof recordSchema>;
 type PlanningSource = Pick<UserData, 'nutritionPlanning' | 'nutritionPlanningOrigin'>;
@@ -39,6 +40,7 @@ export type PlanningRecoveryReview = {
     status: 'available' | 'already-current' | 'conflict' | 'invalid';
 };
 export type KindePlanningDraft = PlanningDraftInput & {
+    hasRetainedInput: boolean;
     reviewRecovery: () => PlanningRecoveryReview;
     discard: () => void; close: () => void;
 };
@@ -62,18 +64,29 @@ function reviewPlanning(draft: RecordDraft, data: UserData): PlanningRecoveryRev
  * Only the shared form normalizer can turn them into a business intent. */
 export async function openKindeCandidatePlanningDraft(scope: KindeDraftScope, data: UserData): Promise<KindePlanningController> {
     if (!scope.resolveAttempt) throw new Error('Pianificazione online non disponibile.');
+    const initialize = (): RecordDraft => ({
+        version: 1, basis: basisFor(data), values: valuesSchema.parse(planningEditorValues(
+            data.nutritionPlanning, getLatestUserWeight(data.nutrition))),
+        submitted: false, dirty: false,
+    });
     const device = await openKindeCatalogDraft<RecordDraft>({
         ...scope, key: 'draft_nutrition_planning',
         parse: value => recordSchema.parse(value),
-        initialize: () => ({
-            version: 1, basis: basisFor(data), values: valuesSchema.parse(planningEditorValues(
-                data.nutritionPlanning, getLatestUserWeight(data.nutrition))),
-            submitted: false, dirty: false,
-        }),
+        initialize,
+        afterResolution: record => record.retained?.length ? { ...initialize(), retained: record.retained } : null,
     });
     try {
         const draft = device.current();
-        const matchesBasis = (current: PlanningSource) => equal(draft.basis, basisFor(current));
+        const observed = initialize();
+        const diverges = (record: RecordDraft) => record.dirty && !equal(record.basis, observed.basis);
+        // A reopened local form carries its original base, not an edit order
+        // relative to an unseen server change. Keep the saved view current
+        // and preserve the original bytes until an actual new input arrives.
+        const showOriginal = draft.submitted || (draft.dirty && !diverges(draft));
+        const matchesBasis = (current: PlanningSource) => {
+            const active = device.current();
+            return equal(active.dirty ? active.basis : observed.basis, basisFor(current));
+        };
         const prepare = (current: UserData, selection?: PlanningRecoveryReview) => {
             const submitted = device.editable();
             const observed = reviewPlanning(submitted, current);
@@ -94,8 +107,19 @@ export async function openKindeCandidatePlanningDraft(scope: KindeDraftScope, da
         };
         return {
             handle: {
-                initial: { values: structuredClone(draft.values), submitted: draft.submitted, dirty: draft.dirty },
-                write: values => device.persist({ ...device.editable(), values: valuesSchema.parse(values), dirty: true }),
+                initial: { values: structuredClone(showOriginal ? draft.values : observed.values),
+                    submitted: draft.submitted, dirty: draft.dirty && showOriginal },
+                hasRetainedInput: Boolean(draft.retained?.length || (!draft.submitted && diverges(draft))),
+                write: values => {
+                    const active = device.editable();
+                    const retained = diverges(active)
+                        ? [...(active.retained ?? []), { basis: active.basis, values: active.values }]
+                        : active.retained;
+                    // A fresh user edit is based on the verified view. A
+                    // reopen alone never changes or promotes the older input.
+                    device.persist({ ...observed, values: valuesSchema.parse(values), dirty: true,
+                        ...(retained ? { retained } : {}) });
+                },
                 matchesBasis, reviewRecovery: () => reviewPlanning(device.editable(), data), discard: device.discard, close: device.close,
             },
             prepare: current => prepare(current),

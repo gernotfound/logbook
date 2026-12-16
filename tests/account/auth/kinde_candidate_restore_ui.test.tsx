@@ -140,8 +140,8 @@ const recoveryPreview: RecoveryPreview = { sources: [{
     ],
 }] };
 
-describe('P4 explicit selective recovery UI', () => {
-    it('sends only selected choices, disables overwrite of divergent data and distinguishes pending', async () => {
+describe('P4 interrupted save recovery UI', () => {
+    it('recovers eligible changes and retains the current value for conflicts without a per-value choice', async () => {
         const accepted = vi.fn();
         const recover = vi.fn<RecoveryAction>().mockImplementation(async (choose, current) => {
             const result = await choose(recoveryPreview);
@@ -152,16 +152,17 @@ describe('P4 explicit selective recovery UI', () => {
         vi.spyOn(useDialogStore.getState(), 'showConfirm').mockResolvedValue(true);
         render(<KindeOnlineRecoveryPanel session={{ busy: false, recoverOnlineChanges: recover }} />);
         fireEvent.click(screen.getByRole('button', { name: 'Verifica modifiche da recuperare' }));
-        const profile = await screen.findByLabelText('Scelta: Profilo');
+        const confirm = await screen.findByRole('button', { name: 'Conferma esito del recupero' });
         expect(screen.getByText('180')).toBeTruthy();
         expect(screen.getByText('3000')).toBeTruthy();
-        expect((screen.getByRole('button', { name: 'Applica scelte' }) as HTMLButtonElement).disabled).toBe(true);
-        const steps = screen.getByLabelText('Scelta: Passi — 10/12/2026') as HTMLSelectElement;
-        expect([...steps.options].find(option => option.value === 'recover')?.disabled).toBe(true);
-        fireEvent.change(profile, { target: { value: 'recover' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Applica scelte' }));
+        expect(screen.getAllByRole('combobox')).toHaveLength(1);
+        expect(screen.getByText(/Viene mantenuto il valore attuale/)).toBeTruthy();
+        fireEvent.click(confirm);
         await screen.findByText(/conferma del server è ancora in attesa/);
-        expect(accepted).toHaveBeenCalledWith({ sourceId, choices: [{ unitId: 'height-unit', decision: 'recover' }] });
+        expect(accepted).toHaveBeenCalledWith({ sourceId, choices: [
+            { unitId: 'height-unit', decision: 'recover' },
+            { unitId: 'steps-unit', decision: 'keep-current' },
+        ] });
         expect(screen.queryByText('Recupero confermato dal server.')).toBeNull();
     });
 
@@ -175,8 +176,7 @@ describe('P4 explicit selective recovery UI', () => {
         });
         const ui = render(<KindeOnlineRecoveryPanel session={{ busy: false, recoverOnlineChanges: recover }} />);
         fireEvent.click(screen.getByRole('button', { name: 'Verifica modifiche da recuperare' }));
-        fireEvent.change(await screen.findByLabelText('Scelta: Profilo'), { target: { value: 'recover' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Applica scelte' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Conferma esito del recupero' }));
         await act(async () => {
             if (boundary === 'unmount') ui.unmount();
             else window.dispatchEvent(new Event('offline'));
@@ -196,20 +196,20 @@ describe('P4 explicit selective recovery UI', () => {
         render(<KindeOnlineRecoveryPanel session={{ busy: false, recoverOnlineChanges: recover }} />);
         fireEvent.click(screen.getByRole('button', { name: 'Verifica modifiche da recuperare' }));
         expect(await screen.findByText('Non ci sono salvataggi interrotti da esaminare.')).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'Applica scelte' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Conferma esito del recupero' })).toBeNull();
     });
 
-    it('records an explicit keep-current choice without claiming a new server write', async () => {
+    it('keeps the only divergent value without claiming a new server write', async () => {
         vi.spyOn(useDialogStore.getState(), 'showConfirm').mockResolvedValue(true);
         const selected = vi.fn();
         const recover = vi.fn<RecoveryAction>().mockImplementation(async choose => {
-            selected(await choose(recoveryPreview));
+            const source = recoveryPreview.sources[0];
+            selected(await choose({ sources: [{ ...source, units: [source.units[1]] }] }));
             return { kind: 'resolved-without-cloud-write' };
         });
         render(<KindeOnlineRecoveryPanel session={{ busy: false, recoverOnlineChanges: recover }} />);
         fireEvent.click(screen.getByRole('button', { name: 'Verifica modifiche da recuperare' }));
-        fireEvent.change(await screen.findByLabelText('Scelta: Passi — 10/12/2026'), { target: { value: 'keep-current' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Applica scelte' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Conferma esito del recupero' }));
         await screen.findByText(/Nessun nuovo salvataggio sul server era necessario/);
         expect(selected).toHaveBeenCalledWith({ sourceId, choices: [{ unitId: 'steps-unit', decision: 'keep-current' }] });
     });

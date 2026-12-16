@@ -1073,15 +1073,29 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
             try {
                 const recovered = await next.openProfileDraft();
                 expect(recovered.matchesBasis(next.snapshot()?.data.profile)).toBe(false);
+                expect(recovered.initial.edits.height).toBeUndefined();
                 await expect(next.saveProfileDraft(recovered)).rejects.toThrow('Profilo cambiato');
                 expect(localStorage.getItem(slot)).toBe(raw);
                 expect(next.snapshot()?.data.profile?.height).toBe('190');
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
+                recovered.write('height', '191');
+                expect(await next.saveProfileDraft(recovered)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+                expect(next.snapshot()?.data.profile?.height).toBe('191');
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
             } finally { next.close(); }
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const evidence = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                expect(JSON.parse(evidence.device.recovery.draft_profile)).toMatchObject({
+                    owner, consentRevision: 1, data: { submitted: false, edits: {}, retained: [
+                        { field: 'height', basis: null, value: '184' },
+                    ] },
+                });
+            } finally { grant.release(); }
         } finally { f.close(); }
     });
 
-    it('recovers only explicitly selected non-conflicting profile fields, retaining the divergent encrypted input', async () => {
+    it('saves non-conflicting profile fields and retains divergent input without a choice', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switched(f);
@@ -1114,9 +1128,7 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 await expect(next.saveProfileDraft(recovered, { kind: 'profile-recovery', entries: selected })).rejects.toThrow('Profilo cambiato');
                 expect(localStorage.getItem(slot)).toBe(changed);
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
-                expect(await next.saveProfileDraft(recovered, { kind: 'profile-recovery',
-                    entries: recovered.reviewRecovery().filter(entry => entry.status !== 'conflict') }))
-                    .toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+                expect(await next.saveProfileDraft(recovered)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
                 expect(next.snapshot()?.data.profile).toMatchObject({ height: '190', gender: 'M', dob: '2000-01-01' });
                 expect(localStorage.getItem(slot)).toMatch(/^tlb-sealed:v1:/);
                 expect(f.count('online_sync_receipts', uid)).toBe(2);
@@ -1124,7 +1136,8 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
             const reopened = await openKindeOnlineFitnessRealm(options);
             try {
                 const retained = await reopened.openProfileDraft();
-                expect(retained.initial).toEqual({ submitted: false, edits: { height: { value: '184', basis: null } } });
+                expect(retained.initial).toEqual({ submitted: false, edits: {} });
+                expect(retained.hasRetainedInput).toBe(true);
                 expect(retained.reviewRecovery()).toEqual([
                     { field: 'height', basis: null, proposed: '184', current: '190', status: 'conflict' },
                 ]);
@@ -1167,7 +1180,7 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
-    it('preserves a divergent planning draft and the independently updated server plan', async () => {
+    it('shows the changed server plan, retains the old draft, and only saves a fresh edit of the verified plan', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switched(f);
@@ -1184,13 +1197,31 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
             const next = await openKindeOnlineFitnessRealm(options);
             try {
                 const recovered = await next.openPlanningDraft();
-                expect(recovered.initial.values.notes).toBe('Bozza in conflitto');
+                expect(recovered.initial.values.notes).toBe('Piano server nuovo');
+                expect(recovered.initial.dirty).toBe(false);
+                expect(recovered.hasRetainedInput).toBe(true);
+                expect(recovered.reviewRecovery().proposed.notes).toBe('Bozza in conflitto');
                 expect(recovered.matchesBasis(next.snapshot()!.data)).toBe(false);
                 await expect(next.savePlanningDraft(recovered)).rejects.toThrow('pianificazione è cambiata');
                 expect(localStorage.getItem(slot)).toBe(raw);
-                expect(next.snapshot()?.data.nutritionPlanning?.notes).toBe('Piano server nuovo');
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
+                recovered.write({ ...recovered.initial.values, notes: 'Ultima modifica' });
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+                expect(await next.savePlanningDraft(recovered)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+                expect(next.snapshot()?.data.nutritionPlanning?.notes).toBe('Ultima modifica');
+                expect(localStorage.getItem(slot)).toMatch(/^tlb-sealed:v1:/);
+                expect(localStorage.getItem(slot)).not.toContain('Bozza in conflitto');
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
             } finally { next.close(); }
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const evidence = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                expect(JSON.parse(evidence.device.recovery.draft_nutrition_planning)).toMatchObject({
+                    owner, consentRevision: 1, data: { submitted: false, dirty: false, retained: [
+                        { values: { notes: 'Bozza in conflitto' } },
+                    ] },
+                });
+            } finally { grant.release(); }
         } finally { f.close(); }
     });
 
@@ -1219,17 +1250,7 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(review.status).toBe('already-current');
                 expect(localStorage.getItem(slot)).toBe(raw);
                 await expect(next.savePlanningDraft(recovered, initialReview)).rejects.toThrow('anteprima non più valida');
-                recovered.write({ ...recovered.initial.values, onDaysCount: '' });
-                const invalidRaw = localStorage.getItem(slot);
-                expect(recovered.reviewRecovery().status).toBe('invalid');
-                await expect(next.savePlanningDraft(recovered, review)).rejects.toThrow('anteprima non più valida');
-                expect(localStorage.getItem(slot)).toBe(invalidRaw);
-                recovered.write({ ...recovered.initial.values, notes: 'In conflitto' });
-                const conflict = recovered.reviewRecovery();
-                expect(conflict.status).toBe('conflict');
-                await expect(next.savePlanningDraft(recovered, conflict)).rejects.toThrow('anteprima non più valida');
-                recovered.write(recovered.initial.values);
-                expect(await next.savePlanningDraft(recovered, recovered.reviewRecovery())).toMatchObject({
+                expect(await next.savePlanningDraft(recovered, review)).toMatchObject({
                     outcome: { kind: 'local-only' }, draftCleared: true,
                 });
                 expect(next.snapshot()?.data.nutritionPlanning).toEqual(initialReview.normalized);
