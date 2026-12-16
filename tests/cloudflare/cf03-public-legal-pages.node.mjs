@@ -39,10 +39,19 @@ void test('public documents are static, correctly labeled and linked for Google 
     assert.match(document, /Google/);
     assert.match(document, /Amazon Web Services/);
     assert.match(document, /12 mesi/);
-    assert.match(document, /30 novembre 2026/);
+    assert.match(document, /BOZZA NON APPROVATA/);
+    assert.match(document, /\[DA COMPLETARE — V-01:/);
     assert.doesNotMatch(document, /Firebase|Vercel|in sviluppo|lavori in corso|in preparazione|\[VERIFY/i);
   }
   assert.match(privacy, /non vengono venduti/);
+  for (const document of [privacy, appPrivacy]) {
+    assert.match(document, /statistiche aggregate di base/);
+    assert.match(document, /Non aggiungiamo strumenti di tracciamento delle visite/);
+    assert.doesNotMatch(document, /Cloudflare Web Analytics|Google Analytics 4/);
+    assert.match(document, /una sola sessione applicativa per account/);
+    assert.match(document, /creazione verificata dell'account/);
+    assert.match(document, /Diritto di opposizione/);
+  }
   assert.match(privacy, /thelogbook\.privacy@gmail\.com/);
   const publicSections = [...terms.matchAll(/<h2 id="[^"]+">([^<]+)<\/h2>/g)].map(match => match[1]);
   const inAppSections = [...appTerms.matchAll(/<Section title="([^"]+)"/g)].map(match => match[1]);
@@ -56,10 +65,26 @@ void test('public documents are static, correctly labeled and linked for Google 
     assert.ok(normalizedPublic.toLowerCase().includes(phrase.toLowerCase()), 'public terms: ' + phrase);
     assert.ok(normalizedInApp.toLowerCase().includes(phrase.toLowerCase()), 'in-app terms: ' + phrase);
   }
-  const version = legalVersions.match(/terms:\s*"([^"]+)"/)?.[1];
-  assert.ok(version);
-  assert.ok(terms.includes('Versione ' + version + ' · Aggiornati al 30 novembre 2026'));
-  assert.match(appTerms, /Versione \{LEGAL_VERSIONS\.terms\} · Aggiornati al 30 novembre 2026/);
+  // A draft has its own test-only identifier and is not a definitive notice.
+  const privacyVersion = legalVersions.match(/privacy:\s*"([^"]+)"/)?.[1];
+  const termsVersion = legalVersions.match(/terms:\s*"([^"]+)"/)?.[1];
+  assert.ok(privacyVersion && termsVersion);
+  for (const [html, app, version, prefix, expected] of [
+    [privacy, appPrivacy, privacyVersion, 'V-01', 11],
+    [terms, appTerms, termsVersion, 'V-02', 2],
+  ]) {
+    const placeholders = document => [...document.matchAll(/\[DA COMPLETARE — ([A-Z]-\d+):[^\]]+\]/g)].map(match => match[0]);
+    assert.deepEqual(placeholders(html), placeholders(app));
+    assert.equal(placeholders(html).length, expected + 1);
+    assert.ok(placeholders(html)[0].startsWith('[DA COMPLETARE — ' + prefix + ':'));
+    for (const document of [html, app]) {
+      assert.match(document, /BOZZA NON APPROVATA/);
+      assert.match(version, /-draft\.\d+$/);
+      assert.ok(document.includes('Versione di prova ' + version));
+      assert.ok(!document.includes('Versione ' + version));
+      assert.doesNotMatch(document, /Versione \{LEGAL_VERSIONS\.|30 novembre 2026/);
+    }
+  }
   for (const document of [terms, appTerms]) {
     assert.doesNotMatch(document, /Firebase|Vercel|in sviluppo|lavori in corso|in preparazione|\[VERIFY|7 bis/i);
   }

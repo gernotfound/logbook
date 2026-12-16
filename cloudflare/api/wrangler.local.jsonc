@@ -6,8 +6,8 @@
   "preview_urls": false,
   "vars": {
     "API_ORIGIN": "https://candidate.invalid",
-    "CONSENT_PRIVACY_VERSION": "1.3.10",
-    "CONSENT_TERMS_VERSION": "1.2.6"
+    "CONSENT_PRIVACY_VERSION": "1.3.11-draft.1",
+    "CONSENT_TERMS_VERSION": "1.2.7-draft.1"
   },
   "d1_databases": [
     {
