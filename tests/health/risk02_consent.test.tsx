@@ -192,12 +192,16 @@ describe('RISK-02: ConsentOverlay UI Behavior', () => {
         expect(policy).toContain('non li utilizziamo per pubblicità personalizzata');
     });
 
-    it('descrive la telemetria effettiva e la data dell’informativa', () => {
+    it('descrive le statistiche native e segnala il versionamento redazionale incompleto', () => {
         render(<PrivacyPolicy onClose={vi.fn()} />);
         const policy = screen.getByRole('dialog', { name: 'Informativa sulla privacy' }).textContent ?? '';
-        expect(policy).toContain('Aggiornata al 30 novembre 2026');
-        expect(policy).toContain('Cloudflare Web Analytics');
-        expect(policy).toContain('Non utilizziamo Google Analytics 4');
+        expect(policy).toContain('BOZZA NON APPROVATA');
+        expect(policy).toContain('[DA COMPLETARE — V-01:');
+        expect(policy).toContain('statistiche aggregate di base');
+        expect(policy).toContain('Non aggiungiamo strumenti di tracciamento delle visite');
+        expect(policy).not.toContain('Cloudflare Web Analytics');
+        expect(policy).not.toContain('Google Analytics 4');
+        expect(policy).not.toContain('Aggiornata al 30 novembre 2026');
         expect(policy).not.toContain('cookie first-party tecnici/analitici');
     });
 
@@ -230,7 +234,10 @@ describe('RISK-02: ConsentOverlay UI Behavior', () => {
 
     it('identifica il gestore e il contatto privacy nei termini aggiornati', () => {
         render(<TermsAndConditions onClose={vi.fn()} />);
-        expect(screen.getByText('Versione 1.2.6 · Aggiornati al 30 novembre 2026')).toBeDefined();
+        const dialog = screen.getByRole('dialog', { name: 'Termini e condizioni' });
+        expect(dialog.textContent).toContain('BOZZA NON APPROVATA');
+        expect(dialog.textContent).toContain('[DA COMPLETARE — V-02:');
+        expect(dialog.textContent).not.toContain('Versione 1.2.6 · Aggiornati al 30 novembre 2026');
         expect(screen.getByText('Gerardo Califano')).toBeDefined();
         expect(screen.getByRole('link', { name: 'thelogbook.privacy@gmail.com' }).getAttribute('href')).toBe('mailto:thelogbook.privacy@gmail.com');
         expect(screen.getByText(/avvia la cancellazione dei dati fitness e delle relative chiavi cloud/)).toBeDefined();
