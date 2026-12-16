@@ -108,12 +108,14 @@ async function withKindeOnlineScope<T>(
                     { csrfToken: scope.csrfToken, stillCurrent: () => scope.current() && online() }, send);
                 requireOnline(scope.current);
             };
-            if (mode === 'guest-import') {
+            if (mode !== 'fitness') {
                 const escrow = await readGuestKindeAccountEscrow(owner);
                 if (!escrow || escrow.uid !== principal.uid || escrow.handoff.fenceEpoch !== principal.fenceEpoch
                     || escrow.handoff.consentRevision !== principal.healthConsentRevision) throw new KindeCandidateBoundaryError();
                 await authorizeGuestAdmission(escrow.handoff.intentId);
-                await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scope.current);
+                if (mode === 'guest-import') {
+                    await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scope.current);
+                }
                 requireOnline(scope.current);
             }
             const accountKey = await acquireCloudflareAccountKeyCandidate({

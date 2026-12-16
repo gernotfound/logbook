@@ -249,7 +249,12 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             await set(guestKey, saved.changed);
             useAppStore.getState().resetStore({ force: true });
             await session(f);
-            await expect(reopenKindeOnlineGuestViewForReconciliation(options(f))).rejects.toThrow();
+            const deniedCalls: string[] = [];
+            await expect(reopenKindeOnlineGuestViewForReconciliation(options(f, (path, _init, response) => {
+                deniedCalls.push(path);
+                return response;
+            }))).rejects.toThrow();
+            expect(deniedCalls).not.toContain('/v1/cloud-key/recovery-inspect');
             expect(localStorage.getItem('logbook_is_guest')).toBe('false');
             await session(f, saved.admission);
             const withdrawalKey = 'logbook:v2:guest:health-consent-withdrawal';
