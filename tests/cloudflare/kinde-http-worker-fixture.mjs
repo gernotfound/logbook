@@ -127,14 +127,14 @@ export async function fixture({ publicFitness = false, authGateBudget } = {}) {
     ...(publicFitness ? { CF06_RECOVERY_GENERATION: '2', CF08_IDENTITY_RECOVERY_FENCE: 'enabled',
       CF06_DELETION_ENROLLMENT_ENABLED: 'enabled', KINDE_ERASURE_KEY_ID: 'fixture-v1',
       KINDE_ERASURE_KEY_B64: Buffer.alloc(32, 13).toString('base64') } : {}),
-    CONSENT_PRIVACY_VERSION: '1.3.10', CONSENT_TERMS_VERSION: '1.2.6',
+    CONSENT_PRIVACY_VERSION: '1.3.11-draft.1', CONSENT_TERMS_VERSION: '1.2.7-draft.1',
     AUTH_RATE_LIMITER: { limit: async () => ({ success: allowLogin }) },
     AUTH_GATE: {
       fetch(request) {
         return gate.fetch(request, {
           DB: db, API_ORIGIN: ORIGIN,
-          CONSENT_PRIVACY_VERSION: '1.3.10',
-          CONSENT_TERMS_VERSION: '1.2.6',
+          CONSENT_PRIVACY_VERSION: '1.3.11-draft.1',
+          CONSENT_TERMS_VERSION: '1.2.7-draft.1',
           API_RATE_LIMITER: authGateLimiter,
           RECOVERY_DB: env.RECOVERY_DB,
           CF06_RECOVERY_GENERATION: env.CF06_RECOVERY_GENERATION,
@@ -210,7 +210,7 @@ export const acceptance = {
   action: 'accept-initial', expectedRevision: 0,
   acceptance: {
     confirmsOver18: true, acceptedHealthData: true, acceptedTerms: true,
-    privacyVersion: '1.3.10', termsVersion: '1.2.6',
+    privacyVersion: '1.3.11-draft.1', termsVersion: '1.2.7-draft.1',
   },
 };
 
@@ -227,7 +227,7 @@ export async function cloudCall(f, route, login, body, csrf = login.csrf) {
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }), {
     ...f.env, API_ORIGIN: ORIGIN,
-    CONSENT_PRIVACY_VERSION: '1.3.10', CONSENT_TERMS_VERSION: '1.2.6',
+    CONSENT_PRIVACY_VERSION: '1.3.11-draft.1', CONSENT_TERMS_VERSION: '1.2.7-draft.1',
   });
   return { status: response.status, body: await response.json() };
 }

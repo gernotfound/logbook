@@ -18,7 +18,7 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
               Termini e condizioni
             </h2>
             <p style={{ margin: '4px 0 0', fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-              Versione <strong>[DA COMPLETARE — V-02: nuova versione e data di efficacia, coordinate con rinnovo non distruttivo e approvazione]</strong>
+              Versione di prova 1.2.7-draft.1 · <strong>[DA COMPLETARE — V-02: versione definitiva e data di efficacia, coordinate con approvazione e versionamento]</strong>
             </p>
           </div>
           <button

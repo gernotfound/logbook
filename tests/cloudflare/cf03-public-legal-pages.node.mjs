@@ -65,8 +65,7 @@ void test('public documents are static, correctly labeled and linked for Google 
     assert.ok(normalizedPublic.toLowerCase().includes(phrase.toLowerCase()), 'public terms: ' + phrase);
     assert.ok(normalizedInApp.toLowerCase().includes(phrase.toLowerCase()), 'in-app terms: ' + phrase);
   }
-  // Draft text is not an operative legal version. Never label it as an
-  // already-accepted version merely to satisfy the previous release test.
+  // A draft has its own test-only identifier and is not a definitive notice.
   const privacyVersion = legalVersions.match(/privacy:\s*"([^"]+)"/)?.[1];
   const termsVersion = legalVersions.match(/terms:\s*"([^"]+)"/)?.[1];
   assert.ok(privacyVersion && termsVersion);
@@ -80,6 +79,8 @@ void test('public documents are static, correctly labeled and linked for Google 
     assert.ok(placeholders(html)[0].startsWith('[DA COMPLETARE — ' + prefix + ':'));
     for (const document of [html, app]) {
       assert.match(document, /BOZZA NON APPROVATA/);
+      assert.match(version, /-draft\.\d+$/);
+      assert.ok(document.includes('Versione di prova ' + version));
       assert.ok(!document.includes('Versione ' + version));
       assert.doesNotMatch(document, /Versione \{LEGAL_VERSIONS\.|30 novembre 2026/);
     }
