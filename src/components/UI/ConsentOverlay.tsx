@@ -65,6 +65,8 @@ export const ConsentOverlay: React.FC = () => {
                     Prima di continuare a utilizzare TheLogBook, leggi i documenti legali e indica separatamente le scelte richieste per i trattamenti basati sul consenso.
                 </p>
 
+                <p>Privacy e Termini sono bozze con informazioni da completare. Le conferme di questa fase di prova non riguardano le future versioni definitive.</p>
+
                 <div style={{ display: "flex", flexDirection: "column", gap: "0.9375rem" }}>
                     <label style={{ display: "flex", alignItems: "flex-start", gap: "0.75rem", cursor: "pointer" }}>
                         <input
