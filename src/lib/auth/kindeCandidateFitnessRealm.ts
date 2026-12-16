@@ -15,7 +15,7 @@ import { openKindeCandidateProfileDraft, type KindeProfileDraft, type KindeProfi
 import { openKindeCandidatePlanningDraft, type KindePlanningDraft, type KindePlanningController, type PlanningRecoveryReview } from './kindeCandidatePlanningDraft';
 import { openKindeCandidateRoutineDraft, type KindeRoutineDraft } from './kindeCandidateRoutineDraft';
 import { openKindeCandidateExerciseDraft, type KindeExerciseDraft } from './kindeCandidateExerciseDraft';
-import { openKindeCandidateMeasurementDraft, type KindeMeasurementDraft } from './kindeCandidateMeasurementDraft';
+import { openKindeCandidateMeasurementDraft, type KindeMeasurementDraft, type MeasurementRecoveryReview } from './kindeCandidateMeasurementDraft';
 import { openKindeCandidateSleepDraft, type KindeSleepDraft } from './kindeCandidateSleepDraft';
 import { openKindeCandidateStepsDraft, type KindeStepsDraft } from './kindeCandidateStepsDraft';
 import { openKindeCandidateCardioDraft, type KindeCardioDraft } from './kindeCandidateCardioDraft';
@@ -89,7 +89,7 @@ export type KindeCandidateFitnessRealm = {
     openExerciseDraft: (exerciseId?: string) => Promise<KindeExerciseDraft>;
     saveExerciseDraft: (draft: KindeExerciseDraft) => Promise<DraftSave>;
     openMeasurementDraft: (date: string) => Promise<KindeMeasurementDraft>;
-    saveMeasurementDraft: (draft: KindeMeasurementDraft) => Promise<DraftSave>;
+    saveMeasurementDraft: (draft: KindeMeasurementDraft, selection?: MeasurementRecoveryReview) => Promise<DraftSave>;
     openSleepDraft: (date: string) => Promise<KindeSleepDraft>;
     saveSleepDraft: (draft: KindeSleepDraft) => Promise<DraftSave>;
     openStepsDraft: (date: string) => Promise<KindeStepsDraft>;
@@ -141,7 +141,7 @@ async function openFitnessRealm({
     let planningDraft: KindePlanningController | null = null;
     let routineDraft: KindeCatalogDraftController<KindeRoutineDraft> | null = null;
     let exerciseDraft: KindeCatalogDraftController<KindeExerciseDraft> | null = null;
-    let measurementDraft: KindeCatalogDraftController<KindeMeasurementDraft> | null = null;
+    let measurementDraft: Awaited<ReturnType<typeof openKindeCandidateMeasurementDraft>> | null = null;
     let sleepDraft: KindeCatalogDraftController<KindeSleepDraft> | null = null;
     let stepsDraft: KindeCatalogDraftController<KindeStepsDraft> | null = null;
     let cardioDraft: KindeCatalogDraftController<KindeCardioDraft> | null = null;
@@ -705,12 +705,16 @@ async function openFitnessRealm({
             measurementDraft?.handle.close();
             measurementDraft = null;
             return openKindeCandidateMeasurementDraft({
-                ...scope, date, day: data.nutrition?.[date], profile: data.profile,
+                ...scope, date, day: data.nutrition?.[date], profile: data.profile, nutrition: data.nutrition,
             });
         }, draft => { measurementDraft = draft; }),
         saveRoutineDraft: saveDraft,
         saveExerciseDraft: saveDraft,
-        saveMeasurementDraft: saveDraft,
+        saveMeasurementDraft: (draft, selection) => {
+            if (selection && protocol !== 4) throw new KindeCandidateBoundaryError();
+            return saveDraft(draft, selection
+                ? data => requireDraft(measurementDraft, draft).prepareRecovery(data, selection) : undefined);
+        },
         openSleepDraft: date => openDraft((data, scope) => {
             sleepDraft?.handle.close();
             sleepDraft = null;
