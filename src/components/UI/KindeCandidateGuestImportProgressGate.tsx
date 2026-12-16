@@ -52,6 +52,8 @@ export function KindeCandidateGuestImportProgressGate({
     const [guestReloadRequired, setGuestReloadRequired] = useState(false);
     const guestReopened = useRef(false);
     const [outcome, setOutcome] = useState<KindeGuestImportD1RunOutcome | null>(null);
+    const [changedSource, setChangedSource] = useState<{ owner: string; generation: number } | null>(null);
+    const onlineSourceChanged = onlineAccount && changedSource?.owner === owner && changedSource.generation === view.generation;
     const [restartOffer, setRestartOffer] = useState<{ generation: number; witness: OnlineGuestRestartWitness } | null>(null);
     const active = useRef(false);
     const running = useRef(false);
@@ -292,6 +294,7 @@ export function KindeCandidateGuestImportProgressGate({
     const run = (action: 'resume' | 'guest-recovery' | 'restart') => {
         if (running.current || guestReopened.current || !principal || !owner
             || presence !== 'escrow-present'
+            || onlineSourceChanged
             || (action === 'guest-recovery' && !guestSourceDiverged)
             || (action === 'restart' && (!onlineAccount || restartOffer?.generation !== view.generation))) return;
         const pinned = {
@@ -341,6 +344,10 @@ export function KindeCandidateGuestImportProgressGate({
                 }
                 if (result.kind === 'receipt-recovery-required') {
                     setOutcome({ kind: 'reconciliation-required' });
+                    return;
+                }
+                if (result.kind === 'guest-source-changed') {
+                    setChangedSource({ owner, generation });
                     return;
                 }
                 completed.current = true;
@@ -496,7 +503,7 @@ export function KindeCandidateGuestImportProgressGate({
             usare gli editor dell’account.
         </p>}
         {presence === 'escrow-present' && <>
-            <p role="status">Il trasferimento non è ancora completato. Puoi riprenderlo senza perdere la copia originale.</p>
+            {!onlineSourceChanged && <p role="status">Il trasferimento non è ancora completato. Puoi riprenderlo senza perdere la copia originale.</p>}
             {busy && <p role="status" aria-live="polite">{step}</p>}
             {failed && <p role="alert">Operazione non confermata. I dati e le ricevute
                 già salvati sono conservati. Puoi tentare una nuova verifica esplicita.</p>}
@@ -534,6 +541,10 @@ export function KindeCandidateGuestImportProgressGate({
                     fino alla riconciliazione; nessuna copia viene sovrascritta
                     o eliminata.</p>
             )}
+            {onlineSourceChanged && (
+                <p role="alert">La copia ospite è cambiata dopo la preparazione. Il trasferimento è sospeso:
+                    non ripetiamo l’invio e non sovrascriviamo nessuna copia.</p>
+            )}
             {guestConsentUnavailable && (
                 <p role="alert">Il consenso sanitario della modalità ospite è
                     stato revocato o non è verificabile. Le ricevute Cloudflare
@@ -541,7 +552,7 @@ export function KindeCandidateGuestImportProgressGate({
                     autorizzazione a trasferire dati. La ripresa automatica
                     resta sospesa e le copie cifrate sono conservate.</p>
             )}
-            {outcome && !guestSourceDiverged && !guestConsentUnavailable
+            {outcome && !onlineSourceChanged && !guestSourceDiverged && !guestConsentUnavailable
                 && outcome.kind !== 'account-readback-confirmed-guest-intact'
                 && outcome.kind !== 'account-prefix-confirmed-guest-intact' && (
                 <p role="alert">È necessaria una riconciliazione o una verifica ulteriore.
@@ -560,7 +571,7 @@ export function KindeCandidateGuestImportProgressGate({
             </>}
             {outcome?.kind !== 'account-readback-confirmed-guest-intact'
                 && (!restartOffer || restartOffer.generation !== view.generation)
-                && !guestSourceDiverged && !guestConsentUnavailable && (
+                && !onlineSourceChanged && !guestSourceDiverged && !guestConsentUnavailable && (
                 <button type="button" className="btn btn-primary" disabled={busy}
                     onClick={() => run('resume')}>Riprendi il trasferimento</button>
             )}

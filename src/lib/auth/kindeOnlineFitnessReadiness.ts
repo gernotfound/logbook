@@ -12,7 +12,7 @@ import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { unlockVaultForOwner } from '../sync/secureArchiveSession';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { getArchiveRecord } from '../sync/secureArchiveRepository';
-import { assertGuestKindeSourceCiphertextUnchanged } from '../sync/guestKindeSourceCiphertext';
+import { assertGuestKindeSourceCiphertextUnchanged, GuestKindeSourceChangedError } from '../sync/guestKindeSourceCiphertext';
 import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransferPreflight';
 import { captureOnlineLocalSession, prepareOnlineFitnessArchive, readOnlineFitnessSnapshot,
     submitOnlineDomainOperations, submitOnlinePortableSnapshot, runOnlineGuestImport, inspectOnlineDraftAttempt,
@@ -182,7 +182,8 @@ async function withKindeOnlineArchive<T>(
 /** Explicit guest registration transfer, not ordinary fitness readiness.
  * Only a verified pristine destination may activate P4 before import.
  * The guest lifecycle lock and source guard cover activation too. */
-export function runKindeOnlineGuestImport(options: Options & { restart?: OnlineGuestRestartWitness }): Promise<OnlineGuestImportOutcome> {
+export function runKindeOnlineGuestImport(options: Options & { restart?: OnlineGuestRestartWitness }):
+    Promise<OnlineGuestImportOutcome | { kind: 'guest-source-changed' }> {
     return withKindeOnlineScope(options, async ({ first, scope, accountKey, catalog, transport, recheckAccess, authorizeGuestAdmission }) => {
         await recheckAccess();
         const result = await runOnlineGuestImport(scope, first.legalConsent, catalog, accountKey, transport,
@@ -196,7 +197,12 @@ export function runKindeOnlineGuestImport(options: Options & { restart?: OnlineG
             }, options.restart);
         if (result.kind !== 'receipt-recovery-required') await recheckAccess();
         return result;
-    }, undefined, 'guest-import');
+    }, undefined, 'guest-import').catch(error => {
+        if (error instanceof GuestKindeSourceChangedError && options.stillCurrent()) {
+            return { kind: 'guest-source-changed' as const };
+        }
+        throw error;
+    });
 }
 
 export function withKindeOnlineFitnessReadiness<T>(

@@ -64,6 +64,26 @@ describe('Kinde candidate guest D1 progress gate', () => {
         } finally { selected.mockRestore(); }
     });
 
+    it('reports a changed P4 source without offering repeat delivery or P3 recovery', async () => {
+        const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+        try {
+            await set(GUEST_KEY, 'tlb-sealed:v1:guest-changed');
+            await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
+            vi.mocked(inspectOnlineGuestLocalAdmission).mockResolvedValue('escrow-present');
+            vi.mocked(runKindeOnlineGuestImport).mockResolvedValue({ kind: 'guest-source-changed' });
+            mount();
+            fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
+            expect(await screen.findByText(/La copia ospite è cambiata/)).toBeTruthy();
+            fireEvent(window, new Event('focus'));
+            expect(await screen.findByText(/La copia ospite è cambiata/)).toBeTruthy();
+            expect(screen.queryByRole('button', { name: /Riprendi il trasferimento|Conferma nuovo trasferimento|Torna alla copia ospite/ })).toBeNull();
+            expect(screen.queryByText('Editor fitness account')).toBeNull();
+            expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
+            expect(await get(GUEST_KEY)).toBe('tlb-sealed:v1:guest-changed');
+            expect(await get(ESCROW_KEY)).toBe('tlb-sealed:v1:escrow');
+        } finally { selected.mockRestore(); }
+    });
+
     it('requires a separate explicit confirmation for a replacement P4 guest transfer', async () => {
         const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
         try {

@@ -62,6 +62,13 @@ export async function inspectGuestKindeSourceCiphertextStatus(
     return before === expected ? 'intact' : 'changed-requires-new-choice';
 }
 
+export class GuestKindeSourceChangedError extends Error {
+    constructor() {
+        super('Sorgente guest cambiata: importazione bloccata, entrambe le copie preservate.');
+        this.name = 'GuestKindeSourceChangedError';
+    }
+}
+
 export async function assertGuestKindeSourceCiphertextUnchanged(
     expected: string, current: () => boolean,
 ): Promise<void> {
@@ -72,10 +79,9 @@ export async function assertGuestKindeSourceCiphertextUnchanged(
         throw new Error('Consenso salute ospite revocato o non leggibile: trasferimento bloccato.');
     }
     const observed = await readGuestKindeSourceCiphertextDigest();
-    if (!current() || observed !== expected) {
-        throw new Error('Sorgente guest cambiata: importazione bloccata, entrambe le copie preservate.');
-    }
+    if (!current()) throw new Error('Sessione ospite non verificabile: trasferimento bloccato.');
     if (!isGuestKindeTransferHealthConsentClear()) {
         throw new Error('Consenso salute ospite revocato o non leggibile: trasferimento bloccato.');
     }
+    if (observed !== expected) throw new GuestKindeSourceChangedError();
 }

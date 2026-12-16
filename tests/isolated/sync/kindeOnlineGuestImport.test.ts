@@ -250,7 +250,8 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             const paths: string[] = [];
             await expect(runKindeOnlineGuestImport(options(f, (path, _init, response) => {
                 paths.push(path); return response;
-            }))).rejects.toThrow();
+            }))).resolves.toEqual({ kind: 'guest-source-changed' });
+            expect(paths).not.toContain('/v1/cloud-key/sync');
             expect(paths).not.toContain('/v1/sync/online/bulk');
             expect(paths).not.toContain('/v1/sync/online/commit');
             expect(f.count('online_sync_receipts', uid)).toBe(1);
@@ -304,7 +305,7 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             // Change the real guest ciphertext after the preview; a stale
             // confirmation must not authorize even the first upload.
             await set(guestKey, saved.changed);
-            await expect(runKindeOnlineGuestImport({ ...options(f), restart: fresh.witness })).rejects.toThrow();
+            await expect(runKindeOnlineGuestImport({ ...options(f), restart: fresh.witness })).resolves.toEqual({ kind: 'guest-source-changed' });
             expect(await get(accountKey)).toBe(pending);
             expect(await get(guestKey)).toBe(saved.changed);
             expect(f.count('online_sync_receipts', uid)).toBe(0);
@@ -340,7 +341,9 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
                     }
                     return response;
                 });
-                await expect(runKindeOnlineGuestImport(request)).rejects.toThrow();
+                const attempt = runKindeOnlineGuestImport(request);
+                if (change === 'changed-source') await expect(attempt).resolves.toEqual({ kind: 'guest-source-changed' });
+                else await expect(attempt).rejects.toThrow();
                 expect(changed).toBe(true);
                 expect(f.count('sync_documents', uid)).toBe(0);
                 expect(f.count('online_sync_receipts', uid)).toBe(0);
