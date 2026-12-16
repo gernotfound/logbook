@@ -25,6 +25,7 @@ export function KindeInitialConsentForm({
     return (
         <section aria-label="Consenso iniziale">
             <p>Prima di utilizzare le funzioni fitness, conferma separatamente i seguenti requisiti.</p>
+            <p>Privacy e Termini sono bozze con informazioni da completare. Le conferme di questa fase di prova non riguardano le future versioni definitive.</p>
             <label><input type="checkbox" checked={over18} disabled={busy}
                 onChange={event => setOver18(event.target.checked)} /> Confermo di avere almeno 18 anni.</label>
             <label><input type="checkbox" checked={terms} disabled={busy}

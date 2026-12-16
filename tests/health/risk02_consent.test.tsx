@@ -178,6 +178,7 @@ describe('RISK-02: ConsentOverlay UI Behavior', () => {
     it('presenta eta, informativa e termini senza dichiarare conformita legale', () => {
         render(<ConsentOverlay />);
         expect(screen.getByText(/almeno 18 anni/i)).toBeDefined();
+        expect(screen.getByText(/Privacy e Termini sono bozze con informazioni da completare/)).toBeDefined();
         expect(screen.getByRole('button', { name: /Informativa sulla Privacy/i })).toBeDefined();
         expect(screen.getByRole('button', { name: /Termini e Condizioni/i })).toBeDefined();
         expect(screen.queryByText(/essere conformi/i)).toBeNull();

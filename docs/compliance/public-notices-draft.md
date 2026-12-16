@@ -1,6 +1,6 @@
 # TheLogBook — consenso e adempimenti redazionali residui
 
-> Bozza non approvata. I testi di Privacy e Termini, con i rispettivi segnaposto, sono direttamente nei file delle informative: [Privacy HTML](../../public/privacy.html) e [Privacy React](../../src/pages/PrivacyPolicy.tsx), [Termini HTML](../../public/terms.html) e [Termini React](../../src/pages/TermsAndConditions.tsx). Non duplicarli qui. Le due rappresentazioni di ciascun documento devono essere equivalenti. La sostituzione è redazionale e non modifica il contratto di accettazione o le versioni tecniche; il rilascio resta subordinato ai gate di [riconciliazione](public-notice-runtime-reconciliation.md). Il presente file conserva soltanto le formule e le verifiche che non appartengono direttamente alle due informative.
+> Bozza non approvata. I testi di Privacy e Termini, con i rispettivi segnaposto, sono direttamente nei file delle informative: [Privacy HTML](../../public/privacy.html) e [Privacy React](../../src/pages/PrivacyPolicy.tsx), [Termini HTML](../../public/terms.html) e [Termini React](../../src/pages/TermsAndConditions.tsx). Non duplicarli qui. Le due rappresentazioni di ciascun documento devono essere equivalenti. La sostituzione redazionale è autorizzata senza sospendere la fase di prova o modificare le versioni legali operative; i gate del rilascio definitivo restano in [riconciliazione](public-notice-runtime-reconciliation.md). Il presente file conserva soltanto le formule e le verifiche che non appartengono direttamente alle due informative.
 
 ## Formule di consenso e testi collegati
 
@@ -34,5 +34,5 @@ Prima di continuare, leggi i documenti e conferma separatamente la maggiore età
 
 **[DA COMPLETARE — L-01: revisione giuridica competente: revisore, data, versione, esito motivato, condizioni residue]**
 
-**[DA COMPLETARE — L-02: approvazione del titolare, data, versioni, evidenza di corrispondenza al prodotto definitivo e GO di pubblicazione secondo la scheda di riconciliazione; non è richiesta una firma separata per il presente documento interno]**
+**[DA COMPLETARE — L-02: approvazione del titolare, data, versioni, evidenza di corrispondenza al prodotto definitivo e GO di pubblicazione definitiva secondo la scheda di riconciliazione; non è richiesta una firma separata per il presente documento interno]**
 
