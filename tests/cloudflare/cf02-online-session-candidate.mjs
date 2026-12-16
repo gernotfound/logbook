@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { D1 } from './cloud-key-http-fixture.mjs';
 import { runOneHealthErasureStep } from '../../cloudflare/jobs/health-erasure-worker.mjs';
 import { TERMINAL_HEALTH_ERASURE_PROVEN_SQL } from '../../cloudflare/sql/terminal-health-erasure-proof.mjs';
-import { withFixture, owner, syntheticSessionHash, makeEnv, attempt, call, claim, retire } from './cf02-documents-fixture.mjs';
+import { withFixture, owner, syntheticSessionHash, makeEnv, attempt, call, claim, retire, D1SqliteAdapter, independentDatabases } from './cf02-documents-fixture.mjs';
 import { onlineBatchHash } from '../../cloudflare/api/online-session-contract.mjs';
 import { commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage, writeOnlineBulk } from '../../cloudflare/api/online-session-store.mjs';
 import { finishOnlineConversion, readOnlineProtocolState } from '../../cloudflare/api/online-conversion-store.mjs';
@@ -197,6 +200,53 @@ void test('a Recovery generation change invalidates pending writes and pinned re
   assert.equal(receipt.recoveryGeneration,4);
   assert.equal((await readOnlineSessionPage(env,claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:4})).recoveryGeneration,4);
   assert.deepEqual(snapshot(db),before);
+}));
+
+void test('P4 Recovery after a cold application snapshot cannot replay an old committed batch',()=>withFixture(async (db,_second,recovery)=>{
+  await activateFixture(db);
+  const dir=mkdtempSync(join(tmpdir(),'logbook-p4-cold-recovery-'));
+  const image=join(dir,'before-save.sqlite');
+  let restored;
+  try {
+    db.sqlite.prepare('VACUUM INTO ?').run(image);
+    const previous=input('cold-recovery-original',1);
+    const lostQuery=await receiptQuery(previous);
+    assert.equal((await commitOnlineSessionBatch(makeEnv(db),claims,previous)).outcome,'committed');
+    assert.equal(snapshot(db).receipts.length,1);
+
+    // Advance only the separate registry; the application image must really
+    // lack the lost receipt and contain the original revision.
+    recovery.sqlite.prepare("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1").run();
+    restored=new D1SqliteAdapter(image);
+    independentDatabases.set(restored,recovery);
+    const env=makeEnv(restored);
+    const original=snapshot(restored);
+    assert.equal(original.revision,1);
+    assert.equal(original.receipts.length,0);
+    await assert.rejects(inspectOnlineSessionBatch(env,claims,lostQuery));
+    recovery.sqlite.prepare("UPDATE recovery_control SET mode='open',generation=4 WHERE singleton=1").run();
+
+    const observed=await inspectOnlineSessionBatch(env,claims,lostQuery);
+    assert.equal(observed.outcome,'recovery-only');
+    assert.equal(observed.currentRevision,1);
+    assert.equal(observed.sameSession,true);
+    assert.equal(observed.recoveryGeneration,4);
+    await assert.rejects(commitOnlineSessionBatch(env,claims,previous),/recovery-generation-changed/);
+    const page=await readOnlineSessionPage(env,claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:4});
+    assert.deepEqual(page.documents,[]);
+    assert.deepEqual(snapshot(restored),original);
+    // A genuinely new, current attempt still works. It neither revives the
+    // lost receipt nor borrows the old attempt's identity.
+    const next={...input('cold-recovery-new-save',1),expectedRecoveryGeneration:4};
+    assert.equal((await commitOnlineSessionBatch(env,claims,next)).outcome,'committed');
+    assert.deepEqual(snapshot(restored).receipts.map(row=>row.batch_id),[next.batchId]);
+  } finally {
+    if (restored) {
+      independentDatabases.delete(restored);
+      restored.close();
+    }
+    rmSync(dir,{recursive:true,force:true});
+  }
 }));
 
 void test('online HTTP routes use bounded DTOs, CSRF, current session and exact receipt',()=>withFixture(async db=>{
