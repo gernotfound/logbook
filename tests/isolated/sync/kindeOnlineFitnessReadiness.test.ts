@@ -1993,7 +1993,7 @@ const monthsOfSteps = () => Object.fromEntries(Array.from({ length: 10 }, (_, in
 }));
 
 describe('Protocol 4 portable file workflows (not public activation)', () => {
-    it('restores ten months with one receipt, preserves current consent, clears removed months and repeats without a write', async () => {
+    it('round-trips an eleven-document archive with one receipt per restore and no writes on export', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switched(f);
@@ -2023,6 +2023,15 @@ describe('Protocol 4 portable file workflows (not public activation)', () => {
             } } });
             if (restored.kind !== 'ready') throw new Error('missing snapshot');
             expect(restored.value.data.legalConsent?.acceptedAt).not.toBe('2020-01-01T00:00:00.000Z');
+            const grant = await unlockVaultForOwner(owner);
+            let exported: unknown;
+            try {
+                const { json } = await prepareKindeOnlinePortableBackupJson(options);
+                exported = JSON.parse(json);
+                const decoded = decodeImport(exported, owner);
+                expect(decoded.data).toMatchObject({ profile: { height: '188' }, nutrition: monthsOfSteps() });
+            } finally { grant.release(); }
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
             expect(await restoreKindeOnlineBackup({ ...options, backup: file, confirm: async () => true }))
                 .toEqual({ kind: 'already-current' });
             expect(f.count('online_sync_receipts', uid)).toBe(1);
@@ -2031,6 +2040,14 @@ describe('Protocol 4 portable file workflows (not public activation)', () => {
             expect(f.count('online_sync_receipts', uid)).toBe(2);
             const cleared = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot);
             expect(cleared).toMatchObject({ kind: 'ready', value: { revision: 3, data: { nutrition: {} } } });
+            expect(await restoreKindeOnlineBackup({ ...options, backup: exported, confirm: async () => true }))
+                .toEqual({ kind: 'cloud-acknowledged' });
+            const roundTrip = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot);
+            expect(roundTrip).toMatchObject({ kind: 'ready', value: { revision: 4, data: {
+                profile: { height: '188' }, nutrition: monthsOfSteps(), legalConsent: restored.value.data.legalConsent,
+            } } });
+            expect(f.count('online_sync_receipts', uid)).toBe(3);
+            expect(f.count('online_bulk_documents', uid)).toBe(0);
             expect(f.count('sync_documents', uid)).toBe(11);
             expect(f.count('sync_replicas', uid)).toBe(0);
         } finally { f.close(); }
