@@ -35,11 +35,11 @@ describe('RISK-02: Legal Consent Lifecycle', () => {
     };
 
     it('richiede un nuovo consenso quando una versione legale precedente non coincide', () => {
-        expect(LEGAL_VERSIONS.privacy).toBe('1.3.10');
-        expect(needsLegalUpdate({ ...mockConsent, privacyVersion: '1.3.9' })).toBe(true);
+        expect(LEGAL_VERSIONS.privacy).toBe('1.3.11-draft.1');
+        expect(needsLegalUpdate({ ...mockConsent, privacyVersion: '1.3.10' })).toBe(true);
         expect(needsLegalUpdate({ ...mockConsent, privacyVersion: '1.3.3' })).toBe(true);
-        expect(LEGAL_VERSIONS.terms).toBe('1.2.6');
-        expect(needsLegalUpdate({ ...mockConsent, termsVersion: '1.2.4' })).toBe(true);
+        expect(LEGAL_VERSIONS.terms).toBe('1.2.7-draft.1');
+        expect(needsLegalUpdate({ ...mockConsent, termsVersion: '1.2.6' })).toBe(true);
         expect(needsLegalUpdate({ ...mockConsent, termsVersion: '1.2.1' })).toBe(true);
         expect(needsLegalUpdate({
             ...mockConsent,
@@ -198,6 +198,7 @@ describe('RISK-02: ConsentOverlay UI Behavior', () => {
         const policy = screen.getByRole('dialog', { name: 'Informativa sulla privacy' }).textContent ?? '';
         expect(policy).toContain('BOZZA NON APPROVATA');
         expect(policy).toContain('[DA COMPLETARE — V-01:');
+        expect(policy).toContain('Versione di prova ' + LEGAL_VERSIONS.privacy);
         expect(policy).toContain('statistiche aggregate di base');
         expect(policy).toContain('Non aggiungiamo strumenti di tracciamento delle visite');
         expect(policy).not.toContain('Cloudflare Web Analytics');
@@ -238,7 +239,7 @@ describe('RISK-02: ConsentOverlay UI Behavior', () => {
         const dialog = screen.getByRole('dialog', { name: 'Termini e condizioni' });
         expect(dialog.textContent).toContain('BOZZA NON APPROVATA');
         expect(dialog.textContent).toContain('[DA COMPLETARE — V-02:');
-        expect(dialog.textContent).not.toContain('Versione 1.2.6 · Aggiornati al 30 novembre 2026');
+        expect(dialog.textContent).toContain('Versione di prova ' + LEGAL_VERSIONS.terms);
         expect(screen.getByText('Gerardo Califano')).toBeDefined();
         expect(screen.getByRole('link', { name: 'thelogbook.privacy@gmail.com' }).getAttribute('href')).toBe('mailto:thelogbook.privacy@gmail.com');
         expect(screen.getByText(/avvia la cancellazione dei dati fitness e delle relative chiavi cloud/)).toBeDefined();

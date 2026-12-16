@@ -199,7 +199,7 @@ await test('all required real PWA upgrade journeys are discovered exactly once r
   const guest = 'e2e/pwa/pwa-upgrade.spec.ts › two real PWA builds wait, reject unsafe reload, then activate without losing data or reloading another tab';
   const stale = 'e2e/pwa/pwa-upgrade.spec.ts › network release detects a stale signed-out tab even after another tab activated the new worker';
   const kinde = 'e2e/pwa/kinde-pwa-upgrade.spec.ts › real two-build PWA update protects an interrupted Kinde journal and confirms its exact D1 receipt once';
-  const transition = 'e2e/pwa/kinde-pwa-upgrade.spec.ts › recovers a journal written offline by the previous released account PWA after online-only upgrade';
+  const transition = 'e2e/pwa/kinde-pwa-upgrade.spec.ts › preserves the previous release journal while rejecting its obsolete legal proof';
   assert.deepEqual(validateUpgradeShardAssignment({
     'chromium-1': [kinde], 'chromium-2': [guest, stale], 'chromium-3': [transition], 'chromium-4': [],
   }), []);
@@ -207,8 +207,8 @@ await test('all required real PWA upgrade journeys are discovered exactly once r
     'chromium-1': [guest], 'chromium-2': [stale], 'chromium-3': [transition], 'chromium-4': [kinde],
   }), []);
   assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, stale, transition] }).join('\n'), /kinde-pwa-upgrade.*none/);
-  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, stale, kinde] }).join('\n'), /recovers a journal written offline.*none/);
-  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, stale, kinde, transition, transition] }).join('\n'), /recovers a journal written offline.*chromium-1, chromium-1/);
+  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, stale, kinde] }).join('\n'), /preserves the previous release journal.*none/);
+  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, stale, kinde, transition, transition] }).join('\n'), /preserves the previous release journal.*chromium-1, chromium-1/);
   assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, kinde] }).join('\n'), /network release detects.*none/);
   assert.match(validateUpgradeShardAssignment({ 'chromium-1': [kinde], 'chromium-2': [guest, guest, stale] }).join('\n'), /pwa-upgrade.*chromium-2, chromium-2/);
   assert.match(validateUpgradeShardAssignment({ 'mobile-safari-1': [guest], 'chromium-2': [kinde, stale] }).join('\n'), /pwa-upgrade.*mobile-safari/);
