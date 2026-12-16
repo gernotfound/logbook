@@ -276,7 +276,7 @@ function signedReleaseEnv(generation = '2') {
 }
 
 function releaseProvider({ control = opened, lastControl = control, gateFlag = true,
-  kindeFlag = true, pin = '2', kindePin = pin, apiLegalVersion = '1.2.6',
+  kindeFlag = true, pin = '2', kindePin = pin, apiLegalVersion = '1.2.7-draft.1', apiPrivacyVersion = '1.3.11-draft.1',
   gateDb = appDb, omitKindeSecret = false, credential = 'synthetic-worker-read',
   apiAdmission = [], gateAdmission = [], apiActiveAdmission = apiAdmission,
   kindeLifecycle = apiAdmission.length > 0 && gateAdmission.length > 0,
@@ -299,7 +299,7 @@ function releaseProvider({ control = opened, lastControl = control, gateFlag = t
   ];
   const legal = terms => [
     text('API_ORIGIN', 'https://thelogbook.me'),
-    text('CONSENT_PRIVACY_VERSION', '1.3.10'),
+    text('CONSENT_PRIVACY_VERSION', apiPrivacyVersion),
     text('CONSENT_TERMS_VERSION', terms),
   ];
   const bindings = {
@@ -495,7 +495,7 @@ void test('normal release rejects partial rollout, drift and OAuth loss even dur
       target: 'api', beforeWorkerDeploy: true, env: signedReleaseEnv(), request,
     }), expected);
   }
-  const { request } = releaseProvider({ apiLegalVersion: '1.2.5' });
+  const { request } = releaseProvider({ apiLegalVersion: '1.2.6', apiPrivacyVersion: '1.3.10' });
   await verifyReleaseRecovery({ target: 'api', beforeWorkerDeploy: true,
     env: signedReleaseEnv(), request });
   await assert.rejects(verifyReleaseRecovery({ target: 'api',

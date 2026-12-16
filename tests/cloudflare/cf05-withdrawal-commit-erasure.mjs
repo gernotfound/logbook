@@ -177,8 +177,8 @@ void test('terminal erasure keeps consent status readable without restoring the 
         'x-original-method': 'POST', 'x-original-route': '/v1/sync/control',
       },
     }), {
-      DB: f.db, API_ORIGIN: ORIGIN, CONSENT_PRIVACY_VERSION: '1.3.10',
-      CONSENT_TERMS_VERSION: '1.2.6',
+      DB: f.db, API_ORIGIN: ORIGIN, CONSENT_PRIVACY_VERSION: '1.3.11-draft.1',
+      CONSENT_TERMS_VERSION: '1.2.7-draft.1',
       API_RATE_LIMITER: { limit: async () => ({ success: true }) },
     });
     assert.equal(denied.status, 401);
@@ -270,7 +270,7 @@ void test('0024 preserves the existing acceptance and dependent SQL schema on up
     db.prepare("INSERT INTO sync_subjects(uid,status,consent_revision,fence_epoch) VALUES (?,'active',1,1)").run(renewalUid);
     db.prepare('INSERT INTO sync_state(uid,revision) VALUES (?,0)').run(renewalUid);
     const cols = 'uid,consent_revision,privacy_version,terms_version,accepted_at_ms,over_18_confirmed';
-    db.prepare('INSERT INTO health_consent_acceptances ('+cols+") VALUES (?,1,'1.3.10','1.2.6',?,1)").run(renewalUid, Date.now()-1000);
+    db.prepare('INSERT INTO health_consent_acceptances ('+cols+") VALUES (?,1,'1.3.11-draft.1','1.2.7-draft.1',?,1)").run(renewalUid, Date.now()-1000);
     const before = db.prepare('SELECT '+cols+' FROM health_consent_acceptances').all();
     const guards = db.prepare("SELECT name,sql FROM sqlite_master WHERE type IN ('view','trigger') AND name != 'health_consent_acceptance_immutable' ORDER BY name").all();
     db.exec('BEGIN IMMEDIATE');
@@ -281,7 +281,7 @@ void test('0024 preserves the existing acceptance and dependent SQL schema on up
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
     assert.deepEqual(db.prepare('SELECT * FROM sync_writable_cloud_key').all(),[]);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name='health_consent_acceptances_next'").get().n,0);
-    assert.throws(()=>db.prepare('INSERT OR REPLACE INTO health_consent_acceptances ('+cols+") VALUES (?,1,'changed','1.2.6',?,1)").run(renewalUid,Date.now()),/consent-acceptance-immutable/);
+    assert.throws(()=>db.prepare('INSERT OR REPLACE INTO health_consent_acceptances ('+cols+") VALUES (?,1,'changed','1.2.7-draft.1',?,1)").run(renewalUid,Date.now()),/consent-acceptance-immutable/);
   } finally { db.close(); }
 });
 

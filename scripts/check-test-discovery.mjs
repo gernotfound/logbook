@@ -197,7 +197,7 @@ export function validateUpgradeShardAssignment(shards, project = 'chromium') {
     'e2e/pwa/pwa-upgrade.spec.ts › two real PWA builds wait, reject unsafe reload, then activate without losing data or reloading another tab',
     'e2e/pwa/pwa-upgrade.spec.ts › network release detects a stale signed-out tab even after another tab activated the new worker',
     'e2e/pwa/kinde-pwa-upgrade.spec.ts › real two-build PWA update protects an interrupted Kinde journal and confirms its exact D1 receipt once',
-    'e2e/pwa/kinde-pwa-upgrade.spec.ts › recovers a journal written offline by the previous released account PWA after online-only upgrade',
+    'e2e/pwa/kinde-pwa-upgrade.spec.ts › preserves the previous release journal while rejecting its obsolete legal proof',
     'e2e/pwa/kinde-online-pwa-upgrade.spec.ts › real P4 PWA update preserves unsaved editor ciphertext and blocks an unverifiable reload',
     'e2e/pwa/kinde-online-pwa-upgrade.spec.ts › real P4 PWA update reconciles a committed lost ACK without resending or clearing other drafts',
   ].filter(path => project === 'chromium' || path.startsWith('e2e/pwa/kinde-online-pwa-upgrade.spec.ts › '))) {

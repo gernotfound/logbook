@@ -46,7 +46,7 @@ const needsOnlineUpgradeBundle = needsOnlinePwaBuild(playwrightList);
 // or a hand-made old envelope. Never build it in the main checkout.
 const historicalAccountSha = '9e33873d7c220dae5240f9dad1fc9057f4dfc1d3';
 const needsHistoricalAccountBuild = playwrightList.split(/\r?\n/).some(line =>
-  /^\s*\[chromium\]\s+›\s+(?:e2e[\\/])?pwa[\\/]kinde-pwa-upgrade\.spec\.ts:\d+:\d+\s+›\s+recovers a journal written offline by the previous released account PWA after online-only upgrade\s*$/.test(line));
+  /^\s*\[chromium\]\s+›\s+(?:e2e[\\/])?pwa[\\/]kinde-pwa-upgrade\.spec\.ts:\d+:\d+\s+›\s+preserves the previous release journal while rejecting its obsolete legal proof\s*$/.test(line));
 const pwaWithKindeBridge = needsUpgradeBundle ? {
   manifest: true,
   rollupOptions: {

@@ -16,8 +16,8 @@ const GATE_NAME = 'thelogbook-cf03-auth-gate-isolated';
 const DATA_WORKER_NAME = 'thelogbook-api-isolated';
 const LEGAL_BINDINGS = [
   ['API_ORIGIN', 'https://thelogbook.me'],
-  ['CONSENT_PRIVACY_VERSION', '1.3.10'],
-  ['CONSENT_TERMS_VERSION', '1.2.6'],
+  ['CONSENT_PRIVACY_VERSION', '1.3.11-draft.1'],
+  ['CONSENT_TERMS_VERSION', '1.2.7-draft.1'],
 ];
 // The pre-deploy gate may also observe AuthGate without RECOVERY_DB while
 // the inert binding rollout is pending. Strict readback requires both D1s.
@@ -26,7 +26,7 @@ const LEGAL_BINDINGS = [
 const PRIOR_LEGAL_BINDINGS = [
   ['API_ORIGIN', 'https://thelogbook.me'],
   ['CONSENT_PRIVACY_VERSION', '1.3.10'],
-  ['CONSENT_TERMS_VERSION', '1.2.5'],
+  ['CONSENT_TERMS_VERSION', '1.2.6'],
 ];
 
 // The deploy token is scoped to Workers only. D1 schema and jurisdiction
