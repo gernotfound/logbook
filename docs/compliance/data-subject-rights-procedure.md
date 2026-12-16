@@ -4,14 +4,15 @@
 
 ## Perimetro e canale
 
-- **Contatto privacy dichiarato:** thelogbook.privacy@gmail.com. Il PO ne ha confermato il funzionamento il 5/11/2026; non è verificato il monitoraggio regolare, il presidio sostitutivo né il ciclo di cancellazione delle email. La casella è **Gmail consumer**, non un servizio con DPA Google Workspace attestato.
+- **Contatto privacy dichiarato:** thelogbook.privacy@gmail.com. Il PO ne ha confermato il funzionamento il 5/11/2026 e ha dichiarato il 16/12/2026 che la controllerà personalmente ogni giorno, anche in ferie; non sono verificati l'effettivo monitoraggio, la continuità in caso di indisponibilità né il ciclo di cancellazione delle email. La casella è **Gmail consumer**, non un servizio con DPA Google Workspace attestato.
 - **Perimetro definitivo:** ospite locale e account online-only, esercizio dei diritti indipendente dal consenso fitness. Verificare i percorsi effettivamente disponibili, inclusi accesso ai dati dopo revoca e cancellazione dell'account. Non rappresentare le capacità di codice, CI o test locali come esiti Production.
+- **Decisione PO 16/12:** privilegiare l'esercizio autonomo e automatizzato dei diritti ove idoneo, riducendo le operazioni manuali del titolare. Il recapito privacy rimane disponibile per ogni richiesta, inclusi casi eccezionali, account inaccessibile e informazioni non coperte dall'export. Le prove minime di gestione possono essere raccolte automaticamente in luogo di un registro manuale duplicato; non imporre uno specifico supporto o un nuovo servizio. Il titolare resta responsabile del riscontro completo, della verifica dell'identità, dei termini, della gestione degli errori e della minimizzazione. È una decisione di prodotto, non prova dell'implementazione; progettazione e collaudo spettano al referente applicativo, non al redattore.
 - **Guest:** archivio locale gestito sul dispositivo; distinguere capacità effettive di esportazione e cancellazione del dispositivo dall'assistenza del titolare. Non affermare di poter leggere o cancellare da remoto un archivio guest.
 - Eventuali residui remoti fuori dal target richiedono inventario e mandato separati, non una migrazione automatica; consultare il registro fornitori soltanto se pertinente alla richiesta.
 
 ## Ricezione, apertura e scadenze
 
-1. Ricevere richieste sul canale pubblicato, anche quando formulate senza terminologia giuridica o provenienti da un indirizzo diverso da quello dell'account; non imporre il solo pulsante nell'app come canale esclusivo. Non chiedere di inviare password, token o dati sanitari non necessari via email.
+1. Ricevere richieste sul canale pubblicato anche in presenza di un percorso autonomo, comprese quelle formulate senza terminologia giuridica o provenienti da un indirizzo diverso da quello dell'account; non imporre il solo pulsante nell'app come canale esclusivo. Non chiedere di inviare password, token o dati sanitari non necessari via email.
 2. Registrare un identificativo di caso DSR-ANNO-NNN, data/ora UTC della ricezione, diritto richiesto, identificativo minimo del richiedente, sistemi da considerare, responsabile e **scadenza di calendario**. Verificare l'identità in modo proporzionato; informazioni supplementari solo in caso di ragionevoli dubbi e nella misura necessaria (art. 12(6)). Documentare il motivo, senza raccogliere documenti d'identità sistematicamente.
 3. Rispondere senza ingiustificato ritardo e di norma **entro un mese dalla ricezione** (art. 12(3)). Solo quando necessario per complessità/numero di richieste, proroga fino a **due mesi ulteriori**, comunicando all'interessato entro il primo mese proroga e motivazione. Il mancato seguito richiede le comunicazioni previste dall'art. 12(4), senza silenzio o chiusura automatica.
 4. Trattare gratuitamente di regola, compresa la prima copia ex art. 15. Per copie ulteriori valutare il contributo ragionevole basato sui costi amministrativi ex art. 15(3), distinto dal contributo o rifiuto ex art. 12(5) per richieste manifestamente infondate/eccessive, il cui onere dimostrativo è del titolare. Per una richiesta impossibile da identificare applicare art. 11/12 con motivazione ed eventuale assistenza, non cancellazione indiscriminata.
@@ -54,7 +55,7 @@ Il PO ha confermato Gmail come unico recapito il 15/12. Non fissare SLA tecnico 
 
 ### Risposte essenziali proposte
 
-Sono tracce da adattare al diritto effettivamente esercitato, non messaggi automatici né attestazioni di esecuzione. Compilare i campi soltanto con fatti verificati; non inserire dati sanitari, segreti o identificativi eccedenti nell'oggetto o nel corpo email. Usare il canale sicuro verificato per le copie.
+Sono tracce da adattare al diritto effettivamente esercitato, senza prescrivere come siano generate; non sono attestazioni di esecuzione. Compilare i campi soltanto con fatti verificati; non inserire dati sanitari, segreti o identificativi eccedenti nell'oggetto o nel corpo email. Usare il canale sicuro verificato per le copie.
 
 | Quando | Formula minima (da personalizzare e validare) |
 |---|---|
@@ -66,7 +67,7 @@ Sono tracce da adattare al diritto effettivamente esercitato, non messaggi autom
 
 ## Scheda minima per un caso di esercizio dei diritti (bozza organizzativa)
 
-Compilare **solo in un archivio privato autorizzato**, con accesso limitato: **non** inserire casi reali, UID, email, copie di documenti, token o dati sanitari in GitHub, issue, PR, log CI o fixture. Lo schema è pronto per essere valutato, ma non stabilisce un sistema di ticketing né una durata di conservazione.
+Raccogliere le evidenze minime, anche automaticamente, **solo in un archivio privato autorizzato**, con accesso limitato: **non** inserire casi reali, UID, email, copie di documenti, token o dati sanitari in GitHub, issue, PR, log CI o fixture. Lo schema definisce le informazioni necessarie per gestire e dimostrare l'esito delle richieste; non prescrive un registro manuale, un sistema di ticketing né una durata di conservazione.
 
 | Campo minimo | Istruzione e vincolo |
 |---|---|
@@ -83,10 +84,10 @@ Se un'operazione sul server è `pending`, `failed`, non raggiungibile o richiede
 
 ## Presidio da predisporre e approvare prima degli utenti esterni
 
-- [ ] Responsabile e sostituto della casella con frequenza di controllo che rispetti le scadenze; accessi minimi, MFA, canale di escalation e registro ricezioni senza informazioni sanitarie superflue.
+- [ ] Controllo personale quotidiano anche in ferie deciso dal PO; verificare accessi minimi, MFA, continuità durante indisponibilità, canale di escalation e raccolta delle evidenze senza informazioni sanitarie superflue. Non presumere un sostituto.
 - [ ] Validare i modelli di risposta/proroga/rifiuto e provare identificazione proporzionata e modalità di trasmissione sicura; le tracce redazionali sono predisposte, non sono un canale già disponibile.
 - [ ] Retention del case file, inbox/allegati e risposte, criteri di eliminazione, eventuale legal hold motivato e verifica dei diritti anche presso i fornitori.
-- [ ] Collaudi integrati autorizzati del candidato su revoca, account deletion, rights-only, offline, reinstallazione/dispositivo alternativo e backup, con evidenze separate da test e CI; fonte tecnica #1063.
+- [ ] Verificare che l'automazione soddisfi perimetro, sicurezza, esito e scadenze; provare anche i casi non risolti autonomamente e il percorso alternativo senza login. Collaudi integrati autorizzati del candidato su revoca, account deletion, rights-only, offline, reinstallazione/dispositivo alternativo e backup, con evidenze separate da test e CI; fonte tecnica #1063.
 - [ ] Validazione professionale della matrice, degli obblighi e delle eccezioni; registrare revisore, data e versione applicabile.
 
 **Fonti:** [GDPR artt. 11–22](https://eur-lex.europa.eu/legal-content/IT/TXT/?uri=CELEX:32016R0679); [EDPB, Linee guida 01/2022 sul diritto d'accesso, versione finale](https://www.edpb.europa.eu/documents/guidelines/guidelines-012022-on-data-subject-rights-right-of-access_en); [regolamento 1182/71, artt. 2–3](https://eur-lex.europa.eu/eli/reg/1971/1182/oj). Questa procedura non costituisce parere legale.
