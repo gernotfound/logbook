@@ -69,7 +69,7 @@ export function checkDocSize(
         const formattedSize = formatBytes(assessment.sizeBytes);
         const formattedMax = formatBytes(maxBytes);
         throw new Error(
-            `Il documento ${docName} supera il limite di sicurezza dell’archivio cloud (${formattedSize} / limite ${formattedMax}). Ridurre i dati inseriti o archiviare i record precedenti.`
+            `Il documento ${docName} supera il limite di dimensione di sicurezza dell’archivio cloud (${formattedSize} / limite ${formattedMax}). Ridurre i dati inseriti o archiviare i record precedenti.`
         );
     }
 }
