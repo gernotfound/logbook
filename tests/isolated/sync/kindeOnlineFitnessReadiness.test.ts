@@ -1988,6 +1988,50 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
+    it.each([
+        { editExisting: true, onlineDuration: 30, cleanup: true },
+        { editExisting: true, onlineDuration: 35, cleanup: false },
+        { editExisting: false, onlineDuration: 30, cleanup: false },
+    ])('requires the same cardio identity and exact effect before recovery ($editExisting $onlineDuration)', async ({ editExisting, onlineDuration, cleanup }) => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const date = '2026-11-20';
+            const name = 'draft:activity-cardio:' + date;
+            const slot = protectedDeviceKey(name, owner);
+            const session = { id: 'cardio-original', modality: 'walk' as const, intensity: 'low' as const,
+                durationMinutes: 20, source: 'manual' as const };
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'cardio-session.upsert', date, session } })).toEqual({ kind: 'acknowledged' });
+            const first = await openKindeOnlineFitnessRealm(options);
+            const draft = await first.openCardioDraft(date, editExisting ? session.id : null);
+            draft.write({ ...draft.initial.values, modality: 'walk', intensity: 'low', durationMinutes: '30' });
+            const ciphertext = localStorage.getItem(slot);
+            expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
+            first.close();
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 2),
+                operation: { type: 'cardio-session.upsert', date, session: { ...session, durationMinutes: onlineDuration } } }))
+                .toEqual({ kind: 'acknowledged' });
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                const restored = await next.openCardioDraft(date, editExisting ? session.id : null);
+                expect(restored.initial.stale).toBe(editExisting && !cleanup);
+                if (!cleanup) expect(localStorage.getItem(slot)).toBe(ciphertext);
+                else {
+                    expect(localStorage.getItem(slot)).not.toBe(ciphertext);
+                    const grant = await unlockVaultForOwner(owner);
+                    try {
+                        expect(JSON.parse(readDeviceValueStrict(name, owner)!)).toMatchObject({ values: null });
+                    } finally { grant.release(); }
+                }
+                expect(next.snapshot()?.data.nutrition?.[date]?.cardioSessions)
+                    .toMatchObject([{ id: session.id, durationMinutes: onlineDuration }]);
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+            } finally { next.close(); }
+        } finally { f.close(); }
+    });
+
     it('exports real measurement, sleep and cycle drafts without making their account witnesses portable', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {

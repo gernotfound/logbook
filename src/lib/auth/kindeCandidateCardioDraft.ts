@@ -1,4 +1,6 @@
-import type { CardioSession, NutritionDay } from '../../types';
+import equal from 'fast-deep-equal';
+import { CardioSessionSchema } from '../schemas/schema_nutrition';
+import type { CardioSession, NutritionDay, UserData } from '../../types';
 import { cardioDraftFromSession, EMPTY_CARDIO_DRAFT, prepareCardioSessionFields, type CardioDraftValues } from '../activityCardioForm';
 import { isValidBusinessId } from '../businessIdentity';
 import { openScopedDatedDraft } from '../sync/scopedDatedDraft';
@@ -30,11 +32,12 @@ export type KindeCardioDraft = {
 };
 
 export async function openKindeCandidateCardioDraft({
-    owner, revision, permitted, resolveAttempt, date, sessionId, day,
+    owner, revision, permitted, resolveAttempt, date, sessionId, day, verifyEquivalent,
 }: KindeDraftScope & {
     date: string;
     sessionId: string | null;
     day?: NutritionDay;
+    verifyEquivalent?: (check: (data: UserData) => boolean) => Promise<boolean>;
 }): Promise<KindeCatalogDraftController<KindeCardioDraft>> {
     if (parseDateInput(date) !== date || date > getLocalDateString()) throw new Error('Data attività non valida.');
     if (sessionId !== null && !isValidBusinessId(sessionId)) throw new Error('Sessione cardio non valida.');
@@ -48,7 +51,30 @@ export async function openKindeCandidateCardioDraft({
     try {
         const name = 'draft:activity-cardio:' + date;
         await recoverOnlineDatedDraft(name, draft, resolveAttempt);
-        const recovered = draft.current();
+        let recovered = draft.current();
+        if (verifyEquivalent && resolveAttempt && recovered !== null) {
+            const observed = draftSchema.parse(recovered);
+            const current = findInDay(observed.target, day);
+            // Equal-looking new sessions are distinct; a stable target and its
+            // original metadata are required before considering reconciliation.
+            if (observed.submitted === 'no' && observed.target && current &&
+                (sessionId === null || sessionId === observed.target) &&
+                JSON.stringify(current) !== observed.basis) {
+                const base = CardioSessionSchema.safeParse(JSON.parse(observed.basis));
+                if (base.success && base.data.id === observed.target) {
+                    const prepared = prepareCardioSessionFields(observed, date, base.data);
+                    if (prepared.ok) {
+                        const expected = { id: observed.target, ...prepared.fields };
+                        if (equal(current, expected) &&
+                            await verifyEquivalent(data => equal(findInDay(observed.target, data.nutrition?.[date]), expected)) &&
+                            permitted() && equal(draft.current(), recovered)) {
+                            draft.clear();
+                            recovered = draft.current();
+                        }
+                    }
+                }
+            }
+        }
         const requested = findInDay(sessionId, day);
         if (recovered === null && sessionId !== null && !requested) {
             throw new Error('Sessione cardio non disponibile per questo giorno.');
