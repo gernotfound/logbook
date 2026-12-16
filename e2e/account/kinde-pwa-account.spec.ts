@@ -507,9 +507,13 @@ test('finishes terminal health erasure through the PWA on only the device that c
     });
 });
 
-test('moves a real guest archive to a newly registered Kinde account only after explicit confirmation', async ({ browser }) => {
+for (const onlineAccount of [false, true]) test(
+    `moves a real guest archive to a newly registered Kinde account only after explicit confirmation (P${onlineAccount ? 4 : 3})`,
+    async ({ browser }) => {
     test.setTimeout(90_000);
-    await withKindeHostedPwa(browser, async ({ first, second, sessions, receipts, oauthStatuses }) => {
+    await withKindeHostedPwa(browser, async ({
+        first, second, sessions, receipts, oauthStatuses, activeReplicaCount, onlineActivationReceipts,
+    }) => {
         await test.step('Open, write and reload the guest vault', async () => {
             await first.bringToFront();
             await first.getByRole('button', { name: 'Continua senza account' }).click();
@@ -581,14 +585,19 @@ test('moves a real guest archive to a newly registered Kinde account only after 
             await expect(first.getByLabel(/^Altezza/)).toHaveValue('181');
             expect(await readKindeSealedArchive(first, 'guest')).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
             expect(receipts()).toBe(1);
+            expect(onlineActivationReceipts()).toBe(onlineAccount ? 1 : 0);
 
             await signIn(second);
             await openKindeAccountArchive(second, 'data', 'Biometria');
             await expect(second.getByLabel(/^Altezza/)).toHaveValue('181');
             expect(receipts()).toBe(1);
+            if (onlineAccount) {
+                expect(activeReplicaCount()).toBe(0);
+                expect(onlineActivationReceipts()).toBe(1);
+            }
         });
 
-    }, { guestTransfer: true });
+    }, { guestTransfer: true, onlineAccount });
 });
 
 test('the public login handles a full owner registry, confirms retirement, and opens Home on the new browser', async ({ browser }) => {
