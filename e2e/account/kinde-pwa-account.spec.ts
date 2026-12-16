@@ -1035,6 +1035,56 @@ test('P4 shows the current profile when a saved field diverges and saves only a 
     }, { onlineAccount: true });
 });
 
+test('P4 prefers verified steps to a divergent draft, with the original copy still encrypted', async ({ browser }) => {
+    test.setTimeout(120_000);
+    await withKindeHostedPwa(browser, async ({ first, second, receipts }) => {
+        await first.bringToFront();
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        const date = '2026-10-12';
+        const openSteps = async (page: Page) => {
+            await openKindeAccountArchive(page, 'data', 'Attività');
+            await page.getByLabel('Giorno attività').fill(date);
+            const steps = page.getByRole('region', { name: 'Passi account' });
+            await steps.getByRole('button', { name: 'Modifica o riprendi passi' }).click();
+            return steps;
+        };
+        const steps = await openSteps(first);
+        const input = steps.getByRole('spinbutton', { name: 'Numero di passi' });
+        await input.fill('6000');
+        const rawDraft = () => first.evaluate(key => {
+            const found = Object.keys(localStorage).find(name => name.endsWith(key));
+            return found ? localStorage.getItem(found) : null;
+        }, ':sealed:draft:activity-steps:' + date);
+        const disputed = await rawDraft();
+        expect(disputed).toMatch(/^tlb-sealed:v1:/);
+
+        await second.bringToFront();
+        await signIn(second);
+        const secondSteps = await openSteps(second);
+        await secondSteps.getByRole('spinbutton', { name: 'Numero di passi' }).fill('7000');
+        await secondSteps.getByRole('button', { name: 'Salva passi' }).click();
+        await expect.poll(receipts).toBe(1);
+
+        await first.bringToFront();
+        await first.reload();
+        await signIn(first);
+        await openSteps(first);
+        await expect(input).toHaveValue('7000');
+        await expect(steps.getByText('La bozza precedente resta nella copia di recupero.')).toBeVisible();
+        expect(await rawDraft()).toBe(disputed);
+        expect(receipts()).toBe(1);
+        await input.fill('8000');
+        await steps.getByRole('button', { name: 'Salva passi' }).click();
+        await expect.poll(receipts).toBe(2);
+        await expect(steps.getByText(/^8[.\s]?000 passi$/)).toBeVisible();
+        expect(await rawDraft()).toMatch(/^tlb-sealed:v1:/);
+    }, { onlineAccount: true });
+});
+
 test('P4 food creation shares one encrypted draft between archive and meals, without automatic save', async ({ browser }) => {
     test.setTimeout(120_000);
     await withKindeHostedPwa(browser, async ({ first, receipts, activeReplicaCount }) => {
