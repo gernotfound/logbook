@@ -15,13 +15,14 @@ export const isPortableDeviceDraftKey = (name: string): boolean => {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     value !== null && typeof value === 'object' && !Array.isArray(value);
 
-/** A submitted P4 witness belongs to the original archive/attempt. Even a
- * file claiming P3 metadata must not turn it into a portable device record. */
+/** P4 attempt markers and retained input belong to the original archive.
+ * A file claiming P3 metadata must not make them portable. */
 export function hasOnlineDraftAttemptEvidence(value: string): boolean {
     let decoded: unknown;
     try { decoded = JSON.parse(value); } catch { return false; }
     return isRecord(decoded) && ((decoded.__logbookWorkoutRecoveryDraft === 1 && Object.hasOwn(decoded, 'onlineAttempt'))
-        || (decoded.__logbookDatedDraft === 2 && isRecord(decoded.values) && Object.hasOwn(decoded.values, 'onlineAttempt')));
+        || (decoded.__logbookDatedDraft === 2 && isRecord(decoded.values)
+            && (Object.hasOwn(decoded.values, 'onlineAttempt') || Object.hasOwn(decoded.values, 'onlineRetained'))));
 }
 
 export interface BackupDeviceDraft {

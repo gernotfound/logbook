@@ -20,13 +20,22 @@ export type KindeDraftScope = { owner: string; revision: number; permitted: () =
 /** A dated record and all its writer witnesses remain under the same editor lock. */
 export async function recoverOnlineDatedDraft(name: string, draft: {
     current: () => Record<string, string> | null; replace: (values: Record<string, string>) => void; clear: () => void;
-}, resolveAttempt?: ResolveOnlineDraftAttempt) {
+}, resolveAttempt?: ResolveOnlineDraftAttempt, afterResolution?: (values: Record<string, string>) => Record<string, string> | null) {
     const values = draft.current();
     if (!values || !Object.hasOwn(values, 'onlineAttempt')) return;
     if (!resolveAttempt || values.submitted !== 'yes') throw new Error('Tentativo bozza non verificabile.');
     const marker = onlineDraftAttemptSchema.parse(JSON.parse(values.onlineAttempt));
     const status = await resolveAttempt(name, marker);
-    if (status === 'equivalent' || status === 'kept-current') { draft.clear(); return; }
+    if (status === 'equivalent' || status === 'kept-current') {
+        const remaining = afterResolution?.(values);
+        if (remaining) {
+            if (Object.hasOwn(remaining, 'onlineAttempt') || remaining.submitted === 'yes') {
+                throw new Error('Riconciliazione bozza non verificabile.');
+            }
+            draft.replace(remaining);
+        } else draft.clear();
+        return;
+    }
     if (status !== 'aborted') return;
     const { onlineAttempt: _marker, ...original } = values;
     draft.replace({ ...original, submitted: 'no' });

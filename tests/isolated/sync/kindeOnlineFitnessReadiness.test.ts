@@ -1260,6 +1260,45 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
+    it('keeps the previous encrypted steps draft and publishes only a new edit of the verified day', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const date = '2026-11-20';
+            const name = 'draft:activity-steps:' + date;
+            const key = protectedDeviceKey(name, owner);
+            const first = await openKindeOnlineFitnessRealm(options);
+            const previous = await first.openStepsDraft(date);
+            previous.write('6000');
+            const sealed = localStorage.getItem(key);
+            first.close();
+
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'activity-steps.set', date, steps: 7000 } })).toEqual({ kind: 'acknowledged' });
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                const draft = await next.openStepsDraft(date);
+                expect(draft.initial.steps).toBe('7000');
+                expect(draft.hasRetainedInput).toBe(true);
+                expect(localStorage.getItem(key)).toBe(sealed);
+                await expect(next.saveStepsDraft(draft)).rejects.toThrow('I passi sono cambiati');
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+                draft.write('8000');
+                expect(await next.saveStepsDraft(draft)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+                expect(next.snapshot()?.data.nutrition?.[date]?.steps).toBe(8000);
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+            } finally { next.close(); }
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const evidence = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                const record = JSON.parse(evidence.device.recovery[name]);
+                expect(record.values).toMatchObject({ evidenceOnly: 'yes', submitted: 'no' });
+                expect(JSON.parse(record.values.onlineRetained)).toMatchObject([{ steps: '6000' }]);
+            } finally { grant.release(); }
+        } finally { f.close(); }
+    });
+
     it('reuses the ordinary editor controllers and refreshes the same server archive', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
