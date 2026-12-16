@@ -73,7 +73,7 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
     const save = (event: FormEvent) => {
         event.preventDefault();
         void run(async () => {
-            if (!editor?.isCurrent() || blocked || editor.draft.initial.submitted) return;
+            if (!editor?.isCurrent() || blocked || editor.draft.initial.submitted || editor.draft.conflictsWithCurrent) return;
             const count = Number(steps);
             if (!steps.trim() || !Number.isSafeInteger(count) || count < 0) {
                 await showAlert('Inserisci un numero intero di passi uguale o maggiore di zero.');
@@ -112,6 +112,8 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
                 <form onSubmit={save} aria-label="Bozza passi account" aria-busy={working}>
                     {editor.draft.initial.submitted ? (
                         <p role="status">Salvataggio già tentato. Verifica l’archivio prima di eliminare la bozza.</p>
+                    ) : editor.draft.conflictsWithCurrent ? (
+                        <p role="status">La bozza è conservata su questo dispositivo. Il dato online non è cambiato.</p>
                     ) : (
                         <div className="activity-steps-form">
                             <label htmlFor={id + '-steps'}>Numero di passi</label>

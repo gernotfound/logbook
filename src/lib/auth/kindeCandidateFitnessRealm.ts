@@ -738,7 +738,8 @@ async function openFitnessRealm({
         openStepsDraft: date => openDraft((data, scope) => {
             stepsDraft?.handle.close();
             stepsDraft = null;
-            return openKindeCandidateStepsDraft({ ...scope, date, day: data.nutrition?.[date] });
+            return openKindeCandidateStepsDraft({ ...scope, date, day: data.nutrition?.[date],
+                verifyEquivalent: verifyDatedDraftEffect(scope.permitted) });
         }, draft => { stepsDraft = draft; }),
         saveStepsDraft: saveDraft,
         openCardioDraft: (date, sessionId) => openDraft((data, scope) => {

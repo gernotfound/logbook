@@ -22,6 +22,7 @@ import { decodeCloudAccountKey } from '../../../src/lib/sync/cloudAccountKeyMate
 import { sealOnlineCloudDocument, openOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { selectBackupDeviceDrafts } from '../../../src/lib/backupDeviceDraftSelection';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
+import { readDeviceValueStrict } from '../../../src/lib/sync/deviceStorageRead';
 import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
 import { requiredUpdateRecoveryRegistry } from '../../../src/lib/sync/requiredUpdateRecovery';
 import { verifyKindeCandidateReload } from '../../../src/lib/sync/kindeCandidateReloadFence';
@@ -1939,6 +1940,49 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(localStorage.getItem(slot)).toBe(conflicts ? savedDraft : null);
                 expect(next.snapshot()?.data.nutrition?.[originalDate]?.sleepHours).toBe(online);
                 expect(next.snapshot()?.data.nutrition?.[requestedDate]).toBeUndefined();
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+            } finally { next.close(); }
+        } finally { f.close(); }
+    });
+
+    it.each([
+        { steps: 8124, source: 'manual' as const, conflicts: false },
+        { steps: 8124, source: 'imported' as const, conflicts: true },
+        { steps: 9000, source: 'manual' as const, conflicts: true },
+    ])('preserves verified steps and provenance without a second write ($steps $source)', async ({ steps, source, conflicts }) => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const date = '2026-11-20';
+            const slot = protectedDeviceKey('draft:activity-steps:' + date, owner);
+            const first = await openKindeOnlineFitnessRealm(options);
+            const original = await first.openStepsDraft(date);
+            original.write('8124');
+            const ciphertext = localStorage.getItem(slot);
+            expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
+            first.close();
+            const capturedAt = Date.now() - 10_000;
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'activity-steps.set', date, steps, source, capturedAt } }))
+                .toEqual({ kind: 'acknowledged' });
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                const restored = await next.openStepsDraft(date);
+                expect(restored.conflictsWithCurrent).toBe(conflicts);
+                if (conflicts) await expect(next.saveStepsDraft(restored)).rejects.toThrow('passi sono cambiati');
+                if (conflicts) expect(localStorage.getItem(slot)).toBe(ciphertext);
+                else {
+                    expect(localStorage.getItem(slot)).not.toBe(ciphertext);
+                    const grant = await unlockVaultForOwner(owner);
+                    try {
+                        expect(JSON.parse(readDeviceValueStrict('draft:activity-steps:' + date, owner)!))
+                            .toMatchObject({ values: null });
+                    } finally { grant.release(); }
+                }
+                expect(next.snapshot()?.data.nutrition?.[date]).toMatchObject({
+                    steps, stepsSource: source, stepsCapturedAt: capturedAt,
+                });
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
             } finally { next.close(); }
         } finally { f.close(); }
