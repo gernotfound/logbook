@@ -9,7 +9,6 @@ import { useDialogStore } from '../../store/useDialogStore';
 import type { UserProfile } from '../../types';
 import DataMeasurements from './DataMeasurements';
 import { KindeCandidateMeasurementHistory } from './KindeCandidateMeasurementHistory';
-import { KindeDeviceDraftRecovery } from '../UI/KindeDeviceDraftRecovery';
 import './data.css';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
@@ -104,20 +103,10 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
                 <button type="button" className="btn btn-danger" disabled={working}
                     onClick={() => { void discard(); }}>Elimina bozza</button>
             </div>
-            {draft.canReviewRecovery && !blockedUi && !working &&
-                <KindeDeviceDraftRecovery scope={draft} label="misurazione" inspect={draft.reviewRecovery}
-                    current={() => !busy.current && !blocked.current && isCurrent()}
-                    apply={async review => {
-                        busy.current = true;
-                        try {
-                            const saved = await realm.saveMeasurementDraft(draft, review);
-                            if (saved.outcome.kind !== 'local-pending' && !saved.draftCleared && isCurrent()) {
-                                await showAlert('Misurazione verificata, ma la copia locale richiede un controllo.');
-                            }
-                            onClose();
-                        } finally { busy.current = false; }
-                    }} />}
-            {!submitted && !blockedUi && (
+            {draft.conflictsWithCurrent && (
+                <p role="status">La bozza è conservata su questo dispositivo. La misurazione online non è cambiata.</p>
+            )}
+            {!submitted && !blockedUi && !draft.conflictsWithCurrent && (
                 <DataMeasurements
                     profile={profile}
                     targetDateStr={date}

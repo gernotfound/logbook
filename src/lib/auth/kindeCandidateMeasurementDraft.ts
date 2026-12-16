@@ -1,6 +1,6 @@
 import equal from 'fast-deep-equal';
 import { Logic } from '../logic';
-import { captureMeasurement, type MeasurementSnapshot } from '../nutrition/measurementHistory';
+import { captureMeasurement } from '../nutrition/measurementHistory';
 import { hasMeasurementData } from '../nutrition/measurementPresence';
 import { parseMeasurementNumber, prepareBodyMeasurements, type BodyMeasurementDraft } from '../nutrition/measurementInput';
 import { z } from '../zod';
@@ -32,17 +32,8 @@ const draftSchema = z.object({
 
 type RecordDraft = z.infer<typeof draftSchema>;
 
-export type MeasurementRecoveryReview = {
-    kind: 'measurement-recovery'; date: string;
-    original: MeasurementSnapshot; proposed: KindeMeasurementValues;
-    current: MeasurementSnapshot; result: MeasurementSnapshot | null;
-    profileBasis: string;
-    status: 'available' | 'already-current' | 'conflict' | 'invalid';
-};
-
 export type KindeMeasurementDraft = {
-    canReviewRecovery: boolean;
-    reviewRecovery: () => MeasurementRecoveryReview;
+    conflictsWithCurrent: boolean;
     initial: { date: string; hasExisting: boolean; values: KindeMeasurementValues; submitted: boolean };
     write: (values: KindeMeasurementValues) => void;
     discard: () => void;
@@ -111,36 +102,24 @@ function measurementPatch(values: KindeMeasurementValues, profile?: UserProfile)
     };
 }
 
-type MeasurementController = KindeCatalogDraftController<KindeMeasurementDraft> & {
-    prepareRecovery: (data: UserData, selection: MeasurementRecoveryReview) =>
-        ReturnType<KindeCatalogDraftController<KindeMeasurementDraft>['prepare']>;
+const measurementAlreadyCurrent = (draft: RecordDraft, day: NutritionDay | undefined, profile: UserProfile | undefined): boolean => {
+    if (draft.submitted || !day || !hasMeasurementData(day) || basisForProfile(profile) !== draft.profileBasis) return false;
+    try {
+        const expected = Object.fromEntries(Object.entries(measurementPatch(draft.values, profile))
+            .filter(([, value]) => value !== undefined));
+        return equal(captureMeasurement(day), expected);
+    } catch { return false; }
 };
 
-function reviewMeasurement(draft: RecordDraft, day: NutritionDay | undefined, profile: UserProfile | undefined): MeasurementRecoveryReview {
-    const current = day ? captureMeasurement(day) : {};
-    const original = JSON.parse(draft.basis) as MeasurementSnapshot;
-    const profileBasis = basisForProfile(profile);
-    let result: MeasurementSnapshot | null = null;
-    try {
-        result = Object.fromEntries(Object.entries(measurementPatch(draft.values, profile))
-            .filter(([, value]) => value !== undefined));
-    } catch { /* Invalid raw input remains in the encrypted draft. */ }
-    const status = draft.submitted || !result ? 'invalid'
-        : profileBasis !== draft.profileBasis ? 'conflict'
-            : equal(current, result) ? 'already-current'
-                : equal(current, original) ? 'available' : 'conflict';
-    return structuredClone({ kind: 'measurement-recovery', date: draft.date,
-        original, proposed: draft.values, current, result, profileBasis, status });
-}
-
 export async function openKindeCandidateMeasurementDraft({
-    owner, revision, permitted, resolveAttempt, date, day, profile, nutrition,
+    owner, revision, permitted, resolveAttempt, date, day, profile, nutrition, verifyEquivalent,
 }: KindeDraftScope & {
     date: string;
     day?: NutritionDay;
     nutrition?: UserData['nutrition'];
+    verifyEquivalent?: (check: (data: UserData) => boolean) => Promise<boolean>;
     profile?: UserProfile;
-}): Promise<MeasurementController> {
+}): Promise<KindeCatalogDraftController<KindeMeasurementDraft>> {
     if (Logic.parseDateInput(date) !== date || date > Logic.getLocalDateString()) {
         throw new Error('Data di misurazione non valida.');
     }
@@ -153,49 +132,47 @@ export async function openKindeCandidateMeasurementDraft({
         }),
     });
     try {
-        const stored = device.current();
-        // Read the original draft date, even if the user requested a different date.
-        const initialDay = stored.date === date ? day : nutrition?.[stored.date];
-        const prepare = (current: UserData, selection?: MeasurementRecoveryReview) => {
-            const submitted = device.editable();
-            const selected = selection && structuredClone(selection);
-            const patch = measurementPatch(submitted.values, current.profile);
-            const operation: DomainOperation = {
-                type: 'nutrition-day.patch', date: submitted.date, patch,
-            };
-            const verify = (data: UserData) => {
-                if (selected) {
-                    const fresh = reviewMeasurement(submitted, data.nutrition?.[submitted.date], data.profile);
-                    if ((fresh.status !== 'available' && fresh.status !== 'already-current') || !equal(selected, fresh)) {
-                        throw new KindeDraftConflictError('Misurazione cambiata: anteprima non più valida, bozza conservata.');
-                    }
-                    return;
-                }
-                if (basisForDay(data.nutrition?.[submitted.date]) !== submitted.basis) {
-                    throw new Error('La misurazione è cambiata: bozza conservata.');
-                }
-                // The profile controls which circumferences are retained even without BF calculation.
-                if (basisForProfile(data.profile) !== submitted.profileBasis) {
-                    throw new Error('Il profilo biometrico è cambiato: bozza conservata.');
-                }
-            };
-            if (selected) verify(current);
-            return device.prepareCommit(submitted, operation, envelope => verify(envelope.data));
-        };
+        let stored = device.current();
+        const observed = stored;
+        const observedDay = stored.date === date ? day : nutrition?.[stored.date];
+        if (verifyEquivalent && resolveAttempt && basisForDay(observedDay) !== stored.basis &&
+            measurementAlreadyCurrent(stored, observedDay, profile)) {
+            const verified = await verifyEquivalent(data => measurementAlreadyCurrent(observed, data.nutrition?.[observed.date], data.profile));
+            if (verified && permitted() && device.current() === observed) {
+                device.clear();
+                stored = device.current();
+            }
+        }
+        const originalDay = stored.date === date ? day : nutrition?.[stored.date];
         return {
             handle: {
-                initial: {
-                    date: stored.date, hasExisting: stored.hasExisting,
-                    values: structuredClone(stored.values), submitted: stored.submitted,
-                },
-                canReviewRecovery: !!resolveAttempt && !stored.submitted &&
-                    (basisForDay(initialDay) !== stored.basis || basisForProfile(profile) !== stored.profileBasis),
-                reviewRecovery: () => reviewMeasurement(device.editable(), initialDay, profile),
+                initial: { date: stored.date, hasExisting: stored.hasExisting,
+                    values: structuredClone(stored.values), submitted: stored.submitted },
+                conflictsWithCurrent: !!verifyEquivalent && !stored.submitted &&
+                    (basisForDay(originalDay) !== stored.basis || basisForProfile(profile) !== stored.profileBasis),
                 write: values => device.persist({ ...device.editable(), values }),
                 discard: device.discard, close: device.close,
             },
-            prepare: current => prepare(current),
-            prepareRecovery: (current, selection) => prepare(current, selection),
+            prepare: current => {
+                const submitted = device.editable();
+                const CopyPreserved = resolveAttempt ? KindeDraftConflictError : Error;
+                const verify = (data: UserData) => {
+                    // In P4 a known pre-stage conflict must not invalidate the verified view.
+                    if (resolveAttempt && basisForProfile(data.profile) !== submitted.profileBasis) {
+                        throw new CopyPreserved('Il profilo biometrico è cambiato: bozza conservata.');
+                    }
+                    if (basisForDay(data.nutrition?.[submitted.date]) !== submitted.basis) {
+                        throw new CopyPreserved('La misurazione è cambiata: bozza conservata.');
+                    }
+                    if (!resolveAttempt && basisForProfile(data.profile) !== submitted.profileBasis) {
+                        throw new CopyPreserved('Il profilo biometrico è cambiato: bozza conservata.');
+                    }
+                };
+                if (resolveAttempt) verify(current);
+                const patch = measurementPatch(submitted.values, current.profile);
+                const operation: DomainOperation = { type: 'nutrition-day.patch', date: submitted.date, patch };
+                return device.prepareCommit(submitted, operation, envelope => verify(envelope.data));
+            },
         };
     } catch (error) {
         device.close();

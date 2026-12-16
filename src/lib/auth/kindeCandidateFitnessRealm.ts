@@ -15,7 +15,7 @@ import { openKindeCandidateProfileDraft, type KindeProfileDraft, type KindeProfi
 import { openKindeCandidatePlanningDraft, type KindePlanningDraft, type KindePlanningController, type PlanningRecoveryReview } from './kindeCandidatePlanningDraft';
 import { openKindeCandidateRoutineDraft, type KindeRoutineDraft } from './kindeCandidateRoutineDraft';
 import { openKindeCandidateExerciseDraft, type KindeExerciseDraft } from './kindeCandidateExerciseDraft';
-import { openKindeCandidateMeasurementDraft, type KindeMeasurementDraft, type MeasurementRecoveryReview } from './kindeCandidateMeasurementDraft';
+import { openKindeCandidateMeasurementDraft, type KindeMeasurementDraft } from './kindeCandidateMeasurementDraft';
 import { openKindeCandidateSleepDraft, type KindeSleepDraft } from './kindeCandidateSleepDraft';
 import { openKindeCandidateStepsDraft, type KindeStepsDraft } from './kindeCandidateStepsDraft';
 import { openKindeCandidateCardioDraft, type KindeCardioDraft } from './kindeCandidateCardioDraft';
@@ -89,7 +89,7 @@ export type KindeCandidateFitnessRealm = {
     openExerciseDraft: (exerciseId?: string) => Promise<KindeExerciseDraft>;
     saveExerciseDraft: (draft: KindeExerciseDraft) => Promise<DraftSave>;
     openMeasurementDraft: (date: string) => Promise<KindeMeasurementDraft>;
-    saveMeasurementDraft: (draft: KindeMeasurementDraft, selection?: MeasurementRecoveryReview) => Promise<DraftSave>;
+    saveMeasurementDraft: (draft: KindeMeasurementDraft) => Promise<DraftSave>;
     openSleepDraft: (date: string) => Promise<KindeSleepDraft>;
     saveSleepDraft: (draft: KindeSleepDraft) => Promise<DraftSave>;
     openStepsDraft: (date: string) => Promise<KindeStepsDraft>;
@@ -141,7 +141,7 @@ async function openFitnessRealm({
     let planningDraft: KindePlanningController | null = null;
     let routineDraft: KindeCatalogDraftController<KindeRoutineDraft> | null = null;
     let exerciseDraft: KindeCatalogDraftController<KindeExerciseDraft> | null = null;
-    let measurementDraft: Awaited<ReturnType<typeof openKindeCandidateMeasurementDraft>> | null = null;
+    let measurementDraft: KindeCatalogDraftController<KindeMeasurementDraft> | null = null;
     let sleepDraft: KindeCatalogDraftController<KindeSleepDraft> | null = null;
     let stepsDraft: KindeCatalogDraftController<KindeStepsDraft> | null = null;
     let cardioDraft: KindeCatalogDraftController<KindeCardioDraft> | null = null;
@@ -706,15 +706,23 @@ async function openFitnessRealm({
             measurementDraft = null;
             return openKindeCandidateMeasurementDraft({
                 ...scope, date, day: data.nutrition?.[date], profile: data.profile, nutrition: data.nutrition,
+                verifyEquivalent: protocol === 4 ? async check => {
+                    const proof = readiness;
+                    const observed = visible;
+                    if (proof?.protocol !== 4 || !observed || !scope.permitted()) return false;
+                    const checked = await withKindeOnlineFitnessReadiness({
+                        ...request, stillCurrent: scope.permitted,
+                    }, async ready => ready.sessionWitness === proof.sessionWitness &&
+                        ready.access.recoveryGeneration === proof.recoveryGeneration &&
+                        ready.snapshot.revision === proof.revision &&
+                        equal(ready.snapshot.data, observed.data) && check(ready.snapshot.data));
+                    return checked.kind === 'ready' && checked.value && readiness === proof && scope.permitted();
+                } : undefined,
             });
         }, draft => { measurementDraft = draft; }),
         saveRoutineDraft: saveDraft,
         saveExerciseDraft: saveDraft,
-        saveMeasurementDraft: (draft, selection) => {
-            if (selection && protocol !== 4) throw new KindeCandidateBoundaryError();
-            return saveDraft(draft, selection
-                ? data => requireDraft(measurementDraft, draft).prepareRecovery(data, selection) : undefined);
-        },
+        saveMeasurementDraft: saveDraft,
         openSleepDraft: date => openDraft((data, scope) => {
             sleepDraft?.handle.close();
             sleepDraft = null;

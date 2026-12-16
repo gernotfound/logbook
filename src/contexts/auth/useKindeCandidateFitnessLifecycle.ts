@@ -17,7 +17,7 @@ import type { KindeProfileDraft, ProfileRecoverySelection } from '../../lib/auth
 import type { KindePlanningDraft, PlanningRecoveryReview } from '../../lib/auth/kindeCandidatePlanningDraft';
 import type { KindeRoutineDraft } from '../../lib/auth/kindeCandidateRoutineDraft';
 import type { KindeExerciseDraft } from '../../lib/auth/kindeCandidateExerciseDraft';
-import type { KindeMeasurementDraft, MeasurementRecoveryReview } from '../../lib/auth/kindeCandidateMeasurementDraft';
+import type { KindeMeasurementDraft } from '../../lib/auth/kindeCandidateMeasurementDraft';
 import type { KindeSleepDraft } from '../../lib/auth/kindeCandidateSleepDraft';
 import type { KindeStepsDraft } from '../../lib/auth/kindeCandidateStepsDraft';
 import type { KindeCardioDraft } from '../../lib/auth/kindeCandidateCardioDraft';
@@ -364,8 +364,7 @@ export function useKindeCandidateFitnessLifecycle({
     const savePlanningDraft = (draft: KindePlanningDraft, selection?: PlanningRecoveryReview) => runMutation(active => active.savePlanningDraft(draft, selection));
     const saveRoutineDraft = (draft: KindeRoutineDraft) => runMutation(active => active.saveRoutineDraft(draft));
     const saveExerciseDraft = (draft: KindeExerciseDraft) => runMutation(active => active.saveExerciseDraft(draft));
-    const saveMeasurementDraft = (draft: KindeMeasurementDraft, selection?: MeasurementRecoveryReview) =>
-        runMutation(active => active.saveMeasurementDraft(draft, selection));
+    const saveMeasurementDraft = (draft: KindeMeasurementDraft) => runMutation(active => active.saveMeasurementDraft(draft));
     const saveSleepDraft = (draft: KindeSleepDraft) => runMutation(active => active.saveSleepDraft(draft));
     const saveStepsDraft = (draft: KindeStepsDraft) => runMutation(active => active.saveStepsDraft(draft));
     const saveCardioDraft = (draft: KindeCardioDraft) => runMutation(active => active.saveCardioDraft(draft));

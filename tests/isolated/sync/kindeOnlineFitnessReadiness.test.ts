@@ -1822,7 +1822,7 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         expect(classifyOnlineDraftAttempt(later.result(), name, marker)).toBe('unknown');
     });
 
-    it('reconciles an exact equivalent measurement on its original day without another cloud write', async () => {
+    it('automatically reconciles an equivalent measurement on its original day without another cloud write', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switched(f);
@@ -1832,24 +1832,17 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
             const first = await openKindeOnlineFitnessRealm(options);
             const original = await first.openMeasurementDraft(originalDate);
             original.write({ ...original.initial.values, weight: '81', measureTime: '09:30' });
-            const before = original.reviewRecovery();
-            if (!before.result) throw new Error('Missing fixture measurement');
-            expect(before.status).toBe('available');
-            const ciphertext = localStorage.getItem(slot);
+            expect(localStorage.getItem(slot)).toMatch(/^tlb-sealed:v1:/);
             first.close();
             expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
-                operation: { type: 'nutrition-day.patch', date: originalDate, patch: before.result } }))
+                operation: { type: 'nutrition-day.patch', date: originalDate, patch: { weight: 81, measurementTime: '09:30' } } }))
                 .toEqual({ kind: 'acknowledged' });
             const next = await openKindeOnlineFitnessRealm(options);
             try {
                 const recovered = await next.openMeasurementDraft('2026-11-21');
-                expect(recovered.canReviewRecovery).toBe(true);
-                const review = recovered.reviewRecovery();
-                expect(review).toMatchObject({ date: originalDate, status: 'already-current', current: { weight: 81 } });
-                await expect(next.saveMeasurementDraft(recovered, before)).rejects.toThrow('anteprima non più valida');
-                expect(localStorage.getItem(slot)).toBe(ciphertext);
-                await expect(next.saveMeasurementDraft(recovered, review)).resolves
-                    .toMatchObject({ outcome: { kind: 'local-only' }, draftCleared: true });
+                expect(recovered.conflictsWithCurrent).toBe(false);
+                expect(recovered.initial.date).toBe('2026-11-21');
+                expect(next.snapshot()?.data.nutrition?.[originalDate]?.weight).toBe(81);
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
                 expect(localStorage.getItem(slot)).toBeNull();
                 expect(next.snapshot()?.data.nutrition?.['2026-11-21']).toBeUndefined();
@@ -1875,9 +1868,9 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
             const next = await openKindeOnlineFitnessRealm(options);
             try {
                 const recovered = await next.openMeasurementDraft(date);
-                const review = recovered.reviewRecovery();
-                expect(review).toMatchObject({ status: 'conflict', current: { weight: 82 }, proposed: { weight: '81' } });
-                await expect(next.saveMeasurementDraft(recovered, review)).rejects.toThrow('anteprima non più valida');
+                expect(recovered.conflictsWithCurrent).toBe(true);
+                expect(recovered.initial.values.weight).toBe('81');
+                await expect(next.saveMeasurementDraft(recovered)).rejects.toThrow('misurazione è cambiata');
                 expect(next.snapshot()?.data.nutrition?.[date]?.weight).toBe(82);
                 expect(localStorage.getItem(slot)).toBe(ciphertext);
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
@@ -1895,21 +1888,19 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
             const first = await openKindeOnlineFitnessRealm(options);
             const original = await first.openMeasurementDraft(date);
             original.write({ ...original.initial.values, weight: '81', measureTime: '09:30' });
-            const before = original.reviewRecovery();
-            if (!before.result) throw new Error('Missing fixture measurement');
             const ciphertext = localStorage.getItem(slot);
             first.close();
             expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
                 operation: [
-                    { type: 'nutrition-day.patch', date, patch: before.result },
+                    { type: 'nutrition-day.patch', date, patch: { weight: 81, measurementTime: '09:30' } },
                     { type: 'profile.patch', patch: { height: '180' } },
                 ] })).toEqual({ kind: 'acknowledged' });
             const next = await openKindeOnlineFitnessRealm(options);
             try {
                 const recovered = await next.openMeasurementDraft(date);
-                const review = recovered.reviewRecovery();
-                expect(review).toMatchObject({ status: 'conflict', current: { weight: 81 } });
-                await expect(next.saveMeasurementDraft(recovered, review)).rejects.toThrow('anteprima non più valida');
+                expect(recovered.conflictsWithCurrent).toBe(true);
+                expect(next.snapshot()?.data.nutrition?.[date]?.weight).toBe(81);
+                await expect(next.saveMeasurementDraft(recovered)).rejects.toThrow('profilo biometrico è cambiato');
                 expect(localStorage.getItem(slot)).toBe(ciphertext);
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
             } finally { next.close(); }
