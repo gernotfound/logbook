@@ -23,6 +23,8 @@ La natura amatoriale o gratuita **non determina un'esenzione GDPR**: l'art. 2, p
 
 **Decisioni PO 15/12:** servizio gratuito per maggiorenni, pubblico principalmente italiano senza geoblocco, diario non medico, libero uso lecito indipendentemente dalla professione; assistenza Gmail senza SLA tecnico, diritti nei termini di legge; solo statistiche native Cloudflare/Kinde, niente tracking aggiuntivo, vendita dati, pubblicità personalizzata, profilazione commerciale o addestramento IA. Inattività 12 mesi senza email; per cessazione tentare preavviso ed export quando possibile. Guest offline, account online-only.
 
+**Decisione PO 16/12:** gestione dei diritti il più possibile autonoma e automatizzata, con controllo personale quotidiano del recapito privacy anche in ferie. Requisiti dei casi eccezionali e delle evidenze minime nella [procedura diritti](data-subject-rights-procedure.md); modalità tecniche, supporto e prove operative rimandati al referente applicativo/organizzativo, senza imporre un registro manuale parallelo.
+
 **Distinzione operativa:** l'accettazione legale ancora aperta non significa che la registrazione sia tecnicamente disabilitata o che il sito non sia raggiungibile. La presenza dei moduli di registrazione, dei testi legali nell'app o di una release Production non autorizza né attesta il trattamento di dati reali di utenti esterni. Prima di dichiarare GO occorre verificare separatamente l'esposizione effettiva della registrazione, la documentazione approvata e i controlli del runtime; non usare utenti reali per collaudi distruttivi.
 
 ## Gate legale prima del primo utilizzatore esterno
@@ -62,8 +64,8 @@ La PWA gestisce dati potenzialmente rientranti nelle categorie particolari dell'
 | [`vendor-dpa-due-diligence.md`](vendor-dpa-due-diligence.md) | Matrice contrattuale Cloudflare, Kinde, Google OAuth e Gmail consumer | Applicabilità DPA/trasferimenti al tenant da dimostrare |
 | [`technical-organizational-measures.md`](technical-organizational-measures.md) | TOM / misure Art. 32 | Verificare elementi esterni |
 | [`dpo-assessment-template.md`](dpo-assessment-template.md) | Valutazione obbligo DPO | Valutazione iniziale presente; nessun obbligo dimostrato, approvazione e riesame scala |
-| [`data-subject-rights-procedure.md`](data-subject-rights-procedure.md) | Accesso, rettifica, portabilità, cancellazione, revoche | Gmail scelto dal PO; sicurezza, presidio, gestione effettiva da provare |
-| [`privacy-operations-playbook.md`](privacy-operations-playbook.md) | Presidio organizzativo, ruoli, continuità, scadenze, eccezioni e incidenti | Solo bozza, senza personale/accessi/retention approvati |
+| [`data-subject-rights-procedure.md`](data-subject-rights-procedure.md) | Accesso, rettifica, portabilità, cancellazione, revoche | Gmail e controllo personale quotidiano decisi; automazione, sicurezza e gestione effettiva da provare |
+| [`privacy-operations-playbook.md`](privacy-operations-playbook.md) | Presidio organizzativo, ruoli, continuità, scadenze, eccezioni e incidenti | Bozza; presidio quotidiano personale deciso, prove di continuità/accessi/retention aperte |
 | [`public-notice-runtime-reconciliation.md`](public-notice-runtime-reconciliation.md) | Handoff per coerenza Privacy/Termini pubblici e funzioni realmente abilitate | Contratto redazionale del prodotto definitivo e verifica prepubblicazione; LEGAL-4 ancora aperta |
 | [`health-consent-release-gate.md`](health-consent-release-gate.md) | Decisione prodotto e gate Kinde/D1 | Accettazione per utenti reali aperta; prova integrata, documenti/versioni coerenti e validazione legale |
 | [`health-consent-technical-protocol.md`](health-consent-technical-protocol.md) | Matrice revoca/riaccettazione candidata Kinde/D1 | Server, offline/ACK perso, erasure e diritti da dimostrare sul runtime target |
