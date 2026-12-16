@@ -54,7 +54,7 @@ La PWA gestisce dati potenzialmente rientranti nelle categorie particolari dell'
 | [`processing-record-template.md`](processing-record-template.md) | Registro trattamenti / RoPA | Matrice compilata; garanzie, durate e approvazione da completare |
 | [`legal-basis-assessment.md`](legal-basis-assessment.md) | Istruttoria per art. 6, art. 9, consenso salute e LIA | Ipotesi documentate; basi e libertà consenso da validare |
 | [`controller-role-decision.md`](controller-role-decision.md) | Ruoli e prime evidenze fattuali per gestore e fornitori | Istruttoria tecnica compilata; validazione giuridica mancante |
-| [`dpia-screening-template.md`](dpia-screening-template.md) | Screening Art. 35 e decisione DPIA | Completare e firmare |
+| [`dpia-screening-template.md`](dpia-screening-template.md) | Screening Art. 35 e decisione DPIA | Completare e registrare la decisione motivata |
 | [`dpia-risk-assessment-draft.md`](dpia-risk-assessment-draft.md) | Istruttoria Art. 35(7), criteri Garante, necessità/proporzionalità e scenari di danno | Rischi residui da valutare e decisione formale da approvare |
 | [`retention-schedule.md`](retention-schedule.md) | Durate, trigger di cancellazione e verifiche | Approvare e allineare al runtime |
 | [`incident-breach-runbook.md`](incident-breach-runbook.md) | Gestione incidenti, notifiche provider e data breach | Percorso integrato; contatti, canali e tabletop da approvare |
@@ -78,4 +78,4 @@ Quando cambia un flusso dati, un fornitore, una base giuridica, una retention, u
 - Linee guida EDPB 07/2020 sui concetti di titolare e responsabile.
 - Indicazioni del Garante italiano su registro dei trattamenti, DPIA e data breach.
 
-Verificare sempre le fonti ufficiali correnti prima della firma.
+Verificare sempre le fonti ufficiali correnti prima dell'approvazione. Per le valutazioni e procedure interne registrare decisione, responsabile, data, versione, motivazione e prove: non introdurre una sottoscrizione separata come requisito documentale in assenza di uno specifico obbligo. Distinguere questo passaggio dall'effettiva adesione agli accordi con i responsabili ex art. 28, che rimane da verificare nei contratti applicabili.

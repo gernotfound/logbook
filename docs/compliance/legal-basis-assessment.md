@@ -43,7 +43,7 @@ Per ogni finalità: interesse lecito, concreto e attuale; necessità rispetto ad
 
 Evidenza per il marker attività: [writer server](../../cloudflare/auth/kinde-foreground-activity.mjs), [richiesta client](../../src/lib/auth/kindeCandidateClient.ts), [reporter](../../src/lib/auth/kindeCandidateActivityReporter.ts). La richiesta attività contiene un corpo vuoto e il writer aggiorna gli istanti con orologio server; questo non prova l'assenza di log infrastrutturali o il comportamento di ogni release. Le prove tecniche sono distinte dalle condizioni giuridiche.
 
-Per ogni finalità prima dell'approvazione: verificare le misure effettive, documentare le alternative scartate, l'eventuale condizione art. 9, destinatari e durata; informare sullo specifico interesse e diritto di opposizione, predisporre gestione delle richieste e firmare l'esito con data/revisore. Se il bilanciamento non è favorevole, non adottare art. 6(1)(f) per quella finalità. Riesaminare per cambi sostanziali di dati, scala, finalità, accessi o fornitori. Fonti: [EDPB 1/2024, versione 2](https://www.edpb.europa.eu/documents/guideline/guidelines-12024-on-processing-of-personal-data-based-on-article-61f-gdpr_it), GDPR artt. 5, 6, 9, 13, 21 e 22.
+Per ogni finalità prima dell'approvazione: verificare le misure effettive, documentare le alternative scartate, l'eventuale condizione art. 9, destinatari e durata; informare sullo specifico interesse e diritto di opposizione, predisporre gestione delle richieste e registrare l'esito motivato con data/revisore. Se il bilanciamento non è favorevole, non adottare art. 6(1)(f) per quella finalità. Riesaminare per cambi sostanziali di dati, scala, finalità, accessi o fornitori. Fonti: [EDPB 1/2024, versione 2](https://www.edpb.europa.eu/documents/guideline/guidelines-12024-on-processing-of-personal-data-based-on-article-61f-gdpr_it), GDPR artt. 5, 6, 9, 13, 21 e 22.
 
 **Aggiornamenti legali:** preservare le prove di consenso e non richiedere la revoca o la cancellazione dei dati per accettare nuove versioni; [contratto consenso](../../.agents/rules/health-consent.md).
 
@@ -63,7 +63,7 @@ Per le **prove residue dopo revoca** il revisore deve considerare separatamente 
 - **Inattività e art. 22:** la cancellazione deterministica dopo 12 mesi non è necessariamente profilazione, ma può produrre effetti significativi per perdita dell'account e dei dati. Verificare se la decisione è esclusivamente automatizzata, se produce effetti giuridici o analogamente significativi, eventuale eccezione applicabile e garanzie (intervento umano, contestazione, espressione del punto di vista; art. 13(2)(f), 22(2)–(4) se pertinenti). Il legittimo interesse da solo non è un'eccezione all'art. 22(1); la semplice clausola contrattuale non dimostra necessità. Se emergesse incompatibilità con la policy senza email preventiva, sottoporre una decisione motivata al PO; non cambiare unilateralmente il prodotto o la logica. Fonte: [EDPB, decisioni automatizzate e profilazione](https://www.edpb.europa.eu/documents/guideline/automated-decision-making-and-profiling_en).
 - **Google/Gmail:** l'autenticazione Google su scelta dell'utente non è il consenso sanitario e non estende le finalità ai messaggi di posta. L'art. 6(1)(c) per le richieste privacy si riferisce ai doveri effettivi degli artt. 12–22, non a qualsiasi contenuto della casella. Minimizzare informazioni incidentali sulla salute e individuare un percorso sicuro per le richieste che richiedano dati ulteriori, con la valutazione del canale in [due diligence](vendor-dpa-due-diligence.md).
 
-Queste sono valutazioni motivate da sottoporre al titolare e alla revisione competente, non una scelta firmata di basi giuridiche. Non introdurre logiche applicative nell'incarico redazionale.
+Queste sono valutazioni motivate da sottoporre al titolare e alla revisione competente, non una scelta approvata di basi giuridiche. Non introdurre logiche applicative nell'incarico redazionale.
 
 ## Cookie e accesso al terminale
 
@@ -81,7 +81,7 @@ Sul modello definitivo solo tecnico, non serve un banner di consenso per strumen
 ## Validazione richiesta
 
 - [ ] Titolare e professionista qualificano trattamento guest e ruolo per ogni flusso.
-- [ ] Art. 6 selezionata e motivata per finalità, con riferimento alla singola necessità o norma; LIA firmata per tutte le righe (f).
+- [ ] Art. 6 selezionata e motivata per finalità, con riferimento alla singola necessità o norma; LIA motivata e approvata per tutte le righe (f).
 - [ ] Condizione art. 9 e libertà del consenso salute verificate, inclusa conservazione residua dopo revoca e nessuna modalità fitness ridotta.
 - [ ] Revisione di informative, Termini e possibilità di esercitare diritti; prove delle versioni e delle accettazioni tecniche coordinate con il referente tecnico incaricato.
 - [ ] Esito `[DATA, PERSONA, VERSIONE, MOTIVAZIONE]` collegato al [registro Art. 30](processing-record-template.md), alla [DPIA](dpia-risk-assessment-draft.md) e alla [retention](retention-schedule.md).

@@ -49,17 +49,17 @@ Nelle colonne Art. 6 e Art. 9, «candidato» indica una **ipotesi da validare** 
 
 ## Completezza del registro Art. 30 e responsabilità di aggiornamento
 
-La matrice per dataset è uno strumento interno di **analisi**, ma prima di qualificarla come registro firmato verificare che per i trattamenti effettivi riporti nome/contatti del titolare e dell'eventuale DPO, finalità, categorie interessati/dati, destinatari, trasferimenti verso paesi terzi **con garanzie concrete**, termini di cancellazione ove possibile e descrizione generale delle misure tecniche/organizzative. Distinguere registrazioni del titolare e del responsabile quando applicabile; un URL al provider non prova una specifica garanzia di trasferimento.
+La matrice per dataset è uno strumento interno di **analisi**, ma prima di qualificarla come registro completo e approvato verificare che per i trattamenti effettivi riporti nome/contatti del titolare e dell'eventuale DPO, finalità, categorie interessati/dati, destinatari, trasferimenti verso paesi terzi **con garanzie concrete**, termini di cancellazione ove possibile e descrizione generale delle misure tecniche/organizzative. Distinguere registrazioni del titolare e del responsabile quando applicabile; un URL al provider non prova una specifica garanzia di trasferimento.
 
 **Obbligo del registro:** il trattamento fitness previsto è non occasionale e può comprendere categorie particolari; l'art. 30(5) non consente di invocare l'esenzione sotto i 250 addetti. L'art. 30(5) prevede eccezioni, incluse attività non occasionali, rischio e trattamento di categorie particolari: gli utenti esterni possono rendere il registro necessario anche con un solo gestore. [Garante — Registro delle attività](https://www.garanteprivacy.it/registro-delle-attivita-di-trattamento).
 
-**Responsabile degli aggiornamenti:** il titolare; aggiornare a ogni cambio di finalità, dati, fornitori, trasferimenti o conservazione. Istruttoria 15/12/2026; data/versione approvata da registrare. Nessuna firma è dichiarata presente.
+**Responsabile degli aggiornamenti:** il titolare; aggiornare a ogni cambio di finalità, dati, fornitori, trasferimenti o conservazione. Istruttoria 15/12/2026; registrare in modo verificabile la data di prima istituzione e di ogni ultimo aggiornamento, versione ed esito dell'approvazione. Il registro può essere elettronico (art. 30(3)); nessuna approvazione è attestata. [FAQ del Garante](https://www.garanteprivacy.it/home/faq/registro-delle-attivita-di-trattamento).
 
 ## Istruttoria per finalità e separazione delle basi
 
 La [valutazione Art. 6/9 con eventuale LIA](legal-basis-assessment.md) esamina, per ciascuna riga, necessità del contratto, obbligo legale specifico, interesse legittimo bilanciato e trattamento sanitario anche **dopo revoca**. Non approva da sola le ipotesi della matrice. La [DPIA preliminare](dpia-risk-assessment-draft.md) identifica gli scenari di danno; probabilità, gravità e rischio residuo restano da valutare sulla baseline verificata.
 
-Secondo le [FAQ del Garante sul registro](https://www.garanteprivacy.it/registro-delle-attivita-di-trattamento), un numero ridotto di addetti non elimina automaticamente la necessità di un registro se si trattano categorie particolari o trattamenti non occasionali; confermare il perimetro giuridico e la versione firmata del registro.
+Secondo le [FAQ del Garante sul registro](https://www.garanteprivacy.it/registro-delle-attivita-di-trattamento), un numero ridotto di addetti non elimina automaticamente la necessità di un registro se si trattano categorie particolari o trattamenti non occasionali; confermare il perimetro giuridico e la versione approvata del registro.
 
 ## Principi di decisione prima del rilascio
 
@@ -75,4 +75,4 @@ Secondo le [FAQ del Garante sul registro](https://www.garanteprivacy.it/registro
 - Verificato su GitHub main fdf8dcf833c4ffd4ed6e633240b483800c3aeab7 (01/12/2026): AGENTS, regole consenso/telemetria/erasure, pagine Privacy/Termini e quadro Cloudflare. La verifica del repository **non** prova l'uso da parte di utenti esterni.
 - Readback Cloudflare 16/12 in sola lettura: due D1 Production EU e cinque Worker, configurazioni di accesso/erasure abilitate; [registro fornitori](vendor-transfer-register.md). Nessuna lettura dei contenuti utenti, prova di cancellazione, test D1 in scrittura o audit dei log.
 - Fonti normative da sottoporre a validazione: [GDPR artt. 6–9, 12–22, 30, 35](https://eur-lex.europa.eu/legal-content/IT/TXT/?uri=CELEX:32016R0679), [EDPB diritto d'accesso](https://www.edpb.europa.eu/documents/guideline/guidelines-012022-on-data-subject-rights-right-of-access_it), [Garante DPIA](https://www.garanteprivacy.it/valutazione-d-impatto-della-protezione-dei-dati-dpia-).
-- **Revisioni legali richieste:** valutazione ruolo, basi per ciascuna riga, minimizzazione, DPIA, retention, contratti, diritti e versioni pubbliche. Data/firma del revisore: **mancanti**.
+- **Revisioni legali richieste:** valutazione ruolo, basi per ciascuna riga, minimizzazione, DPIA, retention, contratti, diritti e versioni pubbliche. Data ed esito della revisione: **mancanti**.
