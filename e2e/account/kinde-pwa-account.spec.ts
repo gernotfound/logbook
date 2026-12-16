@@ -3,12 +3,13 @@ import { expect, test, type Page } from '../fixtures';
 import { withKindeHostedPwa } from './kindeHostedFixture';
 import { openKindeAccountArchive, readKindeSealedArchive } from './kindeReplicaFixture';
 
-async function signIn(page: Page) {
+async function signIn(page: Page, prepareRenewedDevice = false) {
     await page.getByRole('button', { name: 'Accedi al tuo account' }).click();
     await expect.poll(async () =>
         await page.getByText('Identità e consenso verificati.', { exact: true }).isVisible()
         || await page.getByRole('button', { name: 'Conferma consenso' }).isVisible()
         || await page.getByRole('navigation', { name: 'Navigazione principale' }).isVisible()
+        || (prepareRenewedDevice && await page.getByRole('region', { name: 'Preparazione nuovo archivio' }).isVisible())
     ).toBe(true);
     const cookies = await page.context().cookies(page.url());
     expect(cookies.find(cookie => cookie.name === '__Host-logbook_session')).toMatchObject({
@@ -431,9 +432,12 @@ test('downloads and restores a Kinde account backup from Settings across two pro
     });
 });
 
-test('finishes terminal health erasure through the PWA on only the device that confirms', async ({ browser }) => {
+for (const onlineAccount of [false, true]) test(
+    onlineAccount ? 'P4 erases the prior health generation and saves again through a renewed consent'
+        : 'finishes terminal health erasure through the PWA on only the device that confirms',
+    async ({ browser }) => {
     test.setTimeout(90_000);
-    await withKindeHostedPwa(browser, async ({ first, second, receipts, finishHealthErasure }) => {
+    await withKindeHostedPwa(browser, async ({ first, second, receipts, finishHealthErasure, activeReplicaCount }) => {
         await signIn(first);
         await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
         await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
@@ -468,6 +472,10 @@ test('finishes terminal health erasure through the PWA on only the device that c
             .getByRole('button', { name: 'Home', exact: true }).click();
         await first.getByRole('button', { name: 'Apri impostazioni' }).click();
         await first.getByRole('button', { name: /Privacy/ }).click();
+        // A newly authenticated realm can reseal the authoritative P4 view.
+        // Freeze the ciphertext at the withdrawal boundary itself.
+        const beforeWithdrawal = await readKindeSealedArchive(first, owner);
+        expect(beforeWithdrawal).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
         await first.getByRole('checkbox', { name: /Confermo di voler revocare il consenso/ }).check();
         await first.getByRole('button', { name: 'Revoca consenso e avvia cancellazione' }).click();
         await expect(first.getByText('Le funzioni fitness sono sospese.', { exact: false })).toBeVisible();
@@ -476,7 +484,7 @@ test('finishes terminal health erasure through the PWA on only the device that c
             name: 'Rimuovi i dati sanitari da questo dispositivo', exact: true,
         });
         await expect(cleanup(first)).toHaveCount(0);
-        expect(await readKindeSealedArchive(first, owner)).toBe(retainedArchive);
+        expect(await readKindeSealedArchive(first, owner)).toBe(beforeWithdrawal);
 
         await finishHealthErasure();
         for (const [page, theme, viewport] of [
@@ -500,16 +508,41 @@ test('finishes terminal health erasure through the PWA on only the device that c
             hasText: 'I dati sanitari di questo account sono stati rimossi dal dispositivo.',
         })).toBeVisible();
         expect(await readKindeSealedArchive(second, owner)).toBeUndefined();
-        expect(await readKindeSealedArchive(first, owner)).toBe(retainedArchive);
+        expect(await readKindeSealedArchive(first, owner)).toBe(beforeWithdrawal);
         const marker = `logbook:v2:${owner}:health-consent-withdrawal`;
         expect(await second.evaluate(key => localStorage.getItem(key), marker)).toBe('withdrawn');
         await expect(second.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
-    });
+        if (!onlineAccount) return;
+
+        expect(receipts()).toBe(0);
+        const renewed = second.getByRole('region', { name: 'Nuovo consenso sanitario' });
+        await renewed.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await renewed.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await renewed.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await renewed.getByRole('button', { name: 'Conferma consenso' }).click();
+        await expect(second.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
+        await signIn(second, true);
+        const prepare = second.getByRole('region', { name: 'Preparazione nuovo archivio' });
+        await prepare.getByRole('checkbox', { name: /Confermo la rimozione dei dati sanitari locali precedenti/ }).check();
+        await prepare.getByRole('button', { name: 'Prepara nuovo archivio' }).click();
+        await openKindeAccountArchive(second, 'data', 'Biometria');
+        const height = second.getByLabel(/^Altezza/);
+        await expect(height).toHaveValue('');
+        await height.fill('191');
+        await second.getByRole('button', { name: 'Salva profilo biometrico' }).click();
+        await expect.poll(receipts).toBe(1);
+        await expect(height).toHaveValue('191');
+        expect(activeReplicaCount()).toBe(0);
+        expect(await readKindeSealedArchive(first, owner)).toBe(beforeWithdrawal);
+    }, { onlineAccount });
 });
 
-test('moves a real guest archive to a newly registered Kinde account only after explicit confirmation', async ({ browser }) => {
+for (const onlineAccount of [false, true]) test(
+    onlineAccount ? 'P4 transfers the encrypted guest archive once and preserves the original device copy'
+        : 'moves a real guest archive to a newly registered Kinde account only after explicit confirmation',
+    async ({ browser }) => {
     test.setTimeout(90_000);
-    await withKindeHostedPwa(browser, async ({ first, second, sessions, receipts, oauthStatuses }) => {
+    await withKindeHostedPwa(browser, async ({ first, second, sessions, receipts, oauthStatuses, activeReplicaCount }) => {
         await test.step('Open, write and reload the guest vault', async () => {
             await first.bringToFront();
             await first.getByRole('button', { name: 'Continua senza account' }).click();
@@ -571,6 +604,7 @@ test('moves a real guest archive to a newly registered Kinde account only after 
             await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
             expect(sessions()).toBe(1);
             expect(receipts()).toBe(0);
+            const guestArchive = await readKindeSealedArchive(first, 'guest');
             await progress.getByRole('button', { name: 'Riprendi il trasferimento' }).click();
             // The import's receipt and its finalization precede the ordinary
             // automatic archive readiness. Do not retry the transfer or click
@@ -580,6 +614,10 @@ test('moves a real guest archive to a newly registered Kinde account only after 
             await openKindeAccountArchive(first, 'data', 'Biometria');
             await expect(first.getByLabel(/^Altezza/)).toHaveValue('181');
             expect(await readKindeSealedArchive(first, 'guest')).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
+            if (onlineAccount) {
+                expect(await readKindeSealedArchive(first, 'guest')).toBe(guestArchive);
+                expect(activeReplicaCount()).toBe(0);
+            }
             expect(receipts()).toBe(1);
 
             await signIn(second);
@@ -588,7 +626,7 @@ test('moves a real guest archive to a newly registered Kinde account only after 
             expect(receipts()).toBe(1);
         });
 
-    }, { guestTransfer: true });
+    }, { guestTransfer: true, onlineAccount });
 });
 
 test('the public login handles a full owner registry, confirms retirement, and opens Home on the new browser', async ({ browser }) => {
@@ -947,6 +985,53 @@ test('the real P4 biometric editor keeps an encrypted draft through reload and c
         await expect.poll(rawDraft).toEqual([]);
         expect(activeReplicaCount()).toBe(0);
         expect(onlineActivationReceipts()).toBe(1);
+    }, { onlineAccount: true });
+});
+
+test('P4 shows the current profile when a saved field diverges and saves only a fresh edit', async ({ browser }) => {
+    test.setTimeout(120_000);
+    await withKindeHostedPwa(browser, async ({ first, second, receipts }) => {
+        await first.bringToFront();
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        const height = first.getByLabel(/^Altezza/);
+        const dob = first.getByLabel('Data di nascita');
+        await height.fill('184');
+        await dob.fill('2000-01-01');
+        const rawDraft = () => first.evaluate(() => Object.keys(localStorage)
+            .filter(key => key.endsWith(':sealed:draft_profile')).map(key => localStorage.getItem(key)));
+        const original = await rawDraft();
+        expect(original).toHaveLength(1);
+        expect(receipts()).toBe(0);
+
+        await second.bringToFront();
+        await signIn(second);
+        await openKindeAccountArchive(second, 'data', 'Biometria');
+        await second.getByLabel(/^Altezza/).fill('190');
+        await second.getByRole('button', { name: 'Salva profilo biometrico' }).click();
+        await expect.poll(receipts).toBe(1);
+
+        await first.bringToFront();
+        await first.reload();
+        await signIn(first);
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        await expect(height).toHaveValue('190');
+        await expect(dob).toHaveValue('2000-01-01');
+        await expect(first.getByText(/Per i campi in conflitto sono visibili i dati attuali/)).toBeVisible();
+        await expect(first.getByRole('button', { name: /Confronta bozza/ })).toHaveCount(0);
+        expect(await rawDraft()).toEqual(original);
+        expect(receipts()).toBe(1);
+
+        await height.fill('191');
+        await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
+        await expect.poll(receipts).toBe(2);
+        await expect(height).toHaveValue('191');
+        await expect(dob).toHaveValue('2000-01-01');
+        await expect.poll(async () => (await rawDraft())[0]).toMatch(/^tlb-sealed:v1:/);
     }, { onlineAccount: true });
 });
 
