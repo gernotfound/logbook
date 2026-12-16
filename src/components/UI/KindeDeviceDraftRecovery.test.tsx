@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KindeDeviceDraftRecovery } from './KindeDeviceDraftRecovery';
 import { useDialogStore } from '../../store/useDialogStore';
@@ -23,9 +23,9 @@ function mount() {
     return render(<KindeDeviceDraftRecovery scope={scope} label="porzione"
         inspect={inspect} current={current} apply={apply} />);
 }
-const compare = () => fireEvent.click(screen.getByRole('button', { name: /Confronta bozza porzione/ }));
+const recover = () => fireEvent.click(screen.getByRole('button', { name: 'Recupera bozza porzione' }));
 function requestRecovery() {
-    fireEvent.click(screen.getByRole('button', { name: 'Recupera modifica' }));
+    recover();
     expect(useDialogStore.getState()).toMatchObject({ isOpen: true, type: 'confirm', title: 'Conferma recupero' });
 }
 const answer = async (approved: boolean) => {
@@ -47,62 +47,59 @@ afterEach(() => {
 });
 
 describe('device draft recovery confirmation', () => {
-    it('shows the effective result, and cancel never submits a change', async () => {
+    it('never displays competing values, and cancel never submits a change', async () => {
         mount();
         expect(inspect).not.toHaveBeenCalled();
-        compare();
-        const section = screen.getByRole('region', { name: 'Confronto bozza porzione' });
-        const result = within(section).getByText('Risultato dopo la conferma').nextElementSibling;
-        expect(result).not.toBeNull();
-        expect(within(result as HTMLElement).getByText('Cena')).toBeTruthy();
-        expect(apply).not.toHaveBeenCalled();
         requestRecovery();
+        expect(screen.queryByText('Confronto delle modifiche')).toBeNull();
+        expect(screen.queryByText('Cena')).toBeNull();
+        expect(apply).not.toHaveBeenCalled();
         await answer(false);
         expect(apply).not.toHaveBeenCalled();
-        compare();
         requestRecovery();
         await answer(true);
         expect(apply).toHaveBeenCalledExactlyOnceWith(available);
     });
 
-    it.each(['conflict', 'invalid'] as const)('does not offer recovery for %s', status => {
+    it.each(['conflict', 'invalid'] as const)('reports a preserved draft without applying %s', status => {
         inspect.mockReturnValue({ ...available, status });
         mount();
-        compare();
-        const action = screen.getByRole('button', { name: 'Recupera modifica' }) as HTMLButtonElement;
-        expect(action.disabled).toBe(true);
-        fireEvent.click(action);
+        recover();
+        expect(screen.getByRole('status').textContent).toContain('La bozza resta su questo dispositivo');
         expect(useDialogStore.getState().isOpen).toBe(false);
         expect(apply).not.toHaveBeenCalled();
-        expect(screen.queryByText('Risultato dopo la conferma')).toBeNull();
     });
 
-    it('shows retained conflicts separately from the result and requires explicit confirmation', async () => {
+    it('confirms only compatible changes without displaying retained fields', async () => {
         const partial = { ...available, retained: { height: '184' } };
         inspect.mockReturnValue(partial);
         mount();
-        compare();
-        const retained = screen.getByText('Modifiche in conflitto conservate sul dispositivo').nextElementSibling;
-        expect(retained).not.toBeNull();
-        expect(within(retained as HTMLElement).getByText('184')).toBeTruthy();
         requestRecovery();
+        expect(screen.queryByText('184')).toBeNull();
         expect(useDialogStore.getState().message).toContain('Le altre rimarranno sul dispositivo');
         await answer(true);
         expect(apply).toHaveBeenCalledExactlyOnceWith(partial);
     });
 
-    it('requires a new comparison when the input changes during confirmation', async () => {
+    it('reconciles an exact equivalent without asking for confirmation', async () => {
+        const equivalent = { ...available, status: 'already-current' as const };
+        inspect.mockReturnValue(equivalent);
         mount();
-        compare();
+        await act(async () => { recover(); });
+        expect(useDialogStore.getState().isOpen).toBe(false);
+        expect(apply).toHaveBeenCalledExactlyOnceWith(equivalent);
+    });
+
+    it('requires a new attempt when the input changes during confirmation', async () => {
+        mount();
         requestRecovery();
         inspect.mockReturnValue({ ...available, proposed: { quantity: '180', meal: 'Pranzo' },
             result: { quantity: 180, meal: 'Cena' } });
         await answer(true);
         expect(apply).not.toHaveBeenCalled();
         expect(useDialogStore.getState()).toMatchObject({ isOpen: true, type: 'alert',
-            message: 'La bozza o i dati sono cambiati. Ripeti il confronto.' });
+            message: 'La bozza o i dati sono cambiati. Riprova il recupero.' });
         await answer(true);
-        compare();
         requestRecovery();
         await answer(true);
         expect(apply).toHaveBeenCalledExactlyOnceWith(inspect.mock.results.at(-1)?.value);
@@ -111,7 +108,6 @@ describe('device draft recovery confirmation', () => {
     it.each(['offline', 'pagehide', 'freeze', 'owner-change', 'unmount'] as const)(
         'rejects confirmation after %s without applying the preview', async reason => {
             const view = mount();
-            compare();
             requestRecovery();
             // The late answer is delivered through the original queue, even
             // if the form has been hidden or unmounted.
