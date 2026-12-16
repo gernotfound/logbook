@@ -4,12 +4,13 @@ import { SupplementCard } from './SupplementCard';
 import { SupplementEditorForm } from './SupplementEditorForm';
 
 export function NutritionSupplementsForm({
-    editor, date, setSelectedDate, intakeDisabled, closeDisabled,
+    editor, date, setSelectedDate, intakeDisabled, intakeInputDisabled, closeDisabled,
 }: {
     editor: ReturnType<typeof useNutritionSupplementEditor>;
     date: string;
     setSelectedDate?: (date: string) => void;
     intakeDisabled?: (id: string) => boolean;
+    intakeInputDisabled?: boolean;
     closeDisabled?: boolean;
 }) {
     return (
@@ -27,7 +28,7 @@ export function NutritionSupplementsForm({
                     <SupplementCard key={supplement.id} supplement={supplement}
                         intakes={editor.intakesBySupplement.get(supplement.id) ?? []}
                         quickInput={editor.quickInputs[supplement.id]}
-                        intakeDisabled={intakeDisabled?.(supplement.id)}
+                        intakeDisabled={intakeDisabled?.(supplement.id)} intakeInputDisabled={intakeInputDisabled}
                         onQuickInputChange={value => editor.changeQuickInput(supplement.id, value)}
                         onEdit={() => editor.openForm(supplement)}
                         onDuplicate={() => editor.duplicate(supplement)}

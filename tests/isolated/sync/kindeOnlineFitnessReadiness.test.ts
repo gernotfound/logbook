@@ -514,6 +514,57 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
+    it('saves fresh supplement edits and preserves the earlier form and dated quantity after the unit changes', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const first = await openKindeOnlineFitnessRealm(options);
+            const date = '2026-11-20';
+            const supplement = { id: 'supp-a', name: 'Integratore A', unit: 'g', target: 5, portion: 2 };
+            await first.submit({ type: 'supplement.upsert', supplement });
+            const previous = await first.openSupplementDraft();
+            previous.startForm(supplement.id);
+            previous.writeForm('target', '6');
+            const prior = previous.writeIntake(date, supplement.id, '4').intakes[0];
+            const key = protectedDeviceKey('draft_supplements', owner);
+            const sealed = localStorage.getItem(key);
+            first.close();
+
+            const newer = { ...supplement, target: 7, unit: 'mg' };
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 2),
+                operation: { type: 'supplement.edit', supplement: newer } })).toEqual({ kind: 'acknowledged' });
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                const restored = await next.openSupplementDraft();
+                await expect(next.saveSupplementDraft(restored)).rejects.toThrow('Integratore cambiato');
+                expect(localStorage.getItem(key)).toBe(sealed);
+                expect(restored.startForm(supplement.id).form?.values).toMatchObject({ target: '7', unit: 'mg' });
+                restored.writeForm('target', '8');
+                expect(await next.saveSupplementDraft(restored)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+                const dose = await next.openSupplementDraft();
+                await expect(next.saveSupplementIntakeDraft(dose, { kind: 'supplement-intake', date, supplementId: supplement.id }))
+                    .rejects.toThrow('Integratore cambiato');
+                const latest = dose.writeIntake(date, supplement.id, '9').intakes[0];
+                expect(latest.id).not.toBe(prior.id);
+                expect(latest.basis.unit).toBe('mg');
+                expect(await next.saveSupplementIntakeDraft(dose, { kind: 'supplement-intake', date, supplementId: supplement.id }))
+                    .toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+                expect(next.snapshot()?.data.supplements).toMatchObject([{ ...newer, target: 8 }]);
+                expect(next.snapshot()?.data.nutrition?.[date]?.supplementsIntake).toMatchObject([{ id: latest.id, amount: 9 }]);
+                expect(f.count('online_sync_receipts', uid)).toBe(4);
+            } finally { next.close(); }
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const evidence = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                expect(JSON.parse(evidence.device.recovery.draft_supplements).data).toMatchObject({
+                    form: null, intakes: [], retainedForms: [{ values: { target: '6', unit: 'g' } }],
+                    retainedIntakes: [{ id: prior.id, date, amount: '4', basis: { unit: 'g' } }],
+                });
+            } finally { grant.release(); }
+        } finally { f.close(); }
+    });
+
     it.each(['compatible', 'equivalent', 'dose-conflict', 'removed'] as const)(
         'recovers a supplement form without consuming the other dated inputs (%s)', async mode => {
         const f = await createCloudKeyHttpFixture([uid]);
@@ -754,7 +805,21 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(next.snapshot()?.data.nutrition?.[date]?.meals).toEqual([expect.objectContaining({ id: meal.id, quantity: 120, meal: 'Pranzo' })]);
                 expect(localStorage.getItem(slot)).toBe(raw);
                 expect(f.count('online_sync_receipts', uid)).toBe(2);
+                const fresh = restored.start(date, meal.id);
+                expect(fresh.values).toMatchObject({ quantity: 120, meal: 'Pranzo' });
+                restored.write({ ...fresh.values, quantity: '130' });
+                expect(await next.saveMealPortionDraft(restored)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+                expect(next.snapshot()?.data.nutrition?.[date]?.meals).toMatchObject([{ id: meal.id, quantity: 130, meal: 'Pranzo' }]);
+                expect(localStorage.getItem(slot)).toMatch(/^tlb-sealed:v1:/);
+                expect(f.count('online_sync_receipts', uid)).toBe(3);
             } finally { next.close(); }
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const evidence = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                expect(JSON.parse(evidence.device.recovery.draft_meal_portion).data).toMatchObject({
+                    active: null, retained: [{ date, values: { quantity: '150', meal: 'Cena' } }],
+                });
+            } finally { grant.release(); }
         } finally { f.close(); }
     });
 
@@ -1016,7 +1081,21 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(localStorage.getItem(slot)).toBe(raw);
                 expect(next.snapshot()?.data.customFoods?.find(item => item.id === food.id)?.name).toBe('Nuovo server');
                 expect(f.count('online_sync_receipts', uid)).toBe(2);
+                const fresh = recovered.start('archive', food.id);
+                expect(fresh.values.name).toBe('Nuovo server');
+                recovered.write({ ...fresh.values, name: 'Ultima modifica' });
+                expect(await next.saveCustomFoodDraft(recovered)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+                expect(next.snapshot()?.data.customFoods?.find(item => item.id === food.id)?.name).toBe('Ultima modifica');
+                expect(localStorage.getItem(slot)).toMatch(/^tlb-sealed:v1:/);
+                expect(f.count('online_sync_receipts', uid)).toBe(3);
             } finally { next.close(); }
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const evidence = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                expect(JSON.parse(evidence.device.recovery.draft_custom_food).data).toMatchObject({
+                    active: null, retained: [{ id: food.id, values: { name: 'Bozza locale' } }],
+                });
+            } finally { grant.release(); }
         } finally { f.close(); }
     });
 

@@ -21,8 +21,8 @@ export function useKindeSupplementEditor(realm: Realm, snapshot: Snapshot | null
     const record = handle ? local?.record ?? handle.initial : null;
     const form = record?.form;
     const submitted = !!record?.submitted;
-    const formVisible = !!form && (local?.formVisible ?? true);
     const staleForm = !!form && !!snapshot && !supplementFormMatches(form, snapshot.data);
+    const formVisible = !!form && (!staleForm || submitted) && (local?.formVisible ?? true);
     const current = () => !!lease.entry?.isCurrent() && !!realm.captureEditWitness()?.isCurrent();
     const update = (operation: (draft: KindeSupplementDraft) => SupplementDraftRecord, visible = formVisible) => {
         if (!handle || !current() || submitted) return false;
@@ -72,7 +72,7 @@ export function useKindeSupplementEditor(realm: Realm, snapshot: Snapshot | null
     const entries = (record?.intakes ?? []).map(entry => ({
         ...entry, stale: !!snapshot && !supplementIntakeMatches(entry, snapshot.data),
     }));
-    for (const entry of entries) if (entry.date === date) quickInputs[entry.basis.id] = entry.amount;
+    for (const entry of entries) if (entry.date === date && !entry.stale) quickInputs[entry.basis.id] = entry.amount;
     const recover = (review: SupplementRecoveryReview) => lease.save((realm, draft) => realm.saveSupplementDraft(draft, review));
     const formRecovery = handle && staleForm && !submitted ? { scope: handle, inspect: handle.reviewFormRecovery, current, apply: recover } : null;
     const intakeRecovery = (id: string) => handle && !submitted && entries.some(entry => entry.id === id && entry.stale) ? {
@@ -86,6 +86,7 @@ export function useKindeSupplementEditor(realm: Realm, snapshot: Snapshot | null
             saving: !handle || submitted || staleForm, quickInputs,
             openForm, closeForm, save, changeForm, changeQuickInput, recordIntake,
         },
+        intakeInputDisabled: !handle || submitted,
         intakeDisabled: (id: string) => !handle || submitted || entries.some(entry => entry.date === date && entry.basis.id === id && entry.stale),
         discardForm: async () => { if (form) await confirmDiscard(draft => draft.discardForm(form)); },
         discardIntake: async (id: string) => {

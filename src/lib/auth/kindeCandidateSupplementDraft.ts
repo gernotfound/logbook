@@ -29,6 +29,7 @@ const selectionSchema = z.discriminatedUnion('kind', [
 const recordSchema = z.strictObject({
     version: z.literal(1), submitted: z.boolean(), selection: selectionSchema.nullable(),
     form: formSchema.nullable(), intakes: z.array(intakeSchema),
+    retainedForms: z.array(formSchema).optional(), retainedIntakes: z.array(intakeSchema).optional(),
 }).refine(record => {
     const selection = record.selection;
     return record.submitted === (selection !== null)
@@ -137,7 +138,8 @@ function afterResolution(record: SupplementDraftRecord): SupplementDraftRecord |
     const remaining = { ...record, submitted: false, selection: null,
         form: selection.kind === 'form' ? null : record.form,
         intakes: selection.kind === 'intake' ? record.intakes.filter(item => item.id !== selection.id) : record.intakes };
-    return remaining.form || remaining.intakes.length ? remaining : null;
+    return remaining.form || remaining.intakes.length || remaining.retainedForms?.length || remaining.retainedIntakes?.length
+        ? remaining : null;
 }
 
 /** One owner/consent-bound device record, many independent date/ID inputs.
@@ -151,7 +153,8 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
     });
     try {
         const store = (next: SupplementDraftRecord) => {
-            if (!next.form && !next.intakes.length) device.clear(); else device.persist(next);
+            if (!next.form && !next.intakes.length && !next.retainedForms?.length && !next.retainedIntakes?.length) device.clear();
+            else device.persist(next);
             return structuredClone(device.current());
         };
         const changeIntake = (date: string, supplementId: string, amount?: string) => {
@@ -159,13 +162,18 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
             const current = device.editable();
             const existing = current.intakes.find(item => item.date === date && item.basis.id === supplementId);
             if (existing && amount === undefined) return structuredClone(current);
-            if (existing && !supplementIntakeMatches(existing, data)) throw new Error('Integratore cambiato: quantità originale conservata.');
-            const basis = existing?.basis ?? basisFor(data, supplementId);
+            const remainsCurrent = existing && supplementIntakeMatches(existing, data);
+            const basis = remainsCurrent ? existing.basis : basisFor(data, supplementId);
             if (!basis) throw new Error('Integratore non più presente.');
-            const entry = intakeSchema.parse(existing ? { ...existing, amount } : {
+            const entry = intakeSchema.parse(remainsCurrent ? { ...existing, amount } : {
                 id: generateId('intake'), date, basis, amount: amount ?? basis.portion?.toString() ?? '',
             });
-            return store({ ...current, intakes: [...current.intakes.filter(item => item.id !== entry.id), entry] });
+            // A new typed quantity uses the verified unit. Never assign the
+            // old input or intake identity to changed supplement metadata.
+            const retainedIntakes = existing && !remainsCurrent
+                ? [...(current.retainedIntakes ?? []), existing] : current.retainedIntakes;
+            return store({ ...current, intakes: [...current.intakes.filter(item => item.id !== existing?.id), entry],
+                ...(retainedIntakes ? { retainedIntakes } : {}) });
         };
         const prepareForm = (current: UserData, selection?: SupplementFormRecoveryReview) => {
             const submitted = device.editable();
@@ -217,7 +225,7 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
                 initial: structuredClone(device.current()),
                 startForm: id => {
                     const current = device.editable();
-                    if (current.form) {
+                    if (current.form && supplementFormMatches(current.form, data)) {
                         if (id !== undefined && (current.form.basis === null || current.form.id !== id)) {
                             throw new Error('Riprendi la scheda in corso prima di aprirne un’altra.');
                         }
@@ -225,7 +233,9 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
                     }
                     const basis = id === undefined ? null : basisFor(data, id);
                     if (id !== undefined && !basis) throw new Error('Integratore non più presente.');
-                    return store({ ...current, form: formSchema.parse({ id: id ?? generateId('supp'), basis, values: supplementFormFrom(basis) }) });
+                    const retainedForms = current.form ? [...(current.retainedForms ?? []), current.form] : current.retainedForms;
+                    return store({ ...current, form: formSchema.parse({ id: id ?? generateId('supp'), basis, values: supplementFormFrom(basis) }),
+                        ...(retainedForms ? { retainedForms } : {}) });
                 },
                 writeForm: (field, value) => {
                     const current = device.editable();

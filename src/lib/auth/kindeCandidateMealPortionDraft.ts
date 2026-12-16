@@ -17,7 +17,9 @@ const basisSchema = z.custom<LoggedMealItem>(value => {
 });
 const dateSchema = z.string().refine(value => { try { return requireDate(value) === value; } catch { return false; } });
 const activeSchema = z.strictObject({ date: dateSchema, basis: basisSchema, values: valuesSchema });
-const recordSchema = z.strictObject({ version: z.literal(1), submitted: z.boolean(), active: activeSchema.nullable() })
+const recordSchema = z.strictObject({
+    version: z.literal(1), submitted: z.boolean(), active: activeSchema.nullable(), retained: z.array(activeSchema).optional(),
+})
     .refine(value => !value.submitted || value.active !== null);
 type RecordDraft = z.infer<typeof recordSchema>;
 export type ActiveMealPortionDraft = z.infer<typeof activeSchema>;
@@ -87,6 +89,7 @@ export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope,
     const device = await openKindeCatalogDraft<RecordDraft>({
         ...scope, key: 'draft_meal_portion', parse: value => recordSchema.parse(value),
         initialize: () => ({ version: 1, submitted: false, active: null }),
+        afterResolution: record => record.retained?.length ? { ...record, submitted: false, active: null } : null,
     });
     try {
         const prepare = (current: UserData, removing: boolean, selection?: MealPortionRecoveryReview) => {
@@ -117,7 +120,7 @@ export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope,
                 initial: structuredClone(device.current()),
                 start: (date, id) => {
                     const current = device.editable();
-                    if (current.active) {
+                    if (current.active && matches(current.active, data)) {
                         if (current.active.date !== date || current.active.basis.id !== id) {
                             throw new Error('Riprendi la bozza in corso prima di modificare un altro pasto.');
                         }
@@ -126,7 +129,10 @@ export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope,
                     const original = findMeal(data, date, id);
                     if (!original) throw new Error('Alimento non più presente nella giornata.');
                     const active = activeSchema.parse({ date, basis: sanitizeDocumentValues(original), values: mealPortionValues(original) });
-                    device.persist({ ...current, active });
+                    // Opening a new edit takes the verified current basis and
+                    // keeps the divergent input outside the active form.
+                    const retained = current.active ? [...(current.retained ?? []), current.active] : current.retained;
+                    device.persist({ ...current, active, ...(retained ? { retained } : {}) });
                     return structuredClone(active);
                 },
                 write: values => {
@@ -149,7 +155,10 @@ export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope,
                     const current = device.editable();
                     if (!current.active || !matches(current.active, data) || !equal(current.active.values, mealPortionValues(current.active.basis))) return false;
                     // Closing a never-modified editor is not a recovery action.
-                    device.discard();
+                    if (current.retained?.length) {
+                        device.persist({ ...current, active: null });
+                        device.close();
+                    } else device.discard();
                     return true;
                 },
                 close: device.close, discard: device.discard,

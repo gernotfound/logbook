@@ -95,7 +95,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
             <p role="status">{customFood.submitted ? 'Salvataggio alimento da verificare. Bozza conservata.' : customFood.stale ? 'Bozza alimento divergente conservata.' : 'Bozza alimento cifrata conservata su questo dispositivo.'}</p>
             {customFood.recovery && <KindeDeviceDraftRecovery label="alimento" {...customFood.recovery} />}
             {!customFood.submitted && <>
-                {!customFood.visibleIn(tab) && <button type="button" className="btn" onClick={() => customFood.start(tab)}>Riprendi bozza alimento</button>}
+                {!customFood.stale && !customFood.visibleIn(tab) && <button type="button" className="btn" onClick={() => customFood.start(tab)}>Riprendi bozza alimento</button>}
                 <button type="button" className="btn" onClick={() => { void customFood.discard(); }}>Elimina bozza locale</button>
             </>}
         </div>}
@@ -140,7 +140,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
                     {online && supplementDraft.form && <div>
                         <p role="status">{supplementDraft.staleForm ? 'Scheda integratore divergente conservata.' : 'Bozza integratore cifrata conservata su questo dispositivo.'}</p>
                         {supplementDraft.formRecovery && <KindeDeviceDraftRecovery label="scheda integratore" {...supplementDraft.formRecovery} />}
-                        {!supplementDraft.formVisible && <button type="button" className="btn" onClick={() => supplementDraft.editor.openForm()}>Riprendi scheda</button>}
+                        {!supplementDraft.staleForm && !supplementDraft.formVisible && <button type="button" className="btn" onClick={() => supplementDraft.editor.openForm()}>Riprendi scheda</button>}
                         {!supplementDraft.submitted && <button type="button" className="btn" onClick={() => { void supplementDraft.discardForm(); }}>Elimina bozza scheda</button>}
                     </div>}
                     {online && supplementDraft.entries.map(entry => {
@@ -156,7 +156,8 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
                     <NutritionSupplementsForm editor={online ? { ...supplementEditor, ...supplementDraft.editor } : supplementEditor}
                         date={date} setSelectedDate={selectDate}
                         closeDisabled={online ? false : undefined}
-                        intakeDisabled={online ? supplementDraft.intakeDisabled : undefined} />
+                        intakeDisabled={online ? supplementDraft.intakeDisabled : undefined}
+                        intakeInputDisabled={online ? supplementDraft.intakeInputDisabled : undefined} />
                 </>}
                 {tab === 'archive' && <NutritionFoodArchiveForm editor={online ? {
                     ...foodArchive, showModal: customFood.visibleIn('archive'), editingFoodId: customFood.editingId,

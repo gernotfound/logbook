@@ -80,6 +80,6 @@ export function useKindeCustomFoodEditor(realm: Realm, snapshot: Snapshot | null
         start, close, save, setValues,
         values: active?.values ?? emptyCustomFoodDraft(),
         editingId: active && active.basis !== null ? active.id : null,
-        visibleIn: (location: CustomFoodLocation) => visible && active?.location === location,
+        visibleIn: (location: CustomFoodLocation) => visible && !stale && active?.location === location,
     };
 }

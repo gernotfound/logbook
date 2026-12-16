@@ -18,7 +18,9 @@ const valuesSchema = z.strictObject({
 const activeSchema = z.strictObject({
     id: idSchema, basis: z.union([z.null(), z.record(z.string(), z.json())]), location: z.enum(['meals', 'archive']), values: valuesSchema,
 }).refine(record => record.basis === null || normalizeBusinessId(record.basis.id) === normalizeBusinessId(record.id));
-const recordSchema = z.strictObject({ version: z.literal(1), submitted: z.boolean(), active: activeSchema.nullable() })
+const recordSchema = z.strictObject({
+    version: z.literal(1), submitted: z.boolean(), active: activeSchema.nullable(), retained: z.array(activeSchema).optional(),
+})
     .refine(record => !record.submitted || record.active !== null);
 type RecordDraft = z.infer<typeof recordSchema>;
 export type ActiveCustomFoodDraft = z.infer<typeof activeSchema>;
@@ -106,6 +108,7 @@ export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, 
     const device = await openKindeCatalogDraft<RecordDraft>({
         ...scope, key: 'draft_custom_food', parse: value => recordSchema.parse(value),
         initialize: () => ({ version: 1, submitted: false, active: null }),
+        afterResolution: record => record.retained?.length ? { ...record, submitted: false, active: null } : null,
     });
     try {
         const prepare = (current: UserData, selection?: CustomFoodRecoveryReview) => {
@@ -133,7 +136,7 @@ export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, 
                 initial: structuredClone(device.current()),
                 start: (location, editingId) => {
                     const current = device.editable();
-                    if (current.active) {
+                    if (current.active && matches(current.active, data.customFoods)) {
                         if (editingId !== undefined && (current.active.basis === null
                             || normalizeBusinessId(current.active.id) !== normalizeBusinessId(editingId))) {
                             throw new Error('Riprendi la bozza in corso prima di aprire un altro alimento.');
@@ -146,7 +149,10 @@ export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, 
                         id: editingId ?? generateId('food'), basis: basisFor(food), location,
                         values: food ? customFoodDraftFrom(food) : emptyCustomFoodDraft(),
                     });
-                    device.persist({ ...current, active });
+                    // Opening a new edit takes the verified current basis and
+                    // keeps the divergent input outside the active form.
+                    const retained = current.active ? [...(current.retained ?? []), current.active] : current.retained;
+                    device.persist({ ...current, active, ...(retained ? { retained } : {}) });
                     return structuredClone(active);
                 },
                 write: values => {
@@ -171,7 +177,10 @@ export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, 
                     const { basis, values } = current.active;
                     const initial = basis === null ? emptyCustomFoodDraft() : customFoodDraftFrom(basis as unknown as Food);
                     if (!equal(values, initial)) return false;
-                    device.discard();
+                    if (current.retained?.length) {
+                        device.persist({ ...current, active: null });
+                        device.close();
+                    } else device.discard();
                     return true;
                 },
                 close: device.close, discard: device.discard,
