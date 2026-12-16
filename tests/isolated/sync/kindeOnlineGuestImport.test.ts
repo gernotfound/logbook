@@ -227,6 +227,40 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
         } finally { f.close(); }
     });
 
+    it('preserves a divergent guest copy after a committed transfer loses its reply, without replay or overwrite', async () => {
+        const f = await createCloudKeyHttpFixture([]);
+        try {
+            const saved = await prepared(f);
+            let dropped = false;
+            const lossy = options(f, (path, init, response) => {
+                if (path === '/v1/sync/online/bulk' && JSON.parse(String(init?.body)).phase === 'finish' && response.status === 200) {
+                    dropped = true; throw Error('lost final acknowledgement');
+                }
+                if (dropped && path === '/v1/sync/online/receipt') throw Error('connection interrupted');
+                return response;
+            });
+            expect(await runKindeOnlineGuestImport(lossy)).toEqual({ kind: 'receipt-recovery-required' });
+            expect(dropped).toBe(true);
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+            const staged = await get(accountKey);
+            const committedDocs = f.count('sync_documents', uid);
+            expect(committedDocs).toBe(12);
+            await set(guestKey, saved.changed);
+            await session(f, saved.admission);
+            const paths: string[] = [];
+            await expect(runKindeOnlineGuestImport(options(f, (path, _init, response) => {
+                paths.push(path); return response;
+            }))).rejects.toThrow();
+            expect(paths).not.toContain('/v1/sync/online/bulk');
+            expect(paths).not.toContain('/v1/sync/online/commit');
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+            expect(f.count('sync_documents', uid)).toBe(committedDocs);
+            expect(await get(accountKey)).toBe(staged);
+            expect(await get(guestKey)).toBe(saved.changed);
+            expect(await get(escrowKey)).toBe(saved.escrowBytes);
+        } finally { f.close(); }
+    });
+
     it('requires explicit fresh-session confirmation for an uncommitted import and preserves the abandoned sealed batch', async () => {
         const f = await createCloudKeyHttpFixture([]);
         try {

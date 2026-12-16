@@ -12,6 +12,8 @@ import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent, restore
 import { isVaultUnlocked, unlockVaultForOwner, requireUnlockedLocalKey } from '../../../src/lib/sync/secureArchiveSession';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
+import { withdrawKindeCandidateHealthConsent, reconcileKindeCandidateWithdrawal } from '../../../src/lib/auth/kindeCandidateWithdrawal';
+import { prepareKindeCandidateRightsJson } from '../../../src/lib/auth/kindeCandidateRightsExport';
 import { openKindeCandidateRoutineDraft } from '../../../src/lib/auth/kindeCandidateRoutineDraft';
 import { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenceJson, prepareKindeOnlineDeviceEvidenceJson } from '../../../src/lib/auth/kindeOnlineExport';
 import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
@@ -1262,6 +1264,48 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(await realm.revalidateForeground()).toBe(true);
                 expect(f.count('online_sync_receipts', uid)).toBe(2);
                 expect(f.count('sync_replicas', uid)).toBe(0);
+            } finally { realm.close(); }
+        } finally { f.close(); }
+    });
+
+    it('keeps P4 edits fenced after a lost withdrawal response and exports only still-readable cloud data', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const paths: string[] = [];
+            const client = firstPartySession(f, (path, _init, response) => {
+                paths.push(path);
+                if (path === '/v1/consent/withdraw' && response.status === 200) throw new Error('lost withdrawal response');
+                return response;
+            });
+            const options = { ...client, expected: principal };
+            const realm = await openKindeOnlineFitnessRealm(options);
+            try {
+                await expect(realm.submit({ type: 'profile.patch', patch: { height: '181' } }))
+                    .resolves.toMatchObject({ kind: 'cloud-acknowledged' });
+                const draft = await realm.openMeasurementDraft('2026-11-20');
+                draft.write({ ...draft.initial.values, weight: '81' });
+                const slot = protectedDeviceKey('draft_measurement', owner);
+                const ciphertext = localStorage.getItem(slot);
+                const marker = 'logbook:v2:' + owner + ':health-consent-withdrawal';
+                await expect(withdrawKindeCandidateHealthConsent({ ...options, confirmsErasure: true })).rejects.toThrow();
+                expect(localStorage.getItem(marker)).toBe('pending:1');
+                expect(f.count('health_erasure_jobs', uid)).toBe(1);
+                expect(realm.snapshot()).toBeNull();
+                expect(() => draft.write({ ...draft.initial.values, weight: '82' })).toThrow();
+                await expect(realm.saveMeasurementDraft(draft)).rejects.toThrow();
+                expect(localStorage.getItem(slot)).toBe(ciphertext);
+                await expect(reconcileKindeCandidateWithdrawal(options)).resolves.toEqual({ kind: 'withdrawal-proven' });
+                expect(localStorage.getItem(marker)).toBe('withdrawn');
+                const rights = JSON.parse((await prepareKindeCandidateRightsJson(options)).json);
+                expect(rights).toMatchObject({ type: 'rights-only',
+                    coverage: { includesDeviceDrafts: false, includesPendingJournal: false, restorableBackup: false } });
+                expect(rights.documents).toHaveLength(1);
+                expect(JSON.stringify(rights.documents)).toContain('"height":"181"');
+                expect(JSON.stringify(rights.documents)).not.toContain('"weight":"81"');
+                expect(paths.filter(path => path === '/v1/consent/withdraw')).toHaveLength(1);
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+                expect(localStorage.getItem(slot)).toBe(ciphertext);
             } finally { realm.close(); }
         } finally { f.close(); }
     });
