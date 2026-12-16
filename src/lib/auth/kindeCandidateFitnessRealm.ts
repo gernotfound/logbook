@@ -705,7 +705,7 @@ async function openFitnessRealm({
             measurementDraft?.handle.close();
             measurementDraft = null;
             return openKindeCandidateMeasurementDraft({
-                ...scope, date, day: data.nutrition?.[date], profile: data.profile,
+                ...scope, date, dayAtDate: day => data.nutrition?.[day], profile: data.profile,
             });
         }, draft => { measurementDraft = draft; }),
         saveRoutineDraft: saveDraft,
@@ -715,7 +715,7 @@ async function openFitnessRealm({
             sleepDraft?.handle.close();
             sleepDraft = null;
             return openKindeCandidateSleepDraft({
-                ...scope, date, day: data.nutrition?.[date],
+                ...scope, date, dayAtDate: day => data.nutrition?.[day],
             });
         }, draft => { sleepDraft = draft; }),
         saveSleepDraft: saveDraft,

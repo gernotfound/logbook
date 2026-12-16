@@ -1299,6 +1299,65 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
+    it.each(['sleep', 'measurement'] as const)('uses the verified %s for the draft’s original day and keeps its older input', async kind => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const date = '2026-11-20';
+            const name = kind === 'sleep' ? 'draft_sleep' : 'draft_measurement';
+            const key = protectedDeviceKey(name, owner);
+            const first = await openKindeOnlineFitnessRealm(options);
+            if (kind === 'sleep') {
+                const draft = await first.openSleepDraft(date);
+                draft.write({ ...draft.initial.values, sleepHours: '06:00' });
+            } else {
+                const draft = await first.openMeasurementDraft(date);
+                draft.write({ ...draft.initial.values, weight: '80' });
+            }
+            const sealed = localStorage.getItem(key);
+            first.close();
+
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'nutrition-day.patch', date, patch: kind === 'sleep' ? { sleepHours: '07:00' } : { weight: 85 } },
+            })).toEqual({ kind: 'acknowledged' });
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                const selectedDate = '2026-11-21';
+                if (kind === 'sleep') {
+                    const draft = await next.openSleepDraft(selectedDate);
+                    expect(draft.initial).toMatchObject({ date, values: { sleepHours: '07:00' } });
+                    expect(draft.hasRetainedInput).toBe(true);
+                    expect(localStorage.getItem(key)).toBe(sealed);
+                    await expect(next.saveSleepDraft(draft)).rejects.toThrow('Il sonno è cambiato');
+                    draft.write({ ...draft.initial.values, sleepHours: '08:00' });
+                    expect(await next.saveSleepDraft(draft)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+                    expect(next.snapshot()?.data.nutrition?.[date]?.sleepHours).toBe('08:00');
+                } else {
+                    const draft = await next.openMeasurementDraft(selectedDate);
+                    expect(draft.initial).toMatchObject({ date, values: { weight: '85' } });
+                    expect(draft.hasRetainedInput).toBe(true);
+                    expect(localStorage.getItem(key)).toBe(sealed);
+                    await expect(next.saveMeasurementDraft(draft)).rejects.toThrow('La misurazione è cambiata');
+                    draft.write({ ...draft.initial.values, weight: '90' });
+                    expect(await next.saveMeasurementDraft(draft)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+                    expect(next.snapshot()?.data.nutrition?.[date]?.weight).toBe(90);
+                }
+                expect(next.snapshot()?.data.nutrition?.[selectedDate]).toBeUndefined();
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+            } finally { next.close(); }
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const evidence = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                expect(JSON.parse(evidence.device.recovery[name]).data).toMatchObject({
+                    evidenceOnly: true, submitted: false, retained: [
+                        { date, values: kind === 'sleep' ? { sleepHours: '06:00' } : { weight: '80' } },
+                    ],
+                });
+            } finally { grant.release(); }
+        } finally { f.close(); }
+    });
+
     it('reuses the ordinary editor controllers and refreshes the same server archive', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
