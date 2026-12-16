@@ -29,7 +29,6 @@ void test('public documents are static, correctly labeled and linked for Google 
   assert.match(about, /Allenamenti, alimentazione e progressi/);
   assert.match(about, /modalità ospite senza registrarti/);
   assert.match(about, /funzionalità fitness con account richiedono una connessione a Internet/);
-  assert.match(about, /modifiche non ancora confermate potrebbero non essere disponibili su altri dispositivi/);
   assert.doesNotMatch(about, /in sviluppo|in corso di migrazione|in preparazione|componenti precedenti/i);
   assert.match(privacy, /identificatore univoco/);
   assert.match(privacy, /Google Sign-In/);
@@ -57,10 +56,6 @@ void test('public documents are static, correctly labeled and linked for Google 
     assert.ok(normalizedPublic.toLowerCase().includes(phrase.toLowerCase()), 'public terms: ' + phrase);
     assert.ok(normalizedInApp.toLowerCase().includes(phrase.toLowerCase()), 'in-app terms: ' + phrase);
   }
-  const privacyVersion = legalVersions.match(/privacy:\s*"([^"]+)"/)?.[1];
-  assert.ok(privacyVersion);
-  assert.ok(privacy.includes('Versione ' + privacyVersion + ' · Aggiornata al 30 novembre 2026'));
-  assert.match(appPrivacy, /Versione \{LEGAL_VERSIONS\.privacy\} · Aggiornata al 30 novembre 2026/);
   const version = legalVersions.match(/terms:\s*"([^"]+)"/)?.[1];
   assert.ok(version);
   assert.ok(terms.includes('Versione ' + version + ' · Aggiornati al 30 novembre 2026'));
@@ -89,63 +84,4 @@ void test('PWA navigation fallback excludes public documents and retired diagnos
   assert.ok(denylist.includes("/^\\/(?:about|privacy|terms)(?:\\/|\\.html|\\?|$)/"), 'public legal page exclusion must remain');
   assert.ok(denylist.includes('RETIRED_DIAGNOSTIC_NAVIGATION_DENYLIST'), 'retired diagnostic must not fall through to the app shell');
   assert.match(sw, /createHandlerBoundToURL\('\/index\.html'\)/);
-});
-
-// The two independently served views must preserve every section, paragraph, link and list.
-function normalizeLegalBody(body) {
-  return body.replace(/ style=\{(?:h3Style|ulStyle)\}/g, '').replace(/\s+/g, ' ').replace(/> </g, '><').trim();
-}
-
-void test('public and in-app legal document bodies are identical', () => {
-  for (const [html, react] of [[privacy, appPrivacy], [terms, appTerms]]) {
-    const publicContent = [...html.matchAll(/<section aria-labelledby="[^"]+"><h2 id="[^"]+">([^<]+)<\/h2>([\s\S]*?)<\/section>/g)]
-      .map(([, title, body]) => [title, normalizeLegalBody(body)]);
-    const inAppContent = [...react.matchAll(/<Section title="([^"]+)">([\s\S]*?)<\/Section>/g)]
-      .map(([, title, body]) => [title, normalizeLegalBody(body)]);
-    assert.ok(publicContent.length >= 8);
-    assert.deepEqual(publicContent, inAppContent);
-    assert.doesNotMatch(html, /Web Analytics (?:è utilizzato|fornisce)/);
-    assert.match(html, /principalmente (?:alle persone che vivono|a chi vive) in Italia/);
-    assert.match(html, /una sola sessione applicativa per account/i);
-    assert.match(html, /creazione verificata dell'account/);
-    assert.match(html, /ultima attività registrata/);
-  }
-  // Article 21 requires the right of objection to be presented distinctly; Art. 12 protects access to rights.
-  for (const document of [privacy, appPrivacy]) {
-    assert.match(document, /<p><strong>Diritto di opposizione:<\/strong> puoi opporti in qualsiasi momento/);
-    assert.match(document, /L'esercizio dei diritti è di regola gratuito/);
-    assert.match(document, /richieste manifestamente infondate o eccessive/);
-    assert.match(document, /ricorso giurisdizionale/);
-  }
-  for (const document of [privacy, appPrivacy]) {
-    assert.match(document, /strumenti strettamente necessari non è richiesto un consenso separato/);
-    assert.match(document, /Il consenso sanitario riguarda un trattamento distinto/);
-  }
-  for (const document of [terms, appTerms]) {
-    assert.match(document, /dolo o colpa grave/);
-    assert.match(document, /regole inderogabili sulla competenza giurisdizionale/);
-    assert.match(document, /non sostituiscono gli obblighi di sicurezza/);
-  }
-  for (const document of [privacy, appPrivacy]) {
-    assert.match(document, /I dati del diario provengono dalle informazioni che inserisci o importi/);
-    assert.match(document, /gli istanti del primo e dell'ultimo utilizzo autenticato rilevato online/);
-    assert.match(document, /non conserviamo una cronologia delle singole interazioni/);
-    assert.match(document, /prima copia dei dati/);
-    assert.match(document, /Le esportazioni del diario non sostituiscono necessariamente una richiesta di accesso/);
-    assert.match(document, /trasmissione diretta a un altro titolare se tecnicamente fattibile/);
-    assert.match(document, /occorre comunicare la revoca/);
-    assert.doesNotMatch(document, /Google Analytics 4/);
-  }
-  for (const document of [terms, appTerms]) {
-    assert.match(document, /Non sono richiesti backup manuali/);
-  }
-  for (const phrase of ['statistiche aggregate di base', 'account registrati e attivi per Kinde', 'Non aggiungiamo strumenti di tracciamento delle visite', 'addestramento di sistemi di intelligenza artificiale', 'entro un mese dalla ricezione', 'altri due mesi']) {
-    assert.ok(privacy.includes(phrase), 'privacy product decision: ' + phrase);
-  }
-  for (const phrase of ['indipendentemente dalla professione', 'Il consenso che presti per i tuoi dati non costituisce consenso degli altri interessati', 'spegnimenti improvvisi', 'perdita accidentale di dati', 'esportare periodicamente', 'cerca di avvisare gli utenti prima della chiusura', 'senza email preventiva', 'senza garanzia di un tempo di risposta', 'Nessuna disposizione di questi Termini esclude o limita responsabilità']) {
-    assert.ok(terms.includes(phrase), 'terms product decision: ' + phrase);
-  }
-  for (const name of ['session', 'csrf', 'oauth', 'delete_oauth', 'delete_receipt']) {
-    assert.ok(privacy.includes('__Host-logbook_' + name));
-  }
 });

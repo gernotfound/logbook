@@ -14,7 +14,7 @@
 
 ## Completezza dell'informativa (art. 13 GDPR)
 
-La presenza di un testo nel codice non prova liceità, attivazione o comportamento del servizio. Redigere ora sul modello definitivo; verificare i fatti materiali prima di pubblicare.
+La presenza di un testo nel codice non prova liceità, attivazione o comportamento del servizio. Redigere ora sul modello definitivo; verificare i fatti materiali prima di pubblicare. L'integrazione dei documenti interni non è pubblicazione delle informative: mantenere separata la redazione candidata di HTML/React (e delle relative stringhe e regressioni testuali) finché il referente applicativo non abbia verificato il rinnovo non distruttivo e le versioni legali coerenti. Non cambiare logiche, versioni legali o consensi nell'incarico esclusivamente documentale.
 
 | Contenuto richiesto, quando applicabile | Evidenza da chiudere |
 |---|---|

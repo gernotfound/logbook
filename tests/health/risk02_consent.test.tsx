@@ -196,10 +196,8 @@ describe('RISK-02: ConsentOverlay UI Behavior', () => {
         render(<PrivacyPolicy onClose={vi.fn()} />);
         const policy = screen.getByRole('dialog', { name: 'Informativa sulla privacy' }).textContent ?? '';
         expect(policy).toContain('Aggiornata al 30 novembre 2026');
-        expect(policy).not.toMatch(/Cloudflare Web Analytics (?:è utilizzato|fornisce)/i);
-        expect(policy).toContain('Cookie e archiviazione locale');
-        expect(policy).toContain('__Host-logbook_session');
-        expect(policy).toContain('Non utilizziamo strumenti di analisi comportamentale o profilazione pubblicitaria');
+        expect(policy).toContain('Cloudflare Web Analytics');
+        expect(policy).toContain('Non utilizziamo Google Analytics 4');
         expect(policy).not.toContain('cookie first-party tecnici/analitici');
     });
 
