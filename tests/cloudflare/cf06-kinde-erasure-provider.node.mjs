@@ -6,6 +6,10 @@ import frontend from '../../cloudflare/auth-proxy.mjs';
 import { createKindeHttpHandler } from '../../cloudflare/auth/kinde-http-worker.mjs';
 import { readKindeDeletionStatus } from '../../cloudflare/auth/kinde-deletion-status.mjs';
 import { deriveKindeOwnerId } from '../../cloudflare/auth/kinde-owner-id.mjs';
+import { releaseCloudAccountDataKey } from '../../cloudflare/api/cloud-key-store.mjs';
+import { finishOnlineConversion } from '../../cloudflare/api/online-conversion-store.mjs';
+import { onlineBatchHash } from '../../cloudflare/api/online-session-contract.mjs';
+import { commitOnlineSessionBatch, writeOnlineBulk } from '../../cloudflare/api/online-session-store.mjs';
 import healthErasureWorker from '../../cloudflare/jobs/health-erasure-worker.mjs';
 import { runKindeAccountErasureAppStep } from '../../cloudflare/jobs/kinde-account-erasure-app-step.mjs';
 import { runKindeAccountErasureProviderStep } from '../../cloudflare/jobs/kinde-account-erasure-provider-step.mjs';
@@ -15,6 +19,7 @@ import { acceptKindeAccountErasure, recordKindeAccountErasureIntent } from '../.
 import { createKindeErasureManagement } from '../../cloudflare/jobs/kinde-erasure-management.mjs';
 import { requireIndependentAccountAccess } from '../../cloudflare/recovery/account-erasure-denials.mjs';
 import { D1_NOW_MS } from '../../cloudflare/sql/d1-time.mjs';
+import { D1 } from './cloud-key-http-fixture.mjs';
 import { issuer, subject, d1For, deletionAttemptFixture, deletionRequestProof, openRecoveryFixture } from './cf06-kinde-erasure-fixture.mjs';
 
 void test('terminal SQL rejects one remaining owner residue at a time before committing the final receipt', async (t) => {
@@ -148,6 +153,98 @@ void test('the provider runs last and the final receipt survives a lost D1 reply
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_retries').get().n, 0);
   assert.throws(() => seedRetry.run(identity.uid, Date.now() + 120_000), /kinde-erasure-retry-terminal/);
   await assert.rejects(requireIndependentAccountAccess(recovery.db, identity.uid), /independent-recovery-fence-unavailable/);
+});
+
+void test('full P4 account deletion drains committed and staged data before Kinde runs', async (t) => {
+  const { db, sqlite, attempt, identity, write, codec } = await deletionAttemptFixture(t);
+  const recovery = openRecoveryFixture(t);
+  const { uid } = identity;
+  const now = Date.now() - 1000;
+  sqlite.prepare("INSERT INTO sync_subjects(uid,status,consent_revision,fence_epoch) VALUES (?,'active',1,1)").run(uid);
+  sqlite.prepare('INSERT INTO sync_state(uid,revision) VALUES (?,0)').run(uid);
+  sqlite.prepare("INSERT INTO health_consent_acceptances (uid,consent_revision,privacy_version,terms_version,accepted_at_ms,over_18_confirmed) VALUES (?,1,'privacy-v1','terms-v1',?,1)").run(uid, now);
+  recovery.sqlite.prepare("INSERT INTO recovery_owner_fences VALUES (?, 'pending', 0, 1, 0, 1)").run(uid);
+  recovery.sqlite.prepare("UPDATE recovery_owner_fences SET status='active', consent_revision=1, change_seq=2 WHERE uid=?").run(uid);
+  const other = 'synthetic-unrelated-owner';
+  sqlite.prepare("INSERT INTO auth_principals VALUES (?, 'active', ?, 1)").run(other, now);
+  sqlite.prepare("INSERT INTO sync_subjects(uid,status,consent_revision,fence_epoch) VALUES (?,'active',1,1)").run(other);
+  sqlite.prepare('INSERT INTO sync_state(uid,revision) VALUES (?,0)').run(other);
+
+  const runtime = {
+    DB: new D1(sqlite), RECOVERY_DB: recovery.db,
+    CLOUD_ACCOUNT_KEK_V1: Buffer.alloc(32, 41).toString('base64'),
+    CONSENT_PRIVACY_VERSION: 'privacy-v1', CONSENT_TERMS_VERSION: 'terms-v1',
+    CF06_ERASURE_RUN_ENABLED: 'enabled', CF06_RECOVERY_GENERATION: '2',
+  };
+  const claims = { uid, authenticated: true, emailVerified: true, csrfVerified: true, rateGatePassed: true,
+    sessionHash: attempt.sessionHash, fenceEpoch: 1, healthConsentRevision: 1 };
+  const liveKey = await releaseCloudAccountDataKey(runtime.DB, runtime, claims, 'sync', 2);
+  liveKey.fill(0);
+  const scope = { sessionWitness: 'c'.repeat(64), expectedRecoveryGeneration: 2, expectedFenceEpoch: 1, consentRevision: 1 };
+  const converted = await finishOnlineConversion(runtime, claims, {
+    ...scope, expectedRevision: 0, conversionId: 'account-delete-conversion', documentCount: 0,
+  });
+  assert.equal(converted.committedRevision, 1);
+  const document = revision => ({ _schemaVersion: 1, _sync: { protocolVersion: 4, revision, consentRevision: 1 },
+    _sealed: { format: 'thelogbook-cloud-document', version: 2, nonce: 'A'.repeat(32), ciphertext: 'B'.repeat(48) } });
+  const saved = await commitOnlineSessionBatch(runtime, claims, {
+    ...scope, expectedRevision: 1, batchId: 'account-delete-committed',
+    documents: [{ path: '', document: document(2) }],
+  });
+  assert.equal(saved.outcome, 'committed');
+  const nextScope = { ...scope, expectedRevision: 2, batchId: 'account-delete-staged' };
+  const pending = ['', ...Array.from({ length: 8 }, (_, i) => 'history_months/2026-0' + (i + 1))]
+    .map(path => ({ path, document: document(3) }));
+  const manifest = await Promise.all(pending.map(async row => ({ path: row.path, hash: await onlineBatchHash(row.document) })));
+  const staged = await writeOnlineBulk(runtime, claims, {
+    ...nextScope, phase: 'stage', start: true, documentCount: manifest.length, documents: pending.slice(0, 8),
+    requestHash: await onlineBatchHash({ ...nextScope, phase: 'finish', manifest }),
+  });
+  assert.equal(staged.outcome, 'staged');
+
+  const count = (table, owner = uid) => sqlite.prepare('SELECT COUNT(*) AS n FROM ' + table + ' WHERE uid=?').get(owner).n;
+  const payloads = ['sync_documents', 'online_sync_receipts', 'online_conversion_receipts', 'online_bulk_documents', 'cloud_account_keys'];
+  assert.deepEqual(payloads.map(table => count(table)), [1, 1, 1, 8, 1]);
+  await write(db, identity);
+  const intent = await recordKindeAccountErasureIntent(db, deletionRequestProof(attempt));
+  assert.equal(await acceptKindeAccountErasure(db, recovery.db, intent), true);
+  let providerCalls = 0;
+  let present = true;
+  const dependencies = { issuer, codec, accessToken: 'synthetic.worker.token',
+    async fetchImpl(request) {
+      providerCalls++;
+      assert.deepEqual(payloads.map(table => count(table)), [0, 0, 0, 0, 0]);
+      assert.deepEqual({ ...sqlite.prepare('SELECT status, consent_revision, erased_before_revision FROM sync_subjects WHERE uid=?').get(uid) },
+        { status: 'withdrawn', consent_revision: 2, erased_before_revision: 2 });
+      assert.equal(count('sync_subjects', other), 1);
+      if (request.method === 'DELETE') {
+        assert.equal(new URL(request.url).searchParams.get('id'), subject);
+        present = false;
+        return Response.json({ code: 'OK', message: 'Synthetic deletion acknowledgement' });
+      }
+      return Response.json({ code: 'OK', message: 'Synthetic lookup', users: present ? [{ id: subject }] : [] });
+    },
+  };
+  assert.equal((await runKindeAccountErasureProviderStep(db, recovery.db, intent, dependencies)).outcome, 'progress');
+  assert.equal((await runKindeAccountErasureProviderStep(db, recovery.db, intent, dependencies)).outcome, 'health-pending');
+  assert.equal(providerCalls, 0);
+  await assert.rejects(releaseCloudAccountDataKey(runtime.DB, runtime, claims, 'sync', 2), /cloud-account-key-unavailable/);
+  let finalization;
+  for (let i = 0; i < 24; i++) {
+    finalization = await healthErasureWorker.scheduled(null, runtime);
+    if (finalization.outcome === 'complete') break;
+    assert.ok(['progress', 'awaiting-keys'].includes(finalization.outcome));
+    sqlite.prepare('UPDATE health_erasure_jobs SET lease_until_ms=1 WHERE uid=?').run(uid);
+  }
+  assert.deepEqual(finalization, { outcome: 'complete', keyDisposition: 'destroyed' });
+  assert.equal((await runKindeAccountErasureProviderStep(db, recovery.db, intent, dependencies)).outcome, 'provider-acknowledged');
+  assert.equal((await runKindeAccountErasureProviderStep(db, recovery.db, intent, dependencies)).outcome, 'complete');
+  assert.equal(providerCalls, 3);
+  assert.equal(count('kinde_account_erasure_completions'), 1);
+  assert.equal(count('sync_state', other), 1);
+  await assert.rejects(requireIndependentAccountAccess(recovery.db, uid), /independent-recovery-fence-unavailable/);
+  await assert.rejects(releaseCloudAccountDataKey(runtime.DB, runtime, claims, 'sync', 2), /cloud-account-key-unavailable/);
+  assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(), []);
 });
 
 void test('full account sweep with a terminal health proof leaves headroom within the Free D1 query budget', async (t) => {
