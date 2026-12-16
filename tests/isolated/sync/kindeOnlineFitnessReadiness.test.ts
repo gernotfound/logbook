@@ -2146,6 +2146,56 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
+    it.each(['complete', 'delete'] as const)('does not repeat a committed workout %s after replacement session and a lost reply', async kind => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            let interrupt = false;
+            let lost = false;
+            const lossy = firstPartySession(f, (path, _init, response) => {
+                if (interrupt && path === '/v1/sync/online/commit' && response.status === 200) {
+                    lost = true;
+                    throw new Error('lost workout commit response');
+                }
+                if (lost && path === '/v1/sync/online/receipt') throw new Error('connection interrupted');
+                return response;
+            });
+            const slot = protectedDeviceKey('draft:active-workout', owner);
+            const first = await openKindeOnlineFitnessRealm({ ...lossy, expected: principal });
+            const startedAt = Date.now() - 60_000;
+            const draft = await first.openWorkoutDraft({ kind: 'free' });
+            const workout = { ...draft.initial.workout, globalStartTime: startedAt };
+            draft.write({ ...draft.initial, workout, timer: { version: 1, state: 'running', startTime: startedAt, accumulated: 0 } });
+            await expect(first.saveWorkoutDraft(draft)).resolves.toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+            const closing = await first.openWorkoutDraft();
+            interrupt = true;
+            await expect(first.closeWorkoutDraft(closing, kind === 'complete' ? { kind, endedAt: startedAt + 60_000 } : { kind }))
+                .resolves.toMatchObject({ outcome: { kind: 'local-pending' }, draftCleared: false });
+            expect(lost).toBe(true);
+            expect(localStorage.getItem(slot)).toMatch(/^tlb-sealed:v1:/);
+            first.close();
+
+            const issued = await issueVerifiedSession(f.db, uid);
+            f.sessions.set(uid, { cookies: issued.setCookies.map((x: string) => x.split(';')[0]).join('; '),
+                csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
+            const paths: string[] = [];
+            const next = await openKindeOnlineFitnessRealm({
+                ...firstPartySession(f, (path, _init, response) => { paths.push(path); return response; }), expected: principal,
+            });
+            try {
+                const state = next.snapshot()!.data;
+                expect(state.activeWorkout).toBeNull();
+                const historyMatches = (state.history ?? []).filter(entry => entry.id === workout.id);
+                expect(historyMatches).toHaveLength(kind === 'complete' ? 1 : 0);
+                await expect(next.openWorkoutDraft()).rejects.toThrow('Nessuna seduta da riprendere');
+                expect(localStorage.getItem(slot)).toBeNull();
+                expect(paths).toContain('/v1/sync/online/receipt');
+                expect(paths).not.toContain('/v1/sync/online/commit');
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+            } finally { next.close(); }
+        } finally { f.close(); }
+    });
+
     it('closes a workout durably and refuses to reopen the same deleted ID after refresh', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
