@@ -8,7 +8,7 @@
 
 **Stato:** le integrazioni Cloudflare fitness sono parte della baseline aperta dal 12/12; il selettore e il readback del rilascio sono distinti. Lo stato di rilascio documentato è nella [guida operativa](../../docs/operations/current-guide.md); le prove datate non certificano il provider corrente.
 
-**Ambito dei protocolli:** le regole del journal causale, delle repliche e del replay qui sotto descrivono Protocol 3/Envelope 5, ancora baseline pubblica, non il writer target. Per account Protocol 4/Envelope 6 seguire [account online-first](account-online-sync.md); restano comuni durabilità prima della rete, isolamento, cifratura, fail-closed, Recovery e barriera PWA. Guest invariato.
+**Account pubblici:** usare [P4/Envelope 6](account-online-sync.md). Journal causale, repliche e replay P3/Envelope 5 sotto valgono per i percorsi legacy e le regressioni isolate, non per il writer pubblico. Restano comuni persistenza prima della rete, isolamento, cifratura, fail-closed, Recovery e protezioni PWA. Ospite invariato.
 
 ## Percorsi Cloudflare e replica candidata
 
@@ -241,7 +241,7 @@ La pipeline V4 mantiene debounce e protocollo causale delle milestone precedenti
 
 **MUST:** prima dell'arbitraggio del singolo field, un descendant deve coprire causalmente lo stamp ancestor e la sua eventuale barriera delete. Una write ancestor rivaluta i descendant visibili e i candidate nascosti: soltanto quelli che coprono tale contesto e soddisfano la guard possono essere riapplicati. L'ordine totale sceglie il winner fra i contender ammissibili dello stesso field; superare un ancestor nel tie-break non dimostra copertura causale. Un contender bloccato avanza solo il frontier documentale, senza riscrivere lo stamp ancestor.
 
-Il primo account reale nasce direttamente su Sync Protocol 3. Metadata cloud/local/backup con Protocol 1 o 2 sono fuori baseline e vengono rifiutati senza riscrittura; da questo punto in poi eventuali nuove migrazioni sync devono essere introdotte solo per versioni realmente persistite dopo il lancio. Client futuri restano fail-closed secondo le regole di schema evolution.
+Per le sole regressioni P3, i formati Protocol 1/2 sono rifiutati senza riscrittura. Per gli account pubblici non migrare V5/P3.
 
 I boundary bulk — bootstrap/initialize, hydration, guest→account merge, import/restore e recovery — possono continuare a usare il percorso snapshot `saveUserData/commitLocal`. Non costituiscono il percorso normativo per una normale mutazione utente. L'allowlist canonica e il boundary checker sono documentati in `.agents/rules/domain-operations.md`.
 
