@@ -1,4 +1,4 @@
-# Replica cifrata Cloudflare — candidato CF-03/04
+# Replica cifrata Cloudflare — legacy P3 (CF-03/04)
 
 **Quando leggere:** trasporto D1, binding replica, claim/retirement, cloud key, checkpoint, ACK, retry e recovery con Kinde.
 
@@ -6,7 +6,7 @@
 
 **Autorità:** [Storage e sync](storage-and-sync.md), [`AGENTS.md`](../../AGENTS.md), [Ciclo account](account-lifecycle.md). I gate di migrazione sono nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
 
-**Stato:** contratto delle repliche cifrate Kinde/Workers/D1. Dal cutover autorizzato del 12/12/2026 la baseline seleziona fitness; le note che descrivono il precedente ingresso chiuso o `identityOnly` sono riferite a quel checkpoint o a quella modalità, non allo stato pubblico corrente. Questo file non concede accesso o prove ACK. Decisione PO 14/12: account online-only; le sezioni su journal offline/repliche ritirate disciplinano il recupero di intenti già durevoli, non nuove scritture offline. Il Protocol 3 resta vigente; sessione unica non implica replica unica. Vedi [contratto storage](storage-and-sync.md#offline-e-riconnessione). Per il rilascio usare la [guida corrente](../../docs/operations/current-guide.md) e il readback del provider.
+**Ambito:** specifica legacy e regressioni P3, non writer o recupero degli account pubblici. Per sessioni, bozze, ricevute e Recovery correnti usare il [contratto P4](account-online-sync.md). Le prove e i permessi di esercizio restano distinti: [guida operativa](../../docs/operations/current-guide.md).
 
 ### CF-08 — identità e continuità indipendenti
 
