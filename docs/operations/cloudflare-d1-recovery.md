@@ -255,7 +255,7 @@ Il comando `node --test --test-name-pattern='REST-4/SEC-1' tests/cloudflare/cf05
 
 ### SEC-1C — confronto già attestato dal custode
 
-Non ripetere la cerimonia, attivare bundle/entrypoint alternativi o richiedere token, password o chiavi per routine. Il Worker ordinario non espone SEC-1C. L'opzione precedente è conservata nella [revisione Git antecedente alla pulizia](https://github.com/gernotfound/logbook/blob/6ba065c0835f38b5ff384373058c682b3eeb4ab7/docs/operations/cloudflare-d1-recovery.md); rivalutarla soltanto in presenza di fatti invalidanti e mandato specifico, sul codice e provider correnti. Una prova di corrispondenza della copia non dimostra recuperabilità documentale o continuità; nessun valore segreto in chat, CI o Git.
+Non ripetere la cerimonia, attivare bundle/entrypoint alternativi o richiedere token, password o chiavi per routine. Il Worker ordinario non espone SEC-1C. Rivalutare SEC-1C solo in presenza di fatti invalidanti e mandato specifico, sul codice e provider correnti. Una prova di corrispondenza della copia non dimostra recuperabilità documentale o continuità; nessun valore segreto in chat, CI o Git.
 
 **Precondizioni per un eventuale collaudo autorizzato di recuperabilità documentale (SEC-1D, distinto da SEC-1C):**
 
