@@ -12,9 +12,9 @@ Miglioramenti dell’app emersi in chat. La lista non autorizza modifiche al cod
 
 ## 2. Bozze negli editor: verificare la copertura
 
-- [ ] Verificare che tutti gli editor dell’account rispettino la regola già applicata da Codex: una vecchia bozza divergente non genera avvisi né scelte, non sovrascrive il dato online e rimane cifrata. Gli errori e le conferme mancanti di un salvataggio appena richiesto restano visibili.
-- [ ] Nelle verifiche automatiche distinguere bozza compatibile (può riaprirsi), bozza divergente (non altera dati o totali e non è scaricabile) e salvataggio corrente fallito o non confermato (va segnalato). Coprire almeno un valore semplice e un dato composto.
-- [ ] Simulare la perdita e il ritorno della connessione durante un allenamento: se l’app ha già conservato sul dispositivo le 10 ripetizioni inserite, non perderle né presentarle come salvate online. Alla riconnessione, riprendere la bozza se compatibile; se diverge, lasciare il dato online intatto e tenere la bozza in silenzio.
+- [ ] Applicare la stessa regola a tutti gli editor dell’account: quando il confronto conferma che il dato online è cambiato rispetto alla base della vecchia bozza, vince il server. Scartare la vecchia bozza in conflitto senza avvisi, scelta, esportazione o riscrittura del dato online. Non scartare perché la verifica è fallita, la rete manca o l’esito di un salvataggio è ancora incerto. Gli errori e le conferme mancanti di un salvataggio appena richiesto restano visibili.
+- [ ] Nelle verifiche automatiche distinguere bozza compatibile (può riaprirsi), vecchia bozza in conflitto confermato (si scarta senza alterare dati o totali) e salvataggio corrente fallito o non confermato (va segnalato). Coprire almeno un valore semplice e un dato composto.
+- [ ] Simulare la perdita e il ritorno della connessione durante un allenamento: se l’app ha già conservato sul dispositivo le 10 ripetizioni inserite, non perderle né presentarle come salvate online. Alla riconnessione, riprendere la bozza se compatibile; se la base risulta cambiata, lasciare il dato online intatto e scartare la vecchia bozza in conflitto.
 - [ ] Se restano eccezioni o regole duplicate, correggere solo quei punti. Riutilizzare la regola comune senza riscrivere il salvataggio né appiattire le differenze tra un campo singolo e dati composti, come un allenamento.
 
 ## 3. Sorgenti obsoleti: continuare un file alla volta
@@ -26,10 +26,10 @@ Miglioramenti dell’app emersi in chat. La lista non autorizza modifiche al cod
 - [ ] Per gli account, mantenere il download dei propri dati, anche dopo la revoca del consenso. L’esportazione è consultabile, non reimportabile.
 - [ ] Ritirare il backup ripristinabile del diario e il relativo flusso di caricamento, anteprima e ripristino. Verificare anche che il percorso non resti utilizzabile dal server solo perché sparisce il pulsante.
 - [ ] Non offrire sezioni, pulsanti o download per le copie di recupero delle bozze; non includerle nell’esportazione dei dati del diario. Se esiste già un percorso di download dedicato, ritirarlo.
-- [ ] Mantenere separati l’esportazione dopo la revoca, la ripresa interna delle bozze compatibili e il ripristino tecnico del servizio. Nessuna decisione in questa voce sulla durata delle bozze divergenti; non cambiare database, migrazioni o modalità ospite.
+- [ ] Mantenere separati l’esportazione dopo la revoca, la ripresa interna delle bozze compatibili e il ripristino tecnico del servizio. Non cambiare database, migrazioni o modalità ospite.
 
 ## 5. Verifica finale della PR
 
 - [ ] A fine intervento, rivedere il diff completo di TST e far passare tutta la CI sul commit finale, inclusi i controlli che leggono documentazione e file di contesto. I test mirati non sostituiscono la suite completa; non serve aspettare la CI dopo ogni piccola modifica.
 
-Non rifare le rimozioni già presenti su TST: schermata di preparazione delle repliche e schermata che chiedeva di liberare una delle cinque registrazioni. La gestione silenziosa già implementata va verificata per copertura, non rifatta.
+Non rifare le rimozioni già presenti su TST: schermata di preparazione delle repliche e schermata che chiedeva di liberare una delle cinque registrazioni. Riutilizzare la gestione silenziosa già implementata, aggiornando la decisione sulle vecchie bozze in conflitto: scartarle anziché conservarle.
