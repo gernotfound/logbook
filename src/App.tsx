@@ -326,8 +326,8 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
     return <><GlobalDialog /><Suspense fallback={<BrandLoadingScreen label="Caricamento gestione consenso" />}><GuestHealthConsentSuspended key="guest" status={healthConsentStatus} /></Suspense></>;
   }
   if (currentUser && healthConsentStatus !== 'active') {
-    // The public provider never mounts account fitness. No legacy Firebase
-    // consent screen can turn an unexpected account-shaped state into a grant.
+    // Reject an account-shaped state without active consent; the legacy Firebase
+    // consent screen must not turn it into a fitness grant.
     return <BrandLoadingScreen label="Account non disponibile: verifica consenso richiesta" />;
   }
 
