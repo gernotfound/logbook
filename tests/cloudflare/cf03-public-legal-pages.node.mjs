@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
+import { PUBLIC_D1_ROUTES, RETIRED_ACCOUNT_SYNC_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 
 const about = readFileSync('public/about.html', 'utf8');
 const privacy = readFileSync('public/privacy.html', 'utf8');
@@ -98,7 +98,7 @@ void test('public pages bypass Workers API and unknown paths remain 404', () => 
     '/api/auth/kinde/transfer/status',
     '/api/auth/kinde/deletion/start', '/api/auth/kinde/deletion/callback', '/api/auth/kinde/deletion/status',
     '/api/auth/kinde/deletion/event',
-    '/api/auth/session', '/api/auth/logout', ...PUBLIC_D1_ROUTES]);
+    '/api/auth/session', '/api/auth/logout', ...PUBLIC_D1_ROUTES, ...RETIRED_ACCOUNT_SYNC_ROUTES]);
   assert.equal(config.workers_dev, false);
   assert.equal(config.preview_urls, false);
 });

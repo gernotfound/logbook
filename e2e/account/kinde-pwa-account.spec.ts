@@ -486,7 +486,32 @@ for (const onlineAccount of [false, true]) test(
         await expect(cleanup(first)).toHaveCount(0);
         expect(await readKindeSealedArchive(first, owner)).toBe(beforeWithdrawal);
 
+        const rights = first.getByRole('region', { name: 'Accesso ai dati cloud dopo la revoca' });
+        if (onlineAccount) {
+            await rights.getByRole('button', { name: 'Verifica dati cloud ancora disponibili' }).click();
+            const link = rights.getByRole('link', { name: 'Scarica documenti cloud disponibili' });
+            await expect(link).toBeVisible();
+            const [download] = await Promise.all([first.waitForEvent('download'), link.click()]);
+            const exported = JSON.parse(await readFile(await download.path(), 'utf8'));
+            expect(exported).toMatchObject({
+                format: 'thelogbook-cloud-rights-export',
+                type: 'rights-only',
+                owner,
+                coverage: { includesDeviceData: false, includesPendingJournal: false,
+                    includesDeviceDrafts: false, restorableBackup: false },
+                documents: [{ path: '', business: { profile: { height: '184' } },
+                    sync: { protocolVersion: 4, consentRevision: 1 } }],
+            });
+            expect(receipts()).toBe(1);
+            expect(await readKindeSealedArchive(first, owner)).toBe(beforeWithdrawal);
+        }
+
         await finishHealthErasure();
+        if (onlineAccount) {
+            await first.reload();
+            await expect(first.getByRole('region', { name: 'Nuovo consenso sanitario' })).toBeVisible();
+            await expect(rights).toHaveCount(0);
+        }
         for (const [page, theme, viewport] of [
             [first, 'dark', { width: 1280, height: 800 }],
             [second, 'light', { width: 390, height: 844 }],

@@ -13,6 +13,8 @@ import {
 } from '../../lib/auth/kindeCandidateWithdrawal';
 import { prepareKindeCandidateRightsJson } from '../../lib/auth/kindeCandidateRightsExport';
 
+vi.mock('../../lib/auth/accountFitnessProtocol', () => ({ ACCOUNT_FITNESS_PROTOCOL: 3 }));
+
 describe('Kinde candidate entry: backup, revocation and rights', () => {
     it('prepares a voluntary Schema 3 download using only an existing vault in the isolated candidate', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({

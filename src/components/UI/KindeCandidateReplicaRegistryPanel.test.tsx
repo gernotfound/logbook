@@ -11,6 +11,8 @@ import { preserveKindeCandidateRetiredReplicaTransferDraft } from '../../lib/syn
 import { recoverKindeCandidateStagedReceipt } from '../../lib/sync/kindeCandidateStagedReceiptRecovery';
 import { authenticated } from './KindeCandidateReplicaRegistryPanelFixture';
 
+vi.mock('../../lib/auth/accountFitnessProtocol', () => ({ ACCOUNT_FITNESS_PROTOCOL: 3 }));
+
 vi.mock('../../lib/sync/kindeCandidateReplicaRegistry', () => ({
     inspectKindeCandidateReplicaRegistry: vi.fn(),
 }));
