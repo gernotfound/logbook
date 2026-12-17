@@ -45,7 +45,7 @@ vi.mock('./KindeCandidateFitnessPanel', () => ({
             data-nutrition-tab={initialNavigation?.nutritionTab ?? ''}>
             <button type="button" onClick={() => onNavigationChange?.({ section: 'nutrition',
                 nutritionTab: 'archive', lastDiaryTab: 'archive', trainingTab: 'session', dataTab: 'measurements' })}>Seleziona nutrizione</button>
-            <button type="button" onClick={() => onPauseAutoOpen?.('capacity')}>Simula capienza raggiunta</button>
+            <button type="button" onClick={() => onPauseAutoOpen?.('archive')}>Simula archivio non verificato</button>
             {managementFixture.visible ? <>{management.account}{management.privacy}{management.data}</> : null}
         </div>
     ),
@@ -159,12 +159,12 @@ describe('shared Kinde session → candidate account entry', () => {
         render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled autoOpenDiary />);
         const first = await screen.findByTestId('verified-fitness-realm-entry');
         expect(first.getAttribute('data-auto-open')).toBe('true');
-        fireEvent.click(screen.getByRole('button', { name: 'Simula capienza raggiunta' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Simula archivio non verificato' }));
         expect(first.getAttribute('data-auto-open')).toBe('false');
         await act(async () => { window.dispatchEvent(new Event('focus')); });
         const refreshed = await screen.findByTestId('verified-fitness-realm-entry');
         expect(refreshed).not.toBe(first);
-        expect(refreshed.getAttribute('data-entry-failure')).toBe('capacity');
+        expect(refreshed.getAttribute('data-entry-failure')).toBe('archive');
         expect(refreshed.getAttribute('data-auto-open')).toBe('false');
 
         browserWitness.csrf = REPLACEMENT_CSRF;

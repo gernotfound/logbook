@@ -3,8 +3,7 @@ import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol'
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateFitnessInterruptedError, useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
-import { CloudReplicaCapacityError, CloudReplicaTransportError } from '../../lib/sync/cloudReplicaTransport';
-import { KindeCandidateReplicaRegistryPanel } from './KindeCandidateReplicaRegistryPanel';
+import { CloudReplicaTransportError } from '../../lib/sync/cloudReplicaTransport';
 import BrandLoadingScreen from './BrandLoadingScreen';
 import KindeDiaryLoading from './KindeDiaryLoading';
 import { KindeCandidateHome } from '../Home/KindeCandidateHome';
@@ -51,7 +50,7 @@ const DATA_TABS = [
     { id: 'history', label: 'Storico' },
 ] as const;
 
-export type KindeDiaryEntryFailure = 'capacity' | 'rate-limited' | 'archive';
+export type KindeDiaryEntryFailure = 'rate-limited' | 'archive';
 /** Static destinations only: no record IDs, dates, editors or authority. */
 export type KindeDiaryNavigation = {
     section: Section;
@@ -78,14 +77,12 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     const realm = useKindeCandidateFitnessLifecycle({ session, enabled: !session.busy, continuity });
     const [failed, setFailed] = useState<false | KindeDiaryEntryFailure>(initialEntryFailure ?? false);
     const onlineAccount = ACCOUNT_FITNESS_PROTOCOL === 4;
-    const [showReplicaRecovery, setShowReplicaRecovery] = useState(!onlineAccount && initialEntryFailure === 'capacity');
     const mounted = useRef(false);
     const openingInFlight = useRef(false);
     useLayoutEffect(() => {
         mounted.current = true;
         return () => { mounted.current = false; };
     }, []);
-    const [resumeAfterRetirement, setResumeAfterRetirement] = useState(false);
     const attempted = useRef(false);
     const [openingAttempted, setOpeningAttempted] = useState(false);
     const [section, setSection] = useState<Section>(() => initialNavigation?.section ?? (isSection(startupTab) ? startupTab : 'home'));
@@ -162,29 +159,26 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
         if (openingInFlight.current) return;
         openingInFlight.current = true;
         setFailed(false);
-        setShowReplicaRecovery(false);
         void action().then(() => {
             openingInFlight.current = false;
         }, error => {
             openingInFlight.current = false;
             if (!mounted.current || error instanceof KindeCandidateFitnessInterruptedError) return;
-            const failure: KindeDiaryEntryFailure = !onlineAccount && error instanceof CloudReplicaCapacityError ? 'capacity'
-                : (error instanceof KindeCandidateBoundaryError || error instanceof CloudReplicaTransportError)
+            const failure: KindeDiaryEntryFailure = (error instanceof KindeCandidateBoundaryError || error instanceof CloudReplicaTransportError)
                     && error.status === 429 ? 'rate-limited' : 'archive';
             setFailed(failure);
-            if (failure === 'capacity') setShowReplicaRecovery(true);
             // A real failure must survive a remount even if the realm
             // closes before the next render. An invalidated observation
             // cannot pause the next trusted session.
             onPauseAutoOpen?.(failure);
         });
-    }, [onPauseAutoOpen, onlineAccount]);
+    }, [onPauseAutoOpen]);
 
     // This panel is mounted only behind the verified consent and guest-transfer
     // gates. An automatic opening requests exactly the same fenced readiness as
     // the manual button; it is not permission to expose the previous snapshot.
     useEffect(() => {
-        if (!autoOpenDiary || attempted.current || failed || showReplicaRecovery
+        if (!autoOpenDiary || attempted.current || failed
             || phase !== 'closed' || session.busy || settingsOpen) return;
         let cancelled = false;
         const requestOpen = () => {
@@ -203,7 +197,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
             window.removeEventListener('online', requestOpen);
             document.removeEventListener('visibilitychange', requestOpen);
         };
-    }, [autoOpenDiary, failed, showReplicaRecovery, phase, session.busy, settingsOpen, realm.open, run]);
+    }, [autoOpenDiary, failed, phase, session.busy, settingsOpen, realm.open, run]);
 
     useEffect(() => {
         if (phase === 'unavailable' && !failed) {
@@ -229,7 +223,6 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     };
     const closeDiary = () => {
         setFailed(false);
-        setShowReplicaRecovery(false);
         attempted.current = true;
         setOpeningAttempted(true);
         onPauseAutoOpen?.();
@@ -240,7 +233,6 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     const retryDiary = useCallback(() => {
         // A second click must not suspend an already running readiness.
         if (openingInFlight.current) return;
-        setResumeAfterRetirement(false);
         attempted.current = true;
         setOpeningAttempted(true);
         onResumeAutoOpen?.();
@@ -250,62 +242,8 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
         run(openRealm);
     }, [onResumeAutoOpen, suspendRealm, openRealm, run]);
 
-    const retirementVerified = () => {
-        // Only a verified retirement (or its verified supersession) reaches
-        // here. Re-enable the ordinary entry even if a foreground session
-        // recheck remounts this panel before it can request readiness.
-        setResumeAfterRetirement(true);
-        onResumeAutoOpen?.();
-    };
-    useEffect(() => {
-        if (!resumeAfterRetirement || !showReplicaRecovery || session.busy) return;
-        let cancelled = false;
-        let launched = false;
-        const eligible = () => !cancelled && !launched && navigator.onLine
-            && document.visibilityState !== 'hidden';
-        const resume = () => {
-            if (!eligible()) return;
-            queueMicrotask(() => {
-                if (!eligible()) return;
-                launched = true;
-                retryDiary();
-            });
-        };
-        resume();
-        window.addEventListener('online', resume);
-        document.addEventListener('visibilitychange', resume);
-        return () => {
-            cancelled = true;
-            window.removeEventListener('online', resume);
-            document.removeEventListener('visibilitychange', resume);
-        };
-    }, [resumeAfterRetirement, showReplicaRecovery, session.busy, retryDiary]);
-
     const startingAutomatically = autoOpenDiary && !openingAttempted && !failed;
 
-    // Keep recovery mounted across session.busy: registry actions suspend the
-    // realm, but their verified result must survive until the user can retry.
-    if (showReplicaRecovery && resumeAfterRetirement) return (
-        <section aria-label="Accesso al diario">
-            {autoOpenDiary ? <KindeDiaryLoading /> : navigator.onLine
-                ? <BrandLoadingScreen variant="content" label="Apertura del diario in corso" />
-                : <p role="status">Registrazione ritirata. Il diario si aprirà quando tornerà la connessione.</p>}
-        </section>
-    );
-    if (showReplicaRecovery) return (
-        <section aria-label="Accesso al diario">
-            {failed === 'capacity' ? <p role="alert">Nell’ultimo tentativo hai raggiunto il limite di cinque registrazioni. Rimuovi quella che non utilizzi più. Se hai già liberato un posto, riapri il diario.</p>
-                : <p>Controlla le registrazioni del tuo account. Un archivio non verificato non dimostra che il limite sia stato raggiunto.</p>}
-            <KindeCandidateReplicaRegistryPanel session={session} entryRecovery onRetirementVerified={retirementVerified} />
-            <button type="button" className="btn btn-primary" disabled={session.busy} onClick={retryDiary}>Riapri il diario</button>
-            <button type="button" className="btn" disabled={session.busy} onClick={() => {
-                setShowReplicaRecovery(false);
-                setFailed(false);
-                closeDiary();
-                setSettingsOpen(true);
-            }}>Torna alla gestione account</button>
-        </section>
-    );
     const appVisible = phase === 'ready' || showSettings;
     return (
         <section id={appVisible ? 'app-container' : undefined}
@@ -442,12 +380,12 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                     <p role="alert">{failed === 'rate-limited'
                         ? 'Troppe richieste di verifica. Attendi prima di riprovare ad aprire il diario.'
                         : 'Impossibile verificare l’archivio. Riprova dopo aver verificato la sessione.'}</p>
-                    {onlineAccount ? <button type="button" className="btn" disabled={session.busy} onClick={() => {
+                    <button type="button" className="btn" disabled={session.busy} onClick={() => {
                         closeDiary();
                         setSettingsStartSection('data');
                         setSettingsFromDiary(false);
                         setSettingsOpen(true);
-                    }}>Apri impostazioni e recupero</button> : <button type="button" className="btn" disabled={session.busy} onClick={() => setShowReplicaRecovery(true)}>Gestisci registrazioni di sincronizzazione</button>}
+                    }}>Apri impostazioni e recupero</button>
                 </>
             )}
         </section>
