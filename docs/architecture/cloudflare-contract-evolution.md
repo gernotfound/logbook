@@ -2,7 +2,7 @@
 
 **Stato:** decisione architetturale per la baseline pubblica Kinde/Workers/D1. Definisce le prove necessarie per evolvere i formati senza perdere journal, dati cifrati o autorizzazioni. **Non** abilita fitness pubblico, non approva un rollback di dati reali e non dimostra compatibilità sul provider. Fa riferimento all'[ADR architetturale #1055](https://github.com/gernotfound/logbook/issues/1055) e al [piano unico #1063](https://github.com/gernotfound/logbook/issues/1063); i confini di fiducia sono in [ADR-2](cloudflare-trust-boundaries.md).
 
-**Evoluzione PO 14/12:** [contratto account online-first](../../.agents/rules/account-online-sync.md) è l'obiettivo; le tabelle sotto descrivono Protocol 3 ancora distribuito e i formati da proteggere durante il cutover. Non estendere il vecchio writer al nuovo modello.
+**Account pubblici:** [P4/Envelope 6](../../.agents/rules/account-online-sync.md) dal 17/12/2026. P3/V5 non è una modalità account pubblica né un formato da migrare; vale solo nel perimetro legacy/fixture. Ospite invariato.
 
 ## Autorità e oggetti del contratto
 
@@ -22,11 +22,11 @@ Le autorizzazioni non si deducono da tipi TypeScript, status HTTP o da un DTO va
 | --- | --- | --- | --- |
 | Release applicativa | Leggere `package.json` e SHA reale di `main`; ultimo rilascio attestato nella #1063 | Build/SW e gate version bump | Non è un epoch Auth, migrazione SQL, consenso o versione persistita |
 | Data schema | `CURRENT_DATA_SCHEMA = 1` | [`schemaEvolution.ts`](../../src/lib/schemaEvolution.ts), `documentProjection`, codec e Worker | Versioni sconosciute non vengono reinterpretate come dati vuoti |
-| Sync protocol | `CURRENT_SYNC_PROTOCOL = 3` | `_sync`, clock causale e writer | Nessun fallback Protocol 1/2 pre-lancio; nuove semantiche richiedono evoluzione dichiarata client+server |
-| Envelope locale | `CURRENT_LOCAL_ENVELOPE = 5` | IndexedDB owner-scoped, vault e journal | Il namespace `logbook:v2:*` **non** è versione envelope; mai riscrivere ciphertext su parse failure |
+| Sync protocol account | P4 (`ACCOUNT_FITNESS_PROTOCOL`) | `accountFitnessProtocol.ts` e contratto online | Nessun fallback P3 sul percorso pubblico |
+| Envelope locale account | V6 | Vault owner-scoped e `onlineSessionLocal.ts` | `logbook:v2:*` non è una versione envelope. Non riscrivere ciphertext illeggibile. |
 | Backup JSON | `CURRENT_BACKUP_SCHEMA = 3` | `logbook-backup`, parser import/export | V1/V2 pre-lancio esclusi; il backup rights-only è un **altro formato**, non un ripristino completo |
 | Envelope cloud cifrato | `_sealed.version = 1` | XChaCha20-Poly1305 + AAD owner/path/versioni in `cloudDocumentCipher.ts` | La KEK/ADK ha una propria versione di wrapping: non coincide con `_sealed.version` |
-| D1 applicativa / Recovery Production | Ledger/schema 28/6 attestati dopo 0028, Recovery open/2; 0029 candidata (29/6), non applicata; rivalidare live | Manifesti SQL e provider, `verify-sec3-d1-migration.mjs release` | Versione di schema provider, non schema business. Non rieseguire migrazioni già applicate; né CI né merge provano SQL live o fitness. |
+| D1 applicativa / Recovery Production | Ledger 29/6 ([readback 17/12](https://github.com/gernotfound/logbook/actions/runs/50012402229)) | Manifesti SQL e provider, `verify-sec3-d1-migration.mjs release` | Schema provider, non schema business. Non rieseguire migrazioni già applicate. |
 | Testi legali | Identificativi correnti nel codice | `legalVersions.ts` + impostazioni trusted di Auth Gate | Nuovi testi non riattivano vecchi consensi né riscrivono una precedente ricevuta |
 
 Le quattro versioni persistite sopra sono indipendenti e devono avanzare **solo quando cambia il loro formato**. In questa baseline fresh start non si importano identità, token, cifrari o dati pre-lancio. Per evolvere i formati effettivamente supportati, introdurre migrazioni deterministiche per i soli scope interessati, prima di Zod/merge; versioni future implicano `update-required` e nessun ACK, purge o downgrade. [Regola storage](../../.agents/rules/storage-and-sync.md).
