@@ -13,10 +13,15 @@ Miglioramenti dell’app emersi in chat. La lista non autorizza modifiche al cod
 ## 2. Bozze negli editor: verificare la copertura
 
 - [ ] Verificare che tutti gli editor dell’account rispettino la regola già applicata da Codex: una vecchia bozza divergente non genera avvisi né scelte, non sovrascrive il dato online e rimane cifrata. Gli errori e le conferme mancanti di un salvataggio appena richiesto restano visibili.
+- [ ] Nelle verifiche automatiche distinguere bozza compatibile (può riaprirsi), bozza divergente (resta nella copia di recupero senza alterare dati o totali) e salvataggio corrente fallito o non confermato (va segnalato). Coprire almeno un valore semplice e un dato composto.
 - [ ] Se restano eccezioni o regole duplicate, correggere solo quei punti. Riutilizzare la regola comune senza riscrivere il salvataggio né appiattire le differenze tra un campo singolo e dati composti, come un allenamento.
 
 ## 3. Sorgenti obsoleti: continuare un file alla volta
 
 - [ ] Cercare commenti e messaggi superati, schermate non più raggiungibili e percorsi usati solo da test di funzionalità ritirate. Verificare chi li richiama e quali collaudi automatici li coprono prima di proporre la rimozione; lasciare intatti codice e test che servono ancora.
+
+## 4. Verifica finale della PR
+
+- [ ] A fine intervento, rivedere il diff completo di TST e far passare tutta la CI sul commit finale, inclusi i controlli che leggono documentazione e file di contesto. I test mirati non sostituiscono la suite completa; non serve aspettare la CI dopo ogni piccola modifica.
 
 Non rifare le rimozioni già presenti su TST: schermata di preparazione delle repliche e schermata che chiedeva di liberare una delle cinque registrazioni. La gestione silenziosa già implementata va verificata per copertura, non rifatta.
