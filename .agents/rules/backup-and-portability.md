@@ -5,7 +5,7 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Ambito:** la tabella e i percorsi journal/replica seguenti descrivono guest e Protocol 3. Per il candidato Protocol 4 usare [account online-first](account-online-sync.md) e `kindeOnlineExport.ts` / `kindeOnlineFitnessReadiness.ts`: backup personale Schema 3/sync 4 ripristinabile solo se coerente con il server; non adottare backup account P3 o alternative causali. Condivisione guest/account corrente invariata; copie non confermate in file di evidenze separato, non importabile come backup. Il recupero esplicito di intenti interrotti non è un rollback storico D1. Restano comuni portabilità, integrità, protezione dei dati e diritti.
+**Account pubblici:** [P4](account-online-sync.md), backup Schema 3/sync 4, senza importare P3. Verificare contro il server; copie non confermate in un file di recupero separato, non ripristinabile come backup. Il recupero di intenti non è rollback D1. I percorsi di replica sotto sono legacy; portabilità, integrità e diritti restano comuni.
 
 **Inventario device:** usare l'elenco condiviso `ACCOUNT_EDITOR_DRAFT_KEYS` per i record account, inclusi misure, sonno e cicli; i testimoni account restano evidenze raw, non nuovi formati ripristinabili. Conservare i guard owner/vault e la doppia scansione stabile.
 
@@ -13,7 +13,7 @@
 
 Applicare il fresh start e la protezione dei dati correnti di AGENTS. Fonti: `src/lib/backup.ts`, `src/lib/db/deviceBackupSnapshot.ts`, `src/lib/auth/kindeCandidatePortableBackup.ts`, `src/lib/backupDeviceRecovery.ts`, `src/lib/backupWorkoutRecovery.ts`, `src/lib/streamJsonImport.ts`, `src/lib/csvExport.ts`, hook delle impostazioni e importer.
 
-**MUST (UX):** nessun backup periodico manuale richiesto. Per il guest il salvataggio cifrato resta **solo sul dispositivo**; la replica automatica dei dati business è prevista nel percorso fitness pubblico per account autorizzati; il collaudo effettivo resta distinto. Backup JSON resta una funzione volontaria di portabilità. Non descriverlo come requisito ordinario di protezione, né promettere che sessioni guest, bozze device-only o modifiche mai sincronizzate sopravvivano alla perdita totale del profilo.
+**MUST (UX):** nessun backup periodico manuale richiesto. Per il guest il salvataggio cifrato resta **solo sul dispositivo**; il salvataggio dei dati account avviene sul server tramite P4; il collaudo effettivo resta distinto. Backup JSON resta una funzione volontaria di portabilità. Non descriverlo come requisito ordinario di protezione, né promettere che sessioni guest, bozze device-only o modifiche mai sincronizzate sopravvivano alla perdita totale del profilo.
 
 ## CF-08 — continuità, sicurezza e recuperabilità essenziale
 
