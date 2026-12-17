@@ -654,7 +654,7 @@ for (const onlineAccount of [false, true]) test(
     }, { guestTransfer: true, onlineAccount });
 });
 
-test('the public login handles a full owner registry, confirms retirement, and opens Home on the new browser', async ({ browser }) => {
+test('P4 opens the verified archive on six browsers without replica registration', async ({ browser }) => {
     test.setTimeout(150_000);
     await withKindeHostedPwa(browser, async ({ first, second, additionalDevice, activeReplicaCount, receipts, setSubject }) => {
         const nav = (page: Page) => page.getByRole('navigation', { name: 'Navigazione principale' });
@@ -666,68 +666,36 @@ test('the public login handles a full owner registry, confirms retirement, and o
         };
         await signIn(first);
         await accept(first);
-        await expect(nav(first)).toBeVisible({ timeout: 30_000 });
         await openKindeAccountArchive(first, 'data', 'Biometria');
         await first.getByLabel(/^Altezza/).fill('184');
         await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
         await expect.poll(receipts).toBe(1);
-        for (let count = 2; count <= 5; count++) {
-            const device = count === 2 ? second : await additionalDevice();
-            await signIn(device);
-            await expect(nav(device)).toBeVisible({ timeout: 30_000 });
-            expect(activeReplicaCount()).toBe(count);
-        }
-        const sixth = await additionalDevice();
-        let claimRequests = 0;
-        sixth.on('request', request => {
-            if (new URL(request.url()).pathname === '/v1/sync/replica/claim') claimRequests += 1;
-        });
-        await signIn(sixth);
-        await expect(sixth.getByText(/limite di cinque registrazioni/)).toBeVisible({ timeout: 30_000 });
-        const registry = sixth.getByRole('region', { name: 'Registro repliche account' });
-        await expect(registry.getByText('5 registrazioni attive')).toBeVisible({ timeout: 30_000 });
-        const originalClaims = claimRequests;
-        expect(originalClaims).toBeGreaterThan(0);
-        // Returning to the window invalidates the session generation. Read
-        // the registry again, but never replay the capacity-denied claim.
-        await Promise.all([
-            sixth.waitForResponse(response => new URL(response.url()).pathname === '/v1/sync/control' && response.ok()),
-            sixth.evaluate(() => window.dispatchEvent(new Event('focus'))),
-        ]);
-        await expect(registry.getByText('5 registrazioni attive')).toBeVisible({ timeout: 30_000 });
-        await expect(sixth.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
-        await expect(registry.getByText('Altre opzioni di recupero')).toBeVisible();
-        await expect(registry.getByRole('button', { name: 'Esamina una richiesta da annullare' })).not.toBeVisible();
-        await registry.getByRole('heading', { name: 'Registrazioni di sincronizzazione' }).click();
-        await expect(registry.getByText('5 registrazioni attive')).toBeVisible();
-        expect(claimRequests).toBe(originalClaims);
-        await expect(nav(sixth)).toHaveCount(0);
-        expect(activeReplicaCount()).toBe(5);
 
-        // A full registry must never reserve slots for a different account.
-        setSubject('kp_synthetic_capacity_other_owner');
+        const openVerifiedProfile = async (device: Page) => {
+            await device.bringToFront();
+            await signIn(device);
+            await expect(nav(device).getByRole('button', { name: 'Home', exact: true }))
+                .toHaveAttribute('aria-current', 'page', { timeout: 30_000 });
+            await openKindeAccountArchive(device, 'data', 'Biometria');
+            return device.getByLabel(/^Altezza/);
+        };
+        await expect(await openVerifiedProfile(second)).toHaveValue('184');
+        for (let count = 3; count <= 6; count++) {
+            await expect(await openVerifiedProfile(await additionalDevice())).toHaveValue('184');
+        }
+        expect(activeReplicaCount()).toBe(0);
+        expect(receipts()).toBe(1);
+
+        setSubject('kp_synthetic_no_replicas_other_owner');
         const other = await additionalDevice();
+        await other.bringToFront();
         await signIn(other);
         await accept(other);
-        await expect(nav(other).getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page', { timeout: 30_000 });
-        expect(activeReplicaCount()).toBe(6);
-
-        await registry.getByRole('button', { name: 'Rimuovi registrazione s04' }).click();
-        const confirm = registry.getByRole('button', { name: 'Conferma rimozione s04' });
-        await expect(confirm).toBeDisabled();
-        expect(activeReplicaCount()).toBe(6);
-        await registry.getByRole('checkbox', { name: /Confermo di voler rimuovere/ }).check();
-        expect(claimRequests).toBe(originalClaims);
-        await confirm.click();
-        // The verified retirement must trigger the same guarded entry without
-        // another click. The independent DB count and readback below prove
-        // that this is a real registration, not a bypass of archive readiness.
-        await expect(nav(sixth).getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page', { timeout: 60_000 });
-        expect(activeReplicaCount()).toBe(6);
-        await openKindeAccountArchive(sixth, 'data', 'Biometria');
-        await expect(sixth.getByLabel(/^Altezza/)).toHaveValue('184');
+        await openKindeAccountArchive(other, 'data', 'Biometria');
+        await expect(other.getByLabel(/^Altezza/)).toHaveValue('');
+        expect(activeReplicaCount()).toBe(0);
         expect(receipts()).toBe(1);
-    });
+    }, { onlineAccount: true });
 });
 
 // Exercise the real App across owner-keyed remounts, with only synthetic local data.
@@ -1046,7 +1014,7 @@ test('P4 shows the current profile when a saved field diverges and saves only a 
         await openKindeAccountArchive(first, 'data', 'Biometria');
         await expect(height).toHaveValue('190');
         await expect(dob).toHaveValue('2000-01-01');
-        await expect(first.getByText(/Per i campi in conflitto sono visibili i dati attuali/)).toBeVisible();
+        await expect(first.getByText(/Per i campi in conflitto sono visibili i dati attuali/)).toHaveCount(0);
         await expect(first.getByRole('button', { name: /Confronta bozza/ })).toHaveCount(0);
         expect(await rawDraft()).toEqual(original);
         expect(receipts()).toBe(1);
@@ -1099,7 +1067,7 @@ test('P4 prefers verified steps to a divergent draft, with the original copy sti
         await signIn(first);
         await openSteps(first);
         await expect(input).toHaveValue('7000');
-        await expect(steps.getByText('La bozza precedente resta nella copia di recupero.')).toBeVisible();
+        await expect(steps.getByText('La bozza precedente resta nella copia di recupero.')).toHaveCount(0);
         expect(await rawDraft()).toBe(disputed);
         expect(receipts()).toBe(1);
         await input.fill('8000');
@@ -1159,7 +1127,7 @@ test('P4 reopens verified cardio instead of a divergent device draft', async ({ 
         await openCardio(first);
         await edit.click();
         await expect(duration).toHaveValue('40');
-        await expect(cardio.getByText('La bozza precedente resta nella copia di recupero.')).toBeVisible();
+        await expect(cardio.getByText('La bozza precedente resta nella copia di recupero.')).toHaveCount(0);
         expect(await rawDraft()).toBe(older);
         expect(receipts()).toBe(2);
         await duration.fill('45');
@@ -1209,7 +1177,7 @@ test('P4 reopens the verified exercise and preserves a divergent local copy', as
         await openKindeAccountArchive(first, 'training', 'Esercizi');
         await edit(first, 'Rematore aggiornato');
         await expect(name).toHaveValue('Rematore aggiornato');
-        await expect(editor.getByText('La bozza precedente resta nella copia di recupero.')).toBeVisible();
+        await expect(editor.getByText('La bozza precedente resta nella copia di recupero.')).toHaveCount(0);
         expect(receipts()).toBe(2);
         await name.fill('Rematore confermato');
         await save.click();
@@ -1261,7 +1229,7 @@ test('P4 reopens the verified routine when its local draft diverges', async ({ b
         await openRoutines(first);
         await edit(routines);
         await expect(name).toHaveValue('Scheda aggiornata');
-        await expect(editor.getByText('La bozza precedente resta nella copia di recupero.')).toBeVisible();
+        await expect(editor.getByText('La bozza precedente resta nella copia di recupero.')).toHaveCount(0);
         expect(receipts()).toBe(2);
         await name.fill('Scheda confermata');
         await save.click();
@@ -1321,7 +1289,7 @@ test('P4 reopens the verified training cycle and keeps its routine', async ({ br
         await edit(cycles, 'Ciclo aggiornato');
         await expect(name).toHaveValue('Ciclo aggiornato');
         await expect(cycles.getByRole('heading', { name: 'Sequenza rotazione schede (1)' })).toBeVisible();
-        await expect(cycles.getByText('La bozza precedente resta nella copia di recupero.')).toBeVisible();
+        await expect(cycles.getByText('La bozza precedente resta nella copia di recupero.')).toHaveCount(0);
         expect(receipts()).toBe(3);
         await name.fill('Ciclo confermato');
         await cycles.getByRole('button', { name: 'Salva modifiche', exact: true }).click();
@@ -1379,7 +1347,7 @@ test('P4 reopens verified workout history and keeps the previous encrypted edit'
         await signIn(first);
         await editHistory(first);
         await expect(water).toHaveValue('1.5');
-        await expect(editor.getByText('La bozza precedente resta nella copia di recupero.')).toBeVisible();
+        await expect(editor.getByText('La bozza precedente resta nella copia di recupero.')).toHaveCount(0);
         expect(await rawDraft()).toBe(older);
         expect(receipts()).toBe(3);
         await water.fill('2');
@@ -1434,7 +1402,7 @@ test('P4 starts a fresh workout when another device closed the old active draft'
         expect(receipts()).toBe(2);
         await start(firstWorkout);
         await expect.poll(receipts).toBe(3);
-        await expect(firstWorkout.getByText('La bozza precedente resta nella copia di recupero.')).toBeVisible();
+        await expect(firstWorkout.getByText('La bozza precedente resta nella copia di recupero.')).toHaveCount(0);
         await expect(firstWorkout.getByRole('button', { name: 'Avvia recupero', exact: true })).toBeVisible();
     }, { onlineAccount: true });
 });
@@ -1557,9 +1525,9 @@ test('P4 food creation shares one encrypted draft between archive and meals, wit
     }, { onlineAccount: true });
 });
 
-test('P4 meal portion recovers an incomplete input after navigation and reload, without automatic save', async ({ browser }) => {
+test('P4 resumes a compatible portion draft and keeps a divergent copy off the editor', async ({ browser }) => {
     test.setTimeout(120_000);
-    await withKindeHostedPwa(browser, async ({ first, receipts, activeReplicaCount }) => {
+    await withKindeHostedPwa(browser, async ({ first, second, receipts, activeReplicaCount }) => {
         await first.bringToFront();
         await signIn(first);
         await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
@@ -1605,7 +1573,38 @@ test('P4 meal portion recovers an incomplete input after navigation and reload, 
         await first.getByRole('button', { name: 'Salva', exact: true }).click();
         await expect.poll(receipts).toBe(3);
         await expect.poll(rawDraft).toEqual([]);
-        await expect(first.getByRole('button', { name: 'Modifica porzione di Pasto sintetico' })).toContainText('150');
+        const editPortion = (page: Page) => page.getByRole('button', { name: 'Modifica porzione di Pasto sintetico' });
+        await expect(editPortion(first)).toContainText('150');
+        await editPortion(first).click();
+        await quantity.fill('170');
+        const prior = await rawDraft();
+        expect(prior[0]).toMatch(/^tlb-sealed:v1:/);
+
+        await second.bringToFront();
+        await signIn(second);
+        await openKindeAccountArchive(second, 'nutrition', 'Pasti');
+        await editPortion(second).click();
+        await second.getByLabel(/^Quantità \(/).fill('190');
+        await second.getByRole('button', { name: 'Salva', exact: true }).click();
+        await expect.poll(receipts).toBe(4);
+
+        await first.bringToFront();
+        await first.reload();
+        await signIn(first);
+        await openKindeAccountArchive(first, 'nutrition', 'Pasti');
+        await expect(editPortion(first)).toContainText('190');
+        await expect(first.getByRole('region', { name: 'Bozza locale divergente' })).toHaveCount(0);
+        await expect(first.getByRole('button', { name: 'Riprendi bozza porzione' })).toHaveCount(0);
+        await expect(quantity).toHaveCount(0);
+        expect(await rawDraft()).toEqual(prior);
+        expect(receipts()).toBe(4);
+        await editPortion(first).click();
+        await expect(quantity).toHaveValue('190');
+        await quantity.fill('200');
+        await first.getByRole('button', { name: 'Salva', exact: true }).click();
+        await expect.poll(receipts).toBe(5);
+        await expect(editPortion(first)).toContainText('200');
+        await expect.poll(async () => (await rawDraft())[0]).toMatch(/^tlb-sealed:v1:/);
         expect(activeReplicaCount()).toBe(0);
     }, { onlineAccount: true });
 });

@@ -30,8 +30,7 @@ function PersistedBiometry({ realm, snapshot, draft, save, discard }: {
         <fieldset disabled={draft.initial.submitted} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <DataBiometry editor={editor} />
         </fieldset>
-        {draft.hasRetainedInput && <p role="status">Per i campi in conflitto sono visibili i dati attuali. La bozza precedente resta nella copia di recupero.</p>}
-        {(editor.hasDeviceDraft || draft.initial.submitted || draft.hasRetainedInput) && <>
+        {(editor.hasDeviceDraft || draft.initial.submitted) && <>
             {editor.hasDeviceDraft && !draft.initial.submitted && <p role="status">Bozza cifrata conservata su questo dispositivo. Salvataggio online non ancora confermato.</p>}
             <button type="button" className="btn" onClick={discard}>Elimina bozza locale</button>
         </>}

@@ -254,7 +254,6 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
                     'Impossibile preparare un allenamento. Verifica la bozza esistente.')} />}
         </> : <>
             <button type="button" className="btn" disabled={pending} onClick={leave}>Chiudi e conserva seduta</button>
-            {current.draft.hasRetainedInput && <p role="status">La bozza precedente resta nella copia di recupero.</p>}
             {current.draft.initial.stale || current.draft.initial.submitted ? <>
                 <p role="status">La seduta condivisa è cambiata o il salvataggio va verificato. La copia sul dispositivo è conservata.</p>
                 <p>{workout.routineName}</p>

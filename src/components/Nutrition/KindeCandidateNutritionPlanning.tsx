@@ -33,8 +33,7 @@ function PersistedPlanningForm({ realm, snapshot, draft, save, discard }: {
         <fieldset disabled={draft.initial.submitted} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <NutritionPlanningForm editor={editor} />
         </fieldset>
-        {draft.hasRetainedInput && <p role="status">La pianificazione attuale è visibile. La bozza precedente è conservata nella copia di recupero.</p>}
-        {(editor.saveStatus === 'device-draft' || draft.initial.submitted || draft.hasRetainedInput)
+        {(editor.saveStatus === 'device-draft' || draft.initial.submitted)
             && <button type="button" className="btn" onClick={discard}>Elimina bozza locale</button>}
     </>;
 }

@@ -120,7 +120,6 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
                             <button type="submit" className="btn btn-primary activity-action" disabled={working || blocked}><Save size={18} aria-hidden="true" /> Salva passi</button>
                         </div>
                     )}
-                    {editor.draft.hasRetainedInput && <p role="status">La bozza precedente resta nella copia di recupero.</p>}
                     {blocked && <p role="alert">Bozza da verificare. Chiudi e riapri il giorno per rileggere la copia cifrata.</p>}
                     <div className="data-action-row">
                         <button type="button" className="btn" disabled={working} onClick={close}>Chiudi e conserva bozza</button>

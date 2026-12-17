@@ -107,7 +107,6 @@ export function KindeRoutineEditor({ draft, library, isCurrent, onClose, onSave 
 
     return (
         <section aria-label="Bozza scheda account" className="routine-editor-shell">
-            {draft.hasRetainedInput && <p role="status">La bozza precedente resta nella copia di recupero.</p>}
             {draft.initial.submitted ? (
                 <>
                     <p role="status">Verifica la scheda nell’archivio. Questa bozza contiene un salvataggio già tentato.</p>
