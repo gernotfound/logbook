@@ -69,59 +69,6 @@ type EntryProps = {
 };
 type Session = ReturnType<typeof useKindeAccountSession>;
 
-function KindeCandidatePreparation({ session }: { session: Session }) {
-    const [state, setState] = useState<'idle' | 'working' | 'observed' | 'pending' | 'error'>('idle');
-    const mounted = useRef(true);
-    const running = useRef(false);
-    useEffect(() => {
-        mounted.current = true;
-        return () => { mounted.current = false; };
-    }, []);
-
-    const continueSetup = () => {
-        if (running.current || session.busy || state === 'observed') return;
-        running.current = true;
-        setState('working');
-        void session.prepareCandidateArchive({ drainPendingJournal: true }).then(result => {
-            if (!mounted.current) return;
-            // A checkpoint and replica alone do not acknowledge pending edits.
-            // The candidate needs either the exact journal receipt or proof
-            // that no pending delivery remains before reporting completion.
-            const complete = result.kind === 'candidate-observed'
-                && result.checkpointRevision !== null
-                && (result.replicaOutcome === 'adopted'
-                    || result.replicaOutcome === 'already-active')
-                && result.journalDrained === true
-                && (result.journalOutcome === 'idle'
-                    || result.journalOutcome === 'acknowledged');
-            setState(complete ? 'observed' : 'pending');
-        }).catch(() => {
-            if (mounted.current) setState('error');
-        }).finally(() => { running.current = false; });
-    };
-
-    return (
-        <section aria-label="Preparazione account cifrato">
-            <p>Il consenso è stato verificato. Continua per controllare l’archivio cifrato dell’account.</p>
-            <button type="button" className="btn btn-primary"
-                disabled={session.busy || state === 'working' || state === 'observed'}
-                onClick={continueSetup}>
-                {state === 'working' ? 'Preparazione in corso…' : 'Continua'}
-            </button>
-            {state === 'observed' && (
-                <p role="status">Archivio cifrato verificato nel percorso candidato. Le funzioni fitness restano disabilitate.</p>
-            )}
-            {state === 'pending' && (
-                <p role="status">Preparazione non ancora confermata. I dati cifrati e le operazioni in attesa sono conservati: puoi riprovare.</p>
-            )}
-            {state === 'error' && (
-                <p role="alert">Impossibile completare la preparazione. I dati esistenti restano protetti; riprova dopo la verifica della sessione.</p>
-            )}
-        </section>
-    );
-}
-
-
 /** The signed-out view must not swallow the browser's install offer. */
 function KindeInstallEntry() {
     const { isInstallable, isIOSInstallable, isStandalone, promptInstall } = usePWAInstall();
@@ -419,7 +366,7 @@ function KindeAccountEntryView({
                             {accountDeletion}</>
                     ) : fitnessLifecycleMissing ? (
                         <p role="alert">Archivio fitness candidato bloccato: gestione della revoca e dei diritti non abilitata.</p>
-                    ) : <><KindeCandidatePreparation session={session} />{managementPanels}</>}
+                    ) : managementPanels}
                 </div>
             )}
             {candidateEnabled && candidateLifecycleEnabled

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { B, REPLACEMENT_CSRF, browserWitness, principal, verified, required, confirmed } from './KindeAccountEntryTestFixture';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { B, REPLACEMENT_CSRF, browserWitness, principal, verified, required } from './KindeAccountEntryTestFixture';
 import { KindeAccountEntry } from './KindeAccountEntry';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 import { readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
@@ -26,55 +26,6 @@ describe('Kinde candidate entry: owner, cookie and consent fences', () => {
         render(<KindeAccountEntry guestArchivePresent candidateMode="preparation" />);
         await screen.findByText(/archivio ospite/);
         expect(prepareKindeCandidateOwner).not.toHaveBeenCalled();
-    });
-
-    it('reports pending or failed candidate setup without a false ready or fitness grant', async () => {
-        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
-            kind: 'email-verified',
-            principal: { ...principal, healthConsentRevision: 1 },
-        });
-        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
-        vi.mocked(prepareKindeCandidateOwner).mockResolvedValueOnce({
-            kind: 'delivery-pending', deliveryOutcome: 'reconciliation-required',
-        }).mockRejectedValueOnce(new Error('D1 unavailable'));
-        render(<KindeAccountEntry candidateMode="preparation" />);
-        const continueButton = await screen.findByRole('button', { name: 'Continua' });
-        fireEvent.click(continueButton);
-        await screen.findByText(/Preparazione non ancora confermata/);
-        expect(screen.queryByText(/Archivio cifrato verificato nel percorso candidato/)).toBeNull();
-        fireEvent.click(continueButton);
-        await screen.findByRole('alert');
-        expect(screen.queryByText(/Archivio cifrato verificato nel percorso candidato/)).toBeNull();
-        expect(prepareKindeCandidateOwner).toHaveBeenCalledTimes(2);
-    });
-
-    it('discards a pending candidate vault result when the browser session changes', async () => {
-        vi.mocked(readKindeCandidateIdentity)
-            .mockResolvedValueOnce({ kind: 'email-verified',
-                principal: { ...principal, healthConsentRevision: 1 } })
-            .mockResolvedValue({ kind: 'signed-out' });
-        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
-        let finish!: (value: {
-            kind: 'candidate-observed'; checkpointRevision: number;
-            replicaOutcome: 'already-active';
-        }) => void;
-        vi.mocked(prepareKindeCandidateOwner).mockImplementationOnce(() =>
-            new Promise(resolve => { finish = resolve; }));
-        render(<KindeAccountEntry candidateMode="preparation" />);
-        const next = await screen.findByRole('button', { name: 'Continua' });
-        fireEvent.click(next);
-        await waitFor(() => expect(prepareKindeCandidateOwner).toHaveBeenCalledTimes(1));
-        browserWitness.csrf = REPLACEMENT_CSRF;
-        // The in-flight action suppresses a foreground refresh, but its own
-        // pinned cookie check must reject the late result before any success.
-        await act(async () => {
-            finish({ kind: 'candidate-observed', checkpointRevision: 1,
-                replicaOutcome: 'already-active' });
-        });
-        await screen.findByRole('alert');
-        expect(screen.queryByText(/Archivio cifrato verificato nel percorso candidato/)).toBeNull();
-        await act(async () => { window.dispatchEvent(new Event('focus')); });
-        await screen.findByRole('button', { name: 'Accedi al tuo account' });
     });
 
     it('discards consent checked before a replacement cookie even for the same account', async () => {
