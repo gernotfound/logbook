@@ -22,6 +22,7 @@ export function useKindeCandidateLifecycleSessionActions(ctx: KindeSessionAction
         if (!confirmsErasure || identityOnly || !candidatePreparationEnabled
             || !candidateLifecycleEnabled || !canAct()
             || (view.phase !== 'consent-confirmed' && view.phase !== 'email-unverified'
+                && view.phase !== 'legal-update-required'
                 && !(resumePending && (view.phase === 'consent-suspended'
                     || view.phase === 'withdrawal-pending')))
             || !isActiveConsentRevision(view.principal.healthConsentRevision)) {
@@ -54,7 +55,8 @@ export function useKindeCandidateLifecycleSessionActions(ctx: KindeSessionAction
         Promise<Awaited<ReturnType<typeof reconcileKindeCandidateWithdrawal>>> => {
         if (identityOnly || !candidatePreparationEnabled || !candidateLifecycleEnabled
             || !canAct() || !('principal' in view)
-            || !['consent-confirmed', 'consent-suspended', 'email-unverified', 'withdrawal-pending'].includes(view.phase)
+            || !['consent-confirmed', 'consent-suspended', 'email-unverified',
+                'legal-update-required', 'withdrawal-pending'].includes(view.phase)
             // Revision 2 is a terminal, read-only status observation. Only a
             // pre-existing local withdrawal marker can be reconciled; there
             // is no new revocation POST or fitness grant in this phase.

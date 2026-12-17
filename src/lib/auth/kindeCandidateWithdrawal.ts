@@ -148,7 +148,7 @@ async function readWithdrawalState(
 }
 
 /**
- * Candidate-only revocation. The caller must offer export before invoking it.
+ * Revocation for an explicitly confirmed decision under the observed session.
  * A staged marker fences fitness before any network preflight. It proves no
  * withdrawal POST has been attempted, unlike pending:1 (ambiguous after a
  * failed/unknown send). A pending intent can resume only through a distinct,

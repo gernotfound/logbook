@@ -370,7 +370,7 @@ function KindeAccountEntryView({
                 </div>
             )}
             {candidateEnabled && candidateLifecycleEnabled
-                && phase === 'email-unverified' && 'principal' in view
+                && (phase === 'email-unverified' || phase === 'legal-update-required') && 'principal' in view
                 && (isActiveConsentRevision(view.principal.healthConsentRevision) || isTerminalConsentRevision(view.principal.healthConsentRevision)) && (
                     <Suspense fallback={<p role="status">Caricamento gestione del consenso…</p>}>
                         <KindeCandidateWithdrawalPanel key={String(view.generation) + ':' + view.principal.uid

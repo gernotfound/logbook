@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { B, REPLACEMENT_CSRF, browserWitness, principal, verified, required } from './KindeAccountEntryTestFixture';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { A, B, REPLACEMENT_CSRF, browserWitness, principal, verified, required, confirmed } from './KindeAccountEntryTestFixture';
 import { KindeAccountEntry } from './KindeAccountEntry';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 import { readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
+import { unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
+import {
+    reconcileKindeCandidateWithdrawal, withdrawKindeCandidateHealthConsent,
+} from '../../lib/auth/kindeCandidateWithdrawal';
 import { prepareKindeCandidateOwner } from '../../lib/sync/kindeCandidateOwnerBootstrap';
 
 describe('Kinde candidate entry: owner, cookie and consent fences', () => {
@@ -83,6 +87,63 @@ describe('Kinde candidate entry: owner, cookie and consent fences', () => {
         fireEvent.click(accept);
         await screen.findByRole('button', { name: 'Riprova la verifica' });
         expect(screen.queryByText(/Identità e consenso verificati/)).toBeNull();
+    });
+
+    it('withdraws active consent when the legal versions have changed without accepting them', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            kind: 'email-verified', principal: { ...principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue({
+            kind: 'legal-update-required', principal: confirmed.principal,
+        });
+        vi.mocked(withdrawKindeCandidateHealthConsent).mockImplementationOnce(async () => {
+            localStorage.setItem('logbook:v2:user:' + A + ':health-consent-withdrawal', 'withdrawn');
+            vi.mocked(readKindeCandidateAccess).mockResolvedValue({
+                kind: 'consent-suspended', principal: confirmed.principal, status: 'withdrawn',
+            });
+            return { kind: 'withdrawal-recorded', deletionStatus: 'pending' };
+        });
+
+        render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled />);
+        const revoke = await screen.findByRole('button', { name: 'Revoca consenso e avvia cancellazione' });
+        expect(revoke).toHaveProperty('disabled', true);
+        expect(screen.getByText(/Puoi revocare il consenso senza accettare/)).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
+        expect(withdrawKindeCandidateHealthConsent).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole('checkbox', { name: /Confermo di voler revocare/ }));
+        fireEvent.click(revoke);
+
+        await waitFor(() => expect(withdrawKindeCandidateHealthConsent).toHaveBeenCalledExactlyOnceWith({
+            confirmsErasure: true,
+            expected: { uid: A, fenceEpoch: 1, healthConsentRevision: 1 },
+            stillCurrent: expect.any(Function),
+        }));
+        await waitFor(() => expect(screen.queryByRole('button', {
+            name: 'Revoca consenso e avvia cancellazione',
+        })).toBeNull());
+        expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
+        expect(unlockVaultForOwner).not.toHaveBeenCalled();
+    });
+
+    it('checks a pending revocation when the legal versions have changed without resending it', async () => {
+        localStorage.setItem('logbook:v2:user:' + A + ':health-consent-withdrawal', 'pending:1');
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            kind: 'email-verified', principal: { ...principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue({
+            kind: 'legal-update-required', principal: confirmed.principal,
+        });
+
+        render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Verifica stato della revoca' }));
+
+        await waitFor(() => expect(reconcileKindeCandidateWithdrawal).toHaveBeenCalledExactlyOnceWith({
+            expected: { uid: A, fenceEpoch: 1, healthConsentRevision: 1 },
+            stillCurrent: expect.any(Function),
+        }));
+        expect(withdrawKindeCandidateHealthConsent).not.toHaveBeenCalled();
+        expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
     });
 
     it('suspended consent and an old legal version do not expose the initial consent form', async () => {
