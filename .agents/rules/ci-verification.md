@@ -161,7 +161,9 @@ ${{ matrix.command }} 2>&1 | tee "verification-${{ matrix.id }}.log"
 - MUST: nessun documento può affermare che “qualsiasi stderr” è automaticamente bloccante finché tale controllo non viene implementato.
 - SHOULD: warning inattesi, React `act(...)`, unhandled rejection e framework warning nelle suite candidate vanno corretti o spiegati; non sopprimerli indiscriminatamente per ottenere silenzio.
 
-## Protezione del branch `main` — snapshot GitHub del 20/11/2026
+<a id="protezione-del-branch-main--snapshot-github-del-20112026"></a>
+
+## Protezione del branch `main`
 
 Prima di attribuire garanzie attuali, verificare i ruleset GitHub di repository e organizzazione: questo file non li applica.
 
