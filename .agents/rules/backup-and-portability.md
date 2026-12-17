@@ -25,7 +25,7 @@ Un'immagine obsoleta può perdere sessioni, documenti e ricevute di un altro own
 
 ## Copertura e limiti dei percorsi
 
-**Ambito della tabella:** backup account e diritti usano i boundary candidati Worker/D1. L'export rights-only è distinto dal backup completo pre-revoca. Sono disponibili nel percorso fitness secondo i guard rispettivi; il guest può ottenere soltanto copie locali. L'export di prove o ricevute non dimostra un backup D1 ripristinabile.
+**Ambito della tabella:** distinguere backup, export diritti e prove di recupero. Per i formati e i gate account correnti prevale il [contratto P4](account-online-sync.md); le copie guest restano locali.
 
 | Percorso | Prova di completezza | Cosa non autorizza |
 |---|---|---|
