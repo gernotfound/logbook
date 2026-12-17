@@ -66,27 +66,6 @@ Even an A→B→A tab switch with equal revisions must reject the middle
 owner; a missing control UID fails closed. The adapter cannot claim a
 replica or open the local vault or authorize public fitness.
 
-
-
-## CF-03/05 full-schema trusted flow regression (15 November 2026)
-
-The signed *synthetic* Kinde callback, first health consent, cloud-ADK
-provision and replica-claim integration tests now apply the **entire current
-D1 schema (0001–0010)**. The previous eight-migration fixture could report
-a successful replica claim after consent without a wrapped ADK, because it
-never installed the 0009 write fences. The full-schema scenario must deny a
-claim before key provision **without a receipt, membership, or revision
-change**, then grant it only after the real cloud-key HTTP worker stores
-matching wrapped ADK and issuance metadata. A second owner is independently
-fenced, provisioned and registered. Key HTTP tests additionally assert the
-owner-specific SQL grant disappears on withdrawal while rights-only access
-to an existing key remains permitted.
-
-These checks exercise real candidate Worker/SQLite logic, not an active
-Kinde tenant or deployed HTTP endpoint. Do not configure a public route,
-cloud KEK or real health data based on synthetic CI success.
-
-
 This API is private; only allowlisted routes are reachable through the first-party fitness v2 gateway. The device vault and IndexedDB journal remain the local persistence boundary.
 
 - Schema: migrations/0001_encrypted_replica.sql through
