@@ -348,8 +348,7 @@ Il bootstrap riconcilia anche un batch di consegna già sigillato prima di legge
 
 ### CF-03 — Osservazione del checkpoint D1 con sessione Kinde (17/11/2026)
 
-Il bridge di sola lettura `inspectKindeCandidateCloudCheckpoint` verifica sessione e consenso, continuità del cookie CSRF e della generazione, ADK monouso, scansione D1 revision-fenced, integrità AEAD owner/path e nuova prova trusted finale. `hydrateKindeCandidateArchive` richiede inoltre un vault già autorizzato per l'owner atteso. Nella transazione IndexedDB ricontrolla la stessa apertura del vault, il cookie, il guard del chiamante, la revisione locale pre-scansione e la generazione del consenso. Una modifica concorrente o una transizione di consegna, claim o retirement pendente sospende la hydration. La copia locale conserva il journal. L'adozione della replica e gli ACK richiedono prove separate. Il bridge è usato dalla hydration e dagli export/preflight account; non concede accesso senza il guard del chiamante.
-
+`inspectKindeCandidateCloudCheckpoint` legge soltanto: verifica sessione, CSRF, consenso, ADK temporanea, revisione D1 e AEAD owner/path, poi ripete la prova trusted. `hydrateKindeCandidateArchive` richiede il vault aperto e ricontrolla owner, sessione, consenso e revisione locale dentro IndexedDB. Edit concorrente o intento pendente bloccano la hydration; il journal resta intatto. Adozione replica e ACK richiedono prove separate.
 
 ### CF-04 — Claim replica con prova Kinde e recupero locale (18/11/2026, candidato)
 
@@ -358,36 +357,15 @@ Il bridge di sola lettura `inspectKindeCandidateCloudCheckpoint` verifica sessio
 
 ## Checkpoint Kinde e consenso legale nel baseline (18/11/2026)
 
-Il checkpoint D1 completo e AEAD può alimentare il baseline locale solo dopo
-fence del vault e della sessione Kinde. `legalConsent` proviene dallo stato
-`active` trusted con versioni correnti e timestamp canonico stabile prima
-e dopo la scansione, non da un root cloud assente o obsoleto. Il commit
-`hydrateLocal` è vincolato alla revisione locale osservata e preserva
-pending e recovery; non crea lease replica, ricevute cloud o ACK.
-Il percorso richiede Auth, consenso e replica verificati a ogni utilizzo.
+`legalConsent` viene dall’accettazione trusted corrente, stabile prima e dopo la scansione AEAD, non dal root cloud. `hydrateLocal` verifica vault, sessione e revisione locale; preserva pending e Recovery e non emette lease, ricevute o ACK.
+
 ## Collegamento candidato sessione Kinde → journal D1 (CF-03/04)
 
-`src/lib/sync/kindeCandidateJournalBridge.ts` mette in sequenza il boundary
-sessione+consenso Kinde, lo stato dell'archivio locale verificato, l'acquisizione
-ADK per una sola operazione e la consegna D1 con receipt sul journal durabile.
-Il CSRF random della sessione deve restare identico ad ogni attesa e durante
-l'ACK: UID e revisioni uguali dopo un re-login **non** dimostrano la stessa
-sessione. Nessuna ADK viene acquisita per un journal vuoto; la chiave viene
-azzerata anche su errore. Le verifiche non eseguono purge, registrazione
-replica o sincronizzazione iniziale; la composizione alimenta bootstrap e normali mutazioni del realm account. Il wiring non certifica recovery, multi-device o integrità E2E Production.
+`kindeCandidateJournalBridge.ts` vincola owner, consenso, vault e CSRF della stessa sessione dalla lettura alla ricevuta e all’ACK. Nessuna ADK su journal vuoto; azzerarla anche su errore. Un nuovo login con lo stesso UID non eredita il permesso. Nessun purge, claim o bootstrap implicito.
 
 ## Protezione trasporto D1 candidato (CF-04)
 
-`src/lib/sync/cloudReplicaTransport.ts` applica un timeout HTTP di 15 secondi e
-limiti di lettura alle risposte JSON prima del parsing: fino a otto documenti
-cifrati da 950 KB più overhead per `read`/`scan`, 64 KB per il controllo
-replica e 16 KB per ricevute, mutation e risposte 428. Il limite è distinto
-dalle dimensioni dei *request body* imposte dal Worker D1. Un timeout, una
-risposta incompleta o superiore ai limiti, oppure una prova 428 malformata
-non autorizzano ACK, riavvii o purge del journal durevole: restano errori di
-trasporto e richiedono recovery secondo il protocollo. Il trasporto è ancora
-un candidato non collegato al percorso cloud pubblico, dunque questi test
-non equivalgono a un collaudo con Kinde/D1 Production.
+Il trasporto P3 in `cloudReplicaTransport.ts` limita timeout e byte delle risposte prima del parsing: 15 s, fino a otto documenti per pagina, 64 KiB per il controllo e 16 KiB per risposte piccole. I limiti dei body in ingresso sono separati. Timeout, corpo incompleto, eccesso di byte o risposta 428 malformata non autorizzano da soli ACK, reinvio o purge del journal. Le fixture non attestano Production.
 
 ## Cloudflare D1 — invarianti di trasporto
 
