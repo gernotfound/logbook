@@ -29,108 +29,25 @@ accesso al Worker.
 
 ### CF-04 — Proiezione delle scelte su snapshot autenticato (candidato 28/11/2026)
 
-`materializeRetiredReplicaConflictChoices()` non applica ancora una
-risoluzione autorevole. Prima di preparare la proiezione di una scelta
-owner-local verifica journal, clock, replica, baseline e versioni device
-contro la capsula cifrata; richiede il preflight causale che escluda un
-possibile lost ACK e riceve dal chiamante uno snapshot AEAD autenticato
-coerente con consenso/epoch, revisione e alternative cloud originali. Prima
-di usare la proposta il chiamante dovrà dimostrarne la freschezza con un
-nuovo control/scan e con il proprio session fence. Tutte le entità conflittuali devono
-avere una scelta esplicita e con schema business senza perdita. Il risultato
-può inserire o rimuovere entità da mesi diversi in una **copia in memoria**,
-senza modificare gli originali. Non produce nonce, claim, nuovo actor,
-field stamp, receipt, ACK, mutation D1 o conferma di sincronizzazione.
-
-Qualunque cambiamento della frontiera fa scadere la proiezione. Il futuro
-writer deve ripetere le prove immediatamente prima della transazione che
-reinterpreta le pending, preservare gli originali durante recovery e
-riconciliarne la ricevuta dopo crash. SYNC-7D e SYNC-7E restano aperte.
+`materializeRetiredReplicaConflictChoices()` verifica journal, clock, replica e versioni della capsula, insieme a consenso/epoch, snapshot AEAD e preflight contro il lost ACK. Richiede scelte esplicite complete, senza perdita di dati. Produce solo una copia in memoria: niente scritture, claim o ACK. Dati o frontiera cambiati impongono nuovo control/scan e verifica di sessione.
 
 ### CF-04 — Anteprima conservativa dei conflitti (candidato 28/11/2026)
 
-`previewRetiredReplicaConflictResolution()` valuta localmente la capsula
-cifrata senza cambiarla: il confronto a tre vie baseline/device/cloud
-propone una composizione soltanto per campi indipendenti nella stessa
-giornata o seduta rimasta nello stesso mese, con output senza perdita
-secondo lo schema business. Stesso campo discordante, array modificati
-anche da una sola parte, creazione concorrente, delete, spostamenti tra mesi e
-`activeWorkout` restano manuali. La UI **soltanto candidata** espone
-conteggi aggregati dopo il commit di conservazione, non i valori salute;
-nessuna scelta, nuovo actor, claim, invio, ACK o modifica del cloud deriva
-dall'anteprima. L'applicazione di una bozza richiederà prova nuovamente
-attuale su owner/sessione/consenso, snapshot D1 e journal originale,
-nuova membership e commit durevole indipendente. SYNC-7D/7E restano aperti.
+`previewRetiredReplicaConflictResolution()` confronta baseline, device e cloud senza scrivere. Sono componibili solo campi indipendenti della stessa giornata o seduta nello stesso mese; collisioni, array modificati, delete, creazioni concorrenti, spostamenti di mese e workout attivo restano da risolvere esplicitamente. L’anteprima non è una conferma di salvataggio.
 
-L’intento di riconciliazione guest ha un recupero dedicato. Una primaria avanzata senza ricevuta autorizza un sostituto solo con prova esatta `not-committed` e checkpoint AEAD che preserva le operazioni ospite e i documenti interessati. Batch, prova e baseline avanzano nello stesso CAS, con replica ancora valida. Una prova primaria `committed` consente esclusivamente il recupero della ricevuta legata al batch, senza una nuova submission, dopo verifica dei witness guest e dell’accesso. Il recupero ordinario rifiuta anche gli intenti dell’import originale non finalizzato, sia prima della rete sia nel CAS locale.
+Per la riconciliazione guest P3, sostituire un intento solo con prova primaria `not-committed`, replica valida e checkpoint AEAD coerente, nello stesso CAS. `committed` consente solo la rilettura della ricevuta originale; il recupero ordinario rifiuta l’import ospite non finalizzato.
 
 ### CF-04 — Preferenze di riconciliazione, solo locali (candidato 28/11/2026)
 
-Solo dopo una nuova diagnosi `retired-pending` owner-bound, la schermata
-candidata consente di **ispezionare** nella vault cifrata le tre alternative
-per ogni entità già conservata. Un gesto esplicito può scegliere `device`,
-`cloud` o `combined`, quest'ultima soltanto se l'anteprima pura dimostra
-che i campi sono componibili senza perdita. Non si sceglie mai un vincitore
-implicitamente. La preferenza è validata contro la capsula immutabile,
-consenso, epoch, sessione e revisione IndexedDB, poi registrata mediante
-una singola transazione che conserva tutte le versioni originali e le pending.
-Scelte duplicate, alterate, fuori capsula o combinate su conflitti reali
-falliscono senza scrittura. Per limitare esposizione accidentale, i valori
-salute sono mostrati solo su azione esplicita e in dettagli richiudibili,
-mai inviati alla rete.
-
-Queste scelte **non** sono applicate ai dati business, non determinano la
-base causale, non creano nuovo slot/actor o writer, non richiedono ADK e non
-producono commit, ACK, eliminazioni o transfer di pending. La riapertura
-del vault deve restituirle identiche; ogni futura applicazione deve
-riconvalidare lo stato D1 corrente e il journal completo. SYNC-7D/7E
-restano da accettare sul percorso effettivo.
+Solo dopo diagnosi `retired-pending` legata all’owner, l’utente può ispezionare e scegliere `device`, `cloud` o `combined` (solo se senza perdita). La scelta resta nel vault, è validata contro capsula, sessione, consenso, epoch e revisione locale e non applica dati business. Conservare tutte le alternative; scelte invalide falliscono senza scrivere. Dati salute visibili solo su richiesta, mai inviati dalla scelta.
 
 ### CF-04 — Copia durevole delle versioni concorrenti (candidato 28/11/2026)
 
-Dopo la diagnosi `retired-pending`, la schermata **solo candidata** può
-richiedere un nuovo controllo autenticato con ADK `recovery-inspect` già
-emessa, doppio registro D1 stabile, full scan AEAD, consenso/epoch/CSRF e
-inventario locale stabile. Soltanto quando il preflight dimostra una
-divergenza con versioni business concorrenti della stessa giornata o seduta,
-`stageRetiredReplicaConflictCapsule()` conserva **nello stesso archivio
-device cifrato** le alternative baseline, dispositivo e cloud, con percorsi e
-metadati causali di origine, baseline e versioni device dei documenti
-toccati dalle pending, journal originale, replica, clock, revisione,
-consenso e epoch osservati. Un nuovo edit durante la scansione o prima del
-commit IndexedDB invalida l'esatta revisione; un archivio già dotato di
-capsula non viene sovrascritto. Massimo 128 entità e 2 MiB serializzati:
-oltre il limite si rifiuta lo staging senza scartare gli originali.
-
-La capsula è una **testimonianza storica locale**, non un nuovo checkpoint:
-un cambio remoto successivo non viene fittiziamente sincronizzato con la
-copia salvata. La funzione non sceglie una versione, non esegue merge,
-claim, commit, ACK o provisioning ADK e non libera posti D1. Gli editor
-ordinari conservano la capsula tramite l'envelope; una successiva risoluzione
-esplicita e il trasferimento di pending a nuova membership richiedono i boundary causali successivi. La capsula da sola è una protezione preliminare delle alternative, non una procedura di recupero completo; SYNC-7D/7E restano da accettare.
+`stageRetiredReplicaConflictCapsule()` richiede ADK già emessa in `recovery-inspect`, due registri coerenti e scansione AEAD, consenso/epoch/CSRF e revisione locale stabili. Conserva cifrati baseline, copia device/cloud e journal con prove di origine, solo per divergenze dimostrate. Massimo 128 entità e 2 MiB; non sostituire una capsula esistente né scartare gli originali se una prova manca. La capsula non è un checkpoint o un ACK e non libera slot.
 
 ### CF-04 — Esportazione volontaria delle versioni di replica ritirata (candidato 28/11/2026)
 
-La schermata **esclusivamente candidata** può preparare, su richiesta
-esplicita e dopo aver diagnosticato `retired-pending`, un JSON di evidenze
-che mantiene **separati** il checkpoint cloud AEAD completo a revisione
-osservata, il journal locale originale, la proiezione business del dispositivo,
-la baseline, gli intenti e le bozze/testimoni recuperabili. Nessuna versione
-viene scelta, persa o ricombinata; l'archivio cifrato in IndexedDB resta
-immutato. Una nuova diagnosi owner-bound della membership precede l'export;
-la lettura delle fonti controlla consenso, cookie, epoch Auth, vault e
-stabilità locale prima/dopo. La ADK è richiesta soltanto con
-`recovery-inspect`, che non emette chiavi mancanti: `sync` sarebbe una
-scrittura nel ledger, anche in un percorso nominalmente di lettura.
-La chiave device effimera viene bloccata alla fine della preparazione.
-
-Il file contiene **dati sanitari in chiaro** e non è un backup importabile:
-`restorableBackup=false`, `atomicAcrossSources=false`, perché D1, IndexedDB
-e localStorage non condividono una transazione. Il download richiede un
-secondo gesto utente; nessuna API browser prova il salvataggio del file.
-Questa misura conserva evidenze manuali, **non** trasferisce le pending né
-risolve automaticamente versioni concorrenti SYNC-7D/7E. Non attiva il
-fitness pubblico, non crea claim/actor, ACK, commit o provision ADK.
+L’export esplicito dopo `retired-pending` separa checkpoint AEAD, journal, proiezione device, baseline, intenti e bozze. Verificare owner, consenso, CSRF, epoch, vault e stabilità prima/dopo; `recovery-inspect` non crea chiavi. Bloccare la chiave device effimera alla fine. Il file può contenere dati salute in chiaro; richiede un gesto di download, non è un backup (`restorableBackup=false`, `atomicAcrossSources=false`) e non modifica il vault o il cloud.
 
 ### CF-04 — Ricevuta storica di invio cifrato già sigillato (candidato)
 
