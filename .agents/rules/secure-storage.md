@@ -36,18 +36,7 @@ I moduli client della tabella sono in `src/lib/sync/`. Nessuna passphrase, PIN o
 
 La tabella descrive invarianti, non lo stato delle verifiche. Per SEC-1, il proprietario ha confermato il 05/12/2026 la **disponibilità riservata della copia esterna** e ha successivamente **dichiarato di averne verificato personalmente, più volte, la corrispondenza con la KEK Production**. È una verifica **attestata dal custode e accettata come decisione operativa del PO**, non una prova crittografica live osservata dagli agenti; i test cold-restore restano sintetici e non dimostrano il recupero di documenti Production. **Non chiedere di ripetere SEC-1C**, né di creare token o condividere la chiave, in assenza di rotazione/sostituzione, perdita, compromissione o evidenze concretamente contrarie. Lo stato distinto A–D e i trigger di riesame sono nel [registro operativo](../../docs/operations/cloudflare-d1-recovery.md#primo-campione-e-custodia).
 
-**Verifica sintetica cold-restore CF-05 (19/11/2026):** una regressione
-con il Worker/AuthGate e lo schema D1 corrente copia separatamente su
-file SQLite temporanei il database applicativo e il registro di sicurezza.
-Dopo aver chiuso le connessioni originali, nuove istanze recuperano le
-stesse ADK account soltanto con la KEK sintetica originaria; secret
-assente o diverso negano la risposta senza riscrivere gli envelope
-o l'issuance. La revoca successiva conserva il diniego fitness e
-il solo accesso rights consentito. È una prova di ripristino **software**
-con dati sintetici, non della copia segreta Cloudflare del proprietario
-né della corrispondenza con il secret live. La copia operativa della KEK
-non può essere certificata leggendo il nome del binding e non deve
-comparire in CI, GitHub, chat o output diagnostici.
+**Regressione cold-restore CF-05:** nelle fixture D1 separate si recuperano le ADK solo con la KEK sintetica originale; una KEK assente o errata non riscrive envelope o issuance. La revoca nega fitness e lascia solo i diritti autorizzati. La prova non attesta la KEK Production: il nome del binding non basta e la copia della chiave non deve apparire in CI, GitHub, chat o diagnostica.
 
 
 ### Escrow guest→Kinde cifrato nell'owner account — candidato CF-03
