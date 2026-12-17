@@ -138,11 +138,9 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
         const clearConfirmed = () => {
             if (!afterResolution) { discard(); return; }
             const remaining = afterResolution(current());
-            if (remaining === null) clear();
-            else {
-                if (remaining.submitted) throw new Error('Riconciliazione bozza non verificabile.');
-                persist(remaining);
-            }
+            if (remaining === null) { discard(); return; }
+            if (remaining.submitted) throw new Error('Riconciliazione bozza non verificabile.');
+            persist(remaining);
             close();
         };
         return {

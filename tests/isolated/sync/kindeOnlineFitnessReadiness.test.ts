@@ -2208,6 +2208,77 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         expect(classifyOnlineDraftAttempt(later.result(), name, marker)).toBe('unknown');
     });
 
+    it.each([false, true])('preserves older history input without overwriting or recreating a workout (deleted: %s)', async deleted => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        const name = 'draft:history-workout';
+        const slot = protectedDeviceKey(name, owner);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const original = { id: 'existing-history', date: '2026-11-20', routineName: 'Seduta originale',
+                globalDurationStr: '00:30:00', exercises: [] };
+            const other = { ...original, id: 'other-history', date: '2026-11-21', routineName: 'Altra seduta' };
+            const active = { id: 'kept-active-workout', date: '2026-11-22', routineName: 'Seduta corrente', exercises: [] };
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'history.upsert', workout: original },
+            })).toEqual({ kind: 'acknowledged' });
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 2),
+                operation: { type: 'history.upsert', workout: other },
+            })).toEqual({ kind: 'acknowledged' });
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 3),
+                operation: { type: 'active-workout.set', workout: active },
+            })).toEqual({ kind: 'acknowledged' });
+
+            const first = await openKindeOnlineFitnessRealm(options);
+            let sealed: string | null;
+            try {
+                const earlier = await first.openHistoryWorkoutDraft(original.id);
+                earlier.write({ workout: earlier.initial.workout, ratings: { ...earlier.initial.ratings, water: '0.5' } });
+                sealed = localStorage.getItem(slot);
+                expect(sealed).toMatch(/^tlb-sealed:v1:/);
+            } finally { first.close(); }
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 4),
+                operation: deleted ? { type: 'history.delete', id: original.id }
+                    : { type: 'history.upsert', workout: { ...original, waterLiters: 1.5 } },
+            })).toEqual({ kind: 'acknowledged' });
+
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                if (deleted) {
+                    const old = await next.openHistoryWorkoutDraft();
+                    expect(old.initial.stale).toBe(true);
+                    await expect(next.saveHistoryWorkoutDraft(old)).rejects.toThrow('La seduta originale è cambiata');
+                    old.close();
+                }
+                const target = deleted ? other.id : original.id;
+                const draft = await next.openHistoryWorkoutDraft(target);
+                expect(draft.initial).toMatchObject({ stale: false, workout: { id: target },
+                    ratings: { water: deleted ? '' : '1.5' } });
+                expect(draft.hasRetainedInput).toBe(true);
+                expect(localStorage.getItem(slot)).toBe(sealed);
+                await expect(next.saveHistoryWorkoutDraft(draft)).rejects.toThrow('La seduta originale è cambiata');
+                expect(f.count('online_sync_receipts', uid)).toBe(4);
+
+                draft.write({ workout: draft.initial.workout, ratings: { ...draft.initial.ratings, mood: '4' } });
+                expect(await next.saveHistoryWorkoutDraft(draft)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+                const data = next.snapshot()?.data;
+                expect(data?.activeWorkout).toMatchObject(active);
+                expect(data?.history?.find(workout => workout.id === target)).toMatchObject({ moodRating: 4 });
+                if (deleted) expect(data?.history?.some(workout => workout.id === original.id)).toBe(false);
+                else expect(data?.history?.find(workout => workout.id === original.id)).toMatchObject({ waterLiters: 1.5 });
+                expect(f.count('online_sync_receipts', uid)).toBe(5);
+            } finally { next.close(); }
+
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const evidence = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                expect(JSON.parse(evidence.device.recovery[name]).data).toMatchObject({ evidenceOnly: true, submitted: false,
+                    onlineRetained: [{ expected: { id: original.id }, edit: { ratings: { water: '0.5' } } }],
+                });
+            } finally { grant.release(); }
+        } finally { f.close(); }
+    });
+
     it.each([false, true])('uses current cycle values and preserves earlier input (deleted: %s)', async deleted => {
         const f = await createCloudKeyHttpFixture([uid]);
         const name = 'draft_training_cycle';

@@ -217,8 +217,11 @@ generico non lo reinstalla come bozza portabile.
 Il candidato Kinde conserva `draft:history-workout` sotto un Web Lock
 proprio, separato da `draft:active-workout`. Il commit aggiorna la sola
 seduta dello storico se lo snapshot originale coincide ancora nella
-transazione. Una seduta modificata o eliminata altrove sospende il commit e
-preserva la bozza. La copia è disponibile come prova nel backup esplicito.
+transazione. Il Protocollo 4 riapre la seduta verificata dopo una modifica
+della base. Il nuovo edit mantiene la bozza precedente come prova cifrata.
+Una seduta eliminata non può essere ripubblicata. L’editor può aprire
+un’altra seduta esistente, mantenendo la bozza precedente se viene scritta
+una nuova modifica. Il Protocollo 3 continua a bloccare il commit obsoleto.
 La chiusura o la pulizia della bozza dello storico lascia intatta la
 seduta attiva, insieme al suo cronometro.
 

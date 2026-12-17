@@ -111,6 +111,7 @@ export function KindeHistoryWorkoutEditor({ draft, isCurrent, realm, onClose }: 
             onClose();
         }}>Chiudi e conserva bozza</button>
         {error && <p role="alert">{error}</p>}
+        {draft.hasRetainedInput && <p role="status">La bozza precedente resta nella copia di recupero.</p>}
         {canEdit ? <DurableWorkoutEditScope.Provider value={capture}>
             <WorkoutSessionEditor session={{
                 ...sets, activeWorkout: edit.workout, library, history,

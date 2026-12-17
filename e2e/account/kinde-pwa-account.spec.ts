@@ -1305,6 +1305,66 @@ test('P4 reopens the verified training cycle and keeps its routine', async ({ br
     }, { onlineAccount: true });
 });
 
+test('P4 reopens verified workout history and keeps the previous encrypted edit', async ({ browser }) => {
+    test.setTimeout(120_000);
+    await withKindeHostedPwa(browser, async ({ first, second, receipts }) => {
+        await first.bringToFront();
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        await openKindeAccountArchive(first, 'training', 'Sessione');
+        const workout = first.getByRole('region', { name: 'Allenamento account', exact: true });
+        await workout.getByRole('button', { name: 'Allenamento libero', exact: true }).click();
+        await workout.getByRole('button', { name: 'Energia: 4 su 5' }).click();
+        await workout.getByRole('button', { name: 'Inizia allenamento', exact: true }).click();
+        await expect.poll(receipts).toBe(1);
+        await workout.getByRole('button', { name: 'Termina allenamento', exact: true }).click();
+        await workout.getByRole('button', { name: 'Umore: 4 su 5' }).click();
+        await workout.getByRole('button', { name: 'Salva e termina', exact: true }).click();
+        await expect.poll(receipts).toBe(2);
+        await workout.getByRole('dialog').getByRole('button', { name: 'Chiudi e torna alla Home' }).click();
+
+        const editHistory = async (page: Page) => {
+            await openKindeAccountArchive(page, 'training', 'Storico');
+            await page.getByRole('article').getByRole('button', { name: 'Opzioni' }).click();
+            await page.getByRole('menuitem', { name: 'Modifica allenamento' }).click();
+            return page.getByRole('region', { name: 'Editor dello storico allenamenti' });
+        };
+        const editor = await editHistory(first);
+        const water = editor.getByLabel('Acqua bevuta (litri)');
+        await water.fill('0.5');
+        const rawDraft = () => first.evaluate(() => {
+            const found = Object.keys(localStorage).find(name => name.endsWith(':sealed:draft:history-workout'));
+            return found ? localStorage.getItem(found) : null;
+        });
+        const older = await rawDraft();
+        expect(older).toMatch(/^tlb-sealed:v1:/);
+
+        await second.bringToFront();
+        await signIn(second);
+        const other = await editHistory(second);
+        await other.getByLabel('Acqua bevuta (litri)').fill('1.5');
+        await other.getByRole('button', { name: 'Salva modifiche', exact: true }).click();
+        await expect.poll(receipts).toBe(3);
+
+        await first.bringToFront();
+        await first.reload();
+        await signIn(first);
+        await editHistory(first);
+        await expect(water).toHaveValue('1.5');
+        await expect(editor.getByText('La bozza precedente resta nella copia di recupero.')).toBeVisible();
+        expect(await rawDraft()).toBe(older);
+        expect(receipts()).toBe(3);
+        await water.fill('2');
+        await editor.getByRole('button', { name: 'Salva modifiche', exact: true }).click();
+        await expect.poll(receipts).toBe(4);
+        await expect(first.getByText('1 sessione registrata', { exact: true })).toBeVisible();
+        await expect.poll(rawDraft).toMatch(/^tlb-sealed:v1:/);
+    }, { onlineAccount: true });
+});
+
 test('P4 food creation shares one encrypted draft between archive and meals, without automatic save', async ({ browser }) => {
     test.setTimeout(120_000);
     await withKindeHostedPwa(browser, async ({ first, receipts, activeReplicaCount }) => {
