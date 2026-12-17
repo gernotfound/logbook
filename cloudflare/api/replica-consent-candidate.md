@@ -68,15 +68,12 @@ replica or open the local vault or authorize public fitness.
 
 This API is private; only allowlisted routes are reachable through the first-party fitness v2 gateway. The device vault and IndexedDB journal remain the local persistence boundary.
 
-- Schema: migrations/0001_encrypted_replica.sql through
-  migrations/0011_integer_cloud_key_clock.sql. Remote isolated D1 schema
-  readback evidence dated 15/11/2026 covers 0001–0010 only; it does not
-  attest the later integer-clock migration 0011. Local-only rollback is **destructive,
-  disposable-only** rollback in rollback/ (never apply it to user data).
+- Local rollback in `rollback/` is destructive and for disposable databases only.
+  Never apply it to user data.
 - Local-only Wrangler configuration: wrangler.local.jsonc; placeholder database
   ID, workers.dev and preview URLs disabled, no domain route or public fixture.
   Do NOT replace the local placeholder with a remote database ID.
-- **B-01 (merged to main, applied to isolated EU D1 on 15/11):** migration 0009 adds a shared
+- **B-01:** migration 0009 adds a shared
   active-owner/key grant and SQL fences for receipt insertion, replica mutation,
   direct document/replica writes and control revision advances. A valid grant
   needs an actual wrapped ADK row and an issuance marker matching uid, consent
@@ -90,7 +87,7 @@ This API is private; only allowlisted routes are reachable through the first-par
   separate authorized remediation, not an automatic reset. SQLite regression
   coverage uses all migrations, but neither real D1 enforcement nor authenticated
   end-to-end browser integration is certified by that test.
-- **B-02 (merged to main, applied to isolated EU D1 on 15/11):** 0010
+- **B-02:** migration 0010
   introduces an immutable owner-scoped `health_erasure_finalizations` terminal
   receipt, `health_erasure_jobs.completed_at_ms`,
   `health_erasure_jobs.erased_before_revision`,
@@ -372,8 +369,7 @@ or an ambiguous readback must still fail closed.
   WebCrypto codec, D1/SQLite triggers, private AuthGate, lost response,
   concurrent issuance, wrong KEK/AAD, missing key, revocation and rights-only.
   These synthetic tests do not prove Kinde login or recovery of the actual
-  stored KEK. A later Cloudflare readback confirms only that the private API
-  Worker and its secret binding exist, **not** functional fitness cloud access.
+  stored KEK.
 
 ## CF-05 HTTP key boundary
 
