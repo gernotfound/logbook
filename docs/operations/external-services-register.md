@@ -16,7 +16,7 @@
 
 ## Vincoli da non perdere
 
-- La baseline pubblica dal cutover del 12/12/2026 espone guest e account Kinde in modalità fitness v2. Il selettore versionato, la catena di rilascio e le prove provider sono distinti; il solo binding `D1_API` non autorizza le route sanitarie. Per la decisione di apertura e i residui di accettazione consultare la [guida](current-guide.md) e #1063.
+- Pubblico: ospite locale e account Kinde con [sync P4](../../.agents/rules/account-online-sync.md). L’ammissione fitness v2 è un controllo di accesso, non la versione sync. Il binding `D1_API` non autorizza da solo le route sanitarie. Rilascio e verifiche: [guida](current-guide.md) e #1063.
 - Dati salute cifrati e chiavi device/cloud indipendenti; niente salute in chiaro su server, nessun ACK presunto, nessuna cancellazione Kinde prima dell'attestazione server. Recovery D1 non è un backup generale né un ambiente di test.
 - Decisione PO 09–10/12/2026: nessuna nuova sottoscrizione, R2 escluso anche con quota gratuita a consumo. Priorità al percorso funzionale; hardening aggiuntivo dopo i gate essenziali.
 - DNS, OAuth/posta Production, IAM, credenziali, segreti, dati live, billing, dismissioni e restore richiedono autorizzazioni specifiche. La documentazione non sostituisce un readback provider.
