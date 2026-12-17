@@ -1,6 +1,6 @@
-# Account online-first — contratto obiettivo (PO 14/12/2026)
+# Account online-first — Protocollo 4
 
-**Stato:** il candidato di rilascio usa Protocollo 4 per gli account. L’attivazione pubblica è attestata dai gate e dal readback Production sullo SHA esatto. Piano e prove: #1063. Protocol 3 riguarda soltanto la baseline pubblicata finché non avviene il cutover e la modalità ospite; non è un formato account da migrare. Non riprogettare guest, Auth, consenso, cifratura o lifecycle.
+**Stato:** P4 è attivo per gli account pubblici dal 17/12/2026 (#1844, #1063). Il server è autorevole; le copie locali proteggono le bozze. P3 è solo per regressioni isolate degli account, senza migrazione V5/P3. Ospite offline invariato.
 
 - **MUST:** guest offline completo; account online con una sola sessione applicativa (più schede stesso cookie). Ultimo login verificato sostituisce il precedente. Nessun cap dispositivo, claim, lease replica, clock distribuito, merge automatico o gestione repliche nel percorso ordinario target. Home automatica dopo readiness.
 - **MUST:** server autorevole, documenti fitness cifrati root/shard esistenti, CAS su revisione monotona. Ogni intento durevole associa owner, sessione originaria (digest non segreto, mai credenziale), consenso/epoch, generazione Recovery, revisione base, ID e corpo immutabili. Server valida sessione corrente/CSRF, prova legale, chiave e Recovery; ricontrolla in SQL prima del commit atomico di documenti+ricevuta+revisione. Nessun plaintext, ACK fittizio, doppio writer o overwrite su conflitto. Stesse schede serializzate sotto lock; CAS resta autorevole.
