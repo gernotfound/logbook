@@ -1414,6 +1414,77 @@ test('P4 starts a fresh workout when another device closed the old active draft'
     }, { onlineAccount: true });
 });
 
+test('P4 confirms account deletion on the requesting device only after terminal erasure', async ({ browser }) => {
+    test.setTimeout(120_000);
+    await withKindeHostedPwa(browser, async ({ first, second, receipts, finishAccountErasure }) => {
+        await first.bringToFront();
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        await first.getByLabel(/^Altezza/).fill('184');
+        await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
+        await expect.poll(receipts).toBe(1);
+
+        const owner = await first.evaluate(() => {
+            const prefix = 'logbook:v2:';
+            const suffix = ':secure-vault-control';
+            const key = Object.keys(localStorage).find(item => item.startsWith(prefix + 'user:k_') && item.endsWith(suffix));
+            return key?.slice(prefix.length, -suffix.length);
+        });
+        expect(owner).toMatch(/^user:k_[A-Za-z0-9_-]{43}$/);
+        if (!owner) throw new Error('Missing local vault owner');
+
+        await second.bringToFront();
+        await signIn(second);
+        await openKindeAccountArchive(second, 'data', 'Biometria');
+        await expect(second.getByLabel(/^Altezza/)).toHaveValue('184');
+
+        await first.bringToFront();
+        await first.reload();
+        await signIn(first);
+        await openKindeAccountArchive(first, 'home');
+        await first.getByRole('button', { name: 'Apri impostazioni' }).click();
+        await first.getByRole('button', { name: /Account e accesso/ }).click();
+        await first.getByText('Cancellazione account', { exact: true }).click();
+        await first.getByRole('checkbox', { name: 'Confermo di voler cancellare l’account TheLogBook.' }).check();
+        const retained = await readKindeSealedArchive(first, owner);
+        const otherRetained = await readKindeSealedArchive(second, owner);
+        expect(retained).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
+        expect(otherRetained).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
+        const authorization = first.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/kinde/deletion/start');
+        const confirmation = first.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/kinde/deletion/callback');
+        await first.getByRole('button', { name: 'Conferma la tua identità per cancellare l’account' }).click();
+        const started = await authorization;
+        if (started.status() !== 200) {
+            const error = (await started.json()).error;
+            throw new Error('Deletion authorization failed (' + started.status() + ', ' + error + ')');
+        }
+        expect((await confirmation).status()).toBe(200);
+        await first.getByRole('link', { name: 'Torna a TheLogBook per verificare la ricevuta' }).click();
+
+        const verify = first.getByRole('button', { name: 'Verifica la ricevuta di cancellazione' });
+        await first.getByText('Cancellazione account', { exact: true }).click();
+        await verify.click();
+        await expect(first.getByRole('status').filter({ hasText: /cancellazione dell.account è in corso/ })).toBeVisible();
+        expect(await readKindeSealedArchive(first, owner)).toBe(retained);
+        expect(receipts()).toBe(1);
+
+        await finishAccountErasure();
+        expect(receipts()).toBe(0);
+        await verify.click();
+        await expect(first.getByRole('status').filter({ hasText: 'La copia locale di questo account è stata rimossa.' })).toBeVisible();
+        expect(await readKindeSealedArchive(first, owner)).toBeUndefined();
+        expect(await readKindeSealedArchive(second, owner)).toBe(otherRetained);
+        await second.reload();
+        await expect(second.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
+        await expect(second.getByRole('navigation', { name: 'Navigazione principale' })).toHaveCount(0);
+        expect(await readKindeSealedArchive(second, owner)).toBe(otherRetained);
+    }, { onlineAccount: true, accountDeletion: true });
+});
+
 test('P4 food creation shares one encrypted draft between archive and meals, without automatic save', async ({ browser }) => {
     test.setTimeout(120_000);
     await withKindeHostedPwa(browser, async ({ first, receipts, activeReplicaCount }) => {

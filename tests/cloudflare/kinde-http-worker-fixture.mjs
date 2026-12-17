@@ -48,8 +48,8 @@ class DB {
   }
 }
 
-/** @param {{ publicFitness?: boolean, authGateBudget?: number }} [options] */
-export async function fixture({ publicFitness = false, authGateBudget } = {}) {
+/** @param {{ publicFitness?: boolean, authGateBudget?: number, issuer?: string }} [options] */
+export async function fixture({ publicFitness = false, authGateBudget, issuer = ISSUER } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON');
   // The identity gate joins sync_subjects even before consent. Exercise the
@@ -73,16 +73,17 @@ export async function fixture({ publicFitness = false, authGateBudget } = {}) {
   let loginCount = 0;
   const hostedAttempts = new Map();
   const fetchImpl = async (url, options) => {
-    if (url === ISSUER + '/.well-known/openid-configuration') {
-      return Response.json({ issuer: ISSUER, acr_values_supported: ['mfa'], claims_supported: ['auth_time'] });
+    if (url === issuer + '/.well-known/openid-configuration') {
+      return Response.json({ issuer: issuer, acr_values_supported: ['mfa'], claims_supported: ['auth_time'] });
     }
     callCount += 1;
-    assert.equal(url, ISSUER + '/oauth2/token');
+    assert.equal(url, issuer + '/oauth2/token');
     assert.equal(options.method, 'POST');
     assert.equal(options.redirect, 'manual');
     assert.equal(options.body.get('client_secret'), 'synthetic-private-secret');
     const code = options.body.get('code');
     let tokenNonce = nonce;
+    let hostedReauthentication = false;
     if (typeof code === 'string' && code.startsWith('e2e-hosted-')) {
       const attempt = hostedAttempts.get(code);
       assert.ok(attempt, 'The browser must receive a one-use code from the synthetic issuer');
@@ -90,20 +91,21 @@ export async function fixture({ publicFitness = false, authGateBudget } = {}) {
       const verifier = options.body.get('code_verifier');
       assert.equal(createHash('sha256').update(verifier).digest('base64url'), attempt.challenge);
       tokenNonce = attempt.nonce;
+      hostedReauthentication = attempt.reauthenticated;
     }
     const now = Math.floor(Date.now() / 1000);
     const sub = subject;
     const accessToken = await new SignJWT({ azp: CLIENT, sub })
       .setProtectedHeader({ alg: 'RS256', kid: 'synthetic' })
-      .setIssuer(ISSUER).setAudience(API_AUD)
+      .setIssuer(issuer).setAudience(API_AUD)
       .setIssuedAt(now - 2).setExpirationTime(now + 300).sign(privateKey);
     const at_hash = createHash('sha256').update(accessToken).digest().subarray(0, 16).toString('base64url');
     const idToken = await new SignJWT({
       azp: CLIENT, sub, nonce: tokenNonce,
       email: sub === 'kp_synthetic_user_20261114' ? 'verified@example.invalid' : 'other@example.invalid',
-      email_verified: true, auth_time: now - (recentReauthentication ? 1 : 60), at_hash,
+      email_verified: true, auth_time: now - (hostedReauthentication ? 0 : recentReauthentication ? 1 : 60), at_hash,
     }).setProtectedHeader({ alg: 'RS256', kid: 'synthetic' })
-      .setIssuer(ISSUER).setAudience(CLIENT).setIssuedAt(now - 2)
+      .setIssuer(issuer).setAudience(CLIENT).setIssuedAt(now - 2)
       .setExpirationTime(now + 300).sign(privateKey);
     return Response.json({ access_token: accessToken, id_token: idToken });
   };
@@ -120,9 +122,9 @@ export async function fixture({ publicFitness = false, authGateBudget } = {}) {
     },
   };
   const env = {
-    APP_ORIGIN: ORIGIN, KINDE_ISSUER: ISSUER,
+    APP_ORIGIN: ORIGIN, KINDE_ISSUER: issuer,
     KINDE_CLIENT_ID: CLIENT, KINDE_CLIENT_SECRET: 'synthetic-private-secret',
-    KINDE_API_AUDIENCE: API_AUD, KINDE_ID_TOKEN_AUDIENCE: ISSUER,
+    KINDE_API_AUDIENCE: API_AUD, KINDE_ID_TOKEN_AUDIENCE: issuer,
     DB: db, RECOVERY_DB: recoveryDb, CLOUD_ACCOUNT_KEK_V1: KEK,
     ...(publicFitness ? { CF06_RECOVERY_GENERATION: '2', CF08_IDENTITY_RECOVERY_FENCE: 'enabled',
       CF06_DELETION_ENROLLMENT_ENABLED: 'enabled', KINDE_ERASURE_KEY_ID: 'fixture-v1',
@@ -160,7 +162,7 @@ export async function fixture({ publicFitness = false, authGateBudget } = {}) {
     const start = await handler(post(START), env);
     assert.equal(start.status, 303);
     const url = new URL(start.headers.get('location'));
-    assert.equal(url.origin, ISSUER);
+    assert.equal(url.origin, issuer);
     assert.equal(url.pathname, '/oauth2/auth');
     const state = url.searchParams.get('state');
     nonce = url.searchParams.get('nonce');
@@ -184,9 +186,18 @@ export async function fixture({ publicFitness = false, authGateBudget } = {}) {
     calls: () => callCount,
     setNonce: value => { nonce = value; },
     authorizeBrowser: (url, callbackOrigin) => {
-      assert.equal(url.origin, ISSUER);
+      assert.equal(url.origin, issuer);
       assert.equal(url.pathname, '/oauth2/auth');
-      assert.equal(url.searchParams.get('redirect_uri'), ORIGIN + CALLBACK);
+      const redirect = url.searchParams.get('redirect_uri');
+      assert.ok(redirect);
+      const callbackPath = new URL(redirect).pathname;
+      assert.ok([CALLBACK, '/api/auth/kinde/deletion/callback'].includes(callbackPath));
+      assert.equal(url.searchParams.get('redirect_uri'), ORIGIN + callbackPath);
+      const reauthenticated = callbackPath !== CALLBACK;
+      if (reauthenticated) {
+        assert.equal(url.searchParams.get('prompt'), 'login');
+        assert.equal(url.searchParams.get('max_age'), '0');
+      }
       assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
       const challenge = url.searchParams.get('code_challenge');
       const attemptNonce = url.searchParams.get('nonce');
@@ -194,8 +205,8 @@ export async function fixture({ publicFitness = false, authGateBudget } = {}) {
       for (const value of [challenge, attemptNonce]) assert.match(value ?? '', /^[A-Za-z0-9_-]{43}$/);
       assert.match(state ?? '', /^[A-Za-z0-9_-]{43}(?:\.(?:training|nutrition))?$/);
       const code = 'e2e-hosted-' + (++loginCount);
-      hostedAttempts.set(code, { nonce: attemptNonce, challenge });
-      const callback = new URL(CALLBACK, callbackOrigin);
+      hostedAttempts.set(code, { nonce: attemptNonce, challenge, reauthenticated });
+      const callback = new URL(callbackPath, callbackOrigin);
       callback.search = new URLSearchParams({ code, scope: 'openid email profile', state }).toString();
       return callback.href;
     },
