@@ -21,7 +21,7 @@ import { normalizeBusinessId, requireBusinessId } from '../businessIdentity';
 import { sanitizeDocumentValues } from '../utils/object';
 import { hasUserData } from '../merge';
 import type { GuestKindeAccountEscrowRecord } from './guestKindeAccountEscrowRecord';
-import { assertGuestKindeSourceCiphertextUnchanged, isGuestKindeTransferHealthConsentClear } from './guestKindeSourceCiphertext';
+import { assertGuestKindeSourceCiphertextUnchanged, inspectGuestKindeSourceCiphertextStatus, isGuestKindeTransferHealthConsentClear } from './guestKindeSourceCiphertext';
 import { readBrowserValueStrict } from './browserStorage';
 import { GUEST_SESSION_KEY } from './sessionKeys';
 import { compareRecoveryDocuments, applyRecoveryChoices, recoverySelectionSchema, recoveryChoicesSchema,
@@ -84,6 +84,7 @@ const guestSourceSchema = z.strictObject({
 const guestBatchSchema = guestSourceSchema.extend({
     state: z.enum(['staged', 'complete']), batchId: batchSchema.shape.batchId,
     requestHash: hash, targetRevision: z.literal(2), documentCount: positive.max(MAX_ONLINE_DOCUMENTS),
+    receiptScope: batchSchema.pick({ sessionWitness: true, expectedFenceEpoch: true, expectedRecoveryGeneration: true }).optional(),
     // Superseded P4 guest attempts retain their exact sealed batch and hash.
     // The independently frozen escrow already retains the same business data.
     priorAttempts: z.array(pendingSchema.pick({ batch: true, requestHash: true })).optional(),
@@ -222,8 +223,11 @@ function parseArchive(raw: unknown, owner: string): Archive {
         if (guest.state === 'staged') {
             if (!pending || archive.serverRevision !== 1 || archive.documents.length
                 || pending.batch.batchId !== guest.batchId || pending.requestHash !== guest.requestHash
-                || pending.batch.documents.length !== guest.documentCount || archive.recovery?.length) fail();
+                || pending.batch.documents.length !== guest.documentCount || guest.receiptScope || archive.recovery?.length) fail();
         } else if (archive.serverRevision < (guest.state === 'empty' ? 1 : guest.targetRevision)) fail();
+        if (guest.state === 'complete' && guest.receiptScope
+            && (guest.receiptScope.expectedFenceEpoch > archive.fenceEpoch
+                || guest.receiptScope.expectedRecoveryGeneration > archive.recoveryGeneration)) fail();
     }
     const ids = new Set(pending ? [pending.batch.batchId] : []);
     if (guest && guest.state !== 'empty') {
@@ -469,10 +473,12 @@ function receiptQuery(pending: Pending): ReceiptQuery {
     return { ...scope, requestHash: pending.requestHash };
 }
 function verifyResult(raw: unknown, pending: Pending, scope: Scope) {
+    return verifyReceipt(raw, receiptQuery(pending), scope);
+}
+function verifyReceipt(raw: unknown, batch: ReceiptQuery, scope: Scope) {
     const result = resultSchema.parse(raw);
-    const batch = pending.batch;
     const sameSession = scope.sessionWitness === batch.sessionWitness;
-    if (result.batchId !== batch.batchId || result.requestHash !== pending.requestHash
+    if (result.batchId !== batch.batchId || result.requestHash !== batch.requestHash
         || result.sameSession !== sameSession || result.recoveryGeneration !== scope.recoveryGeneration
         || result.currentRevision < batch.expectedRevision) fail();
     if (result.outcome === 'committed') {
@@ -589,7 +595,11 @@ async function resumeLocked(
         return parseArchive({ ...rest, serverRevision: committedRevision, revision: current.revision + 1,
             ...(draftAttempts ? { draftAttempts } : {}), ...(recoveryResolutions ? { recoveryResolutions } : {}),
             documents: [...docs.values()], ...(closedWorkoutIds.length ? { closedWorkoutIds } : {}),
-            ...(guest ? { guestImport: { ...guest, state: 'complete' }, sessionWitness: scope.sessionWitness } : {}) }, scope.owner);
+            ...(guest ? { guestImport: { ...guest, state: 'complete',
+                receiptScope: { sessionWitness: pending.batch.sessionWitness,
+                    expectedFenceEpoch: pending.batch.expectedFenceEpoch,
+                    expectedRecoveryGeneration: pending.batch.expectedRecoveryGeneration } },
+                sessionWitness: scope.sessionWitness } : {}) }, scope.owner);
     });
     checkCurrent(scope);
     return 'acknowledged';
@@ -1174,12 +1184,14 @@ function matchesOnlineGuestSource(marker: GuestImport, escrow: GuestKindeAccount
         && marker.guestGeneration === source.guestGeneration && marker.guestCiphertextDigest === source.guestCiphertextDigest;
 }
 
-/** Local admission hint only. The realm still verifies cloud readiness; this
- * read cannot stage or acknowledge a guest import. A completed marker must
- * match the same retained escrow and frozen guest ciphertext. */
+type OnlineGuestLocalAdmission = 'absent' | 'escrow-present' | 'account-import-complete'
+    | 'account-no-import-required' | 'guest-source-changed';
+
+/** Local hint only. The realm still verifies cloud readiness. A stable
+ * changed source can request a read-only proof, never admit the account. */
 export async function inspectOnlineGuestLocalAdmission(expected: {
     owner: string; consentRevision: number; fenceEpoch: number; current: () => boolean;
-}): Promise<'absent' | 'escrow-present' | 'account-import-complete' | 'account-no-import-required'> {
+}): Promise<OnlineGuestLocalAdmission> {
     const { owner, current } = expected;
     if (!current()) fail();
     const raw = await getArchiveRecord<unknown>(owner);
@@ -1188,7 +1200,7 @@ export async function inspectOnlineGuestLocalAdmission(expected: {
     const escrow = await readGuestKindeAccountEscrow(owner);
     if (!current()) fail();
     const marker = archive?.guestImport;
-    let state: 'absent' | 'escrow-present' | 'account-import-complete' | 'account-no-import-required';
+    let state: OnlineGuestLocalAdmission;
     if (!escrow) {
         if (marker) fail();
         state = 'absent';
@@ -1200,9 +1212,10 @@ export async function inspectOnlineGuestLocalAdmission(expected: {
             if (!matchesOnlineGuestSource(marker, escrow)) fail();
             if (marker.state === 'staged') state = 'escrow-present';
             else {
-                await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest,
+                const source = await inspectGuestKindeSourceCiphertextStatus(escrow.guestCiphertextDigest,
                     () => current() && onlineGuestGenerationCurrent(escrow));
-                state = marker.state === 'empty' ? 'account-no-import-required' : 'account-import-complete';
+                state = source === 'changed-requires-new-choice' ? 'guest-source-changed'
+                    : marker.state === 'empty' ? 'account-no-import-required' : 'account-import-complete';
             }
         }
     }
@@ -1211,32 +1224,57 @@ export async function inspectOnlineGuestLocalAdmission(expected: {
     return state;
 }
 
-/** Read the only possible outcome of the exact staged batch. An ambiguous,
- * advanced or incomplete server head never permits reopening the guest. */
-export async function inspectStagedOnlineGuestTransfer(scope: Scope, escrow: GuestKindeAccountEscrowRecord,
+/** A staged transfer requires an exact head or a pristine destination.
+ * A finalized transfer already proved its original readback: independently
+ * recheck the same historical receipt and the current authenticated head. */
+export async function inspectOnlineGuestTransferReadback(scope: Scope, escrow: GuestKindeAccountEscrowRecord,
     accountKey: Uint8Array, transport: OnlineSessionRefreshTransport) {
     checkOnline(scope);
     if (!onlineGuestGenerationCurrent(escrow) || escrow.uid !== scope.uid
         || escrow.handoff.consentRevision !== scope.consentRevision || escrow.handoff.fenceEpoch !== scope.fenceEpoch) fail();
     const raw = await getArchiveRecord<unknown>(scope.owner);
     const archive = parseOnlineRecoveryArchive(raw, scope);
+    const marker = archive.guestImport;
+    if (!marker || !matchesOnlineGuestSource(marker, escrow) || archive.recoveryGeneration !== scope.recoveryGeneration
+        || archive.fenceEpoch !== scope.fenceEpoch) fail();
+    const assertUnchanged = async () => {
+        if (!equal(await getArchiveRecord<unknown>(scope.owner), raw)
+            || !equal(await readGuestKindeAccountEscrow(scope.owner), escrow) || !onlineGuestGenerationCurrent(escrow)) fail();
+        checkOnline(scope);
+    };
     const pending = archive.pending;
-    if (!pending || archive.guestImport?.state !== 'staged' || !matchesOnlineGuestSource(archive.guestImport, escrow)
-        || archive.recoveryGeneration !== scope.recoveryGeneration || archive.fenceEpoch !== scope.fenceEpoch) fail();
-    await verifyPending(pending, scope, accountKey);
-    const query = receiptQuery(pending);
-    const proof = verifyResult(await transport.inspect(query, scope.csrfToken), pending, scope);
+    if (marker.state === 'empty') {
+        if (pending || archive.serverRevision !== 1) fail();
+        const cloud = await readCompleteOnlineSnapshot(scope, accountKey, transport);
+        if (cloud.revision !== 1 || cloud.documents.length) fail();
+        const latest = await readCompleteOnlineSnapshot(scope, accountKey, transport);
+        if (latest.revision !== 1 || latest.documents.length) fail();
+        await assertUnchanged();
+        return;
+    }
+    let query: ReceiptQuery;
+    if (marker.state === 'staged' && pending) {
+        await verifyPending(pending, scope, accountKey);
+        query = receiptQuery(pending);
+    } else if (marker.state === 'complete' && !pending && marker.receiptScope) {
+        query = { ...marker.receiptScope, batchId: marker.batchId, requestHash: marker.requestHash,
+            expectedRevision: marker.targetRevision - 1, consentRevision: archive.consentRevision };
+    } else fail();
+
+    const proof = verifyReceipt(await transport.inspect(query, scope.csrfToken), query, scope);
     const cloud = await readCompleteOnlineSnapshot(scope, accountKey, transport);
-    if (proof.currentRevision !== cloud.revision) fail();
-    if (proof.outcome === 'committed') {
-        if (cloud.revision !== proof.committedRevision || cloud.documents.length !== pending.batch.documents.length
+    if (proof.currentRevision !== cloud.revision || cloud.revision < archive.serverRevision) fail();
+    if (marker.state === 'complete') {
+        if (proof.outcome !== 'committed' || proof.committedRevision !== marker.targetRevision
+            || (cloud.revision === marker.targetRevision && cloud.documents.length !== marker.documentCount)) fail();
+    } else if (proof.outcome === 'committed') {
+        if (!pending || cloud.revision !== proof.committedRevision || cloud.documents.length !== pending.batch.documents.length
             || pending.batch.documents.some(entry => !equal(cloud.ciphertextByPath.get(entry.path), entry.document))) fail();
     } else if (cloud.revision !== 1 || cloud.documents.length) fail();
 
-    const latest = verifyResult(await transport.inspect(query, scope.csrfToken), pending, scope);
-    if (!equal(proof, latest) || !equal(await getArchiveRecord<unknown>(scope.owner), raw)
-        || !equal(await readGuestKindeAccountEscrow(scope.owner), escrow) || !onlineGuestGenerationCurrent(escrow)) fail();
-    checkOnline(scope);
+    const latest = verifyReceipt(await transport.inspect(query, scope.csrfToken), query, scope);
+    if (!equal(proof, latest)) fail();
+    await assertUnchanged();
 }
 
 export type OnlineGuestRestartWitness = Readonly<{ batchId: string; requestHash: string; sessionWitness: string; recoveryGeneration: number }>;

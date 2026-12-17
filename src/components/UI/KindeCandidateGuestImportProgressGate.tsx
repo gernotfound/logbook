@@ -25,7 +25,7 @@ import { isVaultUnlocked, unlockVaultForOwner } from '../../lib/sync/secureArchi
 
 type Session = ReturnType<typeof useKindeAccountSession>;
 type Presence = 'checking' | 'absent' | 'escrow-present' | 'account-import-complete'
-    | 'account-no-import-required' | 'guest-handoff-unresolved'
+    | 'account-no-import-required' | 'guest-source-changed' | 'guest-handoff-unresolved'
     | 'guest-archive-unresolved' | 'unreadable';
 
 // Each invocation is receipt-first and capped independently. Re-enter only
@@ -114,7 +114,7 @@ export function KindeCandidateGuestImportProgressGate({
                             fenceEpoch: pinned.fenceEpoch, current });
                         if (await get<unknown>(accountKey) !== rawAccount
                             || await get<unknown>(guestKindeAccountEscrowStorageKey(owner)) !== value || !current()) throw new Error('Archivio cambiato.');
-                        completed.current = state !== 'escrow-present' && rawAccount !== undefined;
+                        completed.current = state !== 'escrow-present' && state !== 'guest-source-changed' && rawAccount !== undefined;
                         setPresence(state);
                     } finally { grant?.release(); }
                     return;
@@ -291,8 +291,8 @@ export function KindeCandidateGuestImportProgressGate({
 
     const run = (action: 'resume' | 'guest-recovery' | 'restart') => {
         if (running.current || guestReopened.current || !principal || !owner
-            || presence !== 'escrow-present'
-            || (action === 'guest-recovery' && !(guestSourceDiverged || canInspectOnlineGuest))
+            || (action !== 'guest-recovery' && presence !== 'escrow-present')
+            || (action === 'guest-recovery' && !(guestSourceDiverged || canInspectOnlineGuest || presence === 'guest-source-changed'))
             || (action === 'restart' && (!onlineAccount || restartOffer?.generation !== view.generation))) return;
         const pinned = {
             uid: principal.uid,
@@ -486,6 +486,14 @@ export function KindeCandidateGuestImportProgressGate({
         {presence === 'checking' && <p role="status">Controllo delle copie cifrate…</p>}
         {presence === 'unreadable' && <p role="alert">Non posso verificare lo stato
             del trasferimento: l’archivio account resta bloccato.</p>}
+        {presence === 'guest-source-changed' && <>
+            <p role="alert">La copia ospite è cambiata dopo la registrazione. Puoi consultarla in sola lettura dopo la verifica.</p>
+            {busy && <p role="status">{step}</p>}
+            {failed && <p role="alert">Impossibile verificare la copia ospite. Le copie cifrate sono conservate.</p>}
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => run('guest-recovery')}>
+                Verifica la copia ospite in sola lettura
+            </button>
+        </>}
         {presence === 'guest-handoff-unresolved' && <p role="alert">
             La preparazione ospite è ancora in sospeso, ma la copia cifrata account
             non è presente. Nessun dato viene considerato trasferito: recupera

@@ -96,6 +96,32 @@ describe('Kinde candidate guest D1 progress gate', () => {
         } finally { selected.mockRestore(); }
     });
 
+    it('offers guest read-only access for a changed source after a completed P4 transfer', async () => {
+        const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+        try {
+            await set(GUEST_KEY, 'tlb-sealed:v1:changed-guest');
+            await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
+            vi.mocked(inspectOnlineGuestLocalAdmission).mockResolvedValue('guest-source-changed');
+            const receiptFailure = new Error('Unverified receipt');
+            vi.mocked(reopenKindeOnlineGuestViewForReconciliation).mockRejectedValueOnce(receiptFailure)
+                .mockResolvedValueOnce({ kind: 'original-guest-mode-restored-reload-required',
+                    generation: 'c'.repeat(32), intentId: 'd'.repeat(32) });
+            const reload = vi.fn();
+            mount(undefined, reload);
+            const recover = await screen.findByRole('button', { name: 'Verifica la copia ospite in sola lettura' });
+            expect(screen.queryByRole('button', { name: 'Riprendi il trasferimento' })).toBeNull();
+            expect(screen.queryByText('Editor fitness account')).toBeNull();
+            fireEvent.click(recover);
+            expect(await screen.findByText(/Impossibile verificare la copia ospite/)).toBeTruthy();
+            expect(reload).not.toHaveBeenCalled();
+            fireEvent.click(recover);
+            await screen.findByText('Ricarica la scheda per consultare la copia ospite in sola lettura.');
+            expect(reload).toHaveBeenCalledOnce();
+            expect(runKindeOnlineGuestImport).not.toHaveBeenCalled();
+            expect(await get(GUEST_KEY)).toBe('tlb-sealed:v1:changed-guest');
+        } finally { selected.mockRestore(); }
+    });
+
     it('requires a separate explicit confirmation for a replacement P4 guest transfer', async () => {
         const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
         try {

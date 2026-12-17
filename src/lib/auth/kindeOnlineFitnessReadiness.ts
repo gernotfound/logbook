@@ -17,7 +17,7 @@ import { createGuestKindeD1ReadFence } from './kindeCandidateGuestTransferD1Read
 import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransferPreflight';
 import { captureOnlineLocalSession, prepareOnlineFitnessArchive, readOnlineFitnessSnapshot,
     submitOnlineDomainOperations, submitOnlinePortableSnapshot, runOnlineGuestImport, inspectOnlineDraftAttempt,
-    previewOnlineRecovery, submitOnlineRecoverySelection, parseOnlineRecoveryArchive, inspectStagedOnlineGuestTransfer,
+    previewOnlineRecovery, submitOnlineRecoverySelection, parseOnlineRecoveryArchive, inspectOnlineGuestTransferReadback,
     type OnlineGuestImportOutcome, type OnlineGuestRestartWitness, type OnlineFitnessWriteGuard, type OnlineSessionScope } from '../sync/onlineSessionLocal';
 import type { DomainOperationBatch } from '../sync/domainOperations';
 import type { OnlineDraftAttempt, OnlineDraftAttemptState } from '../sync/onlineDraftAttempt';
@@ -215,7 +215,7 @@ export function proveKindeOnlineDivergentGuest(options: Options & { intentId: st
             if (await inspectGuestKindeSourceCiphertextStatus(escrow.guestCiphertextDigest, current) !== 'changed-requires-new-choice') {
                 throw new KindeCandidateBoundaryError();
             }
-            await inspectStagedOnlineGuestTransfer(scope, escrow, accountKey, transport);
+            await inspectOnlineGuestTransferReadback(scope, escrow, accountKey, transport);
             await recheckAccess();
             await authorizeGuestAdmission(options.intentId);
             if (!equal(await readGuestKindeAccountEscrow(scope.owner), escrow) || !current()) throw new KindeCandidateBoundaryError();

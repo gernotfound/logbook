@@ -4,8 +4,9 @@ import { createHash } from 'node:crypto';
 import { uid, owner, principal, firstPartySession } from './kindeOwnerBootstrapFixture';
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
+import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';
 import { GUEST_REGISTRATION_HASH_CONTEXT } from '../../../cloudflare/auth/kinde-oauth-flow.mjs';
-import { runKindeOnlineGuestImport, withKindeOnlineFitnessReadiness } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
+import { runKindeOnlineGuestImport, submitKindeOnlineDomainIntent, withKindeOnlineFitnessReadiness } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
 import { reopenKindeOnlineGuestViewForReconciliation } from '../../../src/lib/auth/kindeCandidateGuestModeRecovery';
 import { inspectKindeGuestTransferSource } from '../../../src/lib/auth/kindeCandidateGuestTransferSource';
 import { reserveKindeGuestTransferIntent } from '../../../src/lib/auth/kindeCandidateGuestTransferIntent';
@@ -298,6 +299,59 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
                 expect(await get(guestKey)).toBe(saved.changed);
             } finally { grant.release(); }
             expect(localStorage.getItem('logbook_is_guest')).toBe('true');
+            expect(f.count('online_sync_receipts', uid)).toBe(receipts);
+        } finally { f.close(); }
+    });
+
+    it.each(['confirmed', 'advanced', 'empty'] as const)('opens a changed guest read-only after a finalized %s transfer', async outcome => {
+        const f = await createCloudKeyHttpFixture([]);
+        try {
+            const saved = await prepared(f, outcome === 'empty');
+            const originalSession = await hashSessionSecret(f.sessions.get(uid).csrf);
+            const result = await runKindeOnlineGuestImport(options(f));
+            expect(result.kind).toBe(outcome === 'empty' ? 'account-no-import-required' : 'account-import-finalized-guest-preserved');
+            if (outcome === 'advanced') {
+                expect(await submitKindeOnlineDomainIntent({ ...options(f),
+                    expectedBase: { revision: 2, recoveryGeneration: 2, sessionWitness: originalSession },
+                    operation: { type: 'profile.patch', patch: { height: '187' } },
+                })).toEqual({ kind: 'acknowledged' });
+            }
+            const completed = await get(accountKey);
+            const receipts = outcome === 'empty' ? 0 : outcome === 'advanced' ? 2 : 1;
+            expect(f.count('online_sync_receipts', uid)).toBe(receipts);
+            await set(guestKey, saved.changed);
+            useAppStore.getState().resetStore({ force: true });
+            await session(f, saved.admission);
+            const replacementSession = await hashSessionSecret(f.sessions.get(uid).csrf);
+            expect(replacementSession).not.toBe(originalSession);
+            const inspection = await unlockVaultForOwner(owner);
+            try {
+                await expect(inspectOnlineGuestLocalAdmission({ owner, consentRevision: 1, fenceEpoch: 1, current: () => true }))
+                    .resolves.toBe('guest-source-changed');
+            } finally { inspection.release(); }
+            const calls: string[] = [];
+            const queries: string[] = [];
+            expect(await reopenKindeOnlineGuestViewForReconciliation(options(f, (path, init, response) => {
+                calls.push(path);
+                if (path === '/v1/sync/online/receipt') queries.push(JSON.parse(String(init?.body)).sessionWitness);
+                return response;
+            }))).toMatchObject({ kind: 'original-guest-mode-restored-reload-required', generation });
+
+            expect(queries).toEqual(outcome === 'empty' ? [] : [originalSession, originalSession]);
+            expect(calls.filter(path => path === '/v1/sync/online/page')).toHaveLength(2);
+            expect(calls).not.toContain('/v1/sync/online/commit');
+            expect(calls).not.toContain('/v1/sync/online/bulk');
+            expect(calls).not.toContain('/v1/cloud-key/sync');
+            expect(await get(accountKey)).toBe(completed);
+            expect(await get(escrowKey)).toBe(saved.escrowBytes);
+            expect(await get(guestKey)).toBe(saved.changed);
+            const grant = await unlockVaultForOwner('guest');
+            try {
+                const restored = await readLocal('guest');
+                expect(restored?.data.profile?.height).toBe('184');
+                await expect(commitDomainOperations('guest', { type: 'profile.patch', patch: { height: '185' } }, saved.guest))
+                    .rejects.toThrow('Trasferimento ospite in corso');
+            } finally { grant.release(); }
             expect(f.count('online_sync_receipts', uid)).toBe(receipts);
         } finally { f.close(); }
     });
