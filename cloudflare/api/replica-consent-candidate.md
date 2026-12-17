@@ -1,6 +1,6 @@
-# API private — replica cifrata, consenso e chiavi candidate
+# API private — consenso, chiavi e riferimento replica legacy
 
-**Quando leggere:** read cifrato, rights-only, full-schema, consenso iniziale, ADK/KEK, policy e limiti del trasporto D1.
+**Quando leggere:** consenso, rights-only e chiavi. Le sezioni replica/ACK causale descrivono P3; per il writer degli account pubblici usare il [contratto P4](../../.agents/rules/account-online-sync.md).
 
 **Non inferire:** test isolati o status 200 non attestano consenso cloud, dati accessibili o GO pubblico.
 
