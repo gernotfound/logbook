@@ -33,7 +33,12 @@ Miglioramenti dell’app emersi in chat. La lista non autorizza modifiche al cod
 - [ ] Aggiornare i messaggi che rimandano alla copia di recupero, per esempio nei Passi. Per un’azione corrente dire solo cosa è riuscito, fallito o non confermato, senza rimandare a una funzione rimossa.
 - [ ] Mantenere separati l’esportazione dopo la revoca, la ripresa interna delle bozze compatibili e il ripristino tecnico del servizio. Non cambiare database, migrazioni o modalità ospite.
 
-## 5. Verifica finale della PR
+## 5. Creazione account da ospite
+
+- [ ] Se la creazione dell’account non va a buon fine, non attivare il diario online e riportare l’utente alla modalità ospite con tutti i dati intatti. Mostrare solo «Non è stato possibile creare l’account. Puoi riprovare» e lasciare disponibile «Crea un account», senza dettagli tecnici.
+- [ ] Se l’esito di Kinde è incerto, verificare dietro le quinte se l’identità esiste già prima di riprovare. Non creare duplicati né trasferire dati parziali.
+
+## 6. Verifica finale della PR
 
 - [ ] A fine intervento, rivedere il diff completo di TST e far passare tutta la CI sul commit finale, inclusi i controlli che leggono documentazione e file di contesto. I test mirati non sostituiscono la suite completa; non serve aspettare la CI dopo ogni piccola modifica.
 
