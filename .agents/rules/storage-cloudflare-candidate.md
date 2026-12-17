@@ -1,6 +1,6 @@
 # Replica cifrata Cloudflare — legacy P3 (CF-03/04)
 
-**Quando leggere:** trasporto D1, binding replica, claim/retirement, cloud key, checkpoint, ACK, retry e recovery con Kinde.
+**Quando leggere:** solo per test e manutenzione del vecchio Protocollo 3; per gli account pubblici usare il [contratto P4](account-online-sync.md).
 
 **Non inferire:** un Worker privato o uno schema D1 presente non attestano un fitness account pubblico, né un ACK senza readback.
 
