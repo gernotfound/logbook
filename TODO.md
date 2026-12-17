@@ -5,8 +5,8 @@ Miglioramenti dell’app emersi in chat. La lista non autorizza modifiche al cod
 ## 1. Un solo flusso per gli account
 
 - [ ] Mappare su TST cosa serve ancora al flusso online e cosa appartiene solo a P3: pannello residuo di gestione delle repliche nelle impostazioni, API di registrazione e ritiro, limite di cinque repliche, modalità di test e componenti condivisi. Non classificare un file come obsoleto solo dal nome.
-- [ ] Dopo conferma, rimuovere i percorsi esclusivi di P3 e i relativi test; mantenere i componenti ancora usati da accesso, consenso, cifratura, backup e recupero. Nessuna modifica a database o migrazioni in questa fase.
-- [ ] Mantenere un solo flusso per gli account: dato online come riferimento, una sola sessione attiva e bozze locali cifrate. La modalità ospite resta separata. I numeri di versione dei formati di backup non indicano un secondo flusso di sincronizzazione.
+- [ ] Dopo conferma, rimuovere i percorsi esclusivi di P3 e i relativi test; mantenere i componenti ancora usati da accesso, consenso, cifratura, esportazione e recupero. Nessuna modifica a database o migrazioni in questa fase.
+- [ ] Mantenere un solo flusso per gli account: dato online come riferimento, una sola sessione attiva e bozze locali cifrate. La modalità ospite resta separata. I formati dei file scaricabili non devono mantenere in vita un secondo flusso di sincronizzazione.
 - [ ] Tenere il test dei sei browser finché esiste il vecchio limite. Dopo il ritiro, valutare un test più corto che protegga comunque nuovo accesso, sessione unica, archivio verificato senza registrare repliche e isolamento tra account. Preservare i test di riconnessione, revoca del consenso e recupero.
 - [ ] Allineare commenti e documenti alla logica rimasta: descrivere il comportamento attuale e rimuovere i rimandi operativi ai percorsi ritirati.
 
@@ -20,7 +20,13 @@ Miglioramenti dell’app emersi in chat. La lista non autorizza modifiche al cod
 
 - [ ] Cercare commenti e messaggi superati, schermate non più raggiungibili e percorsi usati solo da test di funzionalità ritirate. Verificare chi li richiama e quali collaudi automatici li coprono prima di proporre la rimozione; lasciare intatti codice e test che servono ancora.
 
-## 4. Verifica finale della PR
+## 4. Dati scaricabili, nessun ripristino da file
+
+- [ ] Per gli account, mantenere il download dei propri dati, anche dopo la revoca del consenso. L’esportazione è consultabile, non reimportabile.
+- [ ] Ritirare il backup ripristinabile del diario e il relativo flusso di caricamento, anteprima e ripristino. Verificare anche che il percorso non resti utilizzabile dal server solo perché sparisce il pulsante.
+- [ ] Preservare e verificare separatamente l’esportazione dopo la revoca, il recupero delle bozze e il ripristino tecnico del servizio. Non rimuovere la protezione dei dati né cambiare database, migrazioni o modalità ospite con questa voce.
+
+## 5. Verifica finale della PR
 
 - [ ] A fine intervento, rivedere il diff completo di TST e far passare tutta la CI sul commit finale, inclusi i controlli che leggono documentazione e file di contesto. I test mirati non sostituiscono la suite completa; non serve aspettare la CI dopo ogni piccola modifica.
 
