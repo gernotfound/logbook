@@ -6,11 +6,11 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Stato:** le integrazioni Cloudflare fitness sono candidate. Lo stato di rilascio documentato è nella [guida operativa](../../docs/operations/current-guide.md); le prove datate non certificano il provider corrente.
+**Account pubblici:** [P4](account-online-sync.md) su Cloudflare/Kinde. Valgono gli invarianti di cifratura; i checkpoint storici non attestano wiring o provider attuali. Vedi [guida operativa](../../docs/operations/current-guide.md).
 
-### Kinde — provisioning device vault dopo consenso trusted (18/11/2026, candidato)
+### Kinde — provisioning vault (checkpoint 18/11/2026)
 
-`prepareKindeCandidateOwner()` verifica UID/epoch/revisione e ricevuta legale dal D1 prima di chiamare `createAndMigrateVault()`, che ora importa gli identificatori puri da `deviceStorageKeys.ts` senza caricare `deviceStorage` e il suo stato di consenso. Il Web Lock owner-scoped e i controlli/mirror preservano la stessa chiave dopo crash/retry, senza attribuzione di dati guest. Solo dopo la riapertura del vault e la riverifica di sessione+cookie avviene la hydration AEAD completa e il claim durevole; revoca/cancellazione locale o generazione consenso differente bloccano l'intero percorso. Una creazione del solo vault non è prova di data hydration, appartenenza replica, account fitness o ACK. Il percorso resta **non montato** nel provider pubblico e senza GO D1 Production.
+`prepareKindeCandidateOwner()` verifica UID/epoch/revisione e ricevuta legale dal D1 prima di chiamare `createAndMigrateVault()`, che ora importa gli identificatori puri da `deviceStorageKeys.ts` senza caricare `deviceStorage` e il suo stato di consenso. Il Web Lock owner-scoped e i controlli/mirror preservano la stessa chiave dopo crash/retry, senza attribuzione di dati guest. Solo dopo la riapertura del vault e la riverifica di sessione+cookie avviene la hydration AEAD completa e il claim durevole; revoca/cancellazione locale o generazione consenso differente bloccano l'intero percorso. Una creazione del solo vault non è prova di data hydration, appartenenza replica, account fitness o ACK. Il checkpoint del 18/11 non attesta il wiring P4 corrente.
 
 
 
@@ -128,7 +128,7 @@ Un controllo sconosciuto/versione futura, AEAD invalida, conflitto fra schede o 
 
 ## Custodia e lifecycle della chiave cloud
 
-### Candidato CF-05 — custodia ADK Workers/D1, NON pubblicata
+### CF-05 — custodia ADK Workers/D1
 
 **MUST (chiavi Cloudflare):** la ADK cloud per account è generata casualmente nel Worker, senza derivarla da Kinde, token, password, KEK o DEK device. Il codec WebCrypto `cloud-key-crypto.mjs` usa AES-256-GCM con nonce 96-bit casuale, tag 128-bit, AAD UID/versione, encoding base64 canonico e formato stretto v1. La KEK `CLOUD_ACCOUNT_KEK_V1` da 32 byte deve essere un **secret binding Workers indipendente da ogni chiave dei sistemi precedenti**, non una variabile Vite; nessun secret è creato o pubblicato da questo incremento. Perdita/rotazione arbitraria della KEK impedisce il recupero dei ciphertext: una copia indipendente sicura e un restore verificato sono obbligatori prima del GO.
 
@@ -160,7 +160,7 @@ quella generazione prima della finalizzazione della chiave. Resta efficace
 anche se si ripristina una D1 applicativa che conteneva ancora l'ADK e se
 la pubblicazione della generazione terminale è in ritardo.
 
-**CF-05 — HTTP candidato non distribuito (14/11/2026):** l'entrypoint
+**CF-05 — checkpoint HTTP del 14/11/2026:** l'entrypoint
 `cloudflare/api/worker.mjs` inoltra `POST /v1/cloud-key/sync`
 e `POST /v1/cloud-key/rights-export` al modulo
 `cloud-key-worker.mjs`. Entrambi richiedono origin HTTPS esatto,
