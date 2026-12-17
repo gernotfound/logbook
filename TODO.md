@@ -38,6 +38,7 @@ Miglioramenti dell’app emersi in chat. La lista non autorizza modifiche al cod
 - [ ] Se la creazione dell’account non va a buon fine, non attivare il diario online e riportare l’utente alla modalità ospite con tutti i dati intatti. Mostrare solo «Non è stato possibile creare l’account. Puoi riprovare» e lasciare disponibile «Crea un account», senza dettagli tecnici.
 - [ ] Se l’esito di Kinde è incerto, verificare dietro le quinte se l’identità esiste già prima di riprovare. Non creare duplicati né trasferire dati parziali.
 - [ ] Dopo il consenso, usare un solo pulsante: «Passa all’account e porta con te i tuoi dati». Eliminare i pulsanti tecnici intermedi, non le verifiche; consenso separato. Mostrare soltanto le fasi effettive, senza percentuali stimate. Mostrare «Trasferimento completato» solo quando il server ha confermato il salvataggio e l’app ha verificato i dati.
+- [ ] Conservare il diario ospite sul dispositivo finché il trasferimento non è confermato dal server e verificato per intero. Se fallisce o resta incerto, non cancellare nulla e consentire di riprovare. Se riesce, eliminare solo la vecchia copia dei dati già trasferiti, senza toccare la modalità ospite né eventuali dati locali più recenti.
 
 ## 6. Verifica finale della PR
 
