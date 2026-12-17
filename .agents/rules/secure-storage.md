@@ -81,26 +81,9 @@ trasferimento completo o autorizzazione di purge. Contratto dei passaggi
 in [Storage Cloudflare candidato](storage-cloudflare-candidate.md) e
 [guida corrente](../../docs/operations/current-guide.md).
 
-## Recuperabilità al cambio di modalità guest→account (candidato, non pubblico)
+## Recuperabilità nel passaggio ospite→account
 
-L'escrow account viene preparato con una DEK indipendente **prima**
-del possibile cambio di modalità. Il nuovo helper candidato
-`selectKindeGuestAccountModeCandidate` (invocato **solo** da
-`KindeCandidateGuestTransitionGate`, UI candidata non pubblica)
-non distrugge il vault guest e non cancella la sua generazione:
-l'unico pivot persistito è il flag browser `logbook_is_guest=false`.
-In caso di crash prima del pivot l'ospite rimane attivo; dopo il pivot
-la coppia escrow account/marker guest rimane disponibile per la
-ripresa del journal D1 account e l'eventuale ritorno offline.
-Quest'ultimo usa `reopenOriginalKindeGuestViewCandidate`: riprende
-**solo** la generazione originaria e il suo vault AEAD, sotto lock,
-con verifica del digest completo; la prenotazione resta presente e
-gli editor guest rimangono congelati. I due risultati prescrivono un
-reload applicativo prima di riaprire UI e dati business. Non
-sostituiscono né ammettono una migrazione senza consenso account
-trusted, né giustificano purge o D1 ACK. I writer di versioni PWA precedenti non sono esclusi da un fence
-atomico globale; continuità UX con provider reali, crash/reload,
-Safari/iOS e modifiche RAM non osservabili restano gate pre-GO.
+Per [P4](account-online-sync.md), proteggere prima del cambio di modalità il vault ospite e l’escrow con DEK indipendente. Il flag locale non attesta trasferimento, consenso o ACK e non autorizza purge. Un’eventuale riapertura riguarda solo la generazione ospite originale, verificata sotto lock, in sola lettura. Client vecchi, crash, input in memoria e Safari/iOS richiedono prove distinte. [Dettagli storici CF-03](https://github.com/gernotfound/logbook/blob/874f16979c499daa770720fef479880922327b61/.agents/rules/secure-storage.md).
 
 ## Vault locale e provisioning
 
