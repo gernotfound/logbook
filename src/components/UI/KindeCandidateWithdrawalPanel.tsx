@@ -95,6 +95,7 @@ export function KindeCandidateWithdrawalPanel({
         }).finally(() => { busy.current = false; });
     };
 
+    const legalUpdateRequired = session.view.phase === 'legal-update-required';
     const canOfferBackup = allowWithdrawal && allowBackup && marker === 'none' && phase !== 'working'
         && phase !== 'pending' && phase !== 'confirmed';
     const inFlight = phase === 'working' || localPurge === 'working' || session.busy;
@@ -102,20 +103,21 @@ export function KindeCandidateWithdrawalPanel({
     return (
         <section aria-label="Gestione del consenso sanitario">
             {canOfferBackup && <KindeCandidateBackupPanel session={session} />}
-            {allowWithdrawal && !allowBackup && marker === 'none' && (
+            {allowWithdrawal && !allowBackup && !legalUpdateRequired && marker === 'none' && (
                 <p role="status">Non è possibile preparare il backup completo
                     senza una email verificata. Puoi comunque revocare il
                     consenso; non è necessario verificare nuovamente l’email.</p>
             )}
             <section aria-label="Revoca del consenso sanitario">
                 <h2>Revoca del consenso sanitario</h2>
+                {legalUpdateRequired && <p>Puoi revocare il consenso senza accettare le nuove versioni dei documenti legali.</p>}
                 <p>La revoca sospende le funzioni fitness e avvia la cancellazione
-                    dei dati sanitari cloud. Puoi salvare facoltativamente una
-                    copia prima di confermare; non è necessario scaricare un
-                    backup per esercitare il diritto di revoca.</p>
-                <p>Il clic sul download non dimostra che il file sia stato
+                    dei dati sanitari cloud.{!legalUpdateRequired && <> Puoi salvare facoltativamente una
+                        copia prima di confermare; non è necessario scaricare un
+                        backup per esercitare il diritto di revoca.</>}</p>
+                {!legalUpdateRequired && <p>Il clic sul download non dimostra che il file sia stato
                     conservato: verifica personalmente la copia, se la desideri,
-                    prima di avviare la cancellazione.</p>
+                    prima di avviare la cancellazione.</p>}
                 {canConfirm && phase !== 'confirmed' && (
                     <>
                         <label>

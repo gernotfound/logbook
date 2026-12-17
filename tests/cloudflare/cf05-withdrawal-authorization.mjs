@@ -194,6 +194,27 @@ void test('revocation can be requested even if current legal-version configurati
   } finally { f.close(); }
 });
 
+void test('an active consent on older legal versions can be withdrawn without a new acceptance', async () => {
+  const f = await fixture();
+  try {
+    assert.equal((await call(f, '/v1/consent/initial', { body: acceptance })).status, 200);
+    f.env.CONSENT_PRIVACY_VERSION = '1.3.12-draft.1';
+    f.env.CONSENT_TERMS_VERSION = '1.2.8-draft.1';
+    const before = await call(f, '/v1/consent/status');
+    assert.equal(before.status, 200);
+    assert.equal(before.body.status, 'active');
+    assert.equal(before.body.privacyVersion, acceptance.acceptance.privacyVersion);
+    assert.equal(before.body.termsVersion, acceptance.acceptance.termsVersion);
+
+    const response = await call(f, '/v1/consent/withdraw', { body: withdrawal });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.deletionStatus, 'pending');
+    assert.equal((await call(f, '/v1/consent/status')).body.status, 'withdrawn');
+    assert.equal(count(f.sqlite, 'health_consent_acceptances'), 1);
+    assert.equal(count(f.sqlite, 'health_erasure_jobs'), 1);
+  } finally { f.close(); }
+});
+
 void test('missing withdrawal schema fails closed without changing consent state', async () => {
   const f = await fixture();
   try {
