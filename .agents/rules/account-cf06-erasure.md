@@ -18,7 +18,7 @@ Le D1 di prova e il Worker temporaneo CF-06 sono dismessi: non ricrearli. Due D1
 
 **Autorità:** [Ciclo account](account-lifecycle.md) e [`AGENTS.md`](../../AGENTS.md); per i gate di migrazione seguire la [#1063](https://github.com/gernotfound/logbook/issues/1063) e verificare sul provider le condizioni del passo CF-06.
 
-Il runner Production è stato provisionato inerte e privato il 10/12/2026; configurazione lifecycle e tre cron autorizzati e riletti l'11/12. I checkpoint account e inattività sono avanzati; la lane salute e il ciclo completo restano da collaudare. Non ripetere bootstrap, token o attivazione già eseguita; consultare il runbook e il provider prima di operare. Il gate pubblico v2 attesta il flag `CF06_FOREGROUND_ACTIVITY_ENABLED=enabled` sul Worker API insieme alla policy inattività abilitata e alle lane del runner: non autorizzare la cancellazione per inattività se manca il writer dei marker. [Contratto operativo](../../docs/operations/cf06-deletion-receipt-and-reconciliation.md#provisioning-minimo-del-runner).
+Il runner Production è privato. Verificare lo stato effettivo delle lane nel runbook e sul provider; la lane salute e il ciclo completo restano da collaudare. Non ripetere bootstrap, token o attivazione già eseguita; consultare il runbook e il provider prima di operare. Il gate pubblico v2 attesta il flag `CF06_FOREGROUND_ACTIVITY_ENABLED=enabled` sul Worker API insieme alla policy inattività abilitata e alle lane del runner: non autorizzare la cancellazione per inattività se manca il writer dei marker. [Contratto operativo](../../docs/operations/cf06-deletion-receipt-and-reconciliation.md#provisioning-minimo-del-runner).
 
 ## Contratto CF-06 corrente
 
