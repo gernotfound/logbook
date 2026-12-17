@@ -126,7 +126,7 @@ Dopo la revoca, `kindeCandidateRightsExport.ts` esporta solo i documenti cloud a
 
 ## CF-05 — evidenze distinte prima della revoca Kinde (candidato 19/11/2026)
 
-L’export esplicito pre-revoca è di sola lettura: vault già aperto, sessione e consenso correnti, ADK già emessa in `recovery-inspect`. Non crea vault/chiavi e non fa commit, ACK o replay. Ripetere verifica cloud e lettura delle copie locali, anche dopo serializzazione; corruzione o divergenze bloccano. Cloud e device restano separati, non atomici e non ripristinabili. Limiti di scansione e JSON: 64 MiB ciascuno, niente troncamenti. Il file può contenere dati salute leggibili.
+L’export esplicito P4 pre-revoca è di sola lettura e non ripristinabile. Entrambi i percorsi richiedono connessione, sessione e consenso validi e vault locale già sbloccato. **Solo dispositivo:** serve almeno una fonte locale reale; nessuna lettura dei documenti cloud o chiave ADK. **Cloud + dispositivo:** usare solo ADK `recovery-inspect` già emessa e conservare le fonti separate, senza fusione né atomicità tra loro. Riverificare l’accesso e la stabilità delle fonti dopo la serializzazione. Niente provisioning, commit, ACK o replay. Limite JSON 64 MiB senza troncare; lo stesso limite si applica alla scansione quando si legge dal cloud. Il file può contenere dati salute leggibili.
 
 ## CF-05 — preparazione di un Backup Schema 3 Kinde prima della revoca (candidato 19/11/2026)
 
