@@ -1,13 +1,13 @@
 # Integrazioni Kinde nel client — candidati CF-03/04/05
 
-**Ambito:** contratti dei flussi fitness Kinde/D1, denominati `candidate` nel codice per ragioni storiche. Dal cutover autorizzato del 12/12/2026 la baseline pubblica seleziona fitness; il solo contratto non è un'autorizzazione né una prova di collaudo. Le descrizioni di incrementi candidati, ingressi non montati, flag e blocchi identity-only antecedenti al cutover sono checkpoint storici o contratti della modalità `identity`, non lo stato corrente. Per il rilascio verificato e lo stato provider consultare [guida operativa](../../docs/operations/current-guide.md) e [#1063](https://github.com/gernotfound/logbook/issues/1063).
+**Ambito:** invarianti Kinde/D1. Per gli account pubblici usare il [contratto P4](account-online-sync.md). Nomi `candidate` e checkpoint di replica, multi-batch o ingresso chiuso non descrivono il runtime P4. Per rilascio e provider: [guida operativa](../../docs/operations/current-guide.md) e #1063.
 
 **Mappa di lettura per responsabilità (evita ripetere i medesimi checkpoint):**
 
 | Contratto da verificare | Sezioni pertinenti | Fonte complementare |
 |---|---|---|
 | Ingresso e autorizzazione | CF-07/C4 attestazione privata; Recovery identity guard; preflight OAuth | [Auth e sessioni private](../../cloudflare/api/auth-session-candidate.md) |
-| Guest→account | Prova di import completato, prenotazione locale, escrow e readback, multi-batch e recovery | [Storage candidato](storage-cloudflare-candidate.md) |
+| Guest→account | Prova di import completato, prenotazione locale, escrow e readback, multi-batch e recovery | [Trasferimento ospite P4](account-online-sync.md) |
 | Mutazioni fitness | Navigazione, bozze, journal e ricevute dopo consenso | [Bozze device](device-drafts.md) e [Domain Operations](domain-operations.md) |
 | Revoca, diritti e cancellazione | CF-05 e relativi boundary Kinde; nessun purge da un ACK solo | [Consenso e diritti](health-cloudflare-candidate.md) e [CF-06](account-cf06-erasure.md) |
 | Evoluzione storica | Sezioni cronologiche 17/11–03/12; condizioni valide per quel singolo incremento | [Issue unica #1063](https://github.com/gernotfound/logbook/issues/1063) e relative PR |
