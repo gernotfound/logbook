@@ -42,7 +42,7 @@ type Phase = ReturnType<typeof useKindeAccountSession>['view']['phase'];
 const copy: Record<Exclude<Phase, 'checking' | 'signed-out' | 'consent-required' | 'guest-blocked'>, string> = {
     'email-unverified': 'Verifica il tuo indirizzo email tramite Kinde prima di accedere ai dati.',
     'identity-verified': 'Sessione Kinde verificata. L’accesso ai dati, il consenso e la sincronizzazione restano disabilitati fino al collaudo completo.',
-    'consent-confirmed': 'Identità e consenso verificati. I dati rimangono bloccati finché archivio e sincronizzazione Kinde non saranno attivati e collaudati.',
+    'consent-confirmed': 'Identità e consenso verificati. Il diario non è disponibile in questa modalità.',
     'legal-update-required': 'Le versioni dei documenti legali non sono più attuali. Le funzioni fitness restano bloccate.',
     'consent-suspended': 'Il consenso è revocato o la cancellazione è in corso. Le funzioni fitness sono sospese.',
     'withdrawal-pending': 'La revoca è salvata sul dispositivo, ma lo stato cloud non è ancora verificabile. Le funzioni fitness restano sospese.',
