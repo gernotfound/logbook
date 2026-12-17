@@ -98,6 +98,7 @@ export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: 
             ? 'Salvataggio già tentato. Verifica l’archivio prima di eliminare la bozza.'
             : stale ? 'Il ciclo originale è cambiato o è stato eliminato. La bozza resta disponibile per la verifica.' : undefined;
         return <section className="planning-page" aria-label="Cicli di allenamento account">
+            {editor.draft.hasRetainedInput && <p role="status">La bozza precedente resta nella copia di recupero.</p>}
             <CycleEditor initialCycle={cycle} routines={routines} library={library}
                 hasRecordedSessions={cycle !== null && (history.some(session => session.cycleId === cycle.id) || activeWorkout?.cycleId === cycle.id)}
                 onCancel={close} onDiscardDraft={() => { void discard(); }} draftStatus={status}

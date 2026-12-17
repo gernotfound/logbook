@@ -1245,6 +1245,66 @@ test('P4 reopens the verified routine when its local draft diverges', async ({ b
     }, { onlineAccount: true });
 });
 
+test('P4 reopens the verified training cycle and keeps its routine', async ({ browser }) => {
+    test.setTimeout(120_000);
+    await withKindeHostedPwa(browser, async ({ first, second, receipts }) => {
+        await first.bringToFront();
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        await openKindeAccountArchive(first, 'training', 'Schede');
+        await first.getByRole('button', { name: 'Crea o riprendi scheda' }).click();
+        const routine = first.getByRole('region', { name: 'Bozza scheda account' });
+        await routine.getByRole('textbox', { name: 'Nome scheda' }).fill('Scheda del ciclo');
+        await routine.getByRole('button', { name: 'Salva', exact: true }).click();
+        await expect.poll(receipts).toBe(1);
+
+        const openCycles = async (page: Page) => {
+            await openKindeAccountArchive(page, 'training', 'Pianificazione');
+            return page.getByRole('region', { name: 'Cicli di allenamento account' });
+        };
+        const cycles = await openCycles(first);
+        const name = cycles.getByLabel('Nome ciclo', { exact: true });
+        const edit = async (list: typeof cycles, title: string) => {
+            const cycle = list.getByRole('article').filter({ hasText: title });
+            await cycle.getByRole('button', { name: 'Opzioni' }).click();
+            await cycle.getByRole('menuitem', { name: 'Modifica' }).click();
+        };
+        await cycles.getByRole('button', { name: 'Nuovo o riprendi ciclo' }).click();
+        await name.fill('Ciclo sintetico');
+        await cycles.getByRole('combobox', { name: 'Aggiungi scheda alla sequenza' }).fill('Scheda del ciclo');
+        await cycles.getByRole('option', { name: /Scheda del ciclo/ }).click();
+        await cycles.getByRole('button', { name: 'Salva ciclo', exact: true }).click();
+        await expect.poll(receipts).toBe(2);
+
+        await edit(cycles, 'Ciclo sintetico');
+        await name.fill('Ciclo in bozza');
+        await second.bringToFront();
+        await signIn(second);
+        const other = await openCycles(second);
+        await edit(other, 'Ciclo sintetico');
+        await other.getByLabel('Nome ciclo', { exact: true }).fill('Ciclo aggiornato');
+        await other.getByRole('button', { name: 'Salva modifiche', exact: true }).click();
+        await expect.poll(receipts).toBe(3);
+
+        await first.bringToFront();
+        await first.reload();
+        await signIn(first);
+        await openCycles(first);
+        await edit(cycles, 'Ciclo aggiornato');
+        await expect(name).toHaveValue('Ciclo aggiornato');
+        await expect(cycles.getByRole('heading', { name: 'Sequenza rotazione schede (1)' })).toBeVisible();
+        await expect(cycles.getByText('La bozza precedente resta nella copia di recupero.')).toBeVisible();
+        expect(receipts()).toBe(3);
+        await name.fill('Ciclo confermato');
+        await cycles.getByRole('button', { name: 'Salva modifiche', exact: true }).click();
+        await expect.poll(receipts).toBe(4);
+        await expect(cycles.getByRole('article').filter({ hasText: 'Ciclo confermato' })).toBeVisible();
+    }, { onlineAccount: true });
+});
+
 test('P4 food creation shares one encrypted draft between archive and meals, without automatic save', async ({ browser }) => {
     test.setTimeout(120_000);
     await withKindeHostedPwa(browser, async ({ first, receipts, activeReplicaCount }) => {

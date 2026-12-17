@@ -2208,6 +2208,76 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         expect(classifyOnlineDraftAttempt(later.result(), name, marker)).toBe('unknown');
     });
 
+    it.each([false, true])('uses current cycle values and preserves earlier input (deleted: %s)', async deleted => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        const name = 'draft_training_cycle';
+        const slot = protectedDeviceKey(name, owner);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const routine = { id: 'existing-routine', name: 'Scheda sintetica', exercises: [] };
+            const original = {
+                id: 'existing-cycle', name: 'Ciclo originale', durationWeeks: 4, sessionsPerWeek: 2,
+                startDate: '2026-10-12', endDate: '2026-11-08', notes: 'Prima nota',
+                routines: [{ routineId: routine.id, frequencyPerWeek: 2 }],
+            };
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'routine.create', routine },
+            })).toEqual({ kind: 'acknowledged' });
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 2),
+                operation: { type: 'training-cycle.upsert', expected: null, cycle: original },
+            })).toEqual({ kind: 'acknowledged' });
+            const first = await openKindeOnlineFitnessRealm(options);
+            const verified = first.snapshot()!.data;
+            const expected = verified.trainingCycles!.find(item => item.id === original.id)!;
+            let sealed: string | null;
+            try {
+                const earlier = await first.openCycleDraft(original.id);
+                earlier.write({ ...earlier.initial.values, name: 'Ciclo in bozza', notes: 'Nota locale' });
+                sealed = localStorage.getItem(slot);
+                expect(sealed).toMatch(/^tlb-sealed:v1:/);
+            } finally { first.close(); }
+
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 3),
+                operation: deleted ? { type: 'training-cycle.remove', expected, expectedActiveId: verified.activeCycleId ?? null }
+                    : { type: 'training-cycle.upsert', expected, cycle: { ...expected, name: 'Ciclo attuale', notes: 'Nota server' } },
+            })).toEqual({ kind: 'acknowledged' });
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                const draft = await next.openCycleDraft(deleted ? undefined : original.id);
+                expect(draft.initial).toMatchObject({ stale: false,
+                    cycle: deleted ? null : { id: original.id },
+                    values: deleted ? { name: '', notes: '', cycleRoutines: [] } : { name: 'Ciclo attuale', notes: 'Nota server' },
+                });
+                expect(draft.hasRetainedInput).toBe(true);
+                expect(localStorage.getItem(slot)).toBe(sealed);
+                await expect(next.saveCycleDraft(draft)).rejects.toThrow('Il ciclo originale è cambiato');
+                expect(f.count('online_sync_receipts', uid)).toBe(3);
+
+                draft.write({ ...draft.initial.values, name: 'Ciclo confermato',
+                    cycleRoutines: original.routines });
+                expect(await next.saveCycleDraft(draft)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+                const data = next.snapshot()?.data;
+                const saved = data?.trainingCycles?.find(item => item.name === 'Ciclo confermato');
+                expect(saved).toMatchObject({ routines: original.routines });
+                expect(data?.activeCycleId).toBe(saved?.id);
+                if (deleted) {
+                    expect(saved?.id).not.toBe(original.id);
+                    expect(data?.trainingCycles?.some(item => item.id === original.id)).toBe(false);
+                } else expect(saved).toMatchObject({ id: original.id, notes: 'Nota server' });
+                expect(f.count('online_sync_receipts', uid)).toBe(4);
+            } finally { next.close(); }
+
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const evidence = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                expect(JSON.parse(evidence.device.recovery[name]).data).toMatchObject({ evidenceOnly: true, submitted: false,
+                    onlineRetained: [{ expected: { id: original.id }, values: { name: 'Ciclo in bozza', notes: 'Nota locale' } }],
+                });
+            } finally { grant.release(); }
+        } finally { f.close(); }
+    });
+
     it('exports real measurement, sleep and cycle drafts without making their account witnesses portable', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {

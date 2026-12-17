@@ -6,7 +6,7 @@ import { initialCycleForm, prepareCycleSubmission, type CycleEditorDraft } from 
 import { generateId } from '../utils/date';
 import { draftRegistry } from '../utils/draftRegistry';
 import { z } from '../zod';
-import { openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
+import { KindeDraftConflictError, openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
 const formSchema = z.object({
     name: z.string(),
@@ -24,22 +24,28 @@ const formSchema = z.object({
     cycleRoutines: z.array(TrainingCycleRoutineItemSchema),
 }).strict();
 
-const recordSchema = z.object({
-    version: z.literal(1),
-    submitted: z.boolean(),
+const snapshotSchema = z.strictObject({
     expected: TrainingCycleSchema.nullable(),
     values: formSchema,
-}).strict();
+});
+const recordSchema = snapshotSchema.extend({
+    version: z.literal(1),
+    submitted: z.boolean(),
+    onlineRetained: z.array(snapshotSchema).optional(),
+    evidenceOnly: z.literal(true).optional(),
+});
 
-type StoredCycleDraft = {
+type CycleDraftSnapshot = { expected: TrainingCycle | null; values: CycleEditorDraft };
+type StoredCycleDraft = CycleDraftSnapshot & {
     version: 1;
     submitted: boolean;
-    expected: TrainingCycle | null;
-    values: CycleEditorDraft;
+    onlineRetained?: CycleDraftSnapshot[];
+    evidenceOnly?: true;
 };
 
 export type KindeCycleDraft = {
     initial: { cycle: TrainingCycle | null; values: CycleEditorDraft; submitted: boolean; stale: boolean };
+    hasRetainedInput: boolean;
     write: (values: CycleEditorDraft) => void;
     discard: () => void;
     close: () => void;
@@ -52,23 +58,32 @@ export async function openKindeCandidateCycleDraft({
     cycles: TrainingCycle[];
 }): Promise<KindeCatalogDraftController<KindeCycleDraft>> {
     const requested = cycles.find(item => item.id === cycleId);
+    if (resolveAttempt && cycleId !== undefined && !requested) throw new Error('Ciclo non disponibile.');
+    const observed = (source?: TrainingCycle): StoredCycleDraft => ({
+        version: 1, expected: source ?? null, values: initialCycleForm(source), submitted: false,
+    });
+    const matchesBasis = (record: StoredCycleDraft, archive: readonly TrainingCycle[]) =>
+        equal(archive.find(item => item.id === record.expected?.id) ?? null, record.expected);
     const device = await openKindeCatalogDraft<StoredCycleDraft>({
         owner, revision, permitted, resolveAttempt, key: 'draft_training_cycle',
         parse: value => recordSchema.parse(value),
         initialize: () => {
             if (cycleId !== undefined && !requested) throw new Error('Ciclo non disponibile.');
-            return recordSchema.parse({
-                version: 1, expected: requested ?? null, values: initialCycleForm(requested), submitted: false,
-            });
+            return recordSchema.parse(observed(requested));
         },
+        afterResolution: record => record.onlineRetained?.length
+            ? { ...observed(), onlineRetained: record.onlineRetained, evidenceOnly: true } : null,
     });
     try {
         const initial = device.current();
-        if (cycleId !== undefined && initial.expected?.id !== cycleId) {
+        const diverges = (record: StoredCycleDraft) => !record.evidenceOnly && !matchesBasis(record, cycles);
+        const showCurrent = !!resolveAttempt && !initial.submitted && (initial.evidenceOnly || diverges(initial));
+        if (cycleId !== undefined && initial.expected?.id !== cycleId && !showCurrent) {
             throw new Error('Riprendi prima la bozza del ciclo già presente.');
         }
-        const existing = cycles.find(item => item.id === initial.expected?.id);
-        const stale = !equal(existing ?? null, initial.expected);
+        const current = showCurrent ? observed(requested ?? (initial.evidenceOnly ? undefined
+            : cycles.find(item => item.id === initial.expected?.id))) : initial;
+        const stale = !resolveAttempt && !matchesBasis(initial, cycles);
         const editable = () => {
             if (stale) throw new Error('Il ciclo originale è cambiato. La bozza cifrata è conservata.');
             return device.editable();
@@ -85,15 +100,28 @@ export async function openKindeCandidateCycleDraft({
         return {
             handle: {
                 initial: {
-                    cycle: structuredClone(initial.expected), values: structuredClone(initial.values),
-                    submitted: initial.submitted, stale,
+                    cycle: structuredClone(current.expected), values: structuredClone(current.values),
+                    submitted: current.submitted, stale,
                 },
-                write: values => device.persist({ ...editable(), values }),
+                hasRetainedInput: !!resolveAttempt && Boolean(initial.onlineRetained?.length || showCurrent),
+                write: values => {
+                    const active = editable();
+                    if (!resolveAttempt) { device.persist({ ...active, values }); return; }
+                    const diverged = diverges(active);
+                    const retained = [...(active.onlineRetained ?? [])];
+                    if (diverged) retained.push({ expected: active.expected, values: active.values });
+                    const basis = active.evidenceOnly || diverged ? current : active;
+                    device.persist({ version: 1, expected: basis.expected, values, submitted: false,
+                        ...(retained.length ? { onlineRetained: retained } : {}) });
+                },
                 discard,
                 close,
             },
             prepare: () => {
                 const submitted = editable();
+                if (resolveAttempt && (submitted.evidenceOnly || diverges(submitted))) {
+                    throw new KindeDraftConflictError('Il ciclo originale è cambiato. La bozza cifrata è conservata.');
+                }
                 const prepared = prepareCycleSubmission(submitted.values);
                 if (!prepared.ok) throw new Error(prepared.message);
                 const expected = submitted.expected;
@@ -106,8 +134,12 @@ export async function openKindeCandidateCycleDraft({
                         progressionMode: expected?.progressionMode ?? 'sequential',
                         isActive: expected?.isActive ?? false,
                     },
+                }, envelope => {
+                    if (!matchesBasis(submitted, envelope.data.trainingCycles ?? [])) {
+                        throw new KindeDraftConflictError('Il ciclo originale è cambiato. La bozza cifrata è conservata.');
+                    }
                 });
-                return { ...preparedCommit, clearAfterCommit: discard };
+                return { ...preparedCommit, clearAfterCommit: () => { preparedCommit.clearAfterCommit(); close(); } };
             },
         };
     } catch (error) {
