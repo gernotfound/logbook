@@ -12,7 +12,7 @@
 
 ## Percorsi Cloudflare e replica candidata
 
-Le integrazioni Kinde/Workers/D1 (claim/retirement, receipt, cloud key, recovery e prove di consenso) sono nel [contratto di replica candidata](storage-cloudflare-candidate.md). Consultarlo quando il task attraversa il confine remoto; la sua implementazione non prova che il fitness account sia pubblico. Gli invarianti locali e causali restano qui.
+Per gli account pubblici consultare il [contratto P4](account-online-sync.md). Il [contratto sulle repliche P3](storage-cloudflare-candidate.md) vale solo per percorsi legacy e regressioni isolate (`claim`, `retirement`, ACK causale). Gli invarianti locali comuni restano in questa guida.
 
 ## Contratti collegati
 
