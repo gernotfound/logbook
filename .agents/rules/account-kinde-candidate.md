@@ -7,7 +7,7 @@
 | Contratto da verificare | Sezioni pertinenti | Fonte complementare |
 |---|---|---|
 | Ingresso e autorizzazione | CF-07/C4 attestazione privata; Recovery identity guard; preflight OAuth | [Auth e sessioni private](../../cloudflare/api/auth-session-candidate.md) |
-| Guest→account | Prova di import completato, prenotazione locale, escrow e readback, multi-batch e recovery | [Trasferimento ospite P4](account-online-sync.md) |
+| Guest→account P4 | Nuovo account, copia ospite protetta, intento unico e ricevuta verificata | [Trasferimento ospite P4](account-online-sync.md) |
 | Mutazioni fitness | Navigazione, bozze, journal e ricevute dopo consenso | [Bozze device](device-drafts.md) e [Domain Operations](domain-operations.md) |
 | Revoca, diritti e cancellazione | CF-05 e relativi boundary Kinde; nessun purge da un ACK solo | [Consenso e diritti](health-cloudflare-candidate.md) e [CF-06](account-cf06-erasure.md) |
 | Evoluzione storica | Sezioni cronologiche 17/11–03/12; condizioni valide per quel singolo incremento | [Issue unica #1063](https://github.com/gernotfound/logbook/issues/1063) e relative PR |
