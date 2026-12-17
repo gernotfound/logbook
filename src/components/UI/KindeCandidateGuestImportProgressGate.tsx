@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { get } from 'idb-keyval';
 import type { OnlineGuestRestartWitness } from '../../lib/sync/onlineSessionLocal';
-import { accountFitnessProtocol } from '../../lib/auth/accountFitnessProtocol';
+import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
 import KindeDiaryLoading from './KindeDiaryLoading';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { runKindeGuestImportD1Candidate, type KindeGuestImportD1RunOutcome } from '../../lib/auth/kindeCandidateGuestTransferD1Orchestrator';
@@ -41,7 +41,7 @@ const MAX_AUTO_RESUME_ROUNDS = 8;
 export function KindeCandidateGuestImportProgressGate({
     session, management, children, ordinaryEntry = false, reloadDocument = () => window.location.reload(),
 }: { session: Session; management: ReactNode; children: ReactNode; ordinaryEntry?: boolean; reloadDocument?: () => void }) {
-    const onlineAccount = accountFitnessProtocol() === 4;
+    const onlineAccount = ACCOUNT_FITNESS_PROTOCOL === 4;
     const view = session.view;
     const principal = view.phase === 'consent-confirmed' ? view.principal : null;
     const owner = principal ? userOwner(principal.uid) : null;

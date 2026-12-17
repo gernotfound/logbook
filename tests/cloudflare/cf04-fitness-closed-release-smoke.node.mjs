@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
+import { PUBLIC_D1_ROUTES, RETIRED_ACCOUNT_SYNC_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 import { verifyFitnessIngress } from '../../scripts/verify-cloudflare-fitness-ingress.mjs';
 
 const origin = 'https://thelogbook.me';
+const reviewedRoutes = [...PUBLIC_D1_ROUTES, ...RETIRED_ACCOUNT_SYNC_ROUTES];
 const closed = () => new Response(null, {
   status: 404, headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' },
 });
@@ -27,10 +28,10 @@ void test('C0/C4 release smoke traverses every reviewed fitness route without cr
   } });
   assert.equal(result.outcome, 'anonymous-get-head-closed-only');
   assert.equal(result.operationalReadiness, 'not-attested');
-  assert.equal(result.routes, PUBLIC_D1_ROUTES.length);
+  assert.equal(result.routes, reviewedRoutes.length);
   assert.deepEqual(result.methods, ['GET', 'HEAD']);
   assert.deepEqual(calls.map(request => [new URL(request.url).pathname, request.method]),
-    PUBLIC_D1_ROUTES.flatMap(path => [['GET', 'HEAD'].map(method => [path, method])]).flat());
+    reviewedRoutes.flatMap(path => [['GET', 'HEAD'].map(method => [path, method])]).flat());
   assert.ok(calls.every(request => new URL(request.url).origin === origin
     && !new URL(request.url).search));
 });
@@ -64,7 +65,7 @@ void test('C0/C4 release smoke cannot be redirected to another domain', async ()
   assert.equal(called, false);
 });
 
-void test('fitness mode accepts only anonymous GET/HEAD 405 for every reviewed POST endpoint', async () => {
+void test('fitness mode checks 405 for available POST endpoints and 404 for retired account routes', async () => {
   const calls = [];
   const denied = () => new Response(null, { status: 405, headers: { 'cache-control': 'no-store' } });
   const result = await verifyFitnessIngress({ fitnessEnabled: true, request: async request => {
@@ -73,10 +74,11 @@ void test('fitness mode accepts only anonymous GET/HEAD 405 for every reviewed P
     assert.equal(request.body, null);
     assert.equal(request.headers.get('cookie'), null);
     assert.ok(['GET', 'HEAD'].includes(request.method));
-    return denied();
+    return RETIRED_ACCOUNT_SYNC_ROUTES.includes(new URL(request.url).pathname) ? closed() : denied();
   } });
   assert.equal(result.outcome, 'anonymous-get-head-method-denied');
-  assert.equal(calls.length, PUBLIC_D1_ROUTES.length * 2);
+  assert.equal(calls.length, reviewedRoutes.length * 2);
+  await assert.rejects(verifyFitnessIngress({ fitnessEnabled: true, request: async () => denied() }));
   for (const response of [closed(), new Response(null, { status: 200, headers: { 'cache-control': 'no-store' } }),
     new Response(null, { status: 405, headers: { 'cache-control': 'max-age=300' } }),
     new Response(null, { status: 405, headers: { 'cache-control': 'no-store', 'set-cookie': 'x=1' } })]) {

@@ -2676,7 +2676,7 @@ describe('Protocol 4 portable file workflows (not public activation)', () => {
                 id: 'large-cardio', modality: 'walk', durationMinutes: 25, notes: 'x'.repeat(730_000),
             }] } } });
             await expect(restoreKindeOnlineBackup({ ...options, backup: oversized, confirm: async () => true }))
-                .rejects.toThrow('Il documento supera il limite di dimensione consentito');
+                .rejects.toThrow('Il documento supera il limite di dimensione di sicurezza');
             expect(writes).toEqual(beforeWrites);
             expect(f.count('online_sync_receipts', uid)).toBe(receipts);
             expect(f.count('online_bulk_documents', uid)).toBe(0);

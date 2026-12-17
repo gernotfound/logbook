@@ -1,6 +1,6 @@
 import { KindeOnlineEditor } from '../UI/KindeOnlineEditor';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
-import { accountFitnessProtocol } from '../../lib/auth/accountFitnessProtocol';
+import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
 import type { KindePlanningDraft } from '../../lib/auth/kindeCandidatePlanningDraft';
 import { useNutritionPlanningEditor } from '../../hooks/useNutritionPlanningEditor';
 import { useDialogStore } from '../../store/useDialogStore';
@@ -40,7 +40,7 @@ function PersistedPlanningForm({ realm, snapshot, draft, save, discard }: {
 }
 
 export function KindeCandidateNutritionPlanning({ realm, isActive = true }: { realm: Realm; isActive?: boolean }) {
-    if (accountFitnessProtocol() !== 4) return <OrdinaryPlanning realm={realm} />;
+    if (ACCOUNT_FITNESS_PROTOCOL !== 4) return <OrdinaryPlanning realm={realm} />;
     if (!isActive || realm.state.phase !== 'ready') return null;
     const { snapshot } = realm.state;
     return <KindeOnlineEditor realm={realm} snapshot={snapshot} label="la pianificazione"

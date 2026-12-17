@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateFitnessInterruptedError, useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateFitnessPanel } from './KindeCandidateFitnessPanel';
-import * as protocol from '../../lib/auth/accountFitnessProtocol';
+const protocol = vi.hoisted(() => ({ value: 3 as 3 | 4 }));
+vi.mock('../../lib/auth/accountFitnessProtocol', () => ({ get ACCOUNT_FITNESS_PROTOCOL() { return protocol.value; } }));
 import { CloudReplicaCapacityError } from '../../lib/sync/cloudReplicaTransport';
 
 vi.mock(import('../../contexts/auth/useKindeCandidateFitnessLifecycle'), async importOriginal => ({
@@ -86,7 +87,7 @@ describe('Kinde account navigation', () => {
     });
 
     it('offers settings rather than obsolete replica recovery when P4 is selected', async () => {
-        const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+        protocol.value = 4;
         try {
             setRealmState({ phase: 'closed' });
             open.mockRejectedValueOnce(new CloudReplicaCapacityError());
@@ -96,22 +97,22 @@ describe('Kinde account navigation', () => {
             await waitFor(() => expect(screen.getByRole('button', { name: 'Apri impostazioni e recupero' })).toBeDefined());
             expect(screen.queryByText('Registro account verificabile')).toBeNull();
             expect(screen.queryByText(/limite di cinque/)).toBeNull();
-        } finally { selected.mockRestore(); }
+        } finally { protocol.value = 3; }
     });
 
     it('opens the recovery data settings directly from the P4 Home', () => {
-        const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+        protocol.value = 4;
         try {
             if (ready.phase !== 'ready') throw Error('Fixture readiness missing');
             setRealmState({ ...ready, snapshot: { ...ready.snapshot, recoveryCount: 1 } });
             render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: <div>Recupero verificato</div> }} />);
             fireEvent.click(screen.getByRole('button', { name: 'Recupera modifiche' }));
             expect(screen.getByText('Recupero verificato')).toBeTruthy();
-        } finally { selected.mockRestore(); }
+        } finally { protocol.value = 3; }
     });
 
     it('keeps the P4 planning instance mounted but hidden during same-realm receipt verification', () => {
-        const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+        protocol.value = 4;
         try {
             const props = { session, management: { account: null, privacy: null, data: null } };
             const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
@@ -128,7 +129,7 @@ describe('Kinde account navigation', () => {
             setRealmState({ phase: 'closed' });
             rerender(<KindeCandidateFitnessPanel {...props} />);
             expect(screen.queryByText('Piano alimentare account')).toBeNull();
-        } finally { selected.mockRestore(); }
+        } finally { protocol.value = 3; }
     });
 
     it('remembers only verified fixed navigation, never a destination from an unopened archive', async () => {

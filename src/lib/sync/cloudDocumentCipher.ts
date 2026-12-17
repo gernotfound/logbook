@@ -234,7 +234,7 @@ function assertOnlineBusiness(value: unknown): asserts value is DocumentData {
 
 export class OnlineDocumentCapacityError extends Error {
     constructor() {
-        super('Il documento supera il limite di dimensione consentito.');
+        super('Il documento supera il limite di dimensione di sicurezza.');
         this.name = 'OnlineDocumentCapacityError';
     }
 }

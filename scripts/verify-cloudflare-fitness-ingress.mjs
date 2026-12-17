@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import publicFitnessCutover from '../config/public-fitness-cutover.json' with { type: 'json' };
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { PUBLIC_D1_ROUTES } from '../cloudflare/public-d1-route-list.mjs';
+import { PUBLIC_D1_ROUTES, RETIRED_ACCOUNT_SYNC_ROUTES } from '../cloudflare/public-d1-route-list.mjs';
 
 const ORIGIN = 'https://thelogbook.me';
 const METHODS = Object.freeze(['GET', 'HEAD']);
@@ -17,14 +17,13 @@ export async function verifyFitnessIngress({ request = fetch, origin = ORIGIN,
   fitnessEnabled = publicFitnessCutover.mode === 'fitness' } = {}) {
   assert.ok(typeof fitnessEnabled === 'boolean', 'invalid public fitness release mode');
   assert.equal(origin, ORIGIN, 'fitness smoke is restricted to the reviewed production origin');
-  assert.equal(new Set(PUBLIC_D1_ROUTES).size, PUBLIC_D1_ROUTES.length,
-    'fitness route inventory must be unique');
-  assert.ok(PUBLIC_D1_ROUTES.length > 0
-    && PUBLIC_D1_ROUTES.every(path => /^\/v1\/[a-z0-9/-]+$/.test(path)),
+  const routes = [...PUBLIC_D1_ROUTES, ...RETIRED_ACCOUNT_SYNC_ROUTES];
+  assert.equal(new Set(routes).size, routes.length, 'fitness route inventory must be unique');
+  assert.ok(routes.length > 0 && routes.every(path => /^\/v1\/[a-z0-9/-]+$/.test(path)),
   'fitness route inventory is not safe for anonymous probes');
   assert.equal(typeof request, 'function', 'fetch transport required');
 
-  for (const path of PUBLIC_D1_ROUTES) {
+  for (const path of routes) {
     for (const method of METHODS) {
       // Only GET and HEAD with no cookies, body, CSRF, Authorization or
       // state-changing headers are permitted in a Production smoke.
@@ -35,7 +34,7 @@ export async function verifyFitnessIngress({ request = fetch, origin = ORIGIN,
       });
       const response = await request(probe);
       assert.ok(response instanceof Response, 'invalid fitness smoke response');
-      assert.equal(response.status, fitnessEnabled ? 405 : 404, 'unexpected fitness ingress mode or method response');
+      assert.equal(response.status, fitnessEnabled && PUBLIC_D1_ROUTES.includes(path) ? 405 : 404, 'unexpected fitness ingress mode or method response');
       assert.equal(response.headers.has('location'), false,
         'fitness ingress must not redirect');
       assert.equal(response.headers.has('set-cookie'), false,
@@ -47,7 +46,7 @@ export async function verifyFitnessIngress({ request = fetch, origin = ORIGIN,
     }
   }
   return { outcome: fitnessEnabled ? 'anonymous-get-head-method-denied' : 'anonymous-get-head-closed-only',
-    routes: PUBLIC_D1_ROUTES.length, methods: [...METHODS],
+    routes: routes.length, methods: [...METHODS],
     operationalReadiness: 'not-attested' };
 }
 

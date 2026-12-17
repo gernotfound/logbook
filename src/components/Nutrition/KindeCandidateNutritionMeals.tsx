@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { accountFitnessProtocol } from '../../lib/auth/accountFitnessProtocol';
+import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
 import { useKindeSupplementEditor } from '../../hooks/useKindeSupplementEditor';
 import { useKindeMealPortionEditor } from '../../hooks/useKindeMealPortionEditor';
 import { KindeDeviceDraftRecovery } from '../UI/KindeDeviceDraftRecovery';
@@ -38,7 +38,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
     const showAlert = useDialogStore(state => state.showAlert);
     const snapshot = realm.state.phase === 'ready' ? realm.state.snapshot : null;
     const data = snapshot?.data;
-    const online = accountFitnessProtocol() === 4;
+    const online = ACCOUNT_FITNESS_PROTOCOL === 4;
     const customFood = useKindeCustomFoodEditor(realm, online && isActive && (tab === 'meals' || tab === 'archive') ? snapshot : null,
         location => location === 'meals' ? onSelectMeals() : onSelectArchive());
     // The realm serializes asynchronous capability opens. Both slots can

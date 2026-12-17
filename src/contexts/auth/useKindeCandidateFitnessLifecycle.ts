@@ -26,7 +26,7 @@ import type { KindeWorkoutClosure, KindeWorkoutDraft, KindeWorkoutOrigin } from 
 import type { KindeHistoryWorkoutDraft } from '../../lib/auth/kindeCandidateHistoryWorkoutDraft';
 import type { useKindeAccountSession } from './useKindeAccountSession';
 import type { KindeArchiveContinuity } from '../../lib/sync/kindeArchiveContinuity';
-import { accountFitnessProtocol } from '../../lib/auth/accountFitnessProtocol';
+import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
 import { requiresKindeStorageRecheck } from '../../lib/auth/kindeBrowserLifecycle';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
@@ -204,7 +204,7 @@ export function useKindeCandidateFitnessLifecycle({
         busy.current = true;
         setState({ phase: 'opening', view });
         try {
-            const openRealm = accountFitnessProtocol() === 4 ? openKindeOnlineFitnessRealm : openKindeCandidateFitnessRealm;
+            const openRealm = ACCOUNT_FITNESS_PROTOCOL === 4 ? openKindeOnlineFitnessRealm : openKindeCandidateFitnessRealm;
             const opened = await openRealm({
                 expected: {
                     uid: view.principal.uid,
@@ -291,7 +291,7 @@ export function useKindeCandidateFitnessLifecycle({
         try {
             const result = await run(active);
             if (realm.current !== active || latestView.current !== view) throw new KindeCandidateBoundaryError();
-            if (accountFitnessProtocol() === 4 && result.outcome.kind === 'local-pending') {
+            if (ACCOUNT_FITNESS_PROTOCOL === 4 && result.outcome.kind === 'local-pending') {
                 // Receipt verification may reuse the same realm, but never the
                 // editor permissions that preceded an unresolved intent.
                 editEpoch.current += 1;
@@ -308,13 +308,13 @@ export function useKindeCandidateFitnessLifecycle({
                 return result;
             }
             const snapshot = result.outcome.kind === 'local-pending' ? null : active.snapshot();
-            if (accountFitnessProtocol() === 4 && !snapshot && result.outcome.kind !== 'local-pending') editEpoch.current += 1;
+            if (ACCOUNT_FITNESS_PROTOCOL === 4 && !snapshot && result.outcome.kind !== 'local-pending') editEpoch.current += 1;
             setState(snapshot
                 ? { phase: 'ready', view, snapshot, hasPendingJournal: false }
                 : { phase: 'recheck-required', view });
             return result;
         } catch (error) {
-            if (accountFitnessProtocol() === 4 && error instanceof KindeDraftConflictError
+            if (ACCOUNT_FITNESS_PROTOCOL === 4 && error instanceof KindeDraftConflictError
                 && realm.current === active && latestView.current === view && !isOffline() && active.isCurrent()) {
                 const snapshot = active.snapshot();
                 if (snapshot) {

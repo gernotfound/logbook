@@ -8,7 +8,8 @@ import { finalizeKindeGuestEmptyRegistrationCandidate, inspectKindeGuestEmptyReg
 import { finalizeKindeGuestImportCandidate, inspectKindeGuestImportCompletionLocal } from '../../lib/auth/kindeCandidateGuestTransferCompletion';
 import { isVaultUnlocked, unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 import { readLocal } from '../../lib/sync/localArchiveBootstrap';
-import * as protocol from '../../lib/auth/accountFitnessProtocol';
+const protocol = vi.hoisted(() => ({ value: 3 as 3 | 4 }));
+vi.mock('../../lib/auth/accountFitnessProtocol', () => ({ get ACCOUNT_FITNESS_PROTOCOL() { return protocol.value; } }));
 import { inspectOnlineGuestLocalAdmission } from '../../lib/sync/onlineSessionLocal';
 import { runKindeOnlineGuestImport } from '../../lib/auth/kindeOnlineFitnessReadiness';
 import { reopenKindeGuestViewForReconciliation, reopenKindeOnlineGuestViewForReconciliation } from '../../lib/auth/kindeCandidateGuestModeRecovery';
@@ -48,7 +49,7 @@ registerGuestImportProgressFixture();
 
 describe('Kinde candidate guest D1 progress gate', () => {
     it('uses only P4 local admission and guest transfer when the build selects P4', async () => {
-        const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+        protocol.value = 4;
         try {
             await set(GUEST_KEY, 'tlb-sealed:v1:original-guest');
             await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
@@ -67,11 +68,11 @@ describe('Kinde candidate guest D1 progress gate', () => {
             expect(finalizeKindeGuestEmptyRegistrationCandidate).not.toHaveBeenCalled();
             expect(await get(GUEST_KEY)).toBe('tlb-sealed:v1:original-guest');
             expect(await get(ESCROW_KEY)).toBe('tlb-sealed:v1:escrow');
-        } finally { selected.mockRestore(); }
+        } finally { protocol.value = 3; }
     });
 
     it('offers the read-only P4 guest proof after an unresolved transfer and never repeats upload on recovery', async () => {
-        const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+        protocol.value = 4;
         try {
             await set(GUEST_KEY, 'tlb-sealed:v1:original-guest');
             await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
@@ -93,11 +94,11 @@ describe('Kinde candidate guest D1 progress gate', () => {
             expect(runKindeOnlineGuestImport).toHaveBeenCalledOnce();
             expect(reopenKindeGuestViewForReconciliation).not.toHaveBeenCalled();
             expect(screen.queryByText('Editor fitness account')).toBeNull();
-        } finally { selected.mockRestore(); }
+        } finally { protocol.value = 3; }
     });
 
     it('offers guest read-only access for a changed source after a completed P4 transfer', async () => {
-        const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+        protocol.value = 4;
         try {
             await set(GUEST_KEY, 'tlb-sealed:v1:changed-guest');
             await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
@@ -119,11 +120,11 @@ describe('Kinde candidate guest D1 progress gate', () => {
             expect(reload).toHaveBeenCalledOnce();
             expect(runKindeOnlineGuestImport).not.toHaveBeenCalled();
             expect(await get(GUEST_KEY)).toBe('tlb-sealed:v1:changed-guest');
-        } finally { selected.mockRestore(); }
+        } finally { protocol.value = 3; }
     });
 
     it('requires a separate explicit confirmation for a replacement P4 guest transfer', async () => {
-        const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+        protocol.value = 4;
         try {
             await set(GUEST_KEY, 'tlb-sealed:v1:original-guest');
             await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
@@ -142,7 +143,7 @@ describe('Kinde candidate guest D1 progress gate', () => {
             expect(runKindeOnlineGuestImport).toHaveBeenCalledTimes(2);
             expect(runKindeOnlineGuestImport).toHaveBeenLastCalledWith(expect.objectContaining({ restart: witness }));
             expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
-        } finally { selected.mockRestore(); }
+        } finally { protocol.value = 3; }
     });
 
     it('finishes a new registration after a data-free guest visit without staging business or inventing D1 receipts', async () => {

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
-import { onlineAccountTestBuild } from '../../scripts/e2e-online-account-build.mjs';
+import { legacyAccountTestBuild } from '../../scripts/e2e-legacy-account-build.mjs';
 import api from '../../cloudflare/api/worker.mjs';
 import kinde from '../../cloudflare/auth/kinde-http-worker.mjs';
 import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
@@ -55,10 +55,10 @@ async function compileClient(kind: ClientKind): Promise<ClientBundle> {
         withdrawal: new URL('../../src/lib/auth/kindeCandidateWithdrawal.ts', import.meta.url),
         fitness: new URL('../../src/lib/auth/kindeCandidateFitnessRealm.ts', import.meta.url),
     };
-    const online = kind === 'online-account-app' ? onlineAccountTestBuild() : null;
+    const legacy = kind === 'planning' || kind === 'account-app' ? legacyAccountTestBuild() : null;
     const output = await build({
         configFile: false, envDir: false, publicDir: false, logLevel: 'error',
-        plugins: online ? [online.plugin] : [],
+        plugins: legacy ? [legacy.plugin] : [],
         define: {
             __APP_VERSION__: JSON.stringify('kinde-e2e-fixture'),
             // Shared production Settings renders release metadata even in an
@@ -78,7 +78,7 @@ async function compileClient(kind: ClientKind): Promise<ClientBundle> {
                 ? { rolldownOptions: { output: { codeSplitting: false } } } : {}),
         },
     });
-    online?.assertSelected();
+    legacy?.assertSelected();
     const builds = Array.isArray(output) ? output : [output];
     const files = builds.flatMap(item => 'output' in item ? item.output : []);
     const chunks = files.filter(file => file.type === 'chunk');

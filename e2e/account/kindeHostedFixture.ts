@@ -8,6 +8,8 @@ import healthErasureWorker from '../../cloudflare/jobs/health-erasure-worker.mjs
 import { runOneKindeAccountErasureStep } from '../../cloudflare/jobs/kinde-account-erasure-runner.mjs';
 import { createKindeErasureKeyring } from '../../cloudflare/jobs/kinde-erasure-keyring.mjs';
 import { createPublicAuthProxy } from '../../cloudflare/auth-proxy.mjs';
+import { routePublicFitnessFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
+import { RETIRED_ACCOUNT_SYNC_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 import {
     CALLBACK, ISSUER, ORIGIN, START, fixture as createKindeHttpFixture,
 } from '../../tests/cloudflare/kinde-http-worker-fixture.mjs';
@@ -205,14 +207,18 @@ export async function withKindeHostedPwa<T>(
                 outgoing.writeHead(503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end('{"error":"unavailable"}');
                 return;
             }
-            const response = await frontend.fetch(new Request(ORIGIN + url.pathname + url.search, {
+            const request = new Request(ORIGIN + url.pathname + url.search, {
                 method: incoming.method, headers, body: body || null,
-            }), {
+            });
+            const bindings = {
                 APP_ORIGIN: ORIGIN,
                 SESSION_RATE_LIMITER: { limit: async () => ({ success: true }) },
                 KINDE_HTTP: { fetch: (request: Request) => provider.handler(request, provider.env) },
                 D1_API: { fetch: (request: Request) => api.fetch(request, apiEnv) },
-            });
+            };
+            const response = !onlineAccount && RETIRED_ACCOUNT_SYNC_ROUTES.includes(url.pathname)
+                ? await routePublicFitnessFirstPartyApi(request, bindings, { enforcePublicSessionLimit: true })
+                : await frontend.fetch(request, bindings);
             if (commit && loseCommitReply && response.status === 200) {
                 // D1 really committed. Hide only the response and subsequent
                 // receipt readback, not the authorization or write itself.

@@ -9,7 +9,7 @@ import { useSharedKindeAccountSession } from '../../contexts/auth/kindeAccountSe
 import { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateBackupPanel } from './KindeCandidateBackupPanel';
 import { KindeCandidateJsonPanel } from './KindeCandidateJsonPanel';
-import { accountFitnessProtocol } from '../../lib/auth/accountFitnessProtocol';
+import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { KindeInitialConsentForm } from './KindeInitialConsentForm';
 import { readBrowserValueStrict } from '../../lib/sync/browserStorage';
@@ -33,8 +33,9 @@ const KindeCandidateGuestImportProgressGate = lazy(async () =>
     ({ default: (await import('./KindeCandidateGuestImportProgressGate')).KindeCandidateGuestImportProgressGate }));
 const KindeCandidateGuestModeRecoveryPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateGuestModeRecoveryPanel')).KindeCandidateGuestModeRecoveryPanel }));
-const KindeCandidateReplicaRegistryPanel = lazy(async () =>
-    ({ default: (await import('./KindeCandidateReplicaRegistryPanel')).KindeCandidateReplicaRegistryPanel }));
+const KindeCandidateReplicaRegistryPanel = ACCOUNT_FITNESS_PROTOCOL === 3
+    ? lazy(async () => ({ default: (await import('./KindeCandidateReplicaRegistryPanel')).KindeCandidateReplicaRegistryPanel }))
+    : null;
 
 type Phase = ReturnType<typeof useKindeAccountSession>['view']['phase'];
 
@@ -266,8 +267,8 @@ function KindeAccountEntryView({
     const restorePanel = <Suspense fallback={<p role="status">Caricamento ripristino backup…</p>}>
         <KindeCandidateRestorePanel session={session} />
     </Suspense>;
-    const onlineAccount = accountFitnessProtocol() === 4;
-    const replicaRegistry = (settingsMode = false) => onlineAccount ? null : (
+    const onlineAccount = ACCOUNT_FITNESS_PROTOCOL === 4;
+    const replicaRegistry = (settingsMode = false) => !KindeCandidateReplicaRegistryPanel || onlineAccount ? null : (
         <Suspense fallback={<p role="status">Caricamento gestione sincronizzazione…</p>}>
             <KindeCandidateReplicaRegistryPanel session={session} settingsMode={settingsMode} />
         </Suspense>

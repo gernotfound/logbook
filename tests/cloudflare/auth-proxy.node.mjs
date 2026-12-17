@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import handler, { createPublicAuthProxy } from '../../cloudflare/auth-proxy.mjs';
 import publicFitnessCutover from '../../config/public-fitness-cutover.json' with { type: 'json' };
-import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
+import { PUBLIC_D1_ROUTES, RETIRED_ACCOUNT_SYNC_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 import { CANDIDATE_API_ROUTE_PATHS, candidateApiRoutePolicy, requiresCandidatePilotAdmission, PUBLIC_FITNESS_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, PUBLIC_FITNESS_RECHECK_VALUE } from '../../cloudflare/api-route-policy.mjs';
 
 const ORIGIN = 'https://thelogbook.me';
@@ -46,10 +46,10 @@ void test('public Worker code and routing configuration contain no retired Fireb
     '/api/auth/kinde/deletion/start', '/api/auth/kinde/deletion/callback',
     '/api/auth/kinde/deletion/status',
     '/api/auth/kinde/deletion/event',
-    '/api/auth/session', '/api/auth/logout', ...PUBLIC_D1_ROUTES,
+    '/api/auth/session', '/api/auth/logout', ...PUBLIC_D1_ROUTES, ...RETIRED_ACCOUNT_SYNC_ROUTES,
   ]);
   assert.deepEqual(config.vars, { APP_ORIGIN: ORIGIN });
-  assert.deepEqual([...PUBLIC_D1_ROUTES].sort(), CANDIDATE_API_ROUTE_PATHS
+  assert.deepEqual([...PUBLIC_D1_ROUTES, ...RETIRED_ACCOUNT_SYNC_ROUTES].sort(), CANDIDATE_API_ROUTE_PATHS
     .filter(path => candidateApiRoutePolicy(path)?.public).sort());
 });
 
@@ -199,6 +199,22 @@ void test('fitness ingress uses v2 admission, rejects wrong methods, and never g
   calls.length = 0;
   assert.equal((await frontend.fetch(req(PUBLIC_FITNESS_ATTESTATION_PATH, { method: 'POST', headers: { origin: ORIGIN } }), env)).status, 404);
   assert.equal(calls.length, 0);
+});
+
+void test('the deployed handler rejects retired account sync paths before calling a private Worker', async () => {
+  let forwarded = 0;
+  const env = {
+    APP_ORIGIN: ORIGIN, legacyAccountFixture: true, CF07_PUBLIC_FITNESS_ACCESS: 'enabled',
+    D1_API: { async fetch() { forwarded++; return new Response(null, { status: 204 }); } },
+  };
+  for (const path of RETIRED_ACCOUNT_SYNC_ROUTES) {
+    for (const method of ['GET', 'POST']) {
+      const response = await handler.fetch(req(path, { method, headers: { Origin: ORIGIN } }), env);
+      assert.equal(response.status, 404, path);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+    }
+  }
+  assert.equal(forwarded, 0);
 });
 
 void test('the deployed handler follows the source release mode, never the incoming environment', async () => {

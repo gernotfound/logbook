@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { generateIcons } from './resize_icons.mjs';
 import { createIsolatedE2eEnvironment } from './e2e-environment.mjs';
 import { withSafariCIWorkers, needsAlternatePwaBuild, needsOnlinePwaBuild } from './e2e-safari-workers.mjs';
-import { onlineAccountTestBuild } from './e2e-online-account-build.mjs';
+import { legacyAccountTestBuild } from './e2e-legacy-account-build.mjs';
 
 const require = createRequire(import.meta.url);
 // Suppress inherited VITE_*, secrets and deployment flags before Vite runs.
@@ -71,16 +71,22 @@ const origin = server => {
 };
 try {
   await generateIcons();
-  await build({ envDir: false, ...(pwaWithKindeBridge ? { build: pwaWithKindeBridge } : {}) });
+  const legacyPrevious = pwaWithKindeBridge ? legacyAccountTestBuild() : null;
+  await build({ envDir: false,
+    ...(pwaWithKindeBridge ? { build: pwaWithKindeBridge, plugins: [legacyPrevious.plugin] } : {}) });
+  legacyPrevious?.assertSelected();
   // Two genuine production bundles generate distinct precache manifests.
   // Only the release label changes; both use this candidate's code and the
   // inert public Firebase/Vercel configuration. The alternate bundle never replaces dist/.
   if (needsUpgradeBundle) {
+    const legacyNext = pwaWithKindeBridge ? legacyAccountTestBuild() : null;
     await build({
       envDir: false,
+      ...(legacyNext ? { plugins: [legacyNext.plugin] } : {}),
       define: { __APP_VERSION__: JSON.stringify(nextVersion) },
       build: { outDir: nextDirectory, emptyOutDir: true, ...(pwaWithKindeBridge ?? {}) },
     });
+    legacyNext?.assertSelected();
   }
   servers.push(await preview({ preview: { host: '127.0.0.1', port: 0, strictPort: true } }));
   if (needsUpgradeBundle) {
@@ -95,12 +101,10 @@ try {
     for (const [label, suffix] of [['previous', 'PREVIOUS'], ['next', 'NEXT']]) {
       const directory = join(onlineDirectory, label);
       const version = require('../package.json').version + '-e2e-p4-' + label;
-      const selected = onlineAccountTestBuild();
-      await build({ envDir: false, plugins: [selected.plugin],
+      await build({ envDir: false,
         define: { __APP_VERSION__: JSON.stringify(version) },
         build: { outDir: directory, emptyOutDir: true },
       });
-      selected.assertSelected();
       const server = await preview({ build: { outDir: directory }, preview: { host: '127.0.0.1', port: 0, strictPort: true } });
       servers.push(server);
       onlineAssets['LOGBOOK_E2E_P4_' + suffix + '_URL'] = origin(server);

@@ -12,7 +12,8 @@ vi.mock('../../../src/lib/auth/kindeCandidateFitnessRealm', () => ({
     openKindeOnlineFitnessRealm: vi.fn(),
 }));
 
-import * as protocol from '../../../src/lib/auth/accountFitnessProtocol';
+const protocol = vi.hoisted(() => ({ value: 3 as 3 | 4 }));
+vi.mock('../../../src/lib/auth/accountFitnessProtocol', () => ({ get ACCOUNT_FITNESS_PROTOCOL() { return protocol.value; } }));
 
 registerKindeCandidateFitnessLifecycleFixture();
 
@@ -38,7 +39,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
     });
 
     it('selects only the P4 realm when the build selects P4, never falls back to P3', async () => {
-        const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+        protocol.value = 4;
         try {
             const fake = mockRealm();
             vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValueOnce(fake as KindeCandidateFitnessRealm);
@@ -52,7 +53,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
             vi.mocked(openKindeOnlineFitnessRealm).mockRejectedValueOnce(new KindeCandidateBoundaryError());
             await act(async () => { await expect(result.current.open()).rejects.toBeInstanceOf(KindeCandidateBoundaryError); });
             expect(openKindeCandidateFitnessRealm).not.toHaveBeenCalled();
-        } finally { selected.mockRestore(); }
+        } finally { protocol.value = 3; }
     });
 
     it('rechecks identity once after a diary authorization denial, without retrying the operation', async () => {

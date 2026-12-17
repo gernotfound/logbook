@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { accountFitnessProtocol } from '../../lib/auth/accountFitnessProtocol';
+import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateFitnessInterruptedError, useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
@@ -77,7 +77,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
 }) {
     const realm = useKindeCandidateFitnessLifecycle({ session, enabled: !session.busy, continuity });
     const [failed, setFailed] = useState<false | KindeDiaryEntryFailure>(initialEntryFailure ?? false);
-    const onlineAccount = accountFitnessProtocol() === 4;
+    const onlineAccount = ACCOUNT_FITNESS_PROTOCOL === 4;
     const [showReplicaRecovery, setShowReplicaRecovery] = useState(!onlineAccount && initialEntryFailure === 'capacity');
     const mounted = useRef(false);
     const openingInFlight = useRef(false);

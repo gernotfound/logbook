@@ -15,7 +15,8 @@ vi.mock('../../../src/lib/auth/kindeCandidateFitnessRealm', () => ({
     openKindeOnlineFitnessRealm: vi.fn(),
 }));
 
-import * as protocol from '../../../src/lib/auth/accountFitnessProtocol';
+const protocol = vi.hoisted(() => ({ value: 3 as 3 | 4 }));
+vi.mock('../../../src/lib/auth/accountFitnessProtocol', () => ({ get ACCOUNT_FITNESS_PROTOCOL() { return protocol.value; } }));
 
 registerKindeCandidateFitnessLifecycleFixture();
 
@@ -132,7 +133,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
     });
 
     it('retires P4 editor witnesses after a pending save even if reconciliation reuses the realm', async () => {
-        const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+        protocol.value = 4;
         try {
             const fake = mockRealm();
             fake.submit.mockResolvedValueOnce({ kind: 'local-pending', pendingCount: 1 } as never);
@@ -151,11 +152,11 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
             expect(result.current.captureEditWitness()?.isCurrent()).toBe(true);
             expect(witness?.isCurrent()).toBe(false);
             expect(fake.submit).toHaveBeenCalledOnce();
-        } finally { selected.mockRestore(); }
+        } finally { protocol.value = 3; }
     });
 
     it.each([true, false])('only preserves a P4 realm for a pre-stage editor conflict (%s)', async beforeStage => {
-        const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+        protocol.value = 4;
         try {
             const fake = mockRealm();
             const error = new KindeDraftConflictError('Anteprima non più valida');
@@ -181,11 +182,11 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
                 expect(result.current.captureEditWitness()?.isCurrent()).toBe(true);
                 expect(result.current.state).toMatchObject({ snapshot });
             }
-        } finally { selected.mockRestore(); }
+        } finally { protocol.value = 3; }
     });
 
     it('releases the old editor lease after a deferred rejected save and reopens without a new account', async () => {
-        const selected = vi.spyOn(protocol, 'accountFitnessProtocol').mockReturnValue(4);
+        protocol.value = 4;
         try {
             const fake = mockRealm();
             const first = { close: vi.fn(), discard: vi.fn() } as unknown as KindePlanningDraft;
@@ -217,7 +218,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
             expect(fake.close).not.toHaveBeenCalled();
             expect(openKindeOnlineFitnessRealm).toHaveBeenCalledOnce();
             expect(fake.submit).not.toHaveBeenCalled();
-        } finally { selected.mockRestore(); }
+        } finally { protocol.value = 3; }
     });
 
     it('does not expose an editable snapshot after an interrupted save', async () => {

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { privilegedStaticDeploymentUsesSupportedNode } from '../../scripts/check-cloudflare-config.mjs';
 import frontend from '../../cloudflare/auth-proxy.mjs';
-import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
+import { PUBLIC_D1_ROUTES, RETIRED_ACCOUNT_SYNC_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 
 const ORIGIN = 'https://thelogbook.me';
 const paths = [
@@ -50,7 +50,7 @@ void test('frontend mounts only enumerated Kinde and private D1 routes, never a 
     new URL('../../cloudflare/wrangler.jsonc', import.meta.url), 'utf8',
   ));
   assert.deepEqual(config.assets.run_worker_first, [
-    ...paths, ...PUBLIC_D1_ROUTES,
+    ...paths, ...PUBLIC_D1_ROUTES, ...RETIRED_ACCOUNT_SYNC_ROUTES,
   ]);
   assert.deepEqual(config.services, [{
     binding: 'KINDE_HTTP', service: 'thelogbook-cf03-kinde-http-isolated',
