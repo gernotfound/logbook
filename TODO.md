@@ -15,6 +15,7 @@ Miglioramenti dell’app emersi in chat. La lista non autorizza modifiche al cod
 - [ ] Applicare la stessa regola a tutti gli editor dell’account: quando il confronto conferma che il dato online è cambiato rispetto alla base della vecchia bozza, vince il server. Scartare la vecchia bozza in conflitto senza avvisi, scelta, esportazione o riscrittura del dato online. Non scartare perché la verifica è fallita, la rete manca o l’esito di un salvataggio è ancora incerto. Gli errori e le conferme mancanti di un salvataggio appena richiesto restano visibili.
 - [ ] Nelle verifiche automatiche distinguere bozza compatibile (può riaprirsi), vecchia bozza in conflitto confermato (si scarta senza alterare dati o totali) e salvataggio corrente fallito o non confermato (va segnalato). Coprire almeno un valore semplice e un dato composto. Aggiornare in particolare il test automatico delle porzioni: oggi verifica che la bozza in conflitto resti cifrata; deve invece verificare che venga rimossa dopo un conflitto confermato, senza invii o sovrascritture.
 - [ ] Simulare la perdita e il ritorno della connessione durante un allenamento: se l’app ha già conservato sul dispositivo le 10 ripetizioni inserite, non perderle né presentarle come salvate online. Alla riconnessione, riprendere la bozza se compatibile; se la base risulta cambiata, lasciare il dato online intatto e scartare la vecchia bozza in conflitto.
+- [ ] Nei moduli con più campi o voci, scartare solo la parte per cui il conflitto è confermato; una pulizia tardiva non deve cancellare modifiche compatibili, input più recenti o salvataggi ancora in verifica. Coprire il caso con un test automatico.
 - [ ] Se restano eccezioni o regole duplicate, correggere solo quei punti. Riutilizzare la regola comune senza riscrivere il salvataggio né appiattire le differenze tra un campo singolo e dati composti, come un allenamento.
 
 ## 3. Sorgenti obsoleti: continuare un file alla volta
@@ -25,7 +26,8 @@ Miglioramenti dell’app emersi in chat. La lista non autorizza modifiche al cod
 
 - [ ] Per gli account, mantenere il download dei propri dati, anche dopo la revoca del consenso. L’esportazione è consultabile, non reimportabile.
 - [ ] Ritirare il backup ripristinabile del diario e il relativo flusso di caricamento, anteprima e ripristino. Verificare anche che il percorso non resti utilizzabile dal server solo perché sparisce il pulsante.
-- [ ] Non offrire sezioni, pulsanti o download per le copie di recupero delle bozze; non includerle nell’esportazione dei dati del diario. Se esiste già un percorso di download dedicato, ritirarlo.
+- [ ] Non offrire sezioni, pulsanti o download per le copie di recupero delle bozze; non includerle nell’esportazione dei dati del diario. Nelle impostazioni dell’account esiste già «Scarica copia di recupero»: rimuovere quel percorso e verificare che il normale export, anche dopo la revoca, contenga solo i dati del diario.
+- [ ] Aggiornare i messaggi che rimandano alla copia di recupero, per esempio nei Passi. Per un’azione corrente dire solo cosa è riuscito, fallito o non confermato, senza rimandare a una funzione rimossa.
 - [ ] Mantenere separati l’esportazione dopo la revoca, la ripresa interna delle bozze compatibili e il ripristino tecnico del servizio. Non cambiare database, migrazioni o modalità ospite.
 
 ## 5. Verifica finale della PR
