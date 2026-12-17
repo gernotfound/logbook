@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
 import { useDialogStore } from '../../store/useDialogStore';
+import { OnlineDocumentCapacityError } from '../../lib/sync/cloudDocumentCipher';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 
 type Session = Pick<ReturnType<typeof useKindeAccountSession>, 'busy' | 'restoreCandidateBackup' | 'importCandidateBackup'>;
 type Outcome = Awaited<ReturnType<Session['restoreCandidateBackup']>>['kind'];
-type Phase = 'idle' | 'working' | 'error' | Outcome;
+type Phase = 'idle' | 'working' | 'error' | 'document-too-large' | Outcome;
 const STREAMING_THRESHOLD = 64 * 1024 * 1024;
 
 /**
@@ -75,8 +76,8 @@ export function KindeCandidateRestorePanel({ session }: { session: Session }) {
             if (!current()) return;
             setPhase(result.kind);
             setPendingCount(result.kind === 'local-pending' ? result.pendingCount : 0);
-        }).catch(() => {
-            if (current()) setPhase('error');
+        }).catch(error => {
+            if (current()) setPhase(error instanceof OnlineDocumentCapacityError ? 'document-too-large' : 'error');
         }).finally(() => { running.current = false; });
     };
 
@@ -135,6 +136,9 @@ export function KindeCandidateRestorePanel({ session }: { session: Session }) {
             {phase === 'local-pending' && (
                 <p role="status">{mode === 'merge' ? 'Importazione salvata' : 'Ripristino salvato'} localmente, ma conferma cloud ancora in attesa
                     ({pendingCount} operazioni). Conserva il file e riconcilia prima di considerarlo completato.</p>
+            )}
+            {phase === 'document-too-large' && (
+                <p role="alert">Un documento del backup supera la dimensione consentita. I dati dell’account sono conservati.</p>
             )}
             {phase === 'error' && (
                 <p role="alert">Operazione non confermata. Potrebbero esistere modifiche cifrate

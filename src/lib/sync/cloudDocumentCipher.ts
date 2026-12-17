@@ -1,6 +1,6 @@
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
 import { CURRENT_DATA_SCHEMA, CURRENT_SYNC_PROTOCOL } from '../schemaEvolution';
-import { checkDocSize } from '../checkDocSize';
+import { calculateDocSizeBytes, checkDocSize, DOC_SIZE_LIMIT_BYTES } from '../checkDocSize';
 import { parseSyncMeta } from './semanticProjection/metadata';
 import type { SyncMeta } from './semanticProjection/contracts';
 import type { DocumentData } from './documentProjection';
@@ -232,6 +232,13 @@ function assertOnlineBusiness(value: unknown): asserts value is DocumentData {
         || Object.hasOwn(value, '_sealed')) throw new CloudCiphertextError();
 }
 
+export class OnlineDocumentCapacityError extends Error {
+    constructor() {
+        super('Il documento supera il limite di dimensione consentito.');
+        this.name = 'OnlineDocumentCapacityError';
+    }
+}
+
 /** The caller must pass the complete validated document, not a patch. */
 export function sealOnlineCloudDocument(
     key: Uint8Array, uid: string, path: string, business: DocumentData,
@@ -242,17 +249,16 @@ export function sealOnlineCloudDocument(
     assertOnlineBusiness(business);
     const metadata = onlineMetadata(revision, consentRevision);
     const payload = textEncoder.encode(canonical(business));
-    if (payload.length + AUTH_TAG_SIZE > MAX_CIPHERTEXT_SIZE) throw new CloudCiphertextError();
     const nonce = crypto.getRandomValues(new Uint8Array(NONCE_SIZE));
     const document: SealedOnlineCloudDocument = {
         _schemaVersion: CURRENT_DATA_SCHEMA, _sync: metadata,
-        _sealed: {
-            format: CLOUD_CIPHER_FORMAT, version: ONLINE_CIPHER_VERSION,
-            nonce: base64url(nonce),
-            ciphertext: base64url(xchacha20poly1305(key, nonce, onlineAssociatedData(uid, path, metadata)).encrypt(payload)),
-        },
+        _sealed: { format: CLOUD_CIPHER_FORMAT, version: ONLINE_CIPHER_VERSION, nonce: base64url(nonce), ciphertext: '' },
     };
-    checkDocSize(document, path || 'User Profile');
+    // Base64url has no padding. Count the tag and wire envelope before
+    // starting encryption or creating any durable attempt.
+    const encodedBytes = Math.ceil((payload.length + AUTH_TAG_SIZE) * 4 / 3);
+    if (calculateDocSizeBytes(document) + encodedBytes > DOC_SIZE_LIMIT_BYTES) throw new OnlineDocumentCapacityError();
+    document._sealed.ciphertext = base64url(xchacha20poly1305(key, nonce, onlineAssociatedData(uid, path, metadata)).encrypt(payload));
     return document;
 }
 

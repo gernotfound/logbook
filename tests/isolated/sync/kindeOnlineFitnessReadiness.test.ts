@@ -14,7 +14,7 @@ import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticated
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { openKindeCandidateRoutineDraft } from '../../../src/lib/auth/kindeCandidateRoutineDraft';
 import { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenceJson, prepareKindeOnlineDeviceEvidenceJson } from '../../../src/lib/auth/kindeOnlineExport';
-import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
+import { getArchiveRecord, updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { initializeLocal } from '../../../src/lib/sync/localArchiveBootstrap';
 import type { UserData } from '../../../src/types';
@@ -2575,23 +2575,25 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
 
 const portableBackup = (data: unknown, source = owner, scope: 'device' | 'cloud-and-device' = 'cloud-and-device') =>
     JSON.parse(JSON.stringify(createBackup(UserDataSchema.parse(data), source, { scope, months: [] }, undefined, 4)));
-const monthsOfSteps = () => Object.fromEntries(Array.from({ length: 10 }, (_, index) => {
+const monthsOfSteps = (length = 10) => Object.fromEntries(Array.from({ length }, (_, index) => {
     const date = '2026-' + String(index + 1).padStart(2, '0') + '-15';
     return [date, { date, steps: index + 100 }];
 }));
 
 describe('Protocol 4 portable file workflows (not public activation)', () => {
-    it('round-trips an eleven-document archive with one receipt per restore and no writes on export', async () => {
+    it.each([8, 9, 11])('round-trips a %s-document archive with one receipt per restore and no writes on export', async documentCount => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switched(f);
-            const uploads: unknown[] = [];
+            const uploads: string[] = [];
+            const nutrition = monthsOfSteps(documentCount - 1);
             const client = firstPartySession(f, (path, init, response) => {
-                if (path === '/v1/sync/online/bulk') uploads.push(JSON.parse(String(init?.body)));
+                if (path === '/v1/sync/online/commit') uploads.push('commit');
+                if (path === '/v1/sync/online/bulk') uploads.push(JSON.parse(String(init?.body)).phase);
                 return response;
             });
             const options = { ...client, expected: principal };
-            const file = portableBackup({ profile: { height: '188' }, nutrition: monthsOfSteps(),
+            const file = portableBackup({ profile: { height: '188' }, nutrition,
                 legalConsent: { hasAcceptedTerms: true, hasAcceptedHealthData: true,
                     acceptedAt: '2020-01-01T00:00:00.000Z', privacyVersion: 'old', termsVersion: 'old' } });
             const confirm = vi.fn(async (_summary: string) => {
@@ -2601,13 +2603,13 @@ describe('Protocol 4 portable file workflows (not public activation)', () => {
             });
             expect(await restoreKindeOnlineBackup({ ...options, backup: file, confirm })).toEqual({ kind: 'cloud-acknowledged' });
             expect(confirm).toHaveBeenCalledOnce();
-            expect(uploads).toHaveLength(3);
+            expect(uploads).toEqual(documentCount === 8 ? ['commit'] : ['stage', 'stage', 'finish']);
             expect(f.count('online_sync_receipts', uid)).toBe(1);
-            expect(f.count('sync_documents', uid)).toBe(11);
+            expect(f.count('sync_documents', uid)).toBe(documentCount);
             expect(f.count('online_bulk_documents', uid)).toBe(0);
             const restored = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot);
             expect(restored).toMatchObject({ kind: 'ready', value: { revision: 2, data: {
-                profile: { height: '188' }, nutrition: monthsOfSteps(),
+                profile: { height: '188' }, nutrition,
             } } });
             if (restored.kind !== 'ready') throw new Error('missing snapshot');
             expect(restored.value.data.legalConsent?.acceptedAt).not.toBe('2020-01-01T00:00:00.000Z');
@@ -2617,9 +2619,10 @@ describe('Protocol 4 portable file workflows (not public activation)', () => {
                 const { json } = await prepareKindeOnlinePortableBackupJson(options);
                 exported = JSON.parse(json);
                 const decoded = decodeImport(exported, owner);
-                expect(decoded.data).toMatchObject({ profile: { height: '188' }, nutrition: monthsOfSteps() });
+                expect(decoded.data).toMatchObject({ profile: { height: '188' }, nutrition });
             } finally { grant.release(); }
             expect(f.count('online_sync_receipts', uid)).toBe(1);
+            expect(uploads).toHaveLength(documentCount === 8 ? 1 : 3);
             expect(await restoreKindeOnlineBackup({ ...options, backup: file, confirm: async () => true }))
                 .toEqual({ kind: 'already-current' });
             expect(f.count('online_sync_receipts', uid)).toBe(1);
@@ -2632,12 +2635,53 @@ describe('Protocol 4 portable file workflows (not public activation)', () => {
                 .toEqual({ kind: 'cloud-acknowledged' });
             const roundTrip = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot);
             expect(roundTrip).toMatchObject({ kind: 'ready', value: { revision: 4, data: {
-                profile: { height: '188' }, nutrition: monthsOfSteps(), legalConsent: restored.value.data.legalConsent,
+                profile: { height: '188' }, nutrition, legalConsent: restored.value.data.legalConsent,
             } } });
             expect(f.count('online_sync_receipts', uid)).toBe(3);
             expect(f.count('online_bulk_documents', uid)).toBe(0);
-            expect(f.count('sync_documents', uid)).toBe(11);
+            expect(f.count('sync_documents', uid)).toBe(documentCount);
             expect(f.count('sync_replicas', uid)).toBe(0);
+        } finally { f.close(); }
+    });
+
+    it('rejects one oversized encrypted document before uploading or replacing the current archive', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const writes: string[] = [];
+            const options = { ...firstPartySession(f, (path, _init, response) => {
+                if (path === '/v1/sync/online/commit' || path === '/v1/sync/online/bulk') writes.push(path);
+                return response;
+            }), expected: principal };
+            const original = portableBackup({ profile: { height: '188' }, nutrition: monthsOfSteps(8) });
+            expect(await restoreKindeOnlineBackup({ ...options, backup: original, confirm: async () => true }))
+                .toEqual({ kind: 'cloud-acknowledged' });
+            const confirmed = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot);
+            const localContent = async () => {
+                const grant = await unlockVaultForOwner(owner);
+                try {
+                    const local = await getArchiveRecord<Record<string, unknown>>(owner);
+                    expect(local).toBeDefined();
+                    const { revision: _readbackRevision, ...content } = local!;
+                    return content;
+                } finally { grant.release(); }
+            };
+            const retained = await localContent();
+            const receipts = f.count('online_sync_receipts', uid);
+            const beforeWrites = [...writes];
+            const date = '2026-10-15';
+            // The plaintext is below 950 kB and uses valid cardio fields.
+            // Base64url and the envelope make the wire document too large.
+            const oversized = portableBackup({ nutrition: { [date]: { date, cardioSessions: [{
+                id: 'large-cardio', modality: 'walk', durationMinutes: 25, notes: 'x'.repeat(730_000),
+            }] } } });
+            await expect(restoreKindeOnlineBackup({ ...options, backup: oversized, confirm: async () => true }))
+                .rejects.toThrow('Il documento supera il limite di dimensione consentito');
+            expect(writes).toEqual(beforeWrites);
+            expect(f.count('online_sync_receipts', uid)).toBe(receipts);
+            expect(f.count('online_bulk_documents', uid)).toBe(0);
+            expect(await localContent()).toEqual(retained);
+            expect(await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot)).toEqual(confirmed);
         } finally { f.close(); }
     });
 
