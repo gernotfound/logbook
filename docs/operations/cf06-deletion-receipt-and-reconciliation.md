@@ -1,6 +1,6 @@
 # CF-06 — Ricevuta account Kinde, recupero e preflight
 
-**Baseline post-cutover:** schema e ledger attestati 27/6 il 14/12 dopo 0027 ([migration](https://github.com/gernotfound/logbook/actions/runs/49317320848), [#1063](https://github.com/gernotfound/logbook/issues/1063)), Recovery open/2 e rilascio fitness v2 autorizzato. Le migrazioni app 0021–0027 e Recovery 0006 sono già applicate; non rieseguire workflow o transizioni storiche, provisioning, unseal o pin. Rileggere provider, ledger e gate correnti prima di ogni intervento. Nessuna autorizzazione a DELETE Kinde o cancellazioni Production deriva dal ledger o dal cutover. [Fonte operativa](current-guide.md) · [checklist #1063](https://github.com/gernotfound/logbook/issues/1063).
+**Baseline:** schema e ledger attestati nella [guida operativa](current-guide.md); [prove #1063](https://github.com/gernotfound/logbook/issues/1063). Verificare lo stato corrente; non ripetere migrazioni, provisioning, unseal o pin. Ledger e cutover non autorizzano cancellazioni Production o DELETE su Kinde.
 
 ## Baseline operativa
 
@@ -21,7 +21,7 @@ autorizza per deduzione il successivo step di scrittura.
    le due D1 EU Production, Worker privati, assenza di Worker/cron test-owner,
    Kinde Production, webhook/slot e scope Management. Fermarsi in caso di
    assenza di prova o drift. Inventariare le quote prima di configurare job.
-2. **Schema Production:** verificare UUID, ledger e DDL delle due D1 con il gate release corrente (`node scripts/verify-sec3-d1-migration.mjs release` per la baseline attestata 27/6; rivalidare HEAD). Migrazioni 0021–0027 e Recovery 0006 già applicate; nessun rerun. Credenziali di sola lettura, nessun token D1 Write. Drift o errore: STOP, niente SQL/reset/riparazioni manuali. Lo schema non è un'autorizzazione a cancellare.
+2. **Schema Production:** verificare UUID, ledger e DDL di entrambe le D1 con `node scripts/verify-sec3-d1-migration.mjs release` e [guida operativa](current-guide.md). Solo credenziali di lettura. Drift o errore: STOP, niente SQL/reset/riparazioni manuali. Lo schema non autorizza cancellazioni.
 3. **Prontezza dei Worker e dei provider:** controllare
    attestazioni dei Worker, binding `RECOVERY_DB` nel Kinde HTTP, percorsi
    HTTP privati, custodia e restore della chiave erasure, M2M con soli
