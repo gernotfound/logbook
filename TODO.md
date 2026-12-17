@@ -1,11 +1,22 @@
 # Da fare — TheLogBook
 
-Lista dei lavori discussi. Una voce aperta non autorizza modifiche al codice, merge o deploy.
+Miglioramenti dell’app emersi in chat. La lista non autorizza modifiche al codice, merge o deploy. I collaudi manuali non sono in questa lista.
 
-## Un solo flusso per gli account
+## 1. Un solo flusso per gli account
 
-- [ ] Mappare su TST il codice delle repliche P3: distinguere ciò che serve solo al vecchio flusso da ciò che è ancora usato per account online, ospite, cifratura e recupero.
-- [ ] Dopo conferma, ritirare il codice esclusivo di P3 (compreso il limite di cinque repliche) e i suoi test specifici. Non modificare database o migrazioni in questa fase.
-- [ ] Tenere una sola logica per gli account: dato online come riferimento, una sola sessione attiva, bozze locali cifrate. La modalità ospite resta separata e le versioni dei formati di backup restano indipendenti.
-- [ ] Dopo il ritiro, verificare accesso, cambio sessione, isolamento tra account, consenso e recupero. Valutare se sostituire il giro dei sei browser mantenendo queste verifiche e il controllo che l’accesso non registri repliche. Finché resta il vecchio percorso, non togliere il test.
-- [ ] Allineare commenti e documenti alla logica rimasta, senza reintrodurre istruzioni obsolete.
+- [ ] Mappare su TST cosa serve ancora al flusso online e cosa appartiene solo a P3: pannello residuo di gestione delle repliche nelle impostazioni, API di registrazione e ritiro, limite di cinque repliche, modalità di test e componenti condivisi. Non classificare un file come obsoleto solo dal nome.
+- [ ] Dopo conferma, rimuovere i percorsi esclusivi di P3 e i relativi test; mantenere i componenti ancora usati da accesso, consenso, cifratura, backup e recupero. Nessuna modifica a database o migrazioni in questa fase.
+- [ ] Mantenere un solo flusso per gli account: dato online come riferimento, una sola sessione attiva e bozze locali cifrate. La modalità ospite resta separata. I numeri di versione dei formati di backup non indicano un secondo flusso di sincronizzazione.
+- [ ] Tenere il test dei sei browser finché esiste il vecchio limite. Dopo il ritiro, valutare un test più corto che protegga comunque nuovo accesso, sessione unica, archivio verificato senza registrare repliche e isolamento tra account. Preservare i test di riconnessione, revoca del consenso e recupero.
+- [ ] Allineare commenti e documenti alla logica rimasta: descrivere il comportamento attuale e rimuovere i rimandi operativi ai percorsi ritirati.
+
+## 2. Bozze negli editor: verificare la copertura
+
+- [ ] Verificare che tutti gli editor dell’account rispettino la regola già applicata da Codex: una vecchia bozza divergente non genera avvisi né scelte, non sovrascrive il dato online e rimane cifrata. Gli errori e le conferme mancanti di un salvataggio appena richiesto restano visibili.
+- [ ] Se restano eccezioni o regole duplicate, correggere solo quei punti. Riutilizzare la regola comune senza riscrivere il salvataggio né appiattire le differenze tra un campo singolo e dati composti, come un allenamento.
+
+## 3. Sorgenti obsoleti: continuare un file alla volta
+
+- [ ] Cercare commenti e messaggi superati, schermate non più raggiungibili e percorsi usati solo da test di funzionalità ritirate. Verificare chi li richiama e quali collaudi automatici li coprono prima di proporre la rimozione; lasciare intatti codice e test che servono ancora.
+
+Non rifare le rimozioni già presenti su TST: schermata di preparazione delle repliche e schermata che chiedeva di liberare una delle cinque registrazioni. La gestione silenziosa già implementata va verificata per copertura, non rifatta.
