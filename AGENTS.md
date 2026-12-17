@@ -30,7 +30,7 @@ I sottofile **non sono caricati automaticamente** in tutti gli ambienti: aprirli
 
 | Area del task | Contratto da leggere | Integrare quando pertinente |
 |---|---|---|
-| Account online-first | [Contratto obiettivo](.agents/rules/account-online-sync.md) | Storage/P3 solo baseline e recupero; evoluzione formati, Auth, consenso |
+| Account online-first | [Contratto P4](.agents/rules/account-online-sync.md) | P4 è l’unico protocollo degli account pubblici; P3 solo per regressioni isolate |
 | Storage, journal, hydration, replica, update/reload | [Storage e sync](.agents/rules/storage-and-sync.md) | Crash consistency, cifratura, bozze, account, consenso |
 | Vault device, chiavi cloud, ciphertext e provisioning | [Archivio e cifratura](.agents/rules/secure-storage.md) | Storage, account, consenso |
 | Workout/timer, editor, bozze e testimoni fra schede | [Bozze e stato device](.agents/rules/device-drafts.md) | Storage, cifratura, modello dati, consenso |
