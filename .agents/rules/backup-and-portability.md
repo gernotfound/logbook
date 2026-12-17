@@ -134,6 +134,8 @@ Il backup ripristinabile `logbook-backup` Schema 3 richiede dati business verifi
 
 ## CF-05 — restore Kinde business candidato con commit locale (19/11/2026)
 
+**Ambito:** da qui il commit locale via replica e journal descrive solo il restore legacy P3 e le relative regressioni. Per gli account pubblici usare il [restore P4](account-online-sync.md): backup completo dello stesso account, consenso corrente verificato, anteprima e conferma; non importare consensi, sessioni o prove dal file.
+
 L'ingresso restore di `src/lib/auth/kindeCandidateRestore.ts` accetta esclusivamente un
 `logbook-backup` Schema 3 completo (`cloud-and-device`), attribuito
 all'owner Kinde atteso; non accetta share, copie device-only, owner
@@ -175,9 +177,7 @@ un campo definito diverso continua a essere una violazione.
 
 ### UI di importazione e ripristino Kinde
 
-La vista `KindeCandidateRestorePanel` è montata nelle Impostazioni account
-del percorso fitness pubblico, dopo le verifiche di accesso e consenso;
-rimane disponibile durante la sospensione del realm necessaria all'operazione. Selezione del file, scelta merge/restore e conferma dell'anteprima verificata sono azioni distinte. Il file JSON resta nel browser, con parser incrementale
+Questi esiti descrivono il ripristino legacy P3, non il writer pubblico. La vista delle Impostazioni richiede verifiche di accesso e consenso; il suo montaggio non identifica il protocollo di scrittura. Selezione del file, scelta merge/restore e conferma dell'anteprima verificata sono azioni distinte. Il file JSON resta nel browser, con parser incrementale
 sopra 64 MiB; il backend riceve soltanto i documenti cifrati attraverso il
 journal, mai il file plaintext. L'adapter rifiuta backup personali altrui o anonimi, consenso non corrente, vault/replica incoerenti e sessioni stale; il restore rifiuta anche backup parziali e share.
 La UI distingue ACK cloud verificato, sola variazione locale e journal pending.
