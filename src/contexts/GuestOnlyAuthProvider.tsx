@@ -24,10 +24,10 @@ function readActiveLocalGuest(): boolean {
 }
 
 /**
- * The live Kinde-first UI has no authenticated fitness principal yet.
- * Until the D1 vault/consent/journal path is connected, only an explicitly
- * activated, device-scoped guest may access fitness data. Never synthesize a
- * Firebase User or install an account owner from a Kinde identity-only status.
+ * This provider manages only the device-scoped guest. The authenticated P4
+ * account realm is handled separately by KindeAccountSessionProvider.
+ * Never synthesize a Firebase User or install an account owner from an
+ * identity-only Kinde status.
  */
 export function GuestOnlyAuthProvider({ children }: { children: ReactNode }) {
     const [initialGuest] = useState(readActiveLocalGuest);
