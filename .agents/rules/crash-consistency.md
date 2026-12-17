@@ -5,7 +5,7 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Ambito:** le prove di `commitLocal`, journal semantico, replay causale e ACK per prefisso sotto riguardano il motore guest/Protocol 3, non il writer account Protocol 4. Per il target vale [account online-first](account-online-sync.md): intento immutabile V6, receipt esatta e CAS; niente replay fra sessioni. Conservare le prove di crash, atomicità, perdita ACK e fencing equivalenti, senza imporre il trasporto precedente.
+**Account pubblici:** [P4](account-online-sync.md): intento V6 immutabile, ricevuta esatta, controllo atomico della revisione; nessun replay fra sessioni. `commitLocal`, journal causale e ACK per prefisso sotto: guest/regressioni P3. Conservare prove equivalenti di crash, atomicità, ACK perso e sessioni obsolete.
 
 ## Obiettivo
 
