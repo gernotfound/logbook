@@ -14,6 +14,7 @@ Miglioramenti dell’app emersi in chat. La lista non autorizza modifiche al cod
 
 - [ ] Verificare che tutti gli editor dell’account rispettino la regola già applicata da Codex: una vecchia bozza divergente non genera avvisi né scelte, non sovrascrive il dato online e rimane cifrata. Gli errori e le conferme mancanti di un salvataggio appena richiesto restano visibili.
 - [ ] Nelle verifiche automatiche distinguere bozza compatibile (può riaprirsi), bozza divergente (resta nella copia di recupero senza alterare dati o totali) e salvataggio corrente fallito o non confermato (va segnalato). Coprire almeno un valore semplice e un dato composto.
+- [ ] Simulare la perdita e il ritorno della connessione durante un allenamento: se l’app ha già conservato sul dispositivo le 10 ripetizioni inserite, non perderle né presentarle come salvate online. Alla riconnessione, riprendere la bozza se compatibile; se diverge, lasciare il dato online intatto e tenere la bozza in silenzio.
 - [ ] Se restano eccezioni o regole duplicate, correggere solo quei punti. Riutilizzare la regola comune senza riscrivere il salvataggio né appiattire le differenze tra un campo singolo e dati composti, come un allenamento.
 
 ## 3. Sorgenti obsoleti: continuare un file alla volta
