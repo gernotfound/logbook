@@ -16,10 +16,10 @@ Una regola non prova implementazione o rilascio. Verificare divergenze fra codic
 
 ## Prima di ogni task
 
-1. **MUST:** leggere su GitHub l'HEAD reale di `main` e registrarne lo SHA. Leggere questo file, i contratti pertinenti sotto e implementazione, chiamanti, tipi, test, workflow e configurazioni coinvolti.
+1. **MUST:** verificare su GitHub lo SHA dei riferimenti nel perimetro autorizzato. Leggere i contratti pertinenti e verificare codice, chiamanti, tipi, test, workflow e configurazione coinvolti.
 2. **MUST:** verificare se esistono già branch o PR del task; riprendere il lavoro coerente dopo aver confrontato SHA e diff, evitando duplicati.
 3. **MUST:** distinguere lo SHA di `main`, lo SHA candidato del branch e lo stato dei provider. Un clone, una chat precedente o una nota datata non certificano lo stato remoto.
-4. **MUST:** se `main` avanza, esaminare il delta e valutarne l'impatto prima di proseguire o dichiarare valido il candidato. Non sovrascrivere lavori concorrenti né integrare automaticamente modifiche estranee.
+4. **MUST:** prima di allineamento o rilascio autorizzato, verificare gli avanzamenti della base. Non sovrascrivere lavori concorrenti né integrare modifiche estranee.
 5. **MUST:** verificare direttamente i provider pertinenti quando il task riguarda configurazioni live o rilascio; se l'accesso manca, dichiarare precisamente quale prova manca.
 
 Versioni, comandi, formati, token CSS e variabili: riferire i file eseguibili, non duplicarne i valori.
@@ -124,8 +124,8 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 **Gate tecnico:** Auth/email/Google, consenso e ADK, Workers/D1 fitness, quote Free, PWA/Safari, backup/erasure, privacy e OAuth/posta richiedono prove distinte per l'accettazione completa e permessi specifici per le operazioni protette. `thelogbook.me` è autorizzato come origin di sviluppo Static Assets, non per billing, dati reali, nuovi servizi pubblici o dismissioni. `jurisdiction=eu` D1 non localizza Workers, log, email/OAuth né dimostra conformità GDPR.
 
 - **MUST:** il nome pubblico è TheLogBook; non rinominare namespace tecnici/persistiti storici per uniformarli al marchio senza un cambiamento di contratto esplicito.
-- **MUST (PO 14/12):** [account online-first](.agents/rules/account-online-sync.md): sessione unica, server autorevole, protezione locale dei salvataggi interrotti, niente replay/merge automatico fra sessioni; guest offline. P3 solo baseline fino al cutover verificato. Stato: #1063.
-- **MUST:** le normali mutazioni UI/hook attraversano Domain Operations. Business state e journal diventano durevoli nello stesso commit IndexedDB prima della replica; snapshot-save solo nei boundary bulk/recovery espliciti.
+- **MUST:** [P4 per gli account pubblici](.agents/rules/account-online-sync.md): sessione unica, server autorevole, bozze locali protette e nessun replay automatico fra sessioni. Ospite offline.
+- **MUST:** le mutazioni ordinarie usano [Domain Operations](.agents/rules/domain-operations.md). Persistenza e ricevute seguono il protocollo dello scope; snapshot-save solo nei boundary bulk/recovery autorizzati.
 - **MUST:** owner, epoch Auth, generazione guest e revisione consenso sono prove distinte. Ricontrollare i guard dopo le attese e **dentro** le callback transazionali critiche; lo stesso UID dopo A→B→A non prova continuità.
 - **MUST:** nessuna Promise critica fallisce silenziosamente. Rifiuto remoto, esito ambiguo e conferma locale/cloud restano distinguibili; lost ack è recuperabile solo con prova durevole dell'intero batch.
 - **MUST:** vault device e chiave cloud sono indipendenti, casuali e owner-scoped. Nessuna password/PIN/codice di recupero aggiuntivo nella UX ordinaria; UID, token e API key non sono chiavi crittografiche. Non promettere E2EE o recupero di copie solo offline dopo perdita totale del profilo.
@@ -154,7 +154,7 @@ Il bump non modifica schema, catalogo o `LEGAL_VERSIONS`.
 
 ## Validazione, rilascio e conclusione
 
-Gate locale: `npm run verify:m8`. **PR:** `Milestone Verification` exact-SHA con shard, E2E, CodeQL e `Canonical Verification`. **Push su main:** `Main Release Gate` verifica PR integrata, base, tree e CI candidata; CodeQL controlla `main` senza ripetere suite. I workflow Cloudflare (API/AuthGate, Kinde, Static Assets) e gli altri workflow obbligatori dipendono dal gate. [Verifica CI](.agents/rules/ci-verification.md).
+Gate locale: `npm run verify:m8`. Su PR: CI canonica, shard, E2E e CodeQL sullo SHA esatto. Rilascio e verifiche Cloudflare sono distinti; dettagli in [Verifica CI](.agents/rules/ci-verification.md).
 
 - **MUST:** registrare l'HEAD candidato prima delle verifiche. Ogni nuovo commit invalida test ed eventuali review del vecchio SHA; subset diagnostici non sostituiscono il gate.
 - **MUST:** non indebolire suite/no-skips, oracle, Emulator, lint/warning baseline, security check, workflow o protezioni GitHub.
