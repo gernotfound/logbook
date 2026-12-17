@@ -25,6 +25,8 @@ Miglioramenti dell’app emersi in chat. La lista non autorizza modifiche al cod
 
 - [ ] Cercare commenti e messaggi superati, schermate non più raggiungibili e percorsi usati solo da test di funzionalità ritirate. Verificare chi li richiama e quali collaudi automatici li coprono prima di proporre la rimozione; lasciare intatti codice e test che servono ancora.
 
+- [ ] Rimuovere la vecchia schermata di recupero della migrazione Firebase, non collegata all’app pubblica, e i test che verificano solo quella schermata. Lasciare intatti il passaggio da ospite a Kinde e il blocco del diario se l’accesso non è verificato. Non è un ritiro generale di Firebase.
+
 ## 4. Dati scaricabili, nessun ripristino da file
 
 - [ ] Per gli account, mantenere il download dei propri dati, anche dopo la revoca del consenso. L’esportazione è consultabile, non reimportabile.
