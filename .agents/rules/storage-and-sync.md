@@ -113,7 +113,7 @@ Un documento remoto presente senza marker data/sync correnti è incompatibile; n
 
 **MUST:** introdurre una migrazione soltanto quando esiste un formato già rilasciato e supportato da preservare. Gli eventuali step N→N+1 devono essere puri, deterministici e privi di side effect, eseguiti in sequenza senza salti, e devono coprire esplicitamente tutti gli scope persistiti pertinenti. Fino ad allora versioni diverse da quelle correnti sono rifiutate senza riscrittura.
 
-### Guest→Kinde: marker preparatorio cifrato, non ancora transazione cross-owner (CF-03)
+### Storico CF-03: marker ospite V5 (non procedura P4)
 
 L'Envelope V5 ora ammette l'opzionale `guestKindeHandoff` **solo**
 nell'owner `guest`, con parser strict `guestKindeHandoffRecord.ts`.
@@ -392,7 +392,7 @@ Gli aggiornamenti PWA sono differibili. Prima del reload: flush delle bozze, att
 
 ## Merge deterministico (Guest → Cloud)
 
-Il candidato **guest→Kinde/D1** richiede escrow, importazione account atomica, staging cifrato, receipt D1, ACK locale e readback/completion verificati; nessuna scorciatoia di merge locale autorizza il completamento o il fitness pubblico. Fonti: [Storage Cloudflare candidato](storage-cloudflare-candidate.md), `src/lib/auth/kindeCandidateGuestTransferD1Orchestrator.ts` e `src/lib/auth/kindeCandidateGuestTransferCompletion.ts`.
+Per il [trasferimento ospite P4](account-online-sync.md) proteggere sorgente ed escrow, confermare l’intero trasferimento e rileggerlo. Un merge locale non prova il completamento né autorizza il fitness.
 
 La policy business di `mergeUserData()` conserva l'unione deduplicata degli array con ID con priorità guest in collisione, il merge per data/ID dei record giornalieri e i valori scalari guest valorizzati. **Eccezione di sicurezza:** `legalConsent` resta quello dell'account; il guest non autorizza il trattamento account. “Guest wins” non dimostra maggiore recenza: verificare implementazione e test prima di cambiarlo. La pianificazione nutrizionale mantiene il proprio conflitto e le regole di origine in [Modello dati](data-model-and-zod.md).
 
