@@ -20,6 +20,4 @@
 - **Scritture e revoca.** Il server P4 è autorevole. Applicare guard e limiti della singola route; un timeout o un 429 non è una ricevuta. Conservare le bozze precedenti cifrate e in silenzio. Revoca salute, esportazione diritti e cancellazione account sono percorsi distinti: seguire i contratti specialistici.
 - **Prove.** Usare browser e fixture isolati per ingresso, trasferimento, reingresso e bozze. CI o test sintetici non attestano un login reale, Safari su iPhone o un’operazione Production.
 
-## Cronologia, solo su richiesta
-
-La [revisione integrale pre-riordino](https://github.com/gernotfound/logbook/blob/d3b9cc939c75e52785c32a45af4b1c9523f24ba7/.agents/rules/account-kinde-candidate.md) conserva checkpoint CF-03/04/05/07/08, prove datate e percorsi P3/multi-batch. Non caricarla per task ordinari e non usarla come procedura P4. Per evidenze di rilascio usare [#1063](https://github.com/gernotfound/logbook/issues/1063).
+Prove di rilascio: [#1063](https://github.com/gernotfound/logbook/issues/1063).

@@ -83,7 +83,7 @@ in [Storage Cloudflare candidato](storage-cloudflare-candidate.md) e
 
 ## Recuperabilità nel passaggio ospite→account
 
-Per [P4](account-online-sync.md), proteggere prima del cambio di modalità il vault ospite e l’escrow con DEK indipendente. Il flag locale non attesta trasferimento, consenso o ACK e non autorizza purge. Un’eventuale riapertura riguarda solo la generazione ospite originale, verificata sotto lock, in sola lettura. Client vecchi, crash, input in memoria e Safari/iOS richiedono prove distinte. [Dettagli storici CF-03](https://github.com/gernotfound/logbook/blob/874f16979c499daa770720fef479880922327b61/.agents/rules/secure-storage.md).
+Per [P4](account-online-sync.md), proteggere prima del cambio di modalità il vault ospite e l’escrow con DEK indipendente. Il flag locale non attesta trasferimento, consenso o ACK e non autorizza purge. Un’eventuale riapertura riguarda solo la generazione ospite originale, verificata sotto lock, in sola lettura. Client vecchi, crash, input in memoria e Safari/iOS richiedono prove distinte..
 
 ## Vault locale e provisioning
 
