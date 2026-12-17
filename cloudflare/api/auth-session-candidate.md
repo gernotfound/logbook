@@ -1,4 +1,4 @@
-# API private — Auth Gate, sessioni e OAuth Kinde candidati
+# API private — Auth Gate, sessioni e OAuth Kinde
 
 **Quando leggere:** token e session issuer, route HTTP Kinde, trusted redirect, SameSite/CSRF, owner e proof-of-session.
 
@@ -8,7 +8,7 @@
 
 ## Confine pubblico corrente
 
-Il bootstrap monta `GuestOnlyAuthProvider` e `KindeAccountSessionProvider`; il gateway inoltra le route Kinde attraverso `KINDE_HTTP` e le route D1 ammesse attraverso `D1_API`, con `AUTH_GATE` privato. Modalità pubblica fitness v2 dal 12/12; identity nega fitness. Ledger/schema 27/6 attestati il 14/12 dopo 0027, Recovery armed; non ripetere migrazioni, provisioning o apertura. Provider e prove residue: [guida operativa](../../docs/operations/current-guide.md) e [#1063](https://github.com/gernotfound/logbook/issues/1063).
+Il bootstrap monta ospite e Kinde. Il gateway inoltra Kinde a `KINDE_HTTP` e le route D1 ammesse a `D1_API`, con `AUTH_GATE` privato. Il selettore pubblico è `fitness` v2; la modalità `identity` nega fitness. Per il ledger, Recovery e prove correnti usare la [guida operativa](../../docs/operations/current-guide.md) e #1063. Non ripetere provisioning o migrazioni.
 
 ## CF-03 private session gate
 
