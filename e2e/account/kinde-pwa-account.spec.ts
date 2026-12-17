@@ -1193,6 +1193,58 @@ test('P4 reopens the verified exercise and preserves a divergent local copy', as
     }, { onlineAccount: true });
 });
 
+test('P4 reopens the verified routine when its local draft diverges', async ({ browser }) => {
+    test.setTimeout(120_000);
+    await withKindeHostedPwa(browser, async ({ first, second, receipts }) => {
+        await first.bringToFront();
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        const openRoutines = async (page: Page) => {
+            await openKindeAccountArchive(page, 'training', 'Schede');
+            return page.getByRole('region', { name: 'Schede allenamento account' });
+        };
+        const routines = await openRoutines(first);
+        const editor = routines.getByRole('region', { name: 'Bozza scheda account' });
+        const name = editor.getByRole('textbox', { name: 'Nome scheda' });
+        const save = editor.getByRole('button', { name: /^Salva(?: modifiche)?$/ });
+        const edit = async (list: typeof routines) => {
+            await list.getByRole('button', { name: 'Opzioni' }).click();
+            await list.getByRole('menuitem', { name: 'Modifica' }).click();
+        };
+
+        await routines.getByRole('button', { name: 'Crea o riprendi scheda' }).click();
+        await name.fill('Scheda sintetica');
+        await save.click();
+        await expect.poll(receipts).toBe(1);
+        await edit(routines);
+        await name.fill('Scheda in bozza');
+
+        await second.bringToFront();
+        await signIn(second);
+        const other = await openRoutines(second);
+        await edit(other);
+        await other.getByRole('textbox', { name: 'Nome scheda' }).fill('Scheda aggiornata');
+        await other.getByRole('region', { name: 'Bozza scheda account' }).getByRole('button', { name: /^Salva(?: modifiche)?$/ }).click();
+        await expect.poll(receipts).toBe(2);
+
+        await first.bringToFront();
+        await first.reload();
+        await signIn(first);
+        await openRoutines(first);
+        await edit(routines);
+        await expect(name).toHaveValue('Scheda aggiornata');
+        await expect(editor.getByText('La bozza precedente resta nella copia di recupero.')).toBeVisible();
+        expect(receipts()).toBe(2);
+        await name.fill('Scheda confermata');
+        await save.click();
+        await expect.poll(receipts).toBe(3);
+        await expect(routines.getByText('Scheda confermata', { exact: true })).toBeVisible();
+    }, { onlineAccount: true });
+});
+
 test('P4 food creation shares one encrypted draft between archive and meals, without automatic save', async ({ browser }) => {
     test.setTimeout(120_000);
     await withKindeHostedPwa(browser, async ({ first, receipts, activeReplicaCount }) => {

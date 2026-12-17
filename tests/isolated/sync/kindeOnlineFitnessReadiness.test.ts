@@ -966,6 +966,67 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
+    it.each([false, true])('uses the verified routine and keeps earlier edits when the routine changes (deleted: %s)', async deleted => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        const name = 'draft_routine';
+        const slot = protectedDeviceKey(name, owner);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const exercise = { id: 'existing-exercise', name: 'Rematore sintetico', setsCount: 3, sets: [] };
+            const original = { id: 'existing-routine', name: 'Scheda originale', exercises: [{ exId: exercise.id, setsCount: 3 }] };
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'exercise.upsert', exercise },
+            })).toEqual({ kind: 'acknowledged' });
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 2),
+                operation: { type: 'routine.create', routine: original },
+            })).toEqual({ kind: 'acknowledged' });
+            const first = await openKindeOnlineFitnessRealm(options);
+            let sealed: string | null;
+            try {
+                const earlier = await first.openRoutineDraft(original.id);
+                earlier.write({ name: 'Scheda in bozza', exercises: [{ exId: exercise.id, setsCount: 2 }] });
+                sealed = localStorage.getItem(slot);
+                expect(sealed).toMatch(/^tlb-sealed:v1:/);
+            } finally { first.close(); }
+
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 3),
+                operation: deleted ? { type: 'routine.delete', id: original.id }
+                    : { type: 'routine.edit', id: original.id, name: 'Scheda attuale', exercises: [{ exId: exercise.id, setsCount: 4 }] },
+            })).toEqual({ kind: 'acknowledged' });
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                const draft = await next.openRoutineDraft(deleted ? undefined : original.id);
+                expect(draft.initial).toMatchObject(deleted ? { editing: false, name: '', exercises: [] } : {
+                    editing: true, routineId: original.id, name: 'Scheda attuale', exercises: [{ exId: exercise.id, setsCount: 4 }],
+                });
+                expect(draft.hasRetainedInput).toBe(true);
+                expect(localStorage.getItem(slot)).toBe(sealed);
+                await expect(next.saveRoutineDraft(draft)).rejects.toThrow('Scheda cambiata');
+                expect(f.count('online_sync_receipts', uid)).toBe(3);
+
+                draft.write({ name: 'Scheda confermata', exercises: draft.initial.exercises });
+                expect(await next.saveRoutineDraft(draft)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+                const routines = next.snapshot()?.data.routines;
+                const saved = routines?.find(item => item.name === 'Scheda confermata');
+                expect(saved).toBeDefined();
+                if (deleted) {
+                    expect(saved?.id).not.toBe(original.id);
+                    expect(routines?.some(item => item.id === original.id)).toBe(false);
+                } else expect(saved).toMatchObject({ id: original.id, exercises: [{ exId: exercise.id, setsCount: 4 }] });
+                expect(f.count('online_sync_receipts', uid)).toBe(4);
+            } finally { next.close(); }
+
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const evidence = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                expect(JSON.parse(evidence.device.recovery[name]).data).toMatchObject({ evidenceOnly: true, submitted: false,
+                    onlineRetained: [{ routineId: original.id, name: 'Scheda in bozza', exercises: [{ exId: exercise.id, setsCount: 2 }] }],
+                });
+            } finally { grant.release(); }
+        } finally { f.close(); }
+    });
+
     it.each([false, true])('preserves personal exercise edits across a later account change (deleted: %s)', async deleted => {
         const f = await createCloudKeyHttpFixture([uid]);
         const name = 'draft_exercise';
@@ -2099,7 +2160,7 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
             realm.close();
             // The real P3 editor writer had no attempt registration parameter.
             // Simulate that old marker surviving an ambiguous transaction.
-            const legacy = await openKindeCandidateRoutineDraft({ owner, revision: 1, permitted: () => true });
+            const legacy = await openKindeCandidateRoutineDraft({ owner, revision: 1, permitted: () => true, routines: data.routines ?? [] });
             let id: string;
             try {
                 id = legacy.handle.initial.routineId;

@@ -1,22 +1,24 @@
 import equal from 'fast-deep-equal';
 import { accountRoutineDraftSchema } from '../routineRecoverySchema';
 import { buildRoutineSaveOperations } from '../routineSaveIntent';
-import { openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
+import { KindeDraftConflictError, openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 import { generateId } from '../utils/date';
 import { normalizeBusinessId } from '../businessIdentity';
 import type { RoutineExercise, WorkoutRoutine } from '../../types';
 
 const KEY = 'draft_routine';
 type Values = { name: string; exercises: RoutineExercise[] };
-type KindeRoutineDraftValues = Values & {
+type RoutineDraftSnapshot = Values & { routineId: string; basis: Values | null };
+type KindeRoutineDraftValues = RoutineDraftSnapshot & {
     version: 1;
-    routineId: string;
-    basis: Values | null;
     submitted: boolean;
+    onlineRetained?: RoutineDraftSnapshot[];
+    evidenceOnly?: true;
 };
 
 export type KindeRoutineDraft = {
     initial: Values & { routineId: string; editing: boolean; submitted: boolean };
+    hasRetainedInput: boolean;
     write: (values: Values) => void;
     discard: () => void;
     close: () => void;
@@ -25,38 +27,68 @@ export type KindeRoutineDraft = {
 const routineValues = ({ name, exercises }: WorkoutRoutine): Values => ({ name, exercises });
 const persistedValues = (value: Values): Values => JSON.parse(JSON.stringify(value)) as Values;
 
-export async function openKindeCandidateRoutineDraft({ owner, revision, permitted, resolveAttempt, routine }: KindeDraftScope & {
+export async function openKindeCandidateRoutineDraft({ owner, revision, permitted, resolveAttempt, routine, routines }: KindeDraftScope & {
     routine?: WorkoutRoutine;
+    routines: readonly WorkoutRoutine[];
 }): Promise<KindeCatalogDraftController<KindeRoutineDraft>> {
+    const observed = (source?: WorkoutRoutine): KindeRoutineDraftValues => {
+        const basis = source ? persistedValues(routineValues(source)) : null;
+        return { version: 1, routineId: source?.id ?? generateId('rtn'), basis, submitted: false,
+            name: basis?.name ?? '', exercises: basis?.exercises ?? [] };
+    };
+    const matchesBasis = (record: KindeRoutineDraftValues, archive: readonly WorkoutRoutine[]) => {
+        const existing = archive.find(item => item.id === record.routineId);
+        return record.basis ? !!existing && equal(persistedValues(routineValues(existing)), record.basis) : !existing;
+    };
     const device = await openKindeCatalogDraft<KindeRoutineDraftValues>({
         owner, key: KEY, revision, permitted, resolveAttempt, parse: value => accountRoutineDraftSchema.parse(value),
-        initialize: () => {
-            const basis = routine ? persistedValues(routineValues(routine)) : null;
-            return { version: 1, routineId: routine?.id ?? generateId('rtn'), basis, submitted: false,
-                name: basis?.name ?? '', exercises: basis?.exercises ?? [] };
-        },
+        initialize: () => observed(routine),
+        afterResolution: record => record.onlineRetained?.length
+            ? { ...observed(), onlineRetained: record.onlineRetained, evidenceOnly: true } : null,
     });
     try {
         const draft = device.current();
-        if (routine && (draft.routineId !== routine.id || !draft.basis)) {
+        const diverges = (record: KindeRoutineDraftValues) => !record.evidenceOnly && !matchesBasis(record, routines);
+        const showCurrent = !!resolveAttempt && !draft.submitted && (draft.evidenceOnly || diverges(draft));
+        if (routine && (draft.routineId !== routine.id || !draft.basis) && !showCurrent) {
             throw new Error('Riprendi la bozza in corso prima di aprire un’altra scheda.');
         }
+        const current = showCurrent ? observed(routine ?? (draft.evidenceOnly ? undefined
+            : routines.find(item => item.id === draft.routineId))) : draft;
 
         const handle: KindeRoutineDraft = {
             initial: {
-                name: draft.name, exercises: structuredClone(draft.exercises),
-                routineId: draft.routineId, editing: draft.basis !== null, submitted: draft.submitted,
+                name: current.name, exercises: structuredClone(current.exercises),
+                routineId: current.routineId, editing: current.basis !== null, submitted: current.submitted,
             },
+            hasRetainedInput: !!resolveAttempt && Boolean(draft.onlineRetained?.length || showCurrent),
             discard: device.discard, close: device.close,
-            write: values => device.persist({ ...device.editable(), name: values.name, exercises: values.exercises }),
+            write: values => {
+                const active = device.editable();
+                if (!resolveAttempt) {
+                    device.persist({ ...active, name: values.name, exercises: values.exercises });
+                    return;
+                }
+                const diverged = diverges(active);
+                const retained = [...(active.onlineRetained ?? [])];
+                if (diverged) retained.push({ routineId: active.routineId, basis: active.basis,
+                    name: active.name, exercises: active.exercises });
+                const basis = active.evidenceOnly || diverged ? current : active;
+                device.persist({ version: 1, routineId: basis.routineId, basis: basis.basis, submitted: false,
+                    name: values.name, exercises: values.exercises,
+                    ...(retained.length ? { onlineRetained: retained } : {}) });
+            },
         };
 
         return {
             handle,
-            prepare: ({ routines = [] }) => {
+            prepare: ({ routines: archive = [] }) => {
                 const submitted = device.editable();
+                if (resolveAttempt && (submitted.evidenceOnly || diverges(submitted))) {
+                    throw new KindeDraftConflictError('Scheda cambiata nel frattempo. La bozza è stata conservata.');
+                }
                 const operation = buildRoutineSaveOperations({
-                    name: submitted.name, exercises: submitted.exercises, routines,
+                    name: submitted.name, exercises: submitted.exercises, routines: archive,
                     editingRoutineId: submitted.basis ? submitted.routineId : null,
                     createId: submitted.routineId,
                 });
@@ -64,9 +96,8 @@ export async function openKindeCandidateRoutineDraft({ owner, revision, permitte
                 const addedExercises = submitted.exercises.map(exercise => normalizeBusinessId(exercise.exId))
                     .filter(id => !originalExercises.has(id ?? ''));
                 return device.prepareCommit(submitted, operation, envelope => {
-                    const current = envelope.data.routines?.find(routine => routine.id === submitted.routineId);
-                    if (submitted.basis ? !current || !equal(persistedValues(routineValues(current)), submitted.basis) : current) {
-                        throw new Error('Scheda cambiata nel frattempo. La bozza è stata conservata.');
+                    if (!matchesBasis(submitted, envelope.data.routines ?? [])) {
+                        throw new KindeDraftConflictError('Scheda cambiata nel frattempo. La bozza è stata conservata.');
                     }
                     const library = new Set(envelope.data.library?.map(exercise => exercise.id));
                     if (addedExercises.some(id => id === null || !library.has(id))) {

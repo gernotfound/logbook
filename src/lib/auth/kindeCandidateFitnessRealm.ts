@@ -692,7 +692,7 @@ async function openFitnessRealm({
             if (routineId !== undefined && !routine) throw new KindeCandidateBoundaryError();
             routineDraft?.handle.close();
             routineDraft = null;
-            return openKindeCandidateRoutineDraft({ ...scope, routine });
+            return openKindeCandidateRoutineDraft({ ...scope, routine, routines: data.routines ?? [] });
         }, draft => { routineDraft = draft; }),
         openExerciseDraft: exerciseId => openDraft((data, scope) => {
             const exercise = exerciseId === undefined ? undefined : data.library?.find(item => item.id === exerciseId && !item.isDefault);
