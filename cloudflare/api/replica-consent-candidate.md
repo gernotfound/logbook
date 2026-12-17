@@ -76,16 +76,6 @@ This API is private; only allowlisted routes are reachable through the first-par
 - Local-only Wrangler configuration: wrangler.local.jsonc; placeholder database
   ID, workers.dev and preview URLs disabled, no domain route or public fixture.
   Do NOT replace the local placeholder with a remote database ID.
-- Provider verification 2026-11-13: isolated **EU-jurisdiction** D1 resource
-  `thelogbook-cf02-eu-isolated-20261113` (UUID
-  `9aa51833-8adc-495f-bdfc-93b5542e8023`) was provisioned without
-  a public Worker/domain. **At that 13 November checkpoint** only
-  0001–0008 were applied; subsequent [manual workflow #43702489692](https://github.com/gernotfound/logbook/actions/runs/43702489692)
-  and independent Cloudflare readback on 15 November confirmed **0001–0010**.
-  The original migration 0001 was accepted (6 tables,
-  5 triggers). Synthetic CAS and consent-regression requests were rejected,
-  and a late failed statement rolled back an earlier receipt insert. This
-  proves SQL behavior on remote D1, NOT HTTP Worker/Auth, quota or runtime.
 - **B-01 (merged to main, applied to isolated EU D1 on 15/11):** migration 0009 adds a shared
   active-owner/key grant and SQL fences for receipt insertion, replica mutation,
   direct document/replica writes and control revision advances. A valid grant
