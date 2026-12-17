@@ -6,7 +6,7 @@
 
 ## 1. Requisito e limiti reali
 
-Dal cutover 12/12 l'ingresso pubblico comprende guest e fitness Kinde/Workers/D1. Dopo conferma trusted di UID, gate legali, consenso e readiness, la PWA apre automaticamente l'archivio account. Decisione PO 14/12: account solo online, guest offline nella propria generazione; la chiave locale resta necessaria per durabilità e recovery, senza secondo segreto. Stato candidato/rilascio nella #1063; contratto in [Storage e sync](../../.agents/rules/storage-and-sync.md#offline-e-riconnessione).
+L’ospite resta offline e isolato. L’account pubblico usa [P4](../../.agents/rules/account-online-sync.md): accesso all’archivio solo con identità, consenso e readiness verificati. La chiave locale resta necessaria per durabilità e recupero; il server è autorevole. Prove di rilascio: #1063.
 
 Non usare UID, ID token, password, API key o informazioni pubbliche dell'account per derivare la chiave. Il provider autorizza l'identità; una chiave **casuale del dispositivo** svolge la cifratura. L'owner ID compare nei metadati autenticati, separa i contenitori e vincola ogni ciphertext, ma non è un segreto crittografico.
 
