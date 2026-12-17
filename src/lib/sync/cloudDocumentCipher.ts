@@ -190,7 +190,7 @@ export function openCloudDocument(
 }
 
 
-// Candidate protocol 4. No production reader/writer selects this format yet.
+// Protocol 4 ciphertext for online accounts. Protocol 3 uses the v1 codec above.
 // Revision and consent are authenticated; no causal fields or replica identity
 // survive into a new document. Old ciphertext must be opened with v1 before
 // any separately verified conversion, never relabeled as v2.
