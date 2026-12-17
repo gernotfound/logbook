@@ -51,8 +51,8 @@ const copy: Record<Exclude<Phase, 'checking' | 'signed-out' | 'consent-required'
 
 
 /**
- * The public, identity-only entry doesn't contact consent or fitness APIs.
- * The full candidate entry can collect consent without opening a data vault.
+ * Identity-only mode does not contact consent or fitness APIs.
+ * The public fitness entry verifies access before opening a vault.
  */
 type EntryProps = {
     guestArchivePresent?: boolean;
