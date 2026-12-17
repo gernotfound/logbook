@@ -6,7 +6,7 @@
 
 **Autorità normativa:** [`AGENTS.md`](../../AGENTS.md), [CF-06 account](../../.agents/rules/account-cf06-erasure.md), [Consenso candidato](../../.agents/rules/health-cloudflare-candidate.md); [indice API](README.md) per navigazione e [guida operativa](../../docs/operations/current-guide.md) per checkpoint e prove, senza ampliare il mandato.
 
-**Stato del percorso:** il selettore pubblico è `fitness`; `/v1/account/activity` passa attraverso il gateway con i suoi gate. CF-06 è un Worker privato, senza route pubbliche. Il controllo del 04/12 precede il cutover: per stato e prove correnti usare la [guida operativa](../../docs/operations/current-guide.md) e #1063.
+**Stato del percorso:** il selettore pubblico è `fitness`; `/v1/account/activity` passa attraverso il gateway con i suoi gate. CF-06 è un Worker privato, senza route pubbliche. Per stato e prove correnti usare la [guida operativa](../../docs/operations/current-guide.md) e #1063.
 
 ## CF-06 — bounded erasure progress
 
