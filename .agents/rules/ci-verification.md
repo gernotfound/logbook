@@ -30,7 +30,7 @@ La parallelizzazione riguarda l'orchestrazione, non la semantica del gate **sull
 
 **MUST:** le suite Node di `tests/isolated/**/*.test.ts` girano con `vitest.isolated.config.ts`; le suite React `tests/isolated/**/*.test.tsx` girano con il runner Vitest standard in `jsdom`, inclusi i suoi setup Auth/storage. Escludere l'intera directory `tests/isolated/**` dal runner standard lascerebbe i test TSX presenti ma mai eseguiti, senza fallire la CI. Ogni nuova suite va verificata anche per discovery reale del runner.
 
-Le prove reali di update P4 compilano due build Vite/SW separati, selezionando P4 esclusivamente nel transform del runner E2E. La discovery deve assegnare entrambi i percorsi a un solo shard per ciascun motore (Chromium e WebKit mobile); le build P3 e i relativi gate restano separati. Il test WebKit Linux con viewport mobile e HTTPS loopback non sostituisce Safari/iOS fisico. Testare ciphertext di editor non confermati, blocco readback, identità effettiva del nuovo shell/worker, ACK perso e nessun reinvio o cleanup di bozze estranee. Il selettore pubblico non cambia.
+Le prove di update usano due build Vite/SW P4 distinte; il transform del runner seleziona P3 solo per le regressioni legacy. Discovery: ciascun percorso in un solo shard per motore. Chromium e WebKit mobile HTTPS loopback non sostituiscono Safari/iPhone fisico. Verificare identità shell/SW, bozze cifrate, barriera di reload e ACK perso senza reinvio o pulizia estranea.
 
 ## Avvio locale diagnostico
 
