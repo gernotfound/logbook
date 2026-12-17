@@ -112,10 +112,9 @@ ricevuta. `runKindeAccountErasureSweepTick` conserva il checkpoint D1
 (0014) con lease ed epoch/token esatti, senza alterare le fence owner.
 Un lease scaduto non avanza il cursore; una nuova scansione può ritentare
 l'owner solo alla scadenza del backoff 0020. Ingresso application-only
-collegato nel candidato, non schedulato; quote, budget cron e configurazione
-Management restano da integrare e collaudare.
+isolato senza cron; la configurazione Production è separata. Quote, costi e completamento del lifecycle richiedono prove distinte.
 
-**Prima di un futuro deployment e di un cron:** provare il Worker con la
+**Prima di cambiare il rilascio o il cron Production:** provare il Worker con la
 versione Wrangler adottata dalla CI, schema e quote Cloudflare Free effettivi,
 lease e recovery cross-D1 su fixture locali/CI, kill-switch non distruttivo,
 limiti CPU e fallimenti di quota, stato e idempotenza della cancellazione
