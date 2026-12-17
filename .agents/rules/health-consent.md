@@ -6,11 +6,11 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Stato:** fitness pubblico aperto dal cutover del 12/12; accettazione tecnica e legale ancora da completare. La decisione account online-only del 14/12 è un nuovo contratto di prodotto, non prova di distribuzione. Stato nella [guida operativa](../../docs/operations/current-guide.md) e #1063.
+**Stato:** fitness pubblico dal 12/12; [account P4 online-only](account-online-sync.md) distribuito dal 17/12. I gate tecnici e legali restano distinti. Prove nella [guida operativa](../../docs/operations/current-guide.md) e #1063.
 
 I percorsi consenso, revoca ed erasure Kinde/D1 hanno ingressi distinti e gate separati; nessuna attivazione dello scheduler o GO implicito.
 
-## Percorso Cloudflare candidato
+## Percorso Cloudflare
 
 I confini CF-05/06 per consenso Kinde, revoca, rights-only, erasure D1 e recovery sono nel [contratto Cloudflare candidato](health-cloudflare-candidate.md). Leggerlo per ogni modifica a questi boundary; non confondere la sua disponibilità in codice con il GO account pubblico. Qui restano le decisioni di prodotto e gli invarianti comuni.
 

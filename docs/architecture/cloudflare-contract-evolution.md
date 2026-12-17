@@ -2,7 +2,7 @@
 
 **Stato:** decisione architetturale per la baseline pubblica Kinde/Workers/D1. Definisce le prove necessarie per evolvere i formati senza perdere journal, dati cifrati o autorizzazioni. **Non** abilita fitness pubblico, non approva un rollback di dati reali e non dimostra compatibilità sul provider. Fa riferimento all'[ADR architetturale #1055](https://github.com/gernotfound/logbook/issues/1055) e al [piano unico #1063](https://github.com/gernotfound/logbook/issues/1063); i confini di fiducia sono in [ADR-2](cloudflare-trust-boundaries.md).
 
-**Evoluzione PO 14/12:** [contratto account online-first](../../.agents/rules/account-online-sync.md) è l'obiettivo; le tabelle sotto descrivono Protocol 3 ancora distribuito e i formati da proteggere durante il cutover. Non estendere il vecchio writer al nuovo modello.
+**Account pubblici:** [P4/Envelope 6](../../.agents/rules/account-online-sync.md) dal 17/12/2026. P3/V5 non è una modalità account pubblica né un formato da migrare; vale solo nel perimetro legacy/fixture. Ospite invariato.
 
 ## Autorità e oggetti del contratto
 
@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | Sessione browser | Kinde emette identità OIDC; [`kinde-http-worker.mjs`](../../cloudflare/auth/kinde-http-worker.mjs) e [`session-issuer.mjs`](../../cloudflare/auth/session-issuer.mjs) creano cookie casuale host-only; [`session-gate.mjs`](../../cloudflare/auth/session-gate.mjs) verifica hash, scadenze, principal attivo, `auth_epoch`, origine/CSRF; la [API](../../cloudflare/api/worker.mjs) e D1 riverificano | Un nuovo cookie, anche per lo stesso UID (A→B→A), invalida il guard client catturato; `fenceEpoch` è l'epoch Auth, **non** la versione dei documenti né la revisione legale |
 | Consenso e legalità | [`consent-worker.mjs`](../../cloudflare/api/consent-worker.mjs), `health_consent_acceptances`, `sync_subjects`, [registro recovery](../../cloudflare/recovery/independent-owner-fence.mjs), versione da [`legalVersions.ts`](../../src/lib/legalVersions.ts) e configurazione trusted Worker | `consentRevision` e generazione sanitaria/erasure restano distinte da Auth epoch, accettazione del testo e versione PWA; guest non conferisce consenso account. La revisione sanitaria corrente deve essere attestata dal backend, inclusa riaccettazione dopo erasure terminale; non imporre il valore storico 1 |
-| Writer e ricezione SQL | [`cloudReplicaTransport.ts`](../../src/lib/sync/cloudReplicaTransport.ts), [`replica-contracts.mjs`](../../cloudflare/api/replica-contracts.mjs), [`d1-document-store.mjs`](../../cloudflare/api/d1-document-store.mjs) e [migrazioni D1](../../cloudflare/api/migrations/) | Identità minima `slot/replicaId/generation`, `expectedRevision`, `expectedFenceEpoch`, `consentRevision`, sequence e hash immutabili; la **primaria** decide CAS/receipt. Cinque membership attive non comprimono le sedici coordinate `s00`–`s15` |
+| Writer account pubblico | [`onlineSessionTransport.ts`](../../src/lib/sync/onlineSessionTransport.ts), [`online-session-store.mjs`](../../cloudflare/api/online-session-store.mjs) | Singola sessione, revisione server e ricevuta esatta. Slot e membership replica riguardano il legacy P3. |
 | Documenti e chiavi | [`cloudDocumentCipher.ts`](../../src/lib/sync/cloudDocumentCipher.ts) produce AEAD per owner/path; Zod del Worker valida solo envelope pubblico; ADK viene acquisita online da [Worker chiavi](../../cloudflare/api/cloud-key-worker.mjs), DEK device separata | Server riceve `_schemaVersion`, `_sync` pubblica e `_sealed`, non `UserData` in chiaro. La sola struttura Zod non prova il contenuto AEAD; decifratura, schema business, proprietario e causalità si verificano nel client prima di hydration/merge |
 | Journal e backup | [`schemaEvolution.ts`](../../src/lib/schemaEvolution.ts), [`cloudReplicaDurableDelivery.ts`](../../src/lib/sync/cloudReplicaDurableDelivery.ts), [`backup.ts`](../../src/lib/backup.ts) e [portabilità](../../.agents/rules/backup-and-portability.md) | Il file di backup JSON è un contenitore **volontario** diverso dal journal locale, dalla receipt SQL e dal file rights-only; nessuno prova automaticamente gli altri |
 
@@ -22,18 +22,20 @@ Le autorizzazioni non si deducono da tipi TypeScript, status HTTP o da un DTO va
 | --- | --- | --- | --- |
 | Release applicativa | Leggere `package.json` e SHA reale di `main`; ultimo rilascio attestato nella #1063 | Build/SW e gate version bump | Non è un epoch Auth, migrazione SQL, consenso o versione persistita |
 | Data schema | `CURRENT_DATA_SCHEMA = 1` | [`schemaEvolution.ts`](../../src/lib/schemaEvolution.ts), `documentProjection`, codec e Worker | Versioni sconosciute non vengono reinterpretate come dati vuoti |
-| Sync protocol | `CURRENT_SYNC_PROTOCOL = 3` | `_sync`, clock causale e writer | Nessun fallback Protocol 1/2 pre-lancio; nuove semantiche richiedono evoluzione dichiarata client+server |
-| Envelope locale | `CURRENT_LOCAL_ENVELOPE = 5` | IndexedDB owner-scoped, vault e journal | Il namespace `logbook:v2:*` **non** è versione envelope; mai riscrivere ciphertext su parse failure |
+| Sync protocol account | P4 (`ACCOUNT_FITNESS_PROTOCOL`) | `accountFitnessProtocol.ts` e contratto online | Nessun fallback P3 sul percorso pubblico |
+| Envelope locale account | V6 | Vault owner-scoped e `onlineSessionLocal.ts` | `logbook:v2:*` non è una versione envelope. Non riscrivere ciphertext illeggibile. |
 | Backup JSON | `CURRENT_BACKUP_SCHEMA = 3` | `logbook-backup`, parser import/export | V1/V2 pre-lancio esclusi; il backup rights-only è un **altro formato**, non un ripristino completo |
 | Envelope cloud cifrato | `_sealed.version = 1` | XChaCha20-Poly1305 + AAD owner/path/versioni in `cloudDocumentCipher.ts` | La KEK/ADK ha una propria versione di wrapping: non coincide con `_sealed.version` |
-| D1 applicativa / Recovery Production | Ledger/schema 28/6 attestati dopo 0028, Recovery open/2; 0029 candidata (29/6), non applicata; rivalidare live | Manifesti SQL e provider, `verify-sec3-d1-migration.mjs release` | Versione di schema provider, non schema business. Non rieseguire migrazioni già applicate; né CI né merge provano SQL live o fitness. |
+| D1 applicativa / Recovery Production | Ledger 29/6 ([readback 17/12](https://github.com/gernotfound/logbook/actions/runs/50012402229)) | Manifesti SQL e provider, `verify-sec3-d1-migration.mjs release` | Schema provider, non schema business. Non rieseguire migrazioni già applicate. |
 | Testi legali | Identificativi correnti nel codice | `legalVersions.ts` + impostazioni trusted di Auth Gate | Nuovi testi non riattivano vecchi consensi né riscrivono una precedente ricevuta |
 
 Le quattro versioni persistite sopra sono indipendenti e devono avanzare **solo quando cambia il loro formato**. In questa baseline fresh start non si importano identità, token, cifrari o dati pre-lancio. Per evolvere i formati effettivamente supportati, introdurre migrazioni deterministiche per i soli scope interessati, prima di Zod/merge; versioni future implicano `update-required` e nessun ACK, purge o downgrade. [Regola storage](../../.agents/rules/storage-and-sync.md).
 
 ## DTO, limiti e semantica degli esiti
 
-| Operazione candidata | Prova richiesta per proseguire | Esito ambiguo o rifiutato |
+La tabella conserva il riferimento ai DTO legacy: le righe con replica, sequenze o ACK causali non regolano il writer pubblico. Per gli account usare il [contratto P4](../../.agents/rules/account-online-sync.md).
+
+| Operazione | Prova richiesta per proseguire | Esito ambiguo o rifiutato |
 | --- | --- | --- |
 | `POST /v1/sync/control`, `read`, `scan` | UID/sessione/consenso correnti; control `revision/fenceEpoch/consentRevision`; root e shard in pagine ordinate fino a 8, pinned alla stessa revisione; AEAD completa prima dell'uso | `409 snapshot-changed` consente una nuova scansione bounded, non hydration parziale; 401/403/503/timeout non sono archivio vuoto |
 | `POST /v1/sync/replica/claim`, `retire` | Intento `mutationId` immutabile nel vault **prima** della rete, CAS SQL e ricevuta corrispondente; controllo membership attuale per l'adozione | `409 replica-capacity`, conflitto o risposta persa mantengono intento; un `committed` storico non è grant/ACK né consenso attuale |
@@ -41,7 +43,7 @@ Le quattro versioni persistite sopra sono indipendenti e devono avanzare **solo 
 | `POST /v1/sync/receipt`, `commit/status` | Receipt con batch ID, request hash, owner/session/consenso/epoch, replica/seq e revisione esatti; `acknowledgeThrough()` rivalida owner, sessione e prefisso nella **stessa** transazione IndexedDB | Il solo `not-committed` dalla SELECT primaria con revisione avanzata consente un rebase **staged**, previo scan AEAD e fence stabile; `inconclusive` conserva il batch originale. `committed` richiede ancora receipt esatta |
 | `POST /v1/rights/scan` | Accesso rights-only, job erasure ancora pendente e deny indipendente; lettura paginata AEAD e guard dopo la scansione | Non trasforma revoca in fitness; file parziale esplicitamente etichettato, non backup ripristinabile |
 
-Nell'attuale [route policy](../../cloudflare/api-route-policy.mjs) i limiti body sono per percorso e indipendenti dal limite delle risposte nel client (timeout **15 s**, massimo **8** documenti per pagina). Il limite delle **5** repliche attive, i **16** slot causali e la decisione di una sessione applicativa sono concetti distinti. La scelta account online-only del 14/12 non modifica questi formati né autorizza il ritiro automatico delle membership. PO 15/12: il cutover account P4 parte da archivi vuoti verificati, senza migrare o conservare account P3/V5 inesistenti; rifiutare eventuali residui senza modificarli. Preservare guest e dati durevoli del nuovo sistema. Le prestazioni effettive Free, la dimensione delle risposte e il costo delle receipt devono essere misurati: il solo successo di fixture non certifica CPU, quote o throughput [fattibilità Free (#1063)](https://github.com/gernotfound/logbook/issues/1063).
+Usare la [route policy](../../cloudflare/api-route-policy.mjs) per i limiti per percorso. Le 5 repliche e 16 coordinate sono vincoli storici P3, non limiti del P4 a sessione unica. Misurare quote e prestazioni Free: le fixture non attestano capacità live (#1063).
 
 ## Sequenza obbligatoria per espandere o riportare indietro un contratto
 

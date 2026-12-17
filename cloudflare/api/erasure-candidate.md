@@ -6,9 +6,9 @@
 
 **Autorità normativa:** [`AGENTS.md`](../../AGENTS.md), [CF-06 account](../../.agents/rules/account-cf06-erasure.md), [Consenso candidato](../../.agents/rules/health-cloudflare-candidate.md); [indice API](README.md) per navigazione e [guida operativa](../../docs/operations/current-guide.md) per checkpoint e prove, senza ampliare il mandato.
 
-**Stato verificato il 04/12/2026:** il frontend Cloudflare possiede il service binding privato `D1_API`, ma `cloudflare/auth-proxy.mjs` continua a rispondere **404 alle route `/v1/*` fitness**, compresa `/v1/account/activity`. Il modulo scheduled CF-06 è codice candidato: nell'inventario degli script Cloudflare TheLogBook non compare un Worker job dedicato. La presenza di migrazioni D1 e moduli privati non autorizza l'esecuzione di cancellazioni Production. Il perimetro di erasure e il GO restano nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
+**Stato del percorso:** il selettore pubblico è `fitness`; `/v1/account/activity` passa attraverso il gateway con i suoi gate. CF-06 è un Worker privato, senza route pubbliche. Per stato e prove correnti usare la [guida operativa](../../docs/operations/current-guide.md) e #1063.
 
-## CF-06 — bounded erasure progress candidate (not deployed)
+## CF-06 — bounded erasure progress
 
 Migration `0006_health_erasure_progress.sql` adds a durable lease epoch, a
 cryptographically random 32-byte internal lease token, expiry, and a
@@ -18,8 +18,8 @@ early reacceptance and direct SQL writes to withdrawn documents/replicas.
 The first consent acceptance and owner tombstone remain durable.
 
 `cloudflare/jobs/health-erasure-worker.mjs` implements a **private
-`scheduled` handler only**, with no public fetch, cron configuration or
-provider deployment. One invocation leases at most one eligible withdrawn
+`scheduled` handler only**, with no public fetch. The isolated manifest
+has no cron; Production has a separate configuration. One invocation leases at most one eligible withdrawn
 owner, selected by original request time across **both** phases. A continuing
 stream of newer data jobs cannot overtake an older eligible key finalization;
 an unexpired lease remains excluded. The key-only lease helper retains its
@@ -72,8 +72,7 @@ the open independent registry, before and after unwrapping. An older
 application snapshot cannot release the key once that registry has advanced.
 The subject fence can predate a valid renewed Auth session and stays distinct
 from the Auth epoch echoed to the caller.
-Never expose this worker through a route or schedule it on a real database
-until those steps and their recovery tests are complete.
+Never expose the private worker through a public route. Changing a real schedule requires explicit approval and the operational checks.
 
 ## CF-06 — osservazione attività identity-only (candidato)
 

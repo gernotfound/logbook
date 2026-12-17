@@ -6,11 +6,11 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Stato:** le integrazioni Cloudflare fitness sono candidate. Lo stato di rilascio documentato è nella [guida operativa](../../docs/operations/current-guide.md); le prove datate non certificano il provider corrente.
+**Account pubblici:** [P4](account-online-sync.md) su Cloudflare/Kinde. Valgono gli invarianti di cifratura; i checkpoint storici non attestano wiring o provider attuali. Vedi [guida operativa](../../docs/operations/current-guide.md).
 
-### Kinde — provisioning device vault dopo consenso trusted (18/11/2026, candidato)
+### Kinde — provisioning vault (checkpoint 18/11/2026)
 
-`prepareKindeCandidateOwner()` verifica UID/epoch/revisione e ricevuta legale dal D1 prima di chiamare `createAndMigrateVault()`, che ora importa gli identificatori puri da `deviceStorageKeys.ts` senza caricare `deviceStorage` e il suo stato di consenso. Il Web Lock owner-scoped e i controlli/mirror preservano la stessa chiave dopo crash/retry, senza attribuzione di dati guest. Solo dopo la riapertura del vault e la riverifica di sessione+cookie avviene la hydration AEAD completa e il claim durevole; revoca/cancellazione locale o generazione consenso differente bloccano l'intero percorso. Una creazione del solo vault non è prova di data hydration, appartenenza replica, account fitness o ACK. Il percorso resta **non montato** nel provider pubblico e senza GO D1 Production.
+`prepareKindeCandidateOwner()` verifica UID/epoch/revisione e ricevuta legale dal D1 prima di chiamare `createAndMigrateVault()`, che ora importa gli identificatori puri da `deviceStorageKeys.ts` senza caricare `deviceStorage` e il suo stato di consenso. Il Web Lock owner-scoped e i controlli/mirror preservano la stessa chiave dopo crash/retry, senza attribuzione di dati guest. Solo dopo la riapertura del vault e la riverifica di sessione+cookie avviene la hydration AEAD completa e il claim durevole; revoca/cancellazione locale o generazione consenso differente bloccano l'intero percorso. Una creazione del solo vault non è prova di data hydration, appartenenza replica, account fitness o ACK. Il checkpoint del 18/11 non attesta il wiring P4 corrente.
 
 
 
@@ -20,7 +20,7 @@
 |---|---|---|
 | Archivio device per owner | DEK casuale wrappata con CryptoKey AES-GCM non esportabile in IndexedDB | `secureArchiveKeys.ts`, `secureArchiveSession.ts`, `secureArchiveControlRecovery.ts` |
 | Local Envelope e record device | XChaCha20-Poly1305 sincrono, chiave device sbloccata | `secureArchiveCipher.ts`, `secureArchiveRepository.ts`, `deviceStorage.ts` |
-| Custodia ADK candidata Workers/D1 (fitness pubblico non attivo) | AES-256-GCM WebCrypto su ADK casuale e KEK secret v1 dedicata; registro D1 immutabile per consenso | `cloudflare/api/cloud-key-crypto.mjs`, `cloud-key-store.mjs`, migration `0007_cloud_key_custody.sql` |
+| Custodia ADK dell’account (Workers/D1) | AES-256-GCM WebCrypto su ADK casuale e KEK secret v1 dedicata; registro D1 immutabile per consenso | `cloudflare/api/cloud-key-crypto.mjs`, `cloud-key-store.mjs`, migration `0007_cloud_key_custody.sql` |
 
 I moduli client della tabella sono in `src/lib/sync/`. Nessuna passphrase, PIN o recovery code aggiuntivo nella UX ordinaria; i gate di identità e consenso non sono materiale crittografico.
 
@@ -36,18 +36,7 @@ I moduli client della tabella sono in `src/lib/sync/`. Nessuna passphrase, PIN o
 
 La tabella descrive invarianti, non lo stato delle verifiche. Per SEC-1, il proprietario ha confermato il 05/12/2026 la **disponibilità riservata della copia esterna** e ha successivamente **dichiarato di averne verificato personalmente, più volte, la corrispondenza con la KEK Production**. È una verifica **attestata dal custode e accettata come decisione operativa del PO**, non una prova crittografica live osservata dagli agenti; i test cold-restore restano sintetici e non dimostrano il recupero di documenti Production. **Non chiedere di ripetere SEC-1C**, né di creare token o condividere la chiave, in assenza di rotazione/sostituzione, perdita, compromissione o evidenze concretamente contrarie. Lo stato distinto A–D e i trigger di riesame sono nel [registro operativo](../../docs/operations/cloudflare-d1-recovery.md#primo-campione-e-custodia).
 
-**Verifica sintetica cold-restore CF-05 (19/11/2026):** una regressione
-con il Worker/AuthGate e lo schema D1 corrente copia separatamente su
-file SQLite temporanei il database applicativo e il registro di sicurezza.
-Dopo aver chiuso le connessioni originali, nuove istanze recuperano le
-stesse ADK account soltanto con la KEK sintetica originaria; secret
-assente o diverso negano la risposta senza riscrivere gli envelope
-o l'issuance. La revoca successiva conserva il diniego fitness e
-il solo accesso rights consentito. È una prova di ripristino **software**
-con dati sintetici, non della copia segreta Cloudflare del proprietario
-né della corrispondenza con il secret live. La copia operativa della KEK
-non può essere certificata leggendo il nome del binding e non deve
-comparire in CI, GitHub, chat o output diagnostici.
+**Regressione cold-restore CF-05:** nelle fixture D1 separate si recuperano le ADK solo con la KEK sintetica originale; una KEK assente o errata non riscrive envelope o issuance. La revoca nega fitness e lascia solo i diritti autorizzati. La prova non attesta la KEK Production: il nome del binding non basta e la copia della chiave non deve apparire in CI, GitHub, chat o diagnostica.
 
 
 ### Escrow guest→Kinde cifrato nell'owner account — candidato CF-03
@@ -81,26 +70,9 @@ trasferimento completo o autorizzazione di purge. Contratto dei passaggi
 in [Storage Cloudflare candidato](storage-cloudflare-candidate.md) e
 [guida corrente](../../docs/operations/current-guide.md).
 
-## Recuperabilità al cambio di modalità guest→account (candidato, non pubblico)
+## Recuperabilità nel passaggio ospite→account
 
-L'escrow account viene preparato con una DEK indipendente **prima**
-del possibile cambio di modalità. Il nuovo helper candidato
-`selectKindeGuestAccountModeCandidate` (invocato **solo** da
-`KindeCandidateGuestTransitionGate`, UI candidata non pubblica)
-non distrugge il vault guest e non cancella la sua generazione:
-l'unico pivot persistito è il flag browser `logbook_is_guest=false`.
-In caso di crash prima del pivot l'ospite rimane attivo; dopo il pivot
-la coppia escrow account/marker guest rimane disponibile per la
-ripresa del journal D1 account e l'eventuale ritorno offline.
-Quest'ultimo usa `reopenOriginalKindeGuestViewCandidate`: riprende
-**solo** la generazione originaria e il suo vault AEAD, sotto lock,
-con verifica del digest completo; la prenotazione resta presente e
-gli editor guest rimangono congelati. I due risultati prescrivono un
-reload applicativo prima di riaprire UI e dati business. Non
-sostituiscono né ammettono una migrazione senza consenso account
-trusted, né giustificano purge o D1 ACK. I writer di versioni PWA precedenti non sono esclusi da un fence
-atomico globale; continuità UX con provider reali, crash/reload,
-Safari/iOS e modifiche RAM non osservabili restano gate pre-GO.
+Per [P4](account-online-sync.md), proteggere prima del cambio di modalità il vault ospite e l’escrow con DEK indipendente. Il flag locale non attesta trasferimento, consenso o ACK e non autorizza purge. Un’eventuale riapertura riguarda solo la generazione ospite originale, verificata sotto lock, in sola lettura. Client vecchi, crash, input in memoria e Safari/iOS richiedono prove distinte..
 
 ## Vault locale e provisioning
 
@@ -128,7 +100,7 @@ Un controllo sconosciuto/versione futura, AEAD invalida, conflitto fra schede o 
 
 ## Custodia e lifecycle della chiave cloud
 
-### Candidato CF-05 — custodia ADK Workers/D1, NON pubblicata
+### CF-05 — custodia ADK Workers/D1
 
 **MUST (chiavi Cloudflare):** la ADK cloud per account è generata casualmente nel Worker, senza derivarla da Kinde, token, password, KEK o DEK device. Il codec WebCrypto `cloud-key-crypto.mjs` usa AES-256-GCM con nonce 96-bit casuale, tag 128-bit, AAD UID/versione, encoding base64 canonico e formato stretto v1. La KEK `CLOUD_ACCOUNT_KEK_V1` da 32 byte deve essere un **secret binding Workers indipendente da ogni chiave dei sistemi precedenti**, non una variabile Vite; nessun secret è creato o pubblicato da questo incremento. Perdita/rotazione arbitraria della KEK impedisce il recupero dei ciphertext: una copia indipendente sicura e un restore verificato sono obbligatori prima del GO.
 
@@ -160,7 +132,7 @@ quella generazione prima della finalizzazione della chiave. Resta efficace
 anche se si ripristina una D1 applicativa che conteneva ancora l'ADK e se
 la pubblicazione della generazione terminale è in ritardo.
 
-**CF-05 — HTTP candidato non distribuito (14/11/2026):** l'entrypoint
+**CF-05 — vincoli HTTP:** l'entrypoint
 `cloudflare/api/worker.mjs` inoltra `POST /v1/cloud-key/sync`
 e `POST /v1/cloud-key/rights-export` al modulo
 `cloud-key-worker.mjs`. Entrambi richiedono origin HTTPS esatto,
@@ -178,7 +150,7 @@ custodia KEK provisionata né recovery remoto dimostrato.
 **MUST (adapter browser Workers candidato):** `cloudflareAccountKeyCandidate.ts` acquisisce la ADK soltanto per una singola operazione online, senza cache o persistenza della chiave. Il chiamante cattura UID Kinde, epoch Auth locale e revisione consenso; il guard obbligatorio deve riconoscere anche A→B→A. La risposta JSON `no-store`, limitata in dimensione e tempo, deve attestare esattamente UID, fence epoch server, revisione consenso e scopo `sync`/`rights-export` attesi, oltre al formato e ai 32 byte in base64 canonico. Un errore di rete non scavalca un guard obsoleto; risposte malformate o di un altro owner/scopo sono terminali. Il buffer decodificato viene azzerato se l'ultimo guard fallisce; il chiamante azzera la chiave dopo l'operazione. La sola acquisizione non sblocca vault, idrata dati, registra una replica o autorizza ACK. HTTP 503 indica indisponibilità non discriminata, non prova che KEK/configurazione siano recuperabili con un retry. L'adapter è usato dal realm account verificato; l'ammissione v2 e i guard della route restano indipendenti.
 
 
-**MUST (CF-05/06, codice `0009/0010` integrato 15/11/2026):** una scrittura replica richiede wrapped ADK presente e marker issuance coerente; il solo marker non autorizza mutazioni. La finalizzazione sanitaria, dopo drain bounded delle tabelle, richiede una sola `INSERT ... SELECT ... RETURNING` SQL lease-fenced che elimina ADK, registra prova terminale immutabile e stato job `complete`/barriera `erased_before_revision` **atomicamente**. `RETURNING` vuoto è contesa; ACK perso/ambiguo richiede lettura D1 primaria di job, prova, stato, residui e chiave, non successo presunto. `never-issued` è diverso da marker presente ma ADK mancante; il marker resta durevole. Il runner D-02a ha eseguito 8/8 test finalizzatore sintetici.
+**MUST (CF-05/06, migrazioni `0009/0010`):** una scrittura replica richiede wrapped ADK presente e marker issuance coerente; il solo marker non autorizza mutazioni. La finalizzazione sanitaria, dopo drain bounded delle tabelle, richiede una sola `INSERT ... SELECT ... RETURNING` SQL lease-fenced che elimina ADK, registra prova terminale immutabile e stato job `complete`/barriera `erased_before_revision` **atomicamente**. `RETURNING` vuoto è contesa; ACK perso/ambiguo richiede lettura D1 primaria di job, prova, stato, residui e chiave, non successo presunto. `never-issued` è diverso da marker presente ma ADK mancante; il marker resta durevole.
 
 **VERIFY:** esistono due D1 Production separate; non ricreare quella di prova dismessa. Schema o binding `CLOUD_ACCOUNT_KEK_V1` per nome/tipo non provano corretta custodia o recuperabilità. Non dichiarare E2EE né recupero dei dati rimasti solo offline dopo perdita totale del profilo. Verificare provider e gate correnti.
 

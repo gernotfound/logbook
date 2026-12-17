@@ -9,7 +9,7 @@
 
 M8 rende esplicito l'intento delle mutazioni business senza introdurre un secondo protocollo di sincronizzazione.
 
-**Ambito:** il percorso compiler/journal seguente riguarda guest e baseline Protocol 3. Nel candidato Protocol 4 il reducer Domain Operations resta il confine business; `onlineSessionLocal.ts` proietta il risultato in un intento cifrato durevole V6, poi receipt/CAS. Non introdurre `SemanticOperation` o replica nel nuovo writer; valgono [account online-first](account-online-sync.md) e le invarianti comuni di questo contratto.
+**Account pubblici P4:** Domain Operations resta il confine business; `onlineSessionLocal.ts` crea l’intento V6 cifrato, poi ricevuta e CAS. Non introdurre replica o `SemanticOperation` nel writer P4. Compiler/journal sotto: guest e regressioni P3. Vedi [contratto P4](account-online-sync.md).
 
 Il percorso normativo per una normale azione utente nella baseline è:
 

@@ -15,22 +15,9 @@ locali o CI con dati sintetici. Su Cloudflare sono consentiti soltanto
 inventari e verifiche non distruttive; nessuna nuova D1 test/staging.
 Nessun ripristino storico D1 è previsto; le prove locali di immagini obsolete sono regressioni negative, non una procedura da attivare.
 
-**Manifesto legacy da non distribuire:** `cloudflare/recovery/wrangler.isolated.jsonc`
-continua a descrivere la D1 isolata del **16/11/2026**, non la D1 Recovery
-Production fresh start. È ancora letto dal test locale
-`tests/cloudflare/cf08-independent-owner-fence.node.mjs`, che ne valida la
-forma storica; la sua presenza nel repository **non** autorizza creazione,
-riattivazione, migrazioni o collegamenti verso quella D1. Anche
-`scripts/verify-cloudflare-recovery-d1-schema.mjs` conserva identificatori
-storici: non usarlo come preflight del target Production. La coppia corrente
-è nei manifesti dei Worker privati `cloudflare/api/wrangler.isolated.jsonc`
-e `cloudflare/auth/wrangler*.isolated.jsonc`; verificare comunque i binding
-sul provider prima di operare. Nessun workflow Production esaminato in
-questa verifica distribuisce il manifesto Recovery legacy.
-
 ## Preflight corrente — registro armed, non baseline sigillata
 
-Verificare il ledger/schema della coppia Production con il gate release corrente e il registro/Worker con il controllo combinato armed qui sotto. Il precedente preflight sigillato, `scripts/verify-cloudflare-production-recovery-preflight.mjs`, è esclusivamente storico: non sigillare né ricreare il registro per farlo passare. Il vecchio verificatore della D1 di collaudo non è utilizzabile in Production. Non usare bookmark, conteggi aggregati o assenza di eventi Audit Logs come prova di recuperabilità o continuità.
+Verificare il ledger/schema della coppia Production con il gate release corrente e il registro/Worker con il controllo combinato armed qui sotto. Non usare bookmark, conteggi aggregati o assenza di eventi Audit Logs come prova di recuperabilità o continuità.
 
 ## Controllo combinato D1 + Worker
 
@@ -181,11 +168,9 @@ vincoli FK e schema completo contro tutte le migrazioni locali
 applicativa/Recovery. Il readback Production mostra inoltre due tabelle
 create dal provider, `_cf_KV` e `d1_migrations`: non si ignorano
 indiscriminatamente. Il loro SQL deve corrispondere al DDL del provider
-attualmente verificato, e tutte le righe ordinate di `d1_migrations`
-(id e nome) devono corrispondere senza lacune ai **23/5** file
-di migrazione correnti (applicativa/Recovery al checkpoint 05/12/2026);
-il confronto effettivo è sempre con il manifest locale completo, non
-con un numero fisso scritto nel runbook. Un dump che omette i metadati D1 fallisce chiuso: non
+attualmente verificato. Per ciascun database, le righe ordinate di
+`d1_migrations` (ID e nome) devono corrispondere senza lacune al manifest
+locale completo delle migrazioni. Un dump che omette i metadati D1 fallisce chiuso: non
 ricostruire artificialmente un registro di migrazioni per farlo passare.
 Il formato interno del provider potrebbe cambiare e richiedere una
 nuova verifica esplicita, senza allentare automaticamente il gate.
@@ -249,13 +234,13 @@ Il comando `node --test --test-name-pattern='REST-4/SEC-1' tests/cloudflare/cf05
 | **SEC-1A — recupero software** | **PASS su dati sintetici**, con KEK fittizia, due D1 SQLite isolate, ADK, documenti, ricevute, fallimenti e riapertura a freddo. [PR #1592](https://github.com/gernotfound/logbook/pull/1592), [CI exact-SHA #46490007490](https://github.com/gernotfound/logbook/actions/runs/46490007490); il test `REST-4/SEC-1` documenta il percorso esteso. Non è una prova sul secret live. | Solo per modifiche pertinenti a contratto crittografico, schema, recovery o codice che invalidino questi test; non a ogni PR o deploy. |
 | **SEC-1B — disponibilità della copia esterna** | **CONFERMATA DAL PROPRIETARIO il 05/12/2026**: copia accessibile riservatamente fuori da Cloudflare, senza comunicare posizione o valore. È una dichiarazione del custode, non prova di custodia futura continua. | Solo se la copia diventa indisponibile, cambia custode/procedura o emergono evidenze contrarie; non richiedere nuove conferme di routine. |
 | **SEC-1C — identità della KEK Production** | **VERIFICATA PERSONALMENTE E DICHIARATA DAL CUSTODE/PO** (05/12/2026): il proprietario comunica di aver già controllato più volte che la copia KEK è quella corretta e **non autorizza altre ripetizioni per routine**. **Limite della fonte:** gli agenti non hanno osservato una prova crittografica live SEC-1C né ricevuto evidenza verificabile indipendente; il binding `secret_text` conferma solo nome e tipo. La dichiarazione viene accettata operativamente senza trasformarla in un test tecnico PASS. | **NON ripetere** per passaggio di chat, nuova PR, aggiornamento `main` o C3 ancora parziale. Solo cambio/rotazione della KEK, copia persa o compromessa, nuova evidenza contraria o specifica richiesta successiva del PO possono riaprire la valutazione, senza automatismi. |
-| **SEC-1D — ripristino documentale Production** | **NON COLLAUDATO**: il readback pre-cutover non aveva campioni ADK/documenti; non dedurre l'assenza di dati correnti. La prova sintetica non dimostra recupero di dati Production preesistenti. | Un solo collaudo circoscritto su campione autorizzato quando esiste davvero, senza creare dati sanitari per far passare il preflight. |
+| **SEC-1D — ripristino documentale Production** | **NON COLLAUDATO**: la prova sintetica non dimostra il recupero dei dati Production. | Un solo collaudo circoscritto su campione autorizzato quando esiste davvero, senza creare dati sanitari per far passare il preflight. |
 
 **Regola anti-duplicazione (decisione PO più recente del 05/12/2026):** non ripetere **A**, **B** né il confronto **C** dichiarato dal custode. **Non chiedere nuovi token Cloudflare, accesso remoto, copie della KEK o una cerimonia SEC-1C** per sanare un'assenza di log dell'agente. La distinzione tra attestazione del custode e prova live indipendente rimane documentata per audit; non basta a dichiarare il ripristino D1 o il GO fitness. SEC-1D (recuperabilità documentale), pin indipendente, sicurezza Recovery e gli altri gate C3 restano distinti. La storia post-bookmark non è più un requisito di implementazione. Qualsiasi nuova azione su chiavi, Worker, D1 o Recovery richiede necessità tecnica reale e relativo mandato.
 
 ### SEC-1C — confronto già attestato dal custode
 
-Non ripetere la cerimonia, attivare bundle/entrypoint alternativi o richiedere token, password o chiavi per routine. Il Worker ordinario non espone SEC-1C. L'opzione precedente è conservata nella [revisione Git antecedente alla pulizia](https://github.com/gernotfound/logbook/blob/6ba065c0835f38b5ff384373058c682b3eeb4ab7/docs/operations/cloudflare-d1-recovery.md); rivalutarla soltanto in presenza di fatti invalidanti e mandato specifico, sul codice e provider correnti. Una prova di corrispondenza della copia non dimostra recuperabilità documentale o continuità; nessun valore segreto in chat, CI o Git.
+Non ripetere la cerimonia, attivare bundle/entrypoint alternativi o richiedere token, password o chiavi per routine. Il Worker ordinario non espone SEC-1C. Rivalutare SEC-1C solo in presenza di fatti invalidanti e mandato specifico, sul codice e provider correnti. Una prova di corrispondenza della copia non dimostra recuperabilità documentale o continuità; nessun valore segreto in chat, CI o Git.
 
 **Precondizioni per un eventuale collaudo autorizzato di recuperabilità documentale (SEC-1D, distinto da SEC-1C):**
 
@@ -346,7 +331,7 @@ Le fixture `cf08-independent-owner-fence.node.mjs` e `cf08-restore-preflight.nod
 
 **Minimo privilegio (decisione PO 14/12, sostituisce la rimozione dell'11/12):** token dedicato `thelogbook-d1-migrations`, D1 Write sul solo account pertinente, senza scadenza, repository secret `CLOUDFLARE_D1_API_TOKEN`. Riutilizzare per migrazioni espressamente autorizzate e conservare dopo readback; nessuna rotazione per routine. Non usare per scritture Recovery o altre risorse senza mandato specifico. Il permesso account non isola per singola D1. Conservare separatamente i token Worker e D1 Read; ruotare/revocare in caso di esposizione, compromissione o decisione autorizzata. I token utente non sono leggibili dal connettore. Creazione confermata dal PO e uso attestato dalla [migration 0027 attempt 2](https://github.com/gernotfound/logbook/actions/runs/49317320848); rivalidare disponibilità per nuove migrazioni. Audit mirato prima delle transizioni critiche e in caso di incidente; automazione aggiuntiva in E. La riduzione del privilegio non elimina il rischio di perdita silenziosa lato provider.
 
-**Schema corrente:** SEC-3 e app 0028 applicate; DDL/ledger 28/6 attestati il 14/12, Recovery open/2 invariata e zero owner a sessione multipla ([workflow 0028](https://github.com/gernotfound/logbook/actions/runs/49371242917), tentativo 2 e readback indipendente). Il gate `release` sul candidato online-first richiede 29/6; 0029 non applicata. Le fasi `before-inactivity-origin` e `after-inactivity-origin` sono concluse, non ripeterle; il candidato usa `before-online-session` (28/6) e `after-online-session` (29/6). Rilascio Worker distinto (#1063). Pin/binding restano distinti. Nessuna applicazione live senza mandato specifico. Rivalidare live e non ripetere le migrazioni. Vedere [SEC-3](current-guide.md#sec-3--ciclo-consenso-rinnovato-integrato-e-distribuito).
+**Schema corrente:** app 0029 e ledger app/Recovery 29/6 verificati il 17/12; schema Recovery invariato ([readback](https://github.com/gernotfound/logbook/actions/runs/50012402229)). Le fasi `before-inactivity-origin` e `before-online-session` sono storiche: non ripeterle. Rilascio Worker, pin e binding richiedono prove distinte. Prima di scritture future: mandato specifico e verifica live. Vedi [guida operativa](current-guide.md).
 
 **Confronto delle decisioni correnti durante il triage:** con il pin indipendente e le credenziali di sola lettura già previste per la fase armed, eseguire `node scripts/check-cloudflare-recovery-phase-d1.mjs armed --review-decisions`. Usarlo prima della ripresa in avanti, quando i writer sono fermi o la loro quiescenza è già attestata. Il controllo confronta fino a 64 decisioni per D1 e ripete le letture. Per la salute confronta owner, revisione, epoca, fase e cutoff, compresi quelli finalizzati delle generazioni precedenti: una riaccettazione avanza il floor corrente senza eliminare le testimonianze delle revoche precedenti. Un cutoff non finalizzato senza il floor corrispondente resta incerto. Il confronto non costituisce una prova di un grant né di integrità storica completa. Per gli account distingue intento, richiesta accettata e presenza del deny dello stesso owner. La verifica del digest esatto resta al percorso di riconciliazione CF-06. L’output contiene solo conteggi, limite ed esito del confronto.
 

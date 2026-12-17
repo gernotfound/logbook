@@ -9,16 +9,16 @@
 L'autorizzazione a creare e cancellare un account sintetico è distinta dalla
 prontezza tecnica. Prima di chiedere al proprietario login o interventi in Kinde,
 completare tutti i preflight automatici possibili: `main` e CI/CodeQL esatti,
-ledger D1 effettivo rispetto al manifesto (baseline attestata dopo 0027 27/6; rivalidare), Worker/binding/flag privati, M2M con
+ledger D1 effettivo rispetto al [manifesto e alla guida operativa](../../docs/operations/current-guide.md), Worker/binding/flag privati, M2M con
 soli scope richiesti, segreti in custodia, quota, eventi firmati e protezione
 dell'owner reale. Se un gate manca, **STOP**: niente account fittizio, cron,
 DELETE o apertura Recovery. Non riutilizzare account o UID già presenti.
 
-Le D1 di prova e il Worker temporaneo CF-06 sono dismessi: non ricrearli. Due D1 Production separate; verificare provider, pin e Recovery armed. Nessun test-owner o cron remoto di prova.
+Usare le fixture locali e CI per le prove. Le due D1 Production sono separate; verificare provider, pin e Recovery armed. Nessun test-owner o cron remoto di prova.
 
 **Autorità:** [Ciclo account](account-lifecycle.md) e [`AGENTS.md`](../../AGENTS.md); per i gate di migrazione seguire la [#1063](https://github.com/gernotfound/logbook/issues/1063) e verificare sul provider le condizioni del passo CF-06.
 
-Il runner Production è stato provisionato inerte e privato il 10/12/2026; configurazione lifecycle e tre cron autorizzati e riletti l'11/12. I checkpoint account e inattività sono avanzati; la lane salute e il ciclo completo restano da collaudare. Non ripetere bootstrap, token o attivazione già eseguita; consultare il runbook e il provider prima di operare. Il gate pubblico v2 attesta il flag `CF06_FOREGROUND_ACTIVITY_ENABLED=enabled` sul Worker API insieme alla policy inattività abilitata e alle lane del runner: non autorizzare la cancellazione per inattività se manca il writer dei marker. [Contratto operativo](../../docs/operations/cf06-deletion-receipt-and-reconciliation.md#provisioning-minimo-del-runner).
+Il runner Production è privato. Verificare lo stato effettivo delle lane nel runbook e sul provider; la lane salute e il ciclo completo restano da collaudare. Non ripetere bootstrap, token o attivazione già eseguita; consultare il runbook e il provider prima di operare. Il gate pubblico v2 attesta il flag `CF06_FOREGROUND_ACTIVITY_ENABLED=enabled` sul Worker API insieme alla policy inattività abilitata e alle lane del runner: non autorizzare la cancellazione per inattività se manca il writer dei marker. [Contratto operativo](../../docs/operations/cf06-deletion-receipt-and-reconciliation.md#provisioning-minimo-del-runner).
 
 ## Contratto CF-06 corrente
 
@@ -124,7 +124,7 @@ L'attività online candidata usa `recordKindeForegroundActivity` dopo Auth Gate,
 
 **Trasporto Management Kinde candidato (30/11/2026):** la modalità scheduled distinta `account-provider` richiede contemporaneamente `CF06_ERASURE_RUN_ENABLED=enabled`, `CF06_PROVIDER_ERASURE_ENABLED=enabled`, `CF06_ERASURE_RUN_MODE=account-provider` e il pin Recovery canonico; nessuno è nel manifesto. Il preflight verifica issuer tenant Kinde, credenziali M2M server-only (`KINDE_MANAGEMENT_CLIENT_ID` e `KINDE_MANAGEMENT_CLIENT_SECRET`), chiave AES-256-GCM non esportabile e relativo ID (`KINDE_ERASURE_KEY_B64`, `KINDE_ERASURE_KEY_ID`) prima di leggere D1. La chiave è importata solo per decifrare il riferimento già registrato, mai esposta o trasmessa al provider. Lo scambio `client_credentials` all'endpoint tenant avviene **solo dopo** la prova di pulizia applicativa e il claim lease del singolo owner, richiedendo esattamente gli scope `read:users delete:users`; risposte HTTP, redirect, MIME, scadenza, scope e corpo malformati o ambigui bloccano il passo senza creare una ricevuta. La successiva GET/DELETE rivalida la fence indipendente immediatamente prima della rete e resta soggetta ai controlli di ACK e readback già documentati. Questa connessione nel codice non abilita alcun cron, account deletion Production o chiave Management reale: custodia/rotazione secret, quote token/API, continuity, smoke e GO separati restano indispensabili. La modalità `account-application` e l'alternanza mantengono esclusivamente la pulizia locale.
 
-**Collaudo test-owner ritirato:** Worker dedicato, schedule, manifest, helper e secret `CF06_TEST_OWNER_UID` del precedente collaudo non vanno ricreati. Conservare scoping owner nella SQL, guard Recovery e fail-closed nelle regressioni e nel runner effettivo.
+Preservare scoping owner nella SQL, guard Recovery e comportamento fail-closed nelle regressioni e nel runner effettivo.
 
 L'[inventario D1](../../docs/operations/cloudflare-d1-data-inventory.json) classifica le tabelle applicative e recovery, distingue cancellazione fisica, prove mantenute e protezioni contro stato obsoleto. La suite `cf06-d1-data-inventory.node.mjs` applica tutte le migrazioni, confronta tabelle e colonne (incluse quelle generate), catene FK dei proprietari e allowlist esplicite; rifiuta strutture non censite e nuovi discendenti sanitari assenti dalla prova di assenza degli orfani. `sync_subjects` è un root sanitario separato dal principal Auth, non una prova autonoma di identità; le negazioni account in Recovery sono indipendenti e intenzionalmente senza FK applicativa. La classificazione segue la policy della tabella, ma nessuna nuova colonna, relazione o DELETE è autorizzata automaticamente. Classificare non autorizza DELETE; la durata delle prove e la minimizzazione richiedono giustificazione documentata e verifica delle condizioni normative applicabili. Non usare questo inventario per generare cancellazioni.
 

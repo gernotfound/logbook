@@ -2,17 +2,17 @@
 
 **Quando leggere:** solo manutenzione esplicita delle fixture isolate di revoca/sessioni/erasure/logout. Per il purge locale corrente usare [Ciclo account](account-lifecycle.md); per Kinde/D1 usare CF-06.
 
-**Non inferire:** assenza Auth o timeout non autorizzano purge; le sezioni Firebase restano transitorie, mentre il candidato Kinde ha gate separati.
+**Non inferire:** timeout o assenza Auth non autorizzano purge. Le procedure Firebase sotto riguardano fixture legacy, non Kinde.
 
 **Autorità:** [Ciclo account](account-lifecycle.md), [`AGENTS.md`](../../AGENTS.md), [CF-06 Kinde](account-cf06-erasure.md) e [Consenso salute](health-consent.md).
 
-**Applicabilità dei provider (04/12/2026):** le procedure sottostanti che citano `Firebase Auth`, `App Check`, Firestore, `account_deletions/{uid}` e `session_revocations/{uid}` descrivono la **baseline legacy non montata** nel frontend pubblico Kinde-first. Mantenerne gli invarianti di integrità, ma **non** eseguirle come procedure Kinde/D1. Nel pubblico `useKindeAccountSession.logout()` revoca soltanto la sessione applicativa corrente e non Kinde SSO, tutti i dispositivi, journal o vault. La cancellazione completa Kinde e il cron inattività sono candidati **CF-06**, subordinati a flag, Recovery, prove di completamento e GO specifico. Per il nuovo percorso seguire [ciclo account](account-lifecycle.md) e [CF-06](account-cf06-erasure.md): una richiesta `accepted` non significa dati/identità eliminati; un errore o un'assenza Auth non concede purge.
+**Account pubblici:** usare [ciclo account](account-lifecycle.md) e [CF-06 Kinde](account-cf06-erasure.md). Il logout revoca la sessione applicativa corrente, non Kinde SSO o il vault. La cancellazione ha prove distinte: `accepted` non significa dati o identità eliminati.
 
-**Confine CF-09 (PR #1726 integrata):** nessuna Function/cron del provider eliminato è disponibile. `tests/fixtures/firebaseReplica/server/accountDeletion` e l'orchestrazione Firebase rimangono un contratto di test, non un servizio pubblico. Il sistema Kinde/Workers/D1 ha ingressi e scheduler candidati: intento `accepted`, erasure `complete`, cleanup locale e revoca sessioni richiedono prove distinte. Non attivare fitness né dedurre un purge dall'assenza del vecchio backend.
+**Legacy:** le fixture Firebase e i vecchi job CF-09 non sono servizi pubblici. Non usarli per dedurre l’esito di cancellazione o autorizzare il purge.
 
 ## Revoca globale delle sessioni
 
-> **Sezione Firebase legacy, solo contratto storico.** L'azione «Disconnetti tutti i dispositivi» qui descritta **non** è disponibile come revoca globale nel percorso Kinde identity-only attuale. Dopo il taglio CF-09 (PR #1725), il vecchio endpoint `api/account-sessions.ts` e il writer `server/accountDeletion/sessionRevocation.ts` sono ritirati dal repository perché privi di client montati. I requisiti sottostanti descrivono il comportamento Firebase precedente, non una API Kinde attiva o una capacità trasferita. Le Rules Firestore continuano a rifiutare i token non autorizzati da eventuali marcatori già presenti; il job legacy continua a rimuovere soltanto quelli dell'owner cancellato e a verificare l'assenza del residuo.
+> **Sezione Firebase legacy, solo contratto storico.** L'azione «Disconnetti tutti i dispositivi» qui descritta **non** è disponibile come revoca globale come funzione del percorso pubblico Kinde. Dopo il taglio CF-09 (PR #1725), il vecchio endpoint `api/account-sessions.ts` e il writer `server/accountDeletion/sessionRevocation.ts` sono ritirati dal repository perché privi di client montati. I requisiti sottostanti descrivono il comportamento Firebase precedente, non una API Kinde attiva o una capacità trasferita. Le Rules Firestore continuano a rifiutare i token non autorizzati da eventuali marcatori già presenti; il job legacy continua a rimuovere soltanto quelli dell'owner cancellato e a verificare l'assenza del residuo.
 
 «Disconnetti tutti i dispositivi» è un'azione distinta dal logout ordinario. Richiede conferma dell'utente, autenticazione Firebase recente, token ID verificato con revocation check e App Check limited-use consumato. Il backend determina l'UID dal token validato, non da un input client, e revoca i refresh token tramite Firebase Admin.
 

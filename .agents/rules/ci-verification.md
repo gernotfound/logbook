@@ -30,7 +30,7 @@ La parallelizzazione riguarda l'orchestrazione, non la semantica del gate **sull
 
 **MUST:** le suite Node di `tests/isolated/**/*.test.ts` girano con `vitest.isolated.config.ts`; le suite React `tests/isolated/**/*.test.tsx` girano con il runner Vitest standard in `jsdom`, inclusi i suoi setup Auth/storage. Escludere l'intera directory `tests/isolated/**` dal runner standard lascerebbe i test TSX presenti ma mai eseguiti, senza fallire la CI. Ogni nuova suite va verificata anche per discovery reale del runner.
 
-Le prove reali di update P4 compilano due build Vite/SW separati, selezionando P4 esclusivamente nel transform del runner E2E. La discovery deve assegnare entrambi i percorsi a un solo shard per ciascun motore (Chromium e WebKit mobile); le build P3 e i relativi gate restano separati. Il test WebKit Linux con viewport mobile e HTTPS loopback non sostituisce Safari/iOS fisico. Testare ciphertext di editor non confermati, blocco readback, identità effettiva del nuovo shell/worker, ACK perso e nessun reinvio o cleanup di bozze estranee. Il selettore pubblico non cambia.
+Le prove di update usano due build Vite/SW P4 distinte; il transform del runner seleziona P3 solo per le regressioni legacy. Discovery: ciascun percorso in un solo shard per motore. Chromium e WebKit mobile HTTPS loopback non sostituiscono Safari/iPhone fisico. Verificare identità shell/SW, bozze cifrate, barriera di reload e ACK perso senza reinvio o pulizia estranea.
 
 ## Avvio locale diagnostico
 
@@ -161,16 +161,11 @@ ${{ matrix.command }} 2>&1 | tee "verification-${{ matrix.id }}.log"
 - MUST: nessun documento può affermare che “qualsiasi stderr” è automaticamente bloccante finché tale controllo non viene implementato.
 - SHOULD: warning inattesi, React `act(...)`, unhandled rejection e framework warning nelle suite candidate vanno corretti o spiegati; non sopprimerli indiscriminatamente per ottenere silenzio.
 
-## Protezione del branch `main` — snapshot GitHub del 20/11/2026
+<a id="protezione-del-branch-main--snapshot-github-del-20112026"></a>
 
-**Fonte e limiti:** export JSON `protect main branch (1).json` fornito dal product owner il 20/11/2026. È una fotografia della configurazione esterna, **non** un ruleset applicato dal repository né una verifica live permanente; rileggere i ruleset GitHub prima di integrare, modificare gate o attribuire garanzie attuali. Non dedurre dall'export l'assenza di altre regole a livello di repository/organizzazione.
+## Protezione del branch `main`
 
-- Ruleset repository `protect main branch` (ID `21862355`), `target: branch`, `enforcement: active`, selettore `~DEFAULT_BRANCH` (attualmente `main`).
-- `deletion` e `non_fast_forward`: impediscono rispettivamente l'eliminazione e il force-push sul branch protetto.
-- `pull_request`: modifiche via PR; **0** approvazioni obbligatorie, nessun code-owner reviewer imposto dal ruleset, **tutti i thread di review risolti** (`required_review_thread_resolution: true`); unico metodo di merge consentito: `squash`.
-- `required_status_checks`: controllo `Canonical Verification` associato all'integrazione GitHub App ID `15368`; `strict_required_status_checks_policy: true` (branch aggiornato rispetto alla base), `do_not_enforce_on_create: false`.
-- `required_linear_history`: cronologia lineare obbligatoria.
-- `bypass_actors: []`: nessuna eccezione esplicita nel ruleset esportato. Chi possiede i permessi per amministrare le regole può comunque modificarle: l'export non è una garanzia immutabile contro ogni scrittura.
+Prima di attribuire garanzie attuali, verificare i ruleset GitHub di repository e organizzazione: questo file non li applica.
 
 **Condotta operativa:** lavorare su branch e PR, mai fare push diretto o forzato su `main`; verificare l'HEAD di `main`, il candidato exact-SHA e il `Canonical Verification` richiesto, risolvere le conversazioni, usare solo squash merge quando autorizzato. Il ruleset GitHub e la CI versionata sono controlli distinti: né una descrizione in questo file né un test verde attestano da soli lo stato live delle protezioni.
 

@@ -1,6 +1,6 @@
 # Causal Metadata Garbage Collection - TheLogBook
 
-**Quando leggere:** vector clock, tombstone, stable frontier, compaction e replica retirement.
+**Ambito:** clock, tombstone e ritiro repliche nel motore causale legacy/P3. Per gli account pubblici usare il [contratto P4](account-online-sync.md).
 **Non inferire:** vincere un tie-break non prova la copertura causale necessaria per eliminare metadata.
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.

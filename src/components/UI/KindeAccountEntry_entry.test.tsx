@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { A, principal, verified, confirmed } from './KindeAccountEntryTestFixture';
+import { A, principal, verified } from './KindeAccountEntryTestFixture';
 import { KindeAccountEntry } from './KindeAccountEntry';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 import { readKindeCandidateAccess, revokeKindeCandidateSession, submitKindeHostedSignIn } from '../../lib/auth/kindeCandidateClient';
@@ -83,78 +83,16 @@ describe('Kinde candidate entry: identity and verified consent', () => {
         expect(submitKindeHostedSignIn).not.toHaveBeenCalled();
     });
 
-    it('connects accepted Kinde consent to an explicit, fenced candidate vault preparation without granting fitness', async () => {
+    it('keeps verified consent in preparation mode without the retired replica setup or a fitness grant', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue(verified);
         render(<KindeAccountEntry candidateMode="preparation" />);
-        expect(screen.queryByRole('button', { name: 'Continua' })).toBeNull();
         const consent = await screen.findByRole('button', { name: 'Conferma consenso' });
         for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box);
         fireEvent.click(consent);
-        await screen.findByRole('button', { name: 'Continua' });
+        await screen.findByText(/Identità e consenso verificati/);
+        expect(screen.queryByRole('region', { name: 'Preparazione account cifrato' })).toBeNull();
+        expect(screen.queryByRole('button', { name: /^Continua$/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
         expect(prepareKindeCandidateOwner).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole('button', { name: 'Continua' }));
-        await waitFor(() => expect(prepareKindeCandidateOwner).toHaveBeenCalledTimes(1));
-        expect(vi.mocked(prepareKindeCandidateOwner).mock.calls[0][0]).toMatchObject({
-            expected: { uid: A, fenceEpoch: 1, healthConsentRevision: 1 },
-            drainPendingJournal: true, retainDeviceVault: false,
-        });
-        await screen.findByText(/Archivio cifrato verificato nel percorso candidato/);
-        expect(screen.getByText(/funzioni fitness restano disabilitate/)).toBeDefined();
-    });
-
-    it('requires a verified journal outcome before publishing candidate readiness', async () => {
-        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
-            kind: 'email-verified', principal: { ...principal, healthConsentRevision: 1 },
-        });
-        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
-        vi.mocked(prepareKindeCandidateOwner).mockResolvedValueOnce({
-            kind: 'candidate-observed', checkpointRevision: 1, replicaOutcome: 'already-active',
-        }).mockResolvedValueOnce({
-            kind: 'candidate-observed', checkpointRevision: 1,
-            replicaOutcome: 'already-active', journalOutcome: 'acknowledged',
-            journalDrained: true,
-        });
-        render(<KindeAccountEntry candidateMode="preparation" />);
-        const continueButton = await screen.findByRole('button', { name: 'Continua' });
-        fireEvent.click(continueButton);
-        await screen.findByText(/Preparazione non ancora confermata/);
-        expect(screen.queryByText(/Archivio cifrato verificato nel percorso candidato/)).toBeNull();
-        fireEvent.click(continueButton);
-        await screen.findByText(/Archivio cifrato verificato nel percorso candidato/);
-        expect(prepareKindeCandidateOwner).toHaveBeenCalledTimes(2);
-        expect(vi.mocked(prepareKindeCandidateOwner).mock.calls.every(
-            ([args]) => args.drainPendingJournal === true && args.retainDeviceVault === false,
-        )).toBe(true);
-    });
-
-    it('keeps the candidate pending after an acknowledged partial batch', async () => {
-        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
-            kind: 'email-verified', principal: { ...principal, healthConsentRevision: 1 },
-        });
-        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
-        vi.mocked(prepareKindeCandidateOwner).mockResolvedValue({
-            kind: 'journal-pending', checkpointRevision: 2, replicaOutcome: 'already-active',
-            journalOutcome: 'acknowledged', pendingCount: 1,
-        });
-        render(<KindeAccountEntry candidateMode="preparation" />);
-        fireEvent.click(await screen.findByRole('button', { name: 'Continua' }));
-        await screen.findByText(/Preparazione non ancora confermata/);
-        expect(screen.queryByText(/Archivio cifrato verificato nel percorso candidato/)).toBeNull();
-        expect(prepareKindeCandidateOwner).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not report journal success when replica ownership is not confirmed', async () => {
-        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
-            kind: 'email-verified', principal: { ...principal, healthConsentRevision: 1 },
-        });
-        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
-        vi.mocked(prepareKindeCandidateOwner).mockResolvedValue({
-            kind: 'candidate-observed', checkpointRevision: 1,
-            replicaOutcome: 'reconciliation-required',
-        });
-        render(<KindeAccountEntry candidateMode="preparation" />);
-        fireEvent.click(await screen.findByRole('button', { name: 'Continua' }));
-        await screen.findByText(/Preparazione non ancora confermata/);
-        expect(screen.queryByText(/Archivio cifrato verificato nel percorso candidato/)).toBeNull();
     });
 });

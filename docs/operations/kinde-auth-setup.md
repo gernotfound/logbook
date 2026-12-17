@@ -1,6 +1,6 @@
 # Kinde — configurazione e verifiche del provider
 
-**Scopo:** guida stabile per il login TheLogBook. Non contiene checkpoint di PR né attesta la configurazione live. Il dettaglio storico dell'onboarding è nella [cronologia Git](https://github.com/gernotfound/logbook/blob/40f941bdd57e1f6e20dd66363317f1a1000dd1c5/docs/operations/kinde-auth-setup.md); per lo stato operativo usare la [guida corrente](current-guide.md) e l'[issue #1063](https://github.com/gernotfound/logbook/issues/1063). Valgono [AGENTS.md](../../AGENTS.md) e [lifecycle account](../../.agents/rules/account-lifecycle.md).
+**Scopo:** guida stabile per il login TheLogBook. Non contiene checkpoint di PR né attesta la configurazione live. Per lo stato operativo usare la [guida corrente](current-guide.md) e l'[issue #1063](https://github.com/gernotfound/logbook/issues/1063). Valgono [AGENTS.md](../../AGENTS.md) e [lifecycle account](../../.agents/rules/account-lifecycle.md).
 
 ## Architettura e applicazione
 

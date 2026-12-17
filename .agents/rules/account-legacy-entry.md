@@ -6,7 +6,7 @@
 
 **Autorità:** [Ciclo account](account-lifecycle.md), [`AGENTS.md`](../../AGENTS.md) e [Consenso salute](health-consent.md).
 
-**Applicabilità, readback del codice 05/12/2026:** `src/main.tsx` monta `GuestOnlyAuthProvider` e `KindeAccountSessionProvider`; `tests/fixtures/LegacyFirebaseAuthProvider.tsx` dichiara il proprio provider Firebase legacy *test-only* e non è l'entrypoint pubblico. I MUST seguenti preservano il comportamento e le regressioni del **percorso legacy conservato**, non impongono login Firebase, migrazione di utenti precedenti o un secondo writer nel nuovo sistema Kinde/Workers/D1. Le equivalenze di sicurezza da mantenere nel nuovo percorso vanno ricavate dai relativi contratti account, consenso e storage, non dal riuso dell'UID Firebase.
+**Ambito:** solo fixture Firebase isolate. [`src/main.tsx`](../../src/main.tsx) monta ospite e Kinde, non Firebase Auth. Per gli account pubblici usare il [contratto P4](account-online-sync.md); nessun riuso di UID o migrazione da Firebase.
 
 ## Verifica email e accesso account
 

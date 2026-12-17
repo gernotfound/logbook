@@ -6,7 +6,7 @@
 
 ## Stato corrente e sequenza di attivazione
 
-**Rollout identità A–C completato; smoke di nuovo login/sessione riuscito (10/12/2026).** Recovery è stata portata da sealed/1 a open/2 con GO specifico. Pin esterno e guard attivi su AuthGate e Kinde HTTP; quattro variabili GitHub di rilascio configurate. Il successivo rilascio 2.999.0 ha superato il gate combinato e il PO ha effettuato un nuovo login, con sessione verificata osservata in Chrome. Non ripetere apertura, provisioning o preparazione del pin. Le prove datate e i limiti sono nella [#1063](https://github.com/gernotfound/logbook/issues/1063#issuecomment-7586213131). Non è un PASS di C3/C5 o del fitness: il logout è riferito, replay, email/Google distinti e Safari fisico non sono attestati da questo smoke.
+**Rollout identità A–C completato.** Pin esterno e guard attivi su AuthGate e Kinde HTTP. Non ripetere apertura, provisioning o preparazione del pin. Per C3/C5 e fitness servono prove distinte, inclusi logout, replay, flussi email e Google e Safari su un iPhone reale.
 
 Questa guida descrive i controlli correnti; eventuali transizioni future richiedono un nuovo mandato specifico.
 

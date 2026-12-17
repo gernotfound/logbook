@@ -2,7 +2,7 @@
 
 ## Ambito e precondizioni
 
-**Leggere esclusivamente per manutenzione delle suite isolate del precedente trasporto**, non per il normale sviluppo. Per comportamento, timer e receipt del candidato Workers/D1 consultare [contratto D1](../.agents/rules/storage-cloudflare-candidate.md) e codice effettivo. Gli invarianti di journal, recovery e sessione seguenti sono oracoli delle suite, non prove del runtime pubblico. Il guest non effettua replica remota.
+**Ambito:** regressioni isolate del vecchio trasporto causale. Non usare queste prove per il runtime pubblico: per bozze, timer e ricevute account seguire il [contratto P4](../.agents/rules/account-online-sync.md). L’ospite non replica sul server.
 
 `local-pending` è uno **stato del client** (`syncHealth`), non il formato del journal e, da solo, **non prova** che un batch sia presente e durevole in IndexedDB. Una barriera preliminare può segnalare `local-pending` prima della lettura dell'envelope; dopo un errore di trasporto, la classificazione richiede invece la prova del batch riproducibile. Non usare un indicatore UI come attestazione di persistenza o consegna.
 

@@ -4,7 +4,8 @@ import { useKindeAccountSession } from './useKindeAccountSession';
 import { KindeAccountSessionContext, type KindeAccountMode } from './kindeAccountSessionContext';
 
 /** One observer for either view; selecting the account flow is not a grant.
- * Its fitness realm still needs verified consent, owner, vault and replica. */
+ * P4 fitness requires a verified session, consent, owner and a ready vault,
+ * not a replica registration. */
 export function KindeAccountSessionProvider({
     children, mode = 'identity', guestTransferIssuerOrigin,
 }: {

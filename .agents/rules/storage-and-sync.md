@@ -8,11 +8,11 @@
 
 **Stato:** le integrazioni Cloudflare fitness sono parte della baseline aperta dal 12/12; il selettore e il readback del rilascio sono distinti. Lo stato di rilascio documentato è nella [guida operativa](../../docs/operations/current-guide.md); le prove datate non certificano il provider corrente.
 
-**Ambito dei protocolli:** le regole del journal causale, delle repliche e del replay qui sotto descrivono Protocol 3/Envelope 5, ancora baseline pubblica, non il writer target. Per account Protocol 4/Envelope 6 seguire [account online-first](account-online-sync.md); restano comuni durabilità prima della rete, isolamento, cifratura, fail-closed, Recovery e barriera PWA. Guest invariato.
+**Account pubblici:** usare [P4/Envelope 6](account-online-sync.md). Journal causale, repliche e replay P3/Envelope 5 sotto valgono per i percorsi legacy e le regressioni isolate, non per il writer pubblico. Restano comuni persistenza prima della rete, isolamento, cifratura, fail-closed, Recovery e protezioni PWA. Ospite invariato.
 
 ## Percorsi Cloudflare e replica candidata
 
-Le integrazioni Kinde/Workers/D1 (claim/retirement, receipt, cloud key, recovery e prove di consenso) sono nel [contratto di replica candidata](storage-cloudflare-candidate.md). Consultarlo quando il task attraversa il confine remoto; la sua implementazione non prova che il fitness account sia pubblico. Gli invarianti locali e causali restano qui.
+Per gli account pubblici consultare il [contratto P4](account-online-sync.md). Il [contratto sulle repliche P3](storage-cloudflare-candidate.md) vale solo per percorsi legacy e regressioni isolate (`claim`, `retirement`, ACK causale). Gli invarianti locali comuni restano in questa guida.
 
 ## Contratti collegati
 
@@ -36,16 +36,16 @@ Le integrazioni Kinde/Workers/D1 (claim/retirement, receipt, cloud key, recovery
 
 ## Architettura di storage
 
-**Modello:** i livelli e i namespace locali sono distinti dalla replica Workers/D1, candidata nel [contratto dedicato](storage-cloudflare-candidate.md). La tabella non attesta il fitness pubblico.
+**Modello:** i livelli locali sono comuni. Per gli account pubblici vale il [contratto P4](account-online-sync.md); le repliche restano nel [contratto legacy P3](storage-cloudflare-candidate.md).
 
 L'architettura distingue quattro livelli di storage con ruoli diversi:
 
 | Livello | Tecnologia | Ruolo | Dati principali |
 |---|---|---|---|
 | **Stato operativo** | Zustand (`useAppStore`) | Stato in memoria, single source of truth per i componenti React | Tutto `UserData`, `localWorkout`, `syncing`, `saveError`, `compatibilityStatus` |
-| **Persistenza locale principale** | IndexedDB (`idb-keyval`) | Copia locale transazionale asincrona dell'envelope dati V5 | Chiave `logbook:v2:${owner}`; `v2` è namespace storage storico e NON è la versione dell'envelope |
+| **Persistenza locale principale** | IndexedDB (`idb-keyval`) | Persistenza cifrata e transazionale: Envelope 6 per P4, V5 per P3 legacy | Chiave `logbook:v2:${owner}`; `v2` è namespace storage storico e NON è la versione dell'envelope |
 | **Persistenza sincrona** | `localStorage` | Dati che richiedono salvataggio sincrono, preferenze e code boundary-specific | Namespace owner-scoped `logbook:v2:${owner}:*`, flag auth/guest, workout/timer e bozze |
-| **Replica remota** | Workers/D1 (candidato) | Sincronizzazione cloud e condivisione cross-device | Root e shard mensili cifrati |
+| **Persistenza remota account** | Workers/D1 | P4: server autorevole, una sessione attiva. Repliche solo in P3 legacy. | Root e shard mensili cifrati |
 
 **MUST:** il guest si avvia e opera offline da IndexedDB e dai record device pertinenti. L'account apre e modifica il diario solo online dopo readiness trusted; la disconnessione invalida l'accesso e i testimoni di modifica, non la durabilità dei dati già sigillati.
 
@@ -113,7 +113,7 @@ Un documento remoto presente senza marker data/sync correnti è incompatibile; n
 
 **MUST:** introdurre una migrazione soltanto quando esiste un formato già rilasciato e supportato da preservare. Gli eventuali step N→N+1 devono essere puri, deterministici e privi di side effect, eseguiti in sequenza senza salti, e devono coprire esplicitamente tutti gli scope persistiti pertinenti. Fino ad allora versioni diverse da quelle correnti sono rifiutate senza riscrittura.
 
-### Guest→Kinde: marker preparatorio cifrato, non ancora transazione cross-owner (CF-03)
+### Storico CF-03: marker ospite V5 (non procedura P4)
 
 L'Envelope V5 ora ammette l'opzionale `guestKindeHandoff` **solo**
 nell'owner `guest`, con parser strict `guestKindeHandoffRecord.ts`.
@@ -241,7 +241,7 @@ La pipeline V4 mantiene debounce e protocollo causale delle milestone precedenti
 
 **MUST:** prima dell'arbitraggio del singolo field, un descendant deve coprire causalmente lo stamp ancestor e la sua eventuale barriera delete. Una write ancestor rivaluta i descendant visibili e i candidate nascosti: soltanto quelli che coprono tale contesto e soddisfano la guard possono essere riapplicati. L'ordine totale sceglie il winner fra i contender ammissibili dello stesso field; superare un ancestor nel tie-break non dimostra copertura causale. Un contender bloccato avanza solo il frontier documentale, senza riscrivere lo stamp ancestor.
 
-Il primo account reale nasce direttamente su Sync Protocol 3. Metadata cloud/local/backup con Protocol 1 o 2 sono fuori baseline e vengono rifiutati senza riscrittura; da questo punto in poi eventuali nuove migrazioni sync devono essere introdotte solo per versioni realmente persistite dopo il lancio. Client futuri restano fail-closed secondo le regole di schema evolution.
+Per le sole regressioni P3, i formati Protocol 1/2 sono rifiutati senza riscrittura. Per gli account pubblici non migrare V5/P3.
 
 I boundary bulk — bootstrap/initialize, hydration, guest→account merge, import/restore e recovery — possono continuare a usare il percorso snapshot `saveUserData/commitLocal`. Non costituiscono il percorso normativo per una normale mutazione utente. L'allowlist canonica e il boundary checker sono documentati in `.agents/rules/domain-operations.md`.
 
@@ -392,7 +392,7 @@ Gli aggiornamenti PWA sono differibili. Prima del reload: flush delle bozze, att
 
 ## Merge deterministico (Guest → Cloud)
 
-Il candidato **guest→Kinde/D1** richiede escrow, importazione account atomica, staging cifrato, receipt D1, ACK locale e readback/completion verificati; nessuna scorciatoia di merge locale autorizza il completamento o il fitness pubblico. Fonti: [Storage Cloudflare candidato](storage-cloudflare-candidate.md), `src/lib/auth/kindeCandidateGuestTransferD1Orchestrator.ts` e `src/lib/auth/kindeCandidateGuestTransferCompletion.ts`.
+Per il [trasferimento ospite P4](account-online-sync.md) proteggere sorgente ed escrow, confermare l’intero trasferimento e rileggerlo. Un merge locale non prova il completamento né autorizza il fitness.
 
 La policy business di `mergeUserData()` conserva l'unione deduplicata degli array con ID con priorità guest in collisione, il merge per data/ID dei record giornalieri e i valori scalari guest valorizzati. **Eccezione di sicurezza:** `legalConsent` resta quello dell'account; il guest non autorizza il trattamento account. “Guest wins” non dimostra maggiore recenza: verificare implementazione e test prima di cambiarlo. La pianificazione nutrizionale mantiene il proprio conflitto e le regole di origine in [Modello dati](data-model-and-zod.md).
 
@@ -405,8 +405,8 @@ La policy business di `mergeUserData()` conserva l'unione deduplicata degli arra
 - **Guest:** operatività locale offline completa, owner/generazione e consenso locale indipendenti. Nessuna nuova dipendenza da account o rete.
 - **Account:** connessione e readiness trusted per aprire il diario e creare nuove modifiche, anche bozze ed import/restore. Disconnessione osservata sospende vista/editor e invalida il permesso di editing; riconnessione richiede nuova prova sessione/consenso/owner e archivio. `navigator.onLine` falso è un rifiuto, vero non prova accessibilità del backend, validità di sessione o ACK. Non promettere rilevazione istantanea di guasti di rete non osservati. Se un salvataggio ammesso online non raggiunge il backend, classificare l'esito con le prove del journal/receipt e sospendere nuovi intenti fino a nuova readiness. Non usare il segnale di rete come prova di assenza di commit.
 - **Durabilità e recovery:** business state e journal cifrato nello stesso commit IndexedDB prima della rete; controllare connessione e fence dentro il commit dei nuovi intenti. Una caduta dopo commit preserva l'intento, le bozze già sigillate, batch immutabile e ricevute. La riconciliazione può essere eseguita solo sotto nuova autorizzazione trusted, usando l'intento esatto; nessuna ripetizione dell'azione utente, ACK fittizio, purge o riscrittura su errore. Restano recuperabili i journal già persistiti dalla baseline precedente, anche quelli creati allora offline. Un eventuale status non-plaintext di salvataggio non concede editing. Revoca locale pending, diritti, erasure, guest handoff e verifica read-only per reload/recovery non sono nuovi intenti fitness.
-- **Baseline Protocol 3:** cinque membership e sedici coordinate restano attive fino al cutover verificato; non ridurre il cap o ritirare automaticamente per simulare il nuovo modello. [Contratto target](account-online-sync.md) sostituisce il requisito di mantenere le repliche.
-- **Caso A→B→A (target):** il nuovo login invalida la sessione precedente; al rientro nessun replay automatico dei vecchi intenti, anche con lo stesso owner. Preservare le prove e i dati cifrati; recupero esplicito secondo [contratto target](account-online-sync.md). Il runtime Protocol 3 deve ancora essere sostituito.
+- **Regressioni P3:** mantenere l’invariante delle cinque membership e sedici coordinate nelle fixture. Non usarlo per gli account pubblici né ritirare membership nei provider. [Contratto P4](account-online-sync.md).
+- **Account P4, A→B→A:** un nuovo login invalida la sessione precedente; al rientro conservare prove e bozze cifrate, senza reinviare vecchi intenti. Vedi [contratto P4](account-online-sync.md).
 - **Evoluzione autorizzata:** sostituire Protocol 3 per gli account con il [contratto online-first](account-online-sync.md); versionamento e compatibilità dati effettivi secondo [evoluzione](../../docs/architecture/cloudflare-contract-evolution.md). Non riusare il fresh start.
 
 ## Gate di regressione

@@ -1,6 +1,6 @@
-# API private — replica cifrata, consenso e chiavi candidate
+# API private — consenso, chiavi e riferimento replica legacy
 
-**Quando leggere:** read cifrato, rights-only, full-schema, consenso iniziale, ADK/KEK, policy e limiti del trasporto D1.
+**Quando leggere:** consenso, rights-only e chiavi. Le sezioni replica/ACK causale descrivono P3; per il writer degli account pubblici usare il [contratto P4](../../.agents/rules/account-online-sync.md).
 
 **Non inferire:** test isolati o status 200 non attestano consenso cloud, dati accessibili o GO pubblico.
 
@@ -66,48 +66,14 @@ Even an A→B→A tab switch with equal revisions must reject the middle
 owner; a missing control UID fails closed. The adapter cannot claim a
 replica or open the local vault or authorize public fitness.
 
-
-
-## CF-03/05 full-schema trusted flow regression (15 November 2026)
-
-The signed *synthetic* Kinde callback, first health consent, cloud-ADK
-provision and replica-claim integration tests now apply the **entire current
-D1 schema (0001–0010)**. The previous eight-migration fixture could report
-a successful replica claim after consent without a wrapped ADK, because it
-never installed the 0009 write fences. The full-schema scenario must deny a
-claim before key provision **without a receipt, membership, or revision
-change**, then grant it only after the real cloud-key HTTP worker stores
-matching wrapped ADK and issuance metadata. A second owner is independently
-fenced, provisioned and registered. Key HTTP tests additionally assert the
-owner-specific SQL grant disappears on withdrawal while rights-only access
-to an existing key remains permitted.
-
-These checks exercise real candidate Worker/SQLite logic, not an active
-Kinde tenant or deployed HTTP endpoint. Do not configure a public route,
-cloud KEK or real health data based on synthetic CI success.
-
-
 This API is private; only allowlisted routes are reachable through the first-party fitness v2 gateway. The device vault and IndexedDB journal remain the local persistence boundary.
 
-- Schema: migrations/0001_encrypted_replica.sql through
-  migrations/0011_integer_cloud_key_clock.sql. Remote isolated D1 schema
-  readback evidence dated 15/11/2026 covers 0001–0010 only; it does not
-  attest the later integer-clock migration 0011. Local-only rollback is **destructive,
-  disposable-only** rollback in rollback/ (never apply it to user data).
+- Local rollback in `rollback/` is destructive and for disposable databases only.
+  Never apply it to user data.
 - Local-only Wrangler configuration: wrangler.local.jsonc; placeholder database
   ID, workers.dev and preview URLs disabled, no domain route or public fixture.
   Do NOT replace the local placeholder with a remote database ID.
-- Provider verification 2026-11-13: isolated **EU-jurisdiction** D1 resource
-  `thelogbook-cf02-eu-isolated-20261113` (UUID
-  `9aa51833-8adc-495f-bdfc-93b5542e8023`) was provisioned without
-  a public Worker/domain. **At that 13 November checkpoint** only
-  0001–0008 were applied; subsequent [manual workflow #43702489692](https://github.com/gernotfound/logbook/actions/runs/43702489692)
-  and independent Cloudflare readback on 15 November confirmed **0001–0010**.
-  The original migration 0001 was accepted (6 tables,
-  5 triggers). Synthetic CAS and consent-regression requests were rejected,
-  and a late failed statement rolled back an earlier receipt insert. This
-  proves SQL behavior on remote D1, NOT HTTP Worker/Auth, quota or runtime.
-- **B-01 (merged to main, applied to isolated EU D1 on 15/11):** migration 0009 adds a shared
+- **B-01:** migration 0009 adds a shared
   active-owner/key grant and SQL fences for receipt insertion, replica mutation,
   direct document/replica writes and control revision advances. A valid grant
   needs an actual wrapped ADK row and an issuance marker matching uid, consent
@@ -121,7 +87,7 @@ This API is private; only allowlisted routes are reachable through the first-par
   separate authorized remediation, not an automatic reset. SQLite regression
   coverage uses all migrations, but neither real D1 enforcement nor authenticated
   end-to-end browser integration is certified by that test.
-- **B-02 (merged to main, applied to isolated EU D1 on 15/11):** 0010
+- **B-02:** migration 0010
   introduces an immutable owner-scoped `health_erasure_finalizations` terminal
   receipt, `health_erasure_jobs.completed_at_ms`,
   `health_erasure_jobs.erased_before_revision`,
@@ -403,8 +369,7 @@ or an ambiguous readback must still fail closed.
   WebCrypto codec, D1/SQLite triggers, private AuthGate, lost response,
   concurrent issuance, wrong KEK/AAD, missing key, revocation and rights-only.
   These synthetic tests do not prove Kinde login or recovery of the actual
-  stored KEK. A later Cloudflare readback confirms only that the private API
-  Worker and its secret binding exist, **not** functional fitness cloud access.
+  stored KEK.
 
 ## CF-05 HTTP key boundary
 
