@@ -13,7 +13,7 @@ Miglioramenti dell’app emersi in chat. La lista non autorizza modifiche al cod
 ## 2. Bozze negli editor: verificare la copertura
 
 - [ ] Verificare che tutti gli editor dell’account rispettino la regola già applicata da Codex: una vecchia bozza divergente non genera avvisi né scelte, non sovrascrive il dato online e rimane cifrata. Gli errori e le conferme mancanti di un salvataggio appena richiesto restano visibili.
-- [ ] Nelle verifiche automatiche distinguere bozza compatibile (può riaprirsi), bozza divergente (resta nella copia di recupero senza alterare dati o totali) e salvataggio corrente fallito o non confermato (va segnalato). Coprire almeno un valore semplice e un dato composto.
+- [ ] Nelle verifiche automatiche distinguere bozza compatibile (può riaprirsi), bozza divergente (non altera dati o totali e non è scaricabile) e salvataggio corrente fallito o non confermato (va segnalato). Coprire almeno un valore semplice e un dato composto.
 - [ ] Simulare la perdita e il ritorno della connessione durante un allenamento: se l’app ha già conservato sul dispositivo le 10 ripetizioni inserite, non perderle né presentarle come salvate online. Alla riconnessione, riprendere la bozza se compatibile; se diverge, lasciare il dato online intatto e tenere la bozza in silenzio.
 - [ ] Se restano eccezioni o regole duplicate, correggere solo quei punti. Riutilizzare la regola comune senza riscrivere il salvataggio né appiattire le differenze tra un campo singolo e dati composti, come un allenamento.
 
@@ -25,7 +25,8 @@ Miglioramenti dell’app emersi in chat. La lista non autorizza modifiche al cod
 
 - [ ] Per gli account, mantenere il download dei propri dati, anche dopo la revoca del consenso. L’esportazione è consultabile, non reimportabile.
 - [ ] Ritirare il backup ripristinabile del diario e il relativo flusso di caricamento, anteprima e ripristino. Verificare anche che il percorso non resti utilizzabile dal server solo perché sparisce il pulsante.
-- [ ] Preservare e verificare separatamente l’esportazione dopo la revoca, il recupero delle bozze e il ripristino tecnico del servizio. Non rimuovere la protezione dei dati né cambiare database, migrazioni o modalità ospite con questa voce.
+- [ ] Non offrire sezioni, pulsanti o download per le copie di recupero delle bozze; non includerle nell’esportazione dei dati del diario. Se esiste già un percorso di download dedicato, ritirarlo.
+- [ ] Mantenere separati l’esportazione dopo la revoca, la ripresa interna delle bozze compatibili e il ripristino tecnico del servizio. Nessuna decisione in questa voce sulla durata delle bozze divergenti; non cambiare database, migrazioni o modalità ospite.
 
 ## 5. Verifica finale della PR
 
