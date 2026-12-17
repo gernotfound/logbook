@@ -76,8 +76,8 @@ try {
     ...(pwaWithKindeBridge ? { build: pwaWithKindeBridge, plugins: [legacyPrevious.plugin] } : {}) });
   legacyPrevious?.assertSelected();
   // Two genuine production bundles generate distinct precache manifests.
-  // Only the release label changes; both use this candidate's code and the
-  // inert public Firebase/Vercel configuration. The alternate bundle never replaces dist/.
+  // Both builds use the same test configuration and different release labels.
+  // Preview servers are local; the alternate bundle never replaces dist/.
   if (needsUpgradeBundle) {
     const legacyNext = pwaWithKindeBridge ? legacyAccountTestBuild() : null;
     await build({
