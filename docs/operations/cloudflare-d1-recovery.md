@@ -15,22 +15,9 @@ locali o CI con dati sintetici. Su Cloudflare sono consentiti soltanto
 inventari e verifiche non distruttive; nessuna nuova D1 test/staging.
 Nessun ripristino storico D1 è previsto; le prove locali di immagini obsolete sono regressioni negative, non una procedura da attivare.
 
-**Manifesto legacy da non distribuire:** `cloudflare/recovery/wrangler.isolated.jsonc`
-continua a descrivere la D1 isolata del **16/11/2026**, non la D1 Recovery
-Production fresh start. È ancora letto dal test locale
-`tests/cloudflare/cf08-independent-owner-fence.node.mjs`, che ne valida la
-forma storica; la sua presenza nel repository **non** autorizza creazione,
-riattivazione, migrazioni o collegamenti verso quella D1. Anche
-`scripts/verify-cloudflare-recovery-d1-schema.mjs` conserva identificatori
-storici: non usarlo come preflight del target Production. La coppia corrente
-è nei manifesti dei Worker privati `cloudflare/api/wrangler.isolated.jsonc`
-e `cloudflare/auth/wrangler*.isolated.jsonc`; verificare comunque i binding
-sul provider prima di operare. Nessun workflow Production esaminato in
-questa verifica distribuisce il manifesto Recovery legacy.
-
 ## Preflight corrente — registro armed, non baseline sigillata
 
-Verificare il ledger/schema della coppia Production con il gate release corrente e il registro/Worker con il controllo combinato armed qui sotto. Il precedente preflight sigillato, `scripts/verify-cloudflare-production-recovery-preflight.mjs`, è esclusivamente storico: non sigillare né ricreare il registro per farlo passare. Il vecchio verificatore della D1 di collaudo non è utilizzabile in Production. Non usare bookmark, conteggi aggregati o assenza di eventi Audit Logs come prova di recuperabilità o continuità.
+Verificare il ledger/schema della coppia Production con il gate release corrente e il registro/Worker con il controllo combinato armed qui sotto. Non usare bookmark, conteggi aggregati o assenza di eventi Audit Logs come prova di recuperabilità o continuità.
 
 ## Controllo combinato D1 + Worker
 
