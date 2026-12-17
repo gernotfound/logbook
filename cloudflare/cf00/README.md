@@ -24,11 +24,11 @@ Per abilitare le route del Worker durante un test HTTP locale, creare un file no
 
 Dopo l'avvio si possono inviare richieste POST, con header `x-cf00-secret`, agli endpoint `/__cf00/init`, `/__cf00/write`, `/__cf00/state`, `/__cf00/receipt`, `/__cf00/plan` e `/__cf00/password?algorithm=scrypt|pbkdf2|scrypt-lifecycle`. `/__cf00/init` azzera **solo** le righe del proprietario sintetico nelle tabelle `cf00_*`.
 
-## Prova remota temporanea storica (Durable Object, senza credenziali)
+## Test locali nella CI
 
-Il runner remoto temporaneo è ritirato. Restano `npm run test:cf00` nel gate canonico (`test:pwa:m7`) e il [workflow PR-only locale](../../.github/workflows/cf00-workerd-local.yml), che usa workerd, D1 e Durable Object sintetici senza deploy. Non ritirare queste prove senza copertura equivalente.
+Il gate canonico esegue `npm run test:cf00` con `test:pwa:m7`. Il [workflow PR-only locale](../../.github/workflows/cf00-workerd-local.yml) usa workerd, D1 e Durable Object sintetici senza deploy. Non ritirare queste prove senza copertura equivalente.
 
-**Limiti probatori:** la latenza wall-clock non misura la CPU fatturata. Un runtime che rifiuta i parametri della KDF non autorizza a ridurli. Le fixture non attestano quote Free, concorrenza D1 reale o flussi Auth. Non riscattare account temporanei né creare risorse per ripetere la prova ritirata.
+**Limiti probatori:** la latenza wall-clock non misura la CPU fatturata. Un runtime che rifiuta i parametri della KDF non autorizza a ridurli. Le fixture non attestano quote Free, concorrenza D1 reale o flussi Auth.
 
 ## Limiti storici del prototipo
 
