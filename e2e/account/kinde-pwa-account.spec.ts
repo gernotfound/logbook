@@ -1365,6 +1365,55 @@ test('P4 reopens verified workout history and keeps the previous encrypted edit'
     }, { onlineAccount: true });
 });
 
+test('P4 starts a fresh workout when another device closed the old active draft', async ({ browser }) => {
+    test.setTimeout(120_000);
+    await withKindeHostedPwa(browser, async ({ first, second, receipts }) => {
+        await first.bringToFront();
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        const open = async (page: Page) => {
+            await openKindeAccountArchive(page, 'training', 'Sessione');
+            return page.getByRole('region', { name: 'Allenamento account', exact: true });
+        };
+        const start = async (workout: ReturnType<Page['getByRole']>) => {
+            await workout.getByRole('button', { name: 'Allenamento libero', exact: true }).click();
+            await workout.getByRole('button', { name: 'Energia: 4 su 5' }).click();
+            await workout.getByRole('button', { name: 'Inizia allenamento', exact: true }).click();
+        };
+        const firstWorkout = await open(first);
+        await start(firstWorkout);
+        await expect.poll(receipts).toBe(1);
+        await firstWorkout.getByRole('button', { name: 'Avvia recupero', exact: true }).click();
+        await expect(firstWorkout.getByRole('button', { name: 'Pausa recupero' })).toBeVisible();
+
+        await second.bringToFront();
+        await signIn(second);
+        const secondWorkout = await open(second);
+        await secondWorkout.getByRole('button', { name: 'Riprendi allenamento', exact: true }).click();
+        await secondWorkout.getByRole('button', { name: 'Termina allenamento', exact: true }).click();
+        await secondWorkout.getByRole('button', { name: 'Umore: 4 su 5' }).click();
+        await secondWorkout.getByRole('button', { name: 'Salva e termina', exact: true }).click();
+        await expect.poll(receipts).toBe(2);
+
+        await first.bringToFront();
+        await first.reload();
+        await signIn(first);
+        await open(first);
+        await firstWorkout.getByRole('button', { name: 'Riprendi allenamento', exact: true }).click();
+        await expect(firstWorkout.getByText('La seduta condivisa è cambiata o il salvataggio va verificato. La copia sul dispositivo è conservata.')).toBeVisible();
+        await expect(firstWorkout.getByRole('button', { name: 'Sincronizza seduta' })).toHaveCount(0);
+        await firstWorkout.getByRole('button', { name: 'Chiudi e conserva seduta' }).click();
+        expect(receipts()).toBe(2);
+        await start(firstWorkout);
+        await expect.poll(receipts).toBe(3);
+        await expect(firstWorkout.getByText('La bozza precedente resta nella copia di recupero.')).toBeVisible();
+        await expect(firstWorkout.getByRole('button', { name: 'Avvia recupero', exact: true })).toBeVisible();
+    }, { onlineAccount: true });
+});
+
 test('P4 food creation shares one encrypted draft between archive and meals, without automatic save', async ({ browser }) => {
     test.setTimeout(120_000);
     await withKindeHostedPwa(browser, async ({ first, receipts, activeReplicaCount }) => {

@@ -2427,6 +2427,88 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
+    it.each([false, true])('reopens the verified workout without reusing a closed session or its timer (closed: %s)', async closed => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        const name = 'draft:active-workout';
+        const slot = protectedDeviceKey(name, owner);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const original = {
+                id: 'existing-active', date: '2026-11-20', routineName: 'Seduta originale',
+                globalStartTime: Date.now() - 60_000, exercises: [],
+            };
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'active-workout.set', workout: original },
+            })).toEqual({ kind: 'acknowledged' });
+            const first = await openKindeOnlineFitnessRealm(options);
+            let sealed: string;
+            try {
+                const earlier = await first.openWorkoutDraft();
+                earlier.write({ ...earlier.initial,
+                    workout: { ...earlier.initial.workout, routineName: 'Seduta in bozza' },
+                    timer: { version: 1, state: 'running', startTime: original.globalStartTime, accumulated: 0 },
+                });
+                sealed = earlier.resumeWitness()!;
+                expect(sealed).toMatch(/^tlb-sealed:v1:/);
+            } finally { first.close(); }
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 2),
+                operation: closed ? { type: 'active-workout.set', workout: null, deletedWorkoutId: original.id }
+                    : { type: 'active-workout.set', workout: { ...original, routineName: 'Seduta attuale' } },
+            })).toEqual({ kind: 'acknowledged' });
+
+            const next = await openKindeOnlineFitnessRealm(options);
+            let publishedId: string | undefined;
+            try {
+                await expect(next.openWorkoutDraft(undefined, sealed)).rejects.toThrow('Ripresa automatica non verificabile');
+                expect(localStorage.getItem(slot)).toBe(sealed);
+                if (closed) {
+                    const old = await next.openWorkoutDraft();
+                    expect(old.initial.stale).toBe(true);
+                    await expect(next.saveWorkoutDraft(old)).rejects.toThrow('La seduta condivisa è cambiata');
+                    old.close();
+                }
+                const draft = await next.openWorkoutDraft(closed ? { kind: 'free' } : undefined);
+                expect(draft.initial.stale).toBe(false);
+                expect(draft.hasRetainedInput).toBe(true);
+                if (closed) {
+                    expect(draft.initial.workout.id).not.toBe(original.id);
+                    expect(draft.initial.timer.state).toBe('stopped');
+                } else expect(draft.initial).toMatchObject({
+                    workout: { id: original.id, routineName: 'Seduta attuale' },
+                    timer: { state: 'running', startTime: original.globalStartTime },
+                });
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+
+                publishedId = draft.initial.workout.id;
+                draft.write({ ...draft.initial, workout: {
+                    ...draft.initial.workout, routineName: 'Seduta confermata',
+                    globalStartTime: draft.initial.workout.globalStartTime ?? Date.now(),
+                } });
+                expect(await next.saveWorkoutDraft(draft)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+                const resumed = await next.openWorkoutDraft();
+                expect(resumed.initial.workout).toMatchObject({ id: publishedId, routineName: 'Seduta confermata' });
+                expect(await next.closeWorkoutDraft(resumed, { kind: 'delete' })).toMatchObject({
+                    outcome: { kind: 'cloud-acknowledged' }, draftCleared: true,
+                });
+                expect(next.snapshot()?.data.activeWorkout).toBeNull();
+                const retired = await next.openWorkoutDraft();
+                expect(retired.initial.stale).toBe(true);
+                expect(retired.resumeWitness()).toBeNull();
+                expect(f.count('online_sync_receipts', uid)).toBe(4);
+            } finally { next.close(); }
+
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const evidence = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                expect(JSON.parse(evidence.device.recovery[name]).data).toMatchObject({ evidenceOnly: true, submitted: false,
+                    workout: { id: publishedId },
+                    onlineRetained: [{ workout: { id: original.id, routineName: 'Seduta in bozza' }, timer: { state: 'running' } }],
+                });
+            } finally { grant.release(); }
+        } finally { f.close(); }
+    });
+
     it('reopens the exact workout and timer after aborting its closure transaction', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
