@@ -13,7 +13,7 @@ import { createKindeErasureProviderRuntime } from './kinde-erasure-provider-runt
 import { runKindeInactivityDryRunTick } from './kinde-inactivity-dry-run.mjs';
 import { runKindeInactivityEnqueueTick } from './kinde-inactivity-enqueue-scheduler.mjs';
 
-// Private CF-06 scheduled worker without a public fetch route.
+// Candidate-only D1 erasure worker. No public fetch, route or cron binding.
 // Terminal key erasure requires migration 0010: a single SQL INSERT atomically
 // destroys the wrapped ADK and records the complete, generation-fenced proof.
 const MAX_ROWS_PER_STEP = 4;
@@ -384,7 +384,8 @@ async function claimErasureLane(db, recoveryDb) {
 
 export default {
   async scheduled(event, env) {
-    // A cron does not authorize erasure. The isolated manifest has no opt-in.
+    // A future cron must not start irreversible erasure merely because the
+    // Worker was deployed. The candidate manifest does not bind this flag.
     // Pausing leaves all queued jobs and their leases intact for recovery.
     if (env?.CF06_ERASURE_RUN_ENABLED !== 'enabled') return { outcome: 'paused' };
     let mode = env.CF06_ERASURE_RUN_MODE;
