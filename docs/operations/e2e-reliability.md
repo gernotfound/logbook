@@ -19,8 +19,6 @@ Due build dello stesso codice non provano una migrazione storica. Una regression
 
 ## Scenari autenticati e di recupero — stato dopo la dismissione
 
-La precedente lista di collaudi live (storico [#375](https://github.com/gernotfound/logbook/issues/375)) richiedeva account sintetici su un cloud indipendente, mai dati utente reali. **Non è più una procedura eseguibile sull'infrastruttura attuale.**
-
 - **Si continuano a eseguire** prove deterministiche di isolamento owner, consenso e revisioni, logout protetto, guest→account, replica, reload, offline, errori di autorizzazione e recovery tramite Vitest, emulatori e Playwright locali.
 - **Durante lo sviluppo**, su Production sono ammissibili solo smoke mirati e non distruttivi già autorizzati: autenticazione normale, navigazione, letture e verifica di asset/errori/deploy. Annotare SHA/release, browser, dispositivo ed esito. Non fare stress, reset, restore, fault injection distruttiva o scritture conflittuali sui database in uso.
 - **Per il GO finale**, [#1063](https://github.com/gernotfound/logbook/issues/1063) coordina **un solo percorso integrato** sulla normale PWA con un owner espressamente autorizzato e dati fittizi, dopo i gate pertinenti: consenso, ADK, journal, ricevute, secondo dispositivo, revoca e diritti. Cancellazione sanitaria/account e altre operazioni irreversibili richiedono GO specifico e verifica dell'impatto; la scelta di Production non le autorizza implicitamente. Errori di rete, crash, quota, restore e altri casi distruttivi rimangono nelle fixture locali/CI.
