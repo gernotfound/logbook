@@ -91,7 +91,7 @@ describe('Kinde candidate entry: identity and verified consent', () => {
         fireEvent.click(consent);
         await screen.findByText(/Identità e consenso verificati/);
         expect(screen.queryByRole('region', { name: 'Preparazione account cifrato' })).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Continua', exact: true })).toBeNull();
+        expect(screen.queryByRole('button', { name: /^Continua$/ })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
         expect(prepareKindeCandidateOwner).not.toHaveBeenCalled();
     });
