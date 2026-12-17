@@ -181,11 +181,9 @@ vincoli FK e schema completo contro tutte le migrazioni locali
 applicativa/Recovery. Il readback Production mostra inoltre due tabelle
 create dal provider, `_cf_KV` e `d1_migrations`: non si ignorano
 indiscriminatamente. Il loro SQL deve corrispondere al DDL del provider
-attualmente verificato, e tutte le righe ordinate di `d1_migrations`
-(id e nome) devono corrispondere senza lacune ai **23/5** file
-di migrazione correnti (applicativa/Recovery al checkpoint 05/12/2026);
-il confronto effettivo è sempre con il manifest locale completo, non
-con un numero fisso scritto nel runbook. Un dump che omette i metadati D1 fallisce chiuso: non
+attualmente verificato. Per ciascun database, le righe ordinate di
+`d1_migrations` (ID e nome) devono corrispondere senza lacune al manifest
+locale completo delle migrazioni. Un dump che omette i metadati D1 fallisce chiuso: non
 ricostruire artificialmente un registro di migrazioni per farlo passare.
 Il formato interno del provider potrebbe cambiare e richiedere una
 nuova verifica esplicita, senza allentare automaticamente il gate.
