@@ -7,7 +7,7 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Ambito:** le regole di replay e journal causale sotto riguardano guest/Protocol 3. Per il candidato account Protocol 4 seguire [account online-first](account-online-sync.md): sessione e revisione server correnti, nessun replay automatico fra sessioni; preservare testimoni, bozze, timer e guard di cleanup fino a equivalenza dimostrata. Non assumere che la presenza del writer V4 dimostri l'integrazione degli editor.
+**Account pubblici:** seguire [P4](account-online-sync.md): sessione e revisione correnti, bozze cifrate silenziose, nessun replay fra sessioni. Conservare prove, timer e guard di pulizia. Replay e journal causale sotto: guest e regressioni P3.
 
 ## Boundary corrente
 
