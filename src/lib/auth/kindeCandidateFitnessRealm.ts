@@ -699,7 +699,7 @@ async function openFitnessRealm({
             if (exerciseId !== undefined && !exercise) throw new KindeCandidateBoundaryError();
             exerciseDraft?.handle.close();
             exerciseDraft = null;
-            return openKindeCandidateExerciseDraft({ ...scope, exercise });
+            return openKindeCandidateExerciseDraft({ ...scope, exercise, library: data.library ?? [] });
         }, draft => { exerciseDraft = draft; }),
         openMeasurementDraft: date => openDraft((data, scope) => {
             measurementDraft?.handle.close();

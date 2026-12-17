@@ -1145,6 +1145,54 @@ test('P4 reopens verified cardio instead of a divergent device draft', async ({ 
     }, { onlineAccount: true });
 });
 
+test('P4 reopens the verified exercise and preserves a divergent local copy', async ({ browser }) => {
+    test.setTimeout(120_000);
+    await withKindeHostedPwa(browser, async ({ first, second, receipts }) => {
+        await first.bringToFront();
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        await openKindeAccountArchive(first, 'training', 'Esercizi');
+        const editor = first.getByRole('region', { name: 'Bozza esercizio account' });
+        const name = editor.getByRole('textbox', { name: 'Nome esercizio' });
+        const save = editor.getByRole('button', { name: 'Salva', exact: true });
+        const edit = async (page: Page, exercise: string) => {
+            await page.getByRole('button', { name: 'Apri dettaglio di ' + exercise, exact: true }).click();
+            await page.getByRole('region', { name: 'Dettaglio esercizio' }).getByRole('button', { name: 'Modifica', exact: true }).click();
+        };
+
+        await first.getByRole('button', { name: 'Crea o riprendi esercizio' }).click();
+        await name.fill('Rematore sintetico');
+        await save.click();
+        await expect.poll(receipts).toBe(1);
+        await edit(first, 'Rematore sintetico');
+        await name.fill('Bozza rematore');
+
+        await second.bringToFront();
+        await signIn(second);
+        await openKindeAccountArchive(second, 'training', 'Esercizi');
+        await edit(second, 'Rematore sintetico');
+        await second.getByRole('textbox', { name: 'Nome esercizio' }).fill('Rematore aggiornato');
+        await second.getByRole('region', { name: 'Bozza esercizio account' }).getByRole('button', { name: 'Salva', exact: true }).click();
+        await expect.poll(receipts).toBe(2);
+
+        await first.bringToFront();
+        await first.reload();
+        await signIn(first);
+        await openKindeAccountArchive(first, 'training', 'Esercizi');
+        await edit(first, 'Rematore aggiornato');
+        await expect(name).toHaveValue('Rematore aggiornato');
+        await expect(editor.getByText('La bozza precedente resta nella copia di recupero.')).toBeVisible();
+        expect(receipts()).toBe(2);
+        await name.fill('Rematore confermato');
+        await save.click();
+        await expect.poll(receipts).toBe(3);
+        await expect(first.getByRole('button', { name: 'Apri dettaglio di Rematore confermato', exact: true })).toBeVisible();
+    }, { onlineAccount: true });
+});
+
 test('P4 food creation shares one encrypted draft between archive and meals, without automatic save', async ({ browser }) => {
     test.setTimeout(120_000);
     await withKindeHostedPwa(browser, async ({ first, receipts, activeReplicaCount }) => {

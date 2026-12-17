@@ -131,6 +131,10 @@ L'editor Kinde degli esercizi personali applica lo stesso contratto a
 `draft_exercise`, con un lock e una copia cifrata distinti. Il commit
 confronta i campi modificabili di partenza e ricontrolla l'unicità del
 nome. Una bozza di scheda e una bozza di esercizio possono coesistere.
+In Protocollo 4 l'editor degli esercizi mostra i campi verificati quando
+la base è cambiata. Una nuova modifica preserva la bozza precedente
+come prova cifrata non portabile. Per un esercizio eliminato, solo un
+nuovo input può creare un esercizio con un nuovo ID.
 
 Il candidato Kinde conserva l'editor dei cicli in `draft_training_cycle`.
 Ogni modifica, compresi i campi data derivati, viene scritta come una sola

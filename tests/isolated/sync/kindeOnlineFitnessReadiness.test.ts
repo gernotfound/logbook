@@ -966,6 +966,67 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
+    it.each([false, true])('preserves personal exercise edits across a later account change (deleted: %s)', async deleted => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        const name = 'draft_exercise';
+        const slot = protectedDeviceKey(name, owner);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const original = { id: 'existing-exercise', name: 'Rematore sintetico', setsCount: 3, sets: [] };
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'exercise.upsert', exercise: original },
+            })).toEqual({ kind: 'acknowledged' });
+            const first = await openKindeOnlineFitnessRealm(options);
+            let sealed: string | null;
+            try {
+                const earlier = await first.openExerciseDraft(original.id);
+                earlier.write({ ...earlier.initial.values, name: 'Bozza precedente', notes: 'Nota locale' });
+                sealed = localStorage.getItem(slot);
+                expect(sealed).toMatch(/^tlb-sealed:v1:/);
+            } finally { first.close(); }
+
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 2),
+                operation: deleted ? { type: 'exercise.delete', id: original.id, expectedRoutineIds: [] }
+                    : { type: 'exercise.edit', id: original.id, fields: { name: 'Rematore attuale', notes: 'Nota server' } },
+            })).toEqual({ kind: 'acknowledged' });
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                const draft = await next.openExerciseDraft(deleted ? undefined : original.id);
+                expect(draft.initial).toMatchObject({ editingId: deleted ? null : original.id,
+                    values: deleted ? { name: '', notes: '' } : { name: 'Rematore attuale', notes: 'Nota server' } });
+                expect(draft.hasRetainedInput).toBe(true);
+                expect(localStorage.getItem(slot)).toBe(sealed);
+                await expect(next.saveExerciseDraft(draft)).rejects.toThrow('Esercizio cambiato');
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+
+                draft.write({ ...draft.initial.values, name: 'Rematore aggiornato' });
+                expect(await next.saveExerciseDraft(draft)).toMatchObject({
+                    outcome: { kind: 'cloud-acknowledged' }, draftCleared: true,
+                });
+                const saved = next.snapshot()?.data.library?.find(item => item.name === 'Rematore aggiornato');
+                expect(saved).toBeDefined();
+                if (deleted) {
+                    expect(saved?.id).not.toBe(original.id);
+                    expect(next.snapshot()?.data.library?.some(item => item.id === original.id)).toBe(false);
+                } else expect(saved).toMatchObject({ id: original.id, notes: 'Nota server' });
+                expect(f.count('online_sync_receipts', uid)).toBe(3);
+                const fresh = await next.openExerciseDraft();
+                expect(fresh.initial).toMatchObject({ editingId: null, values: { name: '' } });
+                expect(fresh.hasRetainedInput).toBe(true);
+            } finally { next.close(); }
+
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const evidence = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                expect(JSON.parse(evidence.device.recovery[name]).data).toMatchObject({
+                    evidenceOnly: true, submitted: false,
+                    onlineRetained: [{ id: original.id, values: { name: 'Bozza precedente', notes: 'Nota locale' } }],
+                });
+            } finally { grant.release(); }
+        } finally { f.close(); }
+    });
+
     it('round-trips personal exercise creation and food duplication/edit through the real P4 writer without losing the origin flag', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {

@@ -83,6 +83,9 @@ describe('backup device draft recovery', () => {
         const marker = { archiveId: 'a'.repeat(32), attemptId: 'b'.repeat(32), previousId: null, requestHash: 'c'.repeat(64) };
         const device = {
             draft_routine: JSON.stringify({ __logbookWorkoutRecoveryDraft: 1, data: { submitted: true }, onlineAttempt: marker }),
+            draft_exercise: JSON.stringify({ __logbookWorkoutRecoveryDraft: 1, data: {
+                submitted: false, evidenceOnly: true, onlineRetained: [{ values: { name: 'Bozza esercizio' } }],
+            } }),
             'draft:activity-steps:2026-10-04': JSON.stringify({ __logbookDatedDraft: 2, values: { submitted: 'yes', onlineAttempt: JSON.stringify(marker) } }),
             'draft:activity-steps:2026-10-05': JSON.stringify({ __logbookDatedDraft: 2, values: {
                 evidenceOnly: 'yes', submitted: 'no', onlineRetained: JSON.stringify([{ steps: '6000', basis: '{}' }]),

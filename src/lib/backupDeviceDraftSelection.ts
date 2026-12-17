@@ -20,7 +20,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export function hasOnlineDraftAttemptEvidence(value: string): boolean {
     let decoded: unknown;
     try { decoded = JSON.parse(value); } catch { return false; }
-    return isRecord(decoded) && ((decoded.__logbookWorkoutRecoveryDraft === 1 && Object.hasOwn(decoded, 'onlineAttempt'))
+    return isRecord(decoded) && ((decoded.__logbookWorkoutRecoveryDraft === 1
+        && (Object.hasOwn(decoded, 'onlineAttempt') || (isRecord(decoded.data) && Object.hasOwn(decoded.data, 'onlineRetained'))))
         || (decoded.__logbookDatedDraft === 2 && isRecord(decoded.values)
             && (Object.hasOwn(decoded.values, 'onlineAttempt') || Object.hasOwn(decoded.values, 'onlineRetained'))));
 }
