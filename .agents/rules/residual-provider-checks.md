@@ -135,7 +135,7 @@ Le delete fisiche client-side dei documenti mensili sono sempre negate; la cance
 
 **Contratto Firebase Auth storico, verificato nelle fixture:** ogni nuova password che supera il minimo applicativo deve superare anche `validatePassword(auth, password)` sul server Firebase, **prima** della mutazione; il submit del flusso storico resta rifiutato se la policy remota non è verificabile. La risposta Firebase (e non una regex hardcoded) è fonte dei requisiti transitori di composizione e dei limiti massimi. I suggerimenti asincroni non autorizzano mai la mutazione e possono essere indisponibili; i rifiuti all'atto della write, anche se la policy è mutata dopo il controllo, restano autorevoli.
 
-**Ultima evidenza esterna disponibile (10/11/2026, da riconfermare):** la configurazione Firebase Authentication Production riportata dal product owner prevede min 8, max 4096, quattro categorie obbligatorie, enforcement *Richiedi applicazione*, upgrade all'accesso disabilitato. Non considerarle cambiate dall'esistenza del branch o della PR; riconfermarle in console prima di un futuro cutover. Il piano operativo sequenziale e i controlli per registrazione, login, recupero, cambio credenziale e collegamento sono nel [registro servizi esterni](../../docs/operations/external-services-register.md). Il merge del client **non modifica** la policy del provider; il cutover della console resta un'operazione successiva e separata, previa verifica del deploy.
+Per eventuali obblighi residui Firebase, verificare la configurazione effettiva del provider. Un merge non la modifica e non autorizza un intervento in console. Non applicare le istruzioni Firebase al login Kinde.
 
 ## Sicurezza domini
 
