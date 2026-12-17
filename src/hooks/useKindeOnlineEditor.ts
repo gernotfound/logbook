@@ -1,0 +1,77 @@
+import { useEffect, useRef, useState } from 'react';
+import type { useKindeCandidateFitnessLifecycle } from '../contexts/auth/useKindeCandidateFitnessLifecycle';
+import { useDialogStore } from '../store/useDialogStore';
+
+type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
+type Snapshot = Extract<Realm['state'], { phase: 'ready' }>['snapshot'];
+type DraftSave = Awaited<ReturnType<Realm['savePlanningDraft']>>;
+
+export function useKindeOnlineEditor<Draft extends { close: () => void; discard: () => void }>({
+    realm, snapshot, open, saveDraft,
+}: {
+    realm: Realm; snapshot: Snapshot | null; open: (realm: Realm) => Promise<Draft>;
+    saveDraft: (realm: Realm, draft: Draft) => Promise<DraftSave>;
+}) {
+    const latest = useRef({ realm, open });
+    const saving = useRef<Draft | null>(null);
+    const [opened, setOpened] = useState<{ snapshot: Snapshot; draft: Draft; isCurrent: () => boolean } | null>(null);
+    const [error, setError] = useState<Snapshot | null>(null);
+    const [retry, setRetry] = useState(0);
+    const showConfirm = useDialogStore(state => state.showConfirm);
+    const showAlert = useDialogStore(state => state.showAlert);
+    useEffect(() => { latest.current = { realm, open }; }, [realm, open]);
+    useEffect(() => {
+        if (!snapshot) return;
+        let cancelled = false;
+        let handle: Draft | undefined;
+        // A StrictMode cleanup must not start a second device-lock acquisition.
+        queueMicrotask(() => {
+            if (cancelled) return;
+            void (async () => {
+                const { realm: active, open: openCurrent } = latest.current;
+                const witness = active.captureEditWitness();
+                if (!witness?.isCurrent()) { setError(snapshot); return; }
+                try {
+                    handle = await openCurrent(active);
+                    if (cancelled || !witness.isCurrent()) { handle.close(); return; }
+                    // The same snapshot may be shown again after leaving this tab.
+                    // A released device lease must not become visible again.
+                    setOpened({ snapshot, draft: handle, isCurrent: () => !cancelled && witness.isCurrent() });
+                    setError(null);
+                } catch {
+                    if (!cancelled) setError(snapshot);
+                }
+            })();
+        });
+        return () => {
+            cancelled = true;
+            // A save owns its draft until the atomic marker/receipt path settles.
+            if (saving.current !== handle) handle?.close();
+        };
+    }, [snapshot, retry]);
+    const entry = snapshot && opened?.snapshot === snapshot && opened.isCurrent() && error !== snapshot ? opened : null;
+    const reopen = () => { setError(null); setOpened(null); setRetry(value => value + 1); };
+    const save = async (commit = saveDraft) => {
+        if (saving.current || !entry?.isCurrent()) throw new Error('Sessione cambiata.');
+        saving.current = entry.draft;
+        try {
+            return await commit(realm, entry.draft);
+        } finally {
+            saving.current = null;
+            // Cleanup may have deferred releasing the lease while a save
+            // was running. A rejected pre-stage save need not close its realm.
+            if (!entry.isCurrent()) entry.draft.close();
+        }
+    };
+    const discard = async () => {
+        if (saving.current || !entry?.isCurrent()) return false;
+        if (!await showConfirm('Eliminare la bozza da questo dispositivo?') || !entry.isCurrent() || saving.current) return false;
+        try {
+            entry.draft.discard();
+            reopen();
+            return true;
+        } catch { if (entry.isCurrent()) await showAlert('Impossibile eliminare la bozza.'); return false; }
+    };
+    return { entry, failed: !!snapshot && error === snapshot, reopen, save, discard };
+}
+

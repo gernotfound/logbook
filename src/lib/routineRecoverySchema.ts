@@ -34,12 +34,16 @@ const recoveredRoutineDraftSchema = z.object({
 const routineValuesSchema = z.object({ name: z.string(), exercises: z.array(recoveredRoutineExerciseSchema) });
 const routineId = z.string().refine(id => normalizeBusinessId(id) === id);
 
-export const accountRoutineDraftSchema = routineValuesSchema.extend({
-    version: z.literal(1),
+const routineDraftSnapshotSchema = routineValuesSchema.extend({
     routineId,
     basis: routineValuesSchema.nullable(),
-    submitted: z.boolean(),
 }).strict();
+export const accountRoutineDraftSchema = routineDraftSnapshotSchema.extend({
+    version: z.literal(1),
+    submitted: z.boolean(),
+    onlineRetained: z.array(routineDraftSnapshotSchema).optional(),
+    evidenceOnly: z.literal(true).optional(),
+});
 
 export function parseRoutineRecovery(value: unknown | null): { name?: string; exercises?: RoutineExercise[] } | null {
     if (value === null) return null;

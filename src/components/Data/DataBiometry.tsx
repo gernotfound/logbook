@@ -1,7 +1,7 @@
 import { Save, UserRound } from 'lucide-react';
 import type { useProfileEditor } from '../../hooks/profile/useProfileEditor';
 
-const DataBiometry = ({ editor }: { editor: ReturnType<typeof useProfileEditor> }) => {
+const DataBiometry = ({ editor }: { editor: Omit<ReturnType<typeof useProfileEditor>, 'hasDeviceDraft'> }) => {
     const {
         dob, setDob,
         height, setHeight,

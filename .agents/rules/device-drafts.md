@@ -7,6 +7,8 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
+**Ambito:** le regole di replay e journal causale sotto riguardano guest/Protocol 3. Per il candidato account Protocol 4 seguire [account online-first](account-online-sync.md): sessione e revisione server correnti, nessun replay automatico fra sessioni; preservare testimoni, bozze, timer e guard di cleanup fino a equivalenza dimostrata. Non assumere che la presenza del writer V4 dimostri l'integrazione degli editor.
+
 ## Boundary corrente
 
 I salvataggi passano dal vault [cifrato](secure-storage.md) owner-scoped, anche per il guest. Un payload guest testuale significa contenuto interno non avvolto dal record di consenso account: **non** autorizza plaintext at-rest o scritture senza vault attivo. `localWorkout` device e `activeWorkout` cloud restano distinti.
@@ -129,6 +131,10 @@ L'editor Kinde degli esercizi personali applica lo stesso contratto a
 `draft_exercise`, con un lock e una copia cifrata distinti. Il commit
 confronta i campi modificabili di partenza e ricontrolla l'unicità del
 nome. Una bozza di scheda e una bozza di esercizio possono coesistere.
+In Protocollo 4 gli editor di schede, esercizi e cicli mostrano i campi
+verificati quando la base è cambiata. Una nuova modifica preserva la
+bozza precedente come prova cifrata non portabile. Dopo una cancellazione
+solo un nuovo input può creare un elemento con un nuovo ID.
 
 Il candidato Kinde conserva l'editor dei cicli in `draft_training_cycle`.
 Ogni modifica, compresi i campi data derivati, viene scritta come una sola
@@ -174,8 +180,12 @@ IndexedDB ricontrollano sia la bozza sia la catena osservata. Un tentativo
 di commit marcato nel record cifrato richiede verifica prima di poter
 agire di nuovo. Un salvataggio confermato lascia il tombstone datato.
 La bozza cardio è recuperabile per giorno e contiene l'identità della
-sessione osservata. Un cambiamento o una rimozione della sessione
-blocca il commit della bozza senza perderne i valori.
+sessione osservata. Il Protocollo 4 mostra la sessione verificata quando
+la base della bozza è cambiata. Una sessione eliminata può essere seguita
+da una nuova sessione con un nuovo ID e solo dopo un nuovo input. Il
+precedente tentativo di modifica resta nel recupero cifrato, anche dopo
+un salvataggio confermato. Il commit ricontrolla la sessione e la bozza
+osservate. Il percorso Protocollo 3 blocca il commit del record obsoleto.
 
 **MUST (annullamento in UI):** la vista Misurazioni può uscire dalla modifica e navigare allo Storico solo quando `draft.clear()` conferma la pulizia della copia device; un errore o un esito `false` conservano il form e la bozza persistente, senza segnalare falsamente l'annullamento.
 
@@ -195,8 +205,11 @@ rivalidano sessione e identità della seduta, dell'esercizio o della serie.
 L'avvio e la sincronizzazione usano il journal dopo un confronto dello
 stato condiviso nell'update IndexedDB. Il tentativo marcato si riapre
 per nuovi edit soltanto se la copia esatta è presente nell'archivio
-verificato. La copia device resta separata e un cambiamento del cloud
-non la sostituisce. Una chiusura conserva lo storico o la prova di
+verificato. Una ripresa esplicita in Protocollo 4 può aprire la seduta
+verificata se la bozza non è stata inviata, conservando il precedente
+input nella stessa sostituzione cifrata. Il timer può proseguire soltanto
+per la stessa seduta con la stessa ora di avvio. Una seduta chiusa resta
+solo come prova di recupero. Una chiusura conserva lo storico o la prova di
 eliminazione nel commit locale prima della pulizia della bozza.
 Un esito ambiguo preserva la copia e impedisce un secondo invio.
 Il backup esplicito include il record grezzo come prova e il restore
@@ -207,8 +220,11 @@ generico non lo reinstalla come bozza portabile.
 Il candidato Kinde conserva `draft:history-workout` sotto un Web Lock
 proprio, separato da `draft:active-workout`. Il commit aggiorna la sola
 seduta dello storico se lo snapshot originale coincide ancora nella
-transazione. Una seduta modificata o eliminata altrove sospende il commit e
-preserva la bozza. La copia è disponibile come prova nel backup esplicito.
+transazione. Il Protocollo 4 riapre la seduta verificata dopo una modifica
+della base. Il nuovo edit mantiene la bozza precedente come prova cifrata.
+Una seduta eliminata non può essere ripubblicata. L’editor può aprire
+un’altra seduta esistente, mantenendo la bozza precedente se viene scritta
+una nuova modifica. Il Protocollo 3 continua a bloccare il commit obsoleto.
 La chiusura o la pulizia della bozza dello storico lascia intatta la
 seduta attiva, insieme al suo cronometro.
 

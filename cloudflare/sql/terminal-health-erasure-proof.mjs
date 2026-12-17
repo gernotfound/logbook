@@ -24,6 +24,9 @@ export const TERMINAL_HEALTH_ERASURE_PROVEN_SQL = `EXISTS (
     AND NOT EXISTS (SELECT 1 FROM sync_receipts r WHERE r.uid = s.uid)
     AND NOT EXISTS (SELECT 1 FROM sync_replica_mutations m WHERE m.uid = s.uid)
     AND NOT EXISTS (SELECT 1 FROM sync_replicas r WHERE r.uid = s.uid)
+    AND NOT EXISTS (SELECT 1 FROM online_sync_receipts WHERE uid = s.uid)
+    AND NOT EXISTS (SELECT 1 FROM online_conversion_receipts WHERE uid = s.uid)
+    AND NOT EXISTS (SELECT 1 FROM online_bulk_documents WHERE uid = s.uid)
     AND (
       (f.key_disposition = 'destroyed' AND EXISTS (
         SELECT 1 FROM cloud_key_issuance i WHERE i.uid = s.uid

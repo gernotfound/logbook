@@ -1,5 +1,5 @@
 import equal from 'fast-deep-equal';
-import { readStableDeviceRecovery } from '../backupDeviceSnapshot';
+import { isDeviceDraftEvidenceKey, readStableDeviceRecovery } from '../backupDeviceSnapshot';
 import {
     captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
 } from './kindeCandidateClient';
@@ -53,7 +53,7 @@ export async function captureKindeCandidatePreWithdrawalSources({
     const readStartedAt = new Date().toISOString();
     const before = await readLocal(owner);
     check();
-    const witnesses = readStableDeviceRecovery(owner);
+    const witnesses = readStableDeviceRecovery(owner, expected.healthConsentRevision);
     check();
     const observed = await inspectKindeCandidateCloudCheckpoint({
         // Evidence collection must never mint an ADK just to produce an export.
@@ -70,7 +70,7 @@ export async function captureKindeCandidatePreWithdrawalSources({
     // adoption of a competing write that changed during remote pagination.
     const after = await readLocal(owner);
     check();
-    if (!equal(before, after) || !equal(witnesses, readStableDeviceRecovery(owner))) {
+    if (!equal(before, after) || !equal(witnesses, readStableDeviceRecovery(owner, expected.healthConsentRevision))) {
         throw new KindeCandidateBoundaryError();
     }
     check();
@@ -91,7 +91,7 @@ export async function assertKindeCandidatePreWithdrawalSourcesStable(
     if (!sources.isCurrent()) throw new KindeCandidateBoundaryError();
     const envelope = await readLocal(sources.owner);
     if (!sources.isCurrent() || !equal(sources.envelope, envelope)
-        || !equal(sources.witnesses, readStableDeviceRecovery(sources.owner))
+        || !equal(sources.witnesses, readStableDeviceRecovery(sources.owner, sources.observed.checkpoint.consentRevision))
         || !sources.isCurrent()) {
         throw new KindeCandidateBoundaryError();
     }
@@ -115,8 +115,7 @@ export async function prepareKindeCandidatePreWithdrawalJson(options: Options): 
             deviceReadsStableAtObservation: true,
             atomicAcrossSources: false,
             restorableBackup: false,
-            containsDeviceOnlyDrafts: Object.keys(witnesses).some(name => name.startsWith('draft:')
-                || name === 'draft_exercise' || name === 'draft_routine'),
+            containsDeviceOnlyDrafts: Object.keys(witnesses).some(isDeviceDraftEvidenceKey),
             containsPendingJournal: Boolean(before?.pending.length),
         },
         cloud: {

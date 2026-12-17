@@ -317,3 +317,6 @@ void test('cancellation racing the original registration yields only real receip
     assert.equal((await call(db, 'replica/claim', input)).status, 409);
   }
 }));
+
+// Candidate online protocol: same SQL fixtures, no public route or migration.
+import './cf02-online-session-candidate.mjs';

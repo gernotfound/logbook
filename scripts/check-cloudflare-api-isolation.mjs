@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { PUBLIC_D1_ROUTES } from '../cloudflare/public-d1-route-list.mjs';
+import { PUBLIC_D1_ROUTES, RETIRED_ACCOUNT_SYNC_ROUTES } from '../cloudflare/public-d1-route-list.mjs';
 
 const DB_ID = '347ead53-e44d-4507-8c8f-94d1d3bf1fd5';
 const DB_NAME = 'thelogbook-prod-app-eu-fresh-20261129';
@@ -110,7 +110,7 @@ export function validateIsolatedKindeCandidate(kinde, gate, frontend) {
     '/api/auth/kinde/transfer/status',
         '/api/auth/kinde/deletion/start', '/api/auth/kinde/deletion/callback', '/api/auth/kinde/deletion/status',
         '/api/auth/kinde/deletion/event',
-        '/api/auth/session', '/api/auth/logout', ...PUBLIC_D1_ROUTES].join(',')
+        '/api/auth/session', '/api/auth/logout', ...PUBLIC_D1_ROUTES, ...RETIRED_ACCOUNT_SYNC_ROUTES].join(',')
     && frontend?.services?.length === 2
     && frontend.services[0]?.binding === 'KINDE_HTTP'
     && frontend.services[0]?.service === 'thelogbook-cf03-kinde-http-isolated'

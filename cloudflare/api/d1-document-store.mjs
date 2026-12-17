@@ -8,7 +8,7 @@ export async function readSnapshot(db, uid, consentRevision, fenceEpoch, paths, 
   const statements = [
     primary.prepare(`SELECT s.revision, a.fence_epoch, a.consent_revision
       FROM sync_subjects a JOIN sync_state s ON s.uid = a.uid
-      WHERE a.uid = ? AND a.status = 'active' AND a.consent_revision = ?
+      WHERE a.uid = ? AND a.status = 'active' AND a.consent_revision = ? AND s.write_protocol = 3
         AND a.fence_epoch = ? AND ${activeSessionPredicateSql}`)
       .bind(uid, consentRevision, fenceEpoch, ...activeSessionArgs(sessionHash, uid, fenceEpoch)),
     ...paths.map(path => primary.prepare("SELECT envelope_json, revision FROM sync_documents WHERE uid = ? AND path = ?").bind(uid, path)),
@@ -30,7 +30,7 @@ export async function readReplicaControl(db, uid, consentRevision, fenceEpoch, s
   const [head, list] = await primary.batch([
     primary.prepare(`SELECT s.revision, a.fence_epoch, a.consent_revision
       FROM sync_subjects a JOIN sync_state s ON s.uid = a.uid
-      WHERE a.uid = ? AND a.status = 'active' AND a.consent_revision = ?
+      WHERE a.uid = ? AND a.status = 'active' AND a.consent_revision = ? AND s.write_protocol = 3
         AND a.fence_epoch = ? AND ${activeSessionPredicateSql}`)
       .bind(uid, consentRevision, fenceEpoch, ...activeSessionArgs(sessionHash, uid, fenceEpoch)),
     primary.prepare("SELECT slot, replica_id, generation, lease_until_ms, checkpoint_at_ms, checkpoint_clock_json, last_seq, status FROM sync_replicas WHERE uid = ? ORDER BY slot LIMIT 17")
@@ -72,7 +72,7 @@ export async function readDocumentPage(db, uid, consentRevision, fenceEpoch, aft
   const [controlResult, pageResult] = await primary.batch([
     primary.prepare(`SELECT s.revision, a.fence_epoch, a.consent_revision
       FROM sync_subjects a JOIN sync_state s ON s.uid = a.uid
-      WHERE a.uid = ? AND a.status = 'active' AND a.consent_revision = ?
+      WHERE a.uid = ? AND a.status = 'active' AND a.consent_revision = ? AND s.write_protocol = 3
         AND a.fence_epoch = ? AND ${activeSessionPredicateSql}`)
       .bind(uid, consentRevision, fenceEpoch, ...activeSessionArgs(sessionHash, uid, fenceEpoch)),
     primary.prepare(pageSql).bind(...pageArgs),
@@ -100,7 +100,7 @@ export async function readDocumentPage(db, uid, consentRevision, fenceEpoch, aft
 // erasure job remains pending. No consent or session data comes from the body.
 const RIGHTS_HEAD_SQL = `
   SELECT a.uid, a.status, a.consent_revision, a.fence_epoch,
-    a.erased_before_revision, s.revision
+    a.erased_before_revision, s.revision, s.write_protocol
   FROM sync_subjects a
   JOIN sync_state s ON s.uid = a.uid
   JOIN auth_principals p ON p.uid = a.uid
@@ -157,7 +157,7 @@ export async function readRightsDocumentPage(db, uid, consentRevision, authEpoch
   }));
   const hasMore = page.results.length > 8;
   return {
-    kind: 'page', subject: rights,
+    kind: 'page', subject: rights, writeProtocol: rights.write_protocol,
     revision: rights.revision, fenceEpoch: rights.fence_epoch,
     consentRevision: rights.consent_revision,
     documents: items, nextAfter: hasMore ? items.at(-1).path : null,
@@ -175,7 +175,7 @@ export async function readReceiptState(db, uid, consentRevision, fenceEpoch, bat
     LEFT JOIN sync_receipts r ON r.uid = a.uid AND r.batch_id = ?
       AND r.consent_revision = a.consent_revision AND r.fence_epoch = a.fence_epoch
     WHERE a.uid = ? AND a.status = 'active'
-      AND a.consent_revision = ? AND a.fence_epoch = ? AND ${activeSessionPredicateSql}`)
+      AND a.consent_revision = ? AND a.fence_epoch = ? AND s.write_protocol = 3 AND ${activeSessionPredicateSql}`)
     .bind(batchId, uid, consentRevision, fenceEpoch, ...activeSessionArgs(sessionHash, uid, fenceEpoch)).first();
   if (row === null) return null;
   const { current_revision: revision, ...receipt } = row;
@@ -202,7 +202,7 @@ export async function readCommitOutcome(db, uid, consentRevision, fenceEpoch, ba
     JOIN sync_state s ON s.uid = a.uid
     LEFT JOIN sync_receipts r ON r.uid = a.uid AND r.batch_id = ?
     WHERE a.uid = ? AND a.status = 'active'
-      AND a.consent_revision = ? AND a.fence_epoch = ?
+      AND a.consent_revision = ? AND a.fence_epoch = ? AND s.write_protocol = 3
       AND ${activeSessionPredicateSql}`)
     .bind(batchId, uid, consentRevision, fenceEpoch,
       ...activeSessionArgs(sessionHash, uid, fenceEpoch)).first();
@@ -212,7 +212,7 @@ export async function readAccessState(db, uid, fenceEpoch, sessionHash) {
   return db.withSession('first-primary').prepare(`SELECT a.status,
     a.consent_revision, a.fence_epoch, s.revision
     FROM sync_subjects a JOIN sync_state s ON a.uid = s.uid
-    WHERE a.uid = ? AND ${activeSessionPredicateSql}`)
+    WHERE a.uid = ? AND s.write_protocol = 3 AND ${activeSessionPredicateSql}`)
     .bind(uid, ...activeSessionArgs(sessionHash, uid, fenceEpoch)).first();
 }
 
@@ -232,7 +232,7 @@ export async function readCloudKeyPrecondition(db, uid, fenceEpoch, sessionHash)
     (SELECT COUNT(*) FROM health_erasure_jobs
       WHERE uid = a.uid AND status != 'complete') AS erasures
     FROM sync_subjects a JOIN sync_state s ON s.uid = a.uid
-    WHERE a.uid = ? AND ${activeSessionPredicateSql}`)
+    WHERE a.uid = ? AND s.write_protocol = 3 AND ${activeSessionPredicateSql}`)
     .bind(uid, ...activeSessionArgs(sessionHash, uid, fenceEpoch)).first();
 }
 

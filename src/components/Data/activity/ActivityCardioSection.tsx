@@ -16,7 +16,7 @@ const decimalFormatter = new Intl.NumberFormat('it-IT', { maximumFractionDigits:
 export function ActivityCardioSection({ activity, disabled = false, accountDraft }: {
     activity: ActivityCardioProps;
     disabled?: boolean;
-    accountDraft?: { status: string | null; discard: () => Promise<unknown> };
+    accountDraft?: { status: string | null; hasRetainedInput?: boolean; discard: () => Promise<unknown> };
 }) {
     const title = useId();
     const form = activity.cardioForm;
@@ -90,6 +90,7 @@ export function ActivityCardioSection({ activity, disabled = false, accountDraft
                         <button type="button" className="activity-icon-btn" aria-label="Chiudi modulo cardio" onClick={cancelEditor} disabled={mutationPending}><X size={20} /></button>
                     </div>
                     {accountDraft?.status && <p role="status">{accountDraft.status}</p>}
+                    {accountDraft?.hasRetainedInput && <p role="status">La bozza precedente resta nella copia di recupero.</p>}
                     <div className="activity-primary-fields">
                         <label>Modalità
                             <select disabled={fieldsDisabled} value={form.modality} onChange={event => activity.setCardioField('modality', event.target.value)} required>

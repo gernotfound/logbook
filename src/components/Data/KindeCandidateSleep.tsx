@@ -69,7 +69,7 @@ function SleepDraftEditor({ editor, realm, onClose }: {
         setWorking(true);
         try {
             const saved = await realm.saveSleepDraft(draft);
-            if (!saved.draftCleared && isCurrent()) {
+            if (saved.outcome.kind !== 'local-pending' && !saved.draftCleared && isCurrent()) {
                 await showAlert('Dati salvati, ma la copia di recupero richiede una verifica.');
             }
             onClose();
@@ -165,6 +165,7 @@ export function KindeCandidateSleep({ realm, chosenDate, onChooseDate }: {
                         <p role="status">È aperta la bozza del {editor.draft.initial.date}, non del {date}.
                             Chiudila o completa il salvataggio prima di modificare un’altra data.</p>
                     )}
+                    {editor.draft.hasRetainedInput && <p role="status">La bozza precedente resta nella copia di recupero.</p>}
                     <SleepDraftEditor key={editor.draft.initial.date} editor={editor} realm={realm}
                         onClose={() => setEditor(null)} />
                 </>

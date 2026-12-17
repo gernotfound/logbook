@@ -97,7 +97,9 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
         try {
             if (!witness.isCurrent()) { draft.close(); return; }
             // Adopt the exact snapshot before mounting any controls that edit it.
-            if (expectedRaw === undefined && !draft.initial.stale && !draft.initial.submitted) draft.write(draft.initial);
+            if (expectedRaw === undefined && !draft.initial.stale && !draft.initial.submitted && !draft.hasRetainedInput) {
+                draft.write(draft.initial);
+            }
             const rememberResume = () => {
                 if (!resumeHint || !witness.isCurrent()) return;
                 try { resumeHint.remember(principal, draft.resumeWitness()); }
@@ -158,6 +160,7 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
             ? realm.closeWorkoutDraft(current.draft, closure)
             : realm.saveWorkoutDraft(current.draft));
         publish(null);
+        if (result.outcome.kind === 'local-pending') return;
         if (closure) {
             // Resolve the report from the refreshed, owner-verified history, not
             // from the unsaved draft or a lost acknowledgement.
@@ -166,7 +169,7 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
             }
             resetWorkoutClockGuard(current.edit.workout.id);
             if (!result.draftCleared) setError('Archivio aggiornato. Una copia locale resta disponibile per il recupero.');
-        } else if (result.outcome.kind !== 'local-pending') {
+        } else {
             await enter();
         }
     };
@@ -251,6 +254,7 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
                     'Impossibile preparare un allenamento. Verifica la bozza esistente.')} />}
         </> : <>
             <button type="button" className="btn" disabled={pending} onClick={leave}>Chiudi e conserva seduta</button>
+            {current.draft.hasRetainedInput && <p role="status">La bozza precedente resta nella copia di recupero.</p>}
             {current.draft.initial.stale || current.draft.initial.submitted ? <>
                 <p role="status">La seduta condivisa è cambiata o il salvataggio va verificato. La copia sul dispositivo è conservata.</p>
                 <p>{workout.routineName}</p>

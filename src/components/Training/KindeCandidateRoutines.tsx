@@ -104,7 +104,7 @@ export function KindeCandidateRoutines({ realm }: { realm: Realm }) {
                 onClose={closeEditor}
                 onSave={async () => {
                     const result = await realm.saveRoutineDraft(editing.draft);
-                    if (!result.draftCleared && editing.isCurrent()) {
+                    if (result.outcome.kind !== 'local-pending' && !result.draftCleared && editing.isCurrent()) {
                         await showAlert('Scheda salvata. La bozza sul dispositivo richiede una verifica.');
                     }
                 }}

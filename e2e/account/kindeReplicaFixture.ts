@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
+import { legacyAccountTestBuild } from '../../scripts/e2e-legacy-account-build.mjs';
 import api from '../../cloudflare/api/worker.mjs';
 import kinde from '../../cloudflare/auth/kinde-http-worker.mjs';
 import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
@@ -28,7 +29,7 @@ declare global {
     interface Window { kindeReplicaFixture?: KindeCandidateFitnessRealm }
 }
 
-type ClientKind = 'fitness' | 'planning' | 'consent' | 'withdrawal' | 'account-app';
+type ClientKind = 'fitness' | 'planning' | 'consent' | 'withdrawal' | 'account-app' | 'online-account-app';
 type ClientBundle = { code: string; css: string };
 
 // Bundles depend only on tracked source, not a test's cookies, D1, vault or
@@ -48,13 +49,16 @@ export function buildClient(kind: ClientKind): Promise<ClientBundle> {
 async function compileClient(kind: ClientKind): Promise<ClientBundle> {
     const entries: Record<ClientKind, URL> = {
         'account-app': new URL('./kindeAppBrowserEntry.tsx', import.meta.url),
+        'online-account-app': new URL('./kindeAppBrowserEntry.tsx', import.meta.url),
         planning: new URL('./kindePlanningBrowserEntry.ts', import.meta.url),
         consent: new URL('../../src/lib/auth/kindeCandidateConsent.ts', import.meta.url),
         withdrawal: new URL('../../src/lib/auth/kindeCandidateWithdrawal.ts', import.meta.url),
         fitness: new URL('../../src/lib/auth/kindeCandidateFitnessRealm.ts', import.meta.url),
     };
+    const legacy = kind === 'planning' || kind === 'account-app' ? legacyAccountTestBuild() : null;
     const output = await build({
         configFile: false, envDir: false, publicDir: false, logLevel: 'error',
+        plugins: legacy ? [legacy.plugin] : [],
         define: {
             __APP_VERSION__: JSON.stringify('kinde-e2e-fixture'),
             // Shared production Settings renders release metadata even in an
@@ -70,10 +74,11 @@ async function compileClient(kind: ClientKind): Promise<ClientBundle> {
                 entry: fileURLToPath(entries[kind]),
                 formats: ['es'],
             },
-            ...((kind === 'planning' || kind === 'account-app')
+            ...((kind === 'planning' || kind === 'account-app' || kind === 'online-account-app')
                 ? { rolldownOptions: { output: { codeSplitting: false } } } : {}),
         },
     });
+    legacy?.assertSelected();
     const builds = Array.isArray(output) ? output : [output];
     const files = builds.flatMap(item => 'output' in item ? item.output : []);
     const chunks = files.filter(file => file.type === 'chunk');
@@ -225,6 +230,32 @@ export async function startHttpsFixture(serve: (request: IncomingMessage, respon
     } finally { await rm(work, { recursive: true, force: true }); }
 }
 
+export async function proxyPwaAsset(preview: string | null, incoming: IncomingMessage, outgoing: ServerResponse, path: string) {
+        if (!preview || incoming.method !== 'GET' || !path.startsWith('/') || path.startsWith('//')) {
+            throw new Error('Untrusted PWA preview request');
+        }
+        const target = new URL(assertLoopbackE2eUrl(preview));
+        await new Promise<void>((resolve, reject) => {
+            const upstream = httpRequest(target, {
+                method: 'GET', path, headers: {
+                    host: target.host,
+                    accept: typeof incoming.headers.accept === 'string' ? incoming.headers.accept : '*/*',
+                },
+            }, response => {
+                outgoing.writeHead(response.statusCode ?? 502, {
+                    ...response.headers,
+                    'cache-control': 'no-store',
+                });
+                response.pipe(outgoing);
+                response.once('end', resolve);
+                response.once('error', reject);
+            });
+            upstream.once('error', reject);
+            outgoing.once('close', () => upstream.destroy());
+            upstream.end();
+        });
+}
+
 export async function withKindeReplicaDevices<T>(
     browser: Browser,
     run: (devices: {
@@ -262,31 +293,6 @@ export async function withKindeReplicaDevices<T>(
     let refuseFirstCommit = true;
     const firstCommitStatuses: number[] = [];
     const beforeFirstReads: Array<() => Promise<void>> = [];
-    const proxyPwaAsset = async (incoming: IncomingMessage, outgoing: ServerResponse, path: string) => {
-        if (!pwaPreview || incoming.method !== 'GET' || !path.startsWith('/') || path.startsWith('//')) {
-            throw new Error('Untrusted PWA preview request');
-        }
-        const target = new URL(pwaPreview);
-        await new Promise<void>((resolve, reject) => {
-            const upstream = httpRequest(target, {
-                method: 'GET', path, headers: {
-                    host: target.host,
-                    accept: typeof incoming.headers.accept === 'string' ? incoming.headers.accept : '*/*',
-                },
-            }, response => {
-                outgoing.writeHead(response.statusCode ?? 502, {
-                    ...response.headers,
-                    'cache-control': 'no-store',
-                });
-                response.pipe(outgoing);
-                response.once('end', resolve);
-                response.once('error', reject);
-            });
-            upstream.once('error', reject);
-            outgoing.once('close', () => upstream.destroy());
-            upstream.end();
-        });
-    };
     const receipts = () => {
         const count = fixture.count('sync_receipts', uid);
         if (typeof count !== 'number') throw new Error('Receipt count unavailable');
@@ -340,7 +346,7 @@ export async function withKindeReplicaDevices<T>(
                         Location: '/', 'Cache-Control': 'no-store',
                     }).end();
                 } else if (url.pathname === '/') {
-                    if (pwaBuilds) await proxyPwaAsset(incoming, outgoing, url.pathname + url.search);
+                    if (pwaBuilds) await proxyPwaAsset(pwaPreview, incoming, outgoing, url.pathname + url.search);
                     else {
                         const styles = planningClient?.css ? `<link rel="stylesheet" href="${planningStylePath}">` : '';
                         outgoing.writeHead(200, { 'Content-Type': 'text/html' })
@@ -356,7 +362,7 @@ export async function withKindeReplicaDevices<T>(
                     outgoing.writeHead(200, { 'Content-Type': 'text/javascript' }).end(planningClient.code);
                 } else if (url.pathname === planningStylePath && planningClient?.css) {
                     outgoing.writeHead(200, { 'Content-Type': 'text/css' }).end(planningClient.css);
-                } else if (pwaBuilds) await proxyPwaAsset(incoming, outgoing, url.pathname + url.search);
+                } else if (pwaBuilds) await proxyPwaAsset(pwaPreview, incoming, outgoing, url.pathname + url.search);
                 else outgoing.writeHead(404).end();
                 return;
             }

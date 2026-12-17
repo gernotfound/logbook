@@ -5,7 +5,7 @@ import test from 'node:test';
 import kindeHttpWorker from '../../cloudflare/auth/kinde-http-worker.mjs';
 import apiWorker from '../../cloudflare/api/worker.mjs';
 import { routeCandidateFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
-import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
+import { PUBLIC_D1_ROUTES, RETIRED_ACCOUNT_SYNC_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 import { fixture, ORIGIN, ISSUER, SESSION, START, CALLBACK, LOGOUT, cloudCall, acceptance } from './kinde-http-worker-fixture.mjs';
 
 void test('account erasure deny closes Kinde rights key and ciphertext after prior health withdrawal', async () => {
@@ -504,7 +504,7 @@ void test('private Kinde Worker stays unrouted with OAuth paths and a disabled D
   assert.deepEqual(publicFrontend.assets.run_worker_first, ['/api/auth/kinde/start', '/api/auth/kinde/register', '/api/auth/kinde/callback',
     '/api/auth/kinde/transfer/status', '/api/auth/kinde/deletion/start', '/api/auth/kinde/deletion/callback', '/api/auth/kinde/deletion/status',
     '/api/auth/kinde/deletion/event',
-    '/api/auth/session', '/api/auth/logout', ...PUBLIC_D1_ROUTES]);
+    '/api/auth/session', '/api/auth/logout', ...PUBLIC_D1_ROUTES, ...RETIRED_ACCOUNT_SYNC_ROUTES]);
   assert.equal(publicFrontend.main, './auth-proxy.mjs');
 });
 

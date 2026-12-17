@@ -11,6 +11,8 @@ import { KindeCandidateNutritionPlanning } from '../../../src/components/Nutriti
 import { KindeCandidateJournalStatus } from '../../../src/components/UI/KindeCandidateJournalStatus';
 import { registerKindeCandidateFitnessLifecycleFixture, owner, snapshot, confirmed, mockRealm } from './kindeCandidateFitnessLifecycleFixture';
 
+vi.mock('../../../src/lib/auth/accountFitnessProtocol', () => ({ ACCOUNT_FITNESS_PROTOCOL: 3 }));
+
 vi.mock('../../../src/lib/auth/kindeCandidateFitnessRealm', () => ({
     openKindeCandidateFitnessRealm: vi.fn(),
 }));

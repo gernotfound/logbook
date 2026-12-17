@@ -81,7 +81,7 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
             }
             try {
                 const saved = await realm.saveStepsDraft(editor.draft);
-                if (!saved.draftCleared && editor.isCurrent()) {
+                if (saved.outcome.kind !== 'local-pending' && !saved.draftCleared && editor.isCurrent()) {
                     await showAlert('Passi salvati. Verifica la copia di recupero sul dispositivo.');
                 }
                 setEditor(null);
@@ -120,6 +120,7 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
                             <button type="submit" className="btn btn-primary activity-action" disabled={working || blocked}><Save size={18} aria-hidden="true" /> Salva passi</button>
                         </div>
                     )}
+                    {editor.draft.hasRetainedInput && <p role="status">La bozza precedente resta nella copia di recupero.</p>}
                     {blocked && <p role="alert">Bozza da verificare. Chiudi e riapri il giorno per rileggere la copia cifrata.</p>}
                     <div className="data-action-row">
                         <button type="button" className="btn" disabled={working} onClick={close}>Chiudi e conserva bozza</button>

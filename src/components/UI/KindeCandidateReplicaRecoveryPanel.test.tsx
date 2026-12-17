@@ -10,6 +10,8 @@ import { preserveKindeCandidateRetiredReplicaConflicts } from '../../lib/sync/ki
 import { inspectOrChooseKindeCandidateRetiredConflicts } from '../../lib/sync/kindeCandidateRetiredConflictDecisionBridge';
 import { authenticated } from './KindeCandidateReplicaRegistryPanelFixture';
 
+vi.mock('../../lib/auth/accountFitnessProtocol', () => ({ ACCOUNT_FITNESS_PROTOCOL: 3 }));
+
 vi.mock('../../lib/sync/kindeCandidateReplicaRegistry', () => ({
     inspectKindeCandidateReplicaRegistry: vi.fn(),
 }));

@@ -2,12 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
 import { CloudReplicaTransportError } from '../../lib/sync/cloudReplicaTransport';
+import { KindeDraftConflictError } from '../../lib/auth/kindeCandidateCatalogDraft';
 import {
-    openKindeCandidateFitnessRealm,
+    openKindeCandidateFitnessRealm, openKindeOnlineFitnessRealm,
     type KindeCandidateFitnessRealm,
     type KindeCandidateFitnessSnapshot,
 } from '../../lib/auth/kindeCandidateFitnessRealm';
 import type { DomainOperationBatch } from '../../lib/sync/domainOperations';
+import type { UserData } from '../../types';
+import type { KindeSupplementDraft, SupplementIntakeSelection, SupplementRecoveryReview } from '../../lib/auth/kindeCandidateSupplementDraft';
+import type { KindeMealPortionDraft, MealPortionRecoveryReview } from '../../lib/auth/kindeCandidateMealPortionDraft';
+import type { KindeCustomFoodDraft, CustomFoodRecoveryReview } from '../../lib/auth/kindeCandidateCustomFoodDraft';
+import type { KindeProfileDraft, ProfileRecoverySelection } from '../../lib/auth/kindeCandidateProfileDraft';
+import type { KindePlanningDraft, PlanningRecoveryReview } from '../../lib/auth/kindeCandidatePlanningDraft';
 import type { KindeRoutineDraft } from '../../lib/auth/kindeCandidateRoutineDraft';
 import type { KindeExerciseDraft } from '../../lib/auth/kindeCandidateExerciseDraft';
 import type { KindeMeasurementDraft } from '../../lib/auth/kindeCandidateMeasurementDraft';
@@ -19,6 +26,7 @@ import type { KindeWorkoutClosure, KindeWorkoutDraft, KindeWorkoutOrigin } from 
 import type { KindeHistoryWorkoutDraft } from '../../lib/auth/kindeCandidateHistoryWorkoutDraft';
 import type { useKindeAccountSession } from './useKindeAccountSession';
 import type { KindeArchiveContinuity } from '../../lib/sync/kindeArchiveContinuity';
+import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
 import { requiresKindeStorageRecheck } from '../../lib/auth/kindeBrowserLifecycle';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
@@ -51,6 +59,7 @@ export function useKindeCandidateFitnessLifecycle({
     const generation = useRef(0);
     const busy = useRef(false);
     const saving = useRef(false);
+    const editEpoch = useRef(0);
     const realm = useRef<KindeCandidateFitnessRealm | null>(null);
 
     const discard = useCallback((passive: boolean) => {
@@ -195,7 +204,8 @@ export function useKindeCandidateFitnessLifecycle({
         busy.current = true;
         setState({ phase: 'opening', view });
         try {
-            const opened = await openKindeCandidateFitnessRealm({
+            const openRealm = ACCOUNT_FITNESS_PROTOCOL === 4 ? openKindeOnlineFitnessRealm : openKindeCandidateFitnessRealm;
+            const opened = await openRealm({
                 expected: {
                     uid: view.principal.uid,
                     fenceEpoch: view.principal.fenceEpoch,
@@ -281,6 +291,11 @@ export function useKindeCandidateFitnessLifecycle({
         try {
             const result = await run(active);
             if (realm.current !== active || latestView.current !== view) throw new KindeCandidateBoundaryError();
+            if (ACCOUNT_FITNESS_PROTOCOL === 4 && result.outcome.kind === 'local-pending') {
+                // Receipt verification may reuse the same realm, but never the
+                // editor permissions that preceded an unresolved intent.
+                editEpoch.current += 1;
+            }
             if (result.outcome.kind === 'cloud-acknowledged' && active.isConfirmedRefreshCurrent()) {
                 setState({ phase: 'refresh-required', view });
                 return result;
@@ -293,11 +308,23 @@ export function useKindeCandidateFitnessLifecycle({
                 return result;
             }
             const snapshot = result.outcome.kind === 'local-pending' ? null : active.snapshot();
+            if (ACCOUNT_FITNESS_PROTOCOL === 4 && !snapshot && result.outcome.kind !== 'local-pending') editEpoch.current += 1;
             setState(snapshot
                 ? { phase: 'ready', view, snapshot, hasPendingJournal: false }
                 : { phase: 'recheck-required', view });
             return result;
         } catch (error) {
+            if (ACCOUNT_FITNESS_PROTOCOL === 4 && error instanceof KindeDraftConflictError
+                && realm.current === active && latestView.current === view && !isOffline() && active.isCurrent()) {
+                const snapshot = active.snapshot();
+                if (snapshot) {
+                    // A pre-stage rejection has not invalidated the verified
+                    // archive. Reopen editor leases, not the entire account.
+                    editEpoch.current += 1;
+                    setState({ phase: 'ready', view, snapshot, hasPendingJournal: false });
+                    throw error;
+                }
+            }
             if (realm.current === active) {
                 // Terminal failures must release this scope so a fresh
                 // identity/consent bootstrap can be explicitly requested.
@@ -316,10 +343,25 @@ export function useKindeCandidateFitnessLifecycle({
         }
     };
 
-    const submit = async (operation: DomainOperationBatch) => (
-        await runMutation(async active => ({ outcome: await active.submit(operation) }))
-    ).outcome;
+    const submit = async (operation: DomainOperationBatch, verifyBasis?: (data: Readonly<UserData>) => boolean) => {
+        if (verifyBasis) {
+            // Refuse an already-observable divergence before hiding the editor.
+            // The realm repeats the guard at the atomic archive transaction.
+            const snapshot = realm.current?.snapshot();
+            if (!snapshot || !verifyBasis(snapshot.data)) throw new KindeCandidateBoundaryError();
+        }
+        return (await runMutation(async active => ({ outcome: verifyBasis
+            ? await active.submit(operation, verifyBasis) : await active.submit(operation) }))).outcome;
+    };
 
+    const saveSupplementDraft = (draft: KindeSupplementDraft, selection?: SupplementRecoveryReview) => runMutation(active => active.saveSupplementDraft(draft, selection));
+    const saveSupplementIntakeDraft = (draft: KindeSupplementDraft, selection: SupplementIntakeSelection) => runMutation(active => active.saveSupplementIntakeDraft(draft, selection));
+    const saveMealPortionDraft = (draft: KindeMealPortionDraft, selection?: MealPortionRecoveryReview) => runMutation(active => active.saveMealPortionDraft(draft, selection));
+    const removeMealPortionDraft = (draft: KindeMealPortionDraft) => runMutation(active => active.removeMealPortionDraft(draft));
+    const saveCustomFoodDraft = (draft: KindeCustomFoodDraft, selection?: CustomFoodRecoveryReview) => runMutation(active => active.saveCustomFoodDraft(draft, selection));
+    const saveProfileDraft = (draft: KindeProfileDraft, selection?: ProfileRecoverySelection) =>
+        runMutation(active => active.saveProfileDraft(draft, selection));
+    const savePlanningDraft = (draft: KindePlanningDraft, selection?: PlanningRecoveryReview) => runMutation(active => active.savePlanningDraft(draft, selection));
     const saveRoutineDraft = (draft: KindeRoutineDraft) => runMutation(active => active.saveRoutineDraft(draft));
     const saveExerciseDraft = (draft: KindeExerciseDraft) => runMutation(active => active.saveExerciseDraft(draft));
     const saveMeasurementDraft = (draft: KindeMeasurementDraft) => runMutation(active => active.saveMeasurementDraft(draft));
@@ -334,12 +376,13 @@ export function useKindeCandidateFitnessLifecycle({
 
     const captureEditWitness = () => {
         const active = realm.current;
-        if (!enabled || isOffline() || state.phase !== 'ready' || state.view !== session.view
+        if (!enabled || busy.current || isOffline() || state.phase !== 'ready' || state.view !== session.view
             || !active?.isCurrent()) return null;
         const view = state.view;
+        const epoch = editEpoch.current;
         return {
             owner: state.snapshot.owner,
-            isCurrent: () => !isOffline() && latestView.current === view
+            isCurrent: () => !isOffline() && latestView.current === view && editEpoch.current === epoch
                 && realm.current === active && active.isCurrent(),
         };
     };
@@ -365,6 +408,16 @@ export function useKindeCandidateFitnessLifecycle({
         state: state.phase !== 'closed' && (!enabled || state.view !== session.view)
             ? CLOSED : state,
         open, submit, recheck, suspend, captureEditWitness,
+        openSupplementDraft: () => openDraft(active => active.openSupplementDraft()),
+        saveSupplementDraft, saveSupplementIntakeDraft,
+        openMealPortionDraft: () => openDraft(active => active.openMealPortionDraft()),
+        saveMealPortionDraft, removeMealPortionDraft,
+        openCustomFoodDraft: () => openDraft(active => active.openCustomFoodDraft()),
+        saveCustomFoodDraft,
+        openProfileDraft: () => openDraft(active => active.openProfileDraft()),
+        saveProfileDraft,
+        openPlanningDraft: () => openDraft(active => active.openPlanningDraft()),
+        savePlanningDraft,
         openRoutineDraft: (id?: string) => openDraft(active => active.openRoutineDraft(id)),
         openExerciseDraft: (id?: string) => openDraft(active => active.openExerciseDraft(id)),
         saveRoutineDraft, saveExerciseDraft, saveMeasurementDraft, saveSleepDraft,

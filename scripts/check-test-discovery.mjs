@@ -188,20 +188,23 @@ function commandFiles(script) {
   return { config, files };
 }
 
-// Every required real-SW journey must be selected exactly once on Chromium.
-// Full titles distinguish independent journeys sharing one spec.
-export function validateUpgradeShardAssignment(shards) {
+// Every required real-SW journey must be selected exactly once. The existing
+// P3 suite is Chromium-only; both browser engines must run the P4 journeys.
+export function validateUpgradeShardAssignment(shards, project = 'chromium') {
+  if (project !== 'chromium' && project !== 'mobile-safari') throw new Error('Unknown Playwright project');
   const failures = [];
   for (const path of [
     'e2e/pwa/pwa-upgrade.spec.ts › two real PWA builds wait, reject unsafe reload, then activate without losing data or reloading another tab',
     'e2e/pwa/pwa-upgrade.spec.ts › network release detects a stale signed-out tab even after another tab activated the new worker',
     'e2e/pwa/kinde-pwa-upgrade.spec.ts › real two-build PWA update protects an interrupted Kinde journal and confirms its exact D1 receipt once',
     'e2e/pwa/kinde-pwa-upgrade.spec.ts › preserves the previous release journal while rejecting its obsolete legal proof',
-  ]) {
+    'e2e/pwa/kinde-online-pwa-upgrade.spec.ts › real P4 PWA update preserves unsaved editor ciphertext and blocks an unverifiable reload',
+    'e2e/pwa/kinde-online-pwa-upgrade.spec.ts › real P4 PWA update reconciles a committed lost ACK without resending or clearing other drafts',
+  ].filter(path => project === 'chromium' || path.startsWith('e2e/pwa/kinde-online-pwa-upgrade.spec.ts › '))) {
     const assigned = Object.entries(shards)
       .flatMap(([shard, tests]) => tests.filter(test => test === path).map(() => shard));
-    if (assigned.length !== 1 || !/^chromium-[1-4]$/.test(assigned[0])) {
-      failures.push('real PWA upgrade journey ' + path + ' requires exactly one Chromium shard; observed '
+    if (assigned.length !== 1 || !new RegExp('^' + project + '-[1-4]$').test(assigned[0])) {
+      failures.push('real PWA upgrade journey ' + path + ' requires exactly one ' + project + ' shard; observed '
         + (assigned.join(', ') || 'none'));
     }
   }
@@ -309,7 +312,7 @@ async function verify() {
     projectListings[project] = full;
     const shards = Object.fromEntries([1, 2, 3, 4].map(shard => [project + '-' + shard, browserResults[project + '-' + shard]]));
     failures.push(...compareAssignments(full, shards, 'Playwright ' + project));
-    if (project === 'chromium') failures.push(...validateUpgradeShardAssignment(shards));
+    failures.push(...validateUpgradeShardAssignment(shards, project));
   }
   failures.push(...validateKindeReplicaSafariCoverage(browserFiles, projectListings['mobile-safari']));
   failures.push(...validateReleaseNoticeCoverage(projectListings));

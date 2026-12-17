@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';
+import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { bootstrapMocks, uid, owner, principal, firstPartySession } from './kindeOwnerBootstrapFixture';
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { prepareKindeCandidateOwner } from '../../../src/lib/sync/kindeCandidateOwnerBootstrap';
@@ -15,6 +17,50 @@ import { isVaultUnlocked, lockAllVaults, requireUnlockedLocalKey, unlockVaultFor
 const claimSource = bootstrapMocks.claimSource;
 
 describe('Kinde synthetic owner: verified rights, withdrawal and privacy export', () => {
+    it('exports surviving Protocol 4 ciphertext using rights only, without inventing causal metadata', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const issued = await fixture.call(uid, '/v1/cloud-key/sync');
+            expect(issued.response.status).toBe(200);
+            const key = new Uint8Array(Buffer.from(issued.body.key, 'base64'));
+            try {
+                const sessionWitness = await hashSessionSecret(fixture.sessions.get(uid).csrf);
+                const scope = { expectedFenceEpoch: 1, consentRevision: 1, expectedRecoveryGeneration: 2, sessionWitness };
+                expect((await fixture.call(uid, '/v1/sync/online/convert/finish', { body: {
+                    ...scope, conversionId: 'rights-conversion-01', expectedRevision: 0, documentCount: 0,
+                } })).response.status).toBe(200);
+                expect((await fixture.call(uid, '/v1/sync/online/commit', { body: {
+                    ...scope, batchId: 'rights-online-batch01', expectedRevision: 1, documents: [
+                        { path: '', document: sealOnlineCloudDocument(key, uid, '', { profile: { height: '193' } }, 2, 1) },
+                    ],
+                } })).response.status).toBe(200);
+            } finally { key.fill(0); }
+            await fixture.withdraw(uid);
+            const observed: string[] = [];
+            const session = firstPartySession(fixture, (path, _init, response) => {
+                observed.push(path); return response;
+            });
+            const exported = await prepareKindeCandidateRightsJson({ ...session, expected: principal });
+            expect(JSON.parse(exported.json)).toMatchObject({
+                coverage: { completeness: 'not-proven-after-withdrawal', restorableBackup: false },
+                documents: [{ path: '', business: { profile: { height: '193' } },
+                    sync: { protocolVersion: 4, revision: 2, consentRevision: 1 } }],
+            });
+            expect(observed).toContain('/v1/rights/scan');
+            expect(observed.some(path => path.startsWith('/v1/sync/'))).toBe(false);
+            expect(isVaultUnlocked(owner)).toBe(false);
+            const corrupted = firstPartySession(fixture, async (path, _init, response) => {
+                if (path !== '/v1/rights/scan') return response;
+                const page = await response.json();
+                page.documents[0].revision = 1;
+                return Response.json(page, { headers: { 'Cache-Control': 'no-store' } });
+            });
+            await expect(prepareKindeCandidateRightsJson({ ...corrupted, expected: principal })).rejects.toThrow();
+            expect(fixture.count('online_sync_receipts', uid)).toBe(1);
+        } finally { fixture.close(); }
+    });
+
     it('reads and AEAD-authenticates revoked ciphertext without reopening the fitness vault or replaying sync', async () => {
         const realClaim = await vi.importActual<typeof import('../../../src/lib/sync/kindeCandidateReplicaClaimBridge')>(
             '../../../src/lib/sync/kindeCandidateReplicaClaimBridge',

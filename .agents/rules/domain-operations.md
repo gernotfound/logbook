@@ -9,7 +9,9 @@
 
 M8 rende esplicito l'intento delle mutazioni business senza introdurre un secondo protocollo di sincronizzazione.
 
-Il percorso normativo per una normale azione utente è:
+**Ambito:** il percorso compiler/journal seguente riguarda guest e baseline Protocol 3. Nel candidato Protocol 4 il reducer Domain Operations resta il confine business; `onlineSessionLocal.ts` proietta il risultato in un intento cifrato durevole V6, poi receipt/CAS. Non introdurre `SemanticOperation` o replica nel nuovo writer; valgono [account online-first](account-online-sync.md) e le invarianti comuni di questo contratto.
+
+Il percorso normativo per una normale azione utente nella baseline è:
 
 1. UI/hook produce una `DomainOperation` tipizzata.
 2. Il reducer puro calcola lo stato e il compiler genera `SemanticOperation`.
@@ -140,7 +142,7 @@ registrare una nuova assunzione per quell'ID.
 
 `food.edit` richiede un alimento già presente nell'archivio personale al
 momento del commit, anche con un ID numerico valido come zero. Crea e
-duplica tramite `food.upsert` con un nuovo ID. La rimozione della voce
+duplica tramite `food.upsert` con un nuovo ID, esplicitamente personale (`isCustom: true`); una modifica conserva l'origine della voce presente. La creazione di esercizi personali registra `isDefault: false`. Il reducer deve produrre questi flag prima della proiezione, così il confronto integrale P4 fra intento e readback resta esatto e il ledger della bozza non dipende da normalizzazioni implicite. La rimozione della voce
 non cambia le copie nutrizionali già registrate nei pasti.
 
 `routine.edit` applica nome ed esercizi alla scheda presente al momento del

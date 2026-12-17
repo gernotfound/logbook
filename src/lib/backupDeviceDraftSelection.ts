@@ -15,6 +15,17 @@ export const isPortableDeviceDraftKey = (name: string): boolean => {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     value !== null && typeof value === 'object' && !Array.isArray(value);
 
+/** P4 attempt markers and retained input belong to the original archive.
+ * A file claiming P3 metadata must not make them portable. */
+export function hasOnlineDraftAttemptEvidence(value: string): boolean {
+    let decoded: unknown;
+    try { decoded = JSON.parse(value); } catch { return false; }
+    return isRecord(decoded) && ((decoded.__logbookWorkoutRecoveryDraft === 1
+        && (Object.hasOwn(decoded, 'onlineAttempt') || (isRecord(decoded.data) && Object.hasOwn(decoded.data, 'onlineRetained'))))
+        || (decoded.__logbookDatedDraft === 2 && isRecord(decoded.values)
+            && (Object.hasOwn(decoded.values, 'onlineAttempt') || Object.hasOwn(decoded.values, 'onlineRetained'))));
+}
+
 export interface BackupDeviceDraft {
     name: string;
     value: string;
@@ -36,7 +47,7 @@ export function selectBackupDeviceDrafts(recovery: unknown): BackupDeviceDraft[]
     const entries = Object.entries(recovery.device).filter(([name]) => isPortableDeviceDraftKey(name));
     if (entries.length > MAX_DEVICE_RECOVERY_DRAFTS) throw new Error('Backup: troppe bozze di recupero.');
     let total = 0;
-    return entries.map(([name, value]) => {
+    return entries.flatMap(([name, value]) => {
         if (typeof value !== 'string' || value.length > 100_000) {
             throw new Error('Backup: bozza di recupero non valida.');
         }
@@ -47,7 +58,7 @@ export function selectBackupDeviceDrafts(recovery: unknown): BackupDeviceDraft[]
             try { decoded = JSON.parse(value); } catch { throw new Error('Backup: bozza non JSON.'); }
             if (!isRecord(decoded)) throw new Error('Backup: bozza con struttura non valida.');
         }
-        return { name, value };
+        return hasOnlineDraftAttemptEvidence(value) ? [] : [{ name, value }];
     });
 }
 

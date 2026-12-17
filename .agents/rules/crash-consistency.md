@@ -5,6 +5,8 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
+**Ambito:** le prove di `commitLocal`, journal semantico, replay causale e ACK per prefisso sotto riguardano il motore guest/Protocol 3, non il writer account Protocol 4. Per il target vale [account online-first](account-online-sync.md): intento immutabile V6, receipt esatta e CAS; niente replay fra sessioni. Conservare le prove di crash, atomicità, perdita ACK e fencing equivalenti, senza imporre il trasporto precedente.
+
 ## Obiettivo
 
 **Applicazione dei contratti:** `commitLocal()`, il journal owner-scoped e `acknowledgeThrough()` sono boundary locali condivisi. Gli esempi di `replicateJournal()` e `runTransaction` descrivono regressioni del trasporto isolato, non l'ingresso D1. Il candidato usa staging durevole, receipt reale e riconciliazione separati (`cloudflareJournalCandidate.ts`, `cloudReplicaDurableDelivery.ts`): vedere [Storage Cloudflare candidato](storage-cloudflare-candidate.md). I test del motore comune non attestano un nuovo trasporto o il GO.

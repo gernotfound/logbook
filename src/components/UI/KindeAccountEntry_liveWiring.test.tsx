@@ -139,8 +139,12 @@ describe('shared Kinde session → candidate account entry', () => {
         expect(readKindeCandidateAccess).toHaveBeenCalledTimes(1);
         expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
 
+        // Resolve the real lazy guest gate and the existing fitness-panel test
+        // double before the consent transition; keep the IndexedDB probe real.
+        await import('./KindeCandidateGuestImportProgressGate');
+        await import('./KindeCandidateFitnessPanel');
         for (const checkbox of screen.getAllByRole('checkbox')) fireEvent.click(checkbox);
-        fireEvent.click(submit);
+        await act(async () => { fireEvent.click(submit); });
         await screen.findByTestId('verified-fitness-realm-entry');
         expect(screen.getByRole('main').getAttribute('data-fitness-ready')).toBe('true');
         expect(acceptKindeCandidateInitialConsent).toHaveBeenCalledTimes(1);

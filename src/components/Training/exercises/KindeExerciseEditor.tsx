@@ -90,6 +90,7 @@ export function KindeExerciseEditor({ draft, library, isCurrent, onClose, onSave
 
     return (
         <section aria-label="Bozza esercizio account">
+            {draft.hasRetainedInput && <p role="status">La bozza precedente resta nella copia di recupero.</p>}
             {submitted && <p role="status">Verifica l’esercizio nell’archivio. Questa bozza contiene un salvataggio già tentato.</p>}
             <ExerciseEditorForm
                 hook={{

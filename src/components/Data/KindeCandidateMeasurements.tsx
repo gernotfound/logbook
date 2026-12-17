@@ -78,7 +78,7 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
         setWorking(true);
         try {
             const saved = await realm.saveMeasurementDraft(draft);
-            if (!saved.draftCleared && isCurrent()) {
+            if (saved.outcome.kind !== 'local-pending' && !saved.draftCleared && isCurrent()) {
                 await showAlert('Misurazione salvata, ma la copia di recupero richiede una verifica.');
             }
             onClose();
@@ -193,6 +193,7 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, isActi
                             <p role="status">È aperta la bozza del {editor.draft.initial.date}, non del {date}.
                                 Chiudila o completa il salvataggio prima di modificare un’altra data.</p>
                         )}
+                        {editor.draft.hasRetainedInput && <p role="status">La bozza precedente resta nella copia di recupero.</p>}
                         <MeasurementDraftEditor key={editor.draft.initial.date} editor={editor}
                             profile={ready.snapshot.data.profile ?? {}} realm={realm}
                             onClose={() => {

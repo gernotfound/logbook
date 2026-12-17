@@ -3,6 +3,7 @@ import {
     assertKindeCandidatePreWithdrawalSourcesStable,
 } from './kindeCandidatePreWithdrawalExport';
 import { KindeCandidateBoundaryError } from './kindeCandidateClient';
+import { isDeviceDraftEvidenceKey } from '../backupDeviceSnapshot';
 import { formatKindeCandidateExportDocuments } from './kindeCandidateExportDocuments';
 import { inspectKindeCandidateOfflineReplicaJournal } from '../sync/kindeCandidateOfflineReplicaJournal';
 import { userOwner } from '../sync/owner';
@@ -50,8 +51,7 @@ export async function prepareKindeCandidateRetiredReplicaEvidenceJson(options: O
                 restorableBackup: false,
                 mayContainCompetingVersions: true,
                 containsPendingJournal: true,
-                containsDeviceOnlyDrafts: Object.keys(witnesses).some(name => name.startsWith('draft:')
-                    || name === 'draft_exercise' || name === 'draft_routine'),
+                containsDeviceOnlyDrafts: Object.keys(witnesses).some(isDeviceDraftEvidenceKey),
             },
             retiredReplica: { slot: first.slot, generation: first.generation,
                 reasonAtObservation: first.reason, pendingOperationCount: first.pendingOperations },

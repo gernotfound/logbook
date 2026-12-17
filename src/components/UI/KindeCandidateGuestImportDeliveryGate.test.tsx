@@ -29,6 +29,8 @@ vi.mock('../../lib/sync/localArchiveBootstrap', () => ({
     readLocal: vi.fn(),
 }));
 
+vi.mock('../../lib/auth/accountFitnessProtocol', () => ({ ACCOUNT_FITNESS_PROTOCOL: 3 }));
+
 registerGuestImportProgressFixture();
 
 describe('Kinde candidate guest D1 progress gate', () => {

@@ -72,8 +72,8 @@ export async function start(send: typeof fetch, cookies = cookie, stillCurrent =
 
 type Fixture = Awaited<ReturnType<typeof createCloudKeyHttpFixture>>;
 export function firstPartySession(fixture: Fixture, observe: (path: string, init: RequestInit | undefined,
-    response: Response) => Response | Promise<Response>) {
-    const session = fixture.sessions.get(uid);
+    response: Response) => Response | Promise<Response>, accountUid = uid) {
+    const session = fixture.sessions.get(accountUid);
     const browserCookies = () => '__Host-logbook_csrf=' + session.csrf;
     const send: typeof fetch = async (input, init) => {
         const path = String(input);

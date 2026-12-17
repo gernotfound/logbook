@@ -1,0 +1,22 @@
+import type { ComponentType } from 'react';
+import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
+import { useKindeOnlineEditor } from '../../hooks/useKindeOnlineEditor';
+
+type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
+type Snapshot = Extract<Realm['state'], { phase: 'ready' }>['snapshot'];
+type DraftSave = Awaited<ReturnType<Realm['savePlanningDraft']>>;
+
+export function KindeOnlineEditor<Draft extends { close: () => void; discard: () => void }>({
+    realm, snapshot, open, saveDraft, View, label,
+}: {
+    realm: Realm; snapshot: Snapshot; open: (realm: Realm) => Promise<Draft>;
+    saveDraft: (realm: Realm, draft: Draft) => Promise<DraftSave>;
+    View: ComponentType<{ realm: Realm; snapshot: Snapshot; draft: Draft; save: (commit?: (realm: Realm, draft: Draft) => Promise<DraftSave>) => Promise<DraftSave>; discard: () => void }>;
+    label: string;
+}) {
+    const { entry, failed, reopen, save, discard } = useKindeOnlineEditor({ realm, snapshot, open, saveDraft });
+    if (!entry) return failed
+        ? <p role="alert">Impossibile aprire {label}. La bozza esistente è conservata. <button type="button" className="btn" onClick={reopen}>Riprova</button></p>
+        : <p role="status">Apertura in corso…</p>;
+    return <View realm={realm} snapshot={snapshot} draft={entry.draft} save={save} discard={() => { void discard(); }} />;
+}

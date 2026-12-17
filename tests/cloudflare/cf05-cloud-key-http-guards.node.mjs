@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { PUBLIC_D1_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
+import { PUBLIC_D1_ROUTES, RETIRED_ACCOUNT_SYNC_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 import { ORIGIN, SYNC, INSPECT, RIGHTS, createCloudKeyHttpFixture as fixture,
   renewSessionWithoutEmail } from './cloud-key-http-fixture.mjs';
 
@@ -302,7 +302,7 @@ void test('reviewed cloud-key routes use only a private Worker service binding',
     '/api/auth/kinde/transfer/status',
     '/api/auth/kinde/deletion/start', '/api/auth/kinde/deletion/callback', '/api/auth/kinde/deletion/status',
     '/api/auth/kinde/deletion/event',
-    '/api/auth/session', '/api/auth/logout', ...PUBLIC_D1_ROUTES]);
+    '/api/auth/session', '/api/auth/logout', ...PUBLIC_D1_ROUTES, ...RETIRED_ACCOUNT_SYNC_ROUTES]);
   assert.equal(config.d1_databases, undefined);
   assert.deepEqual(config.services, [{
     binding: 'KINDE_HTTP', service: 'thelogbook-cf03-kinde-http-isolated',

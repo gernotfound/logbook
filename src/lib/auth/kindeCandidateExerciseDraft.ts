@@ -7,26 +7,31 @@ import { buildExerciseEditorFields, exerciseDraftProblem, hasDuplicateExerciseNa
 import type { DomainOperation } from '../sync/domainOperations';
 import { generateId } from '../utils/date';
 import { z } from '../zod';
-import { openKindeCatalogDraft, type KindeCatalogDraftController } from './kindeCandidateCatalogDraft';
+import { KindeDraftConflictError, openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
-const accountExerciseDraftSchema = z.object({
-    version: z.literal(1),
+const snapshotSchema = z.strictObject({
     id: z.string().refine(id => normalizeBusinessId(id) === id),
     basis: exerciseDraftSchema.nullable(),
     values: exerciseDraftSchema,
+});
+const accountExerciseDraftSchema = snapshotSchema.extend({
+    version: z.literal(1),
     submitted: z.boolean(),
-}).strict();
+    onlineRetained: z.array(snapshotSchema).optional(),
+    evidenceOnly: z.literal(true).optional(),
+});
 
-type AccountExerciseDraft = {
+type ExerciseDraftSnapshot = { id: string; basis: ExerciseDraft | null; values: ExerciseDraft };
+type AccountExerciseDraft = ExerciseDraftSnapshot & {
     version: 1;
-    id: string;
-    basis: ExerciseDraft | null;
-    values: ExerciseDraft;
     submitted: boolean;
+    onlineRetained?: ExerciseDraftSnapshot[];
+    evidenceOnly?: true;
 };
 
 export type KindeExerciseDraft = {
     initial: { values: ExerciseDraft; editingId: string | null; submitted: boolean };
+    hasRetainedInput: boolean;
     write: (values: ExerciseDraft) => void;
     discard: () => void;
     close: () => void;
@@ -48,36 +53,60 @@ const comparableDraft = ({ selectedMuscles, secondaryMuscles, ...fields }: Exerc
     secondaryMuscles: secondaryMuscles.map(muscle => muscle.id),
 });
 
-export async function openKindeCandidateExerciseDraft({ owner, revision, permitted, exercise }: {
-    owner: string;
-    revision: number;
-    permitted: () => boolean;
+export async function openKindeCandidateExerciseDraft({ owner, revision, permitted, resolveAttempt, exercise, library }: KindeDraftScope & {
     exercise?: Exercise;
+    library: readonly Exercise[];
 }): Promise<KindeCatalogDraftController<KindeExerciseDraft>> {
+    const observed = (source?: Exercise): AccountExerciseDraft => ({
+        version: 1, id: source?.id ?? generateId('ex'),
+        basis: source ? toDraft(source) : null, values: toDraft(source), submitted: false,
+    });
+    const matchesBasis = (record: AccountExerciseDraft, currentLibrary: readonly Exercise[]) => {
+        const existing = currentLibrary.find(item => item.id === record.id);
+        return record.basis
+            ? !!existing && !existing.isDefault && equal(comparableDraft(toDraft(existing)), comparableDraft(record.basis))
+            : !existing;
+    };
     const device = await openKindeCatalogDraft<AccountExerciseDraft>({
-        owner, key: 'draft_exercise', revision, permitted, parse: value => accountExerciseDraftSchema.parse(value),
-        initialize: () => ({
-            version: 1, id: exercise?.id ?? generateId('ex'),
-            basis: exercise ? toDraft(exercise) : null, values: toDraft(exercise), submitted: false,
-        }),
+        owner, key: 'draft_exercise', revision, permitted, resolveAttempt, parse: value => accountExerciseDraftSchema.parse(value),
+        initialize: () => observed(exercise),
+        afterResolution: record => record.onlineRetained?.length
+            ? { ...observed(), onlineRetained: record.onlineRetained, evidenceOnly: true } : null,
     });
     try {
         const draft = device.current();
-        if (exercise && (draft.id !== exercise.id || !draft.basis)) {
+        const diverges = (record: AccountExerciseDraft) => !record.evidenceOnly && !matchesBasis(record, library);
+        const showCurrent = !!resolveAttempt && !draft.submitted && (draft.evidenceOnly || diverges(draft));
+        if (exercise && (draft.id !== exercise.id || !draft.basis) && !showCurrent) {
             throw new Error('Riprendi la bozza in corso prima di aprire un altro esercizio.');
         }
+        const current = showCurrent ? observed(exercise ?? (draft.evidenceOnly ? undefined
+            : library.find(item => item.id === draft.id && !item.isDefault))) : draft;
 
         return {
             handle: {
-                initial: { values: structuredClone(draft.values), editingId: draft.basis ? draft.id : null, submitted: draft.submitted },
-                write: values => device.persist({ ...device.editable(), values }),
+                initial: { values: structuredClone(current.values), editingId: current.basis ? current.id : null, submitted: current.submitted },
+                hasRetainedInput: !!resolveAttempt && Boolean(draft.onlineRetained?.length || showCurrent),
+                write: values => {
+                    const active = device.editable();
+                    if (!resolveAttempt) { device.persist({ ...active, values }); return; }
+                    const diverged = diverges(active);
+                    const retained = [...(active.onlineRetained ?? [])];
+                    if (diverged) retained.push({ id: active.id, basis: active.basis, values: active.values });
+                    const basis = active.evidenceOnly || diverged ? current : active;
+                    device.persist({ version: 1, id: basis.id, basis: basis.basis, values, submitted: false,
+                        ...(retained.length ? { onlineRetained: retained } : {}) });
+                },
                 discard: device.discard, close: device.close,
             },
-            prepare: ({ library = [] }) => {
+            prepare: ({ library: archive = [] }) => {
                 const submitted = device.editable();
+                if (resolveAttempt && (submitted.evidenceOnly || diverges(submitted))) {
+                    throw new KindeDraftConflictError('Esercizio cambiato nel frattempo. La bozza è stata conservata.');
+                }
                 const fields = buildExerciseEditorFields(submitted.values);
                 const editingId = submitted.basis ? submitted.id : null;
-                const problem = exerciseDraftProblem(library, editingId, submitted.values);
+                const problem = exerciseDraftProblem(archive, editingId, submitted.values);
                 if (problem) throw new Error(problem);
                 const operation: DomainOperation = editingId
                     ? { type: 'exercise.edit', id: editingId, fields }
@@ -87,12 +116,8 @@ export async function openKindeCandidateExerciseDraft({ owner, revision, permitt
                     if (hasDuplicateExerciseName(currentLibrary, editingId, fields.name)) {
                         throw new Error('Nome esercizio già presente. La bozza è stata conservata.');
                     }
-                    const existing = currentLibrary.find(item => item.id === submitted.id);
-                    const basisMatches = submitted.basis
-                        ? existing && !existing.isDefault && equal(comparableDraft(toDraft(existing)), comparableDraft(submitted.basis))
-                        : !existing;
-                    if (!basisMatches) {
-                        throw new Error('Esercizio cambiato nel frattempo. La bozza è stata conservata.');
+                    if (!matchesBasis(submitted, currentLibrary)) {
+                        throw new KindeDraftConflictError('Esercizio cambiato nel frattempo. La bozza è stata conservata.');
                     }
                 });
             },

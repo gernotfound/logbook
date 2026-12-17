@@ -4,7 +4,7 @@ import { readAccountCloudDocument } from '../../../src/lib/sync/cloudDocumentRea
 import { parseSyncMeta } from '../../../src/lib/sync/semanticProjection/metadata';
 import type { SemanticOperation, SyncMeta } from '../../../src/lib/sync/semanticProjection/contracts';
 import {
-    CloudCiphertextError, openCloudDocument, sealCloudDocument,
+    CloudCiphertextError, openCloudDocument, sealCloudDocument, openOnlineCloudDocument, sealOnlineCloudDocument,
 } from '../../../src/lib/sync/cloudDocumentCipher';
 
 /**
@@ -182,4 +182,43 @@ describe('cloud document cipher — isolated contract (#620)', () => {
             .toThrow(/limite di dimensione di sicurezza/);
     });
 
+});
+
+describe('online session candidate ciphertext', () => {
+    it('authenticates owner, path, document revision and consent without replica metadata', () => {
+        const accountKey = key();
+        const { business } = privateDocument();
+        const path = 'nutrition_months/2026-12';
+        const document = sealOnlineCloudDocument(accountKey, 'owner-a', path, business, 8, 3);
+        expect(document._sync).toEqual({ protocolVersion: 4, revision: 8, consentRevision: 3 });
+        expect(document._sealed.version).toBe(2);
+        expect(JSON.stringify(document)).not.toContain('private medical notes');
+        expect(openOnlineCloudDocument(accountKey, 'owner-a', path, document, 8, 3)).toEqual(business);
+        expect(() => openOnlineCloudDocument(accountKey, 'owner-b', path, document, 8, 3)).toThrow(CloudCiphertextError);
+        expect(() => openOnlineCloudDocument(accountKey, 'owner-a', '', document, 8, 3)).toThrow(CloudCiphertextError);
+        expect(() => openOnlineCloudDocument(key(), 'owner-a', path, document, 8, 3)).toThrow(CloudCiphertextError);
+        for (const [revision, consentRevision] of [[9, 3], [8, 5]]) {
+            const tampered = { ...document, _sync: { ...document._sync, revision, consentRevision } };
+            expect(() => openOnlineCloudDocument(accountKey, 'owner-a', path, tampered, revision, consentRevision))
+                .toThrow(CloudCiphertextError);
+            expect(() => openOnlineCloudDocument(accountKey, 'owner-a', path, document, revision, consentRevision))
+                .toThrow(CloudCiphertextError);
+        }
+        expect(() => openOnlineCloudDocument(accountKey, 'owner-a', path, { ...document, business }, 8, 3))
+            .toThrow(CloudCiphertextError);
+    });
+
+    it('keeps old and new envelopes distinct and rejects lossy JSON or invalid revisions', () => {
+        const accountKey = key();
+        const { business, sync } = privateDocument();
+        const legacy = sealCloudDocument(accountKey, 'owner-a', '', business, sync);
+        const online = sealOnlineCloudDocument(accountKey, 'owner-a', '', business, 1, 1);
+        expect(() => openOnlineCloudDocument(accountKey, 'owner-a', '', legacy, 1, 1)).toThrow(CloudCiphertextError);
+        expect(() => openCloudDocument(accountKey, 'owner-a', '', online)).toThrow(CloudCiphertextError);
+        expect(() => sealOnlineCloudDocument(accountKey, 'owner-a', '', { notes: undefined }, 1, 1)).toThrow(CloudCiphertextError);
+        expect(() => sealOnlineCloudDocument(accountKey, 'owner-a', '', business, 0, 1)).toThrow(CloudCiphertextError);
+        expect(() => sealOnlineCloudDocument(accountKey, 'owner-a', '', business, 1, 2)).toThrow(CloudCiphertextError);
+        expect(() => sealOnlineCloudDocument(accountKey, 'owner-a', '', { notes: 'x'.repeat(800_000) }, 1, 1))
+            .toThrow(/limite di dimensione di sicurezza/);
+    });
 });

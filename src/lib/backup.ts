@@ -26,7 +26,7 @@ export interface BackupPayload {
     format: 'logbook-backup';
     version: typeof CURRENT_BACKUP_SCHEMA;
     dataSchemaVersion: typeof CURRENT_DATA_SCHEMA;
-    syncProtocolVersion: typeof CURRENT_SYNC_PROTOCOL;
+    syncProtocolVersion: typeof CURRENT_SYNC_PROTOCOL | 4;
     type: 'backup';
     owner: string | null;
     exportedAt: string;
@@ -165,9 +165,10 @@ function backupMetadata(owner: string | null, coverage: BackupCoverage, recovery
     };
 }
 
-export function createBackup(userData: UserData, owner: string | null, coverage: BackupCoverage = { scope: 'device', months: [] }, recovery?: unknown): BackupPayload {
+export function createBackup(userData: UserData, owner: string | null, coverage: BackupCoverage = { scope: 'device', months: [] }, recovery?: unknown, protocol: BackupPayload['syncProtocolVersion'] = CURRENT_SYNC_PROTOCOL): BackupPayload {
     return {
         ...backupMetadata(owner, coverage, recovery),
+        syncProtocolVersion: protocol,
         type: 'backup',
         userData: structuredClone(userData),
     };
@@ -224,14 +225,17 @@ export function decodeImport(payload: unknown, owner: string) {
     delete business.legalConsent;
     parsePreservingImportBusiness(business);
 
-    const device = !share && isRecord(normalized.recovery) && isRecord(normalized.recovery.device)
+    const onlineEvidence = normalized.syncProtocolVersion === 4;
+    const device = !share && !onlineEvidence && isRecord(normalized.recovery) && isRecord(normalized.recovery.device)
         ? normalized.recovery.device : null;
     // Device-only recovery is optional: an oversized or damaged draft section
     // must not invalidate otherwise valid business data. Report the omission
     // explicitly before confirmation and keep the original file untouched.
     let deviceDrafts: ReturnType<typeof selectBackupDeviceDrafts> = [];
     let deviceDraftRecoveryWarning: string | null = null;
-    if (!share) {
+    if (!share && onlineEvidence && normalized.recovery !== undefined) {
+        deviceDraftRecoveryWarning = 'Le copie di recupero Protocollo 4 restano nel file originale e non sono bozze portabili.';
+    } else if (!share) {
         try {
             deviceDrafts = selectBackupDeviceDrafts(normalized.recovery);
         } catch (error) {

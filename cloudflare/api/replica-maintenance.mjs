@@ -15,8 +15,9 @@ export async function readPublicCheckpointClock(db, uid, fenceEpoch, sessionHash
   const [integrity, clocks] = await primary.batch([
     primary.prepare(`SELECT COUNT(*) AS n,
       SUM(CASE WHEN json_type(envelope_json, '$._sync.clock') = 'object' THEN 0 ELSE 1 END) AS invalid
-      FROM sync_documents WHERE uid = ? HAVING ${activeSessionPredicateSql}`)
-      .bind(uid, ...activeSessionArgs(sessionHash, uid, fenceEpoch)),
+      FROM sync_documents WHERE uid = ? HAVING ${activeSessionPredicateSql}
+        AND EXISTS (SELECT 1 FROM sync_state WHERE uid = ? AND write_protocol = 3)`)
+      .bind(uid, ...activeSessionArgs(sessionHash, uid, fenceEpoch), uid),
     primary.prepare("SELECT j.key AS slot, MAX(j.value) AS seq, MIN(j.type) AS min_type, MAX(j.type) AS max_type FROM sync_documents d, json_each(d.envelope_json, '$._sync.clock') j WHERE d.uid = ? GROUP BY j.key ORDER BY j.key LIMIT 17")
       .bind(uid),
   ]);
@@ -94,7 +95,7 @@ export async function readReplicaMutationReceipt(db, uid, consentRevision, fence
     WHERE e.uid = ? AND e.mutation_id = ?
       AND a.status = 'active' AND a.consent_revision = ?
       AND a.fence_epoch = ? AND e.consent_revision = a.consent_revision
-      AND e.fence_epoch = a.fence_epoch AND s.revision >= e.committed_revision
+      AND e.fence_epoch = a.fence_epoch AND s.revision >= e.committed_revision AND s.write_protocol = 3
       AND ${activeSessionPredicateSql}`)
     .bind(uid, mutationId, consentRevision, fenceEpoch,
       ...activeSessionArgs(sessionHash, uid, fenceEpoch)).first();
@@ -119,7 +120,7 @@ export async function readReplicaMutationOutcome(db, uid, consentRevision, fence
     JOIN sync_state s ON s.uid = a.uid
     LEFT JOIN sync_replica_mutations e ON e.uid = a.uid AND e.mutation_id = ?
     WHERE a.uid = ? AND a.status = 'active'
-      AND a.consent_revision = ? AND a.fence_epoch = ?
+      AND a.consent_revision = ? AND a.fence_epoch = ? AND s.write_protocol = 3
       AND ${activeSessionPredicateSql}`)
     .bind(mutationId, uid, consentRevision, fenceEpoch,
       ...activeSessionArgs(sessionHash, uid, fenceEpoch)).first();
@@ -131,7 +132,7 @@ export async function readReplicaMutationOutcome(db, uid, consentRevision, fence
 // receipt or business journal is changed by advancing the control revision.
 export async function fenceUncommittedReplicaMutation(db, uid, consentRevision, fenceEpoch, input, sessionHash) {
   await db.prepare(`UPDATE sync_state SET revision = revision + 1
-    WHERE uid = ? AND revision = ? AND revision < 9007199254740991
+    WHERE uid = ? AND revision = ? AND revision < 9007199254740991 AND write_protocol = 3
       AND NOT EXISTS (SELECT 1 FROM sync_replica_mutations m
         WHERE m.uid = sync_state.uid AND m.mutation_id = ?)
       AND EXISTS (SELECT 1 FROM sync_writable_cloud_key k

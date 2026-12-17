@@ -6,6 +6,8 @@ import { openKindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandi
 import { useKindeCandidateFitnessLifecycle } from '../../../src/contexts/auth/useKindeCandidateFitnessLifecycle';
 import { registerKindeCandidateFitnessLifecycleFixture, confirmed, mockRealm } from './kindeCandidateFitnessLifecycleFixture';
 
+vi.mock('../../../src/lib/auth/accountFitnessProtocol', () => ({ ACCOUNT_FITNESS_PROTOCOL: 3 }));
+
 vi.mock('../../../src/lib/auth/kindeCandidateFitnessRealm', () => ({
     openKindeCandidateFitnessRealm: vi.fn(),
 }));

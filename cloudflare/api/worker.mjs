@@ -10,6 +10,9 @@ import {
 import consentWorker from './consent-worker.mjs';
 import logoutWorker from './logout-worker.mjs';
 import cloudKeyWorker from './cloud-key-worker.mjs';
+import { OnlineCommitConflict, commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage, writeOnlineBulk } from './online-session-store.mjs';
+import { parseOnlineBatch, parseOnlinePage, parseOnlineReceiptQuery, parseOnlineProtocolQuery, parseOnlineConversionFinish, parseOnlineBulk } from './online-session-contract.mjs';
+import { readOnlineProtocolState, finishOnlineConversion } from './online-conversion-store.mjs';
 import { commitEncryptedBatch, readAccessState, readCloudKeyPrecondition, readCommitOutcome, readDocumentPage, readReceiptState, readReplicaControl, readRightsAccessState, readRightsDocumentPage, readSnapshot } from './d1-document-store.mjs';
 import { requireIndependentOwnerFence, readOpenRecoveryGeneration } from '../recovery/independent-owner-fence.mjs';
 import { requireIndependentAccountAccess } from '../recovery/account-erasure-denials.mjs';
@@ -242,6 +245,43 @@ async function handler(request, env) {
       replica: { slot: receipt.slot, replicaId: receipt.replica_id, generation: receipt.generation } } : null });
   }
   const raw = await jsonBounded(request, maxBodyBytes);
+  if (route === '/v1/sync/online/bulk') {
+    let input;
+    try { input=parseOnlineBulk(raw); } catch { throw new BadInput('invalid-input',400); }
+    if (input.expectedRecoveryGeneration!==recoveryGeneration) throw new BadInput('revision-changed',409);
+    return guardedReply(await writeOnlineBulk(env,claims,input,recoveryGeneration,recheckMutation));
+  }
+  if (route === '/v1/sync/online/status' || route === '/v1/sync/online/convert/finish') {
+    let input;
+    try {
+      input = route === '/v1/sync/online/status' ? parseOnlineProtocolQuery(raw)
+        : parseOnlineConversionFinish(raw);
+    } catch { throw new BadInput('invalid-input', 400); }
+    if (input.expectedRecoveryGeneration !== recoveryGeneration) throw new BadInput('revision-changed', 409);
+    const result = route === '/v1/sync/online/status' ? await readOnlineProtocolState(env, claims, input)
+      : await finishOnlineConversion(env, claims, input, recheckMutation);
+    return guardedReply(result);
+  }
+  if (route === '/v1/sync/online/page' || route === '/v1/sync/online/receipt' || route === '/v1/sync/online/commit') {
+    // All three operations pass the existing bounded body, authenticated
+    // session, CSRF, admission and independent Recovery boundary. The
+    // generation first attested by AuthGate cannot be renewed in-flight.
+    let input;
+    try {
+      input = route === '/v1/sync/online/page' ? parseOnlinePage(raw)
+        : route === '/v1/sync/online/receipt' ? parseOnlineReceiptQuery(raw) : parseOnlineBatch(raw);
+    } catch { throw new BadInput('invalid-input', 400); }
+    let result;
+    if (route === '/v1/sync/online/page') {
+      if (input.expectedRecoveryGeneration !== recoveryGeneration) throw new BadInput('revision-changed', 409);
+      result = await readOnlineSessionPage(env, claims, input);
+    } else if (route === '/v1/sync/online/receipt') {
+      result = await inspectOnlineSessionBatch(env, claims, input, recoveryGeneration);
+    } else {
+      result = await commitOnlineSessionBatch(env, claims, input, recoveryGeneration, recheckMutation);
+    }
+    return guardedReply(result);
+  }
   if (route === '/v1/rights/scan') {
     // A withdrawn account has NO fitness scope: only a still-pending erasure
     // job and the independent, open rights registry may release ciphertext.
@@ -267,13 +307,14 @@ async function handler(request, env) {
     const current = await readRightsAccessState(env.DB, uid, consentRevision,
       fenceEpoch, claims.sessionHash);
     if (!current || current.revision !== page.revision
+      || current.write_protocol !== page.writeProtocol || ![3, 4].includes(page.writeProtocol)
       || current.fence_epoch !== page.fenceEpoch
       || current.consent_revision !== page.consentRevision) {
       throw new BadInput('access-revoked', 403);
     }
     await prove(current);
     const { kind: _kind, subject: _subject, ...data } = page;
-    return reply(data);
+    return reply({ ...data, recoveryGeneration: rightsGeneration });
   }
   if (route === '/v1/sync/commit/status') {
     // A conflict/timeout is ambiguous. The original CAS is impossible only
@@ -495,6 +536,11 @@ export default {
       if (error instanceof BadInput) return reply({ error: error.message }, error.status);
       if (error instanceof PilotAdmissionRateLimitedError) return reply({ error: 'rate-limited' }, 429);
       if (error instanceof RuntimeSyncAccessRevokedError) return reply({ error: 'access-revoked' }, 403);
+      if (error instanceof OnlineCommitConflict) {
+        if (error.code === 'access-revoked' || error.code === 'session-replaced') return reply({ error: 'access-revoked' }, 403);
+        if (['revision-changed', 'batch-id-conflict', 'recovery-generation-changed'].includes(error.code)) return reply({ error: 'revision-changed' }, 409);
+        return reply({ error: 'cloud-unavailable' }, 503);
+      }
       // No exception message, health plaintext, SQL statement or identity in API response.
       return reply({ error: 'cloud-unavailable' }, 503);
     }

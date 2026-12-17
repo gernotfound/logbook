@@ -1,15 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { useKindeOnlineEditor } from '../../../src/hooks/useKindeOnlineEditor';
 import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
+import { KindeDraftConflictError } from '../../../src/lib/auth/kindeCandidateCatalogDraft';
+import type { KindePlanningDraft } from '../../../src/lib/auth/kindeCandidatePlanningDraft';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import type { KindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
-import { openKindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
+import { openKindeCandidateFitnessRealm, openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { useKindeCandidateFitnessLifecycle } from '../../../src/contexts/auth/useKindeCandidateFitnessLifecycle';
 import { registerKindeCandidateFitnessLifecycleFixture, snapshot, confirmed, mockRealm } from './kindeCandidateFitnessLifecycleFixture';
 
 vi.mock('../../../src/lib/auth/kindeCandidateFitnessRealm', () => ({
     openKindeCandidateFitnessRealm: vi.fn(),
+    openKindeOnlineFitnessRealm: vi.fn(),
 }));
+
+const protocol = vi.hoisted(() => ({ value: 3 as 3 | 4 }));
+vi.mock('../../../src/lib/auth/accountFitnessProtocol', () => ({ get ACCOUNT_FITNESS_PROTOCOL() { return protocol.value; } }));
 
 registerKindeCandidateFitnessLifecycleFixture();
 
@@ -123,6 +130,95 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         expect(fake.submit).toHaveBeenCalledTimes(1);
         expect(openKindeCandidateFitnessRealm).toHaveBeenCalledTimes(1);
         expect(authenticatedIdentitySource.hasReader()).toBe(false);
+    });
+
+    it('retires P4 editor witnesses after a pending save even if reconciliation reuses the realm', async () => {
+        protocol.value = 4;
+        try {
+            const fake = mockRealm();
+            fake.submit.mockResolvedValueOnce({ kind: 'local-pending', pendingCount: 1 } as never);
+            vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValueOnce(fake as KindeCandidateFitnessRealm);
+            const confirmedView = confirmed();
+            const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session: confirmedView, enabled: true }));
+            await act(async () => { await result.current.open(); });
+            const witness = result.current.captureEditWitness();
+            expect(witness?.isCurrent()).toBe(true);
+            await act(async () => { await result.current.submit({ type: 'profile.patch', patch: { height: '181' } }); });
+            expect(result.current.state.phase).toBe('recheck-required');
+            expect(witness?.isCurrent()).toBe(false);
+            expect(result.current.captureEditWitness()).toBeNull();
+            await act(async () => { await result.current.recheck(); });
+            expect(result.current.state.phase).toBe('ready');
+            expect(result.current.captureEditWitness()?.isCurrent()).toBe(true);
+            expect(witness?.isCurrent()).toBe(false);
+            expect(fake.submit).toHaveBeenCalledOnce();
+        } finally { protocol.value = 3; }
+    });
+
+    it.each([true, false])('only preserves a P4 realm for a pre-stage editor conflict (%s)', async beforeStage => {
+        protocol.value = 4;
+        try {
+            const fake = mockRealm();
+            const error = new KindeDraftConflictError('Anteprima non più valida');
+            const draft = { close: vi.fn(), discard: vi.fn() } as unknown as KindePlanningDraft;
+            fake.openPlanningDraft.mockResolvedValue(draft);
+            fake.savePlanningDraft.mockImplementationOnce(async () => {
+                if (!beforeStage) fake.snapshot.mockReturnValue(null as never);
+                throw error;
+            });
+            vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValueOnce(fake as KindeCandidateFitnessRealm);
+            const session = confirmed();
+            const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
+            await act(async () => { await result.current.open(); });
+            const witness = result.current.captureEditWitness();
+            await act(async () => { expect(await result.current.openPlanningDraft()).toBe(draft); });
+            await act(async () => { await expect(result.current.savePlanningDraft(draft)).rejects.toBe(error); });
+            expect(result.current.state.phase).toBe(beforeStage ? 'ready' : 'unavailable');
+            expect(fake.close).toHaveBeenCalledTimes(beforeStage ? 0 : 1);
+            expect(witness?.isCurrent()).toBe(false);
+            expect(fake.savePlanningDraft).toHaveBeenCalledOnce();
+            expect(fake.submit).not.toHaveBeenCalled();
+            if (beforeStage) {
+                expect(result.current.captureEditWitness()?.isCurrent()).toBe(true);
+                expect(result.current.state).toMatchObject({ snapshot });
+            }
+        } finally { protocol.value = 3; }
+    });
+
+    it('releases the old editor lease after a deferred rejected save and reopens without a new account', async () => {
+        protocol.value = 4;
+        try {
+            const fake = mockRealm();
+            const first = { close: vi.fn(), discard: vi.fn() } as unknown as KindePlanningDraft;
+            const second = { close: vi.fn(), discard: vi.fn() } as unknown as KindePlanningDraft;
+            fake.openPlanningDraft.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+            let reject!: (error: Error) => void;
+            fake.savePlanningDraft.mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
+            // The real realm returns a fresh snapshot after a pre-stage conflict.
+            fake.snapshot.mockReturnValueOnce(snapshot).mockReturnValueOnce({ ...snapshot });
+            vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValueOnce(fake as KindeCandidateFitnessRealm);
+            const session = confirmed();
+            const { result } = renderHook(() => {
+                const realm = useKindeCandidateFitnessLifecycle({ session, enabled: true });
+                const editor = useKindeOnlineEditor({ realm, snapshot: realm.state.phase === 'ready' ? realm.state.snapshot : null,
+                    open: active => active.openPlanningDraft(), saveDraft: (active, draft) => active.savePlanningDraft(draft) });
+                return { realm, editor };
+            });
+            await act(async () => { await result.current.realm.open(); });
+            await waitFor(() => expect(result.current.editor.entry?.draft).toBe(first));
+            let rejected!: Promise<unknown>;
+            act(() => { rejected = result.current.editor.save().catch(error => error); });
+            expect(result.current.realm.state.phase).toBe('opening');
+            expect(first.close).not.toHaveBeenCalled();
+            const conflict = new KindeDraftConflictError('Anteprima non più valida');
+            await act(async () => { reject(conflict); expect(await rejected).toBe(conflict); });
+            await waitFor(() => expect(result.current.editor.entry?.draft).toBe(second));
+            expect(first.close).toHaveBeenCalledOnce();
+            expect(second.close).not.toHaveBeenCalled();
+            expect(fake.close).not.toHaveBeenCalled();
+            expect(openKindeOnlineFitnessRealm).toHaveBeenCalledOnce();
+            expect(fake.submit).not.toHaveBeenCalled();
+        } finally { protocol.value = 3; }
     });
 
     it('does not expose an editable snapshot after an interrupted save', async () => {

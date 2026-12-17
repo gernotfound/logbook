@@ -79,6 +79,7 @@ export function NutritionPlanningForm({ editor }: { editor: ReturnType<typeof us
                 <p role="status" style={{ color: 'var(--text-muted)', marginTop: '10px' }}>
                     {saveStatus === 'saving' && 'Salvataggio della pianificazione in corso...'}
                     {saveStatus === 'unsaved' && 'Modifiche non ancora salvate sul dispositivo.'}
+                    {saveStatus === 'device-draft' && 'Bozza cifrata conservata su questo dispositivo. Salvataggio online non ancora confermato.'}
                     {saveStatus === 'local-pending' && 'Pianificazione salvata sul dispositivo. Conferma cloud in attesa.'}
                 </p>
             )}

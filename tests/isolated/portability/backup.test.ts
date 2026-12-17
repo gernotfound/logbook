@@ -57,7 +57,20 @@ describe('versioned backup and non-mutating restore', () => {
             format: 'logbook-backup-vNext',
         }, 'guest')).toThrow(FutureVersionError);
         expect(() => decodeImport({ ...base, dataSchemaVersion: CURRENT_DATA_SCHEMA + 1 }, 'guest')).toThrow(FutureVersionError);
-        expect(() => decodeImport({ ...base, syncProtocolVersion: CURRENT_SYNC_PROTOCOL + 1 }, 'guest')).toThrow(FutureVersionError);
+        expect(() => decodeImport({ ...base, syncProtocolVersion: 5 }, 'guest')).toThrow(FutureVersionError);
+    });
+
+    it('accepts a Protocol 4 personal business backup without adopting its recovery metadata', () => {
+        const owner = 'user:k_' + 'A'.repeat(43);
+        const data = parse({ profile: { height: '181' } });
+        const payload = createBackup(data, owner, { scope: 'cloud-and-device', months: [] },
+            { envelope: { version: 6, pending: { batchId: 'original-intent' } } }, 4);
+        const decoded = decodeImport(payload, owner);
+        expect(payload.syncProtocolVersion).toBe(4);
+        expect(decoded.hasDeviceRecovery).toBe(true);
+        expect(prepareImport(parse({}), decoded.data, 'restore', decoded.coverage).data).toEqual(data);
+        expect(() => decodeImport(payload, 'guest')).toThrow('altro utente');
+        expect(() => decodeImport({ ...payload, syncProtocolVersion: 5 }, owner)).toThrow(FutureVersionError);
     });
 
     it('rejects cross-account imports even when currently guest', () => {

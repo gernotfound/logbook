@@ -3,13 +3,17 @@ import { act, renderHook } from '@testing-library/react';
 import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import type { KindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
-import { openKindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
+import { openKindeCandidateFitnessRealm, openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { KindeCandidateFitnessInterruptedError, useKindeCandidateFitnessLifecycle } from '../../../src/contexts/auth/useKindeCandidateFitnessLifecycle';
 import { registerKindeCandidateFitnessLifecycleFixture, owner, snapshot, confirmed, signedOut, mockRealm } from './kindeCandidateFitnessLifecycleFixture';
 
 vi.mock('../../../src/lib/auth/kindeCandidateFitnessRealm', () => ({
     openKindeCandidateFitnessRealm: vi.fn(),
+    openKindeOnlineFitnessRealm: vi.fn(),
 }));
+
+const protocol = vi.hoisted(() => ({ value: 3 as 3 | 4 }));
+vi.mock('../../../src/lib/auth/accountFitnessProtocol', () => ({ get ACCOUNT_FITNESS_PROTOCOL() { return protocol.value; } }));
 
 registerKindeCandidateFitnessLifecycleFixture();
 
@@ -32,6 +36,24 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         });
         expect(authenticatedIdentitySource.hasReader()).toBe(false);
         expect(authenticatedIdentitySource.readUid()).toBeNull();
+    });
+
+    it('selects only the P4 realm when the build selects P4, never falls back to P3', async () => {
+        protocol.value = 4;
+        try {
+            const fake = mockRealm();
+            vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValueOnce(fake as KindeCandidateFitnessRealm);
+            const session = confirmed();
+            const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
+            await act(async () => { await result.current.open(); });
+            expect(result.current.state.phase).toBe('ready');
+            expect(openKindeOnlineFitnessRealm).toHaveBeenCalledWith(expect.objectContaining({ expected: snapshot.principal }));
+            expect(openKindeCandidateFitnessRealm).not.toHaveBeenCalled();
+            act(() => result.current.suspend());
+            vi.mocked(openKindeOnlineFitnessRealm).mockRejectedValueOnce(new KindeCandidateBoundaryError());
+            await act(async () => { await expect(result.current.open()).rejects.toBeInstanceOf(KindeCandidateBoundaryError); });
+            expect(openKindeCandidateFitnessRealm).not.toHaveBeenCalled();
+        } finally { protocol.value = 3; }
     });
 
     it('rechecks identity once after a diary authorization denial, without retrying the operation', async () => {

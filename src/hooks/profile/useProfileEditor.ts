@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { PROFILE_FIELDS, type ProfileField, type ProfileFieldEdits as FieldEdits, type ProfileDraftInput } from '../../lib/profileDraft';
 import type { UserProfile } from '../../types';
 import type { DomainOperationBatch } from '../../lib/sync/domainOperations';
 
@@ -11,14 +12,11 @@ export type ProfileEditWitness = {
 export type ProfileEditorSource = {
     owner: string | null;
     profile: UserProfile | undefined;
+    deviceDraft?: ProfileDraftInput;
     capture: () => ProfileEditWitness | null;
     /** Resolves only once the intent is durable or proven to be a no-op. */
     dispatch: (operation: DomainOperationBatch) => Promise<void>;
 };
-
-const PROFILE_FIELDS = ['dob', 'height', 'gender'] as const;
-type ProfileField = typeof PROFILE_FIELDS[number];
-type FieldEdits = Partial<Record<ProfileField, { value: string }>>;
 
 /**
  * The biometric editor owns only the in-progress form and its revision.
@@ -33,12 +31,26 @@ export function useProfileEditor(
         witness: ProfileEditWitness;
         edits: FieldEdits;
     } | null>(null);
+    const [persisted, setPersisted] = useState<FieldEdits>(() => source.deviceDraft?.initial.edits ?? {});
+    const persistedRef = useRef(persisted);
+    const saving = useRef(false);
     const currentDraft = draft && source.owner === draft.witness.owner && draft.witness.isCurrent() ? draft : null;
-    const value = (field: ProfileField) => currentDraft?.edits[field]?.value ?? source.profile?.[field] ?? '';
+    const value = (field: ProfileField) => (source.deviceDraft ? persisted[field]?.value : currentDraft?.edits[field]?.value) ?? source.profile?.[field] ?? '';
 
     const update = (field: ProfileField, value: string) => {
         const witness = source.capture();
         if (!witness || witness.owner !== source.owner || !witness.isCurrent()) return;
+        if (source.deviceDraft) {
+            if (saving.current || source.deviceDraft.initial.submitted) return;
+            try {
+                source.deviceDraft.write(field, value);
+                persistedRef.current = { ...persistedRef.current, [field]: { value } };
+                setPersisted(persistedRef.current);
+            } catch {
+                void showAlert('Impossibile conservare la modifica sul dispositivo. La bozza precedente è conservata.');
+            }
+            return;
+        }
         setDraft(previous => ({
             witness,
             edits: {
@@ -56,6 +68,23 @@ export function useProfileEditor(
             witness = source.capture();
             if (!witness || witness.owner !== source.owner || !witness.isCurrent()) {
                 throw new Error('Profilo non attribuito alla sessione corrente.');
+            }
+            if (source.deviceDraft) {
+                if (saving.current || source.deviceDraft.initial.submitted || !Object.keys(persistedRef.current).length) return;
+                if (!source.deviceDraft.matchesBasis(source.profile)) {
+                    await showAlert('Il profilo è cambiato sul server. La bozza cifrata è conservata, senza sovrascrivere i dati correnti.');
+                    return;
+                }
+                saving.current = true;
+                try {
+                    const patch: Partial<UserProfile> = {};
+                    for (const name of PROFILE_FIELDS) {
+                        const edit = persistedRef.current[name];
+                        if (edit) patch[name] = edit.value;
+                    }
+                    await source.dispatch({ type: 'profile.patch', patch });
+                } finally { saving.current = false; }
+                return;
             }
             if (!currentDraft) return;
             if (currentDraft.witness.owner !== witness.owner || !currentDraft.witness.isCurrent()) return;
@@ -92,5 +121,6 @@ export function useProfileEditor(
         setHeight: (value: string) => update('height', value),
         setGender: (value: string) => update('gender', value),
         handleSaveProfile,
+        hasDeviceDraft: Boolean(source.deviceDraft && Object.keys(persisted).length),
     };
 }

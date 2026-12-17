@@ -10,6 +10,8 @@ import { inspectKindeCandidatePendingReplicaMutation, cancelKindeCandidatePendin
 import { prepareKindeCandidateOwner } from '../../lib/sync/kindeCandidateOwnerBootstrap';
 import { authenticated, registry } from './KindeCandidateReplicaRegistryPanelFixture';
 
+vi.mock('../../lib/auth/accountFitnessProtocol', () => ({ ACCOUNT_FITNESS_PROTOCOL: 3 }));
+
 vi.mock('../../lib/sync/kindeCandidateReplicaRegistry', () => ({
     inspectKindeCandidateReplicaRegistry: vi.fn(),
 }));

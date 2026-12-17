@@ -25,6 +25,7 @@ function randomToken() {
  * ownership. It does not prove credentials itself, and must never be mounted
  * as a public endpoint accepting an arbitrary uid. Sessions are valid only for
  * the current principal epoch; the separate sync gate also requires consent.
+ * @param {string | null} [guestTransferHash]
  */
 export async function issueVerifiedSession(db, authenticatedUid, guestTransferHash = null) {
   if (!db || typeof db.prepare !== 'function' ||

@@ -82,7 +82,7 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
         if (!prepared.ok) { await showAlert(prepared.message); return false; }
         try {
             const saved = await realm.saveCardioDraft(editor.draft);
-            if (!saved.draftCleared && editor.isCurrent()) {
+            if (saved.outcome.kind !== 'local-pending' && !saved.draftCleared && editor.isCurrent()) {
                 await showAlert('Sessione salvata. Verifica la copia di recupero sul dispositivo.');
             }
             return close();
@@ -105,7 +105,8 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
         } finally { access.release(); }
     };
 
-    return <ActivityCardioSection disabled={access.disabled || opening} accountDraft={{ status, discard }} activity={{
+    return <ActivityCardioSection disabled={access.disabled || opening} accountDraft={{ status, discard,
+        hasRetainedInput: editor?.draft.hasRetainedInput }} activity={{
         cardioForm: values,
         cardioSessions: displayed,
         editingCardioId: editor ? editor.draft.initial.sessionId ?? '/new' : null,

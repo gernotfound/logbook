@@ -12,7 +12,7 @@ import { equivalentWorkoutSnapshot } from '../sync/workoutSnapshotEquality';
 import { draftRegistry } from '../utils/draftRegistry';
 import { normalizeTimerSnapshot, stoppedWorkoutTimer, type WorkoutTimerSnapshot } from '../workoutTimerSnapshot';
 import { z } from '../zod';
-import { openKindeCatalogDraft, type KindeCatalogDraftController } from './kindeCandidateCatalogDraft';
+import { openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 import { parseKindeWorkoutSnapshot } from './kindeCandidateWorkoutSnapshot';
 
 export type KindeWorkoutOrigin = { kind: 'free' } | { kind: 'routine'; routineId: string; cycleId?: string };
@@ -52,26 +52,32 @@ const workoutSchema = z.unknown().transform((value): WorkoutSession => {
     return parsed;
 });
 
-const draftSchema = z.object({
-    version: z.literal(1),
-    submitted: z.boolean(),
-    closing: z.boolean(),
+const snapshotSchema = z.strictObject({
     expectedCloud: workoutSchema.nullable(),
     workout: workoutSchema,
     readiness: readinessSchema,
     review: reviewSchema,
     timer: timerSchema,
-}).strict().superRefine(({ expectedCloud, workout, closing, submitted, review }, context) => {
+}).superRefine(({ expectedCloud, workout, review }, context) => {
     if (expectedCloud !== null && expectedCloud.id !== workout.id) {
         context.addIssue({ code: 'custom', message: 'La bozza appartiene a un’altra seduta.' });
     }
-    if ((closing && !submitted) || (review?.endedAt && (!workout.globalStartTime || review.endedAt < workout.globalStartTime))) {
+    if (review?.endedAt && (!workout.globalStartTime || review.endedAt < workout.globalStartTime)) {
         context.addIssue({ code: 'custom', message: 'La sequenza della seduta non è verificabile.' });
     }
 });
+const draftSchema = snapshotSchema.safeExtend({
+    version: z.literal(1),
+    submitted: z.boolean(),
+    closing: z.boolean(),
+    onlineRetained: z.array(snapshotSchema).optional(),
+    evidenceOnly: z.literal(true).optional(),
+}).refine(value => !value.closing || value.submitted, 'La sequenza della seduta non è verificabile.');
+type StoredWorkoutDraft = z.infer<typeof draftSchema>;
 
 export type KindeWorkoutDraft = {
     initial: KindeWorkoutEdit & { stale: boolean; submitted: boolean };
+    hasRetainedInput: boolean;
     write: (edit: KindeWorkoutEdit) => void;
     resumeWitness: () => string | null;
     discard: () => void;
@@ -109,11 +115,8 @@ function prepareClosure({ workout, review }: KindeWorkoutEdit, closure: KindeWor
 }
 
 export async function openKindeCandidateWorkoutDraft({
-    owner, revision, permitted, data, origin, expectedRaw,
-}: {
-    owner: string;
-    revision: number;
-    permitted: () => boolean;
+    owner, revision, permitted, resolveAttempt, data, origin, expectedRaw,
+}: KindeDraftScope & {
     data: UserData;
     origin?: KindeWorkoutOrigin;
     expectedRaw?: string;
@@ -122,35 +125,56 @@ export async function openKindeCandidateWorkoutDraft({
 }> {
     if (origin && expectedRaw !== undefined) throw new Error('Ripresa e avvio incompatibili.');
     const cloud = data.activeWorkout ?? null;
-    const device = await openKindeCatalogDraft({
-        owner, revision, permitted, key: 'draft:active-workout', expectedRaw,
+    const initialize = (): StoredWorkoutDraft => {
+        if (origin && cloud) throw new Error('Una seduta è già in corso.');
+        const routine = origin?.kind === 'routine' ? data.routines?.find(item => item.id === origin.routineId) : undefined;
+        if (origin?.kind === 'routine' && !routine) throw new Error('Scheda non disponibile.');
+        const requestedCycle = origin?.kind === 'routine' && origin.cycleId
+            ? cycleForRoutine(data, origin.cycleId, origin.routineId) : undefined;
+        if (origin?.kind === 'routine' && origin.cycleId && !requestedCycle) throw new Error('Rotazione del ciclo cambiata.');
+        const cycle = requestedCycle ? { cycleId: requestedCycle.id, cycleName: requestedCycle.name } : undefined;
+        const workout = routine ? buildRoutineWorkout(data, routine, cycle) : origin ? buildFreeWorkout() : cloud;
+        if (!workout) throw new Error('Nessuna seduta da riprendere.');
+        return draftSchema.parse({
+            version: 1, submitted: false, closing: false, expectedCloud: cloud, workout, readiness: {}, review: null,
+        });
+    };
+    const conflictsWithView = (record: StoredWorkoutDraft) => !equivalentWorkoutSnapshot(cloud, record.expectedCloud)
+        || (record.expectedCloud === null && !preparedSourceCurrent(data, record.workout));
+    const device = await openKindeCatalogDraft<StoredWorkoutDraft>({
+        owner, revision, permitted, resolveAttempt, key: 'draft:active-workout', expectedRaw,
+        resetAfterAbort: value => ({ ...value, submitted: false, closing: false }),
         parse: value => draftSchema.parse(value),
-        initialize: () => {
-            if (origin && cloud) throw new Error('Una seduta è già in corso.');
-            const routine = origin?.kind === 'routine' ? data.routines?.find(item => item.id === origin.routineId) : undefined;
-            if (origin?.kind === 'routine' && !routine) throw new Error('Scheda non disponibile.');
-            const requestedCycle = origin?.kind === 'routine' && origin.cycleId
-                ? cycleForRoutine(data, origin.cycleId, origin.routineId) : undefined;
-            if (origin?.kind === 'routine' && origin.cycleId && !requestedCycle) throw new Error('Rotazione del ciclo cambiata.');
-            const cycle = requestedCycle ? { cycleId: requestedCycle.id, cycleName: requestedCycle.name } : undefined;
-            const workout = routine ? buildRoutineWorkout(data, routine, cycle) : origin ? buildFreeWorkout() : cloud;
-            if (!workout) throw new Error('Nessuna seduta da riprendere.');
-            return draftSchema.parse({
-                version: 1, submitted: false, closing: false, expectedCloud: cloud, workout, readiness: {}, review: null,
-            });
-        },
+        initialize,
+        afterResolution: record => record.onlineRetained?.length
+            ? { ...record, submitted: false, closing: false, evidenceOnly: true } : null,
     });
     try {
         let observed = device.current();
-        if (expectedRaw !== undefined && (observed.submitted || observed.closing
+        if (expectedRaw !== undefined && (observed.submitted || observed.closing || observed.evidenceOnly
             || !observed.workout.globalStartTime || !observed.expectedCloud?.globalStartTime
             || !equivalentWorkoutSnapshot(cloud, observed.expectedCloud))) {
             throw new Error('Ripresa automatica non verificabile. Copia conservata.');
         }
-        if (observed.submitted && !observed.closing && equivalentWorkoutSnapshot(cloud, observed.workout)) {
+        if (device.mayReconcileSubmitted && observed.submitted && !observed.closing && equivalentWorkoutSnapshot(cloud, observed.workout)) {
             // The exact device image is present in the verified archive.
             // Retain it independently: a later cloud refresh must not replace it.
             observed = { ...observed, expectedCloud: cloud, submitted: false };
+            device.persist(observed);
+        }
+        // A foreground resume can adopt the verified workout under the same lock.
+        // Store the earlier input first in the same encrypted replacement.
+        if (resolveAttempt && expectedRaw === undefined && !observed.submitted && (cloud || origin)
+            && (observed.evidenceOnly || conflictsWithView(observed))) {
+            const baseline = initialize();
+            const retained = [...(observed.onlineRetained ?? [])];
+            if (!observed.evidenceOnly) {
+                retained.push({ expectedCloud: observed.expectedCloud, workout: observed.workout,
+                    readiness: observed.readiness, review: observed.review, timer: observed.timer });
+            }
+            const timer = !observed.evidenceOnly && cloud && cloud.id === observed.workout.id
+                && cloud.globalStartTime === observed.workout.globalStartTime ? observed.timer : baseline.timer;
+            observed = { ...baseline, timer, onlineRetained: retained };
             device.persist(observed);
         }
         // Starting an activity cannot silently reuse a draft from another
@@ -162,18 +186,19 @@ export async function openKindeCandidateWorkoutDraft({
         if (origin?.kind === 'routine' && origin.cycleId && observed.workout.cycleId !== origin.cycleId) {
             throw new Error('Riprendi prima la seduta già preparata.');
         }
-        const stale = !equivalentWorkoutSnapshot(cloud, observed.expectedCloud)
-            || (observed.expectedCloud === null && !preparedSourceCurrent(data, observed.workout));
+        const stale = !!observed.evidenceOnly || conflictsWithView(observed);
         const editable = () => {
             if (stale) throw new Error('La seduta condivisa è cambiata. Copia sul dispositivo conservata.');
             return device.editable();
         };
         const verify = () => { device.current(); };
-        draftRegistry.register(verify);
-        const unregisterRecovery = requiredUpdateRecoveryRegistry.register(verify);
+        // P4 is already registered by the shared device controller.
+        // Keep the old workout-only registration for P3 until cutover.
+        if (!resolveAttempt) draftRegistry.register(verify);
+        const unregisterRecovery = !resolveAttempt ? requiredUpdateRecoveryRegistry.register(verify) : undefined;
         const close = () => {
-            draftRegistry.unregister(verify);
-            unregisterRecovery();
+            if (!resolveAttempt) draftRegistry.unregister(verify);
+            unregisterRecovery?.();
             device.close();
         };
         const discard = () => { device.discard(); close(); };
@@ -185,6 +210,7 @@ export async function openKindeCandidateWorkoutDraft({
                     }),
                     stale, submitted: observed.submitted,
                 },
+                hasRetainedInput: !!resolveAttempt && !!observed.onlineRetained?.length,
                 write: ({ workout, readiness, review, timer }) => {
                     const current = editable();
                     if (workout.id !== current.workout.id) throw new Error('La seduta è cambiata.');
@@ -217,7 +243,8 @@ export async function openKindeCandidateWorkoutDraft({
                     }
                 }, closure ? { closing: true } : undefined);
                 return { operation: prepared.operation, beforeCommit: prepared.beforeCommit,
-                    ...(closure ? { clearAfterCommit: discard } : {}) };
+                    ...(closure ? { clearAfterCommit: () => { prepared.clearAfterCommit(); close(); },
+                        verifyConfirmed: prepared.verifyConfirmed } : {}) };
             },
         };
     } catch (error) {

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { assertCloudflareHtmlOrigin } from './cloudflare-seo.mjs';
-import { PUBLIC_D1_ROUTES } from '../cloudflare/public-d1-route-list.mjs';
+import { PUBLIC_D1_ROUTES, RETIRED_ACCOUNT_SYNC_ROUTES } from '../cloudflare/public-d1-route-list.mjs';
 import { CANDIDATE_API_ROUTE_PATHS, candidateApiRoutePolicy } from '../cloudflare/api-route-policy.mjs';
 
 const failures = [];
@@ -22,12 +22,13 @@ const authorizedWorkerFirst = [
   '/api/auth/kinde/deletion/status',
   '/api/auth/kinde/deletion/event',
   '/api/auth/session', '/api/auth/logout',
-  ...PUBLIC_D1_ROUTES,
+  ...PUBLIC_D1_ROUTES, ...RETIRED_ACCOUNT_SYNC_ROUTES,
 ];
 const reviewedTestGate = Object.keys(wrangler.vars ?? {}).join(',') === 'APP_ORIGIN';
-if (new Set(PUBLIC_D1_ROUTES).size !== PUBLIC_D1_ROUTES.length ||
+const reviewedD1Routes = [...PUBLIC_D1_ROUTES, ...RETIRED_ACCOUNT_SYNC_ROUTES];
+if (new Set(reviewedD1Routes).size !== reviewedD1Routes.length ||
     CANDIDATE_API_ROUTE_PATHS.filter(path => candidateApiRoutePolicy(path)?.public).sort().join(',') !==
-      [...PUBLIC_D1_ROUTES].sort().join(',')) {
+      reviewedD1Routes.sort().join(',')) {
   failures.push('D1 gateway paths must match exactly the reviewed public Auth Gate policy');
 }
 if (wrangler.main !== './auth-proxy.mjs' || wrangler.assets?.directory !== '../dist' ||
@@ -208,7 +209,7 @@ const fitnessDenySmoke = productionWorkflow.indexOf(
 if (fitnessDenySmoke < productionWorkflow.indexOf('name: Non-destructive smoke of thelogbook.me')
     || fitnessDenySmoke < 0
     || !readFileSync('scripts/verify-cloudflare-fitness-ingress.mjs', 'utf8')
-      .includes("import { PUBLIC_D1_ROUTES } from '../cloudflare/public-d1-route-list.mjs';")) {
+      .includes("import { PUBLIC_D1_ROUTES, RETIRED_ACCOUNT_SYNC_ROUTES } from '../cloudflare/public-d1-route-list.mjs';")) {
   failures.push('Cloudflare release must probe the full reviewed fitness route list after deploy');
 }
 

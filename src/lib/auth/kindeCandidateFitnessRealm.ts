@@ -2,10 +2,17 @@ import equal from 'fast-deep-equal';
 import { CloudReplicaTransportError } from '../sync/cloudReplicaTransport';
 import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError, observePinnedKindeFitnessAccess, type KindeCandidateAccess } from './kindeCandidateClient';
 import { withKindeCandidateLocalReadiness } from './kindeCandidateLocalReadiness';
+import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent } from './kindeOnlineFitnessReadiness';
+import { assertOnlineLocalArchiveDurable, inspectOnlineDraftAttempt } from '../sync/onlineSessionLocal';
 import { revalidateKindeArchiveProof } from './kindeCandidateReadinessContinuity';
 import type { KindeArchiveContinuity } from '../sync/kindeArchiveContinuity';
 import { submitKindeCandidateDomainIntent } from './kindeCandidateDomainIntent';
 import { isKindeSessionDeadlineCurrent, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
+import { openKindeCandidateSupplementDraft, type KindeSupplementDraft, type KindeSupplementController, type SupplementIntakeSelection, type SupplementRecoveryReview } from './kindeCandidateSupplementDraft';
+import { openKindeCandidateMealPortionDraft, type KindeMealPortionDraft, type KindeMealPortionController, type MealPortionRecoveryReview } from './kindeCandidateMealPortionDraft';
+import { openKindeCandidateCustomFoodDraft, type KindeCustomFoodDraft, type KindeCustomFoodController, type CustomFoodRecoveryReview } from './kindeCandidateCustomFoodDraft';
+import { openKindeCandidateProfileDraft, type KindeProfileDraft, type KindeProfileController, type ProfileRecoverySelection } from './kindeCandidateProfileDraft';
+import { openKindeCandidatePlanningDraft, type KindePlanningDraft, type KindePlanningController, type PlanningRecoveryReview } from './kindeCandidatePlanningDraft';
 import { openKindeCandidateRoutineDraft, type KindeRoutineDraft } from './kindeCandidateRoutineDraft';
 import { openKindeCandidateExerciseDraft, type KindeExerciseDraft } from './kindeCandidateExerciseDraft';
 import { openKindeCandidateMeasurementDraft, type KindeMeasurementDraft } from './kindeCandidateMeasurementDraft';
@@ -17,7 +24,7 @@ import { openKindeCandidateHistoryWorkoutDraft, type KindeHistoryWorkoutDraft } 
 import {
     openKindeCandidateWorkoutDraft, type KindeWorkoutClosure, type KindeWorkoutDraft, type KindeWorkoutOrigin,
 } from './kindeCandidateWorkoutDraft';
-import type { KindeCatalogDraftController } from './kindeCandidateCatalogDraft';
+import type { KindeCatalogDraftController, KindeDraftScope, KindeDraftWriteGuard } from './kindeCandidateCatalogDraft';
 import { authenticatedIdentitySource } from '../sync/authenticatedIdentitySource';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { readLocal } from '../sync/localArchiveBootstrap';
@@ -26,7 +33,6 @@ import { readVaultControl, unlockVaultForOwner, type PersistedVaultControl } fro
 import { registerKindeCandidateReloadGuard } from '../sync/kindeCandidateReloadFence';
 import { userOwner } from '../sync/owner';
 import type { DomainOperationBatch } from '../sync/domainOperations';
-import type { LocalWriteGuard } from '../sync/localDomainCommit';
 import type { UserData } from '../../types';
 
 type Principal = Extract<KindeCandidateAccess, { kind: 'consent-confirmed' }>['principal'];
@@ -43,13 +49,19 @@ export type KindeCandidateFitnessSnapshot = Readonly<{
     owner: string;
     principal: Readonly<Principal>;
     data: UserData;
+    recoveryCount?: number;
 }>;
 
-type MutationOutcome = Awaited<ReturnType<typeof submitKindeCandidateDomainIntent>>;
+type MutationOutcome = Awaited<ReturnType<typeof submitKindeCandidateDomainIntent>> | { kind: 'cloud-acknowledged' };
+type RealmReadiness = { vault: PersistedVaultControl } & (
+    { protocol: 3; leaseUntilMs: number } |
+    { protocol: 4; revision: number; recoveryGeneration: number; sessionWitness: string }
+);
 type SaveStatus = { kind: 'local-pending' | 'cloud-acknowledged'; vault: PersistedVaultControl };
-type DraftHandle = KindeRoutineDraft | KindeExerciseDraft | KindeMeasurementDraft
+type DraftHandle = KindeSupplementDraft | KindeMealPortionDraft | KindeCustomFoodDraft | KindeProfileDraft | KindePlanningDraft | KindeRoutineDraft | KindeExerciseDraft | KindeMeasurementDraft
     | KindeSleepDraft | KindeStepsDraft | KindeCardioDraft | KindeCycleDraft | KindeWorkoutDraft | KindeHistoryWorkoutDraft;
 type DraftSave = { outcome: MutationOutcome; draftCleared: boolean };
+class OnlineDraftViewChanged extends Error {}
 
 export type KindeCandidateFitnessRealm = {
     isCurrent: () => boolean;
@@ -59,7 +71,19 @@ export type KindeCandidateFitnessRealm = {
     refresh: () => Promise<KindeCandidateFitnessSnapshot>;
     retainForeground: () => boolean;
     revalidateForeground: () => Promise<boolean>;
-    submit: (operation: DomainOperationBatch) => Promise<MutationOutcome>;
+    submit: (operation: DomainOperationBatch, verifyBasis?: (data: Readonly<UserData>) => boolean) => Promise<MutationOutcome>;
+    openSupplementDraft: () => Promise<KindeSupplementDraft>;
+    saveSupplementDraft: (draft: KindeSupplementDraft, selection?: SupplementRecoveryReview) => Promise<DraftSave>;
+    saveSupplementIntakeDraft: (draft: KindeSupplementDraft, selection: SupplementIntakeSelection) => Promise<DraftSave>;
+    openMealPortionDraft: () => Promise<KindeMealPortionDraft>;
+    saveMealPortionDraft: (draft: KindeMealPortionDraft, selection?: MealPortionRecoveryReview) => Promise<DraftSave>;
+    removeMealPortionDraft: (draft: KindeMealPortionDraft) => Promise<DraftSave>;
+    openCustomFoodDraft: () => Promise<KindeCustomFoodDraft>;
+    saveCustomFoodDraft: (draft: KindeCustomFoodDraft, selection?: CustomFoodRecoveryReview) => Promise<DraftSave>;
+    openProfileDraft: () => Promise<KindeProfileDraft>;
+    saveProfileDraft: (draft: KindeProfileDraft, selection?: ProfileRecoverySelection) => Promise<DraftSave>;
+    openPlanningDraft: () => Promise<KindePlanningDraft>;
+    savePlanningDraft: (draft: KindePlanningDraft, selection?: PlanningRecoveryReview) => Promise<DraftSave>;
     openRoutineDraft: (routineId?: string) => Promise<KindeRoutineDraft>;
     saveRoutineDraft: (draft: KindeRoutineDraft) => Promise<DraftSave>;
     openExerciseDraft: (exerciseId?: string) => Promise<KindeExerciseDraft>;
@@ -91,15 +115,30 @@ export type KindeCandidateFitnessRealm = {
  * Account editors need an online, trusted readiness check. A lost connection
  * suspends new edits; only the already durable journal and drafts survive.
  */
-export async function openKindeCandidateFitnessRealm({
+export function openKindeCandidateFitnessRealm(options: Options): Promise<KindeCandidateFitnessRealm> {
+    return openFitnessRealm(options, 3);
+}
+
+// Called only by the coordinated replacement path; no public selection from
+// cookies, storage or URL. The current app still opens Protocol 3 until cutover.
+export function openKindeOnlineFitnessRealm(options: Options): Promise<KindeCandidateFitnessRealm> {
+    return openFitnessRealm(options, 4);
+}
+
+async function openFitnessRealm({
     expected, stillCurrent, send = fetch, browserCookies = () => document.cookie, continuity,
-}: Options): Promise<KindeCandidateFitnessRealm> {
+}: Options, protocol: 3 | 4): Promise<KindeCandidateFitnessRealm> {
     const principal = { ...expected };
     const owner = userOwner(principal.uid);
     const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
     let closed = false;
     let busy = false;
     let visible: KindeCandidateFitnessSnapshot | null = null;
+    let supplementDraft: KindeSupplementController | null = null;
+    let mealPortionDraft: KindeMealPortionController | null = null;
+    let customFoodDraft: KindeCustomFoodController | null = null;
+    let profileDraft: KindeProfileController | null = null;
+    let planningDraft: KindePlanningController | null = null;
     let routineDraft: KindeCatalogDraftController<KindeRoutineDraft> | null = null;
     let exerciseDraft: KindeCatalogDraftController<KindeExerciseDraft> | null = null;
     let measurementDraft: KindeCatalogDraftController<KindeMeasurementDraft> | null = null;
@@ -112,7 +151,7 @@ export async function openKindeCandidateFitnessRealm({
     let needsReconciliation = false;
     let saveStatus: SaveStatus | null = null;
     let sessionPermit: KindeSessionDeadline | null = null;
-    let readiness: { vault: PersistedVaultControl; leaseUntilMs: number } | null = null;
+    let readiness: RealmReadiness | null = null;
     let retainingForeground = false;
     let foregroundCheck: Promise<boolean> | null = null;
     const offline = () => navigator.onLine === false;
@@ -148,7 +187,7 @@ export async function openKindeCandidateFitnessRealm({
         if (!sessionPermit || !readiness) return false;
         try {
             assertNoLocalPurge(owner);
-            if (current() && isKindeSessionDeadlineCurrent(sessionPermit, readiness.leaseUntilMs)
+            if (current() && isKindeSessionDeadlineCurrent(sessionPermit, readiness.protocol === 3 ? readiness.leaseUntilMs : undefined)
                 && equal(readVaultControl(owner), readiness.vault)) return true;
         } catch { /* Missing or malformed local control invalidates the permit. */ }
         // Once observed, a broken fence cannot be repaired by restoring
@@ -182,6 +221,16 @@ export async function openKindeCandidateFitnessRealm({
     const request = { expected: principal, stillCurrent: current, send, browserCookies };
     const readinessRequest = { ...request, ...(continuity ? { continuity } : {}) };
     const closeDrafts = () => {
+        supplementDraft?.handle.close();
+        supplementDraft = null;
+        mealPortionDraft?.handle.close();
+        mealPortionDraft = null;
+        customFoodDraft?.handle.close();
+        customFoodDraft = null;
+        profileDraft?.handle.close();
+        profileDraft = null;
+        planningDraft?.handle.close();
+        planningDraft = null;
         routineDraft?.handle.close();
         exerciseDraft?.handle.close();
         measurementDraft?.handle.close();
@@ -207,25 +256,48 @@ export async function openKindeCandidateFitnessRealm({
         if (offline()) throw new KindeCandidateBoundaryError();
         const epoch = connectionEpoch;
         const onlineAttempt = () => current() && !offline() && connectionEpoch === epoch;
-        const { snapshot, permit, localReadiness } = await withKindeCandidateLocalReadiness({
-            ...readinessRequest, stillCurrent: onlineAttempt,
-        }, async ready => {
-            if (!ready.isCurrent() || ready.owner !== owner) throw new KindeCandidateBoundaryError();
-            const local = ready.local;
-            const permit = ready.access.sessionDeadline;
-            if (!permit || !isKindeSessionDeadlineCurrent(permit)) throw new KindeCandidateBoundaryError();
-            return {
-                snapshot: { owner, principal: { ...principal }, data: structuredClone(local.data) },
-                permit,
-                localReadiness: (() => {
-                    const vault = readVaultControl(owner);
-                    return vault?.phase === 'active' && local.replica
-                        ? { vault, leaseUntilMs: local.replica.leaseUntilMs } : null;
-                })(),
-            };
-        });
+        type Observed = { snapshot: KindeCandidateFitnessSnapshot; permit: KindeSessionDeadline; localReadiness: RealmReadiness | null };
+        let observed: Observed;
+        if (protocol === 4) {
+            const result = await withKindeOnlineFitnessReadiness({
+                ...request, stillCurrent: onlineAttempt,
+            }, async ready => {
+                const permit = ready.access.sessionDeadline;
+                const vault = readVaultControl(owner);
+                if (!ready.isCurrent() || ready.owner !== owner || !permit || !isKindeSessionDeadlineCurrent(permit)
+                    || ready.access.recoveryGeneration === undefined || vault?.phase !== 'active') throw new KindeCandidateBoundaryError();
+                return {
+                    snapshot: { owner, principal: { ...principal }, data: structuredClone(ready.snapshot.data),
+                        recoveryCount: ready.snapshot.recoveryCount },
+                    permit, localReadiness: { protocol: 4 as const, vault, revision: ready.snapshot.revision,
+                        recoveryGeneration: ready.access.recoveryGeneration, sessionWitness: ready.sessionWitness },
+                };
+            }, true);
+            if (result.kind !== 'ready') throw new KindeCandidateBoundaryError();
+            observed = result.value;
+        } else {
+            observed = await withKindeCandidateLocalReadiness({
+                ...readinessRequest, stillCurrent: onlineAttempt,
+            }, async ready => {
+                if (!ready.isCurrent() || ready.owner !== owner) throw new KindeCandidateBoundaryError();
+                const local = ready.local;
+                const permit = ready.access.sessionDeadline;
+                if (!permit || !isKindeSessionDeadlineCurrent(permit)) throw new KindeCandidateBoundaryError();
+                return {
+                    snapshot: { owner, principal: { ...principal }, data: structuredClone(local.data) },
+                    permit,
+                    localReadiness: (() => {
+                        const vault = readVaultControl(owner);
+                        return vault?.phase === 'active' && local.replica
+                            ? { protocol: 3 as const, vault, leaseUntilMs: local.replica.leaseUntilMs } : null;
+                    })(),
+                };
+            });
+        }
+        const { snapshot, permit, localReadiness } = observed;
         requireCurrent();
-        if (!onlineAttempt() || !localReadiness || !isKindeSessionDeadlineCurrent(permit, localReadiness.leaseUntilMs)
+        if (!onlineAttempt() || !localReadiness || !isKindeSessionDeadlineCurrent(permit,
+            localReadiness.protocol === 3 ? localReadiness.leaseUntilMs : undefined)
             || !equal(readVaultControl(owner), localReadiness.vault)) throw new KindeCandidateBoundaryError();
         assertNoLocalPurge(owner);
         sessionPermit = permit;
@@ -243,20 +315,46 @@ export async function openKindeCandidateFitnessRealm({
     // complete comparison. The old deadline (including replica lease) is
     // never extended until the primary, local ciphertext and cloud agree.
     const retainForeground = () => {
-        const proof = continuity?.peek();
-        if (!proof || busy || !visible || needsReconciliation || saveStatus
-            || !viewPermitted() || !equal(proof.principal, principal)
-            || proof.sessionWitness !== fence.csrfToken || !equal(proof.vault, readiness?.vault)) return false;
+        if (busy || !visible || needsReconciliation || saveStatus || !viewPermitted()) return false;
+        if (protocol === 3) {
+            const proof = continuity?.peek();
+            if (!proof || !equal(proof.principal, principal)
+                || proof.sessionWitness !== fence.csrfToken || !equal(proof.vault, readiness?.vault)) return false;
+        } else if (readiness?.protocol !== 4) return false;
         retainingForeground = true;
         return true;
     };
     const revalidateForeground = (): Promise<boolean> => {
         if (foregroundCheck) return foregroundCheck;
-        const proof = continuity?.peek();
-        if (!proof || !retainForeground()) return Promise.resolve(false);
-        const retainingCurrent = () => viewPermitted() && continuity?.peek() === proof;
+        const proof = protocol === 3 ? continuity?.peek() : undefined;
+        if (!retainForeground()) return Promise.resolve(false);
+        const previous = readiness;
+        const retainingCurrent = () => viewPermitted() && readiness === previous
+            && (protocol === 4 || continuity?.peek() === proof);
         const task = (async () => {
             try {
+                if (protocol === 4) {
+                    if (previous?.protocol !== 4) return false;
+                    const verified = await withKindeOnlineFitnessReadiness({
+                        ...request, stillCurrent: retainingCurrent,
+                    }, async ready => {
+                        const vault = readVaultControl(owner);
+                        const permit = ready.access.sessionDeadline;
+                        if (!ready.isCurrent() || !visible || ready.owner !== owner || !permit
+                            || !isKindeSessionDeadlineCurrent(permit) || !equal(vault, previous.vault)
+                            || ready.sessionWitness !== previous.sessionWitness
+                            || ready.access.recoveryGeneration !== previous.recoveryGeneration
+                            || ready.snapshot.revision !== previous.revision
+                            || ready.snapshot.recoveryCount !== visible.recoveryCount
+                            || !equal(ready.snapshot.data, visible.data)) return null;
+                        return permit;
+                    });
+                    if (verified.kind !== 'ready' || !verified.value || !retainingCurrent()) return false;
+                    sessionPermit = verified.value;
+                    retainingForeground = false;
+                    return true;
+                }
+                if (!proof) return false;
                 // Classify a genuine session/consent change separately from
                 // malformed or rate-limited replies; only the former can
                 // enter the ordinary blocking identity observer.
@@ -274,7 +372,7 @@ export async function openKindeCandidateFitnessRealm({
                         return null;
                     }
                     if (!isKindeSessionDeadlineCurrent(permit, replica.leaseUntilMs)) return null;
-                    return { permit, localReadiness: { vault, leaseUntilMs: replica.leaseUntilMs } };
+                    return { permit, localReadiness: { protocol: 3 as const, vault, leaseUntilMs: replica.leaseUntilMs } };
                 });
                 if (!verified?.value || !retainingCurrent()) return false;
                 sessionPermit = verified.value.permit;
@@ -293,7 +391,7 @@ export async function openKindeCandidateFitnessRealm({
                     sessionPermit = null;
                     visible = null;
                     closeDrafts();
-                    if (current() && continuity?.peek() === proof) continuity.clear();
+                    if (current() && proof && continuity?.peek() === proof) continuity.clear();
                 }
             }
         })();
@@ -321,10 +419,20 @@ export async function openKindeCandidateFitnessRealm({
                 // offline, and release exactly this temporary capability.
                 const grant = await unlockVaultForOwner(owner, () => !busy && !closed && permitted());
                 try {
-                    const saved = await readLocal(owner);
-                    if (!saved || saved.owner !== owner
-                        || saved.consentRevision !== principal.healthConsentRevision
-                        || !equal(vault, readVaultControl(owner)) || closed || busy
+                    if (protocol === 4) {
+                        const proof = readiness;
+                        if (proof?.protocol !== 4) throw new KindeCandidateBoundaryError();
+                        await assertOnlineLocalArchiveDurable({ owner, fenceEpoch: principal.fenceEpoch,
+                            consentRevision: principal.healthConsentRevision, recoveryGeneration: proof.recoveryGeneration,
+                            sessionWitness: proof.sessionWitness });
+                        if (readiness !== proof) throw new KindeCandidateBoundaryError();
+                    } else {
+                        const saved = await readLocal(owner);
+                        if (!saved || saved.owner !== owner || saved.consentRevision !== principal.healthConsentRevision) {
+                            throw new KindeCandidateBoundaryError();
+                        }
+                    }
+                    if (!equal(vault, readVaultControl(owner)) || closed || busy
                         || !permitted() || !grant.isCurrent()) throw new KindeCandidateBoundaryError();
                 } finally { grant.release(); }
             },
@@ -337,7 +445,7 @@ export async function openKindeCandidateFitnessRealm({
         throw error;
     }
 
-    const submit = async (operation: DomainOperationBatch, beforeCommit?: LocalWriteGuard, saved?: () => void) => {
+    const submit = async (operation: DomainOperationBatch, beforeCommit?: KindeDraftWriteGuard, saved?: () => Promise<void>) => {
         if (busy || !viewPermitted() || needsReconciliation) throw new KindeCandidateBoundaryError();
         busy = true;
         continuity?.clear();
@@ -346,22 +454,47 @@ export async function openKindeCandidateFitnessRealm({
         visible = null;
         try {
             const vaultBeforeSubmit = readVaultControl(owner);
-            const result = await submitKindeCandidateDomainIntent({
-                ...request, stillCurrent: permitted, operation,
-                // Recheck at the atomic local commit, not only before its awaits.
-                beforeCommit: record => viewPermitted() && (!beforeCommit || beforeCommit(record)),
-            });
+            let result: MutationOutcome;
+            if (protocol === 4) {
+                const proof = readiness;
+                if (proof?.protocol !== 4) throw new KindeCandidateBoundaryError();
+                const delivered = await submitKindeOnlineDomainIntent({
+                    ...request, stillCurrent: permitted, expectedBase: proof, operation,
+                    beforeCommit: (record, register) => viewPermitted() && (!beforeCommit || beforeCommit(record, register)),
+                });
+                if (delivered.kind === 'acknowledged' || delivered.kind === 'acknowledged-refresh-required') result = { kind: 'cloud-acknowledged' };
+                else if (delivered.kind === 'unchanged') result = { kind: 'local-only' };
+                else if (delivered.kind === 'pending') result = { kind: 'local-pending', pendingCount: 1 };
+                else {
+                    // A previous pending save or a recovery-only/refresh-required
+                    // outcome cannot clear this draft or grant a new editable view.
+                    needsReconciliation = true;
+                    throw new KindeCandidateBoundaryError();
+                }
+            } else {
+                result = await submitKindeCandidateDomainIntent({
+                    ...request, stillCurrent: permitted, operation,
+                    // Recheck at the atomic local commit, not only before its awaits.
+                    beforeCommit: record => viewPermitted() && (!beforeCommit || beforeCommit(record)),
+                });
+            }
             requirePermit();
-            saved?.();
+            // A P4 pending intent is durable but not confirmed. Preserve the
+            // editor-only witness until exact cloud ACK (or explicit recovery).
+            if (protocol !== 4) await saved?.();
             if (result.kind === 'local-pending') {
                 needsReconciliation = true;
                 saveStatus = vaultBeforeSubmit?.phase === 'active'
                     ? { kind: result.kind, vault: vaultBeforeSubmit } : null;
             } else {
-                try { await load(); } catch {
+                try {
+                    await load();
+                    if (protocol === 4) await saved?.();
+                } catch {
                     visible = null;
-                    // The writer already verified the receipt and persisted its ACK.
-                    // Failed rehydration blocks new writes without undoing that fact.
+                    // The writer verified the exact receipt. A newer head may
+                    // still require local reconciliation; neither failed
+                    // hydration nor its pending marker negates the receipt.
                     if (result.kind === 'cloud-acknowledged'
                         && vaultBeforeSubmit?.phase === 'active' && sameSaveScope(vaultBeforeSubmit)) {
                         needsReconciliation = true;
@@ -378,16 +511,59 @@ export async function openKindeCandidateFitnessRealm({
         }
     };
 
-    const openDraft = async <T extends DraftHandle>(
-        create: (data: UserData, scope: { owner: string; revision: number; permitted: () => boolean }) => Promise<KindeCatalogDraftController<T>>,
-        register: (controller: KindeCatalogDraftController<T>) => void,
-    ): Promise<T> => {
+    const openDraft = async <C extends KindeCatalogDraftController<DraftHandle>>(
+        create: (data: UserData, scope: KindeDraftScope) => Promise<C>,
+        register: (controller: C) => void,
+    ): Promise<C['handle']> => {
         if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
         if (busy || !visible || !viewPermitted()) throw new KindeCandidateBoundaryError();
         busy = true;
         try {
-            const draftCurrent = viewPermitted;
-            const opened = await create(visible.data, { owner, revision: principal.healthConsentRevision, permitted: draftCurrent });
+            const draftCurrent = () => viewPermitted() && !needsReconciliation;
+            const scope: KindeDraftScope = { owner, revision: principal.healthConsentRevision, permitted: draftCurrent };
+            if (protocol === 4) scope.resolveAttempt = async (name, marker, freshlyLoaded) => {
+                const proof = readiness;
+                if (proof?.protocol !== 4 || !draftCurrent()) throw new KindeCandidateBoundaryError();
+                const observed = visible;
+                if (!observed) throw new KindeCandidateBoundaryError();
+                if (freshlyLoaded) {
+                    // Cleanup runs just after a complete trusted load; do not
+                    // repeat its cloud scan. Any competing local revision fails closed.
+                    const grant = await unlockVaultForOwner(owner, () => draftCurrent() && readiness === proof);
+                    try {
+                        const result = await inspectOnlineDraftAttempt({ owner, fenceEpoch: principal.fenceEpoch,
+                            consentRevision: principal.healthConsentRevision, recoveryGeneration: proof.recoveryGeneration,
+                            sessionWitness: proof.sessionWitness }, name, marker, { revision: proof.revision, data: observed.data });
+                        if (!draftCurrent() || readiness !== proof || !grant.isCurrent()) throw new KindeCandidateBoundaryError();
+                        return result;
+                    } finally { grant.release(); }
+                }
+                const result = await withKindeOnlineFitnessReadiness({ ...request, stillCurrent: draftCurrent }, async ready => {
+                    if (ready.sessionWitness !== proof.sessionWitness || ready.access.recoveryGeneration !== proof.recoveryGeneration) {
+                        throw new KindeCandidateBoundaryError();
+                    }
+                    if (ready.snapshot.revision !== proof.revision || !equal(ready.snapshot.data, observed.data)) {
+                        // The initializer was built from the older visible data.
+                        // Never clear a draft and then initialize from that data.
+                        throw new OnlineDraftViewChanged();
+                    }
+                    return ready.inspectDraftAttempt(name, marker);
+                });
+                if (result.kind !== 'ready' || !draftCurrent() || readiness !== proof) throw new KindeCandidateBoundaryError();
+                return result.value;
+            };
+            let opened: C;
+            try {
+                opened = await create(visible.data, scope);
+            } catch (error) {
+                if (!(error instanceof OnlineDraftViewChanged) || protocol !== 4 || !draftCurrent()) throw error;
+                // No device cleanup occurred before the mismatch. Retry the
+                // open once on a freshly verified same-session view; this is
+                // not a rebase or a retry of the original business intent.
+                const refreshed = await load();
+                if (!draftCurrent()) throw new KindeCandidateBoundaryError();
+                opened = await create(refreshed.data, scope);
+            }
             if (!draftCurrent()) {
                 opened.handle.close();
                 throw new KindeCandidateBoundaryError();
@@ -397,20 +573,27 @@ export async function openKindeCandidateFitnessRealm({
         } finally { busy = false; }
     };
 
-    const saveDraft = async (handle: DraftHandle, closure?: KindeWorkoutClosure): Promise<DraftSave> => {
+    const requireDraft = <C extends KindeCatalogDraftController<DraftHandle>>(controller: C | null, handle: DraftHandle): C => {
+        if (!controller || controller.handle !== handle) throw new KindeCandidateBoundaryError();
+        return controller;
+    };
+
+    const saveDraft = async (handle: DraftHandle, prepare?: KindeCatalogDraftController<DraftHandle>['prepare']): Promise<DraftSave> => {
         if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
-        const active = [routineDraft, exerciseDraft, measurementDraft, sleepDraft, stepsDraft, cardioDraft, cycleDraft,
+        const active = [supplementDraft, mealPortionDraft, customFoodDraft, profileDraft, planningDraft, routineDraft, exerciseDraft, measurementDraft, sleepDraft, stepsDraft, cardioDraft, cycleDraft,
             workoutDraft, historyWorkoutDraft]
             .find(draft => draft?.handle === handle);
         if (busy || !visible || !viewPermitted() || !active) throw new KindeCandidateBoundaryError();
-        if (closure && workoutDraft?.handle !== handle) throw new KindeCandidateBoundaryError();
-        const { operation, beforeCommit, clearAfterCommit } = closure && workoutDraft
-            ? workoutDraft.prepare(visible.data, closure) : active.prepare(visible.data);
+        const prepared = (prepare ?? active.prepare)(visible.data);
+        const { operation, beforeCommit, clearAfterCommit, verifyConfirmed } = prepared;
         let draftCleared = false;
         try {
-            const outcome = await submit(operation, beforeCommit, () => {
+            const outcome = await submit(operation, beforeCommit, async () => {
                 if (!clearAfterCommit) return;
-                try { clearAfterCommit(); draftCleared = true; }
+                try {
+                    if (protocol === 4 && (!verifyConfirmed || !await verifyConfirmed())) return;
+                    clearAfterCommit(); draftCleared = true;
+                }
                 catch { /* The business save is durable even if the exact draft cannot be cleared. */ }
             });
             return { outcome, draftCleared };
@@ -446,30 +629,83 @@ export async function openKindeCandidateFitnessRealm({
             try { return await load(); }
             finally { busy = false; }
         },
-        submit: async operation => {
+        submit: async (operation, verifyBasis) => {
             if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
             if (!busy) closeDrafts();
-            return submit(operation);
+            return submit(operation, verifyBasis ? record => !!record && verifyBasis(record.data) : undefined);
         },
+        openSupplementDraft: () => {
+            if (protocol !== 4) throw new KindeCandidateBoundaryError();
+            return openDraft((data, scope) => {
+                supplementDraft?.handle.close();
+                supplementDraft = null;
+                return openKindeCandidateSupplementDraft(scope, data);
+            }, draft => { supplementDraft = draft; });
+        },
+        saveSupplementDraft: (draft, selection) => saveDraft(draft, selection
+            ? data => requireDraft(supplementDraft, draft).prepareRecovery(data, selection) : undefined),
+        saveSupplementIntakeDraft: (draft, selection) => saveDraft(draft,
+            data => requireDraft(supplementDraft, draft).prepareIntake(data, selection)),
+        openMealPortionDraft: () => {
+            if (protocol !== 4) throw new KindeCandidateBoundaryError();
+            return openDraft((data, scope) => {
+                mealPortionDraft?.handle.close();
+                mealPortionDraft = null;
+                return openKindeCandidateMealPortionDraft(scope, data);
+            }, draft => { mealPortionDraft = draft; });
+        },
+        saveMealPortionDraft: (draft, selection) => saveDraft(draft, selection
+            ? data => requireDraft(mealPortionDraft, draft).prepareRecovery(data, selection) : undefined),
+        removeMealPortionDraft: draft => saveDraft(draft, data => requireDraft(mealPortionDraft, draft).prepareRemoval(data)),
+        openCustomFoodDraft: () => {
+            if (protocol !== 4) throw new KindeCandidateBoundaryError();
+            return openDraft((data, scope) => {
+                customFoodDraft?.handle.close();
+                customFoodDraft = null;
+                return openKindeCandidateCustomFoodDraft(scope, data);
+            }, draft => { customFoodDraft = draft; });
+        },
+        saveCustomFoodDraft: (draft, selection) => saveDraft(draft, selection
+            ? data => requireDraft(customFoodDraft, draft).prepareRecovery(data, selection) : undefined),
+        openProfileDraft: () => {
+            if (protocol !== 4) throw new KindeCandidateBoundaryError();
+            return openDraft((data, scope) => {
+                profileDraft?.handle.close();
+                profileDraft = null;
+                return openKindeCandidateProfileDraft(scope, data);
+            }, draft => { profileDraft = draft; });
+        },
+        saveProfileDraft: (draft, selection) => saveDraft(draft, selection
+            ? data => requireDraft(profileDraft, draft).prepareRecovery(data, selection) : undefined),
+        openPlanningDraft: () => {
+            if (protocol !== 4) throw new KindeCandidateBoundaryError();
+            return openDraft((data, scope) => {
+                planningDraft?.handle.close();
+                planningDraft = null;
+                return openKindeCandidatePlanningDraft(scope, data);
+            }, draft => { planningDraft = draft; });
+        },
+        savePlanningDraft: (draft, selection) => saveDraft(draft, selection
+            ? data => requireDraft(planningDraft, draft).prepareRecovery(data, selection) : undefined),
         openRoutineDraft: routineId => openDraft((data, scope) => {
             const routine = routineId === undefined ? undefined : data.routines?.find(item => item.id === routineId);
             if (routineId !== undefined && !routine) throw new KindeCandidateBoundaryError();
             routineDraft?.handle.close();
             routineDraft = null;
-            return openKindeCandidateRoutineDraft({ ...scope, routine });
+            return openKindeCandidateRoutineDraft({ ...scope, routine, routines: data.routines ?? [] });
         }, draft => { routineDraft = draft; }),
         openExerciseDraft: exerciseId => openDraft((data, scope) => {
             const exercise = exerciseId === undefined ? undefined : data.library?.find(item => item.id === exerciseId && !item.isDefault);
             if (exerciseId !== undefined && !exercise) throw new KindeCandidateBoundaryError();
             exerciseDraft?.handle.close();
             exerciseDraft = null;
-            return openKindeCandidateExerciseDraft({ ...scope, exercise });
+            return openKindeCandidateExerciseDraft({ ...scope, exercise, library: data.library ?? [] });
         }, draft => { exerciseDraft = draft; }),
         openMeasurementDraft: date => openDraft((data, scope) => {
             measurementDraft?.handle.close();
             measurementDraft = null;
             return openKindeCandidateMeasurementDraft({
-                ...scope, date, day: data.nutrition?.[date], profile: data.profile,
+                ...scope, date, dayAtDate: day => data.nutrition?.[day], profile: data.profile,
             });
         }, draft => { measurementDraft = draft; }),
         saveRoutineDraft: saveDraft,
@@ -479,7 +715,7 @@ export async function openKindeCandidateFitnessRealm({
             sleepDraft?.handle.close();
             sleepDraft = null;
             return openKindeCandidateSleepDraft({
-                ...scope, date, day: data.nutrition?.[date],
+                ...scope, date, dayAtDate: day => data.nutrition?.[day],
             });
         }, draft => { sleepDraft = draft; }),
         saveSleepDraft: saveDraft,
@@ -507,7 +743,7 @@ export async function openKindeCandidateFitnessRealm({
             return openKindeCandidateWorkoutDraft({ ...scope, origin, data, expectedRaw });
         }, draft => { workoutDraft = draft; }),
         saveWorkoutDraft: saveDraft,
-        closeWorkoutDraft: saveDraft,
+        closeWorkoutDraft: (draft, closure) => saveDraft(draft, data => requireDraft(workoutDraft, draft).prepare(data, closure)),
         openHistoryWorkoutDraft: workoutId => openDraft((data, scope) => {
             historyWorkoutDraft?.handle.close();
             historyWorkoutDraft = null;

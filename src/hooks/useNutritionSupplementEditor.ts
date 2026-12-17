@@ -1,18 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
-import type { SupplementEditorFormValues } from '../components/Nutrition/SupplementEditorForm';
+import { EMPTY_SUPPLEMENT_FORM, supplementFormFrom, parseOptionalDose, validateSupplementForm, type SupplementEditorFormValues } from '../lib/nutrition/supplementDraft';
 import type { createSupplementActions } from '../lib/nutrition/supplementActions';
 import { generateUniqueName } from '../lib/utils/string';
 import { useDialogStore } from '../store/useDialogStore';
 import type { Supplement, SupplementIntake } from '../types';
 import type { CaptureNutritionSession } from './useNutritionMealEditor';
-
-const EMPTY_FORM: SupplementEditorFormValues = { name: '', unit: 'g', target: '', portion: '' };
-
-function parseOptionalDose(raw: string): number | null | undefined {
-    if (!raw.trim()) return undefined;
-    const value = Number(raw.trim().replace(',', '.'));
-    return Number.isFinite(value) && value > 0 ? value : null;
-}
 
 export function useNutritionSupplementEditor({
     library, intakes, actions, capture,
@@ -27,7 +19,7 @@ export function useNutritionSupplementEditor({
     const showAlert = useDialogStore(state => state.showAlert);
     const [showForm, setShowForm] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
-    const [form, setForm] = useState(EMPTY_FORM);
+    const [form, setForm] = useState(EMPTY_SUPPLEMENT_FORM);
     const [saving, setSaving] = useState(false);
     const savingRef = useRef(false);
     const pendingIntakes = useRef(new Set<string>());
@@ -49,12 +41,7 @@ export function useNutritionSupplementEditor({
 
     const openForm = (supplement?: Supplement) => {
         setEditingId(supplement?.id ?? null);
-        setForm(supplement ? {
-            name: supplement.name,
-            unit: supplement.unit,
-            target: supplement.target?.toString() ?? '',
-            portion: supplement.portion?.toString() ?? '',
-        } : EMPTY_FORM);
+        setForm(supplementFormFrom(supplement));
         setShowForm(true);
     };
     const closeForm = () => {
@@ -65,28 +52,15 @@ export function useNutritionSupplementEditor({
         if (savingRef.current) return;
         const session = capture();
         if (!session?.isCurrent()) return;
-        const name = form.name.trim();
-        const unit = form.unit.trim();
-        if (!name || !unit) {
-            await showAlert("Inserisci il nome e l'unità dell'integratore.");
-            return;
-        }
-        const target = parseOptionalDose(form.target);
-        const portion = parseOptionalDose(form.portion);
-        if (target === null || portion === null) {
-            await showAlert('Le dosi devono essere numeri positivi validi.');
-            return;
-        }
+        const validated = validateSupplementForm(form);
+        if (!validated.ok) { await showAlert(validated.message); return; }
         savingRef.current = true;
         setSaving(true);
         try {
-            await saveSupplementToLibrary({ name, unit,
-                ...(target !== undefined ? { target } : {}),
-                ...(portion !== undefined ? { portion } : {}),
-            }, editingId ?? undefined);
+            await saveSupplementToLibrary(validated.fields, editingId ?? undefined);
             if (session.isCurrent()) {
                 closeForm();
-                setForm(EMPTY_FORM);
+                setForm(EMPTY_SUPPLEMENT_FORM);
             }
         } catch {
             if (session.isCurrent()) await showAlert("Errore durante il salvataggio dell'integratore.");

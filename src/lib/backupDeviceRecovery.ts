@@ -1,7 +1,7 @@
 import { readDeviceValueStrict, writeDeviceValue } from './sync/deviceStorage';
 import { draftRegistry } from './utils/draftRegistry';
 
-import { type BackupDeviceDraft, isPortableDeviceDraftKey } from './backupDeviceDraftSelection';
+import { type BackupDeviceDraft, isPortableDeviceDraftKey, hasOnlineDraftAttemptEvidence } from './backupDeviceDraftSelection';
 export { selectBackupDeviceDrafts } from './backupDeviceDraftSelection';
 
 export function restoreMissingBackupDeviceDrafts(
@@ -14,7 +14,7 @@ export function restoreMissingBackupDeviceDrafts(
     let preserved = 0;
     for (const { name, value } of drafts) {
         assertCurrent();
-        if (!isPortableDeviceDraftKey(name)) throw new Error('Chiave bozza non autorizzata.');
+        if (!isPortableDeviceDraftKey(name) || hasOnlineDraftAttemptEvidence(value)) throw new Error('Chiave bozza non autorizzata.');
         if (readDeviceValueStrict(name, owner) !== null) {
             preserved += 1;
             continue;

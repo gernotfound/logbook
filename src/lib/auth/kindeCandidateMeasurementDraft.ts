@@ -5,7 +5,7 @@ import { parseMeasurementNumber, prepareBodyMeasurements, type BodyMeasurementDr
 import { z } from '../zod';
 import type { BodyFatProvenance, NutritionDay, UserProfile } from '../../types';
 import type { DomainOperation } from '../sync/domainOperations';
-import { openKindeCatalogDraft, type KindeCatalogDraftController } from './kindeCandidateCatalogDraft';
+import { KindeDraftConflictError, openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
 export type KindeMeasurementValues = BodyMeasurementDraft & {
     measureTime: string;
@@ -19,20 +19,25 @@ const valueSchema = z.object({
     measureTime: z.string().max(16), calculateBf: z.boolean(),
 }).strict();
 
-const draftSchema = z.object({
-    version: z.literal(1),
+const draftInputSchema = z.strictObject({
     date: z.string().refine(value => Logic.parseDateInput(value) === value),
     basis: z.string().max(8192),
     profileBasis: z.string().max(2048),
     hasExisting: z.boolean(),
     values: valueSchema,
+});
+const draftSchema = draftInputSchema.extend({
+    version: z.literal(1),
     submitted: z.boolean(),
-}).strict();
+    retained: z.array(draftInputSchema).optional(),
+    evidenceOnly: z.literal(true).optional(),
+});
 
 type RecordDraft = z.infer<typeof draftSchema>;
 
 export type KindeMeasurementDraft = {
     initial: { date: string; hasExisting: boolean; values: KindeMeasurementValues; submitted: boolean };
+    hasRetainedInput: boolean;
     write: (values: KindeMeasurementValues) => void;
     discard: () => void;
     close: () => void;
@@ -101,41 +106,62 @@ function measurementPatch(values: KindeMeasurementValues, profile?: UserProfile)
 }
 
 export async function openKindeCandidateMeasurementDraft({
-    owner, revision, permitted, date, day, profile,
-}: {
-    owner: string;
-    revision: number;
-    permitted: () => boolean;
+    owner, revision, permitted, resolveAttempt, date, dayAtDate, profile,
+}: KindeDraftScope & {
     date: string;
-    day?: NutritionDay;
+    dayAtDate: (date: string) => NutritionDay | undefined;
     profile?: UserProfile;
 }): Promise<KindeCatalogDraftController<KindeMeasurementDraft>> {
     if (Logic.parseDateInput(date) !== date || date > Logic.getLocalDateString()) {
         throw new Error('Data di misurazione non valida.');
     }
-    const device = await openKindeCatalogDraft<RecordDraft>({
-        owner, key: 'draft_measurement', revision, permitted,
-        parse: value => draftSchema.parse(value),
-        initialize: () => ({
-            version: 1, date, basis: basisForDay(day), profileBasis: basisForProfile(profile),
+    const observe = (target: string): RecordDraft => {
+        const day = dayAtDate(target);
+        return {
+            version: 1, date: target, basis: basisForDay(day), profileBasis: basisForProfile(profile),
             hasExisting: hasMeasurementData(day), values: initialValues(day), submitted: false,
-        }),
+        };
+    };
+    const device = await openKindeCatalogDraft<RecordDraft>({
+        owner, key: 'draft_measurement', revision, permitted, resolveAttempt,
+        parse: value => draftSchema.parse(value),
+        initialize: () => observe(date),
+        afterResolution: record => record.retained?.length
+            ? { ...observe(record.date), retained: record.retained, evidenceOnly: true } : null,
     });
     try {
         const stored = device.current();
-        // A recovered draft owns its original day: a newer date selection must
-        // never silently retag it or overwrite the only device recovery copy.
+        // Keep the date of the active draft. An evidence-only record leaves
+        // the picker free to open the requested day.
+        const observed = observe(stored.evidenceOnly ? date : stored.date);
+        const diverges = (record: RecordDraft) => !!resolveAttempt && !record.evidenceOnly
+            && (record.basis !== observed.basis || record.profileBasis !== observed.profileBasis);
+        const showCurrent = !!resolveAttempt && !stored.submitted && (stored.evidenceOnly || diverges(stored));
+        const visible = showCurrent ? observed : stored;
         return {
             handle: {
                 initial: {
-                    date: stored.date, hasExisting: stored.hasExisting,
-                    values: structuredClone(stored.values), submitted: stored.submitted,
+                    date: visible.date, hasExisting: visible.hasExisting,
+                    values: structuredClone(visible.values), submitted: stored.submitted,
                 },
-                write: values => device.persist({ ...device.editable(), values }),
+                hasRetainedInput: Boolean(stored.retained?.length || showCurrent),
+                write: values => {
+                    const original = device.editable();
+                    if (!resolveAttempt) { device.persist({ ...original, values }); return; }
+                    const retained = diverges(original)
+                        ? [...(original.retained ?? []), draftInputSchema.parse({
+                            date: original.date, basis: original.basis, profileBasis: original.profileBasis,
+                            hasExisting: original.hasExisting, values: original.values,
+                        })] : original.retained;
+                    device.persist({ ...observed, values, ...(retained ? { retained } : {}) });
+                },
                 discard: device.discard, close: device.close,
             },
             prepare: ({ profile: latestProfile }) => {
                 const submitted = device.editable();
+                if (resolveAttempt && (submitted.evidenceOnly || diverges(submitted))) {
+                    throw new KindeDraftConflictError('La misurazione è cambiata: bozza conservata.');
+                }
                 const patch = measurementPatch(submitted.values, latestProfile);
                 const operation: DomainOperation = {
                     type: 'nutrition-day.patch', date: submitted.date, patch,

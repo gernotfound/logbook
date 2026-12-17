@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateFitnessInterruptedError, useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
@@ -21,6 +22,7 @@ import { KindeCandidateExercises } from '../Training/KindeCandidateExercises';
 import { KindeCandidateWorkout } from '../Training/KindeCandidateWorkout';
 import type { KindeWorkoutResumeHint } from '../../lib/auth/kindeWorkoutResumeHint';
 import { BottomNavContent } from './BottomNavContent';
+import type { SettingsSection } from '../Settings/SettingsNavigation';
 import { KindeCandidateSettings, type KindeAccountManagementSections } from './KindeCandidateSettings';
 import { KindeCandidateCsvPanel } from './KindeCandidateCsvPanel';
 import { KindeCandidateSharePanel } from './KindeCandidateSharePanel';
@@ -75,7 +77,8 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
 }) {
     const realm = useKindeCandidateFitnessLifecycle({ session, enabled: !session.busy, continuity });
     const [failed, setFailed] = useState<false | KindeDiaryEntryFailure>(initialEntryFailure ?? false);
-    const [showReplicaRecovery, setShowReplicaRecovery] = useState(initialEntryFailure === 'capacity');
+    const onlineAccount = ACCOUNT_FITNESS_PROTOCOL === 4;
+    const [showReplicaRecovery, setShowReplicaRecovery] = useState(!onlineAccount && initialEntryFailure === 'capacity');
     const mounted = useRef(false);
     const openingInFlight = useRef(false);
     useLayoutEffect(() => {
@@ -90,6 +93,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     const pendingScroll = useRef<number | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [settingsFromDiary, setSettingsFromDiary] = useState(false);
+    const [settingsStartSection, setSettingsStartSection] = useState<SettingsSection | null>(null);
     const [trainingTab, setTrainingTab] = useState<typeof TRAINING_TABS[number]['id']>(initialNavigation?.trainingTab ?? 'session');
     const [nutritionTab, setNutritionTab] = useState<NutritionSubTab>(initialNavigation?.nutritionTab ?? 'meals');
     const [lastDiaryTab, setLastDiaryTab] = useState<Exclude<NutritionSubTab, 'planning'>>(initialNavigation?.lastDiaryTab ?? 'meals');
@@ -130,7 +134,8 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
             navigateToSection('training');
         }
     };
-    const openSettingsFromDiary = () => {
+    const openSettingsFromDiary = (start: SettingsSection | null = null) => {
+        setSettingsStartSection(start);
         scrollPositions.current.set(section, window.scrollY);
         pendingScroll.current = 0;
         setSettingsFromDiary(true);
@@ -163,7 +168,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
         }, error => {
             openingInFlight.current = false;
             if (!mounted.current || error instanceof KindeCandidateFitnessInterruptedError) return;
-            const failure: KindeDiaryEntryFailure = error instanceof CloudReplicaCapacityError ? 'capacity'
+            const failure: KindeDiaryEntryFailure = !onlineAccount && error instanceof CloudReplicaCapacityError ? 'capacity'
                 : (error instanceof KindeCandidateBoundaryError || error instanceof CloudReplicaTransportError)
                     && error.status === 429 ? 'rate-limited' : 'archive';
             setFailed(failure);
@@ -173,7 +178,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
             // cannot pause the next trusted session.
             onPauseAutoOpen?.(failure);
         });
-    }, [onPauseAutoOpen]);
+    }, [onPauseAutoOpen, onlineAccount]);
 
     // This panel is mounted only behind the verified consent and guest-transfer
     // gates. An automatic opening requests exactly the same fenced readiness as
@@ -311,7 +316,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                         <button type="button" className="btn btn-primary" disabled={session.busy}
                             onClick={failed ? retryDiary : openDiary}>{failed ? 'Riapri il diario' : 'Apri archivio account'}</button>
                         <button type="button" className="btn" disabled={session.busy}
-                            onClick={() => { setSettingsFromDiary(false); setSettingsOpen(true); }}>Apri impostazioni</button>
+                            onClick={() => { setSettingsStartSection(null); setSettingsFromDiary(false); setSettingsOpen(true); }}>Apri impostazioni</button>
                 </div>)
             ) : (
                 <>
@@ -336,8 +341,12 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                         <div>
                             <div className="kinde-candidate-app-content" style={{ display: settingsOpen ? 'none' : 'block' }}>
                                 <div style={{ display: section === 'home' ? 'block' : 'none' }}>
+                                    {onlineAccount && !!realm.state.snapshot.recoveryCount && <div role="status">
+                                        <p>Ci sono modifiche precedenti da verificare. I dati attuali sono al sicuro.</p>
+                                        <button type="button" className="btn" onClick={() => openSettingsFromDiary('data')}>Recupera modifiche</button>
+                                    </div>}
                                     <KindeCandidateHome realm={realm} isActive={!settingsOpen && section === 'home'}
-                                        onNavigate={navigateFromHome} onOpenSettings={openSettingsFromDiary} />
+                                        onNavigate={navigateFromHome} onOpenSettings={() => openSettingsFromDiary()} />
                                 </div>
                             </div>
                         </div>
@@ -373,13 +382,14 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             <div id={`${nutritionId}-panel-${lastDiaryTab}`} role="tabpanel" aria-labelledby={`${nutritionId}-tab-${lastDiaryTab}`}
                                 style={{ display: phase === 'ready' && nutritionTab !== 'planning' ? 'block' : 'none' }}>
                                 <KindeCandidateNutritionMeals realm={realm} tab={lastDiaryTab} diaryId={nutritionId}
+                                    isActive={!settingsOpen && section === 'nutrition' && nutritionTab !== 'planning'}
                                     onSelectMeals={() => changeNutritionTab('meals')}
                                     onSelectArchive={() => changeNutritionTab('archive')} />
                             </div>
-                            {phase === 'ready' && <div id={`${nutritionId}-panel-planning`} role="tabpanel"
+                            {(phase === 'ready' || (onlineAccount && (phase === 'opening' || phase === 'recheck-required'))) && <div id={`${nutritionId}-panel-planning`} role="tabpanel"
                                 aria-labelledby={`${nutritionId}-tab-planning`} className="nutrition-sub-view active"
-                                style={{ display: nutritionTab === 'planning' ? 'block' : 'none' }}>
-                                <KindeCandidateNutritionPlanning realm={realm} />
+                                style={{ display: phase === 'ready' && nutritionTab === 'planning' ? 'block' : 'none' }}>
+                                <KindeCandidateNutritionPlanning realm={realm} isActive={!settingsOpen && section === 'nutrition' && nutritionTab === 'planning'} />
                             </div>}
                         </div>
                         <div id="view-data" className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione dati account"
@@ -397,7 +407,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             <div id={`${dataId}-panel-activity`} role="tabpanel" className="data-sub-view active" aria-labelledby={`${dataId}-tab-activity`}
                                 style={{ display: phase === 'ready' && dataTab === 'activity' ? 'block' : 'none' }}><KindeCandidateActivity realm={realm} /></div>
                             <div id={`${dataId}-panel-biometry`} role="tabpanel" className="data-sub-view active" aria-labelledby={`${dataId}-tab-biometry`}
-                                style={{ display: phase === 'ready' && dataTab === 'biometry' ? 'block' : 'none' }}><KindeCandidateBiometry realm={realm} /></div>
+                                style={{ display: phase === 'ready' && dataTab === 'biometry' ? 'block' : 'none' }}><KindeCandidateBiometry realm={realm} isActive={!settingsOpen && section === 'data' && dataTab === 'biometry'} /></div>
                         </div>
                     </>}
                     {phase === 'ready' && <BottomNavContent
@@ -411,7 +421,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
             {showSettings && (
                 <div>
                     <div className="kinde-candidate-app-content">
-                        <KindeCandidateSettings management={management} busy={session.busy}
+                        <KindeCandidateSettings management={management} busy={session.busy} initialSection={settingsStartSection}
                             shareExport={phase === 'ready' && <KindeCandidateSharePanel realm={realm} busy={session.busy} />}
                             dataExports={phase === 'ready' && <KindeCandidateCsvPanel realm={realm} busy={session.busy} />}
                             onBack={() => {
@@ -432,7 +442,12 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                     <p role="alert">{failed === 'rate-limited'
                         ? 'Troppe richieste di verifica. Attendi prima di riprovare ad aprire il diario.'
                         : 'Impossibile verificare l’archivio. Riprova dopo aver verificato la sessione.'}</p>
-                    <button type="button" className="btn" disabled={session.busy} onClick={() => setShowReplicaRecovery(true)}>Gestisci registrazioni di sincronizzazione</button>
+                    {onlineAccount ? <button type="button" className="btn" disabled={session.busy} onClick={() => {
+                        closeDiary();
+                        setSettingsStartSection('data');
+                        setSettingsFromDiary(false);
+                        setSettingsOpen(true);
+                    }}>Apri impostazioni e recupero</button> : <button type="button" className="btn" disabled={session.busy} onClick={() => setShowReplicaRecovery(true)}>Gestisci registrazioni di sincronizzazione</button>}
                 </>
             )}
         </section>

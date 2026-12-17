@@ -25,3 +25,12 @@ export function needsAlternatePwaBuild(_args, listing) {
   return discovered.some(line =>
     /^\s*\[chromium\]\s+›\s+(?:e2e[\\/])?pwa[\\/](?:kinde-)?pwa-upgrade\.spec\.ts:\d+:\d+\s+›\s+/.test(line));
 }
+
+// Like the ordinary update journeys, select this by actual shard discovery.
+export function needsOnlinePwaBuild(listing) {
+  if (typeof listing !== 'string' || !listing.trim()) throw new Error('Playwright --list output required');
+  const discovered = listing.split(/\r?\n/).filter(line => /^\s*\[(?:chromium|mobile-safari)\]\s+›\s+/.test(line));
+  if (!discovered.length) throw new Error('Playwright --list did not report any recognized test identities');
+  return discovered.some(line =>
+    /^\s*\[(?:chromium|mobile-safari)\]\s+›\s+(?:e2e[\\/])?pwa[\\/]kinde-online-pwa-upgrade\.spec\.ts:\d+:\d+\s+›\s+/.test(line));
+}
