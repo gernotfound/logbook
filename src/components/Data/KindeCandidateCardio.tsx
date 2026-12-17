@@ -105,7 +105,8 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
         } finally { access.release(); }
     };
 
-    return <ActivityCardioSection disabled={access.disabled || opening} accountDraft={{ status, discard }} activity={{
+    return <ActivityCardioSection disabled={access.disabled || opening} accountDraft={{ status, discard,
+        hasRetainedInput: editor?.draft.hasRetainedInput }} activity={{
         cardioForm: values,
         cardioSessions: displayed,
         editingCardioId: editor ? editor.draft.initial.sessionId ?? '/new' : null,

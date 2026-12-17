@@ -1085,6 +1085,66 @@ test('P4 prefers verified steps to a divergent draft, with the original copy sti
     }, { onlineAccount: true });
 });
 
+test('P4 reopens verified cardio instead of a divergent device draft', async ({ browser }) => {
+    test.setTimeout(120_000);
+    await withKindeHostedPwa(browser, async ({ first, second, receipts }) => {
+        await first.bringToFront();
+        await signIn(first);
+        await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
+        await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
+        await first.getByRole('button', { name: 'Conferma consenso' }).click();
+        const date = '2026-10-12';
+        const openCardio = async (page: Page) => {
+            await openKindeAccountArchive(page, 'data', 'Attività');
+            await page.getByLabel('Giorno attività').fill(date);
+            return page.getByRole('region', { name: 'Cardio del giorno' });
+        };
+        const cardio = await openCardio(first);
+        const duration = cardio.getByRole('spinbutton', { name: 'Durata (min)' });
+        const edit = cardio.getByRole('button', { name: 'Modifica Camminata' });
+        const save = cardio.getByRole('button', { name: 'Salva cardio' });
+        await cardio.getByRole('button', { name: 'Aggiungi o riprendi cardio' }).click();
+        await cardio.getByRole('combobox', { name: /^Modalità/ }).selectOption('walk');
+        await duration.fill('30');
+        await cardio.getByRole('combobox', { name: /^Intensità/ }).selectOption('moderate');
+        await save.click();
+        await expect.poll(receipts).toBe(1);
+
+        await edit.click();
+        await duration.fill('25');
+        const rawDraft = () => first.evaluate(key => {
+            const found = Object.keys(localStorage).find(name => name.endsWith(key));
+            return found ? localStorage.getItem(found) : null;
+        }, ':sealed:draft:activity-cardio:' + date);
+        const older = await rawDraft();
+        expect(older).toMatch(/^tlb-sealed:v1:/);
+
+        await second.bringToFront();
+        await signIn(second);
+        const other = await openCardio(second);
+        await other.getByRole('button', { name: 'Modifica Camminata' }).click();
+        await other.getByRole('spinbutton', { name: 'Durata (min)' }).fill('40');
+        await other.getByRole('button', { name: 'Salva cardio' }).click();
+        await expect.poll(receipts).toBe(2);
+
+        await first.bringToFront();
+        await first.reload();
+        await signIn(first);
+        await openCardio(first);
+        await edit.click();
+        await expect(duration).toHaveValue('40');
+        await expect(cardio.getByText('La bozza precedente resta nella copia di recupero.')).toBeVisible();
+        expect(await rawDraft()).toBe(older);
+        expect(receipts()).toBe(2);
+        await duration.fill('45');
+        await save.click();
+        await expect.poll(receipts).toBe(3);
+        await expect(cardio.getByText(/45 min/)).toBeVisible();
+        await expect.poll(rawDraft).toMatch(/^tlb-sealed:v1:/);
+    }, { onlineAccount: true });
+});
+
 test('P4 food creation shares one encrypted draft between archive and meals, without automatic save', async ({ browser }) => {
     test.setTimeout(120_000);
     await withKindeHostedPwa(browser, async ({ first, receipts, activeReplicaCount }) => {

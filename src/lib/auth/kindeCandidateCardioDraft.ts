@@ -5,13 +5,9 @@ import { openScopedDatedDraft } from '../sync/scopedDatedDraft';
 import { generateId, getLocalDateString, parseDateInput } from '../utils/date';
 import { z } from '../zod';
 import { onlineDraftAttemptSchema } from '../sync/onlineDraftAttempt';
-import { recoverOnlineDatedDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
+import { KindeDraftConflictError, recoverOnlineDatedDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
-const draftSchema = z.object({
-    basis: z.string(),
-    submitted: z.enum(['yes', 'no']),
-    onlineAttempt: z.string().optional(),
-    target: z.string().refine(value => value === '' || isValidBusinessId(value)),
+const fieldsSchema = z.strictObject({
     modality: z.string(),
     durationMinutes: z.string(),
     intensity: z.string(),
@@ -20,10 +16,25 @@ const draftSchema = z.object({
     distanceKm: z.string(),
     notes: z.string(),
     startTime: z.string(),
-}).strict();
+});
+const snapshotSchema = fieldsSchema.extend({
+    basis: z.string(),
+    target: z.string().refine(value => value === '' || isValidBusinessId(value)),
+});
+const draftSchema = snapshotSchema.extend({
+    submitted: z.enum(['yes', 'no']),
+    onlineAttempt: z.string().optional(),
+    onlineRetained: z.string().optional(),
+    evidenceOnly: z.literal('yes').optional(),
+});
+const retainedSchema = z.array(snapshotSchema);
+type CardioDraftRecord = z.infer<typeof draftSchema>;
+const retainedFrom = (record: CardioDraftRecord) => record.onlineRetained
+    ? retainedSchema.parse(JSON.parse(record.onlineRetained)) : [];
 
 export type KindeCardioDraft = {
     initial: { date: string; sessionId: string | null; values: CardioDraftValues; submitted: boolean; stale: boolean };
+    hasRetainedInput: boolean;
     write: (values: CardioDraftValues) => void;
     discard: () => void;
     close: () => void;
@@ -39,52 +50,82 @@ export async function openKindeCandidateCardioDraft({
     if (parseDateInput(date) !== date || date > getLocalDateString()) throw new Error('Data attività non valida.');
     if (sessionId !== null && !isValidBusinessId(sessionId)) throw new Error('Sessione cardio non valida.');
     const findInDay = (id: string | null, source?: NutritionDay) => source?.cardioSessions?.find(session => session.id === id);
-
-    // One recoverable slot per day. The target is authenticated inside the
-    // record, so a deleted session cannot hide its retained edit draft.
-    const draft = await openScopedDatedDraft({
-        name: 'draft:activity-cardio:' + date, owner, revision, permitted,
+    const observed = (session?: CardioSession): CardioDraftRecord => ({
+        ...(session ? cardioDraftFromSession(session) : EMPTY_CARDIO_DRAFT),
+        basis: JSON.stringify(session ?? null), submitted: 'no', target: session?.id ?? '',
     });
+
+    // The target stays inside the encrypted daily record. Retention remains
+    // device-only even when the editor starts working on a different session.
+    const name = 'draft:activity-cardio:' + date;
+    const draft = await openScopedDatedDraft({ name, owner, revision, permitted });
     try {
-        const name = 'draft:activity-cardio:' + date;
-        await recoverOnlineDatedDraft(name, draft, resolveAttempt);
+        const afterResolution = (values: Record<string, string>) => {
+            const record = draftSchema.parse(values);
+            return retainedFrom(record).length && record.onlineRetained
+                ? { ...observed(findInDay(record.target, day)), onlineRetained: record.onlineRetained, evidenceOnly: 'yes' } : null;
+        };
+        await recoverOnlineDatedDraft(name, draft, resolveAttempt, afterResolution);
         const recovered = draft.current();
         const requested = findInDay(sessionId, day);
-        if (recovered === null && sessionId !== null && !requested) {
+        if (sessionId !== null && !requested && (resolveAttempt || recovered === null)) {
             throw new Error('Sessione cardio non disponibile per questo giorno.');
         }
-        const initial = draftSchema.parse(recovered ?? {
-            ...(requested ? cardioDraftFromSession(requested) : EMPTY_CARDIO_DRAFT),
-            basis: JSON.stringify(requested ?? null), submitted: 'no', target: sessionId ?? '',
-        });
-        if (sessionId !== null && initial.target !== sessionId) {
+        const initial = draftSchema.parse(recovered ?? observed(requested));
+        const basisChanged = (record: CardioDraftRecord) => JSON.stringify(findInDay(record.target, day) ?? null) !== record.basis;
+        const diverges = (record: CardioDraftRecord) => record.evidenceOnly !== 'yes' && basisChanged(record);
+        const showCurrent = !!resolveAttempt && initial.submitted === 'no'
+            && (initial.evidenceOnly === 'yes' || diverges(initial));
+        if (sessionId !== null && initial.target !== sessionId && !showCurrent) {
             throw new Error('Riprendi prima la bozza cardio conservata per questo giorno.');
         }
-        const target = initial.target || null;
-        const existing = findInDay(target, day);
-        const stale = JSON.stringify(existing ?? null) !== initial.basis;
+        const original = findInDay(initial.target, day);
+        const existing = showCurrent ? requested ?? (initial.evidenceOnly === 'yes' ? undefined : original) : original;
+        const currentBasis = observed(existing);
+        const visible = showCurrent ? currentBasis : initial;
+        const target = visible.target || null;
+        const stale = !resolveAttempt && basisChanged(initial);
         const editable = () => {
             const current = draftSchema.parse(draft.current() ?? initial);
             if (current.submitted === 'yes') throw new Error('Salvataggio già tentato. Verifica l’archivio.');
             if (stale) throw new Error('Sessione originale cambiata: bozza cifrata conservata.');
             return current;
         };
-        const { basis: _basis, target: _target, submitted, onlineAttempt: _attempt, ...values } = initial;
+        const { basis: _basis, target: _target, submitted, onlineAttempt: _attempt,
+            onlineRetained: _retained, evidenceOnly: _evidence, ...values } = visible;
         return {
             handle: {
                 initial: { date, sessionId: target, values, submitted: submitted === 'yes', stale },
+                hasRetainedInput: !!resolveAttempt && (retainedFrom(initial).length > 0 || showCurrent),
                 write: values => {
-                    const current = editable();
-                    draft.replace(draftSchema.parse({ ...values, basis: current.basis, submitted: current.submitted, target: current.target }));
+                    const active = editable();
+                    const fields = fieldsSchema.parse(values);
+                    if (!resolveAttempt) {
+                        draft.replace(draftSchema.parse({ ...active, ...fields }));
+                        return;
+                    }
+                    const retained = retainedFrom(active);
+                    if (diverges(active)) {
+                        const { submitted: _submitted, onlineAttempt: _marker, onlineRetained: _older, evidenceOnly: _only, ...snapshot } = active;
+                        retained.push(snapshot);
+                    }
+                    draft.replace(draftSchema.parse({ ...currentBasis, ...fields,
+                        ...(retained.length ? { onlineRetained: JSON.stringify(retained) } : {}) }));
                 },
                 discard: draft.discard,
                 close: draft.close,
             },
             prepare: () => {
                 const current = editable();
+                if (resolveAttempt && (current.evidenceOnly === 'yes' || diverges(current))) {
+                    throw new KindeDraftConflictError('Sessione cardio cambiata: bozza cifrata conservata.');
+                }
                 const prepared = prepareCardioSessionFields(current, date, existing);
                 if (!prepared.ok) throw new Error(prepared.message);
                 const session: CardioSession = { id: target ?? generateId('cardio'), ...prepared.fields };
+                if (resolveAttempt && existing?.startedAt !== undefined && current.startTime === currentBasis.startTime) {
+                    session.startedAt = existing.startedAt;
+                }
                 return {
                     operation: { type: 'cardio-session.upsert', date, session },
                     beforeCommit: (envelope, register) => {
@@ -92,7 +133,7 @@ export async function openKindeCandidateCardioDraft({
                         const latestDay = envelope.data.nutrition?.[date];
                         if (JSON.stringify(findInDay(target, latestDay) ?? null) !== current.basis
                             || (target === null && latestDay?.cardioSessions?.some(item => item.id === session.id))) {
-                            throw new Error('Sessione cardio cambiata: bozza cifrata conservata.');
+                            throw new KindeDraftConflictError('Sessione cardio cambiata: bozza cifrata conservata.');
                         }
                         if (JSON.stringify(editable()) !== JSON.stringify(current)) return false;
                         if (register) register(name, marker => draft.replace({ ...current, submitted: 'yes', onlineAttempt: JSON.stringify(marker) }));
@@ -102,7 +143,13 @@ export async function openKindeCandidateCardioDraft({
                         }
                         return true;
                     },
-                    clearAfterCommit: draft.discard,
+                    clearAfterCommit: () => {
+                        const current = draft.current();
+                        const remaining = resolveAttempt && current ? afterResolution(current) : null;
+                        if (!remaining) { draft.discard(); return; }
+                        draft.replace(remaining);
+                        draft.close();
+                    },
                     verifyConfirmed: async () => {
                         const marker = draft.current()?.onlineAttempt;
                         return Boolean(resolveAttempt && marker && await resolveAttempt(name, onlineDraftAttemptSchema.parse(JSON.parse(marker)), true) === 'equivalent');

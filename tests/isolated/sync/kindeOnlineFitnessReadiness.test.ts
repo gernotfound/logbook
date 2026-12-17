@@ -1378,6 +1378,72 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
+    it.each([false, true])('uses current cardio and preserves prior input when a session changes (deleted: %s)', async deleted => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const date = '2026-11-20';
+            const name = 'draft:activity-cardio:' + date;
+            const key = protectedDeviceKey(name, owner);
+            const original = {
+                id: 'existing-cardio', modality: 'bike', intensity: 'moderate', durationMinutes: 30,
+                startedAt: new Date('2026-11-20T08:30:45').getTime(), notes: 'Originale',
+            } as const;
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'cardio-session.upsert', date, session: original },
+            })).toEqual({ kind: 'acknowledged' });
+            const first = await openKindeOnlineFitnessRealm(options);
+            let sealed: string | null;
+            try {
+                const earlier = await first.openCardioDraft(date, original.id);
+                earlier.write({ ...earlier.initial.values, durationMinutes: '25', notes: 'Bozza precedente' });
+                sealed = localStorage.getItem(key);
+                expect(sealed).toMatch(/^tlb-sealed:v1:/);
+            } finally { first.close(); }
+
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 2),
+                operation: deleted ? { type: 'cardio-session.delete', date, sessionId: original.id, expected: original }
+                    : { type: 'cardio-session.upsert', date, session: { ...original, durationMinutes: 40, notes: 'Dato attuale' } },
+            })).toEqual({ kind: 'acknowledged' });
+
+            const next = await openKindeOnlineFitnessRealm(options);
+            try {
+                if (deleted) await expect(next.openCardioDraft(date, original.id)).rejects.toThrow('Sessione cardio non disponibile');
+                const draft = await next.openCardioDraft(date, deleted ? null : original.id);
+                expect(draft.initial).toMatchObject({ stale: false, sessionId: deleted ? null : original.id,
+                    values: deleted ? { durationMinutes: '', notes: '' } : { durationMinutes: '40', notes: 'Dato attuale' } });
+                expect(draft.hasRetainedInput).toBe(true);
+                expect(localStorage.getItem(key)).toBe(sealed);
+                await expect(next.saveCardioDraft(draft)).rejects.toThrow('Sessione cardio cambiata');
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+
+                draft.write({ ...draft.initial.values, modality: 'bike', intensity: 'moderate', durationMinutes: '45' });
+                expect(await next.saveCardioDraft(draft)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+                const sessions = next.snapshot()?.data.nutrition?.[date]?.cardioSessions;
+                expect(sessions).toHaveLength(1);
+                expect(sessions?.[0]).toMatchObject({ durationMinutes: 45 });
+                if (deleted) expect(sessions?.[0]?.id).not.toBe(original.id);
+                else expect(sessions?.[0]).toMatchObject({ id: original.id, notes: 'Dato attuale', startedAt: original.startedAt });
+                expect(f.count('online_sync_receipts', uid)).toBe(3);
+
+                const add = await next.openCardioDraft(date, null);
+                expect(add.initial).toMatchObject({ sessionId: null, values: { durationMinutes: '', notes: '' } });
+                expect(add.hasRetainedInput).toBe(true);
+            } finally { next.close(); }
+
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const evidence = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
+                const record = JSON.parse(evidence.device.recovery[name]);
+                expect(record.values).toMatchObject({ evidenceOnly: 'yes', submitted: 'no' });
+                expect(JSON.parse(record.values.onlineRetained)).toMatchObject([
+                    { target: original.id, durationMinutes: '25', notes: 'Bozza precedente' },
+                ]);
+            } finally { grant.release(); }
+        } finally { f.close(); }
+    });
+
     it.each(['sleep', 'measurement'] as const)('uses the verified %s for the draft’s original day and keeps its older input', async kind => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {

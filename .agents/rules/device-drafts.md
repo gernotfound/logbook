@@ -176,8 +176,12 @@ IndexedDB ricontrollano sia la bozza sia la catena osservata. Un tentativo
 di commit marcato nel record cifrato richiede verifica prima di poter
 agire di nuovo. Un salvataggio confermato lascia il tombstone datato.
 La bozza cardio è recuperabile per giorno e contiene l'identità della
-sessione osservata. Un cambiamento o una rimozione della sessione
-blocca il commit della bozza senza perderne i valori.
+sessione osservata. Il Protocollo 4 mostra la sessione verificata quando
+la base della bozza è cambiata. Una sessione eliminata può essere seguita
+da una nuova sessione con un nuovo ID e solo dopo un nuovo input. Il
+precedente tentativo di modifica resta nel recupero cifrato, anche dopo
+un salvataggio confermato. Il commit ricontrolla la sessione e la bozza
+osservate. Il percorso Protocollo 3 blocca il commit del record obsoleto.
 
 **MUST (annullamento in UI):** la vista Misurazioni può uscire dalla modifica e navigare allo Storico solo quando `draft.clear()` conferma la pulizia della copia device; un errore o un esito `false` conservano il form e la bozza persistente, senza segnalare falsamente l'annullamento.
 
