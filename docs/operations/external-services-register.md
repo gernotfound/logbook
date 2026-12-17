@@ -1,6 +1,6 @@
 # Servizi esterni — perimetro e fonti di verità
 
-**Scopo:** indicare quali fornitori fanno parte del sistema e quali verifiche richiedono. Non è un diario di deploy, una fotografia live né un'autorizzazione a modificare Production. Le osservazioni datate precedenti sono recuperabili nella [cronologia Git prima della pulizia](https://github.com/gernotfound/logbook/blob/40f941bdd57e1f6e20dd66363317f1a1000dd1c5/docs/operations/external-services-register.md). Il processo e i limiti sono in [AGENTS.md](../../AGENTS.md), nelle [regole servizi esterni](../../.agents/rules/external-services.md) e nella [guida operativa](current-guide.md); le attività e i gate nell'[issue #1063](https://github.com/gernotfound/logbook/issues/1063).
+**Scopo:** indicare quali fornitori fanno parte del sistema e quali verifiche richiedono. Non è un diario di deploy, una fotografia live né un'autorizzazione a modificare Production. Il processo e i limiti sono in [AGENTS.md](../../AGENTS.md), nelle [regole servizi esterni](../../.agents/rules/external-services.md) e nella [guida operativa](current-guide.md); le attività e i gate nell'[issue #1063](https://github.com/gernotfound/logbook/issues/1063).
 
 ## Fornitori e responsabilità
 
