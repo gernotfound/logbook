@@ -208,7 +208,7 @@ frontier primari freschi, produrre una nuova identità causale e rendere
 durevole il trasferimento con CAS locale prima della rete. Nessun ACK o
 completamento SYNC-7D/7E può essere inferito da questa anteprima.
 
-Il candidato successivo `retiredReplicaTransferDraft` (v2.788.0) può
+Nel percorso P3, `retiredReplicaTransferDraft` può
 **sigillare nell'owner-vault IndexedDB** una copia immutabile della proposta:
 journal/clock/replica e business originali, documenti cloud AEAD e metadati
 causali, proiezione completa e scelte esplicite. Il percorso Kinde candidato
@@ -225,7 +225,7 @@ owner/consenso/epoch, snapshot AEAD completo, decisioni locali e CAS prima
 di acquisire membership, produrre una nuova sequenza o scrivere in D1.
 La proposta sigillata non trasferisce dati né attesta ACK; SYNC-7D/7E richiedono il successivo handoff causale e collaudo.
 
-**Handoff causale candidato v2.789.0:** dopo una proposta
+**Handoff causale P3:** dopo una proposta
 `retiredReplicaTransferDraft` sigillata e intatta, una nuova richiesta di
 membership D1 può essere preparata con due letture stabili di una revisione
 primaria uguale o successiva alla proposta. Nel CAS cifrato la scansione
