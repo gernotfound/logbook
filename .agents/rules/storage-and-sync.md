@@ -36,16 +36,16 @@ Le integrazioni Kinde/Workers/D1 (claim/retirement, receipt, cloud key, recovery
 
 ## Architettura di storage
 
-**Modello:** i livelli e i namespace locali sono distinti dalla replica Workers/D1, candidata nel [contratto dedicato](storage-cloudflare-candidate.md). La tabella non attesta il fitness pubblico.
+**Modello:** i livelli locali sono comuni. Per gli account pubblici vale il [contratto P4](account-online-sync.md); le repliche restano nel [contratto legacy P3](storage-cloudflare-candidate.md).
 
 L'architettura distingue quattro livelli di storage con ruoli diversi:
 
 | Livello | Tecnologia | Ruolo | Dati principali |
 |---|---|---|---|
 | **Stato operativo** | Zustand (`useAppStore`) | Stato in memoria, single source of truth per i componenti React | Tutto `UserData`, `localWorkout`, `syncing`, `saveError`, `compatibilityStatus` |
-| **Persistenza locale principale** | IndexedDB (`idb-keyval`) | Copia locale transazionale asincrona dell'envelope dati V5 | Chiave `logbook:v2:${owner}`; `v2` è namespace storage storico e NON è la versione dell'envelope |
+| **Persistenza locale principale** | IndexedDB (`idb-keyval`) | Persistenza cifrata e transazionale: Envelope 6 per P4, V5 per P3 legacy | Chiave `logbook:v2:${owner}`; `v2` è namespace storage storico e NON è la versione dell'envelope |
 | **Persistenza sincrona** | `localStorage` | Dati che richiedono salvataggio sincrono, preferenze e code boundary-specific | Namespace owner-scoped `logbook:v2:${owner}:*`, flag auth/guest, workout/timer e bozze |
-| **Replica remota** | Workers/D1 (candidato) | Sincronizzazione cloud e condivisione cross-device | Root e shard mensili cifrati |
+| **Persistenza remota account** | Workers/D1 | P4: server autorevole, una sessione attiva. Repliche solo in P3 legacy. | Root e shard mensili cifrati |
 
 **MUST:** il guest si avvia e opera offline da IndexedDB e dai record device pertinenti. L'account apre e modifica il diario solo online dopo readiness trusted; la disconnessione invalida l'accesso e i testimoni di modifica, non la durabilità dei dati già sigillati.
 
