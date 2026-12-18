@@ -28,6 +28,7 @@ import { verifyKindeCandidateReload } from '../../../src/lib/sync/kindeCandidate
 import { sealLocalText } from '../../../src/lib/sync/secureArchiveCipher';
 import { classifyOnlineDraftAttempt, newOnlineDraftLedger, newOnlineAttemptId, prepareOnlineDraftAttempt, settleOnlineDraftAttempt } from '../../../src/lib/sync/onlineDraftAttempt';
 import { KindeDraftDiscarded } from '../../../src/lib/auth/kindeCandidateCatalogDraft';
+import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
 
 type Fixture = Awaited<ReturnType<typeof createCloudKeyHttpFixture>>;
 const editBase = async (f: Fixture, revision: number) => ({
@@ -445,7 +446,7 @@ describe('authenticated online domain submission', () => {
 describe('Protocol 4 shared fitness realm (not public activation)', () => {
     beforeEach(() => {
         const held = new Set<string>();
-        vi.stubGlobal('navigator', { locks: {
+        vi.stubGlobal('navigator', { onLine: true, locks: {
             request: async (name: string, options: { ifAvailable?: boolean }, callback: (lock: { name: string } | null) => Promise<unknown>) => {
                 // Native Web Locks dispatch a request in a later task, after
                 // a previously closed editor has released its held promise.
@@ -2379,6 +2380,82 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(publishedId).toEqual(expect.any(String));
             } finally { grant.release(); }
         } finally { f.close(); }
+    });
+
+    it('keeps ten device reps across a connection loss and discards them only after a confirmed online change', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        const slot = protectedDeviceKey('draft:active-workout', owner);
+        const browser = navigator as Navigator & { onLine: boolean };
+        try {
+            await switched(f);
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            const started = await openKindeOnlineFitnessRealm(options);
+            let baseId: string | undefined;
+            try {
+                const draft = await started.openWorkoutDraft({ kind: 'free' });
+                const start = Date.now() - 60_000;
+                draft.write({ ...draft.initial, workout: { ...draft.initial.workout, globalStartTime: start } });
+                expect(await started.saveWorkoutDraft(draft)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+                baseId = started.snapshot()?.data.activeWorkout?.id;
+                const resumed = await started.openWorkoutDraft();
+                const withReps = {
+                    ...resumed.initial.workout,
+                    exercises: [{ id: 'se-squat', exId: 'squat', sessionNote: '', sets: [{ id: 'set-10', kg: '80', reps: '10' }] }],
+                };
+                resumed.write({ ...resumed.initial, workout: withReps });
+                const sealed = localStorage.getItem(slot);
+                expect(sealed).toMatch(/^tlb-sealed:v1:/);
+                expect(resumed.initial.submitted).toBe(false);
+                expect(started.snapshot()?.data.activeWorkout?.exercises).toEqual([]);
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+
+                browser.onLine = false;
+                await expect(started.saveWorkoutDraft(resumed)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+                expect(localStorage.getItem(slot)).toBe(sealed);
+                expect(started.snapshot()).toBeNull();
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+            } finally { started.close(); }
+
+            browser.onLine = true;
+            const returned = await openKindeOnlineFitnessRealm(options);
+            let online: NonNullable<UserData['activeWorkout']> | undefined;
+            let sealedAfterReturn: string | null = null;
+            try {
+                const resumed = await returned.openWorkoutDraft();
+                expect(resumed.initial).toMatchObject({
+                    stale: false, submitted: false,
+                    workout: { id: baseId, exercises: [{ sets: [{ reps: '10' }] }] },
+                });
+                expect(returned.snapshot()?.data.activeWorkout?.exercises).toEqual([]);
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+                sealedAfterReturn = localStorage.getItem(slot);
+                const observed = returned.snapshot()?.data.activeWorkout;
+                if (observed) online = observed;
+                resumed.close();
+            } finally { returned.close(); }
+
+            if (!online) throw new Error('Seduta online assente.');
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 2),
+                operation: { type: 'active-workout.set', workout: { ...online, routineName: 'Seduta aggiornata' } },
+            })).toEqual({ kind: 'acknowledged' });
+            const changed = await openKindeOnlineFitnessRealm(options);
+            try {
+                const draft = await changed.openWorkoutDraft();
+                expect(draft.initial).toMatchObject({
+                    stale: false, submitted: false,
+                    workout: { id: baseId, routineName: 'Seduta aggiornata', exercises: [] },
+                });
+                expect(draft.hasRetainedInput).toBe(false);
+                expect(localStorage.getItem(slot)).not.toBe(sealedAfterReturn);
+                expect(changed.snapshot()?.data.activeWorkout).toMatchObject({
+                    id: baseId, routineName: 'Seduta aggiornata', exercises: [],
+                });
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+            } finally { changed.close(); }
+        } finally {
+            browser.onLine = true;
+            f.close();
+        }
     });
 
     it('reopens the exact workout and timer after aborting its closure transaction', async () => {
