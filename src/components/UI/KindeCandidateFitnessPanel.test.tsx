@@ -317,7 +317,7 @@ describe('Kinde account navigation', () => {
         expect(screen.getByRole('textbox', { name: 'Bozza allenamento' })).toBeDefined();
         setRealmState({ phase: 'offline-pending', view: trustedView } as typeof ready);
         view.rerender(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
-        expect(screen.getByRole('status').textContent).toBe('Modifiche salvate sul dispositivo. Conferma cloud in attesa.');
+        expect(screen.getByRole('status').textContent).toBe('Salvataggio online non confermato');
         expect(screen.queryByRole('navigation')).toBeNull();
         expect(screen.queryByLabelText('Bozza allenamento')).toBeNull();
         expect(screen.queryByText('Riepilogo verificato')).toBeNull();

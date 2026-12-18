@@ -408,7 +408,7 @@ test('keeps a biometric edit pending until the Kinde journal is verified', async
         await first.bringToFront();
         await mountKindePlanning(first);
         const height = first.getByLabel(/^Altezza/);
-        const pending = first.getByText('Conferma cloud in attesa', { exact: false });
+        const pending = first.getByText('Salvataggio online non confermato');
         const restore = first.getByRole('heading', { name: 'Ripristina backup account' });
         await expect(height).toHaveCount(0);
         await expect(restore).toHaveCount(0);

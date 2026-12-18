@@ -25,7 +25,7 @@ test('reconciles nutrition planning from the Kinde form and replicates it to a s
         await expect(restore).toHaveCount(0);
         await first.getByRole('textbox', { name: /Note/ }).fill('Pianificazione sintetica');
         await save.click();
-        const pending = first.getByText('Conferma cloud in attesa', { exact: false });
+        const pending = first.getByText('Salvataggio online non confermato');
         await expect(pending).toBeVisible();
         await expect(save).toHaveCount(0);
         expect(firstCommitStatuses).toEqual([429]);
@@ -75,7 +75,7 @@ test('adds, edits and removes a meal through the Kinde diary on the selected day
         await diary.getByRole('searchbox', { name: 'Cerca alimento' }).fill(foodName);
         await diary.getByRole('button', { name: `Aggiungi ${foodName} a Pranzo` }).click();
 
-        const pending = first.getByText('Conferma cloud in attesa', { exact: false });
+        const pending = first.getByText('Salvataggio online non confermato');
         await expect(pending).toBeVisible();
         await expect(diary).toHaveCount(0);
         expect(firstCommitStatuses).toEqual([429]);
@@ -167,7 +167,7 @@ test('manages supplements and dated intakes through the Kinde archive', async ({
         await panel.getByLabel('Nome integratore').fill('Creatina fixture');
         await panel.getByLabel('Dose singola (opzionale)').fill('3');
         await panel.getByRole('button', { name: 'Salva', exact: true }).click();
-        const pending = first.getByText('Conferma cloud in attesa', { exact: false });
+        const pending = first.getByText('Salvataggio online non confermato');
         await expect(pending).toBeVisible();
         await expect(diary).toHaveCount(0);
         expect(firstCommitStatuses).toEqual([429]);
@@ -243,7 +243,7 @@ test('edits and removes a Kinde archive food without removing its logged meal', 
         await openEdit();
         await mealsPanel.getByLabel('Kcal', { exact: true }).fill('360');
         await mealsPanel.getByRole('button', { name: 'Salva modifiche' }).click();
-        const pending = first.getByText('Conferma cloud in attesa', { exact: false });
+        const pending = first.getByText('Salvataggio online non confermato');
         await expect(pending).toBeVisible();
         await expect(diary).toHaveCount(0);
         expect(receipts()).toBe(1);

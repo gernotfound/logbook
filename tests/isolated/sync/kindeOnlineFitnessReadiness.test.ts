@@ -462,7 +462,7 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } });
     });
 
-    it('retains independent supplement form and dated quantities, reconciling only the selected real receipt', async () => {
+    it('saves one supplement input on the same session and discards the unsent remainder after another login', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switched(f);
@@ -483,6 +483,21 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
             expect(raw).toMatch(/^tlb-sealed:v1:/);
             expect(raw).not.toContain('Scheda privata');
             expect(f.count('online_sync_receipts', uid)).toBe(1);
+            await expect(first.saveSupplementIntakeDraft(draft, { kind: 'supplement-intake', date: day, supplementId: b.id })).rejects.toThrow('quantità valida');
+            expect(localStorage.getItem(slot)).toBe(raw);
+            expect(await first.saveSupplementIntakeDraft(draft, { kind: 'supplement-intake', date: day, supplementId: a.id }))
+                .toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+            expect(first.snapshot()?.data.nutrition?.[day]?.supplementsIntake).toEqual([expect.objectContaining({ id: selected.id, supplementId: a.id, amount: 3 })]);
+            expect(first.snapshot()?.data.nutrition?.[otherDay]).toBeUndefined();
+            const remaining = await first.openSupplementDraft();
+            expect(remaining.initial.form?.values.name).toBe('Scheda privata');
+            expect(remaining.initial.intakes).toEqual(recorded.intakes.filter(item => item.id !== selected.id));
+            expect(await first.saveSupplementDraft(remaining)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+            const left = await first.openSupplementDraft();
+            expect(left.initial.form).toBeNull();
+            expect(left.initial.intakes).toEqual(recorded.intakes.filter(item => item.basis.id === b.id));
+            expect(f.count('online_sync_receipts', uid)).toBe(3);
+            expect(localStorage.getItem(slot)).not.toBeNull();
             first.close();
             expect(() => draft.writeIntake(day, a.id, '9')).toThrow();
             const issued = await issueVerifiedSession(f.db, uid);
@@ -491,25 +506,13 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
             const next = await openKindeOnlineFitnessRealm({ ...firstPartySession(f, (_path, _init, response) => response), expected: principal });
             try {
                 const recovered = await next.openSupplementDraft();
-                expect(recovered.initial).toEqual(recorded);
-                expect(localStorage.getItem(slot)).toBe(raw);
-                expect(f.count('online_sync_receipts', uid)).toBe(1);
-                await expect(next.saveSupplementIntakeDraft(recovered, { kind: 'supplement-intake', date: day, supplementId: b.id })).rejects.toThrow('quantità valida');
-                expect(localStorage.getItem(slot)).toBe(raw);
-                expect(await next.saveSupplementIntakeDraft(recovered, { kind: 'supplement-intake', date: day, supplementId: a.id }))
-                    .toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+                expect(recovered.initial.form).toBeNull();
+                expect(recovered.initial.intakes).toEqual([]);
+                expect(localStorage.getItem(slot)).toBeNull();
+                expect(next.snapshot()?.recoveryCount).toBe(0);
                 expect(next.snapshot()?.data.nutrition?.[day]?.supplementsIntake).toEqual([expect.objectContaining({ id: selected.id, supplementId: a.id, amount: 3 })]);
                 expect(next.snapshot()?.data.nutrition?.[otherDay]).toBeUndefined();
-                const remaining = await next.openSupplementDraft();
-                expect(remaining.initial.form?.values.name).toBe('Scheda privata');
-                expect(remaining.initial.intakes).toEqual(recorded.intakes.filter(item => item.id !== selected.id));
-                expect(await next.saveSupplementDraft(remaining)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
-                const left = await next.openSupplementDraft();
-                expect(left.initial.form).toBeNull();
-                expect(left.initial.intakes).toEqual(recorded.intakes.filter(item => item.basis.id === b.id));
-                expect(next.snapshot()?.data.nutrition?.[otherDay]).toBeUndefined();
                 expect(f.count('online_sync_receipts', uid)).toBe(3);
-                expect(localStorage.getItem(slot)).not.toBeNull();
             } finally { next.close(); }
         } finally { f.close(); }
     });
@@ -704,7 +707,7 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
-    it('preserves a portion draft across session replacement, scopes it to one date and saves only the selected meal', async () => {
+    it('discards an unsent portion draft when the session is replaced, then saves only a new edit', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switched(f);
@@ -735,11 +738,15 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
             const next = await openKindeOnlineFitnessRealm({ ...firstPartySession(f, (_path, _init, response) => response), expected: principal });
             try {
                 const restored = await next.openMealPortionDraft();
-                expect(restored.initial.active).toMatchObject({ date, basis: { id: meal.id }, values: { quantity: '', meal: 'Cena' } });
+                expect(restored.initial.active).toBeNull();
+                expect(localStorage.getItem(slot)).toBeNull();
+                expect(next.snapshot()?.data.nutrition?.[date]?.meals).toEqual([
+                    expect.objectContaining({ id: meal.id, quantity: 100, meal: 'Pranzo' }),
+                    expect.objectContaining({ id: other.id, quantity: 100, meal: 'Pranzo' }),
+                ]);
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
-                await expect(next.saveMealPortionDraft(restored)).rejects.toThrow('Porzione non valida');
-                expect(localStorage.getItem(slot)).toBe(raw);
-                restored.write({ quantity: '150', meal: 'Cena' });
+                const fresh = restored.start(date, meal.id);
+                restored.write({ ...fresh.values, quantity: '150', meal: 'Cena' });
                 expect(await next.saveMealPortionDraft(restored)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
                 expect(next.snapshot()?.data.nutrition?.[date]).toMatchObject({
                     kcal: 500, meals: [expect.objectContaining({ id: meal.id, quantity: 150, meal: 'Cena' }),
@@ -884,7 +891,7 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
-    it('keeps a custom food draft and its stable ID through close, session replacement and explicit save', async () => {
+    it('discards an unsent custom food draft when the session is replaced, then saves a new one', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switched(f);
@@ -914,13 +921,13 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
             const next = await openKindeOnlineFitnessRealm({ ...firstPartySession(f, (_path, _init, response) => response), expected: principal });
             try {
                 const recovered = await next.openCustomFoodDraft();
-                expect(recovered.initial.active).toMatchObject({ id: created.id, location: 'archive', values: { name: 'Alimento privato', carbs: '' } });
+                expect(recovered.initial.active).toBeNull();
+                expect(localStorage.getItem(slot)).toBeNull();
                 expect(f.count('online_sync_receipts', uid)).toBe(0);
-                await expect(next.saveCustomFoodDraft(recovered)).rejects.toThrow('Alimento non valido');
-                expect(localStorage.getItem(slot)).toBe(raw);
-                recovered.write({ ...recovered.initial.active!.values, carbs: '20' });
+                const createdAgain = recovered.start('archive');
+                recovered.write({ ...createdAgain.values, name: 'Alimento privato', kcal: '100', pro: '5', carbs: '20', fat: '0' });
                 expect(await next.saveCustomFoodDraft(recovered)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
-                expect(next.snapshot()?.data.customFoods).toEqual([expect.objectContaining({ id: created.id, name: 'Alimento privato', carbs: 20, isCustom: true })]);
+                expect(next.snapshot()?.data.customFoods).toEqual([expect.objectContaining({ id: createdAgain.id, name: 'Alimento privato', carbs: 20, isCustom: true })]);
                 expect(localStorage.getItem(slot)).toBeNull();
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
             } finally { next.close(); }
@@ -1147,7 +1154,7 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
-    it('keeps unsaved profile fields encrypted across closure and renewed session, patching only those fields', async () => {
+    it('discards unsaved profile fields when a new login replaces the session', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switched(f);
@@ -1171,14 +1178,11 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
             const next = await openKindeOnlineFitnessRealm(options);
             try {
                 const recovered = await next.openProfileDraft();
-                expect(recovered.initial).toMatchObject({ submitted: false, edits: { height: { value: '184' }, gender: { value: '' } } });
-                expect(recovered.matchesBasis(next.snapshot()?.data.profile)).toBe(true);
-                expect(localStorage.getItem(slot)).toBe(raw);
-                expect(f.count('online_sync_receipts', uid)).toBe(1);
-                expect(await next.saveProfileDraft(recovered)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
-                expect(next.snapshot()?.data.profile).toMatchObject({ height: '184', gender: '', dob: '2000-01-01' });
+                expect(recovered.initial).toEqual({ submitted: false, edits: {} });
                 expect(localStorage.getItem(slot)).toBeNull();
-                expect(f.count('online_sync_receipts', uid)).toBe(2);
+                expect(next.snapshot()?.data.profile).toMatchObject({ dob: '2000-01-01' });
+                expect(next.snapshot()?.data.profile?.height).toBeUndefined();
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
             } finally { next.close(); }
         } finally { f.close(); }
     });
@@ -1309,11 +1313,9 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
             const next = await openKindeOnlineFitnessRealm({ ...firstPartySession(f, (_path, _init, response) => response), expected: principal });
             try {
                 const pending = await next.openProfileDraft();
-                expect(pending.initial.submitted).toBe(true);
-                expect(pending.initial.edits.dob).toEqual({ basis: null, value: '2001-02-02' });
-                expect(pending.initial.edits.gender).toEqual({ basis: null, value: 'F' });
-                expect(pending.initial.edits.height).toBeUndefined();
-                expect(localStorage.getItem(slot)).toBe(sealed);
+                expect(pending.initial).toEqual({ submitted: false, edits: {} });
+                expect(localStorage.getItem(slot)).toBeNull();
+                expect(next.snapshot()?.recoveryCount).toBe(0);
                 expect(next.snapshot()?.data.profile).toMatchObject({ height: '190' });
                 expect(next.snapshot()?.data.profile?.dob).toBeUndefined();
                 expect(next.snapshot()?.data.profile?.gender).toBeUndefined();
@@ -1322,7 +1324,7 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
-    it('preserves raw planning input across realm closure and a replacement session, then saves only on explicit action', async () => {
+    it('discards an unsent planning draft when the session is replaced, then saves only a new edit', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switched(f);
@@ -1342,12 +1344,11 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
             const next = await openKindeOnlineFitnessRealm({ ...firstPartySession(f, (_path, _init, response) => response), expected: principal });
             try {
                 const recovered = await next.openPlanningDraft();
-                expect(recovered.initial).toMatchObject({ submitted: false, dirty: true,
-                    values: { notes: 'Bozza privata', onDaysCount: '' } });
-                expect(localStorage.getItem(slot)).toBe(raw);
-                await expect(next.savePlanningDraft(recovered)).rejects.toThrow('Pianificazione non valida');
+                expect(recovered.initial).toMatchObject({ submitted: false, dirty: false });
+                expect(recovered.initial.values.notes).not.toBe('Bozza privata');
+                expect(localStorage.getItem(slot)).toBeNull();
                 expect(f.count('online_sync_receipts', uid)).toBe(0);
-                recovered.write({ ...recovered.initial.values, onDaysCount: '3' });
+                recovered.write({ ...recovered.initial.values, notes: 'Bozza privata', onDaysCount: '3' });
                 expect(await next.savePlanningDraft(recovered)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
                 expect(next.snapshot()?.data.nutritionPlanning).toMatchObject({ notes: 'Bozza privata', onDaysCount: 3 });
                 expect(localStorage.getItem(slot)).toBeNull();
@@ -1799,7 +1800,7 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
-    it('does not silently clear or replay an uncommitted draft after another login of the same account', async () => {
+    it('discards an unsent draft after another login even when the online value matches', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switched(f);
@@ -1818,7 +1819,7 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(await realm.saveRoutineDraft(draft)).toMatchObject({ outcome: { kind: 'local-pending' }, draftCleared: false });
                 expect(f.count('online_sync_receipts', uid)).toBe(0);
             } finally { realm.close(); }
-            const bytes = localStorage.getItem(slot);
+            expect(localStorage.getItem(slot)).toMatch(/^tlb-sealed:v1:/);
             const issued = await issueVerifiedSession(f.db, uid);
             const cookies = issued.setCookies.map((value: string) => value.split(';')[0]).join('; ');
             const csrf = issued.setCookies[1].split(';')[0].split('=')[1];
@@ -1832,23 +1833,18 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
             calls.length = 0;
             const reopened = await openKindeOnlineFitnessRealm(options);
             try {
-                const recovered = await reopened.openRoutineDraft();
-                expect(recovered.initial).toMatchObject({ name: 'Bozza non inviata', submitted: true });
-                expect(localStorage.getItem(slot)).toBe(bytes);
+                expect(reopened.snapshot()?.data.routines).toMatchObject([{ id: id!, name: 'Bozza non inviata' }]);
+                expect(reopened.snapshot()?.recoveryCount).toBe(0);
+                const recovered = await reopened.openRoutineDraft(id!);
+                expect(recovered.initial).toMatchObject({ name: 'Bozza non inviata', submitted: false });
+                expect(localStorage.getItem(slot)).toBeNull();
                 expect(calls).not.toContain('/v1/sync/online/commit');
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
-                const grant = await unlockVaultForOwner(owner);
-                try {
-                    const file = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
-                    const marker = JSON.parse(file.device.recovery.draft_routine).onlineAttempt;
-                    expect(classifyOnlineDraftAttempt(file.device.envelope.draftAttempts, 'draft_routine', marker)).toBe('recovery');
-                    expect(file.device.envelope.recovery).toHaveLength(1);
-                } finally { grant.release(); }
             } finally { reopened.close(); }
         } finally { f.close(); }
     });
 
-    it.each(['recover', 'keep-current'] as const)('concludes the original editor after an explicit complete decision (%s)', async decision => {
+    it('does not offer recovery for an unsent draft after the session is replaced', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switched(f);
@@ -1868,45 +1864,31 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(await realm.saveRoutineDraft(draft)).toMatchObject({ outcome: { kind: 'local-pending' }, draftCleared: false });
             } finally { realm.close(); }
             const slot = protectedDeviceKey('draft_routine', owner);
-            const bytes = localStorage.getItem(slot);
+            expect(localStorage.getItem(slot)).toMatch(/^tlb-sealed:v1:/);
             const issued = await issueVerifiedSession(f.db, uid);
             f.sessions.set(uid, { cookies: issued.setCookies.map((value: string) => value.split(';')[0]).join('; '),
                 csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
             const next = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
             expect(await recoverKindeOnlineSelection({ ...next, choose: async ({ sources }) => {
-                expect(sources).toHaveLength(1);
-                expect(sources[0].units).toHaveLength(1);
-                expect(sources[0].units[0]).toMatchObject({ category: 'catalog', status: 'available' });
-                return { sourceId: sources[0].sourceId, choices: [{ unitId: sources[0].units[0].id, decision }] };
-            } })).toEqual({ kind: decision === 'recover' ? 'cloud-acknowledged' : 'resolved-without-cloud-write' });
-            expect(localStorage.getItem(slot)).toBe(bytes);
-            const receiptCount = decision === 'recover' ? 2 : 1;
-            expect(f.count('online_sync_receipts', uid)).toBe(receiptCount);
+                expect(sources).toHaveLength(0);
+                return null;
+            } })).toEqual({ kind: 'cancelled' });
+            expect(localStorage.getItem(slot)).toBeNull();
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
             const restored = await openKindeOnlineFitnessRealm(next);
             try {
-                const draft = await restored.openRoutineDraft(decision === 'recover' ? id! : undefined);
-                expect(draft.initial).toMatchObject({ name: decision === 'recover' ? 'Scheda recuperata' : '', submitted: false, editing: decision === 'recover' });
-                expect(!!restored.snapshot()?.data.routines?.some(item => item.id === id!)).toBe(decision === 'recover');
+                const draft = await restored.openRoutineDraft();
+                expect(draft.initial).toMatchObject({ name: '', submitted: false, editing: false });
+                expect(restored.snapshot()?.data.routines?.some(item => item.id === id!)).toBe(false);
+                expect(restored.snapshot()?.data.profile).toMatchObject({ height: '170' });
+                expect(restored.snapshot()?.recoveryCount).toBe(0);
                 expect(localStorage.getItem(slot)).toBeNull();
-                expect(f.count('online_sync_receipts', uid)).toBe(receiptCount);
-                const grant = await unlockVaultForOwner(owner);
-                try {
-                    const file = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(next)).json);
-                    // The initial attempt is still uncommitted; its recovery
-                    // has a different receipt, and the original evidence stays.
-                    expect(file.device.envelope.recovery).toHaveLength(1);
-                    const source = file.device.envelope.recovery[0];
-                    const resolution = file.device.envelope.recoveryResolutions[0];
-                    expect(resolution.sourceId).toBe(source.batch.batchId);
-                    expect(resolution.choices[0].decision).toBe(decision);
-                    if (decision === 'recover') expect(resolution.result.batchId).not.toBe(source.batch.batchId);
-                    else expect(resolution.result).toEqual({ kind: 'unchanged', revision: 2 });
-                } finally { grant.release(); }
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
             } finally { restored.close(); }
         } finally { f.close(); }
     });
 
-    it('retains a submitted profile draft until all exact source units have a durable decision', async () => {
+    it('discards an unconfirmed profile save when the session is replaced', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switched(f);
@@ -1931,36 +1913,21 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
             const next = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
             expect(await recoverKindeOnlineSelection({ ...next, choose: async ({ sources }) => {
-                expect(sources[0].units).toHaveLength(2);
-                return { sourceId: sources[0].sourceId, choices: [{ unitId: sources[0].units[0].id, decision: 'keep-current' }] };
-            } })).toEqual({ kind: 'resolved-without-cloud-write' });
-            const partial = await openKindeOnlineFitnessRealm(next);
-            try {
-                expect((await partial.openProfileDraft()).initial.submitted).toBe(true);
-                expect(localStorage.getItem(slot)).toBe(bytes);
-            } finally { partial.close(); }
-            expect(await recoverKindeOnlineSelection({ ...next, choose: async ({ sources }) => {
-                expect(sources[0].units).toHaveLength(1);
-                return { sourceId: sources[0].sourceId, choices: [{ unitId: sources[0].units[0].id, decision: 'keep-current' }] };
-            } })).toEqual({ kind: 'resolved-without-cloud-write' });
+                expect(sources).toHaveLength(0);
+                return null;
+            } })).toEqual({ kind: 'cancelled' });
             const complete = await openKindeOnlineFitnessRealm(next);
             try {
                 expect((await complete.openProfileDraft()).initial).toEqual({ edits: {}, submitted: false });
                 expect(complete.snapshot()?.data.profile).toMatchObject({ height: '170', gender: 'M' });
+                expect(complete.snapshot()?.recoveryCount).toBe(0);
                 expect(localStorage.getItem(slot)).toBeNull();
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
             } finally { complete.close(); }
-            const grant = await unlockVaultForOwner(owner);
-            try {
-                const envelope = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(next)).json).device.envelope;
-                expect(envelope.recovery).toHaveLength(1);
-                expect(envelope.recoveryResolutions).toHaveLength(2);
-                expect(envelope.recoveryResolutions.every((item: { result: { kind: string } }) => item.result.kind === 'unchanged')).toBe(true);
-            } finally { grant.release(); }
         } finally { f.close(); }
     });
 
-    it('releases only the selected supplement input after keeping the current archive', async () => {
+    it('discards an unconfirmed supplement draft, including its other inputs, when the session is replaced', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switched(f);
@@ -1973,13 +1940,12 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 ? Promise.reject(Error('not delivered')) : first.send(input, init);
             const realm = await openKindeOnlineFitnessRealm({ ...options, send: blocked });
             const date = '2026-11-20', otherDate = '2026-11-19';
-            let remaining: Awaited<ReturnType<typeof realm.openSupplementDraft>>['initial'];
             try {
                 const draft = await realm.openSupplementDraft();
                 draft.startForm(supplement.id);
                 draft.writeForm('target', '6');
                 draft.writeIntake(date, supplement.id, '4');
-                remaining = draft.writeIntake(otherDate, supplement.id, '');
+                draft.writeIntake(otherDate, supplement.id, '');
                 expect(await realm.saveSupplementIntakeDraft(draft, { kind: 'supplement-intake', date, supplementId: supplement.id }))
                     .toMatchObject({ outcome: { kind: 'local-pending' }, draftCleared: false });
             } finally { realm.close(); }
@@ -1988,14 +1954,17 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
             const next = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
             expect(await recoverKindeOnlineSelection({ ...next, choose: async ({ sources }) => {
-                expect(sources[0].units).toHaveLength(1);
-                return { sourceId: sources[0].sourceId, choices: [{ unitId: sources[0].units[0].id, decision: 'keep-current' }] };
-            } })).toEqual({ kind: 'resolved-without-cloud-write' });
+                expect(sources).toHaveLength(0);
+                return null;
+            } })).toEqual({ kind: 'cancelled' });
             const restored = await openKindeOnlineFitnessRealm(next);
             try {
                 const draft = await restored.openSupplementDraft();
-                expect(draft.initial).toEqual({ ...remaining!, intakes: remaining!.intakes.filter(entry => entry.date === otherDate) });
+                expect(draft.initial.form).toBeNull();
+                expect(draft.initial.intakes).toEqual([]);
+                expect(restored.snapshot()?.recoveryCount).toBe(0);
                 expect(restored.snapshot()?.data.nutrition?.[date]).toBeUndefined();
+                expect(restored.snapshot()?.data.nutrition?.[otherDate]).toBeUndefined();
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
             } finally { restored.close(); }
         } finally { f.close(); }
@@ -2905,145 +2874,75 @@ describe('Protocol 4 explicit selective recovery', () => {
         return next;
     }
 
-    it('applies only the selected non-conflicting fields, preserves the original and records exact resolution once', async () => {
+    it('discards an unsent multi-field intent when the session is replaced and keeps the later online writes', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             const options = await quarantine(f);
-            const grant = await unlockVaultForOwner(owner);
-            let original: unknown;
-            try {
-                original = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json).device.envelope.recovery[0];
-            } finally { grant.release(); }
-            const receiptsBefore = f.count('online_sync_receipts', uid);
-            expect(receiptsBefore).toBe(2);
-            const result = await recoverKindeOnlineSelection({ ...options, choose: async ({ sources }) => {
-                expect(isVaultUnlocked(owner)).toBe(false);
-                expect(sources).toHaveLength(1);
-                const source = sources[0];
-                expect(source.units.map(unit => [unit.category, unit.status])).toEqual(expect.arrayContaining([
-                    ['profile', 'available'], ['measurements', 'available'], ['steps', 'conflict'],
-                ]));
-                const height = source.units.find(unit => unit.category === 'profile')!;
-                expect(height.parts).toContainEqual({ path: '', fields: ['profile', 'height'],
-                    original: { present: true, value: '170' }, proposed: { present: true, value: '180' },
-                    current: { present: true, value: '170' } });
-                return { sourceId: source.sourceId, choices: [{ unitId: height.id, decision: 'recover' }] };
-            } });
-            expect(result).toEqual({ kind: 'cloud-acknowledged' });
-            expect(f.count('online_sync_receipts', uid)).toBe(3);
+            expect(f.count('online_sync_receipts', uid)).toBe(2);
             const state = await withKindeOnlineFitnessReadiness(options, async ({ snapshot }) => snapshot);
-            expect(state).toMatchObject({ kind: 'ready', value: { revision: 4, recoveryCount: 1, data: { profile: { height: '180' },
+            expect(state).toMatchObject({ kind: 'ready', value: { revision: 3, recoveryCount: 0, data: { profile: { height: '170' },
                 nutrition: { [date]: { weight: 80, steps: 3000, isDayOn: true } } } } });
             expect(await recoverKindeOnlineSelection({ ...options, choose: async ({ sources }) => {
-                const source = sources[0];
-                expect(source.resolved).toEqual([JSON.stringify(['profile', 'height'])]);
-                expect(source.units.map(unit => unit.category)).not.toContain('profile');
-                const conflict = source.units.find(unit => unit.category === 'steps')!;
-                return { sourceId: source.sourceId, choices: [{ unitId: conflict.id, decision: 'recover' }] };
-            } }).catch(() => 'rejected')).toBe('rejected');
-            expect(f.count('online_sync_receipts', uid)).toBe(3);
-            expect(await recoverKindeOnlineSelection({ ...options, choose: async ({ sources }) => ({
-                sourceId: sources[0].sourceId, choices: sources[0].units.map(unit => ({
-                    unitId: unit.id, decision: unit.status === 'conflict' ? 'keep-current' : 'recover',
-                })),
-            }) })).toEqual({ kind: 'cloud-acknowledged' });
-            const final = await withKindeOnlineFitnessReadiness(options, async ({ snapshot }) => snapshot);
-            expect(final).toMatchObject({ kind: 'ready', value: { revision: 5, recoveryCount: 0, data: { nutrition: {
-                [date]: { weight: 81, steps: 3000, isDayOn: true },
-            } } } });
-            const last = await unlockVaultForOwner(owner);
-            try {
-                const envelope = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json).device.envelope;
-                expect(envelope.recovery).toEqual([original]);
-                expect(envelope.recoveryResolutions).toHaveLength(2);
-                const backup = JSON.parse((await prepareKindeOnlinePortableBackupJson(options)).json);
-                expect(backup.userData.nutrition[date]).toMatchObject({ weight: 81, steps: 3000, isDayOn: true });
-                expect(backup.recovery.envelope.recovery).toEqual([original]);
-                expect(envelope.recoveryResolutions.every((item: { result: { kind: string } }) =>
-                    item.result.kind === 'committed')).toBe(true);
-            } finally { last.release(); }
-            expect(await recoverKindeOnlineSelection({ ...options, choose: async ({ sources }) => {
-                expect(sources[0].units).toEqual([]);
+                expect(isVaultUnlocked(owner)).toBe(false);
+                expect(sources).toHaveLength(0);
                 return null;
             } })).toEqual({ kind: 'cancelled' });
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                const envelope = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json).device.envelope;
+                expect(envelope.recovery).toBeUndefined();
+                expect(envelope.pending).toBeUndefined();
+                const backup = JSON.parse((await prepareKindeOnlinePortableBackupJson(options)).json);
+                expect(backup.userData.profile).toMatchObject({ height: '170' });
+                expect(backup.userData.nutrition[date]).toMatchObject({ weight: 80, steps: 3000, isDayOn: true });
+                expect(backup.recovery.envelope.recovery).toBeUndefined();
+            } finally { grant.release(); }
+            expect(f.count('online_sync_receipts', uid)).toBe(2);
         } finally { f.close(); }
     });
 
-    it('invalidates a selection after a concurrent edit and preserves a separately confirmed keep-current decision', async () => {
+    it('accepts a later profile change after the unsent intent of the replaced session was discarded', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             const options = await quarantine(f);
-            await expect(recoverKindeOnlineSelection({ ...options, choose: async ({ sources }) => {
-                const source = sources[0];
-                const height = source.units.find(unit => unit.category === 'profile')!;
-                expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 3),
-                    operation: { type: 'profile.patch', patch: { height: '190' } } })).toEqual({ kind: 'acknowledged' });
-                return { sourceId: source.sourceId, choices: [{ unitId: height.id, decision: 'recover' }] };
-            } })).rejects.toThrow();
-            expect(f.count('online_sync_receipts', uid)).toBe(3);
-            expect(await recoverKindeOnlineSelection({ ...options, choose: async ({ sources }) => {
-                const height = sources[0].units.find(unit => unit.category === 'profile')!;
-                expect(height.status).toBe('conflict');
-                return { sourceId: sources[0].sourceId, choices: [{ unitId: height.id, decision: 'keep-current' }] };
-            } })).toEqual({ kind: 'resolved-without-cloud-write' });
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 3),
+                operation: { type: 'profile.patch', patch: { height: '190' } } })).toEqual({ kind: 'acknowledged' });
             expect(f.count('online_sync_receipts', uid)).toBe(3);
             const after = await withKindeOnlineFitnessReadiness(options, async ({ snapshot }) => snapshot);
-            expect(after).toMatchObject({ kind: 'ready', value: { revision: 4, data: { profile: { height: '190' } } } });
+            expect(after).toMatchObject({ kind: 'ready', value: { revision: 4, recoveryCount: 0, data: { profile: { height: '190' },
+                nutrition: { [date]: { weight: 80, steps: 3000, isDayOn: true } } } } });
             const grant = await unlockVaultForOwner(owner);
             try {
                 const envelope = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json).device.envelope;
-                expect(envelope.recovery).toHaveLength(1);
-                expect(envelope.recoveryResolutions[0].result).toEqual({ kind: 'unchanged', revision: 4 });
+                expect(envelope.recovery).toBeUndefined();
+                expect(envelope.recoveryResolutions).toBeUndefined();
             } finally { grant.release(); }
         } finally { f.close(); }
     });
 
-    it.each([false, true])('does not resolve a selection before an exact ACK, including replacement login (%s)', async committed => {
+    it('does not resurrect a discarded intent on a later login', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
-            const options = await quarantine(f);
-            let dropped = false;
-            const lossy = firstPartySession(f, (path, _init, response) => {
-                if (path === '/v1/sync/online/commit' && response.status === 200) {
-                    dropped = true; throw Error('lost recovery ACK');
-                }
-                if (dropped && path === '/v1/sync/online/receipt') throw Error('connection interrupted');
-                return response;
-            });
-            const blocked: typeof fetch = (input, init) => String(input) === '/v1/sync/online/commit'
-                ? Promise.reject(Error('not delivered')) : options.send(input, init);
-            expect(await recoverKindeOnlineSelection({ ...options, send: committed ? lossy.send : blocked,
-                choose: async ({ sources }) => ({ sourceId: sources[0].sourceId, choices: [{
-                    unitId: sources[0].units.find(unit => unit.category === 'profile')!.id, decision: 'recover',
-                }] }),
-            })).toEqual({ kind: 'local-pending', pendingCount: 1 });
-            const grant = await unlockVaultForOwner(owner);
-            try {
-                const envelope = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json).device.envelope;
-                expect(envelope.recovery).toHaveLength(1);
-                expect(envelope.pending.recoverySelection).toBeDefined();
-                expect(envelope.recoveryResolutions).toBeUndefined();
-            } finally { grant.release(); }
+            await quarantine(f);
             const issued = await issueVerifiedSession(f.db, uid);
             f.sessions.set(uid, { cookies: issued.setCookies.map((value: string) => value.split(';')[0]).join('; '),
                 csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
             const calls: string[] = [];
             const next = { ...firstPartySession(f, (path, _init, response) => { calls.push(path); return response; }), expected: principal };
             const after = await withKindeOnlineFitnessReadiness(next, async ({ snapshot }) => snapshot);
-            expect(after).toMatchObject({ kind: 'ready', value: { data: { profile: { height: committed ? '180' : '170' } } } });
+            expect(after).toMatchObject({ kind: 'ready', value: { recoveryCount: 0, data: { profile: { height: '170' },
+                nutrition: { [date]: { weight: 80, steps: 3000, isDayOn: true } } } } });
             expect(await recoverKindeOnlineSelection({ ...next, choose: async ({ sources }) => {
-                expect(sources).toHaveLength(1);
-                expect(sources[0].units.some(unit => unit.category === 'profile')).toBe(!committed);
+                expect(sources).toHaveLength(0);
                 return null;
             } })).toEqual({ kind: 'cancelled' });
             expect(calls).not.toContain('/v1/sync/online/commit');
-            expect(f.count('online_sync_receipts', uid)).toBe(committed ? 3 : 2);
+            expect(f.count('online_sync_receipts', uid)).toBe(2);
             const last = await unlockVaultForOwner(owner);
             try {
                 const envelope = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(next)).json).device.envelope;
-                expect(envelope.recovery).toHaveLength(committed ? 1 : 2);
+                expect(envelope.recovery).toBeUndefined();
                 expect(envelope.pending).toBeUndefined();
-                expect(envelope.recoveryResolutions?.length ?? 0).toBe(committed ? 1 : 0);
             } finally { last.release(); }
         } finally { f.close(); }
     });

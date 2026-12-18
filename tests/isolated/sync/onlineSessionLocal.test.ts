@@ -187,7 +187,7 @@ function pageAt(revision: number, height: string) {
 }
 
 describe('online account candidate hydration and session replacement', () => {
-    it('opens the current server archive and quarantines uncommitted old-session changes, without sending them', async () => {
+    it('opens the current server archive and drops an unsent old-session save, without sending it', async () => {
         const intent = await stage();
         setToken(2);
         const replacement = await capture();
@@ -198,32 +198,31 @@ describe('online account candidate hydration and session replacement', () => {
         expect(ready.serverRevision).toBe(9);
         expect(ready.documents[0].business).toEqual(root('175'));
         expect(ready.pending).toBeUndefined();
-        const originalEvidence = { ...intent, baseDocuments: [{ path: '', previous: { revision: 7, business: root('170') } }] };
-        expect(ready.recovery).toEqual([originalEvidence]);
+        expect(ready.recovery).toBeUndefined();
         expect(old.commit).not.toHaveBeenCalled();
         expect(page).toHaveBeenCalledTimes(1);
         await stageOnlineLocalSave(replacement, 9, [{ path: '', business: root('176') }], key);
         const next = await readOnlineLocalArchive(replacement);
-        expect(next.recovery).toEqual([originalEvidence]);
+        expect(next.recovery).toBeUndefined();
         expect(next.pending?.batch.sessionWitness).toBe(replacement.sessionWitness);
     });
 
     it('rejects a recovery preimage for another document or a revision newer than its intent', async () => {
         const intent = await stage();
-        setToken(2);
-        const replacement = await capture();
-        const old = transport(intent, false);
-        await refreshOnlineLocalArchive(replacement, key, { inspect: old.inspect, page: async () => pageAt(9, '175') });
-        const archive = await readOnlineLocalArchive(replacement);
+        const old = transport(intent);
+        old.inspect.mockResolvedValueOnce({ outcome: 'recovery-only', batchId: intent.batch.batchId,
+            requestHash: intent.requestHash, currentRevision: 8, sameSession: true, recoveryGeneration: 2 });
+        await refreshOnlineLocalArchive(scope, key, { inspect: old.inspect, page: async () => pageAt(8, '173') });
+        const archive = await readOnlineLocalArchive(scope);
         for (const baseDocuments of [
             [{ path: 'history_months/2026-12', previous: null }],
             [{ path: '', previous: { revision: 8, business: root('170') } }],
         ]) {
             await updateArchiveRecord(owner, () => ({ ...archive, recovery: [{ ...intent, baseDocuments }] }));
             const bytes = await get(storageKey);
-            await expect(readOnlineLocalArchive(replacement)).rejects.toThrow();
-            await expect(refreshOnlineLocalArchive(replacement, key, { inspect: old.inspect,
-                page: async () => pageAt(9, '175') })).rejects.toThrow();
+            await expect(readOnlineLocalArchive(scope)).rejects.toThrow();
+            await expect(refreshOnlineLocalArchive(scope, key, { inspect: old.inspect,
+                page: async () => pageAt(8, '173') })).rejects.toThrow();
             expect(await get(storageKey)).toBe(bytes);
         }
         expect(old.commit).not.toHaveBeenCalled();
@@ -329,7 +328,9 @@ it('round trips the real owner vault through the actual SQLite commit, receipt a
         const env = { ...makeEnv(db), CLOUD_ACCOUNT_KEK_V1: Buffer.alloc(32, 41).toString('base64') };
         const newSession = async (csrf: string, sessionByte: number) => {
             const sessionHash = await hashSessionSecret(token(sessionByte));
-            const now = Date.now();
+            // SQLite's clock can lag Date.now() by a millisecond and then
+            // reject a session whose issued_at is still in its future.
+            const now = Date.now() - 5000;
             db.sqlite.prepare(`INSERT INTO auth_sessions
               (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms)
               VALUES (?,?,?,?,?,?,?)`).run(sessionHash, uid, 5, await hashSessionSecret(csrf),
@@ -354,7 +355,7 @@ it('round trips the real owner vault through the actual SQLite commit, receipt a
             expect(await resumeOnlineLocalSave(scope, adk, firstTransport)).toBe('acknowledged');
             expect(firstTransport.commit).toHaveBeenCalledTimes(1);
             expect((await readOnlineLocalArchive(scope)).serverRevision).toBe(2);
-            const pending = await stageOnlineLocalSave(scope, 2, [{ path: '', business: root('172') }], adk);
+            await stageOnlineLocalSave(scope, 2, [{ path: '', business: root('172') }], adk);
             setToken(2);
             const nextClaims = await newSession(token(2), 10);
             const replacement = await capture();
@@ -366,9 +367,8 @@ it('round trips the real owner vault through the actual SQLite commit, receipt a
             expect(await refreshOnlineLocalArchive(replacement, adk, nextTransport)).toBe('ready');
             const refreshed = await readOnlineLocalArchive(replacement);
             expect(refreshed.documents[0].business).toEqual(root('171'));
-            expect(refreshed.recovery).toEqual([{ ...pending,
-                baseDocuments: [{ path: '', previous: { revision: 2, business: root('171') } }],
-            }]);
+            expect(refreshed.pending).toBeUndefined();
+            expect(refreshed.recovery).toBeUndefined();
             expect(nextTransport.commit).not.toHaveBeenCalled();
             await stageOnlineLocalSave(replacement, 2, [{ path: '', business: root('173') }], adk);
             expect(await resumeOnlineLocalSave(replacement, adk, nextTransport)).toBe('acknowledged');

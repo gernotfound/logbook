@@ -256,7 +256,7 @@ test('suspends public account editing on disconnect and recovers the interrupted
         await first.route('**/v1/sync/commit', route => route.abort('failed'));
         await first.getByLabel(/^Altezza/).fill('185');
         await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
-        await expect(first.getByText('Modifiche salvate sul dispositivo. Conferma cloud in attesa.')).toBeVisible();
+        await expect(first.getByText('Salvataggio online non confermato')).toBeVisible();
         expect(await first.evaluate(() => navigator.onLine)).toBe(true);
         expect(receipts()).toBe(1);
         await expect(nav).toHaveCount(0);

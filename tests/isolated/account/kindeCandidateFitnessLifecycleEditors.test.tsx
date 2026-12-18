@@ -121,7 +121,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         fireEvent.change(screen.getByRole('textbox', { name: /Note/ }), { target: { value: 'Prova' } });
         fireEvent.click(screen.getByRole('button', { name: 'Salva pianificazione' }));
 
-        await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Conferma cloud in attesa'));
+        await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Salvataggio online non confermato'));
         expect(fake.submit).toHaveBeenCalledExactlyOnceWith({
             type: 'nutrition-planning.replace',
             value: expect.objectContaining({ onDaysCount: 3, weight: 78, notes: 'Prova' }),
@@ -164,7 +164,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         });
         fireEvent.click(screen.getByRole('button', { name: 'Salva pianificazione' }));
 
-        expect(await screen.findByText('Pianificazione salvata sul dispositivo. Conferma cloud in attesa.')).toBeDefined();
+        expect(await screen.findByText('Salvataggio online non confermato')).toBeDefined();
         expect(pendingSubmit).toHaveBeenCalledExactlyOnceWith({
             type: 'nutrition-planning.replace',
             value: expect.objectContaining({ weight: 78, notes: 'Solo sul dispositivo' }),

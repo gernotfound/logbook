@@ -168,7 +168,7 @@ test('real P4 PWA update reconciles a committed lost ACK without resending or cl
             await first.getByLabel(/^Altezza/).fill('186');
             loseOnlineCommitReply();
             await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
-            await expect(first.getByText('Modifiche salvate sul dispositivo. Conferma cloud in attesa.')).toBeVisible();
+            await expect(first.getByText('Salvataggio online non confermato')).toBeVisible();
             expect(receipts()).toBe(1);
             expect(onlineCommitRequests).toHaveLength(1);
             const pending = await readKindeSealedArchive(first, owner);
