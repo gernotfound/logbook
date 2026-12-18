@@ -44,7 +44,8 @@ test('the real P4 App preserves an incomplete encrypted plan through navigation 
         await signIn(first);
         await openKindeAccountArchive(first, 'nutrition', 'Pianificazione');
         await expect(notes).toHaveValue('');
-        await expect(days).toHaveValue('');
+        // With the draft gone, the field shows the form's starting value, not the discarded blank input.
+        await expect(days).toHaveValue('4');
         expect(await rawDraft()).toEqual([]);
         expect(receipts()).toBe(0);
         await notes.fill(value);
