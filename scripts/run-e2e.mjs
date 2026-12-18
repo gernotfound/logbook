@@ -134,7 +134,10 @@ try {
       await symlink(join(process.cwd(), 'node_modules'), join(historicalRoot, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
     } else {
       if (!process.env.npm_execpath) throw new Error('Run the E2E npm script to install the locked historical dependencies');
-      execFileSync(process.execPath, [process.env.npm_execpath, 'ci'], { cwd: historicalRoot, env: historicalEnv, stdio: 'inherit' });
+      // The production bundles above set NODE_ENV=production. npm ci would then
+      // omit devDependencies, including Vite, and the historical release could
+      // not be built. Include them explicitly for this separate worktree.
+      execFileSync(process.execPath, [process.env.npm_execpath, 'ci', '--include=dev'], { cwd: historicalRoot, env: historicalEnv, stdio: 'inherit' });
     }
     execFileSync(process.execPath, ['--input-type=module', '-e', `
       import { build } from 'vite';

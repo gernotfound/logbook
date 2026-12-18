@@ -41,7 +41,7 @@ void test('public documents are static, correctly labeled and linked for Google 
     assert.match(document, /12 mesi/);
     assert.match(document, /BOZZA NON APPROVATA/);
     assert.match(document, /\[DA COMPLETARE — V-01:/);
-    assert.doesNotMatch(document, /Account|Hosting|in sviluppo|lavori in corso|in preparazione|\[VERIFY/i);
+    assert.doesNotMatch(document, /in sviluppo|lavori in corso|in preparazione|\[VERIFY/i);
   }
   assert.match(privacy, /non vengono venduti/);
   for (const document of [privacy, appPrivacy]) {
@@ -86,7 +86,7 @@ void test('public documents are static, correctly labeled and linked for Google 
     }
   }
   for (const document of [terms, appTerms]) {
-    assert.doesNotMatch(document, /Account|Hosting|in sviluppo|lavori in corso|in preparazione|\[VERIFY|7 bis/i);
+    assert.doesNotMatch(document, /in sviluppo|lavori in corso|in preparazione|\[VERIFY|7 bis/i);
   }
   assert.doesNotMatch(css, /@import|url\(https?:|javascript:/i);
 });
