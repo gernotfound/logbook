@@ -20,7 +20,7 @@ vi.mock('../../../src/lib/auth/accountFitnessProtocol', () => ({ get ACCOUNT_FIT
 
 registerKindeCandidateFitnessLifecycleFixture();
 
-describe('React candidate lifecycle: explicit owner access without promoting Kinde to Firebase Auth', () => {
+describe('React candidate lifecycle: explicit owner access without promoting Kinde to Account Auth', () => {
     it('clears the snapshot on focus/background and reports a pending write without presenting old data', async () => {
         const fake = mockRealm();
         fake.submit.mockResolvedValueOnce({ kind: 'local-pending', pendingCount: 1 } as never);

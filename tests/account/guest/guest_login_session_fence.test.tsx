@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { auth } from '../../fixtures/firebaseReplica/firebase';
+import { auth } from '../../fixtures/accountReplica/accountClient';
 import { isGuestVaultReadinessCurrent, useGuestLogin } from '../../../src/contexts/auth/useGuestLogin';
 import { withGuestLifecycleLock } from '../../../src/lib/sync/guestLifecycleLock';
 import {
@@ -97,7 +97,7 @@ describe('guest vault readiness: exact owner and session fences', () => {
     });
 });
 
-describe('guest login does not depend on Firebase when a provider supplies opaque identity', () => {
+describe('guest login does not depend on Account when a provider supplies opaque identity', () => {
     it('rejects a queued guest activation after a Kinde identity switch', async () => {
         localStorage.clear();
         localStorage.removeItem(GUEST_REVOCATION_KEY);

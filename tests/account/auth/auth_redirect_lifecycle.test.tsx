@@ -1,13 +1,13 @@
 import React from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getRedirectResult, signInWithPopup, signInWithRedirect } from 'firebase/auth';
-import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
+import { getRedirectResult, signInWithPopup, signInWithRedirect } from '../../fixtures/localAccountSession';
+import { AuthProvider } from '../../fixtures/LocalAccountProvider';
 import { useAuth } from '../../../src/hooks/useAuth';
 import { safeHardReload } from '../../../src/lib/sync/safeReload';
 import { sessionStorageMock } from '../../setup';
 import { useAppStore } from '../../../src/store/useAppStore';
-import { writeAuthRedirectMarker } from '../../fixtures/firebaseAuth/authRedirectMarker';
+import { writeAuthRedirectMarker } from '../../fixtures/accountSession/authRedirectMarker';
 
 vi.mock('../../../src/lib/sync/safeReload', () => ({
   safeHardReload: vi.fn().mockResolvedValue(undefined),
@@ -91,7 +91,7 @@ describe('Google redirect lifecycle', () => {
 
   it('does not report a stale launch rejection as failure of a newer Google redirect', async () => {
     let failOld!: (error: Error) => void;
-    // Firebase signInWithRedirect returns Promise<never>: a successful
+    // Account signInWithRedirect returns Promise<never>: a successful
     // browser navigation does not settle its initiating JS call.
     const oldLaunch = new Promise<never>((_resolve, reject) => { failOld = reject; });
     const newLaunch = new Promise<never>(() => {});

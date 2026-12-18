@@ -300,7 +300,7 @@ void test('session status uses trusted owner, and rejects malformed private-gate
 
     const trustedFetch = f.env.AUTH_GATE.fetch;
     for (const malformed of [
-      { uid: ownerB.uid + 'trailing' }, { uid: 'firebase-user' },
+      { uid: ownerB.uid + 'trailing' }, { uid: 'account-user' },
       { emailVerified: undefined }, { emailVerified: 'false' },
       { emailVerified: null }, { authenticated: false },
       { rateGatePassed: false }, { fenceEpoch: 0 },

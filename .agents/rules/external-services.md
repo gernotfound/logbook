@@ -64,7 +64,6 @@ Root app shell, `index.html`, manifest, service worker e Workbox devono essere e
 
 ## Boundary dei provider
 
-Per un incarico esplicito di dismissione o manutenzione delle verifiche residue, usare il [contratto dedicato](residual-provider-checks.md). Non aprirlo nei task ordinari Kinde/Cloudflare.
 
 ### GitHub / CodeQL / Snyk
 

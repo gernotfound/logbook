@@ -3,7 +3,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import TrainingHistory from '../../../src/components/Training/TrainingHistory';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { createMockUserData, renderWithProviders } from '../../setup';
-import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
+import { AuthProvider } from '../../fixtures/LocalAccountProvider';
 import * as dateUtils from '../../../src/lib/utils/date';
 import type { WorkoutSession } from '../../../src/types';
 

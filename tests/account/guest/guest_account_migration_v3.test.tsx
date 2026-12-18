@@ -2,9 +2,9 @@ import { LEGAL_VERSIONS } from '../../../src/lib/legalVersions';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
-import { auth, onAuthStateChanged } from '../../fixtures/firebaseReplica/firebase';
-import { DB } from '../../fixtures/firebaseReplica/db';
-import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
+import { auth, onAuthStateChanged } from '../../fixtures/accountReplica/accountClient';
+import { DB } from '../../fixtures/accountReplica/db';
+import { AuthProvider } from '../../fixtures/LocalAccountProvider';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { mergeUserData } from '../../../src/lib/merge';
 import { rootDocument } from '../../../src/lib/sync/documentProjection';
@@ -12,17 +12,17 @@ import { readLocal } from '../../../src/lib/sync/localRepository';
 import * as localRepository from '../../../src/lib/sync/localRepository';
 import { useAppStore } from '../../../src/store/useAppStore';
 import type { UserData } from '../../../src/types';
-import { beginGuestMigrationIntent } from '../../fixtures/firebaseAuth/guestMigrationIntent';
+import { beginGuestMigrationIntent } from '../../fixtures/accountSession/guestMigrationIntent';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 import { activateGuestSession, GUEST_SESSION_KEY } from '../../../src/lib/sync/session';
 import { CATALOG_CACHE_KEY, clearCatalogCache, getInMemoryCatalog, getSeedCatalog } from '../../../src/lib/catalog/catalogService';
 import * as idbKeyval from 'idb-keyval';
-import { firestoreMockStore } from '../../setup';
+import { documentMockStore } from '../../setup';
 import { sealCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { CURRENT_SYNC_PROTOCOL } from '../../../src/lib/schemaEvolution';
 
-vi.mock('../../fixtures/firebaseReplica/sync/cloudAccountKeyAccess', () => ({
+vi.mock('../../fixtures/accountReplica/sync/cloudAccountKeyAccess', () => ({
     requireCloudAccountDataKey: vi.fn(async () => new Uint8Array(32).fill(18)),
 }));
 const parse = (value: unknown) => UserDataSchema.parse(value) as unknown as UserData;
@@ -77,10 +77,10 @@ describe('guest -> account V3 migration', () => {
             protocolVersion: CURRENT_SYNC_PROTOCOL, clock: { s01: 1 }, fields: {},
             writer: { slot: 's01', replicaId: 'existing-cloud', generation: 1, seq: 1, consentRevision: 1 },
         };
-        firestoreMockStore['users/a'] = sealCloudDocument(
+        documentMockStore['users/a'] = sealCloudDocument(
             new Uint8Array(32).fill(18), user.uid, '', rootDocument(cloud), cloudRootSync,
         );
-        firestoreMockStore['users/a/sync_control/state'] = {
+        documentMockStore['users/a/sync_control/state'] = {
             protocolVersion: CURRENT_SYNC_PROTOCOL, consentRevision: 1,
             replicas: { s01: { replicaId: 'existing-cloud', generation: 1, status: 'active',
                 lastSeq: 1, checkpointClock: { s01: 1 }, checkpointAtMs: now,
@@ -148,7 +148,7 @@ describe('guest -> account V3 migration', () => {
 
     it('classifies persisted global items through the real guest-to-account migration, not an empty memory seed', async () => {
         const { cloud } = fixtures();
-        // The mocked cloud reader and mocked Firestore transaction must describe
+        // The mocked cloud reader and mocked Documenti transaction must describe
         // the same persisted root. Otherwise journal replay sees a nonexistent
         // server document and legitimately replaces the root with a partial edit.
         const cloudRootSync = {
@@ -157,7 +157,7 @@ describe('guest -> account V3 migration', () => {
             fields: {},
             writer: { slot: 's00', replicaId: 'test-replica', generation: 1, seq: 0 },
         };
-        firestoreMockStore['users/a'] = sealCloudDocument(
+        documentMockStore['users/a'] = sealCloudDocument(
             new Uint8Array(32).fill(18), user.uid, '', rootDocument(cloud), cloudRootSync,
         );
         await clearCatalogCache();

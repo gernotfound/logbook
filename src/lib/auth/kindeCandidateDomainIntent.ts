@@ -31,7 +31,7 @@ function normalizeKindeFitnessIntents(operation: DomainOperationBatch) {
 /**
  * An ordinary Kinde fitness intent is first committed with its semantic
  * journal in one encrypted IndexedDB transaction, then delivered through the
- * verified D1 receipt path. No Firebase store, implicit consent or optimistic
+ * verified D1 receipt path. No Account store, implicit consent or optimistic
  * network success participates in this candidate-only use case.
  *
  * A new account intent needs connectivity and fresh trusted readiness. A

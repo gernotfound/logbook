@@ -7,7 +7,7 @@ import { deviceKey, protectedDeviceKey, writeDeviceValue } from '../../../src/li
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { DatedDraftConflictError, readFencedDatedDraft, readFencedDatedDraftImage, writeFencedDatedDraft, UnverifiedDatedDraftEpochError } from '../../../src/lib/sync/datedDraftEpoch';
 import { readDatedWriterEvidence } from '../../../src/lib/sync/datedDraftWriterIntent';
-import { mockFirebaseAuth } from '../../setup';
+import { testAccountSession } from '../../setup';
 import { requireHealthConsentWritable } from '../../../src/lib/healthConsent';
 import { installDatedDraftFixtures, data } from './datedDraftFixtures';
 
@@ -49,7 +49,7 @@ it('never bypasses the health-consent write gate when persisting a dated draft',
 it('quarantines an old measurement draft after reacceptance instead of restaging erased data', () => {
     localStorage.removeItem('logbook_is_guest');
     invalidateSession();
-    const owner = 'user:' + mockFirebaseAuth.currentUser!.uid;
+    const owner = 'user:' + testAccountSession.currentUser!.uid;
     const key = deviceKey('draft:measurement:2026-09-11', owner);
     localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
     const original = JSON.stringify({ __logbookDatedDraft: 2, owner, revisionId: 'a'.repeat(32), consentRevision: 1, values: { weight: '75', waist: '80' } });
@@ -76,7 +76,7 @@ it('quarantines an old measurement draft after reacceptance instead of restaging
 it('prevents a mounted old form from publishing stale health data after a cross-tab epoch change', async () => {
     localStorage.removeItem('logbook_is_guest');
     invalidateSession();
-    const owner = 'user:' + mockFirebaseAuth.currentUser!.uid;
+    const owner = 'user:' + testAccountSession.currentUser!.uid;
     const name = 'draft:measurement:2026-09-11';
     const key = protectedDeviceKey(name, owner);
     const marker = `logbook:v2:${owner}:health-consent-generation`;
@@ -105,7 +105,7 @@ it('prevents a mounted old form from publishing stale health data after a cross-
 it('stamps a new measurement draft and fences it after the generation changes', async () => {
     localStorage.removeItem('logbook_is_guest');
     invalidateSession();
-    const owner = 'user:' + mockFirebaseAuth.currentUser!.uid;
+    const owner = 'user:' + testAccountSession.currentUser!.uid;
     const name = 'draft:measurement:2026-09-11';
     const key = deviceKey(name, owner);
     const sealedKey = protectedDeviceKey(name, owner);
@@ -132,8 +132,8 @@ it('stamps a new measurement draft and fences it after the generation changes', 
 });
 
 it('rejects altered owner and revision in a stamped draft without replacing it', async () => {
-    await prepareUnlockedTestArchive('user:' + mockFirebaseAuth.currentUser!.uid);
-    const owner = 'user:' + mockFirebaseAuth.currentUser!.uid;
+    await prepareUnlockedTestArchive('user:' + testAccountSession.currentUser!.uid);
+    const owner = 'user:' + testAccountSession.currentUser!.uid;
     const name = 'draft:measurement:2026-09-11';
     const key = protectedDeviceKey(name, owner);
     localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
@@ -153,7 +153,7 @@ it('rejects altered owner and revision in a stamped draft without replacing it',
 it('quarantines unmarked account V2 drafts and tombstones even at consent epoch 1', async () => {
     localStorage.removeItem('logbook_is_guest');
     invalidateSession();
-    const owner = 'user:' + mockFirebaseAuth.currentUser!.uid;
+    const owner = 'user:' + testAccountSession.currentUser!.uid;
     const marker = `logbook:v2:${owner}:health-consent-generation`;
     const name = 'draft:measurement:2026-09-11';
     localStorage.setItem(marker, '1');
@@ -182,7 +182,7 @@ it('quarantines unmarked account V2 drafts and tombstones even at consent epoch 
 it('refuses new account drafts or tombstones without a consent epoch, but allows the current stamped format', async () => {
     localStorage.removeItem('logbook_is_guest');
     invalidateSession();
-    const owner = 'user:' + mockFirebaseAuth.currentUser!.uid;
+    const owner = 'user:' + testAccountSession.currentUser!.uid;
     const marker = `logbook:v2:${owner}:health-consent-generation`;
     const name = 'draft:sleep:2026-09-11';
     localStorage.removeItem(marker);
@@ -287,7 +287,7 @@ it('uses a new revision even when identical values are written again', async () 
 it('permits a new consent generation to replace a previous-generation deletion marker, not old data', async () => {
     localStorage.removeItem('logbook_is_guest');
     invalidateSession();
-    const owner = 'user:' + mockFirebaseAuth.currentUser!.uid;
+    const owner = 'user:' + testAccountSession.currentUser!.uid;
     const marker = `logbook:v2:${owner}:health-consent-generation`;
     const name = 'draft:measurement:2026-09-11';
     localStorage.setItem(marker, '3');

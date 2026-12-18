@@ -18,7 +18,7 @@ export const trustedConsentResponse = (payload: Record<string, unknown>, init?: 
   }, init);
 };
 
-// Exercise the real deferred Firebase transport when the legacy identity
+// Exercise the real deferred Account transport when the legacy identity
 // fixture is intentionally installed, never from public consent policy.
 export const loadLegacyConsentTransport = async () =>
-  (await import('../fixtures/firebaseReplica/healthConsentFirebaseTransport')).requestFirebaseHealthConsent;
+  (await import('../fixtures/accountReplica/healthConsentTransport')).requestAccountHealthConsent;

@@ -115,7 +115,7 @@ export function registerLegacyGuestAuthTransitionCases({
         expect(localStorage.getItem(GUEST_SESSION_KEY)).not.toBeNull();
     });
 
-    it('signs out Firebase without deleting the guest archive while first consent is pending', async () => {
+    it('signs out Account without deleting the guest archive while first consent is pending', async () => {
         let listener!: (user: unknown) => Promise<void>;
         vi.mocked(onAuthStateChanged).mockImplementation((_auth, callback: any) => {
             listener = callback;

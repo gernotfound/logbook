@@ -1,11 +1,11 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { waitForPendingWrites } from 'firebase/firestore';
-import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
+import { waitForPendingWrites } from '../../fixtures/localDocumentStore';
+import { AuthProvider } from '../../fixtures/LocalAccountProvider';
 import { useAuth } from '../../../src/hooks/useAuth';
-import { auth, onAuthStateChanged, signOut } from '../../fixtures/firebaseReplica/firebase';
-import { DB } from '../../fixtures/firebaseReplica/db';
+import { auth, onAuthStateChanged, signOut } from '../../fixtures/accountReplica/accountClient';
+import { DB } from '../../fixtures/accountReplica/db';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { useAppStore } from '../../../src/store/useAppStore';
@@ -309,7 +309,7 @@ describe('M5 logout protection through AuthProvider', () => {
         expect(dialogs.showUnsyncedDataLogout).not.toHaveBeenCalled();
         expect(DB.secureLogOut).not.toHaveBeenCalled();
         expect(useAppStore.getState().userData).not.toBeNull();
-        // This test changes Firebase's mock UID without delivering the Auth
+        // This test changes Account's mock UID without delivering the Auth
         // state-change callback. The expired logout must not clear syncing on
         // behalf of the successor: the actual Auth callback owns that reset.
         expect(useAppStore.getState().syncing).toBe(true);
@@ -327,7 +327,7 @@ describe('M5 logout protection through AuthProvider', () => {
         let logoutPromise!: Promise<void>;
         act(() => { logoutPromise = result.current.logout({ mode: 'normal' }); });
         await waitFor(() => expect(waitForPendingWrites).toHaveBeenCalledOnce());
-        // The Auth generation has moved even though Firebase reports the same UID.
+        // The Auth generation has moved even though Account reports the same UID.
         invalidateSession();
         (auth as any).currentUser = { ...authenticatedUser };
         releasePendingWrites();

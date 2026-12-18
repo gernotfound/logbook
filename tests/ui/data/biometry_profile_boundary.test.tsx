@@ -10,7 +10,7 @@ const profile = vi.hoisted(() => ({
 }));
 
 // The biometric view must use only its owner-scoped profile adapter.
-// The deleted Firebase account settings hook cannot be mocked as a live module.
+// The deleted Account account settings hook cannot be mocked as a live module.
 vi.mock('../../../src/hooks/useSettingsProfile', () => ({
     useSettingsProfile: () => ({
         dob: '2000-01-01',

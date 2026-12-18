@@ -4,7 +4,7 @@ import { continueAsGuestWithLegalConsent } from '../guest-onboarding';
 test.use({ viewport: { width: 320, height: 850 } });
 
 // A canonical 401 models the real, unauthenticated D1 route in the local
-// preview. Do not grant an owner or make calls to external Kinde/Firebase.
+// preview. Do not grant an owner or make calls to external Kinde/Account.
 async function signedOutKinde(page: Page) {
   await page.route('**/api/auth/session', route => route.fulfill({
     status: 401,

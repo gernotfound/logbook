@@ -106,7 +106,7 @@ export const UserDataSchema = z.object({
     profile: UserProfileSchema.optional().catch({}).default({}),
     library: parsedIdentityCollection(ExerciseSchema),
     routines: parsedIdentityCollection(WorkoutRoutineSchema),
-    history: WorkoutHistorySchema, // Actually stored in history_months in Firebase
+    history: WorkoutHistorySchema, // Actually stored in history_months in Account
     nutrition: z.record(z.string(), NutritionDaySchema).optional().catch({}).default({}), // nutrition_months
     customFoods: parsedIdentityCollection(FoodSchema),
     activeWorkout: PersistedActiveWorkoutSchema,

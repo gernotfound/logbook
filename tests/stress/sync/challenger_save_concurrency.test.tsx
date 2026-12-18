@@ -22,13 +22,13 @@ describe('Concurrent save rejection and durability', () => {
 
         beforeEach(async () => {
             for (const k in idbStore) delete idbStore[k];
-            // After the Firebase config tests reset module state, provision
+            // After the Account config tests reset module state, provision
             // through the same module instance the store will use.
             const { prepareUnlockedTestArchive } = await import('../../secureVaultFixture');
             await prepareUnlockedTestArchive('user:test-user-id');
             vi.useFakeTimers();
             const storeMod = await import('../../../src/store/useAppStore');
-            const dbMod = await import('../../fixtures/firebaseReplica/db');
+            const dbMod = await import('../../fixtures/accountReplica/db');
             useAppStore = storeMod.useAppStore;
             DB = dbMod.DB;
             useAppStore.getState().resetStore();
@@ -150,7 +150,7 @@ describe('Concurrent save rejection and durability', () => {
             expect(useAppStore.getState().userData?.profile?.height).toBe('184');
 
             // Stage 3: Burst of 10 Failures
-            const stage3Err = new Error('Stage 3 Firestore Timeout');
+            const stage3Err = new Error('Stage 3 Documenti Timeout');
             vi.spyOn(DB, 'saveUserData').mockRejectedValueOnce(stage3Err);
             const p3_burst = Array.from({ length: 10 }, (_, idx) => 
                 useAppStore.getState().saveUserData(createMockUserData(20 + idx))

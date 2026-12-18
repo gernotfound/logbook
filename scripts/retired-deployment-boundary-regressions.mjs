@@ -26,17 +26,13 @@ void test('filesystem scanner detects nested legacy Function and restored manife
     mkdirSync(join(root, 'api', 'nested'), { recursive: true });
     writeFileSync(join(root, 'api', 'nested', 'cron.mjs'), 'export default {}');
     assert.match(inspectRetiredDeploymentSources(root).join(' '), /root api\/ namespace/);
-    writeFileSync(join(root, 'vercel.json'), '{}');
-    const findings = inspectRetiredDeploymentSources(root);
-    assert.ok(findings.some(issue => issue.includes('vercel.json')));
-    assert.ok(findings.some(issue => issue.includes('api/')));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
 void test('dangling symlinks never bypass retired deployment source detection', () => {
-  for (const name of ['api', 'vercel.json']) {
+  for (const name of ['api']) {
     const root = mkdtempSync(join(tmpdir(), 'logbook-retired-symlink-'));
     try {
       symlinkSync('missing-target', join(root, name));

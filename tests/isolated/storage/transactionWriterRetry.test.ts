@@ -12,12 +12,12 @@ vi.mock('../../../src/lib/checkDocSize', () => ({
 }));
 
 // The real writer receives a trusted active revision from the consent gate.
-// This suite isolates Firestore retries and ciphertext behavior, not Auth.
+// This suite isolates Documenti retries and ciphertext behavior, not Auth.
 vi.mock('../../../src/lib/healthConsent', () => ({
     getVerifiedHealthConsentRevision: () => 1,
 }));
 
-vi.mock('firebase/firestore', () => ({
+vi.mock('../../fixtures/localDocumentStore', () => ({
     doc: (_db: unknown, path: string) => ({ path }),
     runTransaction: async (_db: unknown, callback: (tx: any) => Promise<any>) => {
         const runAttempt = async () => {
@@ -64,13 +64,13 @@ vi.mock('firebase/firestore', () => ({
             return result;
         };
 
-        // Firestore is allowed to re-run the callback. The first attempt is discarded.
+        // Documenti is allowed to re-run the callback. The first attempt is discarded.
         await runAttempt();
         return runAttempt();
     }
 }));
 
-import { applyDocumentChanges } from '../../fixtures/firebaseReplica/sync/transactionWriter';
+import { applyDocumentChanges } from '../../fixtures/accountReplica/sync/transactionWriter';
 import { prepareEncryptedDocumentChanges } from '../../../src/lib/sync/cloudMergeEngine';
 import type { SemanticOperation } from '../../../src/lib/sync/semanticProjection';
 import { openCloudDocument, sealCloudDocument, CloudCiphertextError } from '../../../src/lib/sync/cloudDocumentCipher';
@@ -129,7 +129,7 @@ describe('transaction writer retry safety', () => {
         });
         expect(outcome.syncMeta[''].fields['profile/height'].seq).toBe(1);
 
-        // Each encrypted attempt is checked for final encoded Firestore size.
+        // Each encrypted attempt is checked for final encoded Documenti size.
         expect(harness.checkDocSize).toHaveBeenCalledTimes(2);
         for (const [payload] of harness.checkDocSize.mock.calls) {
             expect(payload._sealed.ciphertext).toBeTruthy();
@@ -137,7 +137,7 @@ describe('transaction writer retry safety', () => {
             expect(payload).not.toHaveProperty('profile');
         }
         // The extracted provider-neutral engine must produce the same authenticated
-        // business and causal state as the legacy Firestore transaction.
+        // business and causal state as the legacy Documenti transaction.
         const staged = prepareEncryptedDocumentChanges(
             'user-a', ops, new Map([['', harness.remoteDocument]]), {},
             { slot: 's00', replicaId: 'replica-a', generation: 1, seq: 1, consentRevision: 1 }, key,
@@ -145,7 +145,7 @@ describe('transaction writer retry safety', () => {
         expect(openCloudDocument(key, 'user-a', '', staged.sealedDocuments.get(''))).toEqual(openAttempt(1).opened);
         expect(staged.syncMeta).toEqual(outcome.syncMeta);
     });
-    it('encrypts business and causal fields on BOTH Firestore transaction retries without leaking plaintext', async () => {
+    it('encrypts business and causal fields on BOTH Documenti transaction retries without leaking plaintext', async () => {
         const key = crypto.getRandomValues(new Uint8Array(32));
         harness.remoteDocument = sealCloudDocument(key, 'user-a', '', { profile: { height: '170' } }, {
             protocolVersion: 3, clock: {}, fields: {},
@@ -180,7 +180,7 @@ describe('transaction writer retry safety', () => {
             expect(decoded[0].read.sync.fields['profile/height'].seq).toBe(1);
             expect(result.syncMeta[''].fields['profile/height'].seq).toBe(1);
             // Each retry may produce fresh AEAD bytes without breaking the
-            // Firestore batchId or causal idempotency. Size measured post-seal.
+            // Documenti batchId or causal idempotency. Size measured post-seal.
             expect(harness.checkDocSize).toHaveBeenCalledTimes(2);
             for (const [payload] of harness.checkDocSize.mock.calls) {
                 expect(payload._sealed.ciphertext).toBeTruthy();
@@ -191,7 +191,7 @@ describe('transaction writer retry safety', () => {
         }
     });
 
-    it('fails before contacting Firestore when the account key is missing or malformed', async () => {
+    it('fails before contacting Documenti when the account key is missing or malformed', async () => {
         const now = Date.now();
         const replica = {
             slot: 's00', replicaId: 'replica-a', generation: 1,

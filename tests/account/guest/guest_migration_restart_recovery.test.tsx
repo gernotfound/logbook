@@ -17,24 +17,24 @@ vi.mock('../../../src/components/Nutrition/NutritionView', () => ({ default: () 
 vi.mock('../../../src/components/Data/DataView', () => ({ default: () => <div>Data view</div> }));
 vi.mock('../../../src/components/SettingsView', () => ({ default: () => <div>Settings view</div> }));
 
-import { runTransaction } from 'firebase/firestore';
+import { runTransaction } from '../../fixtures/localDocumentStore';
 import App from '../../../src/App';
-import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
-import { DB } from '../../fixtures/firebaseReplica/db';
-import { auth, onAuthStateChanged } from '../../fixtures/firebaseReplica/firebase';
+import { AuthProvider } from '../../fixtures/LocalAccountProvider';
+import { DB } from '../../fixtures/accountReplica/db';
+import { auth, onAuthStateChanged } from '../../fixtures/accountReplica/accountClient';
 import { UserDataSchema } from '../../../src/lib/schema';
 import * as localRepository from '../../../src/lib/sync/localRepository';
 import { useAppStore } from '../../../src/store/useAppStore';
 import type { UserData } from '../../../src/types';
-import { beginGuestMigrationIntent } from '../../fixtures/firebaseAuth/guestMigrationIntent';
-import { bootstrapAuthenticatedSession } from '../../fixtures/firebaseAuth/bootstrapAuthenticatedSession';
+import { beginGuestMigrationIntent } from '../../fixtures/accountSession/guestMigrationIntent';
+import { bootstrapAuthenticatedSession } from '../../fixtures/accountSession/bootstrapAuthenticatedSession';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 import { saveWorkoutDeviceIntent } from '../../../src/lib/sync/workoutDeviceIntent';
-import { markGuestMigrationSyncRecovery } from '../../fixtures/firebaseAuth/guestMigrationSyncRecovery';
+import { markGuestMigrationSyncRecovery } from '../../fixtures/accountSession/guestMigrationSyncRecovery';
 import { activateGuestSession, GUEST_SESSION_KEY } from '../../../src/lib/sync/session';
 import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
-import { resumePersistedGuestMigration } from '../../fixtures/firebaseAuth/resumePersistedGuestMigration';
+import { resumePersistedGuestMigration } from '../../fixtures/accountSession/resumePersistedGuestMigration';
 
 const defaultRunTransaction = vi.mocked(runTransaction).getMockImplementation();
 
@@ -105,7 +105,7 @@ const context = {
 };
 export type LegacyGuestRestartTestContext = typeof context;
 
-describe('legacy Firebase AuthProvider guest migration restart recovery (not Kinde-first)', () => {
+describe('legacy Account AuthProvider guest migration restart recovery (not Kinde-first)', () => {
     registerLegacyGuestHandoffCases(context);
     registerLegacyGuestRestartCases(context);
     registerLegacyGuestOwnerSwitchCases(context);

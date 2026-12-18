@@ -354,18 +354,18 @@ void test('CSP permits only the Kinde hosted form redirect, never a wildcard des
   assert.ok(csp.includes("frame-ancestors 'none';"));
   assert.ok(csp.includes("base-uri 'self';"));
   assert.doesNotMatch(csp, /form-action [^;]*\*/);
-  assert.doesNotMatch(csp, /vercel\.app|firebase|google|gstatic/i);
+  assert.doesNotMatch(csp, /hosting\.app|account|google|gstatic/i);
   assert.match(csp, /(?:^|; )script-src 'self';/);
   assert.match(csp, /(?:^|; )connect-src 'self';/);
   assert.match(csp, /(?:^|; )frame-src 'self';/);
 });
 
-void test('Static Assets deploy follows exact-SHA completed private Kinde release, not Firestore', () => {
+void test('Static Assets deploy follows exact-SHA completed private Kinde release, not Documenti', () => {
   const workflow = readFileSync(
     new URL('../../.github/workflows/cloudflare-candidate.yml', import.meta.url), 'utf8',
   );
   assert.match(workflow, /workflows:\n      - Cloudflare Kinde HTTP Worker \(private, main-only\)/);
-  assert.doesNotMatch(workflow, /Firebase Firestore Production|firebase-firestore-production\.yml\/runs/);
+  assert.doesNotMatch(workflow, /Account Documenti Production|account-documenti-production\.yml\/runs/);
   for (const proof of [
     "github.event.workflow_run.conclusion == 'success'",
     "github.event.workflow_run.event == 'workflow_run'",

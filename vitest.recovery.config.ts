@@ -3,7 +3,7 @@ import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { assertIsolatedVitestEnvironment, TEST_BACKEND_ORIGIN } from './scripts/vitest-env-isolation.ts';
 
-// Recovery imports Firebase transitively through the repository and replica modules.
+// Recovery imports Account transitively through the repository and replica modules.
 // Reject inherited client endpoints before test modules can initialize the SDK.
 assertIsolatedVitestEnvironment(loadEnv('test', fileURLToPath(new URL('.', import.meta.url)), 'VITE_'));
 

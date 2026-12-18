@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { sanitizeDocumentValues } from '../../../src/lib/utils/object';
-import { assertNoUndefined } from './firestoreSanitizationOracle';
+import { assertNoUndefined } from './documentSanitizationOracle';
 
-describe('Empirical Challenger: sanitizeDocumentValues & Firestore Serialization Adversarial Stress Suite', () => {
+describe('Empirical Challenger: sanitizeDocumentValues & Documenti Serialization Adversarial Stress Suite', () => {
 
-    describe('4. Non-Plain Objects & Firestore Mock Types', () => {
+    describe('4. Non-Plain Objects & Documenti Mock Types', () => {
         it('preserves Date, RegExp, Error, Map, Set, Uint8Array and custom class instances', () => {
             const d = new Date('2026-08-17T09:00:00Z');
             const r = /^[a-z0-9]+$/gi;
@@ -48,8 +48,8 @@ describe('Empirical Challenger: sanitizeDocumentValues & Firestore Serialization
             expect('dropRoot' in result).toBe(false);
         });
 
-        it('preserves Firestore FieldValue, Timestamp, and DocumentReference objects', () => {
-            // Mock Firestore FieldValue (e.g. serverTimestamp, deleteField, arrayUnion)
+        it('preserves Documenti FieldValue, Timestamp, and DocumentReference objects', () => {
+            // Mock Documenti FieldValue (e.g. serverTimestamp, deleteField, arrayUnion)
             class MockFieldValue {
                 readonly _methodName: string;
                 constructor(methodName: string) {
@@ -60,14 +60,14 @@ describe('Empirical Challenger: sanitizeDocumentValues & Firestore Serialization
                 }
             }
 
-            // Mock Firestore Timestamp
+            // Mock Documenti Timestamp
             class MockTimestamp {
                 constructor(public seconds: number, public nanoseconds: number) {}
                 toDate() { return new Date(this.seconds * 1000); }
                 toMillis() { return this.seconds * 1000 + Math.floor(this.nanoseconds / 1e6); }
             }
 
-            // Mock Firestore DocumentReference
+            // Mock Documenti DocumentReference
             class MockDocumentReference {
                 constructor(public id: string, public path: string) {}
             }
@@ -164,7 +164,7 @@ describe('Empirical Challenger: sanitizeDocumentValues & Firestore Serialization
             expect(() => assertNoUndefined(result)).not.toThrow();
         });
 
-        it('ignores non-enumerable properties in plain objects (matching JSON/Firestore semantics)', () => {
+        it('ignores non-enumerable properties in plain objects (matching JSON/Documenti semantics)', () => {
             const obj: any = { regularProp: 'visible' };
             Object.defineProperty(obj, 'hiddenProp', {
                 value: 'secret',
@@ -229,6 +229,6 @@ describe('Empirical Challenger: sanitizeDocumentValues & Firestore Serialization
     });
 
     // =========================================================================
-    // 8. Full UserData and Firestore Payloads Simulation
+    // 8. Full UserData and Documenti Payloads Simulation
     // =========================================================================
 });

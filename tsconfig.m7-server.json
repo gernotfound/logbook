@@ -14,6 +14,6 @@
   "include": [
     "api/**/*.ts",
     "server/**/*.ts",
-    "tests/fixtures/firebaseReplica/server/**/*.ts"
+    "tests/fixtures/accountReplica/server/**/*.ts"
   ]
 }

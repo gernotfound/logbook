@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from '@babel/parser';
 
-// This is a boundary check, not a substitute for Firebase's provider policy.
+// This is a boundary check, not a substitute for Account's provider policy.
 function sourcesUnder(directory: string): string[] {
   const paths: string[] = [];
   if (!existsSync(directory)) return paths;
@@ -64,8 +64,8 @@ function deletionCalls(source: string): DeletionCall[] {
   return calls;
 }
 
-describe('Firebase account deletion provider boundary', () => {
-  it('keeps the client free of direct Firebase account deletion SDK and REST calls', () => {
+describe('Account account deletion provider boundary', () => {
+  it('keeps the client free of direct Account account deletion SDK and REST calls', () => {
     for (const path of sourcesUnder(join(process.cwd(), 'src'))) {
       const source = readFileSync(path, 'utf8');
       expect(source, path).not.toMatch(/\bdeleteUser\b|\bdeleteUsers\b|accounts:delete\b|accounts\/delete\b/);
@@ -81,8 +81,8 @@ describe('Firebase account deletion provider boundary', () => {
     ]) expect(deletionCalls(source), source).toHaveLength(1);
   });
 
-  it('confines privileged Firebase Auth deletion to the historical account deletion job', () => {
-    const serverFixtures = join(process.cwd(), 'tests', 'fixtures', 'firebaseReplica', 'server');
+  it('confines privileged Account Auth deletion to the historical account deletion job', () => {
+    const serverFixtures = join(process.cwd(), 'tests', 'fixtures', 'accountReplica', 'server');
     const allowedPath = join(serverFixtures, 'accountDeletion', 'jobStore.ts');
     const trustedSources = [
       ...sourcesUnder(join(process.cwd(), 'server')),

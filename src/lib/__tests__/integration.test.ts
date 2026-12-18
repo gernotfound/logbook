@@ -12,7 +12,7 @@ vi.mock('../catalog/catalogService', () => ({
 describe('Integration: Schema -> Merge -> Valid Output', () => {
     it('merges two already-parsed inputs without replacing valid guest identity', () => {
         // Non-authoritative malformed fixture: this is ONLY a pure schema/merge test,
-        // not a simulation of successful Firestore hydration.
+        // not a simulation of successful Documenti hydration.
         const cloudData = {
             profile: { height: '180' },
             library: [{ id: '1', name: 'Cloud Ex', muscles: null }], // muscles null is invalid for zod

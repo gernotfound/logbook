@@ -4,7 +4,7 @@ import PublicErrorBoundary from '../../../src/components/UI/ErrorBoundary';
 import type { ComponentProps } from 'react';
 import * as guestPurge from '../../../src/lib/db/guestLocalPurge';
 import * as safeReloadModule from '../../../src/lib/sync/safeReload';
-import { DB } from '../../fixtures/firebaseReplica/db';
+import { DB } from '../../fixtures/accountReplica/db';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { idbStore, localStorageMock } from '../../setup';
 import { activateGuestSession, GUEST_REVOCATION_KEY, GUEST_SESSION_KEY, storageOwner, isActiveGuestSession, invalidateSession } from '../../../src/lib/sync/session';
@@ -348,7 +348,7 @@ describe('R2: ErrorBoundary & Dialog Hardening Suite', () => {
         log.mockRestore();
     });
 
-    it('public error recovery never imports the Firebase account purge without an explicit adapter', async () => {
+    it('public error recovery never imports the Account account purge without an explicit adapter', async () => {
         const log = vi.spyOn(console, 'error').mockImplementation(() => {});
         vi.mocked(useDialogStore.getState().showConfirm).mockResolvedValue(true);
         render(<PublicErrorBoundary><ProblemChild shouldThrow={true} /></PublicErrorBoundary>);

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { getDocFromServer, writeBatch } from 'firebase/firestore';
+import { getDocFromServer, writeBatch } from '../../fixtures/localDocumentStore';
 
-vi.unmock('../../fixtures/firebaseReplica/db');
+vi.unmock('../../fixtures/accountReplica/db');
 
 // This legacy hydration fixture has no published static catalog. Read the
 // existing durable catalog through the same provider-independent cache path,
@@ -87,8 +87,8 @@ describe('DB Persistence for Training Cycles and Planning', () => {
         expect(mockBatch.commit).toHaveBeenCalled();
     });
 
-    it('DB.loadCloudPayload retrieves trainingCycles and activeCycleId from a sealed Firestore root', async () => {
-        const mockFirestoreDoc = sealedRoot({
+    it('DB.loadCloudPayload retrieves trainingCycles and activeCycleId from a sealed Documenti root', async () => {
+        const mockDocumentiDoc = sealedRoot({
             profile: { name: 'Mario' },
             library: [],
             routines: [],
@@ -115,7 +115,7 @@ describe('DB Persistence for Training Cycles and Planning', () => {
                 }
                 return {
             exists: () => true,
-            data: () => mockFirestoreDoc
+            data: () => mockDocumentiDoc
         } as any;
             });
 

@@ -314,7 +314,7 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
   }
 
   if (guestLoginMigrationFailed) {
-    // Recovery actions are available only in the retired Firebase provider's
+    // Recovery actions are available only in the retired Account provider's
     // isolated test boundary, never from a guest/Kinde identity observation.
     const LegacyRecovery = legacyGuestMigrationRecovery;
     return LegacyRecovery
@@ -326,7 +326,7 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
     return <><GlobalDialog /><Suspense fallback={<BrandLoadingScreen label="Caricamento gestione consenso" />}><GuestHealthConsentSuspended key="guest" status={healthConsentStatus} /></Suspense></>;
   }
   if (currentUser && healthConsentStatus !== 'active') {
-    // Reject an account-shaped state without active consent; the legacy Firebase
+    // Reject an account-shaped state without active consent; the legacy Account
     // consent screen must not turn it into a fitness grant.
     return <BrandLoadingScreen label="Account non disponibile: verifica consenso richiesta" />;
   }

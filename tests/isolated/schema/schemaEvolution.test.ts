@@ -128,7 +128,7 @@ describe('Schema evolution current-format boundaries', () => {
         expect(obsolete.version).toBe(4);
     });
 
-    it('rejects persisted Firestore documents missing the current schema or sync markers', () => {
+    it('rejects persisted Documenti documents missing the current schema or sync markers', () => {
         expect(() => normalizeCloudDocument({
             profile: { name: 'A' },
             _sync: { protocolVersion: CURRENT_SYNC_PROTOCOL, clock: {}, fields: {}, writer: { slot: 's00', replicaId: 'test-replica', generation: 1, seq: 0 } },
@@ -157,7 +157,7 @@ describe('Schema evolution current-format boundaries', () => {
         })).toThrow('writer contiene campi non supportati');
     });
 
-    it('refuses a future Firestore data schema before business data is consumed', () => {
+    it('refuses a future Documenti data schema before business data is consumed', () => {
         expect(() => normalizeCloudDocument({
             _schemaVersion: CURRENT_DATA_SCHEMA + 1,
             profile: { name: 'future' },

@@ -1,5 +1,5 @@
 /**
- * Firestore permits at most 1 MiB per document; use a conservative 950,000-byte
+ * Documenti permits at most 1 MiB per document; use a conservative 950,000-byte
  * pre-write guard for both root and monthly documents.
  */
 
@@ -70,7 +70,7 @@ export function checkDocSize(
         const formattedSize = formatBytes(assessment.sizeBytes);
         const formattedMax = formatBytes(maxBytes);
         throw new Error(
-            `Il documento ${docName} supera il limite di dimensione di sicurezza di Firestore (${formattedSize} / limite ${formattedMax}). Ridurre i dati inseriti o archiviare i record precedenti.`
+            `Il documento ${docName} supera il limite di dimensione di sicurezza del documento (${formattedSize} / limite ${formattedMax}). Ridurre i dati inseriti o archiviare i record precedenti.`
         );
     }
 }

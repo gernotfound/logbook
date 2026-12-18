@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invalidateSession } from '../../../src/lib/sync/session';
-import { attachAuthRedirectRecovery } from '../../fixtures/firebaseAuth/attachAuthRedirectRecovery';
-import { AWAITING_REDIRECT_KEY, readAuthRedirectAttempt, tryRemoveAuthRedirectMarker, writeAuthRedirectMarker } from '../../fixtures/firebaseAuth/authRedirectMarker';
+import { attachAuthRedirectRecovery } from '../../fixtures/accountSession/attachAuthRedirectRecovery';
+import { AWAITING_REDIRECT_KEY, readAuthRedirectAttempt, tryRemoveAuthRedirectMarker, writeAuthRedirectMarker } from '../../fixtures/accountSession/authRedirectMarker';
 
 describe('isolated foreground redirect recovery', () => {
     const detachAll: Array<() => void> = [];
@@ -40,12 +40,12 @@ describe('isolated foreground redirect recovery', () => {
 
     it('accepts its own confirmed Google redirect even when the Auth callback arrives first', async () => {
         const { beginGuestMigrationIntent, bindGuestMigrationIntentToUser } =
-            await import('../../fixtures/firebaseAuth/guestMigrationIntent');
+            await import('../../fixtures/accountSession/guestMigrationIntent');
         localStorage.clear();
         sessionStorage.clear();
         const intent = await beginGuestMigrationIntent('merge', 'google');
         const user = { uid: 'redirect-account', email: 'redirect@example.test',
-            providerData: [{ providerId: 'google.com' }] } as import('firebase/auth').User;
+            providerData: [{ providerId: 'google.com' }] } as import('../../fixtures/localAccountSession').User;
         let deliver!: (value: unknown) => void;
         const result = new Promise<unknown>(resolve => { deliver = resolve; });
         let marker: string | null = 'true';
@@ -73,7 +73,7 @@ describe('isolated foreground redirect recovery', () => {
 
     it('keeps guest intact when a null redirect result precedes the Auth callback', async () => {
         const { beginGuestMigrationIntent, bindGuestMigrationIntentToUser } =
-            await import('../../fixtures/firebaseAuth/guestMigrationIntent');
+            await import('../../fixtures/accountSession/guestMigrationIntent');
         localStorage.clear();
         sessionStorage.clear();
         const intent = await beginGuestMigrationIntent('skip', 'google');
@@ -91,7 +91,7 @@ describe('isolated foreground redirect recovery', () => {
             getRedirect: async () => null,
         });
         await vi.waitFor(() => expect(setSaveError).toHaveBeenCalledWith(expect.stringContaining('non confermato')));
-        const user = { uid: 'redirect-account', providerData: [{ providerId: 'google.com' }] } as import('firebase/auth').User;
+        const user = { uid: 'redirect-account', providerData: [{ providerId: 'google.com' }] } as import('../../fixtures/localAccountSession').User;
         await expect(bindGuestMigrationIntentToUser(user)).rejects.toThrow('Redirect Google non confermato');
         expect(JSON.parse(localStorage.getItem('guest_migration_intent_v1')!)).toMatchObject({
             id: intent.id, policy: 'skip',
@@ -99,7 +99,7 @@ describe('isolated foreground redirect recovery', () => {
     });
 
     it('does not reload a guest redirect while its own credential proof is pending', async () => {
-        const { beginGuestMigrationIntent } = await import('../../fixtures/firebaseAuth/guestMigrationIntent');
+        const { beginGuestMigrationIntent } = await import('../../fixtures/accountSession/guestMigrationIntent');
         localStorage.clear();
         sessionStorage.clear();
         await beginGuestMigrationIntent('merge', 'google');
@@ -150,7 +150,7 @@ describe('isolated foreground redirect recovery', () => {
         'does not consume a newer attempt when an older redirect is $outcome (guest: $guest)',
         async ({ outcome, guest }) => {
             if (guest) {
-                const { beginGuestMigrationIntent } = await import('../../fixtures/firebaseAuth/guestMigrationIntent');
+                const { beginGuestMigrationIntent } = await import('../../fixtures/accountSession/guestMigrationIntent');
                 await beginGuestMigrationIntent('merge', 'google');
             }
             let resolve!: (value: unknown) => void;
@@ -198,7 +198,7 @@ describe('isolated foreground redirect recovery', () => {
     it.each(['resolved', 'rejected'] as const)(
         'ignores an SDK result %s after its provider has detached',
         async outcome => {
-            const intentModule = await import('../../fixtures/firebaseAuth/guestMigrationIntent');
+            const intentModule = await import('../../fixtures/accountSession/guestMigrationIntent');
             const intent = await intentModule.beginGuestMigrationIntent('merge', 'google');
             const original = localStorage.getItem('guest_migration_intent_v1');
             const confirm = vi.spyOn(intentModule, 'confirmGuestMigrationCredential');

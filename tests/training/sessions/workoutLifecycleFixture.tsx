@@ -9,7 +9,7 @@ import { persistPlainWorkoutSnapshot } from '../../../src/lib/sync/workoutDevice
 import TrainingSession from '../../../src/components/Training/TrainingSession';
 import { localStorageMock } from '../../setup';
 import { AuthContext, defaultAuthContext } from '../../../src/contexts/AuthContextDef';
-import { auth } from '../../fixtures/firebaseReplica/firebase';
+import { auth } from '../../fixtures/accountReplica/accountClient';
 
 export const renderOwnedWorkoutSession = () => render(
     <AuthContext.Provider value={{ ...defaultAuthContext, currentUser: auth.currentUser, isGuest: false }}>

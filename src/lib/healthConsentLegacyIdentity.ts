@@ -5,7 +5,7 @@ type LegacyConsentRequest = (user: LegacyAuthenticatedPrincipal, method: 'GET' |
 type LegacyConsentLoader = () => Promise<LegacyConsentRequest>;
 
 // Legacy consent has a synchronous Auth boundary, but the guest and Kinde
-// shells must not initialize Firebase merely by importing consent policy.
+// shells must not initialize Account merely by importing consent policy.
 // Only the mounted legacy AuthProvider may supply this reader.
 let reader: (() => LegacyAuthenticatedPrincipal | null) | null = null;
 let transportLoader: LegacyConsentLoader | null = null;
@@ -39,7 +39,7 @@ export function installLegacyHealthConsentIdentity(
   };
 }
 
-// The transport is also a provider-owned capability, not a dynamic Firebase
+// The transport is also a provider-owned capability, not a dynamic Account
 // import in the shared guest/Kinde consent policy.
 export async function loadLegacyHealthConsentTransport(): Promise<LegacyConsentRequest> {
   const loader = transportLoader;

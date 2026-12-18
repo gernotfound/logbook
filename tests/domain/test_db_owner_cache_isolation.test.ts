@@ -9,12 +9,12 @@ vi.mock('../../src/lib/sync/localRepository', async importOriginal => ({
 }));
 
 import { commitLocal } from '../../src/lib/sync/localRepository';
-import { mockFirebaseAuth } from '../setup';
+import { testAccountSession } from '../setup';
 import { TestDB } from '../testUtils';
 
 describe('test DB fallback state ownership', () => {
   it('uses a separate previous snapshot for each authenticated owner', async () => {
-    const originalUser = mockFirebaseAuth.currentUser;
+    const originalUser = testAccountSession.currentUser;
     if (!originalUser) throw new Error('Expected synthetic authenticated test owner');
 
     const first = { profile: { height: '171' } };
@@ -24,13 +24,13 @@ describe('test DB fallback state ownership', () => {
     vi.mocked(commitLocal).mockClear();
 
     try {
-      mockFirebaseAuth.currentUser = { ...originalUser, uid: 'fixture-first-owner' };
+      testAccountSession.currentUser = { ...originalUser, uid: 'fixture-first-owner' };
       await TestDB.saveUserData(first);
 
-      mockFirebaseAuth.currentUser = { ...originalUser, uid: 'fixture-second-owner' };
+      testAccountSession.currentUser = { ...originalUser, uid: 'fixture-second-owner' };
       await TestDB.saveUserData(second);
 
-      mockFirebaseAuth.currentUser = { ...originalUser, uid: 'fixture-first-owner' };
+      testAccountSession.currentUser = { ...originalUser, uid: 'fixture-first-owner' };
       await TestDB.saveUserData({ profile: { height: '173' } });
 
       expect(vi.mocked(commitLocal).mock.calls.map(([owner, , base]) => [owner, base])).toEqual([
@@ -39,7 +39,7 @@ describe('test DB fallback state ownership', () => {
         ['user:fixture-first-owner', first],
       ]);
     } finally {
-      mockFirebaseAuth.currentUser = originalUser;
+      testAccountSession.currentUser = originalUser;
       TestDB.resetCache();
     }
   });

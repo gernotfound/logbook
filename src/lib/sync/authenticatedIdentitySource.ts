@@ -54,7 +54,7 @@ export function createAuthenticatedIdentitySource() {
     // only when an explicit provider has accepted responsibility for Auth.
     const hasReader = (): boolean => reader !== null;
 
-    // The historic guest-to-Firebase handoff is not an identity source.
+    // The historic guest-to-Account handoff is not an identity source.
     // Only the mounted legacy provider may supply its strict recovery reader.
     // Kinde and guest must never adopt that marker as an account owner.
     const hasRetiredGuestRecovery = (uid: string): boolean =>

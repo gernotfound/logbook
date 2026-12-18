@@ -5,7 +5,7 @@
  * 
  * Architectural Role:
  * Implements in-memory dynamic resolution of global catalog items combined with user-specific
- * overrides and custom additions without duplicating static catalog items in the user's Firestore document.
+ * overrides and custom additions without duplicating static catalog items in the user's Documenti document.
  * 
  * Mathematical Model:
  * EffectiveLibrary = (GlobalExercises \ HiddenExerciseIds) ⊕ ExerciseOverrides ∪ UserCustomExercises

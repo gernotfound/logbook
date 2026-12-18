@@ -11,7 +11,7 @@ assertIsolatedVitestEnvironment(loadEnv('test', fileURLToPath(new URL('.', impor
 const appVersion = process.env.npm_package_version || '0.0.0-test';
 
 // No UI setup: this runner covers IndexedDB/domain transactions and explicitly
-// selected DOM-free calculation suites without the global jsdom/Firebase fixture.
+// selected DOM-free calculation suites without the global jsdom/Account fixture.
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(appVersion) },
   test: {

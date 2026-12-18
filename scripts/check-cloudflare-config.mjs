@@ -57,7 +57,7 @@ if (wrangler.workers_dev !== false || wrangler.preview_urls !== false ||
 }
 // The public development origin is also the only production route. A release
 // must honor the verified exact-main release gate without requiring the
-// independent Firestore reconciliation to finish before an identity-only PWA.
+// independent Documenti reconciliation to finish before an identity-only PWA.
 if (!productionWorkflow.includes('name: Cloudflare Workers Static Assets Production') ||
     !productionWorkflow.includes('CLOUDFLARE_APP_ORIGIN: https://thelogbook.me') ||
     !productionWorkflow.includes('workflows:\n      - Cloudflare Kinde HTTP Worker (private, main-only)') ||
@@ -65,7 +65,6 @@ if (!productionWorkflow.includes('name: Cloudflare Workers Static Assets Product
     !productionWorkflow.includes('node scripts/cloudflare-private-deploy-plan.mjs --verify-main-release') ||
     productionWorkflow.includes('verification.yml/runs?event=push&head_sha=') ||
     productionWorkflow.includes('actions/runs/${gate_run_id}/jobs') ||
-    productionWorkflow.includes('firebase-firestore-production.yml/runs?') ||
     !productionWorkflow.includes("github.event.workflow_run.conclusion == 'success'") ||
     !productionWorkflow.includes("github.event.workflow_run.head_repository.full_name == github.repository") ||
     !productionWorkflow.includes('git ls-remote --exit-code origin refs/heads/main') ||
@@ -78,11 +77,11 @@ if (!productionWorkflow.includes('name: Cloudflare Workers Static Assets Product
   failures.push('Cloudflare release must publish exact verified current main to thelogbook.me');
 }
 
-if (/\bVITE_(?:FIREBASE_[A-Z_]+|RECAPTCHA_ENTERPRISE_SITE_KEY|ACCOUNT_(?:DELETION_API_ORIGIN|INACTIVITY_TRACKING))\b/.test(productionWorkflow) ||
+if (/\bVITE_(?:RECAPTCHA_ENTERPRISE_SITE_KEY|ACCOUNT_(?:DELETION_API_ORIGIN|INACTIVITY_TRACKING))\b/.test(productionWorkflow) ||
     !assetBuild.includes('env: withoutLegacyBackend(process.env)') ||
     !productionWorkflow.includes('test -n "${expected_csp}"') ||
     !productionWorkflow.includes('test "${served_csp}" = "${expected_csp}"')) {
-  failures.push('Cloudflare build must exclude retired providers and smoke must compare the exact live CSP');
+  failures.push('Cloudflare build must exclude private account settings and smoke must compare the exact live CSP');
 }
 
 // The reviewed public policy is independent of the retired Hosting manifest.
@@ -126,7 +125,7 @@ if (!headers.includes('/assets/*\n  Cache-Control: public, max-age=31536000, imm
 if (!headers.includes('X-Robots-Tag: noindex, nofollow')) failures.push('Candidate must not be indexed before authorized cutover');
 if (!readFileSync('cloudflare/.assetsignore', 'utf8').split('\n').includes('_headers')) failures.push('Worker must not publicly expose _headers');
 if (/Access-Control-Allow-Origin:\s*\*/i.test(headers)) failures.push('Wildcard CORS forbidden');
-if (!sw.includes('denylist:') || !sw.includes('__')) failures.push('SW must exclude Firebase helper namespace');
+if (!sw.includes('denylist:') || !sw.includes('__')) failures.push('SW must exclude reserved helper paths');
 try {
   assertCloudflareHtmlOrigin(readFileSync('index.html', 'utf8'), 'https://thelogbook.me');
 } catch {
@@ -138,7 +137,7 @@ if (!assetBuild.includes("assertCloudflareHtmlOrigin(readFileSync('dist/index.ht
 }
 if (!vite.includes('envDir: cloudflareOrigin ? false : undefined') ||
     !assetBuild.includes('env: withoutLegacyBackend(process.env)')) {
-  failures.push('Cloudflare static build must disable dotenv and scrub inherited Firebase/Vercel env');
+  failures.push('Cloudflare static build must disable dotenv and scrub private build environment');
 }
 // The current app routes by root query parameters, not pathname. Absent
 // assets and unsupported deep links must fail on the static edge without

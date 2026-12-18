@@ -1,4 +1,4 @@
-import { Timestamp } from 'firebase-admin/firestore';
+import { Timestamp } from '../fixtures/localAdminRecords';
 
 type Entry = Record<string, unknown>;
 type HealthErasureMockFixture = {
@@ -8,9 +8,9 @@ type HealthErasureMockFixture = {
   transactionCount: number;
 };
 
-// This fake preserves write atomicity but does not simulate Firestore's
+// This fake preserves write atomicity but does not simulate Documenti's
 // optimistic read-version retries. The lease tests exercise explicit fences.
-// Firestore document-name ordering uses UTF-8 byte order, not locale collation.
+// Documenti document-name ordering uses UTF-8 byte order, not locale collation.
 // The difference matters when identical purge times are paginated by document ID.
 const compareDocumentNames = (left: string, right: string): number =>
   Buffer.compare(Buffer.from(left, 'utf8'), Buffer.from(right, 'utf8'));
@@ -50,11 +50,11 @@ export function makeHealthErasureAdminMock(fixture: HealthErasureMockFixture) {
       limit: (count: number) => query(path, constraints, count, after, orderedField),
       select: () => query(path, constraints, max, after, orderedField),
       orderBy: (field: unknown, direction: string = 'asc') => {
-        if (direction !== 'asc') throw new Error('Unsupported Firestore ordering direction');
+        if (direction !== 'asc') throw new Error('Unsupported Documenti ordering direction');
         // FieldPath.documentId() is a secondary sort after the timestamp.
         if (typeof field !== 'string') return query(path, constraints, max, after, orderedField);
-        if (field !== 'purgeAfter' && field !== 'updatedAt') throw new Error('Unsupported Firestore ordering field');
-        if (orderedField !== '__name__') throw new Error('Unsupported additional Firestore ordering');
+        if (field !== 'purgeAfter' && field !== 'updatedAt') throw new Error('Unsupported Documenti ordering field');
+        if (orderedField !== '__name__') throw new Error('Unsupported additional Documenti ordering');
         return query(path, constraints, max, after, field);
       },
       startAfter: (snapshot: { ref: { path: string }; data: () => Entry | undefined }) =>
@@ -71,13 +71,13 @@ export function makeHealthErasureAdminMock(fixture: HealthErasureMockFixture) {
         }
         if (fixture.failQueryOnce === path) {
           fixture.failQueryOnce = '';
-          throw new Error('Injected Firestore outage');
+          throw new Error('Injected Documenti outage');
         }
         const depth = path.split('/').length + 1;
         const docs = [...fixture.records.keys()].filter(key => {
           if (!key.startsWith(path + '/') || key.split('/').length !== depth) return false;
           const data = fixture.records.get(key)!;
-          // Firestore orderBy excludes documents without the ordered field.
+          // Documenti orderBy excludes documents without the ordered field.
           if (orderedField !== '__name__' && !(data[orderedField] instanceof Timestamp)) return false;
           return constraints.every(([field, op, value]) => {
             if (op === '==') return data[field] === value;
@@ -167,13 +167,13 @@ export function resetHealthErasureFixture(fixture: HealthErasureMockFixture): vo
 }
 
 // Exercise the production transaction writer instead of the retired standalone
-// Firebase manual job creator. The mock commits the staged job atomically.
+// Account manual job creator. The mock commits the staged job atomically.
 export async function enqueueRevokedHealthErasureJob(fixture: HealthErasureMockFixture, uid: string): Promise<void> {
   const consent = fixture.records.get(consentPath(uid));
   if (consent?.status !== 'withdrawn' || !Number.isSafeInteger(consent.revision) || (consent.revision as number) < 1) {
     throw new Error('Revoca sanitaria non attestata nella fixture.');
   }
-  const { queueHealthDataErasureInTransaction } = await import('../fixtures/firebaseReplica/server/healthConsent/erasure');
+  const { queueHealthDataErasureInTransaction } = await import('../fixtures/accountReplica/server/healthConsent/erasure');
   const db = makeHealthErasureAdminMock(fixture).adminDb();
   await db.runTransaction(async tx => {
     queueHealthDataErasureInTransaction(tx as never, uid, consent.revision as number, fixture.records.get(markerPath(uid)));

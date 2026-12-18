@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { getDocFromServer } from 'firebase/firestore';
-import { firestoreMockStore } from '../setup';
+import { getDocFromServer } from '../fixtures/localDocumentStore';
+import { documentMockStore } from '../setup';
 
 // The hydration regressions must exercise the real DB loader, not a mocked return value.
-vi.unmock('../fixtures/firebaseReplica/db');
+vi.unmock('../fixtures/accountReplica/db');
 vi.mock('../../src/lib/catalog/catalogService', async importOriginal => ({
     ...await importOriginal<typeof import('../../src/lib/catalog/catalogService')>(),
     getCachedCatalog: vi.fn(async () => ({ exercises: [], foods: [] })),
@@ -15,7 +15,7 @@ import { mergeUserData, hasUserData } from '../../src/lib/merge';
 import { createDefaultNutritionPlanning } from '../../src/lib/nutritionDefaults';
 import { UserData, NutritionPlanning } from '../../src/types';
 import { defaultUserDataFallback } from '../../src/lib/schema';
-import { DB } from '../fixtures/firebaseReplica/db';
+import { DB } from '../fixtures/accountReplica/db';
 import { sealCloudDocument } from '../../src/lib/sync/cloudDocumentCipher';
 
 function buildUserData(
@@ -210,9 +210,9 @@ describe('PR 3: FNC-MERGE-01 Nutrition Planning Merge Policy', () => {
     });
 });
 
-// Read real Firestore-root normalization through DB.loadCloudPayload, with only
-// the remote Firestore documents stubbed. The transport mock is shared with CI.
-describe('Current Firestore nutritionPlanningOrigin hydration', () => {
+// Read real Documenti-root normalization through DB.loadCloudPayload, with only
+// the remote Documenti documents stubbed. The transport mock is shared with CI.
+describe('Current Documenti nutritionPlanningOrigin hydration', () => {
     const ownerRoot = 'users/test-user-id';
     const accountKey = new Uint8Array(32).fill(18);
 
@@ -222,7 +222,7 @@ describe('Current Firestore nutritionPlanningOrigin hydration', () => {
             nutritionPlanning: { ...createDefaultNutritionPlanning(), weight: 90 },
         };
         if (includeOrigin) business.nutritionPlanningOrigin = origin;
-        firestoreMockStore[ownerRoot] = sealCloudDocument(accountKey, 'test-user-id', '', business, {
+        documentMockStore[ownerRoot] = sealCloudDocument(accountKey, 'test-user-id', '', business, {
             protocolVersion: 3,
             clock: {},
             fields: {},
@@ -235,7 +235,7 @@ describe('Current Firestore nutritionPlanningOrigin hydration', () => {
         seedRoot('user-edited');
     });
 
-    it('R1. Firestore returns user-edited: real hydration preserves the explicit origin', async () => {
+    it('R1. Documenti returns user-edited: real hydration preserves the explicit origin', async () => {
         const result = await DB.loadCloudPayload({ cloudKey: accountKey });
         expect(result?.data.nutritionPlanningOrigin).toBe('user-edited');
         expect(result?.data.nutritionPlanning?.weight).toBe(90);
@@ -245,14 +245,14 @@ describe('Current Firestore nutritionPlanningOrigin hydration', () => {
         )).toBe(true);
     });
 
-    it('R2. Firestore returns generated-default: real hydration preserves the explicit origin', async () => {
+    it('R2. Documenti returns generated-default: real hydration preserves the explicit origin', async () => {
         seedRoot('generated-default');
         const result = await DB.loadCloudPayload({ cloudKey: accountKey });
         expect(result?.data.nutritionPlanningOrigin).toBe('generated-default');
         expect(result?.cloudDocuments.get('')?.nutritionPlanningOrigin).toBe('generated-default');
     });
 
-    it('R3. Firestore root without origin: real hydration leaves origin undefined', async () => {
+    it('R3. Documenti root without origin: real hydration leaves origin undefined', async () => {
         seedRoot(undefined, false);
         const result = await DB.loadCloudPayload({ cloudKey: accountKey });
         expect(result?.data.nutritionPlanningOrigin).toBeUndefined();
@@ -260,7 +260,7 @@ describe('Current Firestore nutritionPlanningOrigin hydration', () => {
         expect(Object.hasOwn(result?.cloudDocuments.get('') ?? {}, 'nutritionPlanningOrigin')).toBe(false);
     });
 
-    it('R4. Invalid Firestore origin fails closed rather than accepting a lossy normalized root', async () => {
+    it('R4. Invalid Documenti origin fails closed rather than accepting a lossy normalized root', async () => {
         seedRoot('invalid_value');
         const log = vi.spyOn(console, 'error').mockImplementation(() => {});
         try {

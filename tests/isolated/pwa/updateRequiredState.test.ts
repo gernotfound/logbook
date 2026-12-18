@@ -21,7 +21,7 @@ describe('update-required application state', () => {
         useAppStore.setState({ userData: original, dataOwner: owner });
         expect(useAppStore.getState().dataOwner).toBe(owner);
 
-        const error = new FutureVersionError('Firestore root data schema', 2, 1);
+        const error = new FutureVersionError('Documenti root data schema', 2, 1);
         useAppStore.getState().setUpdateRequired(error);
 
         expect(useAppStore.getState().compatibilityStatus).toBe('update-required');

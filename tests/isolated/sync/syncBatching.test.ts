@@ -101,7 +101,7 @@ describe('bounded causal sync batching', () => {
         expect(second.every(item => item.clock.s00 === 2)).toBe(true);
     });
 
-    it('never splits operations that target the same Firestore document', () => {
+    it('never splits operations that target the same Documenti document', () => {
         const input = Array.from({ length: 50 }, (_, index): SemanticOperation => ({
             ...operation('history_months/2026-09', 4),
             path: ['workout-' + index],

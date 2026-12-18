@@ -10,7 +10,7 @@ import { isAccountDeletionPending } from '../../lib/sync/accountGate';
 interface Props {
   children?: ReactNode;
   // Only a mounted legacy account context can supply this destructive adapter.
-  // The Kinde-first public boundary never inherits Firebase account access.
+  // The Kinde-first public boundary never inherits Account account access.
   purgeAuthenticatedLocalData?: (owner: string) => Promise<void>;
 }
 

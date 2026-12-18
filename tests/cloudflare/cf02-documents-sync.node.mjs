@@ -136,7 +136,7 @@ void test('a multi-sequence batch preserves per-document clocks below its writer
   item.documents[0].document = envelope(1);
   item.documents[0].document._sync.writer.seq = 2;
   // This root was last touched at seq 1, while the month was touched at seq 2.
-  // The batch writer always reports lastSeq=2, exactly like Firestore Protocol 3.
+  // The batch writer always reports lastSeq=2, exactly like Documenti Protocol 3.
   const result = await call(db, 'commit', item);
   assert.equal(result.status, 200);
   assert.equal(result.body.lastSeq, 2);

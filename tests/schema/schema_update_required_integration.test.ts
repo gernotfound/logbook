@@ -51,7 +51,7 @@ describe('runtime update-required compatibility signal', () => {
         expect(() => normalizeCloudDocument({
             _schemaVersion: CURRENT_DATA_SCHEMA + 1,
             profile: { name: 'future' },
-        }, 'Firestore root data schema')).toThrow(FutureVersionError);
+        }, 'Documenti root data schema')).toThrow(FutureVersionError);
 
         expect(useAppStore.getState().compatibilityStatus).toBe('update-required');
         expect(useAppStore.getState().compatibilityError).toContain('aggiorna TheLogBook');
@@ -65,7 +65,7 @@ describe('runtime update-required compatibility signal', () => {
             expect(() => normalizeCloudDocument({
                 _schemaVersion: CURRENT_DATA_SCHEMA + 1,
                 profile: { name: 'future' },
-            }, 'Firestore root data schema')).toThrow(FutureVersionError);
+            }, 'Documenti root data schema')).toThrow(FutureVersionError);
 
             expect(useAppStore.getState().compatibilityStatus).toBe('ok');
             expect(useAppStore.getState().localPersistenceBlocked).toBe(true);

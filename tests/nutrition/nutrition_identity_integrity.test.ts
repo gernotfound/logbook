@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getDocFromServer } from 'firebase/firestore';
+import { getDocFromServer } from '../fixtures/localDocumentStore';
 
 import type { CachedGlobalCatalog, UserData } from '../../src/types';
 import {
@@ -15,7 +15,7 @@ import { mergeNutrition } from '../../src/lib/merge';
 import { applyDomainOperations } from '../../src/lib/sync/domainOperations';
 import { applyRemoteDocuments, projectDocuments } from '../../src/lib/sync/documentProjection';
 import { requireCompleteNutritionMonthDocument, IncompleteCloudMonthError } from '../../src/lib/sync/monthlyIntegrity';
-import { loadNutritionMonths } from '../fixtures/firebaseReplica/db/db_nutrition';
+import { loadNutritionMonths } from '../fixtures/accountReplica/db/db_nutrition';
 import { sealCloudDocument } from '../../src/lib/sync/cloudDocumentCipher';
 import type { SyncMeta } from '../../src/lib/sync/semanticProjection/contracts';
 
@@ -177,7 +177,7 @@ describe('F-003 nutrition identity integrity', () => {
     });
 
 
-    it('aborts an entire multi-month Firestore read without publishing partial nutrition or sync metadata', async () => {
+    it('aborts an entire multi-month Documenti read without publishing partial nutrition or sync metadata', async () => {
         const sync: SyncMeta = {
             protocolVersion: 3, clock: {}, fields: {},
             writer: { slot: 's00', replicaId: 'nutrition-test', generation: 1, seq: 1 },
@@ -191,10 +191,10 @@ describe('F-003 nutrition identity integrity', () => {
             } }),
             monthlyDocument('2026-09', { '2026-09-29': malformedDay }),
         ];
-        const firestore = vi.mocked(getDocFromServer);
-        firestore.mockClear();
+        const documents = vi.mocked(getDocFromServer);
+        documents.mockClear();
         for (const doc of docs) {
-            firestore.mockResolvedValueOnce({
+            documents.mockResolvedValueOnce({
                 exists: () => true, data: () => doc,
             } as any);
         }
@@ -203,7 +203,7 @@ describe('F-003 nutrition identity integrity', () => {
         const cloudDocuments = new Map<string, Record<string, unknown>>();
         await expect(loadNutritionMonths({ uid: 'account-14' }, ['2026-08', '2026-09'], state, cloudDocuments, accountKey))
             .rejects.toThrow(IncompleteCloudMonthError);
-        expect(firestore).toHaveBeenCalledTimes(2);
+        expect(documents).toHaveBeenCalledTimes(2);
         expect(state.nutrition).toEqual(initial);
         expect(cloudDocuments.size).toBe(0);
     });

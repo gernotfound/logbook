@@ -1,7 +1,7 @@
 {
   "name": "logbook",
   "private": true,
-  "version": "2.1061.0",
+  "version": "2.1062.0",
   "type": "module",
   "packageManager": "npm@11.21.0",
   "engines": {
@@ -33,7 +33,6 @@
     "test:hardening": "vitest run --config vitest.hardening.config.ts",
     "test:e2e": "node scripts/run-e2e.mjs",
     "test:isolated": "vitest run --config vitest.isolated.config.ts",
-    "test:rules": "node scripts/run-firestore-rules-tests.mjs",
     "test:coverage": "vitest run --coverage",
     "test:no-skips": "node scripts/check-test-skips.mjs",
     "test:typecheck-coverage": "node --test scripts/typecheck-coverage-regressions.mjs && node scripts/check-typecheck-coverage.mjs",
@@ -59,11 +58,11 @@
     "test:smoke:m7": "node --test scripts/check-m7-smoke-test-regressions.mjs && node scripts/check-m7-smoke-test.mjs",
     "test:m8": "vitest run tests/domain/m8_domain_operations.test.ts && vitest run --config vitest.isolated.config.ts tests/isolated/domain/m8_domain_commit.test.ts",
     "test:domain-boundary:m8": "node scripts/check-m8-domain-boundary.mjs",
-    "verify:m0": "npm run lint && npm run test && npm run test:isolated && npm run test:stress && npm run test:rules && npm run test:no-skips && npm run build",
-    "verify:m2": "npm run lint && npm run test && npm run test:isolated && npm run test:fuzz && npm run test:stress && npm run test:rules && npm run test:no-skips && npm run build",
-    "verify:m3": "npm run lint && npm run test && npm run test:isolated && npm run test:fuzz && npm run test:recovery && npm run test:stress && npm run test:rules && npm run test:e2e && npm run test:no-skips && npm run build",
-    "verify:m4": "npm run lint && npm run test && npm run test:isolated && npm run test:fuzz && npm run test:recovery && npm run test:gc && npm run test:stress && npm run test:rules && npm run test:e2e && npm run test:no-skips && npm run build",
-    "verify:m5": "npm run lint && npm run test:typecheck-coverage && npm run test:typecheck:m5 && npm run test:quality:m5 && npm run test && npm run test:isolated && npm run test:fuzz && npm run test:recovery && npm run test:gc && npm run test:hardening && npm run test:stress && npm run test:rules && npm run test:e2e && npm run test:no-skips && npm run build",
+    "verify:m0": "npm run lint && npm run test && npm run test:isolated && npm run test:stress && npm run test:no-skips && npm run build",
+    "verify:m2": "npm run lint && npm run test && npm run test:isolated && npm run test:fuzz && npm run test:stress && npm run test:no-skips && npm run build",
+    "verify:m3": "npm run lint && npm run test && npm run test:isolated && npm run test:fuzz && npm run test:recovery && npm run test:stress && npm run test:e2e && npm run test:no-skips && npm run build",
+    "verify:m4": "npm run lint && npm run test && npm run test:isolated && npm run test:fuzz && npm run test:recovery && npm run test:gc && npm run test:stress && npm run test:e2e && npm run test:no-skips && npm run build",
+    "verify:m5": "npm run lint && npm run test:typecheck-coverage && npm run test:typecheck:m5 && npm run test:quality:m5 && npm run test && npm run test:isolated && npm run test:fuzz && npm run test:recovery && npm run test:gc && npm run test:hardening && npm run test:stress && npm run test:e2e && npm run test:no-skips && npm run build",
     "verify:m6": "npm run test:ci-production-secrets && npm run test:install-scripts && npm run test:repo-hygiene && npm run test:version-bump && npm run test:ci-contract && npm run test:quality-guardrails && npm run test:dead-code && npm run lint:a11y && npm run lint:type-aware && npm run lint:baseline && npm run test:discovery && npm run test:coverage:critical && npm run verify:m5",
     "verify:m7": "npm run verify:m6 && npm run test:typecheck:m7 && npm run test:typecheck:cloudflare && npm run test:m7 && npm run test:pwa:m7 && npm run test:smoke:m7",
     "verify:m8": "npm run verify:m7 && npm run test:m8 && npm run test:domain-boundary:m8",
@@ -110,7 +109,6 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@babel/parser": "8.1.6",
-    "@firebase/rules-unit-testing": "6.0.0",
     "@playwright/test": "^1.65.2",
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
@@ -125,8 +123,6 @@
     "@vitest/coverage-v8": "^5.1.2",
     "@vitest/ui": "^5.0.5",
     "fake-indexeddb": "6.2.9",
-    "firebase": "^13.5.0",
-    "firebase-admin": "^14.5.1",
     "jsdom": "^31.2.0",
     "knip": "^6.55.0",
     "oxlint": "^1.95.0",
@@ -137,10 +133,5 @@
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vitest": "^5.0.5"
-  },
-  "allowScripts": {
-    "@firebase/util": true,
-    "protobufjs": true,
-    "re2": true
   }
 }

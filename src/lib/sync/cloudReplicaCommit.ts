@@ -14,7 +14,7 @@ export class CloudReplicaStaleSnapshotError extends Error {
 }
 
 /**
- * Candidate D1 commit preparation reuses the exact Firestore semantic+AEAD
+ * Candidate D1 commit preparation reuses the exact Documenti semantic+AEAD
  * engine. Callers must independently obtain a trusted replica control and
  * stable frontier; this stage does NOT authorize a remote write or local ACK.
  */

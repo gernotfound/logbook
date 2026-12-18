@@ -8,12 +8,12 @@ const fixture = vi.hoisted(() => ({
   transactionCount: 0,
 }));
 
-vi.mock('../fixtures/firebaseReplica/server/accountDeletion/firebaseAdmin', async () => {
+vi.mock('../fixtures/accountReplica/server/accountDeletion/adminClient', async () => {
   const { makeHealthErasureAdminMock } = await import('./healthErasureJobFixture');
   return makeHealthErasureAdminMock(fixture);
 });
 
-import { queueHealthDataErasureInTransaction, processHealthDataErasure, readHealthDataErasureStatus } from '../fixtures/firebaseReplica/server/healthConsent/erasure';
+import { queueHealthDataErasureInTransaction, processHealthDataErasure, readHealthDataErasureStatus } from '../fixtures/accountReplica/server/healthConsent/erasure';
 import { resetHealthErasureFixture, enqueueRevokedHealthErasureJob, consentPath, markerPath } from './healthErasureJobFixture';
 
 beforeEach(() => resetHealthErasureFixture(fixture));

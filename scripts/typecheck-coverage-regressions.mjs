@@ -176,7 +176,7 @@ await test('trusted M7 TypeScript accepts Node web APIs but rejects browser-only
 
   writeFixture(cwd, 'server-fixture.ts', 'export const browserOnly = [document, window];\n');
   const forbidden = compile();
-  assert.notEqual(forbidden.status, 0, 'browser globals must not silently typecheck in Vercel Functions');
+  assert.notEqual(forbidden.status, 0, 'browser globals must not silently typecheck in Hosting Functions');
   for (const name of ['document', 'window']) {
     assert.match(forbidden.output, new RegExp("Cannot find name '" + name + "'"), forbidden.output);
   }

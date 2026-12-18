@@ -64,7 +64,7 @@ describe('durable owner-scoped journal', () => {
         expect(Object.keys(afterWindow!.syncMetaByDocument)).toEqual(['']);
 
         // Reopening on a full checkpoint is not evidence that an empty month
-        // mysteriously disappeared from Firestore.
+        // mysteriously disappeared from Documenti.
         await hydrateLocal('a', root, [], remote, 'all');
         const afterFull = await readLocal('a');
         expect(afterFull?.cloudIntegrityFence).toBeUndefined();

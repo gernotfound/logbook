@@ -1,16 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { User } from 'firebase/auth';
+import type { User } from '../../fixtures/localAccountSession';
 
 const transport = vi.hoisted(() => ({
   entered: null as null | (() => void),
   wait: null as null | Promise<void>,
   calls: 0,
 }));
-vi.mock('../../fixtures/firebaseReplica/healthConsentFirebaseTransport', async () => {
+vi.mock('../../fixtures/accountReplica/healthConsentTransport', async () => {
   transport.entered?.();
   if (transport.wait) await transport.wait;
   return {
-    requestFirebaseHealthConsent: async () => {
+    requestAccountHealthConsent: async () => {
       transport.calls += 1;
       return { status: 'withdrawn', revision: 2 };
     },
@@ -44,7 +44,7 @@ describe('Legacy transport lazy-load session fence', () => {
     const other = { uid: 'another-account' } as User;
     let current: User | null = actor;
     const dispose = installLegacyHealthConsentIdentity(() => current, async () =>
-      (await import('../../fixtures/firebaseReplica/healthConsentFirebaseTransport')).requestFirebaseHealthConsent);
+      (await import('../../fixtures/accountReplica/healthConsentTransport')).requestAccountHealthConsent);
     let entered!: () => void;
     let release!: () => void;
     const loading = new Promise<void>(resolve => { entered = resolve; });

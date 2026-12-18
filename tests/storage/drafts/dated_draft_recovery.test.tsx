@@ -8,7 +8,7 @@ import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { readFencedDatedDraft, readFencedDatedDraftImage, writeFencedDatedDraft } from '../../../src/lib/sync/datedDraftEpoch';
 import { clearDatedWriterIntent, createDatedWriterIntentName, inspectDatedRecoveryEvidence, readDatedWriterEvidence, writeDatedWriterIntent } from '../../../src/lib/sync/datedDraftWriterIntent';
 import { writerParentReference } from '../../../src/lib/sync/writerLineage';
-import { mockFirebaseAuth } from '../../setup';
+import { testAccountSession } from '../../setup';
 import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
 import type { SyncResult } from '../../../src/types';
 import { installDatedDraftFixtures } from './datedDraftFixtures';
@@ -249,7 +249,7 @@ it('removes only committed editor evidence after durable business save', async (
 it('quarantines an unstamped account witness at epoch 1 but retains read-only recovery evidence', async () => {
     localStorage.removeItem('logbook_is_guest');
     invalidateSession();
-    const owner = 'user:' + mockFirebaseAuth.currentUser!.uid;
+    const owner = 'user:' + testAccountSession.currentUser!.uid;
     const name = 'draft:measurement:2026-09-11';
     const unrelated = 'draft:sleep:2026-09-11';
     localStorage.setItem(deviceKey('health-consent-generation', owner), '1');
@@ -294,7 +294,7 @@ it('quarantines an unstamped account witness at epoch 1 but retains read-only re
 it('refuses new unstamped account witnesses without consent marker and accepts the current stamped format', async () => {
     localStorage.removeItem('logbook_is_guest');
     invalidateSession();
-    const owner = 'user:' + mockFirebaseAuth.currentUser!.uid;
+    const owner = 'user:' + testAccountSession.currentUser!.uid;
     const name = 'draft:measurement:2026-09-11';
     const witness = createDatedWriterIntentName();
     const marker = deviceKey('health-consent-generation', owner);
@@ -318,7 +318,7 @@ it('refuses new unstamped account witnesses without consent marker and accepts t
 it('quarantines consent-revoked writer evidence while retaining its bytes for explicit export', async () => {
     localStorage.removeItem('logbook_is_guest');
     invalidateSession();
-    const owner = 'user:' + mockFirebaseAuth.currentUser!.uid;
+    const owner = 'user:' + testAccountSession.currentUser!.uid;
     await prepareUnlockedTestArchive(owner);
     const name = 'draft:measurement:2026-09-11';
     const marker = `logbook:v2:${owner}:health-consent-generation`;

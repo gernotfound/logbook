@@ -9,7 +9,7 @@ import {
 
 /**
  * Exercises the active production cloud-document codec with synthetic keys and
- * payloads; this suite never calls Firestore or the trusted key service.
+ * payloads; this suite never calls Documenti or the trusted key service.
  */
 const key = () => crypto.getRandomValues(new Uint8Array(32));
 const privateDocument = (): { business: Record<string, unknown>; sync: SyncMeta } => ({
@@ -173,7 +173,7 @@ describe('cloud document cipher — isolated contract (#620)', () => {
             .toThrow(CloudCiphertextError);
     });
 
-    it('measures the ENCRYPTED Firestore document size, including base64 expansion', () => {
+    it('measures the ENCRYPTED Documenti document size, including base64 expansion', () => {
         const accountKey = key();
         const sync = privateDocument().sync;
         // Fits under 1 MiB of raw JSON, but its authenticated base64 envelope

@@ -8,7 +8,7 @@ import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { isVaultUnlocked, readVaultControl } from '../../../src/lib/sync/secureArchiveSession';
 import { purgeGuestLocalData } from '../../../src/lib/db/guestLocalPurge';
-import { auth, onAuthStateChanged } from '../../fixtures/firebaseReplica/firebase';
+import { auth, onAuthStateChanged } from '../../fixtures/accountReplica/accountClient';
 
 vi.mock('../../../src/lib/db/guestLocalPurge', () => ({ purgeGuestLocalData: vi.fn(async () => {}) }));
 import { releaseLegacyTestIdentityReader } from '../../setup';
@@ -59,7 +59,7 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         expect(onAuthStateChanged).not.toHaveBeenCalled();
     });
 
-    it('shows no authenticated fitness user and never subscribes to Firebase Auth', () => {
+    it('shows no authenticated fitness user and never subscribes to Account Auth', () => {
         const { result } = renderHook(() => useAuth(), { wrapper });
         expect(result.current.currentUser).toBeNull();
         expect(result.current.isGuest).toBe(false);
@@ -67,16 +67,16 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         expect(onAuthStateChanged).not.toHaveBeenCalled();
     });
 
-    it('does not adopt a persisted Firebase user as the owner of a Kinde-first session', () => {
+    it('does not adopt a persisted Account user as the owner of a Kinde-first session', () => {
         const previousUser = auth.currentUser;
-        (auth as { currentUser: unknown }).currentUser = { uid: 'retired-firebase-uid' };
+        (auth as { currentUser: unknown }).currentUser = { uid: 'retired-account-uid' };
         try {
             const { result } = renderHook(() => useAuth(), { wrapper });
             expect(result.current.currentUser).toBeNull();
             expect(authenticatedIdentitySource.readUid()).toBeNull();
-            localStorage.setItem('logbook_authenticated_owner', 'user:retired-firebase-uid');
+            localStorage.setItem('logbook_authenticated_owner', 'user:retired-account-uid');
             expect(storageOwner()).toBe('guest');
-            expect(localStorage.getItem('logbook_authenticated_owner')).toBe('user:retired-firebase-uid');
+            expect(localStorage.getItem('logbook_authenticated_owner')).toBe('user:retired-account-uid');
             expect(captureSession().owner).toBe('guest');
             expect(onAuthStateChanged).not.toHaveBeenCalled();
         } finally {
@@ -247,7 +247,7 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         expect(localStorage.getItem(GUEST_SESSION_KEY)).toBeNull();
     });
 
-    it('revokes before purging a confirmed local guest and never signs out Firebase', async () => {
+    it('revokes before purging a confirmed local guest and never signs out Account', async () => {
         restoreGuest('guest-kinde-first-logout');
         const purge = vi.mocked(purgeGuestLocalData);
         const purgeObservations: Array<{ revoked: string | null; active: boolean; guestFlag: string | null }> = [];

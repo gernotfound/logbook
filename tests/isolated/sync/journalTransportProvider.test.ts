@@ -28,14 +28,14 @@ beforeEach(() => {
     guestStatus.calls = 0;
 });
 
-describe('retired Firebase journal writer lease', () => {
+describe('retired Account journal writer lease', () => {
     it('never sends account writes without the mounted legacy provider', async () => {
         const outcome = await saveOwnerJournal(data, 7);
         expect(outcome).toMatchObject({ ok: false, status: 'failed' });
         expect(guestStatus.calls).toBe(0);
     });
 
-    it('routes a guest only to its local journal, not to an installed Firebase writer', async () => {
+    it('routes a guest only to its local journal, not to an installed Account writer', async () => {
         const writer = vi.fn(async () => acknowledged);
         const release = mount(writer);
         try {

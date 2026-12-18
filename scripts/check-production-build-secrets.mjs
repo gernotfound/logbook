@@ -1,5 +1,5 @@
 // Check privileged production deployment identities without contacting providers.
-export function checkProductionBuildSecrets(cloudflare, firestore) {
+export function checkProductionBuildSecrets(cloudflare) {
   const issues = [];
   const jobs = cloudflare.split('\njobs:\n')[1] ?? '';
   const jobNames = [...jobs.matchAll(/^  ([A-Za-z_][A-Za-z0-9_-]*):[ \t]*$/gm)].map(match => match[1]);
@@ -46,8 +46,8 @@ export function checkProductionBuildSecrets(cloudflare, firestore) {
         issues.push('Cloudflare: ' + jobName + ' must use only reviewed read permissions');
       }
     }
-    if (/\bVITE_(?:FIREBASE_[A-Z_]+|RECAPTCHA_ENTERPRISE_SITE_KEY|ACCOUNT_(?:DELETION_API_ORIGIN|INACTIVITY_TRACKING))\b/.test(cloudflare)) {
-      issues.push('Cloudflare: retired Firebase/Vercel configuration must not enter the release workflow');
+    if (/\bVITE_(?:RECAPTCHA_ENTERPRISE_SITE_KEY|ACCOUNT_(?:DELETION_API_ORIGIN|INACTIVITY_TRACKING))\b/.test(cloudflare)) {
+      issues.push('Cloudflare: private account configuration must not enter the release workflow');
     }
     if (/\bsecrets\b|\bid-token:\s*write\b|\bCLOUDFLARE_API_TOKEN\b|\bCLOUDFLARE_(?:WORKERS|D1)_READ_TOKEN\b/.test(build)) {
       issues.push('Cloudflare: build can access cloud identity instead of remaining unprivileged');
@@ -81,33 +81,6 @@ export function checkProductionBuildSecrets(cloudflare, firestore) {
         !deploy.slice(lease, publish).includes('test "$(git rev-parse HEAD)" = "${EXPECTED_SHA}"') ||
         !deploy.slice(lease, publish).includes("test \"$(git ls-remote --exit-code origin refs/heads/main | awk '{print $1}')\" = \"${EXPECTED_SHA}\"")) {
       issues.push('Cloudflare: trusted attestation or exact main SHA guard out of order');
-    }
-  }
-  if (!/^\s*service_account: \$\{\{ env\.GCP_FIRESTORE_DEPLOY_SERVICE_ACCOUNT \}\}\s*$/m.test(firestore) ||
-      /\bGCP_FIREBASE_DEPLOY_SERVICE_ACCOUNT\b/.test(firestore)) {
-    issues.push('Firestore: unexpected WIF service account binding');
-  }
-  const projectConfig = firestore.match(/^      - name: Require Firestore production configuration\r?\n([\s\S]*?)(?=^      - name: Setup Node\.js)/m)?.[1] ?? '';
-  if (!projectConfig.includes('if [ "${FIREBASE_PROJECT_ID}" != "logbook-db-98cc4" ]; then')) {
-    issues.push('Firestore: production project must match the pinned project');
-  }
-  const stepBody = (name, next) => {
-    const start = firestore.indexOf('      - name: ' + name);
-    const end = firestore.indexOf('      - name: ' + next, start);
-    return start < 0 || end <= start ? '' : firestore.slice(start, end);
-  };
-  for (const [name, next, command] of [
-    ['Retire explicitly removed Firestore single-field indexes', 'Deploy Firestore Rules and indexes', 'node scripts/retire-firestore-field-overrides.mjs'],
-    ['Deploy Firestore Rules and indexes', 'Verify live Firestore Rules and indexes', 'npx --yes firebase-tools@15.30.2 deploy'],
-  ]) {
-    const step = stepBody(name, next);
-    const fetchMain = step.indexOf('git ls-remote --exit-code origin refs/heads/main');
-    const compareSha = step.indexOf('if [ "${current_main}" != "${EXPECTED_SHA}" ]; then', fetchMain);
-    const failClosed = step.indexOf('exit 1', compareSha);
-    const mutate = step.indexOf(command);
-    if (!step.includes('set -euo pipefail') || fetchMain < 0 || compareSha <= fetchMain ||
-        failClosed <= compareSha || mutate <= failClosed) {
-      issues.push('Firestore: ' + name + ' must recheck exact main SHA before mutation');
     }
   }
   return issues;

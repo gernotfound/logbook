@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { del, get, set } from 'idb-keyval';
-vi.mock('../../fixtures/firebaseReplica/firebase', () => ({ auth: { currentUser: null }, ensureAppCheck: vi.fn() }));
+vi.mock('../../fixtures/accountReplica/accountClient', () => ({ auth: { currentUser: null }, ensureAppCheck: vi.fn() }));
 vi.mock('../../../src/lib/healthConsent', () => ({
     requireHealthConsentWritable: vi.fn(), isHealthConsentWritable: vi.fn(() => true),
     getVerifiedHealthConsentRevision: vi.fn(() => 0),
@@ -9,7 +9,7 @@ vi.mock('../../../src/lib/healthConsent', () => ({
 
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
-import { purgeCompletedAccountLocalData } from '../../fixtures/firebaseReplica/db/db_account';
+import { purgeCompletedAccountLocalData } from '../../fixtures/accountReplica/db/db_account';
 import { isLocalPurgePending } from '../../../src/lib/sync/localPurgeFence';
 import { vaultControlMirrorId } from '../../../src/lib/sync/secureArchiveControlRecovery';
 import { deviceVaultKeyId } from '../../../src/lib/sync/secureArchiveKeys';

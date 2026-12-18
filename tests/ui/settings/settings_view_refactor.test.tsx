@@ -6,13 +6,13 @@ import { GuestHealthConsentSuspended } from '../../../src/components/UI/GuestHea
 import { render } from '@testing-library/react';
 import { AuthContext, defaultAuthContext } from '../../../src/contexts/AuthContextDef';
 
-// Presentation fixture: settings belong to the guest realm, not Firebase Auth.
+// Presentation fixture: settings belong to the guest realm, not Account Auth.
 function renderGuestSettings(view: React.ReactElement) {
     return render(<AuthContext.Provider value={{ ...defaultAuthContext, isGuest: true }}>{view}</AuthContext.Provider>);
 }
 
 describe('SettingsView hierarchical navigation', () => {
-    it('suspended guest rights remain local and voluntary without Firebase account controls', () => {
+    it('suspended guest rights remain local and voluntary without Account account controls', () => {
         renderGuestSettings(<GuestHealthConsentSuspended status="withdrawn" />);
         expect(screen.getByRole('button', { name: 'Elimina dati di questo dispositivo' })).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Prepara backup JSON' })).toBeTruthy();

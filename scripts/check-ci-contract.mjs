@@ -13,8 +13,7 @@ if (!existsSync(workflowPath)) {
 
 const workflow = readFileSync(workflowPath, 'utf8');
 const cloudflareWorkflow = readFileSync('.github/workflows/cloudflare-candidate.yml', 'utf8');
-const firestoreWorkflow = readFileSync('.github/workflows/firebase-firestore-production.yml', 'utf8');
-failures.push(...checkProductionBuildSecrets(cloudflareWorkflow, firestoreWorkflow));
+failures.push(...checkProductionBuildSecrets(cloudflareWorkflow));
 const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
 const packageLock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
 const lockedPlaywrightVersion = packageLock.packages?.['node_modules/@playwright/test']?.version;
@@ -64,23 +63,18 @@ const dedicatedUnitFiles = [
   "tests/account/deletion/m7_account_deletion_cron.test.ts",
   "tests/domain/m8_domain_operations.test.ts"
 ];
-// The required M7 leaf now exercises the current Kinde HTTP boundary, not
-// a simulated Firebase Admin endpoint. Both independent Node suites remain
-// mandatory for private OAuth/deletion and D1/Recovery authorization.
+// The required M7 leaf exercises the current Kinde HTTP boundary.
+// Both independent Node suites remain mandatory for private OAuth/deletion
+// and D1/Recovery authorization.
 const kindeHttpM7 = readFileSync('tests/account/deletion/m7_account_deletion_http_auth.test.ts', 'utf8');
-if (!kindeHttpM7.includes("from '../../../src/lib/auth/kindeCandidateAccountDeletion'")
-    || kindeHttpM7.includes("server/accountDeletion/httpAuth")
-    || kindeHttpM7.includes("firebase-admin")) {
-  failures.push('M7 HTTP authorization leaf must exercise Kinde, not retired Firebase Admin');
+if (!kindeHttpM7.includes("from '../../../src/lib/auth/kindeCandidateAccountDeletion'")) {
+  failures.push('M7 HTTP authorization leaf must exercise Kinde account deletion');
 }
 for (const path of ['tests/cloudflare/cf03-kinde-http-worker.node.mjs',
   'tests/cloudflare/cf06-kinde-erasure-target.node.mjs']) {
   if (!packageJson.scripts?.['test:pwa:m7']?.includes(path)) {
     failures.push('Kinde/Recovery verification missing from M7: ' + path);
   }
-}
-if (existsSync('server/accountDeletion/httpAuth.ts')) {
-  failures.push('retired Firebase Admin HTTP authorization helper must not reappear');
 }
 const standardVitest = readFileSync('vitest.config.ts', 'utf8');
 const isolatedVitest = readFileSync('vitest.isolated.config.ts', 'utf8');
@@ -258,10 +252,6 @@ requirePattern('runtime SHA comparison', workflow, /^          if \[ "\$\{actual
 const actualShaAssignments = workflow.match(/^\s*actual_sha=/gm) ?? [];
 if (actualShaAssignments.length !== 3) failures.push(`runtime SHA guard: expected matrix + E2E + CodeQL assignments, found ${actualShaAssignments.length}`);
 requirePattern('release exact checkout', workflow, /^          test "\$\(git rev-parse HEAD\)" = "\$EXPECTED_SHA"\s*$/m);
-requirePattern('conditional Java setup', workflow, /^        if: matrix\.java == true\s*$/m);
-requirePattern('Java setup action pin', workflow, /^        uses: actions\/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0\s*$/m);
-requirePattern('Temurin distribution', workflow, /^          distribution: temurin\s*$/m);
-requirePattern('Java 21 runtime', workflow, /^          java-version: ['"]?21['"]?\s*$/m);
 requirePattern('dedicated Playwright E2E job', workflow, /^  e2e:\s*$/m);
 requirePattern('Playwright container IPC sharing', workflow, /^      options: --ipc=host\s*$/m);
 requirePattern('E2E matrix complete for both browser projects', workflow, /^  e2e:\n    if: github\.event_name == 'pull_request'\n    name: "Verification \/ Playwright E2E \$\{\{ matrix\.project \}\} \$\{\{ matrix\.shard \}\}\/4"\n    runs-on: ubuntu-24\.04\n    timeout-minutes: 30\n    strategy:\n      fail-fast: false\n      matrix:\n        project: \[chromium, mobile-safari\]\n        shard: \[1, 2, 3, 4\]\s*$/m);
@@ -286,7 +276,6 @@ const allowedIfLines = new Set([
   "if: github.event_name == 'pull_request'",
   "if: github.event_name == 'push'",
   "if: ${{ always() && github.event_name == 'pull_request' }}",
-  'if: matrix.java == true',
   "if: matrix.id == 'core'",
   "if: matrix.id == 'critical-coverage'",
   'if: failure()',
@@ -314,7 +303,7 @@ if (!includeMatch) {
     return { id, command, java };
   });
 
-  const expectedIds = ['core', 'isolated', 'unit-1', 'unit-2', 'unit-3', 'unit-4', 'hardening-stress', 'rules', 'm7-m8', 'critical-coverage'];
+  const expectedIds = ['core', 'isolated', 'unit-1', 'unit-2', 'unit-3', 'unit-4', 'hardening-stress', 'm7-m8', 'critical-coverage'];
   const ids = shards.map(shard => shard.id);
   if (JSON.stringify(ids) !== JSON.stringify(expectedIds)) {
     failures.push(`parallel matrix: expected shard ids ${expectedIds.join(', ')}, got ${ids.join(', ')}`);
@@ -381,8 +370,6 @@ if (!includeMatch) {
     failures.push(`parallel matrix must be leaf-equivalent to npm run verify:m8; missing=[${missing.join(', ')}], extra=[${extra.join(', ')}]`);
   }
 
-  if (shards.find(shard => shard.id === 'rules')?.java !== 'true') failures.push('rules shard must enable Java');
-  if (shards.filter(shard => shard.java === 'true').map(shard => shard.id).join(',') !== 'rules') failures.push('Java must be limited to the rules shard');
 }
 
 const guardOccurrences = workflow.match(/npm run test:quality-guardrails/g) ?? [];

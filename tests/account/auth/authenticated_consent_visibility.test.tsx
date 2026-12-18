@@ -3,8 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { get } from 'idb-keyval';
 import type { UserData } from '../../../src/types';
-vi.mock('../../fixtures/firebaseReplica/appCheck', async importOriginal => ({
-  ...await importOriginal<typeof import('../../fixtures/firebaseReplica/appCheck')>(),
+vi.mock('../../fixtures/accountReplica/appCheck', async importOriginal => ({
+  ...await importOriginal<typeof import('../../fixtures/accountReplica/appCheck')>(),
   getLimitedUseAppCheckToken: vi.fn(async () => 'synthetic-limited-use-token'),
 }));
 vi.unmock('../../../src/lib/healthConsent');
@@ -15,7 +15,7 @@ beforeEach(() => {
 afterEach(() => { window.history.replaceState({}, '', '/'); });
 
 it('removes an authenticated fitness view on another tab withdrawal before the trusted GET returns, preserving ciphertext and pending', async () => {
-  // Real App + consent policy + encrypted repository. Firebase identity, trusted
+  // Real App + consent policy + encrypted repository. Account identity, trusted
   // HTTP and the browser storage-event delivery are simulated in this realm.
   // The shared setup eagerly imports the nominal store with a mocked consent
   // guard. Reacquire the complete source graph after unmocking, or the store
@@ -28,8 +28,8 @@ it('removes an authenticated fitness view on another tab withdrawal before the t
     { prepareUnlockedTestArchive }, policy, { authenticatedIdentitySource }, { installLegacyHealthConsentIdentity },
   ] = await Promise.all([
     import('../../../src/App'), import('../../../src/contexts/AuthContextDef'),
-    import('../../fixtures/firebaseReplica/db'), import('../../fixtures/firebaseAuth/loadAuthenticatedData'),
-    import('../../fixtures/firebaseReplica/firebase'), import('../../../src/lib/legalVersions'),
+    import('../../fixtures/accountReplica/db'), import('../../fixtures/accountSession/loadAuthenticatedData'),
+    import('../../fixtures/accountReplica/accountClient'), import('../../../src/lib/legalVersions'),
     import('../../../src/lib/schema'), import('../../../src/store/useAppStore'),
     import('../../../src/lib/sync/localRepository'), import('../../secureVaultFixture'),
     import('../../../src/lib/healthConsent'),
@@ -46,7 +46,7 @@ it('removes an authenticated fitness view on another tab withdrawal before the t
   // resetModules creates a fresh source with no active provider.
   const releaseIdentity = authenticatedIdentitySource.install(() => auth.currentUser);
   const releaseConsentIdentity = installLegacyHealthConsentIdentity(() => auth.currentUser, async () =>
-    (await import('../../fixtures/firebaseReplica/healthConsentFirebaseTransport')).requestFirebaseHealthConsent);
+    (await import('../../fixtures/accountReplica/healthConsentTransport')).requestAccountHealthConsent);
   const owner = 'user:' + actor.uid;
   await prepareUnlockedTestArchive(owner);
   const base = UserDataSchema.parse({

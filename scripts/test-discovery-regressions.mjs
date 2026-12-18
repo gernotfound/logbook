@@ -21,7 +21,7 @@ await test('requires functional subfolders for large suites without restricting 
     'tests/stress/challenger_ui_stress.test.ts', 'tests/stress/ui/challenger_ui_stress.test.ts',
     'tests/training/cycle_example.test.ts', 'tests/training/cycles/cycle_example.test.ts',
     'e2e/offline.spec.ts', 'e2e/pwa/offline.spec.ts', 'e2e/fixtures.ts',
-    'tests/isolated/browserStorageSetup.ts', 'tests/emulator/firestore.test.ts',
+    'tests/isolated/browserStorageSetup.ts', 'tests/storage/sync/example.test.ts',
   ]), ['tests/stress/challenger_ui_stress.test.ts', 'tests/training/cycle_example.test.ts', 'e2e/offline.spec.ts']);
 });
 
@@ -339,7 +339,7 @@ await test('stress runner preserves non-stress exclusions and the base environme
   assert.deepEqual(stress.config.test.env, base.config.test.env);
 });
 
-await test('isolated runner rejects unsafe Firebase configuration before executing tests', async () => {
+await test('isolated runner rejects unsafe Account configuration before executing tests', async () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const isolated = await loadConfigFromFile({ command: 'serve', mode: 'test' }, resolve(root, 'vitest.isolated.config.ts'));
   assert.ok(isolated?.config.test);
@@ -392,11 +392,11 @@ await test('isolated runner rejects unsafe Firebase configuration before executi
   ], {
     cwd: root,
     encoding: 'utf8',
-    env: { ...process.env, VITE_FIREBASE_PROJECT_ID: 'forbidden-isolated-test-project' },
+    env: { ...process.env, VITE_ACCOUNT_PROJECT_ID: 'forbidden-isolated-test-project' },
   });
   if (probe.error) throw probe.error;
   assert.notEqual(probe.status, 0, 'unsafe configuration was accepted');
-  assert.match(probe.stderr + probe.stdout, /Configurazione test non isolata: VITE_FIREBASE_PROJECT_ID/);
+  assert.match(probe.stderr + probe.stdout, /Configurazione test non isolata: VITE_ACCOUNT_PROJECT_ID/);
 });
 
 await test('gc runner preserves causal test discovery and rejects external client endpoints', async () => {
@@ -411,7 +411,7 @@ await test('gc runner preserves causal test discovery and rejects external clien
 
   const { spawnSync } = await import('node:child_process');
   for (const [key, value] of [
-    ['VITE_FIREBASE_PROJECT_ID', 'unapproved-gc-project'],
+    ['VITE_ACCOUNT_PROJECT_ID', 'unapproved-gc-project'],
     ['VITE_ACCOUNT_DELETION_API_ORIGIN', 'https://unapproved-gc.example.invalid'],
   ]) {
     const probe = spawnSync(process.execPath, ['--input-type=module', '-e',
@@ -427,7 +427,7 @@ await test('gc runner preserves causal test discovery and rejects external clien
   }
 });
 
-await test('recovery runner rejects inherited Firebase and backend endpoints before loading tests', async () => {
+await test('recovery runner rejects inherited Account and backend endpoints before loading tests', async () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const recovery = await loadConfigFromFile({ command: 'serve', mode: 'test' }, resolve(root, 'vitest.recovery.config.ts'));
   assert.ok(recovery?.config.test);
@@ -440,7 +440,7 @@ await test('recovery runner rejects inherited Firebase and backend endpoints bef
 
   const { spawnSync } = await import('node:child_process');
   for (const [key, value] of [
-    ['VITE_FIREBASE_PROJECT_ID', 'external-recovery-project'],
+    ['VITE_ACCOUNT_PROJECT_ID', 'external-recovery-project'],
     ['VITE_ACCOUNT_DELETION_API_ORIGIN', 'https://external-recovery.example.invalid'],
     ['VITE_RECAPTCHA_ENTERPRISE_SITE_KEY', 'unexpected-recovery-site-key'],
   ]) {
@@ -457,35 +457,6 @@ await test('recovery runner rejects inherited Firebase and backend endpoints bef
   }
 });
 
-await test('emulator runner rejects inherited Firebase endpoints before loading Rules tests', async () => {
-  const root = fileURLToPath(new URL('..', import.meta.url));
-  const emulator = await loadConfigFromFile({ command: 'serve', mode: 'test' }, resolve(root, 'vitest.emulator.config.ts'));
-  assert.ok(emulator?.config.test);
-  assert.equal(emulator.config.test.environment, 'node');
-  assert.deepEqual(emulator.config.test.include, ['tests/emulator/**/*.test.ts']);
-  assert.deepEqual(emulator.config.test.setupFiles, ['tests/emulator/setup.ts']);
-  assert.equal(emulator.config.test.maxWorkers, 1);
-  assert.equal(emulator.config.test.testTimeout, 15000);
-  assert.equal(emulator.config.test.hookTimeout, 30000);
-
-  const { spawnSync } = await import('node:child_process');
-  for (const [key, value] of [
-    ['VITE_FIREBASE_PROJECT_ID', 'unapproved-emulator-project'],
-    ['VITE_ACCOUNT_DELETION_API_ORIGIN', 'https://unapproved-emulator.example.invalid'],
-  ]) {
-    const probe = spawnSync(process.execPath, ['--input-type=module', '-e',
-      "import { loadConfigFromFile } from 'vite'; await loadConfigFromFile({ command: 'serve', mode: 'test' }, 'vitest.emulator.config.ts');",
-    ], {
-      cwd: root,
-      encoding: 'utf8',
-      env: { ...process.env, [key]: value },
-    });
-    if (probe.error) throw probe.error;
-    assert.notEqual(probe.status, 0, key + ' must be rejected before Rules tests load');
-    assert.match(probe.stderr + probe.stdout, /Configurazione test non isolata/);
-  }
-});
-
 await test('jsdom runner rejects unsafe client endpoints before UI test setup', async () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const base = await loadConfigFromFile({ command: 'serve', mode: 'test' }, resolve(root, 'vitest.config.ts'));
@@ -497,7 +468,7 @@ await test('jsdom runner rejects unsafe client endpoints before UI test setup', 
 
   const { spawnSync } = await import('node:child_process');
   for (const [key, value] of [
-    ['VITE_FIREBASE_PROJECT_ID', 'external-project'],
+    ['VITE_ACCOUNT_PROJECT_ID', 'external-project'],
     ['VITE_ACCOUNT_DELETION_API_ORIGIN', 'https://external.example.invalid'],
     ['VITE_RECAPTCHA_ENTERPRISE_SITE_KEY', 'unexpected-site-key'],
   ]) {

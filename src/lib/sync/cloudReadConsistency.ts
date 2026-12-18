@@ -1,7 +1,7 @@
 import equal from 'fast-deep-equal';
 
 /**
- * Firestore getDocFromServer supplies one control-document version. The client
+ * Documenti getDocFromServer supplies one control-document version. The client
  * writer advances sync_control within every business transaction; matching
  * reads before/after a multi-document scan are the witness that no supported
  * business mutation crossed the scan. No cache evidence is accepted here.

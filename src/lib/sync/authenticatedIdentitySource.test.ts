@@ -63,7 +63,7 @@ describe('provider-neutral authenticated identity source', () => {
         expect(() => source.readUid()).toThrow('provider-unavailable');
     });
 
-    it('keeps retired Firebase handoff scoped to an explicit legacy identity lease', () => {
+    it('keeps retired Account handoff scoped to an explicit legacy identity lease', () => {
         const source = createAuthenticatedIdentitySource();
         let uid = 'account-a';
         const read = () => ({ uid });
@@ -84,7 +84,7 @@ describe('provider-neutral authenticated identity source', () => {
         expect(source.hasRetiredGuestRecovery('account-a')).toBe(false);
         expect(source.hasReader()).toBe(false);
 
-        // A new Kinde reader must not inherit the previous Firebase capability.
+        // A new Kinde reader must not inherit the previous Account capability.
         const newRelease = source.install(() => ({ uid: 'account-a' }));
         expect(source.hasRetiredGuestRecovery('account-a')).toBe(false);
         expect(legacyMarker).toHaveBeenCalledTimes(1);

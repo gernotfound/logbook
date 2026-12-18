@@ -3,7 +3,7 @@ import type { Sec02TestContext } from './sec02_logout_cleanup.test';
 
 export function registerSec02OwnerPurgeCases({
   DB, idb, storageOwner, isLocalPurgeIncomplete, isLocalPurgePending,
-  localStorageMock, mockFirebaseAuth, originalIdbGet, originalIdbDel,
+  localStorageMock, testAccountSession, originalIdbGet, originalIdbDel,
   beginGuestMigrationIntent,
 }: Sec02TestContext): void {
   describe('owner-scoped purge and cross-session isolation', () => {
@@ -60,7 +60,7 @@ export function registerSec02OwnerPurgeCases({
     });
 
     it('still clears guest-owned data and the Auth handoff when no ownerless business data exists', async () => {
-        mockFirebaseAuth.currentUser = null;
+        testAccountSession.currentUser = null;
         localStorage.setItem('logbook_is_guest', 'true');
         localStorage.setItem('guest_migration_intent_v1', 'guest-auth-intent');
         localStorage.setItem('logbook_ios_install_prompt', 'device-pref');
@@ -73,7 +73,7 @@ export function registerSec02OwnerPurgeCases({
     });
 
     it('stops before shared IndexedDB and localStorage cleanup when Auth changes during owner IDB deletion', async () => {
-        const previous = mockFirebaseAuth.currentUser!;
+        const previous = testAccountSession.currentUser!;
         let entered!: () => void;
         let release!: () => void;
         const requested = new Promise<void>(resolve => { entered = resolve; });
@@ -87,7 +87,7 @@ export function registerSec02OwnerPurgeCases({
 
         const operation = DB.purgeAllLocalUserData();
         await requested;
-        mockFirebaseAuth.currentUser = { ...previous, uid: 'second-user' };
+        testAccountSession.currentUser = { ...previous, uid: 'second-user' };
         localStorage.setItem('guest_migration_intent_v1', 'second-user-new-login');
 
         release();
@@ -110,7 +110,7 @@ export function registerSec02OwnerPurgeCases({
 
         const operation = DB.purgeAllLocalUserData();
         await requested;
-        mockFirebaseAuth.currentUser = null;
+        testAccountSession.currentUser = null;
         localStorage.setItem('logbook_is_guest', 'true');
         localStorage.setItem('draft_measurement', 'new-guest-measurement');
 

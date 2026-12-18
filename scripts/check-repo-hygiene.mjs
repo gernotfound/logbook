@@ -86,9 +86,6 @@ const ignoredPaths = [
   'gha-creds-example.json',
   'node_modules/example/index.js',
   'dist/assets/example.js',
-  '.vercel/project.json',
-  '.vercel/output/config.json',
-  '.firebase/hosting.thelogbook.cache',
   'public/icon.svg',
   'public/favicon.ico',
   'public/social-share.png',
@@ -132,7 +129,7 @@ const textExtensions = new Set([
   '.yaml', '.yml',
 ]);
 const textBasenames = new Set([
-  '.firebaserc', '.gitattributes', '.gitignore', '.snyk', 'Dockerfile', 'LICENSE',
+  '.gitattributes', '.gitignore', '.snyk', 'Dockerfile', 'LICENSE',
 ]);
 
 function isKnownTextPath(path) {

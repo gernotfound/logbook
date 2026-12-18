@@ -40,7 +40,7 @@ function requestDeletion(send: typeof fetch, browserCookies: () => string = () =
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('M7 HTTP authorization: Kinde account deletion, not Firebase Admin', () => {
+describe('M7 HTTP authorization: Kinde account deletion, not Account Admin', () => {
     it('requires the current same-origin CSRF proof before any network request', async () => {
         const send = vi.fn<typeof fetch>();
         await expect(requestDeletion(send, () => '')).rejects.toThrow();

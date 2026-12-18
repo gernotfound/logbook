@@ -127,9 +127,9 @@ function normalizePersistedDimensions(
     };
 }
 
-export function normalizeCloudDocument(raw: unknown, kind = 'Firestore data schema'): NormalizedCloudDocument {
+export function normalizeCloudDocument(raw: unknown, kind = 'Documenti data schema'): NormalizedCloudDocument {
     try {
-        if (!isRecord(raw)) throw new Error('Documento Firestore non valido.');
+        if (!isRecord(raw)) throw new Error('Documento non valido.');
 
         if (raw._schemaVersion === undefined) {
             throw new LegacyVersionError(kind, 0, BASELINE_DATA_SCHEMA);

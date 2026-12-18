@@ -69,7 +69,7 @@ export function validateStressAssignment(files, selected) {
 }
 
 // The math suites run with Node and the isolated storage-only setup, not
-// jsdom's Firebase/browser fixture. They remain listed exactly once in CI.
+// jsdom's Account/browser fixture. They remain listed exactly once in CI.
 export function validatePureNodeOwnership(assignments) {
   const pure = [
     "tests/analytics/r1_tdee_empirical_challenge.test.ts",
@@ -276,7 +276,6 @@ async function verify() {
     ['fuzz', () => vitestList('fuzz', 'test:fuzz', 'vitest.fuzz.config.ts')],
     ['recovery', () => vitestList('recovery', 'test:recovery', 'vitest.recovery.config.ts')],
     ['gc', () => vitestList('gc', 'test:gc', 'vitest.gc.config.ts')],
-    ['emulator', () => vitestList('emulator', 'test:rules', 'vitest.emulator.config.ts')],
     ['m7', () => vitestList('m7', 'test:m7', m7.config, m7.files)],
     ...pkg.scripts['test:m8'].split(/\s*&&\s*/).map((script, index) => {
       const m8 = commandFiles(script);

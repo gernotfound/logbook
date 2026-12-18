@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => {
-  throw new Error('Guest consent imported Firebase');
+vi.mock('../../fixtures/accountReplica/accountClient', () => {
+  throw new Error('Guest consent imported Account');
 });
-vi.mock('../../fixtures/firebaseReplica/healthConsentFirebaseTransport', () => {
+vi.mock('../../fixtures/accountReplica/healthConsentTransport', () => {
   throw new Error('Guest consent imported the legacy HTTP transport');
 });
-vi.mock('../../fixtures/firebaseReplica/db/db_account', () => {
-  throw new Error('Guest consent imported Firebase account deletion');
+vi.mock('../../fixtures/accountReplica/db/db_account', () => {
+  throw new Error('Guest consent imported Account account deletion');
 });
 
 import {
@@ -28,11 +28,11 @@ beforeEach(() => {
 });
 
 describe('Consent policy in the guest-only runtime', () => {
-  it('can import the real suspended-consent UI with Firebase and account deletion transports forbidden', () => {
+  it('can import the real suspended-consent UI with Account and account deletion transports forbidden', () => {
     expect(typeof GuestHealthConsentSuspended).toBe('function');
   });
 
-  it('checks and revokes local consent without importing a Firebase provider', () => {
+  it('checks and revokes local consent without importing a Account provider', () => {
     expect(getGuestHealthConsentStatus()).toBe('active');
     expect(isHealthConsentWritable('guest')).toBe(true);
     expect(isHealthConsentCloudWritable('guest')).toBe(false);

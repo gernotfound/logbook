@@ -1,12 +1,12 @@
 import { adoptReplicaCheckpoint, initializeLocal } from '../../src/lib/sync/localRepository';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { DB } from '../fixtures/firebaseReplica/db';
+import { DB } from '../fixtures/accountReplica/db';
 import { useAppStore } from '../../src/store/useAppStore';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { AuthProvider } from '../fixtures/LegacyFirebaseAuthProvider';
+import { AuthProvider } from '../fixtures/LocalAccountProvider';
 import { AuthContext } from '../../src/contexts/AuthContextDef';
 import { useContext } from 'react';
-import { auth } from '../fixtures/firebaseReplica/firebase';
+import { auth } from '../fixtures/accountReplica/accountClient';
 import { prepareUnlockedTestArchive } from '../secureVaultFixture';
 import type { UserData } from '../../src/types';
 
@@ -65,7 +65,7 @@ describe('ARCH-01: Authenticated hydration and recovery integrity', () => {
             const saveSpy = vi.spyOn(DB, 'saveUserData');
 
             let authCallback: any = null;
-            const { onAuthStateChanged } = await import('firebase/auth');
+            const { onAuthStateChanged } = await import('../fixtures/localAccountSession');
             (onAuthStateChanged as any).mockImplementation((_auth: any, cb: any) => {
                 authCallback = cb;
                 return () => {};
@@ -90,7 +90,7 @@ describe('ARCH-01: Authenticated hydration and recovery integrity', () => {
                 expect(historyIds).toContain('local-old');
                 expect(historyIds).toContain('cloud-new');
 
-                // Hydration must NOT trigger a write to Firestore.
+                // Hydration must NOT trigger a write to Documenti.
                 expect(saveSpy).not.toHaveBeenCalled();
                 expect(loadSpy).toHaveBeenCalledTimes(1);
             } finally {
@@ -120,7 +120,7 @@ describe('ARCH-01: Authenticated hydration and recovery integrity', () => {
             const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
             let authCallback: any = null;
-            const { onAuthStateChanged } = await import('firebase/auth');
+            const { onAuthStateChanged } = await import('../fixtures/localAccountSession');
             (onAuthStateChanged as any).mockImplementation((_auth: any, cb: any) => {
                 authCallback = cb;
                 return () => {};
@@ -173,7 +173,7 @@ describe('ARCH-01: Authenticated hydration and recovery integrity', () => {
             const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
             let authCallback: any = null;
-            const { onAuthStateChanged } = await import('firebase/auth');
+            const { onAuthStateChanged } = await import('../fixtures/localAccountSession');
             (onAuthStateChanged as any).mockImplementation((_auth: any, cb: any) => {
                 authCallback = cb;
                 return () => {};

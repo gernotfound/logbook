@@ -2,14 +2,14 @@ import { describe, it, expect } from 'vitest';
 import { sanitizeDocumentValues } from '../../../src/lib/utils/object';
 import { projectDocuments } from '../../../src/lib/sync/documentProjection';
 import { getSeedCatalog } from '../../../src/lib/catalog/catalogService';
-import { assertNoUndefined } from './firestoreSanitizationOracle';
+import { assertNoUndefined } from './documentSanitizationOracle';
 
-describe('Empirical Challenger: sanitizeDocumentValues & Firestore Serialization Adversarial Stress Suite', () => {
+describe('Empirical Challenger: sanitizeDocumentValues & Documenti Serialization Adversarial Stress Suite', () => {
 
-    describe('8. Full UserData & Firestore Payloads Serialization Invariants', () => {
+    describe('8. Full UserData & Documenti Payloads Serialization Invariants', () => {
         it('sanitizes manually assembled root and monthly document fixtures without undefined values', () => {
             // Construct a complete realistic UserData payload with pervasive undefined values in every collection
-            // Deliberately legacy/malformed Firestore payload: this exercises undefined cleanup,
+            // Deliberately legacy/malformed Documenti payload: this exercises undefined cleanup,
             // not the validated application UserData contract.
             const mockFullState = {
                 profile: {

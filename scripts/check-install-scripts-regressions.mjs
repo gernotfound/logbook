@@ -17,13 +17,13 @@ void test('accepts only approved lifecycle scripts at approved versions', () => 
 
 void test('rejects changes to previously approved script versions', () => {
   const lockfile = expectedLockfile();
-  lockfile.packages['node_modules/protobufjs'].version = '7.6.5';
+  lockfile.packages['node_modules/fsevents'].version = '2.3.2';
   assert.match(checkInstallScripts(lockfile).join('\n'), /version changed/);
 });
 
 void test('rejects removal of a previously approved script', () => {
   const lockfile = expectedLockfile();
-  lockfile.packages['node_modules/protobufjs'].hasInstallScript = false;
+  lockfile.packages['node_modules/fsevents'].hasInstallScript = false;
   assert.match(checkInstallScripts(lockfile).join('\n'), /no longer present/);
 });
 

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { auth } from '../fixtures/firebaseReplica/firebase';
+import { auth } from '../fixtures/accountReplica/accountClient';
 import { useAppStore } from '../../src/store/useAppStore';
 import { defaultMockUserData } from '../setup';
 

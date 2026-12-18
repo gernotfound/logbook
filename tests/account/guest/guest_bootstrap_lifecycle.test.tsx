@@ -1,13 +1,13 @@
-import { auth, onAuthStateChanged, signOut } from '../../fixtures/firebaseReplica/firebase';
+import { auth, onAuthStateChanged, signOut } from '../../fixtures/accountReplica/accountClient';
 import React from 'react';
 import { registerLegacyGuestBootstrapCatalogCases } from './legacyGuestBootstrapCatalogCases';
 import { registerLegacyGuestAuthTransitionCases } from './legacyGuestAuthTransitionCases';
 import { registerLegacyGuestPurgeRecoveryCases } from './legacyGuestPurgeRecoveryCases';
 import { describe, expect, beforeEach, afterEach, vi } from 'vitest';
 import { waitFor } from '@testing-library/react';
-import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
-import { DB } from '../../fixtures/firebaseReplica/db';
-import { purgeAllLocalUserData as purgeRealLocalUserData } from '../../fixtures/firebaseReplica/db/db_account';
+import { AuthProvider } from '../../fixtures/LocalAccountProvider';
+import { DB } from '../../fixtures/accountReplica/db';
+import { purgeAllLocalUserData as purgeRealLocalUserData } from '../../fixtures/accountReplica/db/db_account';
 import { useAuth } from '../../../src/hooks/useAuth';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';
@@ -55,7 +55,7 @@ const legacyGuestContext = {
     confirmRealGuestVault, GuestTestComponent,
 };
 export type LegacyGuestBootstrapContext = typeof legacyGuestContext;
-describe('Legacy Firebase AuthProvider: guest bootstrap and lifecycle (not public Kinde-first proof)', () => {
+describe('Legacy Account AuthProvider: guest bootstrap and lifecycle (not public Kinde-first proof)', () => {
     afterEach(() => vi.restoreAllMocks());
     beforeEach(async () => {
         (auth as any).currentUser = null;

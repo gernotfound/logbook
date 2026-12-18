@@ -1,6 +1,6 @@
 // Diagnostic mutation testing only. The normal M8 gate and production remain unchanged.
 // This selection is deliberately bounded: Stryker's Vitest runner cannot run Playwright
-// browser tests or the dedicated Firestore Emulator suite.
+// browser tests or the dedicated Documenti Emulator suite.
 const localRepositorySuites = [
   "tests/isolated/storage/localRepository.test.ts",
   "tests/isolated/storage/localRepository.hydration.test.ts",
@@ -87,10 +87,10 @@ export const trialCases = {
   },
   "password-policy": {
     "mutate": [
-      "tests/fixtures/firebaseAuth/passwordPolicy.ts"
+      "tests/fixtures/accountSession/passwordPolicy.ts"
     ],
     "testFiles": [
-      "tests/fixtures/firebaseAuth/passwordPolicy.test.ts"
+      "tests/fixtures/accountSession/passwordPolicy.test.ts"
     ]
   },
   "sync-batching": {
@@ -156,7 +156,7 @@ export const trialCases = {
   },
   "sync-failure": {
     "mutate": ["src/lib/sync/syncFailure.ts"],
-    "testFiles": ["tests/firebase/app_check_sync_semantics.test.ts"]
+    "testFiles": ["tests/sync/guest_merge_failure_classification.test.ts"]
   },
   "monthly-tombstones": {
     "mutate": ["src/lib/sync/monthlyEntityTombstones.ts"],

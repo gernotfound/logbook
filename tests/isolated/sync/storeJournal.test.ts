@@ -5,8 +5,8 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { installLegacyJournalWriter } from '../../../src/lib/sync/journalTransport';
 const sdk = vi.hoisted(() => ({ auth: { currentUser: { uid: 'A' } as { uid: string } | null }, save: vi.fn() }));
-vi.mock('../../fixtures/firebaseReplica/firebase', () => ({ auth: sdk.auth }));
-vi.mock('../../fixtures/firebaseReplica/db', () => ({ DB: { saveUserData: sdk.save } }));
+vi.mock('../../fixtures/accountReplica/accountClient', () => ({ auth: sdk.auth }));
+vi.mock('../../fixtures/accountReplica/db', () => ({ DB: { saveUserData: sdk.save } }));
 // This suite exercises sync/reconciliation under an authenticated account
 // with a current consent epoch. Revocation and epoch boundaries have their
 // own suites with the real policy and emulator Rules.
@@ -38,7 +38,7 @@ import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 const data = (height: number) => UserDataSchema.parse({ profile: { height } }) as unknown as UserData;
 const store = create<AppState>()((...args) => ({ ...createDataSlice(...args), ...createWorkoutSlice(...args), ...createSyncSlice(...args) }));
 const deferred = <T>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; };
-// This isolated suite models an explicitly mounted Firebase AuthProvider:
+// This isolated suite models an explicitly mounted Account AuthProvider:
  // the generic store no longer imports or installs the legacy cloud writer.
 let releaseWriter = () => {};
 beforeEach(() => {
@@ -363,7 +363,7 @@ describe('store with real IndexedDB commits', () => {
         expect((await readLocal('user:A'))?.pending).toHaveLength(1);
     });
 
-    it('settles a debounced save on local persistence failure without contacting Firestore', async () => {
+    it('settles a debounced save on local persistence failure without contacting Documenti', async () => {
         const saving = store.getState().saveUserData(data(171));
         const observed = expect(saving).rejects.toThrow('Archivio locale non leggibile');
         store.setState({ localPersistenceBlocked: true, syncHealth: 'failed' });

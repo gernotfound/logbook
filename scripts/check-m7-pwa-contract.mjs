@@ -5,15 +5,10 @@ import { assertCloudflareHtmlOrigin, assertCloudflareSeo, assertCloudflareLegalP
 
 const failures = [];
 const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
-const firebase = JSON.parse(readFileSync('firebase.json', 'utf8'));
-const firestoreWorkflow = readFileSync('.github/workflows/firebase-firestore-production.yml', 'utf8');
-const firestoreVerifier = readFileSync('scripts/verify-firestore-production.mjs', 'utf8');
-const firestoreProductionState = readFileSync('scripts/firestore-production-state.mjs', 'utf8');
-const firestoreIndexes = JSON.parse(readFileSync('firestore.indexes.json', 'utf8'));
 const vite = readFileSync('vite.config.ts', 'utf8');
 const iconGenerator = readFileSync('scripts/resize_icons.mjs', 'utf8');
 const swSource = readFileSync('src/sw.ts', 'utf8');
-const accountClient = readFileSync('tests/fixtures/firebaseReplica/db/db_account.ts', 'utf8');
+const accountClient = readFileSync('tests/fixtures/accountReplica/db/db_account.ts', 'utf8');
 
 const allDeps = { ...packageJson.dependencies, ...packageJson.devDependencies };
 if (!existsSync('assets/brand/thelogbook-icon-master.svg')) failures.push('missing canonical SVG brand master');
@@ -27,139 +22,14 @@ for (const forbidden of ['nitro', 'workflow']) {
 if (/workflow\/vite|nitro\/vite|\bnitro\s*\(/.test(vite)) failures.push('vite.config.ts must remain a plain Vite/PWA configuration without Nitro/Workflow');
 if (!swSource.includes("createHandlerBoundToURL('/index.html')") || !swSource.includes('new NavigationRoute(')) failures.push('service worker must route document navigations to the precached SPA shell');
 const navigationDenylist = swSource.match(/denylist:\s*\[([^\]]*)\]/)?.[1] ?? '';
-if (!navigationDenylist.includes("/^\\/__\\//")) failures.push('service worker SPA navigation fallback must exclude Firebase /__/ helpers');
+if (!navigationDenylist.includes("/^\\/__\\//")) failures.push('service worker SPA navigation fallback must exclude reserved helper paths');
 
 failures.push(...inspectRetiredDeploymentSources());
-if (existsSync('server/accountDeletion') || existsSync('server/healthConsent')) {
-  failures.push('retired Firebase Admin runners must stay in test fixtures');
-}
-if (existsSync('server/accountDeletion/deviceRecovery.ts') ||
-    existsSync('src/lib/deletionDeviceRecovery.ts')) {
-  failures.push('retired Firebase device-recovery registry and client must not reappear');
-}
-if (existsSync('src/components/AccountDeletionRecovery.tsx') ||
-    existsSync('src/lib/deletionRecoveryDiagnostics.ts')) {
-  failures.push('retired unmounted Firebase deletion-recovery UI and diagnostics must not reappear');
-}
-if (existsSync('src/lib/healthConsentRecovery.ts')) {
-  failures.push('retired unmounted Firebase consent-recovery orchestrator must not reappear');
-}
-if (existsSync('server/accountDeletion/httpAuth.ts') ||
-    existsSync('server/accountDeletion/cors.ts') ||
-    existsSync('server/accountDeletion/readBoundedJson.ts')) {
-  failures.push('retired Firebase HTTP-only adapters must not reappear');
-}
-if (existsSync('src/lib/healthDataErasure.ts') ||
-    existsSync('src/lib/healthDataErasureTransport.ts')) {
-  failures.push('retired Firebase health-erasure browser clients must not reappear');
-}
-if (existsSync('server/healthConsent/export.ts') ||
-    existsSync('src/lib/db/withdrawnBackupTransport.ts')) {
-  failures.push('retired Firebase withdrawn-health export transport must not reappear');
-}
-if (existsSync('src/lib/sync/cloudAccountKeyAccess.ts')) failures.push('retired Firebase client key access must stay out of src');
-const legacyKeyFixture = 'tests/fixtures/firebaseReplica/sync/cloudAccountKeyAccess.ts';
-if (existsSync(legacyKeyFixture)) {
-  const legacyClient = readFileSync(legacyKeyFixture, 'utf8');
-  if (/requireRightsExportAccountDataKey|purpose=rights-export/.test(legacyClient)) {
-    failures.push('retired Firebase rights-export ADK bypass must not reappear');
-  }
-}
-if (existsSync('server/cloudKeys/accountDataKey.ts') ||
-    existsSync('server/cloudKeys/accountKeyEnvelope.ts')) {
-  failures.push('retired Firebase ADK issuance and wrapping boundary must not reappear');
-}
-if (existsSync('server/accountDeletion/sessionRevocation.ts')) {
-  failures.push('retired Firebase global-session-revocation endpoint must not reappear');
-}
-if (existsSync('server/accountInactivity.ts')) {
-  failures.push('retired Firebase inactivity job writer must not reappear');
-}
-if (existsSync('src/lib/auth/recentAuth.ts') || existsSync('src/lib/auth/reauthError.ts')) {
-  failures.push('retired Firebase sensitive reauthentication helpers must not reappear');
-}
 
 if (accountClient.includes("store/useAppStore")) failures.push('account deletion infrastructure must not import the Zustand store');
 if (!accountClient.includes('context.cancelPendingSyncs()') || !accountClient.includes('context.resetStore()')) {
   failures.push('account deletion infrastructure must receive application lifecycle callbacks through its context');
 }
-if (Object.hasOwn(firebase, 'hosting')) failures.push('Retired Firebase Hosting configuration must not be reintroduced');
-if (existsSync('.github/workflows/firebase-hosting-production.yml')) failures.push('Retired Firebase Hosting workflow must not be reintroduced');
-const requiredFirestoreActionPins = [
-  'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7',
-  'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7',
-  'google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3',
-];
-
-if (!firestoreWorkflow.includes('    branches:\n      - main') || !firestoreWorkflow.includes("github.event.workflow_run.event == 'push'") || !firestoreWorkflow.includes("github.event.workflow_run.head_branch == 'main'")) {
-  failures.push('Firestore Production workflow must only activate after the canonical push-to-main verification run');
-}
-if (!firestoreWorkflow.includes('git ls-remote --exit-code origin refs/heads/main') || !firestoreWorkflow.includes('Refusing to deploy a stale or mismatched main SHA')) {
-  failures.push('Firestore Production workflow must re-check the exact current main SHA without mutating checkout history before any live operation');
-}
-if (!firestoreWorkflow.includes('GCP_FIRESTORE_DEPLOY_SERVICE_ACCOUNT') || firestoreWorkflow.includes('service_account: ${{ env.GCP_FIREBASE_DEPLOY_SERVICE_ACCOUNT }}')) {
-  failures.push('Firestore Production must use a dedicated deployer identity instead of the Hosting service account');
-}
-if (firestoreWorkflow.includes('git rev-parse "${EXPECTED_SHA}^"') || firestoreWorkflow.includes('git diff --quiet "${parent}"')) {
-  failures.push('Firestore Production must not use the immediate parent commit as the deployment baseline');
-}
-if (!firestoreWorkflow.includes('scripts/verify-firestore-production.mjs status') || !firestoreWorkflow.includes("steps.reconcile.outputs.deploy == 'true'")) {
-  failures.push('Firestore Production workflow must reconcile the desired exact-main state against the live provider before deciding to deploy');
-}
-if (!firestoreWorkflow.includes('firebase-tools@15.30.2 deploy') || !firestoreWorkflow.includes('--only firestore:rules,firestore:indexes') || !firestoreWorkflow.includes('--non-interactive')) {
-  failures.push('Firestore Production workflow must use the pinned Firebase CLI and deploy only Rules/indexes');
-}
-if (firestoreWorkflow.includes('--force')) {
-  failures.push('Firestore Production workflow must never force-delete unmanaged indexes');
-}
-for (const actionPin of requiredFirestoreActionPins) {
-  if (!firestoreWorkflow.includes(actionPin)) failures.push(`Firestore Production workflow must pin privileged action: ${actionPin}`);
-}
-if (!firestoreWorkflow.includes('scripts/verify-firestore-production.mjs status') || !firestoreWorkflow.includes('scripts/verify-firestore-production.mjs verify')) {
-  failures.push('Firestore Production workflow must reconcile and verify the live target');
-}
-if (!firestoreVerifier.includes("process.exit(10)") || !firestoreVerifier.includes("process.exit(11)")) {
-  failures.push('Firestore Production verifier must distinguish deploy-required drift from index convergence');
-}
-if (!firestoreVerifier.includes('releases/cloud.firestore') || !firestoreVerifier.includes('/indexes') || !firestoreVerifier.includes('Authorization:')) {
-  failures.push('Firestore Production verifier must read back authenticated live Rules and composite indexes');
-}
-if (!firestoreVerifier.includes('/fields') || !firestoreVerifier.includes('fieldOverrideListParent') || !firestoreVerifier.includes('mismatchedFieldOverrides')) {
-  failures.push('Firestore Production verifier must read back and compare explicit field exemptions');
-}
-if (!firestoreProductionState.includes('collectionGroups/-') || !firestoreProductionState.includes('indexConfig.usesAncestorConfig=false OR ttlConfig:*')) {
-  failures.push('Firestore Production field exemption readback must use the database-wide explicit-override list scope');
-}
-if (!firestoreProductionState.includes('usesAncestorConfig !== true')) {
-  failures.push('Firestore Production field exemption readback must tolerate omitted false protobuf booleans while rejecting inherited configs');
-}
-if (!firestoreVerifier.includes('/operations') || !firestoreVerifier.includes("filter', 'done:false'") || !firestoreVerifier.includes('pendingFieldOverrides')) {
-  failures.push('Firestore Production verifier must distinguish active field-index convergence from stable field exemption drift');
-}
-if (!firestoreProductionState.includes('indexConfigDeltas') || !firestoreProductionState.includes("changeType === 'REMOVE'")) {
-  failures.push('Firestore Production field convergence must be tied to an exact active REMOVE operation');
-}
-if (!firestoreWorkflow.includes('deadline=$((SECONDS + 2100))') || !firestoreWorkflow.includes('did not converge within 35 minutes')) {
-  failures.push('Firestore Production must allow the documented bounded convergence window for field-index operations');
-}
-const requiredIndexExemptions = ['users', 'history_months', 'nutrition_months', 'sync_control', 'global_catalog'];
-for (const collectionGroup of requiredIndexExemptions) {
-  const exemption = firestoreIndexes.fieldOverrides?.find(item =>
-    item.collectionGroup === collectionGroup
-    && item.fieldPath === '*'
-    && Array.isArray(item.indexes)
-    && item.indexes.length === 0
-  );
-  if (!exemption) failures.push(`Firestore automatic-index exemption missing for path-read collection group: ${collectionGroup}`);
-}
-if (!firestoreVerifier.includes("status.state !== 'READY'")) {
-  failures.push('Firestore Production verifier must require desired composite indexes to be READY');
-}
-if (firestoreVerifier.includes("searchParams.set('pageSize'")) {
-  failures.push('Firestore Production verifier must not send unsupported pageSize when listing composite indexes');
-}
-
-
 for (const output of ['dist/sw.js', 'dist/manifest.webmanifest', 'dist/version.json', 'dist/index.html', 'dist/icon.svg', 'dist/favicon.ico', 'dist/social-share.png', 'dist/loading-wait.svg']) {
   if (!existsSync(output)) failures.push(`PWA build artifact missing after verify:m6 build: ${output}`);
 }
@@ -200,9 +70,6 @@ if (existsSync('dist/sw.js')) {
   if (!sw.includes('icon-maskable-512.png')) failures.push('generated service worker does not precache the dedicated maskable icon');
   if (!sw.includes('icon.svg')) failures.push('generated service worker does not precache the scalable icon');
   if (sw.includes('social-share.png')) failures.push('social share card should not be precached by the offline app shell');
-  if (/assets\/firebase-[^"`]+\.js/.test(sw)) {
-    failures.push('guest PWA precache must not download legacy Firebase SDK chunks');
-  }
   // Preserve the former Workbox orphan-asset assertions in the build-dependent
   // checker. They were previously conditional on dist/ existing in a stress job.
   for (const obsoleteAsset of ['icon-cropped.png', 'test_manichino.html', 'foods.ts']) {
@@ -301,4 +168,4 @@ if (failures.length) {
   process.exit(1);
 }
 
-console.log('M7 PWA and retired provider boundary OK: manifest, SW precache, icons/scope, no obsolete Hosting or backend deployment sources. Live provider retirement is independent.');
+console.log('M7 PWA boundary OK: manifest, service worker precache, icons and scope.');

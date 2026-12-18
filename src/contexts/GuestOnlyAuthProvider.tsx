@@ -14,7 +14,7 @@ import { cancelLocalVaultReadiness } from '../lib/sync/secureArchiveUnlockFlow';
 import { lockVault } from '../lib/sync/secureArchiveSession';
 
 const legacyAccountUnavailable = async (): Promise<never> => {
-    throw new Error('L’accesso account è gestito da Kinde. I vecchi comandi Firebase non sono disponibili.');
+    throw new Error('L’accesso account è gestito da Kinde. Questa azione non è disponibile.');
 };
 
 function readActiveLocalGuest(): boolean {
@@ -26,7 +26,7 @@ function readActiveLocalGuest(): boolean {
 /**
  * This provider manages only the device-scoped guest. The authenticated P4
  * account realm is handled separately by KindeAccountSessionProvider.
- * Never synthesize a Firebase User or install an account owner from an
+ * Never synthesize a Account User or install an account owner from an
  * identity-only Kinde status.
  */
 export function GuestOnlyAuthProvider({ children }: { children: ReactNode }) {

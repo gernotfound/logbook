@@ -31,4 +31,4 @@ assertCloudflareHtmlOrigin(readFileSync('dist/index.html', 'utf8'), value);
 for (const file of ['about.html', 'privacy.html', 'terms.html']) {
   assertCloudflareLegalPageCanonical(file, readFileSync('dist/' + file, 'utf8'), value);
 }
-console.log('Cloudflare static assets prepared without legacy Firebase/Vercel configuration');
+console.log('Cloudflare static assets prepared without legacy account configuration');

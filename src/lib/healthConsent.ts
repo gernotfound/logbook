@@ -16,13 +16,13 @@ async function serverRequest(user: LegacyAuthenticatedPrincipal, method: 'GET' |
   const owner = userOwner(user.uid);
   const startingEpoch = captureSessionForOwner(owner).epoch;
   if (readLegacyHealthConsentUser() !== user) throw new Error('Sessione cambiata.');
-  const requestFirebaseHealthConsent = await loadLegacyHealthConsentTransport();
+  const requestAccountHealthConsent = await loadLegacyHealthConsentTransport();
   // Dynamic import is itself an async boundary. A→B→A before the transport
   // starts must not make a stale consent mutation current again.
   if (readLegacyHealthConsentUser() !== user || captureSessionForOwner(owner).epoch !== startingEpoch) {
     throw new Error('Sessione cambiata.');
   }
-  return requestFirebaseHealthConsent(user, method, body);
+  return requestAccountHealthConsent(user, method, body);
 }
 
 export type HealthConsentStatus = 'unregistered' | 'checking' | 'active' | 'withdrawn' | 'pending' | 'reaccepting' | 'recovery-required' | 'erasure-required' | 'stale-request' | 'error';

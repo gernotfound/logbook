@@ -8,14 +8,14 @@ const fixture = vi.hoisted(() => ({
   transactionCount: 0,
 }));
 
-vi.mock('../fixtures/firebaseReplica/server/accountDeletion/firebaseAdmin', async () => {
+vi.mock('../fixtures/accountReplica/server/accountDeletion/adminClient', async () => {
   const { makeHealthErasureAdminMock } = await import('./healthErasureJobFixture');
   return makeHealthErasureAdminMock(fixture);
 });
 
-import { Timestamp } from 'firebase-admin/firestore';
-import { processHealthDataErasure, readHealthDataErasureStatus, purgeExpiredCompletedHealthErasures } from '../fixtures/firebaseReplica/server/healthConsent/erasure';
-import { recordHealthConsentReacceptance, recordHealthConsentWithdrawal } from '../fixtures/firebaseReplica/server/healthConsent/withdrawal';
+import { Timestamp } from '../fixtures/localAdminRecords';
+import { processHealthDataErasure, readHealthDataErasureStatus, purgeExpiredCompletedHealthErasures } from '../fixtures/accountReplica/server/healthConsent/erasure';
+import { recordHealthConsentReacceptance, recordHealthConsentWithdrawal } from '../fixtures/accountReplica/server/healthConsent/withdrawal';
 import { LEGAL_VERSIONS } from '../../src/lib/legalVersions';
 import { resetHealthErasureFixture, enqueueRevokedHealthErasureJob, consentPath, markerPath } from './healthErasureJobFixture';
 
@@ -242,7 +242,7 @@ describe('trusted data-only erasure receipt retention', () => {
     });
     fixture.failQueryOnce = 'health_data_erasures';
     await expect(purgeExpiredCompletedHealthErasures(Date.now() + 30_000))
-      .rejects.toThrow('Injected Firestore outage');
+      .rejects.toThrow('Injected Documenti outage');
     expect(fixture.records.get(markerPath('blocked'))?.purgeAfter).toEqual(expired);
     expect(await purgeExpiredCompletedHealthErasures(Date.now() + 30_000)).toBe(0);
     expect(fixture.records.has(markerPath('blocked'))).toBe(true);

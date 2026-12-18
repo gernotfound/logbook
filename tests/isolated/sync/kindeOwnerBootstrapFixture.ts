@@ -4,8 +4,8 @@ import { afterEach, beforeEach, vi } from 'vitest';
 
 const catalogSource = vi.hoisted(() => ({ read: vi.fn() }));
 const claimSource = vi.hoisted(() => ({ claim: vi.fn() }));
-vi.mock('../../fixtures/firebaseReplica/firebase', () => {
-    throw Error('Kinde device bootstrap must not import Firebase');
+vi.mock('../../fixtures/accountReplica/accountClient', () => {
+    throw Error('Kinde device bootstrap must not import Account');
 });
 vi.mock('../../../src/lib/catalog/catalogService', () => ({ getCachedCatalog: catalogSource.read }));
 vi.mock('../../../src/lib/sync/kindeCandidateReplicaClaimBridge',

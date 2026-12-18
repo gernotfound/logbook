@@ -150,7 +150,7 @@ for (const phase of ['migrating', 'active'] as const) {
   });
 }
 
-test('two guest tabs cannot start Firebase signup or create a migration intent without explicit Kinde registration', async ({ page, context }) => {
+test('two guest tabs cannot start Account signup or create a migration intent without explicit Kinde registration', async ({ page, context }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Continua senza account' }).click();
   await expect(page.getByText('Aggiornamento Termini e Privacy')).toBeVisible();

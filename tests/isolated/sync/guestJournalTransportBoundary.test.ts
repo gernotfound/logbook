@@ -2,8 +2,8 @@ import 'fake-indexeddb/auto';
 import { clear, get } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => {
-    throw new Error('Guest journal must not initialize Firebase');
+vi.mock('../../fixtures/accountReplica/accountClient', () => {
+    throw new Error('Guest journal must not initialize Account');
 });
 
 const readGate = vi.hoisted(() => ({
@@ -24,7 +24,7 @@ vi.mock('../../../src/lib/sync/localArchiveBootstrap', async importOriginal => {
     };
 });
 
-import { DB } from '../../fixtures/firebaseReplica/db';
+import { DB } from '../../fixtures/accountReplica/db';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
@@ -59,7 +59,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe('Guest journal status without Firebase', () => {
+describe('Guest journal status without Account', () => {
     it('reports local success only after reading an encrypted durable archive', async () => {
         expect(await DB.saveUserData(initialData)).toMatchObject({ ok: false, status: 'failed' });
         await initializeLocal('guest', initialData);

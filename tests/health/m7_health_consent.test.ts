@@ -3,7 +3,7 @@ import consentWorker from '../../cloudflare/api/consent-worker.mjs';
 
 const origin = 'https://thelogbook.me';
 
-describe('Kinde/D1 consent boundary after retirement of Vercel consent Function', () => {
+describe('Kinde/D1 consent boundary after retirement of Hosting consent Function', () => {
   it('refuses the old path before touching auth or storage', async () => {
     const read = vi.fn();
     const auth = vi.fn();

@@ -11,7 +11,7 @@ const boundary = vi.hoisted(() => ({
     resetStore: vi.fn(),
 }));
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
+vi.mock('../../fixtures/accountReplica/accountClient', () => ({
     auth: {
         currentUser: {
             uid: 'test-user-id',
@@ -24,11 +24,11 @@ vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
     waitForPendingWrites: boundary.waitForPendingWrites,
 }));
 
-vi.mock('../../fixtures/firebaseReplica/appCheck', () => ({
+vi.mock('../../fixtures/accountReplica/appCheck', () => ({
     getLimitedUseAppCheckToken: boundary.getLimitedUseAppCheckToken,
 }));
 
-vi.mock('../../fixtures/firebaseReplica/sync/replicateJournal', () => ({
+vi.mock('../../fixtures/accountReplica/sync/replicateJournal', () => ({
     waitForJournalIdle: boundary.waitForJournalIdle,
 }));
 
@@ -38,8 +38,8 @@ vi.mock('../../../src/lib/sync/session', () => ({
     isCurrentSession: (session: { owner: string }) => session.owner === 'user:test-user-id',
 }));
 
-import { auth } from '../../fixtures/firebaseReplica/firebase';
-import { deleteAccount } from '../../fixtures/firebaseReplica/db/db_account';
+import { auth } from '../../fixtures/accountReplica/accountClient';
+import { deleteAccount } from '../../fixtures/accountReplica/db/db_account';
 import { isAccountDeletionPending, readAccountDeletionMarker } from '../../../src/lib/sync/accountGate';
 
 function response(status: number, body: unknown): Response {
@@ -63,7 +63,7 @@ describe('M7 client boundary: durable server-coordinated account deletion', () =
         localStorage.clear();
         boundary.getIdTokenResult.mockResolvedValue({
             authTime: new Date().toISOString(),
-            token: 'firebase-id-token',
+            token: 'account-id-token',
         });
         boundary.signOut.mockResolvedValue(undefined);
         boundary.ensureAppCheck.mockResolvedValue(undefined);
@@ -77,14 +77,14 @@ describe('M7 client boundary: durable server-coordinated account deletion', () =
         vi.stubGlobal('fetch', vi.fn());
     });
 
-    it('sends recent Firebase Auth + App Check, stores receipt before the request, and purges only after server complete', async () => {
+    it('sends recent Account Auth + App Check, stores receipt before the request, and purges only after server complete', async () => {
         const fetchMock = vi.mocked(fetch);
         let markerSeenDuringRequest = false;
         fetchMock.mockImplementationOnce(async (_input, init) => {
             markerSeenDuringRequest = isAccountDeletionPending('user:test-user-id');
             expect(init?.headers).toMatchObject({
-                authorization: 'Bearer firebase-id-token',
-                'x-firebase-appcheck': 'app-check-token',
+                authorization: 'Bearer account-id-token',
+                'x-capability-token': 'app-check-token',
             });
             const body = JSON.parse(String(init?.body)) as { receiptToken: string };
             expect(body.receiptToken).toMatch(/^[A-Za-z0-9_-]{43}$/);

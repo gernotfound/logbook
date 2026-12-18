@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { getDocFromServer, writeBatch } from 'firebase/firestore';
+import { getDocFromServer, writeBatch } from '../../fixtures/localDocumentStore';
 
-vi.unmock('../../fixtures/firebaseReplica/db');
+vi.unmock('../../fixtures/accountReplica/db');
 
 // This legacy hydration fixture has no published static catalog. Read the
 // existing durable catalog through the same provider-independent cache path,
@@ -146,25 +146,25 @@ describe('M3: Storage & Persistence Delta Isolation Suite', () => {
             expect(mockBatch.commit).toHaveBeenCalled();
             expect(capturedUserDocData).toBeDefined();
 
-            // The Firestore user document must not include either global exercise.
+            // The Documenti user document must not include either global exercise.
             expect(capturedUserDocData.library).toHaveLength(2);
             expect(capturedUserDocData.library.map((e: Exercise) => e.id).sort()).toEqual(
                 ['custom_ex_hack_squat', 'custom_ex_reverse_fly']
             );
 
-            // The Firestore user document must not include either global food.
+            // The Documenti user document must not include either global food.
             expect(capturedUserDocData.customFoods).toHaveLength(2);
             expect(capturedUserDocData.customFoods.map((f: Food) => f.id).sort()).toEqual(
                 ['custom_food_clear_whey', 'custom_food_rice_creme']
             );
 
             // Inspect the encoded sealed write, not the smaller decrypted business payload.
-            // JSON bytes are a conservative diagnostic, not Firestore's exact wire size.
+            // JSON bytes are a conservative diagnostic, not Documenti's exact wire size.
             expect(capturedSealedUserDoc).not.toBeNull();
             expect(new TextEncoder().encode(JSON.stringify(capturedSealedUserDoc)).byteLength).toBeLessThan(15000);
         });
 
-        it('persists modified catalog overrides and hidden IDs accurately to Firestore', async () => {
+        it('persists modified catalog overrides and hidden IDs accurately to Documenti', async () => {
             // Local fixture (seed is empty — commit e61a133)
             const globalExFixture: import('../../../src/types').CatalogExercise[] = [
                 { id: 'panca-piana-bilanciere', name: 'Panca Piana Bilanciere', muscles: ['chest'], trackingType: 'weight_reps', isDefault: true, setsCount: 4 },
@@ -271,10 +271,10 @@ describe('M3: Storage & Persistence Delta Isolation Suite', () => {
     });
 
     describe('DB.loadCloudPayload Catalog Resolution', () => {
-        it('hydrates user data from Firestore and resolves effective library and foods', async () => {
+        it('hydrates user data from Documenti and resolves effective library and foods', async () => {
             // Inject a fixture catalog so DB.loadCloudPayload can resolve effective library and foods.
             // seedExercises.json is intentionally empty (commit e61a133); the global catalog
-            // is normally fetched from Firestore. This simulates that post-fetch state.
+            // is normally fetched from Documenti. This simulates that post-fetch state.
             const globalExFixture: import('../../../src/types').CatalogExercise[] = [
                 { id: 'panca-piana-bilanciere', name: 'Panca Piana Bilanciere', muscles: ['chest'], trackingType: 'weight_reps', isDefault: true, setsCount: 4 },
                 { id: 'panca-declinata-bilanciere', name: 'Panca Declinata', muscles: ['chest'], trackingType: 'weight_reps', isDefault: true, setsCount: 3 },
@@ -291,7 +291,7 @@ describe('M3: Storage & Persistence Delta Isolation Suite', () => {
             } as any;
             await saveCatalogToCache(fixtureCatalog);
 
-            const mockFirestoreDoc = {
+            const mockDocumentiDoc = {
                 _schemaVersion: 1,
                 _sync: {
                     protocolVersion: 3,
@@ -326,7 +326,7 @@ describe('M3: Storage & Persistence Delta Isolation Suite', () => {
                 }
                 return {
                 exists: () => true,
-                data: () => sealTestCloudFixture(mockFirestoreDoc)
+                data: () => sealTestCloudFixture(mockDocumentiDoc)
             } as any;
             });
 

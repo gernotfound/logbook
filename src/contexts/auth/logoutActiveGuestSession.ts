@@ -24,7 +24,7 @@ type GuestLogoutDependencies = {
  * Guest logout is independent of the account identity provider. The initial
  * guest generation is captured before confirmation; a cross-tab replacement
  * must fail the same lock-protected check before revocation or deletion.
- * The caller provides the purge operation, not an OAuth/Firebase session.
+ * The caller provides the purge operation, not an OAuth/Account session.
  */
 export async function logoutActiveGuestSession({
     skipConfirm, isGuestRef, setIsGuest, setGuestMigrationStatus, purgeGuest,

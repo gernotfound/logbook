@@ -6,7 +6,7 @@ type AccountRealm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 
 /**
  * Same biometric editor as guest, but this writer belongs solely to the
- * verified Kinde realm. No Firebase AuthContext, global Zustand userData
+ * verified Kinde realm. No Account AuthContext, global Zustand userData
  * or legacy sync can serve as a fallback while account access is suspended.
  *
  * This adapter remains candidate-only until the complete account UI is

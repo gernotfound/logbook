@@ -12,7 +12,6 @@
 | **Google Cloud / OAuth** | Client Google dedicato al login tramite Kinde, Search Console e configurazione del progetto | Google Auth Platform e Search Console; non dedurre la pubblicazione OAuth dal solo pulsante nella PWA |
 | **IONOS e DNS Cloudflare** | Registrazione dominio e delega DNS; email/DNSSEC da conservare e validare separatamente | Console di registrar, autorità DNS e Cloudflare DNS; verificare propagazione e proprietà del dominio |
 | **GitHub** | Codice, branch, issue, release e CI/CodeQL; automazioni dei Worker | GitHub HEAD, PR, workflow exact-SHA e regole branch/ruleset |
-| **Controlli residui fuori dal target** | Non sono dipendenze applicative supportate; gate obbligatori ancora eseguiti | Solo per manutenzione o dismissione in mandato: [contratto dedicato](../../.agents/rules/residual-provider-checks.md) |
 
 ## Vincoli da non perdere
 

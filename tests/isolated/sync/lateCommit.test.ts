@@ -6,7 +6,7 @@ import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticated
 
 const catalogReader = vi.hoisted(() => ({ read: vi.fn() }));
 const remote = vi.hoisted(() => ({ apply: vi.fn(), appCheck: vi.fn(), pendingWrites: vi.fn(), auth: { currentUser: { uid: 'a' } } }));
-vi.mock('../../fixtures/firebaseReplica/firebase', () => ({ auth: remote.auth, getDb: () => ({}), ensureAppCheck: () => remote.appCheck(), waitForPendingWrites: () => remote.pendingWrites() }));
+vi.mock('../../fixtures/accountReplica/accountClient', () => ({ auth: remote.auth, getDb: () => ({}), ensureAppCheck: () => remote.appCheck(), waitForPendingWrites: () => remote.pendingWrites() }));
 // Isolate server consent transport with a verified active revision. The durable
 // generation and session fences remain real for delayed-ACK interleavings.
 vi.mock('../../../src/lib/healthConsent', async () => {
@@ -25,16 +25,16 @@ vi.mock('../../../src/lib/healthConsent', async () => {
     };
 });
 vi.mock('../../../src/lib/catalog/catalogService', () => ({ getCachedCatalog: catalogReader.read }));
-vi.mock('../../fixtures/firebaseReplica/sync/transactionWriter', () => ({ applyDocumentChanges: remote.apply }));
+vi.mock('../../fixtures/accountReplica/sync/transactionWriter', () => ({ applyDocumentChanges: remote.apply }));
 // Delayed-ACK tests use the real journal but isolate the independent online key transport.
-vi.mock('../../fixtures/firebaseReplica/sync/cloudAccountKeyAccess', () => ({
+vi.mock('../../fixtures/accountReplica/sync/cloudAccountKeyAccess', () => ({
     requireCloudAccountDataKey: vi.fn(async () => new Uint8Array(32).fill(18)),
 }));
 
 import { projectDocuments } from '../../../src/lib/sync/documentProjection';
 import { applySemanticOperations } from '../../../src/lib/sync/semanticProjection';
 import { markAccountDeletion, clearAccountDeletion } from '../../../src/lib/sync/accountGate';
-import { replicateJournal, waitForJournalIdle } from '../../fixtures/firebaseReplica/sync/replicateJournal';
+import { replicateJournal, waitForJournalIdle } from '../../fixtures/accountReplica/sync/replicateJournal';
 import { acknowledgeThrough, adoptReplicaCheckpoint, initializeLocal, commitLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { invalidateSession } from '../../../src/lib/sync/session';

@@ -3,7 +3,7 @@ import { clearAuthenticatedOwnerHint, readAuthenticatedOwnerHint, rememberAuthen
 import { storageOwner } from '../../../src/lib/sync/session';
 import { normalizeStorageOwner, userOwner } from '../../../src/lib/sync/owner';
 import { assertNoLocalPurge } from '../../../src/lib/sync/localPurgeFence';
-import { auth } from '../../fixtures/firebaseReplica/firebase';
+import { auth } from '../../fixtures/accountReplica/accountClient';
 
 describe('Authenticated owner identity and local purge fencing', () => {
     beforeEach(() => {
@@ -36,7 +36,7 @@ describe('Authenticated owner identity and local purge fencing', () => {
         },
     );
 
-    it('persists and clears a strict authenticated owner hint without consulting Firebase Auth', () => {
+    it('persists and clears a strict authenticated owner hint without consulting Account Auth', () => {
         expect(readAuthenticatedOwnerHint()).toBeNull();
         expect(rememberAuthenticatedOwner('abc')).toBe('user:abc');
         expect(readAuthenticatedOwnerHint()).toBe('user:abc');

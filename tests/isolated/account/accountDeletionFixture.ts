@@ -14,16 +14,16 @@ const boundary = vi.hoisted(() => ({
     fetch: vi.fn(),
 }));
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
+vi.mock('../../fixtures/accountReplica/accountClient', () => ({
     auth: boundary.auth,
     getDb: () => ({}),
     ensureAppCheck: async () => {},
     waitForPendingWrites: boundary.pending,
 }));
-vi.mock('../../fixtures/firebaseReplica/appCheck', () => ({ getLimitedUseAppCheckToken: boundary.appCheck }));
-vi.mock('../../fixtures/firebaseReplica/sync/replicateJournal', () => ({ waitForJournalIdle: boundary.idle }));
+vi.mock('../../fixtures/accountReplica/appCheck', () => ({ getLimitedUseAppCheckToken: boundary.appCheck }));
+vi.mock('../../fixtures/accountReplica/sync/replicateJournal', () => ({ waitForJournalIdle: boundary.idle }));
 
-import { purgeCompletedAccountLocalData } from '../../fixtures/firebaseReplica/db/db_account';
+import { purgeCompletedAccountLocalData } from '../../fixtures/accountReplica/db/db_account';
 import { invalidateSession } from '../../../src/lib/sync/session';
 import { readAccountDeletionMarker } from '../../../src/lib/sync/accountGate';
 
@@ -57,14 +57,14 @@ export function installSuccessfulServerFlow(onRequest?: (receiptToken: string) =
             const marker = readAccountDeletionMarker('user:a');
             expect(marker?.receiptToken).toBeTruthy();
             expect(body.receiptToken).toBe(marker?.receiptToken);
-            expect(headerValue(init.headers, 'authorization')).toBe('Bearer firebase-id-token');
-            expect(headerValue(init.headers, 'x-firebase-appcheck')).toBe('app-check-token');
+            expect(headerValue(init.headers, 'authorization')).toBe('Bearer account-id-token');
+            expect(headerValue(init.headers, 'x-capability-token')).toBe('app-check-token');
             onRequest?.(body.receiptToken ?? '');
             return response(202, { uid: 'a', status: 'requested', attempts: 1 });
         }
         expect(init?.method).toBe('GET');
         const marker = readAccountDeletionMarker('user:a');
-        expect(headerValue(init?.headers, 'x-firebase-appcheck')).toBe('app-check-token');
+        expect(headerValue(init?.headers, 'x-capability-token')).toBe('app-check-token');
         expect(headerValue(init?.headers, 'x-account-deletion-uid')).toBe('a');
         expect(headerValue(init?.headers, 'x-account-deletion-receipt')).toBe(marker?.receiptToken);
         return response(200, { uid: 'a', status: 'complete', attempts: 1 });
@@ -86,7 +86,7 @@ beforeEach(async () => {
     });
     vi.stubGlobal('fetch', boundary.fetch);
     vi.stubGlobal('navigator', { locks: { request: async (_name: string, _options: unknown, action: () => Promise<unknown>) => action() } });
-    boundary.token.mockResolvedValue({ authTime: new Date().toISOString(), token: 'firebase-id-token' });
+    boundary.token.mockResolvedValue({ authTime: new Date().toISOString(), token: 'account-id-token' });
     boundary.appCheck.mockResolvedValue('app-check-token');
     boundary.idle.mockResolvedValue(undefined);
     boundary.pending.mockResolvedValue(undefined);

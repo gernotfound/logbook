@@ -118,7 +118,7 @@ export function registerLegacyGuestBootstrapCatalogCases({
         expect(resolvedFoods[0].isCustom).toBe(true);
     });
 
-    it('M2.3: una sessione guest non viene azzerata dal callback Firebase non autenticato', async () => {
+    it('M2.3: una sessione guest non viene azzerata dal callback Account non autenticato', async () => {
         localStorage.setItem('logbook_is_guest', 'true');
 
         render(

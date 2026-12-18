@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'idb-keyval';
 import { act, renderHook } from '@testing-library/react';
-import { auth } from '../fixtures/firebaseReplica/firebase';
-import { DB } from '../fixtures/firebaseReplica/db';
+import { auth } from '../fixtures/accountReplica/accountClient';
+import { DB } from '../fixtures/accountReplica/db';
 import { UserDataSchema } from '../../src/lib/schema';
 import { calculateLoggedMealTotals } from '../../src/lib/nutrition/calculateLoggedMealTotals';
 import { activateGuestSession, captureSession, GUEST_SESSION_KEY, invalidateSession } from '../../src/lib/sync/session';
@@ -15,7 +15,7 @@ import { useAppStore } from '../../src/store/useAppStore';
 import type { UserData } from '../../src/types';
 
 const DATE = '2026-09-14';
-// This Firebase Auth test double supports a writable currentUser seam;
+// This Account Auth test double supports a writable currentUser seam;
 // its complete production User interface is not represented by the fixture.
 const authFixture = auth as unknown as { currentUser: { uid: string } | null };
 const parse = (value: unknown) => UserDataSchema.parse(value) as unknown as UserData;

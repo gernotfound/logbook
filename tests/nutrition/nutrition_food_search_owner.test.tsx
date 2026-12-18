@@ -5,7 +5,7 @@ import { useAppStore } from '../../src/store/useAppStore';
 import { useDialogStore } from '../../src/store/useDialogStore';
 import { UserDataSchema } from '../../src/lib/schema';
 import { captureSession, invalidateSession } from '../../src/lib/sync/session';
-import { auth } from '../fixtures/firebaseReplica/firebase';
+import { auth } from '../fixtures/accountReplica/accountClient';
 
 const previousData = useAppStore.getState().userData;
 const previousOwner = useAppStore.getState().dataOwner;

@@ -22,7 +22,7 @@ vi.mock('idb-keyval', async importOriginal => {
         update: <T>(key: IDBValidKey, updater: (value: T | undefined) => T) => idb.update(key, updater, store()),
     };
 });
-vi.mock('../../fixtures/firebaseReplica/firebase', () => { throw Error('Kinde must not initialize Firebase'); });
+vi.mock('../../fixtures/accountReplica/accountClient', () => { throw Error('Kinde must not initialize Account'); });
 
 import api from '../../cloudflare/retired-document-api-fixture.mjs';
 import kinde from '../../../cloudflare/auth/kinde-http-worker.mjs';

@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { User } from 'firebase/auth';
-import { auth } from '../../fixtures/firebaseReplica/firebase';
+import type { User } from '../../fixtures/localAccountSession';
+import { auth } from '../../fixtures/accountReplica/accountClient';
 import { invalidateSession } from '../../../src/lib/sync/session';
 import { refreshHealthConsent } from '../../../src/lib/healthConsent';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
-import { createAuthConsentLifecycleHandlers } from '../../fixtures/firebaseAuth/consentLifecycle';
+import { createAuthConsentLifecycleHandlers } from '../../fixtures/accountSession/consentLifecycle';
 
 type LifecycleOptions = Partial<Pick<Parameters<typeof createAuthConsentLifecycleHandlers>[0],
   'isMounted' | 'isBootstrapInFlight'>>;
