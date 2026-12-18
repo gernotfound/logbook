@@ -2429,10 +2429,12 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                 expect(returned.snapshot()?.data.activeWorkout?.exercises).toEqual([]);
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
                 sealedAfterReturn = localStorage.getItem(slot);
-                online = returned.snapshot()?.data.activeWorkout;
+                const observed = returned.snapshot()?.data.activeWorkout;
+                if (observed) online = observed;
                 resumed.close();
             } finally { returned.close(); }
 
+            if (!online) throw new Error('Seduta online assente.');
             expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 2),
                 operation: { type: 'active-workout.set', workout: { ...online, routineName: 'Seduta aggiornata' } },
             })).toEqual({ kind: 'acknowledged' });
