@@ -55,7 +55,6 @@ const APP_CHECK_STRINGS = {
 } as const;
 
 let appCheckInstance: AppCheck | null = null;
-let isSupportedCached: boolean | null = null;
 let isFallbackOfflineMode = false;
 let lastToken: AppCheckTokenResult | null = null;
 let lastTokenError: string | null = null;
@@ -191,7 +190,6 @@ export function ensureAppCheckProvider(
     if (!siteKey || siteKey.trim() === '') {
         console.warn(APP_CHECK_STRINGS.missingSiteKeyWarning);
         isFallbackOfflineMode = true;
-        isSupportedCached = runtimeSupportsAppCheck();
         lastTokenRetryable = false;
         lastFailure = null;
         appCheckPhase = 'disabled';
@@ -199,7 +197,6 @@ export function ensureAppCheckProvider(
     }
 
     const supported = runtimeSupportsAppCheck();
-    isSupportedCached = supported;
     if (!supported) {
         console.warn('[AppCheck] Ambiente non supportato da reCAPTCHA Enterprise. Attivazione modalità locale offline.');
         isFallbackOfflineMode = true;
