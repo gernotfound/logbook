@@ -14,7 +14,6 @@ import {
 import { distinctDocumentCount, MAX_SYNC_DOCUMENTS_PER_TRANSACTION } from '../../../../src/lib/sync/syncBatching';
 import { CloudCiphertextError } from '../../../../src/lib/sync/cloudDocumentCipher';
 import { prepareEncryptedDocumentChanges } from '../../../../src/lib/sync/cloudMergeEngine';
-export { CloudDataIntegrityError } from '../../../../src/lib/sync/cloudBusinessIntegrity';
 
 export interface TransactionOutcome { documents: Map<string, DocumentData>; syncMeta: Record<string, SyncMeta> }
 

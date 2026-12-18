@@ -51,16 +51,6 @@ export function resetTestAccountSession(): void {
   auth.currentUser = createUser();
 }
 
-export class GoogleAuthProvider {
-  setCustomParameters = vi.fn();
-}
-
-export const EmailAuthProvider = {
-  credential: vi.fn((email: string, password: string) => ({ email, password })),
-};
-
-export const provider = new GoogleAuthProvider();
-
 export function getAuth() {
   return auth;
 }
@@ -77,9 +67,6 @@ export const signInWithEmailAndPassword = vi.fn(async (_session: unknown, email 
 
 export const createUserWithEmailAndPassword = vi.fn(async (_session: unknown, email = 'test@example.com', _password?: string) => signIn({ email, verified: false }));
 
-export const reauthenticateWithCredential = vi.fn().mockResolvedValue(undefined);
-export const reauthenticateWithPopup = vi.fn().mockResolvedValue(undefined);
-export const reauthenticateWithRedirect = vi.fn().mockResolvedValue(undefined);
 export const reload = vi.fn().mockResolvedValue(undefined);
 export const sendEmailVerification = vi.fn().mockResolvedValue(undefined);
 export const validatePassword = vi.fn().mockResolvedValue({
@@ -108,8 +95,3 @@ export const onAuthStateChanged = vi.fn((
   callback(session.currentUser);
   return () => { listeners.delete(callback); };
 });
-
-export const setPersistence = vi.fn().mockResolvedValue(undefined);
-export const browserLocalPersistence = {};
-export const browserPopupRedirectResolver = { name: 'browser-popup-redirect-resolver' };
-export const indexedDBLocalPersistence = {};

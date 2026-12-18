@@ -11,7 +11,9 @@ export const TARGETS = Object.freeze({
     name: 'thelogbook-prod-app-eu-fresh-20261129',
     id: '347ead53-e44d-4507-8c8f-94d1d3bf1fd5',
     dir: new URL('../cloudflare/api/migrations/', import.meta.url),
-    hash: '5e7196f3439ca7ca7d4ee74e2eea94b2ec5ed3c0ca42c955e7ff67a4fd92ac7e',
+    // Reviewed again on 19/12/2026: the consent migration comment no longer
+    // names a previous provider. The SQL statements are unchanged.
+    hash: '6432015a04194f4cde19a930480465ef9956a8501a6db0522deafc81043ab0d3',
     singleton: ['kinde_inactivity_control',
       'kinde_account_erasure_scheduler', 'erasure_dispatch_control',
       'kinde_inactivity_scan_checkpoint', 'kinde_inactivity_enqueue_checkpoint'],

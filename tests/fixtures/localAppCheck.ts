@@ -9,4 +9,3 @@ export class ReCaptchaEnterpriseProvider {
 }
 export const getToken = vi.fn().mockResolvedValue({ token: 'mock-token' });
 export const getLimitedUseToken = vi.fn().mockResolvedValue({ token: 'mock-limited-use-token' });
-export const isSupported = vi.fn().mockResolvedValue(true);

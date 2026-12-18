@@ -57,22 +57,16 @@ function createBatch() {
 
 export const writeBatch = vi.fn(() => createBatch());
 export const getDocumenti = vi.fn(() => ({}));
-export const initializeDocumenti = vi.fn(() => ({}));
-export const memoryLocalCache = vi.fn(() => ({}));
 export const waitForPendingWrites = vi.fn().mockResolvedValue(undefined);
 export const doc = vi.fn((_db: unknown, ...parts: string[]) => ({ path: parts.join('/') }));
-export const setDoc = vi.fn(async (ref: { path?: string }, data: unknown) => { documentMockStore[refPath(ref)] = structuredClone(data); });
-export const deleteDoc = vi.fn(async (ref: { path?: string }) => { delete documentMockStore[refPath(ref)]; });
 export const collection = vi.fn((_db: unknown, ...parts: string[]) => ({ path: parts.join('/') }));
 const emptyPage = () => ({ docs: [] as QueryDocumentSnapshot[], size: 0 });
-export const getDocs = vi.fn(async (..._args: unknown[]) => emptyPage());
 export const getDocsFromServer = vi.fn(async (..._args: unknown[]) => emptyPage());
 export const documentId = vi.fn(() => '__name__');
 export const orderBy = vi.fn((..._args: unknown[]) => ({}));
 export const limit = vi.fn((..._args: unknown[]) => ({}));
 export const startAfter = vi.fn((..._args: unknown[]) => ({}));
 export const query = vi.fn((ref: unknown, ..._constraints: unknown[]) => ref);
-export const deleteField = vi.fn();
 
 export const runTransaction = vi.fn(async <T>(_db: unknown, callback: (tx: {
   get: (ref: { path?: string }) => Promise<ReturnType<typeof snapshot>>;

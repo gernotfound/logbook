@@ -46,18 +46,6 @@ export interface AppCheckResult {
     error?: unknown;
 }
 
-export interface AppCheckStatusDetails {
-    initialized: boolean;
-    providerInitialized: boolean;
-    supported: boolean;
-    fallbackOffline: boolean;
-    hasToken: boolean;
-    tokenAvailable: boolean;
-    tokenError: string | null;
-    provider: 'ReCaptchaEnterpriseProvider' | 'none';
-    phase: AppCheckPhase;
-}
-
 const APP_CHECK_STRINGS = {
     unsupportedTitle: 'Verifica di sicurezza non supportata',
     unsupportedMessage: 'Il browser o la modalità di navigazione attuale non supportano i controlli di sicurezza necessari per la sincronizzazione cloud. TheLogBook continuerà a funzionare regolarmente in modalità locale offline sul tuo dispositivo.',
@@ -138,7 +126,7 @@ function isRetryableTokenError(error: unknown): boolean {
     ].some(marker => text.includes(marker));
 }
 
-export class AppCheckLimitedUseTokenError extends Error {
+class AppCheckLimitedUseTokenError extends Error {
     readonly code = 'app-check-limited-use-unavailable';
     readonly providerCode: string | null;
     readonly status: number | null;
@@ -287,38 +275,6 @@ export async function initAppCheck(
 }
 
 
-export function isAppCheckActive(): boolean {
-    return appCheckInstance !== null && Boolean(lastToken?.token) && !isFallbackOfflineMode;
-}
-
-export function isAppCheckFallbackOffline(): boolean {
-    return isFallbackOfflineMode;
-}
-
-export async function getAppCheckToken(forceRefresh = false): Promise<string | null> {
-    if (!appCheckInstance) return null;
-    try {
-        const tokenResult = await getToken(appCheckInstance, forceRefresh);
-        lastToken = tokenResult;
-        lastTokenError = null;
-        lastTokenRetryable = false;
-        lastFailure = null;
-        isFallbackOfflineMode = false;
-        appCheckPhase = 'token-ready';
-        return tokenResult.token;
-    } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : 'Token App Check non disponibile';
-        console.error('[AppCheck] Errore durante il recupero del token:', error);
-        lastToken = null;
-        lastTokenError = message;
-        lastTokenRetryable = isRetryableTokenError(error);
-        lastFailure = error;
-        isFallbackOfflineMode = true;
-        appCheckPhase = 'token-error';
-        return null;
-    }
-}
-
 export async function getLimitedUseAppCheckToken(): Promise<string> {
     if (!appCheckInstance) {
         throw new AppCheckLimitedUseTokenError(
@@ -343,30 +299,4 @@ export async function getLimitedUseAppCheckToken(): Promise<string> {
         if (error instanceof AppCheckLimitedUseTokenError) throw error;
         throw new AppCheckLimitedUseTokenError(error);
     }
-}
-
-export function getAppCheckStatus(): AppCheckStatusDetails {
-    const tokenAvailable = Boolean(lastToken?.token);
-    return {
-        initialized: appCheckInstance !== null,
-        providerInitialized: appCheckInstance !== null,
-        supported: isSupportedCached === true,
-        fallbackOffline: isFallbackOfflineMode,
-        hasToken: tokenAvailable,
-        tokenAvailable,
-        tokenError: lastTokenError,
-        provider: appCheckInstance ? 'ReCaptchaEnterpriseProvider' : 'none',
-        phase: appCheckPhase,
-    };
-}
-
-export function resetAppCheckStateForTesting(): void {
-    appCheckInstance = null;
-    isSupportedCached = null;
-    isFallbackOfflineMode = false;
-    lastToken = null;
-    lastTokenError = null;
-    lastTokenRetryable = false;
-    lastFailure = null;
-    appCheckPhase = 'uninitialized';
 }

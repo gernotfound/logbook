@@ -1,13 +1,9 @@
 import {
     auth,
-    EmailAuthProvider,
     signInWithPopup,
     signInWithRedirect,
     signInWithEmailAndPassword,
     createUserWithEmailAndPassword,
-    reauthenticateWithCredential,
-    reauthenticateWithPopup,
-    reauthenticateWithRedirect,
     reload,
     sendEmailVerification,
     validatePassword,
@@ -18,7 +14,7 @@ import {
 import { waitForPendingWrites } from '../localDocumentStore';
 import { ensureAppCheckProvider, initAppCheck, type AppCheckResult } from './appCheck';
 
-export const appHandle = {};
+const appHandle = {};
 
 // Do not initialize reCAPTCHA on module import. The Kinde-first guest
 // runtime still imports legacy account modules but must not invoke external
@@ -26,7 +22,7 @@ export const appHandle = {};
 // client, while ensureAppCheck() initializes it before credential acquisition.
 // Both protected cloud operations fail closed when App Check cannot initialize.
 
-export class AppCheckUnavailableError extends Error {
+class AppCheckUnavailableError extends Error {
     readonly code = 'app-check-unavailable';
     readonly phase: AppCheckResult['phase'];
     readonly retryable: boolean;
@@ -47,7 +43,7 @@ export class AppCheckUnavailableError extends Error {
 // for the lifetime of the page. Production cloud callers fail closed when App
 // Check is unavailable; non-production runs may omit the site key so emulator and
 // deterministic persistence tests can exercise documents without reCAPTCHA.
-export let appCheckPromise: Promise<AppCheckResult> | null = null;
+let appCheckPromise: Promise<AppCheckResult> | null = null;
 export const ensureAppCheck = (): Promise<AppCheckResult> => {
     if (!appCheckPromise) {
         const inFlight = initAppCheck(appHandle).then((result) => {
@@ -93,14 +89,10 @@ const provider = {
 export {
     auth,
     provider,
-    EmailAuthProvider,
     signInWithPopup,
     signInWithRedirect,
     signInWithEmailAndPassword,
     createUserWithEmailAndPassword,
-    reauthenticateWithCredential,
-    reauthenticateWithPopup,
-    reauthenticateWithRedirect,
     reload,
     sendEmailVerification,
     validatePassword,

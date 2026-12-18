@@ -1,6 +1,6 @@
 import type { DocumentSnapshot, QueryDocumentSnapshot, Transaction } from '../../../localAdminRecords.js';
 
-export interface AdminQuery {
+interface AdminQuery {
   id: string;
   doc(id?: string): AdminDocument;
   where(field: unknown, op: string, value: unknown): AdminQuery;
@@ -12,7 +12,7 @@ export interface AdminQuery {
   listDocuments(): Promise<AdminDocument[]>;
 }
 
-export interface AdminDocument {
+interface AdminDocument {
   id: string;
   path: string;
   get(): Promise<DocumentSnapshot>;
