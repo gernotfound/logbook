@@ -1252,6 +1252,76 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
+    it('drops only a confirmed profile conflict and keeps a newer edit plus an unverified save', async () => {
+        // The second open is the late cleanup: only a field whose basis no longer
+        // matches is removed. A newer compatible edit stays, and a save that never
+        // received a receipt stays submitted instead of being cleared.
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const client = firstPartySession(f, (_path, _init, response) => response);
+            const options = { ...client, expected: principal };
+            const started = await openKindeOnlineFitnessRealm(options);
+            const slot = protectedDeviceKey('draft_profile', owner);
+            try {
+                const draft = await started.openProfileDraft();
+                draft.write('height', '184');
+                draft.write('dob', '2000-01-01');
+            } finally { started.close(); }
+            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
+                operation: { type: 'profile.patch', patch: { height: '190' } } })).toEqual({ kind: 'acknowledged' });
+
+            const opened = await openKindeOnlineFitnessRealm(options);
+            try {
+                const recovered = await opened.openProfileDraft();
+                expect(recovered.initial.edits.height).toBeUndefined();
+                expect(recovered.initial.edits.dob).toEqual({ basis: null, value: '2000-01-01' });
+                expect(opened.snapshot()?.data.profile?.height).toBe('190');
+                recovered.write('dob', '2001-02-02');
+                recovered.write('gender', 'F');
+            } finally { opened.close(); }
+
+            const checked = await openKindeOnlineFitnessRealm(options);
+            try {
+                const kept = await checked.openProfileDraft();
+                expect(kept.initial).toEqual({ submitted: false, edits: {
+                    dob: { basis: null, value: '2001-02-02' }, gender: { basis: null, value: 'F' },
+                } });
+                expect(checked.snapshot()?.data.profile).toMatchObject({ height: '190' });
+                expect(checked.snapshot()?.data.profile?.dob).toBeUndefined();
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+            } finally { checked.close(); }
+
+            const blocked: typeof fetch = (input, init) => String(input) === '/v1/sync/online/commit'
+                ? Promise.reject(Error('not delivered')) : client.send(input, init);
+            const saving = await openKindeOnlineFitnessRealm({ ...options, send: blocked });
+            try {
+                const draft = await saving.openProfileDraft();
+                expect(await saving.saveProfileDraft(draft)).toMatchObject({ outcome: { kind: 'local-pending' }, draftCleared: false });
+            } finally { saving.close(); }
+            const sealed = localStorage.getItem(slot);
+            expect(sealed).toMatch(/^tlb-sealed:v1:/);
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+
+            const issued = await issueVerifiedSession(f.db, uid);
+            f.sessions.set(uid, { cookies: issued.setCookies.map((value: string) => value.split(';')[0]).join('; '),
+                csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
+            const next = await openKindeOnlineFitnessRealm({ ...firstPartySession(f, (_path, _init, response) => response), expected: principal });
+            try {
+                const pending = await next.openProfileDraft();
+                expect(pending.initial.submitted).toBe(true);
+                expect(pending.initial.edits.dob).toEqual({ basis: null, value: '2001-02-02' });
+                expect(pending.initial.edits.gender).toEqual({ basis: null, value: 'F' });
+                expect(pending.initial.edits.height).toBeUndefined();
+                expect(localStorage.getItem(slot)).toBe(sealed);
+                expect(next.snapshot()?.data.profile).toMatchObject({ height: '190' });
+                expect(next.snapshot()?.data.profile?.dob).toBeUndefined();
+                expect(next.snapshot()?.data.profile?.gender).toBeUndefined();
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+            } finally { next.close(); }
+        } finally { f.close(); }
+    });
+
     it('preserves raw planning input across realm closure and a replacement session, then saves only on explicit action', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
