@@ -2,9 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 describe('Retired usage analytics boundary', () => {
-  it('does not ship Google or Vercel Analytics initialization', () => {
+  it('does not ship Google or Hosting Analytics initialization', () => {
     const main = readFileSync('src/main.tsx', 'utf8');
-    const firebase = readFileSync('tests/fixtures/firebaseReplica/firebase.ts', 'utf8');
     const settings = readFileSync('src/components/SettingsView.tsx', 'utf8');
     const privacyTab = readFileSync('src/components/Settings/PrivacySettingsTab.tsx', 'utf8');
     const workflow = readFileSync('.github/workflows/cloudflare-candidate.yml', 'utf8');
@@ -15,15 +14,12 @@ describe('Retired usage analytics boundary', () => {
     expect(existsSync('src/lib/analyticsConsent.ts')).toBe(false);
     expect(main).not.toContain('initOptionalGoogleAnalytics');
     expect(main).not.toContain('logbook_ga4_consent_v1');
-    expect(firebase).not.toContain('measurementId');
-    expect(main).not.toContain('firebase/analytics');
-    expect(firebase).not.toContain('firebase/analytics');
+    expect(main).not.toContain('measurementId');
     expect(settings).not.toContain('analyticsConsent');
     expect(privacyTab).not.toContain('analytics-toggle');
-    expect(workflow).not.toContain('VITE_FIREBASE_MEASUREMENT_ID');
-    expect(env).not.toContain('VITE_FIREBASE_MEASUREMENT_ID');
-    expect(app).not.toContain('@vercel/analytics');
-    expect(app).not.toContain('@vercel/speed-insights');
+    expect(workflow).not.toContain('MEASUREMENT_ID');
+    expect(env).not.toContain('MEASUREMENT_ID');
+    expect(app).not.toContain('speed-insights');
   });
 
   it('does not document retired GA4 consent as an available right or retained preference', () => {
@@ -44,9 +40,8 @@ describe('Retired usage analytics boundary', () => {
     expect(csp).toBeDefined();
     expect(csp).not.toContain('googletagmanager.com');
     expect(csp).not.toContain('google-analytics.com');
-    // The guest/Kinde frontend has no external Firebase identity transport.
+    // The guest/Kinde frontend has no external Account identity transport.
     expect(csp).not.toContain('identitytoolkit.googleapis.com');
-    expect(csp).not.toContain('firebaseappcheck.googleapis.com');
     expect(csp).toMatch(/(?:^|; )connect-src 'self';/);
   });
 });

@@ -26,14 +26,14 @@ const mocked = vi.hoisted(() => {
   };
 });
 
-vi.mock('../../fixtures/firebaseReplica/server/accountDeletion/jobStore', () => mocked);
+vi.mock('../../fixtures/accountReplica/server/accountDeletion/jobStore', () => mocked);
 
 import {
   ACCOUNT_DELETION_INTERACTIVE_BUDGET_MS,
   ACCOUNT_DELETION_INTERACTIVE_SAFETY_BUFFER_MS,
-} from '../../fixtures/firebaseReplica/server/accountDeletion/budget';
-import { processAccountDeletion } from '../../fixtures/firebaseReplica/server/accountDeletion/runner';
-import { PRIVATE_ACCOUNT_COLLECTIONS } from '../../fixtures/firebaseReplica/server/accountDeletion/types';
+} from '../../fixtures/accountReplica/server/accountDeletion/budget';
+import { processAccountDeletion } from '../../fixtures/accountReplica/server/accountDeletion/runner';
+import { PRIVATE_ACCOUNT_COLLECTIONS } from '../../fixtures/accountReplica/server/accountDeletion/types';
 
 describe('M7 native account deletion runner', () => {
   beforeEach(() => {
@@ -130,7 +130,7 @@ describe('M7 native account deletion runner', () => {
   });
 
   it('marks transient collection failures retryable without advancing to root or Auth', async () => {
-    mocked.deletePrivateCollectionPage.mockRejectedValueOnce(new Error('transient Firestore failure'));
+    mocked.deletePrivateCollectionPage.mockRejectedValueOnce(new Error('transient Documenti failure'));
 
     await expect(processAccountDeletion('uid-c', Date.now() + 60_000, { leaseOwner: 'lease-c' })).resolves.toBe('failed');
 
@@ -139,7 +139,7 @@ describe('M7 native account deletion runner', () => {
     expect(mocked.markDeletionFailed).toHaveBeenCalledWith(
       'uid-c',
       'collection:history_months',
-      expect.objectContaining({ message: 'transient Firestore failure' }),
+      expect.objectContaining({ message: 'transient Documenti failure' }),
       true,
       'lease-c',
     );
@@ -182,7 +182,7 @@ describe('M7 native account deletion runner', () => {
   });
 
   it('retries after an interrupted completion write without reporting a false success', async () => {
-    mocked.markDeletionComplete.mockRejectedValueOnce(new Error('Firestore unavailable after Auth delete'));
+    mocked.markDeletionComplete.mockRejectedValueOnce(new Error('Documenti unavailable after Auth delete'));
     await expect(processAccountDeletion('uid-auth', Date.now() + 60_000, {
       leaseOwner: 'lease-auth',
     })).resolves.toBe('failed');

@@ -9,7 +9,7 @@ import SessionExerciseCard from '../../../src/components/Training/session/Sessio
 import SessionSetRow from '../../../src/components/Training/session/SessionSetRow';
 
 import * as nutritionCalc from '../../../src/lib/calc/nutrition';
-import { DB } from '../../fixtures/firebaseReplica/db';
+import { DB } from '../../fixtures/accountReplica/db';
 import type { UserData, WorkoutSession } from '../../../src/types';
 import { captureSession } from '../../../src/lib/sync/session';
 import { markTabSnapshotClean } from '../../../src/lib/sync/tabSnapshotCausality';
@@ -18,7 +18,7 @@ import { UserDataSchema } from '../../../src/lib/schema';
 import { idbStore } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { AuthContext, defaultAuthContext } from '../../../src/contexts/AuthContextDef';
-import { auth } from '../../fixtures/firebaseReplica/firebase';
+import { auth } from '../../fixtures/accountReplica/accountClient';
 
 // Mounted sessions in production always have a current-owner AuthProvider.
 // This small account context avoids triggering an unrelated auth hydration in memoization tests.

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { acquireCloudflareAccountKeyCandidate } from '../../../src/lib/sync/cloudflareAccountKeyCandidate';
 import * as material from '../../../src/lib/sync/cloudAccountKeyMaterial';
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => { throw new Error('Candidate key transport must not initialize Firebase'); });
+vi.mock('../../fixtures/accountReplica/accountClient', () => { throw new Error('Candidate key transport must not initialize Account'); });
 
 const UID = 'k_' + 'a'.repeat(43);
 const OTHER = 'k_' + 'b'.repeat(43);
@@ -31,7 +31,7 @@ async function failure(promise: Promise<unknown>, retryable = false) {
 afterEach(() => vi.restoreAllMocks());
 
 describe('candidate Workers account-key transport', () => {
-    it('fetches a fresh owner-bound key for each operation, without Firebase or a cache', async () => {
+    it('fetches a fresh owner-bound key for each operation, without Account or a cache', async () => {
         const send = vi.fn<typeof fetch>().mockImplementation(async () => json());
         const first = await acquireCloudflareAccountKeyCandidate(options(send));
         const second = await acquireCloudflareAccountKeyCandidate(options(send));
@@ -46,7 +46,7 @@ describe('candidate Workers account-key transport', () => {
         expect(init?.body).toBeUndefined();
         expect(new Headers(init?.headers).get('x-csrf-token')).toBe(csrf);
         expect(new Headers(init?.headers).get('authorization')).toBeNull();
-        expect(new Headers(init?.headers).get('x-firebase-appcheck')).toBeNull();
+        expect(new Headers(init?.headers).get('x-capability-token')).toBeNull();
         first.fill(0); second.fill(0);
     });
 

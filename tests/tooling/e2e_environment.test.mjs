@@ -4,16 +4,13 @@ import { needsAlternatePwaBuild } from '../../scripts/e2e-safari-workers.mjs';
 import { withoutLegacyBackend } from '../../scripts/public-frontend-environment.mjs';
 
 describe('E2E runner isolation', () => {
-  it('replaces inherited Production Firebase and API addresses and removes deployment secrets', () => {
+  it('replaces inherited API addresses and removes deployment secrets', () => {
     const inherited = {
       PATH: '/usr/bin',
       CI: 'true',
-      VITE_FIREBASE_PROJECT_ID: 'production-project',
       VITE_ACCOUNT_DELETION_API_ORIGIN: 'https://production.example',
       VITE_ACCOUNT_INACTIVITY_TRACKING: 'true',
       VITE_EXTRA_FUTURE_ENDPOINT: 'https://production.example',
-      FIREBASE_HOSTING_DEPLOY: 'production',
-      FIREBASE_ADMIN_PRIVATE_KEY: 'private',
       GOOGLE_APPLICATION_CREDENTIALS: '/secrets/service-account.json',
       CRON_SECRET: 'secret',
       PUBLIC_CANDIDATE_APP_ORIGIN: 'https://thelogbook-frontend.example.workers.dev',
@@ -22,55 +19,39 @@ describe('E2E runner isolation', () => {
       LOGBOOK_TEST_URL: 'https://retired.example',
       CLOUDFLARE_APP_ORIGIN: 'https://retired.example',
       PUBLIC_APP_ORIGIN: 'https://retired.example',
-      FIREBASE_CONFIG: 'synthetic',
       GCLOUD_PROJECT: 'synthetic',
       GOOGLE_CLOUD_PROJECT: 'synthetic',
     };
     const safe = createIsolatedE2eEnvironment(inherited);
     expect(safe.PATH).toBe('/usr/bin');
     expect(safe.CI).toBe('true');
-    expect(safe.VITE_FIREBASE_API_KEY).toBe('');
-    expect(safe.VITE_FIREBASE_AUTH_DOMAIN).toBe('');
-    expect(safe.VITE_FIREBASE_PROJECT_ID).toBe('');
-    expect(safe.VITE_FIREBASE_APP_ID).toBe('');
     expect(safe.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY).toBe('');
     expect(safe.VITE_ACCOUNT_DELETION_API_ORIGIN).toBe('');
     expect(safe.VITE_ACCOUNT_INACTIVITY_TRACKING).toBe('false');
     expect(safe.VITE_EXTRA_FUTURE_ENDPOINT).toBeUndefined();
-    expect(safe.FIREBASE_HOSTING_DEPLOY).toBeUndefined();
-    expect(safe.FIREBASE_ADMIN_PRIVATE_KEY).toBeUndefined();
     expect(safe.GOOGLE_APPLICATION_CREDENTIALS).toBeUndefined();
     expect(safe.CRON_SECRET).toBeUndefined();
     expect(safe.PUBLIC_CANDIDATE_APP_ORIGIN).toBeUndefined();
     expect(safe.PUBLIC_APP_ORIGIN).toBeUndefined();
-    expect(safe.FIREBASE_CONFIG).toBeUndefined();
     expect(safe.GCLOUD_PROJECT).toBeUndefined();
     expect(safe.GOOGLE_CLOUD_PROJECT).toBeUndefined();
     expect(safe.LOGBOOK_TEST_URL).toBeUndefined();
     expect(safe.CLOUDFLARE_APP_ORIGIN).toBeUndefined();
     expect(safe.LOGBOOK_E2E_NEXT_URL).toBeUndefined();
     expect(safe.LOGBOOK_E2E_NEXT_VERSION).toBeUndefined();
-    expect(inherited.VITE_FIREBASE_PROJECT_ID).toBe('production-project');
+    expect(inherited.VITE_ACCOUNT_DELETION_API_ORIGIN).toBe('https://production.example');
   });
 
-  it('scrubs retired provider env even when a Cloudflare asset build inherits local secrets', () => {
+  it('scrubs private build env even when a Cloudflare asset build inherits local secrets', () => {
     const inherited = {
       PATH: '/usr/bin',
       CLOUDFLARE_APP_ORIGIN: 'https://thelogbook.me',
       LOGBOOK_BUILD_SHA: 'candidate',
-      FIREBASE_HOSTING_DEPLOY: 'production',
       GCLOUD_PROJECT: 'synthetic',
       GOOGLE_CLOUD_PROJECT: 'synthetic',
-      VITE_FIREBASE_DATABASE_URL: 'https://legacy.example',
-      VITE_FIREBASE_APP_ID: 'legacy-id',
       VITE_RECAPTCHA_ENTERPRISE_SITE_KEY: 'legacy-key',
-      VITE_VERCEL_ANALYTICS_ID: 'legacy-analytics',
       VITE_ACCOUNT_DELETION_OTHER_SECRET: 'retired',
       VITE_ACCOUNT_INACTIVITY_TRACKING: 'true',
-      FIREBASE_ADMIN_PRIVATE_KEY: 'secret',
-      FIREBASE_CONFIG: '{"private":"legacy"}',
-      VERCEL_GIT_COMMIT_SHA: 'legacy-commit',
-      VERCEL_OIDC_TOKEN: 'secret',
       PUBLIC_APP_ORIGIN: 'https://legacy.example',
       PUBLIC_CANDIDATE_APP_ORIGIN: 'https://legacy.example',
       CRON_SECRET: 'secret',
@@ -80,33 +61,25 @@ describe('E2E runner isolation', () => {
     expect(safe.PATH).toBe(inherited.PATH);
     expect(safe.CLOUDFLARE_APP_ORIGIN).toBe(inherited.CLOUDFLARE_APP_ORIGIN);
     expect(safe.LOGBOOK_BUILD_SHA).toBe('candidate');
-    expect(safe.FIREBASE_HOSTING_DEPLOY).toBeUndefined();
     expect(safe.GCLOUD_PROJECT).toBeUndefined();
     expect(safe.GOOGLE_CLOUD_PROJECT).toBeUndefined();
-    expect(safe.VITE_FIREBASE_DATABASE_URL).toBeUndefined();
-    expect(safe.VITE_FIREBASE_APP_ID).toBe('');
     expect(safe.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY).toBe('');
-    expect(safe.VITE_VERCEL_ANALYTICS_ID).toBeUndefined();
     expect(safe.VITE_ACCOUNT_DELETION_OTHER_SECRET).toBeUndefined();
     expect(safe.VITE_ACCOUNT_INACTIVITY_TRACKING).toBe('false');
     for (const key of [
-      'FIREBASE_ADMIN_PRIVATE_KEY', 'FIREBASE_CONFIG', 'VERCEL_GIT_COMMIT_SHA',
-      'VERCEL_OIDC_TOKEN', 'PUBLIC_APP_ORIGIN', 'PUBLIC_CANDIDATE_APP_ORIGIN',
+      'PUBLIC_APP_ORIGIN', 'PUBLIC_CANDIDATE_APP_ORIGIN',
       'CRON_SECRET', 'GOOGLE_APPLICATION_CREDENTIALS',
     ]) expect(safe[key]).toBeUndefined();
-    expect(inherited.FIREBASE_ADMIN_PRIVATE_KEY).toBe('secret');
+    expect(inherited.GOOGLE_APPLICATION_CREDENTIALS).toBe('/private/key');
   });
 
-  it('removes Vercel runtime variables from the E2E child process', () => {
+  it('does not forward client variables into the E2E child process', () => {
     const safe = createIsolatedE2eEnvironment({
-      CI: 'true', VERCEL_GIT_COMMIT_SHA: 'retired', VERCEL_OIDC_TOKEN: 'secret',
-      VITE_FIREBASE_STORAGE_BUCKET: 'legacy', FIREBASE_CONFIG: 'legacy',
+      CI: 'true',
+      VITE_UNAPPROVED_ENDPOINT: 'legacy',
     });
     expect(safe.CI).toBe('true');
-    expect(safe.VERCEL_GIT_COMMIT_SHA).toBeUndefined();
-    expect(safe.VERCEL_OIDC_TOKEN).toBeUndefined();
-    expect(safe.VITE_FIREBASE_STORAGE_BUCKET).toBeUndefined();
-    expect(safe.FIREBASE_CONFIG).toBeUndefined();
+    expect(safe.VITE_UNAPPROVED_ENDPOINT).toBeUndefined();
   });
 
   it('rejects Production, arbitrary paths, alternate hosts and URLs with credentials', () => {

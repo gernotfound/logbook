@@ -3,9 +3,9 @@ import { routeCandidateFirstPartyApi } from '../../../cloudflare/first-party-api
 
 const origin = 'https://thelogbook.me';
 
-describe('Retired Vercel HTTP routes and Kinde private deletion ingress', () => {
+describe('Retired Hosting HTTP routes and Kinde private deletion ingress', () => {
   it.each(['/api/account-deletion', '/api/account-deletion-cron', '/api/health-consent', '/api/health-data-erasure'])(
-    'does not forward the former Vercel route %s to either private Worker', async path => {
+    'does not forward the former Hosting route %s to either private Worker', async path => {
       const kinde = vi.fn();
       const d1 = vi.fn();
       const env = { APP_ORIGIN: origin, KINDE_HTTP: { fetch: kinde }, D1_API: { fetch: d1 } };

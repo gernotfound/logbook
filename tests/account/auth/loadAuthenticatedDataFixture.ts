@@ -14,12 +14,12 @@ const storeState = vi.hoisted(() => ({
     current: { userData: { profile: { height: '170' } } as UserData | null, localWorkout: null as any, localPersistenceBlocked: false },
 }));
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
+vi.mock('../../fixtures/accountReplica/accountClient', () => ({
     auth: authState,
     getDb: vi.fn(() => ({})),
 }));
 
-vi.mock('../../fixtures/firebaseReplica/db', () => ({
+vi.mock('../../fixtures/accountReplica/db', () => ({
     DB: {
         loadCloudPayload: dbState.loadCloudPayload,
     },
@@ -68,14 +68,14 @@ export function payload(height: string) {
 
 export async function loadModules() {
     vi.resetModules();
-    // Importing the mocked Firebase module cannot register a real identity
+    // Importing the mocked Account module cannot register a real identity
     // provider. Bind this synthetic realm before authenticated hydration and
     // storage modules capture their first owner-specific session.
     const { authenticatedIdentitySource } =
         await import('../../../src/lib/sync/authenticatedIdentitySource');
     authenticatedIdentitySource.install(() => authState.currentUser);
     const [{ loadAuthenticatedData }, { readLocal, initializeLocal, commitDomainOperations }, { invalidateSession }, { createAndMigrateVault }] = await Promise.all([
-        import('../../fixtures/firebaseAuth/loadAuthenticatedData'),
+        import('../../fixtures/accountSession/loadAuthenticatedData'),
         import('../../../src/lib/sync/localRepository'),
         import('../../../src/lib/sync/session'),
         import('../../../src/lib/sync/secureArchiveMigration'),

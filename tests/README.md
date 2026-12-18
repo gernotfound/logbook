@@ -12,7 +12,7 @@ La **responsabilità funzionale** determina la cartella, mentre il **runner** de
 | Analytics | `analytics/` | Calcoli, grafici e worker |
 | Catalogo | `catalog/` | Catalogo, risoluzione e paginazione |
 | Dominio | `domain/` | Operazioni business e invarianti |
-| Controlli residui | [Contratto specialistico](../.agents/rules/residual-provider-checks.md) | Suite isolate ancora obbligatorie; non destinazione per nuove funzioni Kinde/D1 |
+| Account e consenso | [Contratto P4](../.agents/rules/account-online-sync.md) | Suite isolate ancora obbligatorie; non destinazione per nuove funzioni Kinde/D1 |
 | Consenso salute | `health/` | Autorizzazioni, revoca, diritti ed erasure |
 | Portabilità | `portability/` | Backup, esportazione JSON/CSV e importazione |
 | Schema | `schema/` | Validazione, compatibilità e sanitizzazione |

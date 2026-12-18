@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
-vi.mock('../../fixtures/firebaseReplica/firebase', () => {
-    throw Error('Kinde realm must not load Firebase');
+vi.mock('../../fixtures/accountReplica/accountClient', () => {
+    throw Error('Kinde realm must not load Account');
 });
 const catalogSource = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('../../../src/lib/catalog/catalogService', () => ({
@@ -249,7 +249,7 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
             try {
                 const before = await verifyKindeCandidateReload();
                 expect(isKindeCandidateReloadCurrent(before)).toBe(true);
-                // The independent Kinde realm must not need a legacy Firebase
+                // The independent Kinde realm must not need a legacy Account
                 // reader or leave a DEK available to pass the reload check.
                 expect(authenticatedIdentitySource.readUid()).toBeNull();
                 expect(isVaultUnlocked(owner)).toBe(false);

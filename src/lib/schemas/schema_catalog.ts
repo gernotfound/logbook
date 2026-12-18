@@ -94,8 +94,8 @@ const FoodOverrideSchema = z.object({
 export const CatalogOverridesSchema = z.object({
     exercises: z.record(z.string(), ExerciseOverrideSchema).optional().default({}),
     foods: z.record(z.string(), FoodOverrideSchema).optional().default({}),
-    hiddenExerciseIds: z.array(safeString()).max(500).optional().default([]), // Firestore protection
-    hiddenFoodIds: z.array(safeString()).max(500).optional().default([]), // Firestore protection
+    hiddenExerciseIds: z.array(safeString()).max(500).optional().default([]), // Documenti protection
+    hiddenFoodIds: z.array(safeString()).max(500).optional().default([]), // Documenti protection
 }).passthrough().catch({
     exercises: {},
     foods: {},

@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
-import { doc, getDoc, getDocFromServer, writeBatch } from 'firebase/firestore';
+import { doc, getDoc, getDocFromServer, writeBatch } from '../../fixtures/localDocumentStore';
 
-vi.unmock('../../fixtures/firebaseReplica/db');
-// The static catalog is intentionally unpublished in these Firebase-root
+vi.unmock('../../fixtures/accountReplica/db');
+// The static catalog is intentionally unpublished in these Account-root
 // fixtures. Keep its missing-asset behavior offline without weakening the
-// authoritative Firestore root/month read oracle.
+// authoritative Documenti root/month read oracle.
 vi.mock('../../../src/lib/catalog/staticCatalogAdapter', () => ({
     syncStaticCatalog: vi.fn(async () => {
         const { getCachedCatalog } = await import('../../../src/lib/catalog/catalogService');
@@ -16,7 +16,7 @@ import { ConsentedTestDB as DB, openTestCloudBusiness, openTestCloudDocument, se
 
 import type { UserData } from '../../../src/types';
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
+vi.mock('../../fixtures/accountReplica/accountClient', () => ({
     auth: {
         currentUser: { uid: 'test-user-id' },
         signOut: vi.fn().mockResolvedValue(undefined),
@@ -30,7 +30,7 @@ vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
 
 vi.mock('../../../src/lib/sync/session', async () => {
     const actual = await vi.importActual<typeof import('../../../src/lib/sync/session')>('../../../src/lib/sync/session');
-    const { auth } = await import('../../fixtures/firebaseReplica/firebase');
+    const { auth } = await import('../../fixtures/accountReplica/accountClient');
     return {
         ...actual,
         storageOwner: () => auth.currentUser?.uid ? `user:${auth.currentUser.uid}` : 'guest',
@@ -119,7 +119,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
 
             // Mutate profile and attempt save with timeout rejection
             const mutatedState1 = { ...state, profile: { height: '185', gender: 'male' } };
-            mockBatch.commit.mockRejectedValueOnce(new Error('Timeout sincronizzazione Firestore'));
+            mockBatch.commit.mockRejectedValueOnce(new Error('Timeout sincronizzazione Documenti'));
 
             await DB.saveUserData(mutatedState1);
             expect(mockBatch.set).toHaveBeenCalled();
@@ -127,7 +127,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
             mockBatch.set.mockClear();
             mockBatch.commit.mockClear();
 
-            // Next save with the same mutatedState1 MUST detect that data was never committed to Firestore
+            // Next save with the same mutatedState1 MUST detect that data was never committed to Documenti
             mockBatch.commit.mockResolvedValueOnce(undefined);
             await DB.saveUserData(mutatedState1);
 
@@ -215,7 +215,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
             mockBatch.commit.mockClear();
 
             // Offline mutation 1 (Profile changed)
-            const timeoutErr = new Error('Timeout sincronizzazione Firestore');
+            const timeoutErr = new Error('Timeout sincronizzazione Documenti');
             mockBatch.commit.mockRejectedValueOnce(timeoutErr);
             const state2 = { ...state1, profile: { height: '182', gender: 'male' } };
             await DB.saveUserData(state2);
@@ -270,7 +270,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
             expect(mockBatch.commit).not.toHaveBeenCalled();
         });
 
-        it('1.6: Enforces the real 950KB checkDocSize threshold and rejects before Firestore commit without poisoning the journal', async () => {
+        it('1.6: Enforces the real 950KB checkDocSize threshold and rejects before Documenti commit without poisoning the journal', async () => {
             const state = createBaseState();
             await DB.saveUserData(state);
             mockBatch.set.mockClear();
@@ -310,7 +310,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
         });
 
         it('1.7: Safely handles unauthenticated calls without throwing or updating lastSavedStateStr', async () => {
-            const { auth } = await import('../../fixtures/firebaseReplica/firebase');
+            const { auth } = await import('../../fixtures/accountReplica/accountClient');
             const originalUser = auth.currentUser;
             (auth as any).currentUser = null;
             try {
@@ -325,7 +325,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
         });
     });
 
-    describe('2. 3-Month Windowing & Multi-Month Firestore Isolation', () => {
+    describe('2. 3-Month Windowing & Multi-Month Documenti Isolation', () => {
         it('2.1: DB.loadCloudPayload reads 3 months with 9 authoritative server reads including control epochs', async () => {
             const mockUserDoc = {
                 _schemaVersion: 1,
@@ -397,13 +397,13 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
             expect(loaded?.history?.[1]?.id).toBe('h_m1');
             expect(loaded?.nutrition?.[`${m2}-05`]).toBeDefined();
 
-            // Catalog refresh no longer uses cached Firestore reads; authoritative root/month reads remain server-only.
+            // Catalog refresh no longer uses cached Documenti reads; authoritative root/month reads remain server-only.
             expect(getDoc).toHaveBeenCalledTimes(0);
             // Six month reads, one root read and two control-epoch witnesses.
             expect(getDocFromServer).toHaveBeenCalledTimes(9);
         });
 
-        it('2.2: Verifies older months on Firestore are never deleted or affected when saving current data', async () => {
+        it('2.2: Verifies older months on Documenti are never deleted or affected when saving current data', async () => {
             const state = {
                 profile: {},
                 library: [],
@@ -451,7 +451,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
             expect(mockBatch.delete).not.toHaveBeenCalled();
         });
 
-        it('2.3: Correctly buckets multi-month history spanning 5 different historical months into distinct Firestore docs', async () => {
+        it('2.3: Correctly buckets multi-month history spanning 5 different historical months into distinct Documenti docs', async () => {
             const multiMonthState = {
                 profile: { name: 'Multi Month User' },
                 library: [],

@@ -76,7 +76,7 @@ function fakeCollection(path: string): any {
     doc(id: string) {
       return fakeDocument(`${path}/${id}`);
     },
-    // Include nonexistent parent refs with descendants, like Firestore showMissing.
+    // Include nonexistent parent refs with descendants, like Documenti showMissing.
     async listDocuments() {
       const prefix = path + '/';
       const ids = new Set([...state.docs]
@@ -102,7 +102,7 @@ const fakeDb = vi.hoisted(() => ({
       delete: (ref: any) => deleted.push(ref.path),
       update: (ref: any, data: Record<string, unknown>) => updates.push({ path: ref.path, data }),
     });
-    // Apply only when the whole transaction succeeds, as Firestore does.
+    // Apply only when the whole transaction succeeds, as Documenti does.
     for (const item of created) {
       state.docs.add(item.path);
       state.jobData.set(item.path, item.data);
@@ -132,7 +132,7 @@ const fakeDb = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../../fixtures/firebaseReplica/server/accountDeletion/firebaseAdmin', () => ({
+vi.mock('../../fixtures/accountReplica/server/accountDeletion/adminClient', () => ({
   adminDb: () => fakeDb,
   adminAuth: () => ({
     deleteUser: state.deleteUser,
@@ -158,8 +158,8 @@ import {
   readDeletionStatusForUid,
   validateReceipt,
   verifyNoAccountResidue,
-} from '../../fixtures/firebaseReplica/server/accountDeletion/jobStore';
-import { ACCOUNT_DELETION_COMPLETED_RETENTION_MS } from '../../fixtures/firebaseReplica/server/accountDeletion/retention';
+} from '../../fixtures/accountReplica/server/accountDeletion/jobStore';
+import { ACCOUNT_DELETION_COMPLETED_RETENTION_MS } from '../../fixtures/accountReplica/server/accountDeletion/retention';
 
 function stageDeletionJob(uid: string) {
   const path = 'account_deletions/' + uid;

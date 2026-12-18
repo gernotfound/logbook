@@ -1,15 +1,15 @@
 import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
+import { AuthProvider } from '../../fixtures/LocalAccountProvider';
 import { useAuth } from '../../../src/hooks/useAuth';
-import { auth, createUserWithEmailAndPassword, onAuthStateChanged, reload, sendEmailVerification, signInWithEmailAndPassword, signOut, validatePassword } from '../../fixtures/firebaseReplica/firebase';
-import { DB } from '../../fixtures/firebaseReplica/db';
+import { auth, createUserWithEmailAndPassword, onAuthStateChanged, reload, sendEmailVerification, signInWithEmailAndPassword, signOut, validatePassword } from '../../fixtures/accountReplica/accountClient';
+import { DB } from '../../fixtures/accountReplica/db';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { idbStore } from '../../setup';
 import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
 import { UserDataSchema } from '../../../src/lib/schema';
-import { useUnverifiedLocalContinuation } from '../../fixtures/firebaseAuth/useUnverifiedLocalContinuation';
+import { useUnverifiedLocalContinuation } from '../../fixtures/accountSession/useUnverifiedLocalContinuation';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 const wrapper = ({ children }: { children: React.ReactNode }) => <AuthProvider>{children}</AuthProvider>;
 
@@ -63,7 +63,7 @@ describe('email verification lifecycle', () => {
         expect(DB.loadCloudPayload).not.toHaveBeenCalled();
     });
 
-    it('does not refresh claims or navigate until Firebase reports the address verified', async () => {
+    it('does not refresh claims or navigate until Account reports the address verified', async () => {
         const user = account(false);
         startWith(user);
         const { result } = renderHook(() => useAuth(), { wrapper });
@@ -96,7 +96,7 @@ describe('email verification lifecycle', () => {
         }
     });
 
-    it('accepts verification that becomes visible on a second Firebase refresh', async () => {
+    it('accepts verification that becomes visible on a second Account refresh', async () => {
         const user = account(false);
         startWith(user);
         const { result } = renderHook(() => useAuth(), { wrapper });
@@ -187,7 +187,7 @@ describe('email verification lifecycle', () => {
         }
     });
 
-    it('does not activate local mode if Firebase sign-out fails', async () => {
+    it('does not activate local mode if Account sign-out fails', async () => {
         startWith(account(false));
         const { result } = renderHook(() => useAuth(), { wrapper });
         await waitFor(() => expect(result.current.emailVerificationRequired).toBe(true));
@@ -286,7 +286,7 @@ describe('email verification lifecycle', () => {
         expect(DB.purgeAllLocalUserData).not.toHaveBeenCalled();
     });
 
-    it('cancels a registration whose initiating form disappears during Firebase policy validation', async () => {
+    it('cancels a registration whose initiating form disappears during Account policy validation', async () => {
         const user = account(false);
         const archive = { privateDraft: 'untouched' };
         idbStore['logbook:v2:user:unverified-user'] = archive;
@@ -308,7 +308,7 @@ describe('email verification lifecycle', () => {
         expect(idbStore['logbook:v2:user:unverified-user']).toBe(archive);
     });
 
-    it('keeps actionable feedback from a stricter Firebase password policy', async () => {
+    it('keeps actionable feedback from a stricter Account password policy', async () => {
         startWith(account(false));
         const { result } = renderHook(() => useAuth(), { wrapper });
         await waitFor(() => expect(result.current.emailVerificationRequired).toBe(true));

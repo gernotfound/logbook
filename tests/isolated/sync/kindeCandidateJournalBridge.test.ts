@@ -64,7 +64,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe('Kinde candidate trusted D1 journal bridge (no Firebase or production bindings)', () => {
+describe('Kinde candidate trusted D1 journal bridge (no Account or production bindings)', () => {
     it('does not request a cloud key or ACK if there is no durable local journal', async () => {
         mockLocal();
         const send = vi.fn(acceptedSession());

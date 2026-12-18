@@ -6,7 +6,7 @@ export function registerDeletionResidueCases({
   acquireDeletionLease, deletePrivateCollectionPage, deleteUserRoot,
   deleteAccountKeyAfterVerification, deleteAuthUserLast, verifyNoAccountResidue,
 }: DeletionJobStoreTestContext): void {
-  describe('bounded Firestore page cleanup, encrypted key and private residue guards', () => {
+  describe('bounded Documenti page cleanup, encrypted key and private residue guards', () => {
   it('drains arbitrarily large collections by repeatedly deleting at most 400 documents', async () => {
     stageDeletionJob('u');
     for (let i = 0; i < 950; i++) state.docs.add(`users/u/history_months/doc-${i}`);
@@ -147,7 +147,7 @@ export function registerDeletionResidueCases({
     await expect(verifyNoAccountResidue('u')).rejects.toThrow('Unexpected residual collection: legacy_private.');
   });
 
-  it('treats an already-missing Firebase Auth user as idempotent success', async () => {
+  it('treats an already-missing Account Auth user as idempotent success', async () => {
     stageDeletionJob('u');
     state.deleteUser.mockRejectedValueOnce(Object.assign(new Error('already deleted'), { code: 'auth/user-not-found' }));
 

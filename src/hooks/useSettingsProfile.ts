@@ -4,7 +4,7 @@ import { captureSession, isCurrentSession } from '../lib/sync/session';
 import { dispatchDurableOperation } from '../lib/sync/dispatchDurableOperation';
 import { useProfileEditor } from './profile/useProfileEditor';
 
-/** Legacy guest/Firebase adapter. Domain edits are committed only by the
+/** Legacy guest/Account adapter. Domain edits are committed only by the
  * existing store owner; Kinde must use its independent, trusted realm adapter.
  */
 export function useSettingsProfile() {

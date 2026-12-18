@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Timestamp } from 'firebase-admin/firestore';
+import { Timestamp } from '../../fixtures/localAdminRecords';
 
 const state = vi.hoisted(() => ({
   jobs: [] as Array<{ id: string; data: Record<string, unknown> }>,
@@ -26,10 +26,10 @@ const fakeDb = vi.hoisted(() => ({
         return query([...filters, { field, op, value }], order, after);
       },
       orderBy(field: string) {
-        if (field !== 'purgeAfter') throw new Error('Unsupported Firestore ordering');
+        if (field !== 'purgeAfter') throw new Error('Unsupported Documenti ordering');
         return query(filters, field, after);
       },
-      // Firestore cursors carry the snapshot's ordered field values, even after
+      // Documenti cursors carry the snapshot's ordered field values, even after
       // the document has been deleted by the preceding transaction.
       startAfter(document: { id: string; data: () => Record<string, unknown> }) {
         return query(filters, order, { id: document.id, expiry: millis(document.data().purgeAfter) });
@@ -39,7 +39,7 @@ const fakeDb = vi.hoisted(() => ({
         const matching = state.jobs.filter(job => filters.every(({ field, op, value }) => {
           if (field === 'status' && op === '==') return job.data.status === value;
           if (field === 'purgeAfter' && op === '<=') return millis(job.data.purgeAfter) <= millis(value);
-          throw new Error('Unsupported Firestore query predicate: ' + field + ' ' + op);
+          throw new Error('Unsupported Documenti query predicate: ' + field + ' ' + op);
         })).sort((left, right) =>
           millis(left.data.purgeAfter) - millis(right.data.purgeAfter) || left.id.localeCompare(right.id));
         const remaining = after ? matching.filter(job => {
@@ -47,7 +47,7 @@ const fakeDb = vi.hoisted(() => ({
           return expiry > after.expiry || (expiry === after.expiry && job.id > after.id);
         }) : matching;
         const docs = remaining.slice(0, count).map(job => {
-          // Firestore query snapshots are immutable, even if a transaction
+          // Documenti query snapshots are immutable, even if a transaction
           // changes the underlying document before the next page is fetched.
           const data = { ...job.data };
           return { id: job.id, ref: { id: job.id, path: 'account_deletions/' + job.id }, data: () => data };
@@ -74,7 +74,7 @@ const fakeDb = vi.hoisted(() => ({
       },
     };
     const result = await work(tx);
-    if (state.failUid && operations.some(op => op.path.endsWith('/' + state.failUid))) throw new Error('firestore unavailable');
+    if (state.failUid && operations.some(op => op.path.endsWith('/' + state.failUid))) throw new Error('store unavailable');
     for (const operation of operations) {
       const { path } = operation;
       if (operation.kind === 'update') {
@@ -91,8 +91,8 @@ const fakeDb = vi.hoisted(() => ({
     return result;
   },
 }));
-vi.mock('../../fixtures/firebaseReplica/server/accountDeletion/firebaseAdmin', () => ({ adminDb: () => fakeDb }));
-import { completedDeletionPurgeAfter, purgeExpiredCompletedDeletionJobs, ACCOUNT_DELETION_COMPLETED_RETENTION_MS, type AccountDeletionRetentionPage } from '../../fixtures/firebaseReplica/server/accountDeletion/retention';
+vi.mock('../../fixtures/accountReplica/server/accountDeletion/adminClient', () => ({ adminDb: () => fakeDb }));
+import { completedDeletionPurgeAfter, purgeExpiredCompletedDeletionJobs, ACCOUNT_DELETION_COMPLETED_RETENTION_MS, type AccountDeletionRetentionPage } from '../../fixtures/accountReplica/server/accountDeletion/retention';
 
 const OLD = Timestamp.fromMillis(2_000_000_000_000);
 const EXPIRED = Timestamp.fromMillis(1);
@@ -142,7 +142,7 @@ describe('atomic completed account deletion retention', () => {
   it('rolls back both deletions if transaction commit fails', async () => {
     state.jobs = [{ id: 'a', data: { uid: 'a', status: 'complete', cursor: { phase: 'complete' }, purgeAfter: EXPIRED } }];
     state.devices.add('a'); state.failUid = 'a';
-    await expect(purgeExpiredCompletedDeletionJobs()).rejects.toThrow('firestore unavailable');
+    await expect(purgeExpiredCompletedDeletionJobs()).rejects.toThrow('store unavailable');
     expect(state.deleted).toEqual([]);
     expect(state.devices.has('a')).toBe(true);
     expect(state.jobs).toHaveLength(1);
@@ -185,7 +185,7 @@ describe('atomic completed account deletion retention', () => {
     expect(progress.scanned).toBe(400);
     expect(state.jobs.map(job => job.id)).toEqual(['uid-400']);
 
-    // The first page's last snapshot is gone from Firestore; the cursor must
+    // The first page's last snapshot is gone from Documenti; the cursor must
     // still compare its purgeAfter plus document ID, not query for the old ID.
     expect(await purgeExpiredCompletedDeletionJobs(400, undefined, Infinity, progress)).toBe(1);
     expect(progress.scanned).toBe(1);
@@ -246,7 +246,7 @@ describe('atomic completed account deletion retention', () => {
       uid: 'foreign', status: 'complete', cursor: { phase: 'complete' }, purgeAfter: EXPIRED,
     } }];
     state.failUid = 'broken';
-    await expect(purgeExpiredCompletedDeletionJobs()).rejects.toThrow('firestore unavailable');
+    await expect(purgeExpiredCompletedDeletionJobs()).rejects.toThrow('store unavailable');
     expect(state.jobs[0].data.purgeAfter).toEqual(EXPIRED);
     expect(state.updated).toEqual([]);
     expect(state.deleted).toEqual([]);

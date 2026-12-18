@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { FieldPath, Timestamp } from 'firebase-admin/firestore';
+import { FieldPath, Timestamp } from '../fixtures/localAdminRecords';
 import { makeHealthErasureAdminMock } from './healthErasureJobFixture';
 
-describe('health erasure Firestore Admin fixture query ordering', () => {
+describe('health erasure Documenti Admin fixture query ordering', () => {
   it('uses the requested timestamp field rather than always sorting by purgeAfter', async () => {
     const fixture = {
       records: new Map<string, Record<string, unknown>>([
@@ -19,7 +19,7 @@ describe('health erasure Firestore Admin fixture query ordering', () => {
     const byUpdate = await collection.where('status', 'in', ['requested']).orderBy('updatedAt', 'asc').get();
     expect(byUpdate.docs.map(doc => doc.id)).toEqual(['b', 'a', 'c']);
 
-    // Without an explicit orderBy, Firestore enumerates by document name.
+    // Without an explicit orderBy, Documenti enumerates by document name.
     const byName = await collection.where('status', 'in', ['requested']).get();
     expect(byName.docs.map(doc => doc.id)).toEqual(['a', 'b', 'c']);
 
@@ -31,7 +31,7 @@ describe('health erasure Firestore Admin fixture query ordering', () => {
     expect(second.docs.map(doc => doc.id)).toEqual(['b']);
   });
 
-  it('uses Firestore bytewise document IDs as a stable tie-breaker across pages', async () => {
+  it('uses Documenti bytewise document IDs as a stable tie-breaker across pages', async () => {
     const expired = Timestamp.fromMillis(1_700_000_000_000);
     const records = new Map<string, Record<string, unknown>>([
       ['health_data_erasures/a', { status: 'complete', purgeAfter: expired }],
@@ -43,7 +43,7 @@ describe('health erasure Firestore Admin fixture query ordering', () => {
       records, failQueryOnce: '', pauseQuery: null, transactionCount: 0,
     }).adminDb().collection('health_data_erasures');
 
-    // Locale collation places lowercase 'a' before uppercase 'B', unlike Firestore.
+    // Locale collation places lowercase 'a' before uppercase 'B', unlike Documenti.
     expect((await collection.get()).docs.map(doc => doc.id))
       .toEqual(['A', 'B', 'a', 'missing']);
     const ordered = collection.where('status', '==', 'complete')

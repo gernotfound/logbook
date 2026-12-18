@@ -7,8 +7,8 @@ const vaultRace = vi.hoisted(() => ({
 }));
 const catalogSource = vi.hoisted(() => ({ read: vi.fn() }));
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => {
-    throw Error('Kinde restore must not load Firebase');
+vi.mock('../../fixtures/accountReplica/accountClient', () => {
+    throw Error('Kinde restore must not load Account');
 });
 vi.mock('../../../src/lib/catalog/catalogService', () => ({
     getCachedCatalog: catalogSource.read,

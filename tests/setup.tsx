@@ -54,8 +54,8 @@ vi.mock('../src/lib/healthConsent', () => ({
 // UI suites exercise application session/journal lifecycles against an
 // already authenticated synthetic account. The real trusted key-transport
 // contract is tested separately in Node (isolated runner) and emulator.
-// Never generate real App Check tokens or contact Vercel in UI tests.
-vi.mock('./fixtures/firebaseReplica/sync/cloudAccountKeyAccess', () => ({
+// Never generate real capability tokens in UI tests.
+vi.mock('./fixtures/accountReplica/sync/cloudAccountKeyAccess', () => ({
   requireCloudAccountDataKey: vi.fn(async () => new Uint8Array(32).fill(18)),
 }));
 
@@ -154,21 +154,22 @@ export const sessionStorageMock = storageMocks.sessionStorageMock;
 import { isActiveGuestSession, storageOwner } from '../src/lib/sync/session';
 import React from 'react';
 import { render, act } from '@testing-library/react';
-import { AuthProvider } from './fixtures/LegacyFirebaseAuthProvider';
+import { AuthProvider } from './fixtures/LocalAccountProvider';
 import { readLegacyAuthenticatedIdentity, legacyJournalWriter } from './fixtures/legacyAuthCallbacks';
 
 import { AuthContext, defaultAuthContext } from '../src/contexts/AuthContextDef';
-import { auth } from './fixtures/firebaseReplica/firebase';
+import { auth, resetTestAccountSession } from './fixtures/localAccountSession';
+import { clearDocumentMockStore } from './fixtures/localDocumentStore';
 import { authenticatedIdentitySource } from '../src/lib/sync/authenticatedIdentitySource';
 import { installLegacyJournalWriter } from '../src/lib/sync/journalTransport';
 
-import { readGuestMigrationSyncRecovery } from './fixtures/firebaseAuth/guestMigrationSyncRecovery';
+import { readGuestMigrationSyncRecovery } from './fixtures/accountSession/guestMigrationSyncRecovery';
 import { useAppStore } from '../src/store/useAppStore';
 import type { UserData } from '../src/types';
 
-// The generic jsdom suites model an explicitly mounted legacy account.
-// Production Firebase imports never install a reader. Tests that exercise
-// Kinde-first with NO legacy provider explicitly opt out of this fixture.
+// The generic jsdom suites model an explicitly mounted local account.
+// Production imports never install that reader. Tests that exercise
+// Kinde-first with no local provider explicitly opt out of this fixture.
 let releaseLegacyFixture: (() => void) | null = null;
 let releaseLegacyWriter: (() => void) | null = null;
 export function releaseLegacyTestIdentityReader(): void {
@@ -383,180 +384,18 @@ vi.mock('../src/lib/pwaRegistration', () => ({
 }));
 
 // Shared UI tests start authenticated unless the test explicitly changes the session.
-// A single auth object is used by both Firebase constructors, as in production.
-const firebaseAuthFixture = vi.hoisted(() => {
-  const createUser = (options: { email?: string; verified?: boolean; providerId?: 'password' | 'google.com' } = {}) => ({
-    uid: 'test-user-id',
-    email: options.email ?? 'test@example.com',
-    displayName: 'Test User',
-    emailVerified: options.verified ?? true,
-    providerData: [{ providerId: options.providerId ?? 'password' }],
-    getIdToken: vi.fn(async () => 'test-id-token'),
-  });
-  const listeners = new Set<(user: ReturnType<typeof createUser> | null) => void>();
-  const auth = {
-    currentUser: createUser() as ReturnType<typeof createUser> | null,
-    authStateReady: vi.fn(async () => undefined),
-  };
-
-  // Resolve successful Firebase sign-in and emit the same auth transition
-  // observed by AuthProvider; returning a user alone would hide session bugs.
-  const signIn = (options: { email?: string; verified?: boolean; providerId?: 'password' | 'google.com' } = {}) => {
-    const user = createUser(options);
-    auth.currentUser = user;
-    for (const listener of listeners) listener(user);
-    return { user, providerId: options.providerId ?? 'password', operationType: 'signIn' as const };
-  };
-
-  return { createUser, listeners, auth, signIn };
-});
-
-export const mockFirebaseAuth = firebaseAuthFixture.auth;
+export const testAccountSession = auth;
+export { documentMockStore } from './fixtures/localDocumentStore';
 
 beforeEach(() => {
   // A previous test's logout must not leak into another test. Null remains null
   // within a test: onAuthStateChanged must never silently re-authenticate it.
-  firebaseAuthFixture.listeners.clear();
-  firebaseAuthFixture.auth.currentUser = firebaseAuthFixture.createUser();
-});
-
-// Mock Firebase
-vi.mock('firebase/app', () => ({
-  initializeApp: vi.fn(() => ({})),
-}));
-
-vi.mock('firebase/auth', () => ({
-  getAuth: vi.fn(() => firebaseAuthFixture.auth),
-  initializeAuth: vi.fn(() => firebaseAuthFixture.auth),
-  GoogleAuthProvider: class { setCustomParameters = vi.fn(); },
-  EmailAuthProvider: { credential: vi.fn((email: string, password: string) => ({ email, password })) },
-  signInWithPopup: vi.fn(async () => firebaseAuthFixture.signIn({ providerId: 'google.com' })),
-  signInWithRedirect: vi.fn(),
-  signInWithEmailAndPassword: vi.fn(async (_auth: unknown, email: string) => firebaseAuthFixture.signIn({ email })),
-  createUserWithEmailAndPassword: vi.fn(async (_auth: unknown, email: string) => firebaseAuthFixture.signIn({ email, verified: false })),
-  reauthenticateWithCredential: vi.fn().mockResolvedValue(undefined),
-  reauthenticateWithPopup: vi.fn().mockResolvedValue(undefined),
-  reauthenticateWithRedirect: vi.fn().mockResolvedValue(undefined),
-  reload: vi.fn().mockResolvedValue(undefined),
-  sendEmailVerification: vi.fn().mockResolvedValue(undefined),
-  validatePassword: vi.fn().mockResolvedValue({
-    isValid: true,
-    meetsMinPasswordLength: true,
-    meetsMaxPasswordLength: true,
-    containsLowercaseLetter: true,
-    containsUppercaseLetter: true,
-    containsNumericCharacter: true,
-    containsNonAlphanumericCharacter: true,
-    passwordPolicy: { customStrengthOptions: { minPasswordLength: 8, maxPasswordLength: 4096 } },
-  }),
-  getRedirectResult: vi.fn().mockResolvedValue(null),
-  signOut: vi.fn(async (_auth) => {
-    _auth.currentUser = null;
-    for (const listener of firebaseAuthFixture.listeners) listener(null);
-  }),
-  onAuthStateChanged: vi.fn((_auth, callback) => {
-    firebaseAuthFixture.listeners.add(callback);
-    callback(_auth.currentUser);
-    return () => { firebaseAuthFixture.listeners.delete(callback); };
-  }),
-  setPersistence: vi.fn().mockResolvedValue(undefined),
-  browserLocalPersistence: {},
-  browserPopupRedirectResolver: { name: 'browser-popup-redirect-resolver' },
-  indexedDBLocalPersistence: {},
-}));
-
-vi.mock('firebase/app-check', () => ({
-  initializeAppCheck: vi.fn(() => ({})),
-  ReCaptchaEnterpriseProvider: vi.fn(),
-  getToken: vi.fn().mockResolvedValue({ token: 'mock-token' }),
-  getLimitedUseToken: vi.fn().mockResolvedValue({ token: 'mock-limited-use-token' }),
-  isSupported: vi.fn().mockResolvedValue(true),
-}));
-
-export const firestoreMockStore: Record<string, any> = {};
-beforeEach(() => {
-  for (const key of Object.keys(firestoreMockStore)) delete firestoreMockStore[key];
-});
-
-vi.mock('firebase/firestore', () => {
-  const refPath = (ref: any) => typeof ref?.path === 'string' ? ref.path : '';
-  // Firestore snapshots freeze the version read, not a live pointer to the
-  // mock store. Both separate data() calls and subsequent writes are isolated.
-  const snapshot = (data: any) => {
-    const captured = data === undefined ? undefined : structuredClone(data);
-    return {
-      exists: () => captured !== undefined,
-      data: () => captured === undefined ? undefined : structuredClone(captured),
-    };
-  };
-  const defaultControl = () => {
-    const now = Date.now();
-    return {
-      protocolVersion: 3,
-      replicas: {
-        s00: {
-          replicaId: 'test-replica',
-          generation: 1,
-          status: 'active',
-          lastSeq: 0,
-          checkpointAtMs: now,
-          leaseUntilMs: now + 360 * 24 * 60 * 60 * 1000,
-          checkpointClock: {},
-        },
-      },
-      mutation: { slot: 's00', action: 'checkpoint' },
-    };
-  };
-  const getDoc = vi.fn(async (ref: any) => snapshot(firestoreMockStore[refPath(ref)]));
-  // Distinct server-read mock: production hydration must never fall back to getDoc/cache.
-  const getDocFromServer = vi.fn(async (ref: any) => snapshot(firestoreMockStore[refPath(ref)]));
-  const createBatch = () => {
-    const staged: Array<{ kind: 'set' | 'delete'; ref: any; data?: any }> = [];
-    return {
-      set: vi.fn((ref: any, data: any) => staged.push({ kind: 'set', ref, data: structuredClone(data) })),
-      delete: vi.fn((ref: any) => staged.push({ kind: 'delete', ref })),
-      commit: vi.fn(async () => {
-        for (const item of staged) {
-          const path = refPath(item.ref);
-          if (!path) continue;
-          if (item.kind === 'delete') delete firestoreMockStore[path];
-          else firestoreMockStore[path] = structuredClone(item.data);
-        }
-      }),
-    };
-  };
-  const writeBatch = vi.fn(() => createBatch());
-  return {
-    getFirestore: vi.fn(() => ({})), initializeFirestore: vi.fn(() => ({})),
-    memoryLocalCache: vi.fn(() => ({})),
-    waitForPendingWrites: vi.fn().mockResolvedValue(undefined),
-    doc: vi.fn((_db: unknown, ...parts: string[]) => ({ path: parts.join('/') })), getDoc, getDocFromServer,
-    setDoc: vi.fn(async (ref: any, data: any) => { firestoreMockStore[refPath(ref)] = structuredClone(data); }),
-    deleteDoc: vi.fn(async (ref: any) => { delete firestoreMockStore[refPath(ref)]; }),
-    collection: vi.fn((_db: unknown, ...parts: string[]) => ({ path: parts.join('/') })),
-    getDocs: vi.fn().mockResolvedValue({ docs: [] }),
-    getDocsFromServer: vi.fn().mockResolvedValue({ docs: [], size: 0 }),
-    documentId: vi.fn(() => '__name__'), orderBy: vi.fn(() => ({})),
-    limit: vi.fn(() => ({})), startAfter: vi.fn(() => ({})), query: vi.fn((ref: any) => ref),
-    deleteField: vi.fn(), writeBatch,
-    // Adapter for UI/contract tests only. Emulator suites exercise real Rules/fencing.
-    runTransaction: vi.fn(async (_db, callback) => {
-      const batch = writeBatch();
-      const txGet = async (ref: any) => {
-        const path = refPath(ref);
-        if (firestoreMockStore[path] !== undefined) return snapshot(firestoreMockStore[path]);
-        if (path.endsWith('/sync_control/state')) return snapshot(defaultControl());
-        return getDoc(ref);
-      };
-      const result = await callback({ get: txGet, set: batch.set, delete: batch.delete });
-      if (!result?.conflicts?.length) await batch.commit();
-      return result;
-    }),
-  };
+  resetTestAccountSession();
+  clearDocumentMockStore();
 });
 
 // Mock DB module
-vi.mock('./fixtures/firebaseReplica/db', () => ({
+vi.mock('./fixtures/accountReplica/db', () => ({
   DB: {
     loadCloudPayload: vi.fn().mockImplementation(() => {
       const state = useAppStore.getState();
@@ -666,7 +505,7 @@ export interface RenderOptions {
 
 // A test fixture may construct the user's Zustand snapshot before it mounts
 // AuthProvider. That setup needs the explicitly selected synthetic UID;
-// production must never obtain it from a Firebase module-level side effect.
+// production must never obtain it from a module-level side effect.
 function authenticatedFixtureOwner(): string {
   // A verified guest generation outranks any stale account fixture.
   if (isActiveGuestSession()) return 'guest';

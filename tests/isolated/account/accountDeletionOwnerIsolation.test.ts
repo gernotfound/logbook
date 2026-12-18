@@ -10,16 +10,16 @@ const boundary = vi.hoisted(() => ({
     fetch: vi.fn(),
 }));
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
+vi.mock('../../fixtures/accountReplica/accountClient', () => ({
     auth: boundary.auth,
     getDb: () => ({}),
     ensureAppCheck: async () => {},
     waitForPendingWrites: vi.fn(),
 }));
-vi.mock('../../fixtures/firebaseReplica/appCheck', () => ({ getLimitedUseAppCheckToken: boundary.appCheck }));
-vi.mock('../../fixtures/firebaseReplica/sync/replicateJournal', () => ({ waitForJournalIdle: vi.fn() }));
+vi.mock('../../fixtures/accountReplica/appCheck', () => ({ getLimitedUseAppCheckToken: boundary.appCheck }));
+vi.mock('../../fixtures/accountReplica/sync/replicateJournal', () => ({ waitForJournalIdle: vi.fn() }));
 
-import { AccountDeletionReceiptNotFoundError, finalizeCompletedDeletionForUid, resumeAccountDeletion } from '../../fixtures/firebaseReplica/db/db_account';
+import { AccountDeletionReceiptNotFoundError, finalizeCompletedDeletionForUid, resumeAccountDeletion } from '../../fixtures/accountReplica/db/db_account';
 import { isAccountDeletionPending, markAccountDeletion } from '../../../src/lib/sync/accountGate';
 
 let disk: Map<string, string>;

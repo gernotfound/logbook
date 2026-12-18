@@ -12,7 +12,7 @@ describe('Catalog adversarial: concurrent cache access and input isolation', () 
 
             // Inject a local fixture catalog so the concurrency test has non-trivial data to work with.
             // seedExercises.json is intentionally empty (commit e61a133); the real-world catalog
-            // is fetched from Firestore and stored here. This fixture simulates that state.
+            // is fetched from Documenti and stored here. This fixture simulates that state.
             const fixtureExercises: CatalogExercise[] = Array.from({ length: 60 }, (_, i) => ({
                 id: `fixture-ex-${i}`,
                 name: `Fixture Exercise ${i}`,

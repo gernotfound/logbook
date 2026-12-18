@@ -89,7 +89,7 @@ export async function stageCloudflareDelivery(
  * receipt. An ambiguous response without that proof retains the intent and
  * all pending operations, even when a remote commit may have succeeded.
  *
- * This candidate is deliberately NOT wired to the active Firestore journal.
+ * This candidate is deliberately NOT wired to the active Documenti journal.
  * Real Auth, ADK, hydration and local checkpoint adoption remain separate gates.
  */
 async function reconcileStoredCloudflareDelivery(

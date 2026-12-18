@@ -101,7 +101,7 @@ export function sanitizeNutritionMonthDocument(month: string, data: Record<strin
 
 
 /**
- * Firestore is an untrusted recovery source. A missing business key is not an
+ * Documenti is an untrusted recovery source. A missing business key is not an
  * authorised delete: halt hydration/export before a sanitizer can turn damage
  * into an apparently complete month. The tolerant helpers remain available
  * for explicit quarantine/recovery flows.

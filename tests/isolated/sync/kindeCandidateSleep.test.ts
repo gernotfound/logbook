@@ -2,8 +2,8 @@ import 'fake-indexeddb/auto';
 import { clear, get } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => {
-    throw Error('Kinde sleep drafts must never import Firebase');
+vi.mock('../../fixtures/accountReplica/accountClient', () => {
+    throw Error('Kinde sleep drafts must never import Account');
 });
 const catalogSource = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('../../../src/lib/catalog/catalogService', () => ({

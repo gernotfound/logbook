@@ -53,10 +53,6 @@ jobs:
             label: Hardening and stress
             command: "npm run test:hardening && npm run test:stress"
             java: false
-          - id: rules
-            label: Firestore Rules
-            command: "npm run test:rules"
-            java: true
           - id: m7-m8
             label: Build and M7-M8
             command: "npm run build && npm run test:typecheck:m7 && npm run test:typecheck:cloudflare && npm run test:m7 && npm run test:pwa:m7 && npm run test:smoke:m7 && npm run test:m8 && npm run test:domain-boundary:m8"
@@ -96,13 +92,6 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-
-      - name: Setup Java for Firebase Emulator
-        if: matrix.java == true
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
 
       - name: Verify npm 11 runtime
         shell: bash
@@ -161,8 +150,6 @@ jobs:
             verification-${{ matrix.id }}.log
             playwright-report/
             test-results/
-            firestore-debug.log
-            firebase-debug.log
             dist/sw.js
             dist/manifest.webmanifest
 

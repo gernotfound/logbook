@@ -1,11 +1,11 @@
 import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { User } from 'firebase/auth';
-import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
+import type { User } from '../../fixtures/localAccountSession';
+import { AuthProvider } from '../../fixtures/LocalAccountProvider';
 import { useAuth } from '../../../src/hooks/useAuth';
-import { auth, onAuthStateChanged, reload, sendEmailVerification, signOut, signInWithPopup, signInWithRedirect, signInWithEmailAndPassword, createUserWithEmailAndPassword } from '../../fixtures/firebaseReplica/firebase';
-import { DB } from '../../fixtures/firebaseReplica/db';
+import { auth, onAuthStateChanged, reload, sendEmailVerification, signOut, signInWithPopup, signInWithRedirect, signInWithEmailAndPassword, createUserWithEmailAndPassword } from '../../fixtures/accountReplica/accountClient';
+import { DB } from '../../fixtures/accountReplica/db';
 import { captureSession } from '../../../src/lib/sync/session';
 import { UserDataSchema } from '../../../src/lib/schema';
 import * as reloadBarrier from '../../../src/lib/sync/reloadBarrier';

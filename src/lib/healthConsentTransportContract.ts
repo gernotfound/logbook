@@ -1,5 +1,5 @@
 // Shared with the legacy HTTP adapter so the consent policy can be imported
-// without instantiating Firebase or App Check in the guest shell.
+// without instantiating Account or App Check in the guest shell.
 export type ServerStatus = {
   status: 'unregistered' | 'active' | 'withdrawn';
   revision: number;

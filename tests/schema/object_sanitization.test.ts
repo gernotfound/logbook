@@ -186,10 +186,10 @@ describe('R3: Object Sanitization & sanitizeDocumentValues Suite', () => {
             expect('dropMe' in result).toBe(false);
         });
 
-        it('preserves custom class instances and simulated Firestore FieldValue objects', () => {
+        it('preserves custom class instances and simulated Documenti FieldValue objects', () => {
             class MockServerTimestamp {
                 readonly _type = 'FieldValue';
-                toFirestore() { return 'server_timestamp'; }
+                toDocumenti() { return 'server_timestamp'; }
             }
 
             const mockTimestamp = new MockServerTimestamp();
@@ -275,7 +275,7 @@ describe('R3: Object Sanitization & sanitizeDocumentValues Suite', () => {
         });
     });
 
-    describe('Complex Real-World Firestore Payload Simulation', () => {
+    describe('Complex Real-World Documenti Payload Simulation', () => {
         it('sanitizes a comprehensive userDocData and history/nutrition structure', () => {
             const fullUserData = {
                 profile: {

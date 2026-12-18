@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'idb-keyval';
-import { auth } from '../fixtures/firebaseReplica/firebase';
+import { auth } from '../fixtures/accountReplica/accountClient';
 import { UserDataSchema } from '../../src/lib/schema';
 import * as localRepository from '../../src/lib/sync/localRepository';
 import { initializeLocal, readLocal } from '../../src/lib/sync/localRepository';
@@ -10,10 +10,10 @@ import { lockAllVaults } from '../../src/lib/sync/secureArchiveSession';
 import { user, key, accepted, trustedConsentResponse, loadLegacyConsentTransport } from './healthConsentClientFixture';
 import { installLegacyHealthConsentIdentity } from '../../src/lib/healthConsentLegacyIdentity';
 
-// Exercise the actual consent policy while isolating only external Firebase/App Check adapters.
+// Exercise the actual consent policy while isolating only external Account/App Check adapters.
 vi.unmock('../../src/lib/healthConsent');
-vi.mock('../fixtures/firebaseReplica/firebase', () => ({ auth: { currentUser: null }, ensureAppCheck: vi.fn(async () => {}) }));
-vi.mock('../fixtures/firebaseReplica/appCheck', () => ({ getLimitedUseAppCheckToken: vi.fn(async () => 'fresh-limited-use') }));
+vi.mock('../fixtures/accountReplica/accountClient', () => ({ auth: { currentUser: null }, ensureAppCheck: vi.fn(async () => {}) }));
+vi.mock('../fixtures/accountReplica/appCheck', () => ({ getLimitedUseAppCheckToken: vi.fn(async () => 'fresh-limited-use') }));
 
 import { beginHealthConsentVerification, currentHealthConsentStatus, isHealthConsentWritable, isHealthConsentCloudWritable, reacceptHealthConsent, refreshHealthConsent, withdrawHealthConsent, retainNewerHealthConsent, reconfirmStaleHealthWithdrawal } from '../../src/lib/healthConsent';
 
@@ -143,7 +143,7 @@ describe('no trusted consent POST after an authenticated owner switch', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
-  it('does not send an old withdrawal after Firebase token acquisition races with login B', async () => {
+  it('does not send an old withdrawal after Account token acquisition races with login B', async () => {
     const uid = 'withdraw-token-switch-' + crypto.randomUUID();
     await createAndMigrateVault('user:' + uid);
     let releaseToken!: (token: string) => void;

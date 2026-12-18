@@ -14,7 +14,7 @@ vi.mock('../../../src/lib/auth/kindeCandidateFitnessRealm', () => ({
 
 registerKindeCandidateFitnessLifecycleFixture();
 
-describe('React candidate lifecycle: explicit owner access without promoting Kinde to Firebase Auth', () => {
+describe('React candidate lifecycle: explicit owner access without promoting Kinde to Account Auth', () => {
     it('hides a stale snapshot when the realm deadline expires without any browser event', async () => {
         vi.useFakeTimers();
         try {

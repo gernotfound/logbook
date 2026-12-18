@@ -17,7 +17,7 @@ vi.mock('../../../src/lib/auth/accountFitnessProtocol', () => ({ get ACCOUNT_FIT
 
 registerKindeCandidateFitnessLifecycleFixture();
 
-describe('React candidate lifecycle: explicit owner access without promoting Kinde to Firebase Auth', () => {
+describe('React candidate lifecycle: explicit owner access without promoting Kinde to Account Auth', () => {
     it('opens only after explicit verified consent and never installs a global owner reader', async () => {
         const fake = mockRealm();
         vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);

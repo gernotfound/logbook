@@ -16,8 +16,8 @@ vi.mock('../../../src/hooks/useAuth', () => ({
 vi.mock('../../../src/store/useDialogStore', () => ({
     useDialogStore: (selector: (state: typeof ui) => unknown) => selector(ui),
 }));
-vi.mock('../../fixtures/firebaseReplica/firebase', () => { throw new Error('Guest settings loaded Firebase'); });
-vi.mock('../../fixtures/firebaseReplica/db/db_account', () => { throw new Error('Guest settings loaded account purge'); });
+vi.mock('../../fixtures/accountReplica/accountClient', () => { throw new Error('Guest settings loaded Account'); });
+vi.mock('../../fixtures/accountReplica/db/db_account', () => { throw new Error('Guest settings loaded account purge'); });
 
 
 import { useGuestSettings } from '../../../src/hooks/useGuestSettings';
@@ -72,7 +72,7 @@ describe('Settings guest boundary', () => {
         view.unmount();
     });
 
-    it('keeps the App startup import independent of Firebase-only gates', async () => {
+    it('keeps the App startup import independent of Account-only gates', async () => {
         const { default: App } = await import('../../../src/App');
         expect(typeof App).toBe('function');
     });

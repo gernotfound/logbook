@@ -7,7 +7,7 @@ import { deviceKey, protectedDeviceKey } from '../../../src/lib/sync/deviceStora
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { readFencedDatedDraft, readFencedDatedDraftImage, writeFencedDatedDraft } from '../../../src/lib/sync/datedDraftEpoch';
 import { createDatedWriterIntentName, inspectDatedRecoveryEvidence, readDatedWriterEvidence, writeDatedWriterIntent } from '../../../src/lib/sync/datedDraftWriterIntent';
-import { mockFirebaseAuth } from '../../setup';
+import { testAccountSession } from '../../setup';
 import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
 import type { SyncResult } from '../../../src/types';
 import { installDatedDraftFixtures, storeItem } from './datedDraftFixtures';
@@ -140,7 +140,7 @@ it('refuses a dated evidence read when an unrelated writer changes after authent
 it('rejects consent revision changes during the final dated writer inventory', async () => {
     localStorage.removeItem('logbook_is_guest');
     invalidateSession();
-    const owner = 'user:' + mockFirebaseAuth.currentUser!.uid;
+    const owner = 'user:' + testAccountSession.currentUser!.uid;
     await prepareUnlockedTestArchive(owner);
     const field = 'draft:measurement:2026-09-11';
     const revisionKey = deviceKey('health-consent-generation', owner);
@@ -179,7 +179,7 @@ it('rejects consent revision changes during the final dated writer inventory', a
 it('rejects a consent change during the last authenticated dated witness read', async () => {
     localStorage.removeItem('logbook_is_guest');
     invalidateSession();
-    const owner = 'user:' + mockFirebaseAuth.currentUser!.uid;
+    const owner = 'user:' + testAccountSession.currentUser!.uid;
     await prepareUnlockedTestArchive(owner);
     const field = 'draft:measurement:2026-09-11';
     const revisionKey = deviceKey('health-consent-generation', owner);
@@ -216,7 +216,7 @@ it('rejects a consent change during the last authenticated dated witness read', 
 it('rejects a consent change during the final dated recovery inspection read', async () => {
     localStorage.removeItem('logbook_is_guest');
     invalidateSession();
-    const owner = 'user:' + mockFirebaseAuth.currentUser!.uid;
+    const owner = 'user:' + testAccountSession.currentUser!.uid;
     await prepareUnlockedTestArchive(owner);
     const field = 'draft:measurement:2026-09-11';
     const revisionKey = deviceKey('health-consent-generation', owner);

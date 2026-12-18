@@ -5,8 +5,7 @@ import { VitePWA } from '@unplugin-pwa/vite'
 import { visualizer } from 'rollup-plugin-visualizer'
 import { parsePWARelease, releaseShellMarker, type PWARelease } from './src/lib/pwaReleaseIdentity';
 
-// The public PWA is deployed through Cloudflare. Legacy Firebase/Vercel modules
-// remain only for isolated contract tests until their replacements are verified.
+// The public PWA is deployed through Cloudflare.
 
 const appVersion = process.env.npm_package_version || '0.0.0-dev'
 export function resolvePublicBuildSha(env: Record<string, string | undefined>): string {
@@ -17,9 +16,8 @@ const buildHash = buildSha.slice(0, 7)
 const buildTime = new Date().toISOString()
 let releaseIdentity: PWARelease | null = null;
 
-// Legacy SDKs remain available for isolated tests, not for the public Cloudflare PWA.
 // Every emitted chunk, including lazy-loaded chunks, must reject diagnostics.
-const forbiddenDiagnosticModule = /(?:^|\/)node_modules\/(?:(?:@firebase\/|firebase\/(?:compat\/)?)(?:analytics|crashlytics|performance)(?:-compat)?(?:\/|$)|@opentelemetry\/(?!api(?:\/|$))[^/]+(?:\/|$))/i;
+const forbiddenDiagnosticModule = /(?:^|\/)node_modules\/@opentelemetry\/(?!api(?:\/|$))[^/]+(?:\/|$)/i;
 
 export function assertNoBundledClientDiagnostics(moduleIds: Iterable<string>): void {
   for (const id of moduleIds) {
@@ -32,22 +30,17 @@ export function assertNoBundledClientDiagnostics(moduleIds: Iterable<string>): v
 
 // Check Rollup's actual module IDs, not generated filenames: a lazy module can
 // enter an asset upload even when the guest never navigates to it.
-const retiredPublicProviderPackage = /(?:^|\/)node_modules\/(?:@firebase|firebase|firebase-admin|@vercel)(?:\/|$)/i;
-const retiredPublicProviderSource = /^src\/(?:(?:contexts\/(?:AuthContext\.tsx|auth\/(?:legacyIdentityReader|legacyJournalWriter|migrateGuestAccount)\.ts))|lib\/(?:_dbBase|db|cloudPayloadLegacy|firebase|appCheck|backendApi|healthConsentFirebaseTransport|healthConsentRecovery|healthDataErasureTransport)\.ts|lib\/db\/(?:db_account|accountDeletionTransport|db_training|db_nutrition|backupSnapshotLegacy|backupSnapshot)\.ts|lib\/catalog\/firestoreCatalogAdapter\.ts|lib\/sync\/(?:firebaseReplicaProtocol|transactionWriter|replicateJournal|cloudAccountKeyAccess)\.ts)(?:\?|$)/i;
-const historicalReplicaFixture = /^tests\/fixtures\/firebaseReplica\//i;
+const historicalReplicaFixture = /^tests\/fixtures\/accountReplica\//i;
 const projectRoot = process.cwd().replaceAll('\\', '/').replace(/\/$/, '');
-const retiredVercelServerSource = /^(?:api|server)\/[^?]+\.[cm]?[jt]sx?(?:\?|$)/i;
+const privateServerSource = /^(?:api|server)\/[^?]+\.[cm]?[jt]sx?(?:\?|$)/i;
 
 export function assertNoRetiredPublicProviders(moduleIds: Iterable<string>): void {
   for (const id of moduleIds) {
     const normalized = id.replaceAll('\\', '/');
     const sourcePath = normalized.startsWith(projectRoot + '/')
       ? normalized.slice(projectRoot.length + 1) : normalized;
-    if (retiredPublicProviderPackage.test(normalized) ||
-        retiredPublicProviderSource.test(sourcePath) ||
-        historicalReplicaFixture.test(sourcePath) ||
-        retiredVercelServerSource.test(sourcePath)) {
-      throw new Error(`Firebase/Vercel module forbidden in public Cloudflare bundle: ${normalized}`);
+    if (historicalReplicaFixture.test(sourcePath) || privateServerSource.test(sourcePath)) {
+      throw new Error(`Test or private server module forbidden in public Cloudflare bundle: ${normalized}`);
     }
   }
 }
@@ -117,7 +110,7 @@ export default defineConfig({
         swSrc: 'src/sw.ts',
         // The web manifest is added separately by the PWA plugin.
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
-        // SDK Firebase/Vercel modules are rejected in every public build, not
+        // Test fixtures and private server modules are rejected in every public build, not
         // merely excluded from the offline cache.
         globIgnores: ['social-share.png', 'version.json'],
       },

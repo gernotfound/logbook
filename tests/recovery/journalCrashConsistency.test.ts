@@ -24,14 +24,14 @@ const catalog = vi.hoisted(() => ({
     cachedAt: 0,
 }));
 
-vi.mock('../fixtures/firebaseReplica/firebase', () => ({
+vi.mock('../fixtures/accountReplica/accountClient', () => ({
     auth: remote.auth,
     getDb: () => ({}),
     ensureAppCheck: async () => {},
     waitForPendingWrites: async () => {},
 }));
 // Supply the already verified first account consent (revision 1). The real
-// consent authentication/epoch policy and Firestore Rules have separate suites.
+// consent authentication/epoch policy and Documenti Rules have separate suites.
 vi.mock('../../src/lib/healthConsent', async () => {
     const actual = await vi.importActual<typeof import('../../src/lib/healthConsent')>('../../src/lib/healthConsent');
     const writable = (owner: string) => owner === 'user:' + remote.auth.currentUser?.uid;
@@ -46,10 +46,10 @@ vi.mock('../../src/lib/healthConsent', async () => {
     };
 });
 vi.mock('../../src/lib/catalog/catalogService', () => ({ getCachedCatalog: async () => catalog }));
-vi.mock('../fixtures/firebaseReplica/sync/transactionWriter', () => ({ applyDocumentChanges: remote.apply }));
+vi.mock('../fixtures/accountReplica/sync/transactionWriter', () => ({ applyDocumentChanges: remote.apply }));
 // Real local journal and crash-recovery remain under test; the independent
 // online cloud-key transport is supplied as a verified synthetic capability.
-vi.mock('../fixtures/firebaseReplica/sync/cloudAccountKeyAccess', () => ({
+vi.mock('../fixtures/accountReplica/sync/cloudAccountKeyAccess', () => ({
     requireCloudAccountDataKey: vi.fn(async () => new Uint8Array(32).fill(18)),
 }));
 
@@ -63,7 +63,7 @@ import {
     initializeLocal,
     readLocal,
 } from '../../src/lib/sync/localRepository';
-import { replicateJournal, waitForJournalIdle } from '../fixtures/firebaseReplica/sync/replicateJournal';
+import { replicateJournal, waitForJournalIdle } from '../fixtures/accountReplica/sync/replicateJournal';
 import { CloudDataIntegrityError } from '../../src/lib/sync/cloudBusinessIntegrity';
 import { invalidateSession } from '../../src/lib/sync/session';
 import { createAndMigrateVault } from '../../src/lib/sync/secureArchiveMigration';

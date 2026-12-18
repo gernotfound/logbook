@@ -1,11 +1,11 @@
 import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { waitForPendingWrites } from 'firebase/firestore';
-import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
+import { waitForPendingWrites } from '../../fixtures/localDocumentStore';
+import { AuthProvider } from '../../fixtures/LocalAccountProvider';
 import { useAuth } from '../../../src/hooks/useAuth';
-import { auth, onAuthStateChanged } from '../../fixtures/firebaseReplica/firebase';
-import { DB } from '../../fixtures/firebaseReplica/db';
+import { auth, onAuthStateChanged } from '../../fixtures/accountReplica/accountClient';
+import { DB } from '../../fixtures/accountReplica/db';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';

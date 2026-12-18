@@ -1,5 +1,5 @@
 -- Fresh-start CF-05: append-only proof for the first explicit health consent.
--- No health data or account migrated from Firebase. A full withdrawal/erasure
+-- No health data or account migrated from a previous provider. A full withdrawal/erasure
 -- lifecycle requires its own trusted and separately verified job transaction.
 CREATE TABLE health_consent_acceptances (
   uid TEXT PRIMARY KEY REFERENCES sync_subjects(uid) ON DELETE RESTRICT,

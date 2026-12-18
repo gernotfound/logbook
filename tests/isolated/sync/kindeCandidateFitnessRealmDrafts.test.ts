@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
-vi.mock('../../fixtures/firebaseReplica/firebase', () => {
-    throw Error('Kinde realm must not load Firebase');
+vi.mock('../../fixtures/accountReplica/accountClient', () => {
+    throw Error('Kinde realm must not load Account');
 });
 const catalogSource = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('../../../src/lib/catalog/catalogService', () => ({

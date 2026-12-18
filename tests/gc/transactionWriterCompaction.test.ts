@@ -10,13 +10,13 @@ const harness = vi.hoisted(() => ({
 
 vi.mock('../../src/lib/checkDocSize', () => ({ checkDocSize: harness.checkDocSize }));
 
-// Compaction exercises the Firestore writer after a trusted consent check.
+// Compaction exercises the Documenti writer after a trusted consent check.
 // Authentication is outside this fixture; the control and writer share rev 1.
 vi.mock('../../src/lib/healthConsent', () => ({
     getVerifiedHealthConsentRevision: () => 1,
 }));
 
-vi.mock('firebase/firestore', () => ({
+vi.mock('../fixtures/localDocumentStore', () => ({
     doc: (_db: unknown, path: string) => ({ path }),
     runTransaction: async (_db: unknown, callback: (tx: any) => Promise<any>) => {
         harness.writes.length = 0;
@@ -69,7 +69,7 @@ vi.mock('firebase/firestore', () => ({
     },
 }));
 
-import { applyDocumentChanges } from '../fixtures/firebaseReplica/sync/transactionWriter';
+import { applyDocumentChanges } from '../fixtures/accountReplica/sync/transactionWriter';
 import { sealCloudDocument, openCloudDocument } from '../../src/lib/sync/cloudDocumentCipher';
 import { applySemanticOperations, type SemanticOperation } from '../../src/lib/sync/semanticProjection';
 

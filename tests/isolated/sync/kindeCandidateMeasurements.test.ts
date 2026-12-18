@@ -2,8 +2,8 @@ import 'fake-indexeddb/auto';
 import { clear } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => {
-    throw Error('The Kinde measurement editor must never load Firebase');
+vi.mock('../../fixtures/accountReplica/accountClient', () => {
+    throw Error('The Kinde measurement editor must never load Account');
 });
 const catalogSource = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('../../../src/lib/catalog/catalogService', () => ({

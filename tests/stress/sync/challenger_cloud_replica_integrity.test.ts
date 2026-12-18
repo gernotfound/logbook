@@ -1,13 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
-import { getDoc, getDocFromServer, writeBatch } from 'firebase/firestore';
-import fs from 'fs';
-import path from 'path';
+import { getDoc, getDocFromServer, writeBatch } from '../../fixtures/localDocumentStore';
 
-vi.unmock('../../fixtures/firebaseReplica/db');
-// The static catalog is intentionally unpublished in these Firebase-root
-// fixtures. Keep its missing-asset behavior offline without weakening the
-// authoritative Firestore root/month read oracle.
+vi.unmock('../../fixtures/accountReplica/db');
+// The static catalog is intentionally unpublished in these root fixtures.
+// Keep its missing-asset behavior offline without weakening the root and
+// month read oracle.
 vi.mock('../../../src/lib/catalog/staticCatalogAdapter', () => ({
     syncStaticCatalog: vi.fn(async () => {
         const { getCachedCatalog } = await import('../../../src/lib/catalog/catalogService');
@@ -20,7 +18,7 @@ import { readLocal } from '../../../src/lib/sync/localRepository';
 import { useAppStore } from '../../../src/store/useAppStore';
 import type { UserData } from '../../../src/types';
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
+vi.mock('../../fixtures/accountReplica/accountClient', () => ({
     auth: {
         currentUser: {
             uid: 'test-user-id',
@@ -37,7 +35,7 @@ vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
 
 vi.mock('../../../src/lib/sync/session', async () => {
     const actual = await vi.importActual<typeof import('../../../src/lib/sync/session')>('../../../src/lib/sync/session');
-    const { auth } = await import('../../fixtures/firebaseReplica/firebase');
+    const { auth } = await import('../../fixtures/accountReplica/accountClient');
     return {
         ...actual,
         storageOwner: () => auth.currentUser?.uid ? `user:${auth.currentUser.uid}` : 'guest',
@@ -120,7 +118,7 @@ describe('Empirical Challenger: Architectural Hardening Stress Suite', () => {
                 ...initialData,
                 profile: { name: 'Mutated Name 1' }
             };
-            mockBatch.commit.mockRejectedValueOnce(new Error('Timeout sincronizzazione Firestore'));
+            mockBatch.commit.mockRejectedValueOnce(new Error('Timeout sincronizzazione Documenti'));
 
             // The catch block logs warn and does not re-throw for timeout
             await DB.saveUserData(mutatedData1);
@@ -201,7 +199,7 @@ describe('Empirical Challenger: Architectural Hardening Stress Suite', () => {
                 supplements: []
             };
 
-            const offlineError: any = new Error('Firebase offline error');
+            const offlineError: any = new Error('Account offline error');
             offlineError.code = 'unavailable';
             mockBatch.commit.mockRejectedValueOnce(offlineError);
             await DB.saveUserData(stateWithHistoryAndNut);
@@ -349,30 +347,7 @@ describe('Empirical Challenger: Architectural Hardening Stress Suite', () => {
         });
     });
 
-    describe('Scope 4: Security Rules Regex & Schema Whitelist Hardening', () => {
-        const rulesPath = path.resolve(__dirname, '../../../firestore.rules');
-        const rulesContent = fs.readFileSync(rulesPath, 'utf-8');
-
-        it('static smoke: firestore.rules declares the root whitelist and lacks legacy wildcard', () => {
-            // Check that recursive wildcard was removed from users doc
-            expect(rulesContent).not.toMatch(/match\s+\/users\/\{userId\}\/\{document=\*\*\}/);
-
-            const expectedKeys = ['_schemaVersion', '_sync', '_sealed'];
-
-            expectedKeys.forEach(key => expect(rulesContent).toContain(`'${key}'`));
-            expect(rulesContent).toContain('data._sync.fields.keys().size() == 0');
-
-            // Match the keys array in incomingData().keys().hasOnly([...])
-            const match = rulesContent.match(/function isSealedCloudDocument\(data\)[\s\S]*?data\.keys\(\)\.hasOnly\(\[\s*([\s\S]*?)\s*\]\)/);
-            expect(match).not.toBeNull();
-            const extractedKeys = match![1]
-                .split(',')
-                .map(k => k.trim().replace(/['"]/g, ''))
-                .filter(k => k.length > 0);
-
-            expect(extractedKeys.sort()).toEqual(expectedKeys.sort());
-        });
-
+    describe('Scope 4: sealed root document whitelist', () => {
         it('verifies DB.saveUserData writes strictly conforming userDocData with the complete whitelisted schema', async () => {
             const sampleUserData = {
                 profile: { name: 'Test' },
@@ -404,52 +379,6 @@ describe('Empirical Challenger: Architectural Hardening Stress Suite', () => {
             // Ensure neither history nor nutrition leaked into the root document!
             expect(writtenKeys).not.toContain('history');
             expect(writtenKeys).not.toContain('nutrition');
-        });
-
-        it('parses the month-ID regex from firestore.rules and tests string boundaries', () => {
-            // Extract regex from rules
-            const regexMatch = rulesContent.match(/monthId\.matches\('([^']+)'\)/);
-            expect(regexMatch).not.toBeNull();
-            const regexStr = regexMatch![1];
-            const monthRegex = new RegExp(regexStr);
-
-            // Valid month IDs
-            const validMonths = [
-                '2026-01', '2026-02', '2026-03', '2026-04',
-                '2026-05', '2026-06', '2026-07', '2026-08',
-                '2026-09', '2026-10', '2026-11', '2026-12',
-                '1990-01', '2030-12', '2000-06'
-            ];
-            validMonths.forEach(m => {
-                expect(monthRegex.test(m), `Expected ${m} to be valid`).toBe(true);
-            });
-
-            // Hostile & Invalid month IDs
-            const invalidMonths = [
-                '2026-00',       // Month 00 invalid
-                '2026-13',       // Month 13 invalid
-                '2026-99',       // Month 99 invalid
-                '2026-1',        // Single digit month
-                '2026-012',      // 3-digit month
-                '26-05',         // 2-digit year
-                '202605',        // Missing dash
-                '2026/05',       // Wrong separator
-                '2026_05',       // Wrong separator
-                'bad-month',     // Non-numeric
-                '2026-aa',       // Non-numeric month
-                'aaaa-01',       // Non-numeric year
-                '2026-05-01',    // Day suffix attached
-                'prefix-2026-05',// Prefix attached
-                '2026-05\n',     // Trailing newline
-                ' 2026-05 ',     // Whitespace padding
-                '',              // Empty string
-                'null',          // Literal string null
-                'undefined'      // Literal string undefined
-            ];
-
-            invalidMonths.forEach(m => {
-                expect(monthRegex.test(m), `Expected ${m} to be rejected`).toBe(false);
-            });
         });
     });
 
@@ -486,7 +415,7 @@ describe('Empirical Challenger: Architectural Hardening Stress Suite', () => {
 
             expect(loaded).not.toBeNull();
             expect(loaded?.profile?.height).toBe('180');
-            // The catalog is first-party static; server-only Firestore reads remain required for account data.
+            // The catalog is first-party static; account data still comes from the server.
             expect(getDoc).toHaveBeenCalledTimes(0);
             // One root, six months and two server control-epoch reads.
             expect(getDocFromServer).toHaveBeenCalledTimes(9);

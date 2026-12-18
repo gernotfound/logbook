@@ -8,11 +8,11 @@ const remote = vi.hoisted(() => ({
     apply: vi.fn(), check: vi.fn(),
     auth: { currentUser: { uid: 'a', getIdToken: vi.fn(async () => 'id-token') } },
 }));
-vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
+vi.mock('../../fixtures/accountReplica/accountClient', () => ({
     auth: remote.auth, getDb: () => ({}), ensureAppCheck: async () => {},
     waitForPendingWrites: async () => {},
 }));
-vi.mock('../../fixtures/firebaseReplica/appCheck', () => ({ getLimitedUseAppCheckToken: remote.check }));
+vi.mock('../../fixtures/accountReplica/appCheck', () => ({ getLimitedUseAppCheckToken: remote.check }));
 vi.mock('../../../src/lib/healthConsent', async () => {
     const actual = await vi.importActual<typeof import('../../../src/lib/healthConsent')>('../../../src/lib/healthConsent');
     const writable = (owner: string) => owner === 'user:' + remote.auth.currentUser.uid;
@@ -25,12 +25,12 @@ vi.mock('../../../src/lib/healthConsent', async () => {
         getVerifiedHealthConsentRevision: () => 1,
     };
 });
-vi.mock('../../fixtures/firebaseReplica/sync/transactionWriter', () => ({ applyDocumentChanges: remote.apply }));
+vi.mock('../../fixtures/accountReplica/sync/transactionWriter', () => ({ applyDocumentChanges: remote.apply }));
 
 import { getSeedCatalog } from '../../../src/lib/catalog/catalogService';
 import { projectDocuments } from '../../../src/lib/sync/documentProjection';
 import { applySemanticOperations } from '../../../src/lib/sync/semanticProjection';
-import { replicateJournal } from '../../fixtures/firebaseReplica/sync/replicateJournal';
+import { replicateJournal } from '../../fixtures/accountReplica/sync/replicateJournal';
 import { adoptReplicaCheckpoint, initializeLocal, commitLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { createJournalRetry, type JournalRetryState } from '../../../src/lib/sync/journalRetry';
 import { UserDataSchema } from '../../../src/lib/schema';

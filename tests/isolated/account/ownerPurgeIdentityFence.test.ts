@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 describe('provider-neutral local purge ownership fence', () => {
-    it('rejects a guest purge if a Kinde account is current, even with no Firebase user', () => {
+    it('rejects a guest purge if a Kinde account is current, even with no Account user', () => {
         storage({ logbook_is_guest: 'true' });
         vi.spyOn(authenticatedIdentitySource, 'readUid').mockReturnValue(A);
         expect(() => assertPurgeIdentitySafe('guest', false)).toThrow('Un altro account');

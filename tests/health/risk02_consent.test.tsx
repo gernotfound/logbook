@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useAppStore } from '../../src/store/useAppStore';
-import { DB } from '../fixtures/firebaseReplica/db';
+import { DB } from '../fixtures/accountReplica/db';
 import { get } from 'idb-keyval';
 import { readLocal } from '../../src/lib/sync/localRepository';
 import { invalidateSession } from '../../src/lib/sync/session';
@@ -230,7 +230,7 @@ describe('RISK-02: ConsentOverlay UI Behavior', () => {
         expect(policy).toContain('Amazon Web Services (AWS)');
         expect(policy).toContain('Google');
         expect(policy).toContain('Garante per la protezione dei dati personali');
-        expect(policy).not.toMatch(/DA VALIDARE|DA DEFINIRE|pilot gratuito|Firebase|Vercel|prima che il servizio venga utilizzato/i);
+        expect(policy).not.toMatch(/DA VALIDARE|DA DEFINIRE|pilot gratuito|prima che il servizio venga utilizzato/i);
         expect(screen.getAllByRole('link', { name: 'thelogbook.privacy@gmail.com' })).toHaveLength(2);
     });
 

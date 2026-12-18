@@ -11,13 +11,13 @@ const ORIGIN = 'https://thelogbook.me';
 const req = (path, init) => new Request(ORIGIN + path, init);
 const closedFrontend = createPublicAuthProxy({ fitnessEnabled: false });
 
-void test('retired Firebase Hosting helpers and all other unsupported URLs never reach an upstream', async () => {
+void test('retired Account Hosting helpers and all other unsupported URLs never reach an upstream', async () => {
   const savedFetch = globalThis.fetch;
-  globalThis.fetch = () => { throw Error('external Firebase network fetch attempted'); };
+  globalThis.fetch = () => { throw Error('external Account network fetch attempted'); };
   const calls = [];
   const env = { APP_ORIGIN: ORIGIN, KINDE_HTTP: { async fetch(request) {
     calls.push(request);
-    throw Error('Kinde service must not see Firebase helpers');
+    throw Error('Kinde service must not see Account helpers');
   } } };
   try {
     for (const path of [
@@ -36,9 +36,9 @@ void test('retired Firebase Hosting helpers and all other unsupported URLs never
   }
 });
 
-void test('public Worker code and routing configuration contain no retired Firebase helper proxy', () => {
+void test('public Worker code and routing configuration contain no retired Account helper proxy', () => {
   const source = readFileSync(new URL('../../cloudflare/auth-proxy.mjs', import.meta.url), 'utf8');
-  assert.doesNotMatch(source, /firebaseapp\.com|AUTH_UPSTREAM|fetch\(\s*AUTH_UPSTREAM/);
+  assert.doesNotMatch(source, /accountapp\.com|AUTH_UPSTREAM|fetch\(\s*AUTH_UPSTREAM/);
   const config = JSON.parse(readFileSync(new URL('../../cloudflare/wrangler.jsonc', import.meta.url), 'utf8'));
   assert.ok(config.assets.run_worker_first.every(route => !route.startsWith('/__/')));
   assert.deepEqual(config.assets.run_worker_first, [

@@ -12,7 +12,7 @@ const harness = vi.hoisted(() => ({
     catalogSync: vi.fn(),
 }));
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
+vi.mock('../../fixtures/accountReplica/accountClient', () => ({
     auth: harness.auth,
     getDb: () => ({}),
     ensureAppCheck: async () => {},
@@ -24,9 +24,9 @@ vi.mock('../../../src/lib/catalog/catalogService', () => ({
 vi.mock('../../../src/lib/catalog/staticCatalogAdapter', () => ({
     syncStaticCatalog: harness.catalogSync,
 }));
-vi.mock('../../fixtures/firebaseReplica/db/db_training', () => ({ loadHistoryMonths: harness.historyWindow }));
-vi.mock('../../fixtures/firebaseReplica/db/db_nutrition', () => ({ loadNutritionMonths: harness.nutritionWindow }));
-vi.mock('firebase/firestore', () => ({
+vi.mock('../../fixtures/accountReplica/db/db_training', () => ({ loadHistoryMonths: harness.historyWindow }));
+vi.mock('../../fixtures/accountReplica/db/db_nutrition', () => ({ loadNutritionMonths: harness.nutritionWindow }));
+vi.mock('../../fixtures/localDocumentStore', () => ({
     doc: (_db: unknown, ...path: string[]) => path.join('/'),
     collection: (_db: unknown, ...path: string[]) => path.join('/'),
     getDoc: harness.cacheRoot,
@@ -52,7 +52,7 @@ vi.mock('firebase/firestore', () => ({
     runTransaction: vi.fn(),
 }));
 
-import { DB } from '../../fixtures/firebaseReplica/db';
+import { DB } from '../../fixtures/accountReplica/db';
 import { sealCloudDocument, CloudCiphertextError } from '../../../src/lib/sync/cloudDocumentCipher';
 import type { SyncMeta } from '../../../src/lib/sync/semanticProjection/contracts';
 
@@ -161,10 +161,10 @@ it('requires a server-confirmed root even when the memory cache reports a miss',
 
 it('rejects an unavailable authoritative root instead of treating a cached miss as deletion', async () => {
     harness.cacheRoot.mockResolvedValue({ exists: () => false });
-    harness.root.mockRejectedValueOnce(new Error('Firestore server unavailable'));
+    harness.root.mockRejectedValueOnce(new Error('Documenti server unavailable'));
     const warning = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-        await expect(DB.loadCloudPayload({ cloudKey: TEST_ADK })).rejects.toThrow('Firestore server unavailable');
+        await expect(DB.loadCloudPayload({ cloudKey: TEST_ADK })).rejects.toThrow('Documenti server unavailable');
         expect(harness.historyWindow).not.toHaveBeenCalled();
         expect(harness.nutritionWindow).not.toHaveBeenCalled();
         expect(harness.cacheRoot).not.toHaveBeenCalled();

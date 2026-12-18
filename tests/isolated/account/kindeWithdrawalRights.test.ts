@@ -6,8 +6,8 @@ import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mj
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => {
-    throw Error('Kinde rights and withdrawal must not import Firebase');
+vi.mock('../../fixtures/accountReplica/accountClient', () => {
+    throw Error('Kinde rights and withdrawal must not import Account');
 });
 
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';

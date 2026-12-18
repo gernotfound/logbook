@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-vi.unmock('../../fixtures/firebaseReplica/db');
+vi.unmock('../../fixtures/accountReplica/db');
 import { TestDB as DB } from '../../testUtils';
 import { getSeedCatalog, clearCatalogCache } from '../../../src/lib/catalog/catalogService';
 import { UserDataSchema } from '../../../src/lib/schema';

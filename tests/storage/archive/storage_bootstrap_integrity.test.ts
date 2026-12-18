@@ -95,7 +95,7 @@ describe('Storage bootstrap and owner integrity checks', () => {
     await initApp();
 
     expect(ownerRead.mock.calls.some(([key]) => key === 'logbook:v2:user:test-user-id')).toBe(false);
-    // Firebase has not verified this hint. The owner data is inaccessible here.
+    // Account has not verified this hint. The owner data is inaccessible here.
     expect('__INITIAL_USER_DATA__' in window).toBe(false);
     expect(useAppStore.getState().userData).toBeNull();
     expect(getStorageMarker()).toBeNull();

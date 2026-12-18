@@ -256,7 +256,7 @@ describe('public Kinde identity-only entry boundary', () => {
         expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
     });
 
-    it('reads only the trusted session, never calls consent, cloud key or Firebase login', async () => {
+    it('reads only the trusted session, never calls consent, cloud key or Account login', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue(verified);
         render(<KindeAccountEntry identityOnly />);
         await screen.findByText(/Sessione Kinde verificata/);

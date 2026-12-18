@@ -15,7 +15,7 @@ import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepositor
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { AuthContext, defaultAuthContext } from '../../../src/contexts/AuthContextDef';
-import { auth } from '../../fixtures/firebaseReplica/firebase';
+import { auth } from '../../fixtures/accountReplica/accountClient';
 
 const renderOwnedWorkoutSession = () => render(
     <AuthContext.Provider value={{ ...defaultAuthContext, currentUser: auth.currentUser, isGuest: false }}>

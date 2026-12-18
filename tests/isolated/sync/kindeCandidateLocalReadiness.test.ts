@@ -2,8 +2,8 @@ import 'fake-indexeddb/auto';
 import { clear, get } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => {
-    throw Error('Kinde readiness must not initialize the Firebase account runtime');
+vi.mock('../../fixtures/accountReplica/accountClient', () => {
+    throw Error('Kinde readiness must not initialize the Account account runtime');
 });
 const catalogSource = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('../../../src/lib/catalog/catalogService', () => ({

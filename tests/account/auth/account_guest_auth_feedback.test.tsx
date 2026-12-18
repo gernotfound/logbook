@@ -26,7 +26,7 @@ vi.mock('../../../src/store/useDialogStore', () => ({
 }));
 import { AccountCard } from '../../../src/components/UI/AccountCard';
 
-describe('guest account panel excludes Firebase login during Kinde cutover', () => {
+describe('guest account panel excludes Account login during Kinde cutover', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();

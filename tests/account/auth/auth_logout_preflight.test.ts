@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { waitForPendingWrites } from 'firebase/firestore';
-import { auth } from '../../fixtures/firebaseReplica/firebase';
+import { waitForPendingWrites } from '../../fixtures/localDocumentStore';
+import { auth } from '../../fixtures/accountReplica/accountClient';
 import * as localRepository from '../../../src/lib/sync/localRepository';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { useAppStore } from '../../../src/store/useAppStore';
-import { prepareAuthenticatedLogout } from '../../fixtures/firebaseAuth/prepareAuthenticatedLogout';
+import { prepareAuthenticatedLogout } from '../../fixtures/accountSession/prepareAuthenticatedLogout';
 import { invalidateSession } from '../../../src/lib/sync/session';
 
 const ownerUid = 'logout-preflight-owner';
@@ -66,7 +66,7 @@ describe('authenticated logout preflight', () => {
         releaseWrite();
 
         expect(await pending).toBeNull();
-        // No Firebase Auth state-change callback is emitted by this test: the
+        // No Account Auth state-change callback is emitted by this test: the
         // expired preflight cannot mutate the successor session's sync state.
         expect(setSyncing).toHaveBeenCalledExactlyOnceWith(true);
         expect(useDialogStore.getState().showUnsyncedDataLogout).not.toHaveBeenCalled();

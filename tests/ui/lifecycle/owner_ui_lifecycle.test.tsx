@@ -1,5 +1,5 @@
 import React from 'react';
-import type { User } from 'firebase/auth';
+import type { User } from '../../fixtures/localAccountSession';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, beforeEach, expect, it } from 'vitest';
 import App from '../../../src/App';
@@ -51,7 +51,7 @@ describe('owner-bound UI mount', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Alimenti' }));
     expect(await screen.findByText('Alimento riservato account A')).toBeDefined();
 
-    // Firebase resolves B before the A snapshot has been evicted from Zustand.
+    // Account resolves B before the A snapshot has been evicted from Zustand.
     // This is deliberately a mismatched but still-owned transitional snapshot.
     view.rerender(<AuthContext.Provider value={owner('b')}><App /></AuthContext.Provider>);
     expect(useAppStore.getState().dataOwner).toBe('user:a');

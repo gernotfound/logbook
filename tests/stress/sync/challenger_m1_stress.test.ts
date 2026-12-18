@@ -1,15 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import { sanitizeDocumentValues } from '../../../src/lib/utils/object';
-import { assertNoUndefined } from './firestoreSanitizationOracle';
+import { assertNoUndefined } from './documentSanitizationOracle';
 
-describe('Empirical Challenger: sanitizeDocumentValues & Firestore Serialization Adversarial Stress Suite', () => {
+describe('Empirical Challenger: sanitizeDocumentValues & Documenti Serialization Adversarial Stress Suite', () => {
 
     it('independent serialization oracle detects nested undefined values even in null-prototype dictionaries', () => {
         expect(() => assertNoUndefined({ nested: [{ missing: undefined }] }))
-            .toThrow('[FIRESTORE VIOLATION] Encountered \'undefined\' in object at path: root.nested[0].missing');
+            .toThrow('[DOCUMENTI VIOLATION] Encountered \'undefined\' in object at path: root.nested[0].missing');
         const dictionary = Object.assign(Object.create(null), { child: { missing: undefined } });
         expect(() => assertNoUndefined(dictionary))
-            .toThrow('[FIRESTORE VIOLATION] Encountered \'undefined\' in object at path: root.child.missing');
+            .toThrow('[DOCUMENTI VIOLATION] Encountered \'undefined\' in object at path: root.child.missing');
     });
 
     // =========================================================================
@@ -127,7 +127,7 @@ describe('Empirical Challenger: sanitizeDocumentValues & Firestore Serialization
             sparseArr[0] = 1;
             sparseArr[2] = 3;
             sparseArr[4] = 5;
-            expect(() => assertNoUndefined(sparseArr)).toThrow('[FIRESTORE VIOLATION]');
+            expect(() => assertNoUndefined(sparseArr)).toThrow('[DOCUMENTI VIOLATION]');
 
             const result = sanitizeDocumentValues(sparseArr);
 
@@ -171,6 +171,6 @@ describe('Empirical Challenger: sanitizeDocumentValues & Firestore Serialization
     });
 
     // =========================================================================
-    // 4. Non-Plain Objects & Mock Firestore Instances
+    // 4. Non-Plain Objects & Mock Documenti Instances
     // =========================================================================
 });

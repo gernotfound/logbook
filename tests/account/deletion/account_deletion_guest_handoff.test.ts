@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { auth, signOut } from '../../fixtures/firebaseReplica/firebase';
+import { auth, signOut } from '../../fixtures/accountReplica/accountClient';
 import { activateGuestSession, GUEST_SESSION_KEY } from '../../../src/lib/sync/session';
-import { deleteAccount } from '../../fixtures/firebaseReplica/db/db_account';
+import { deleteAccount } from '../../fixtures/accountReplica/db/db_account';
 import { idbStore } from '../../setup';
 
-vi.mock('../../fixtures/firebaseReplica/appCheck', async importOriginal => ({
-    ...await importOriginal<typeof import('../../fixtures/firebaseReplica/appCheck')>(),
+vi.mock('../../fixtures/accountReplica/appCheck', async importOriginal => ({
+    ...await importOriginal<typeof import('../../fixtures/accountReplica/appCheck')>(),
     getLimitedUseAppCheckToken: vi.fn(async () => 'limited-use-test-token'),
 }));
 
@@ -18,7 +18,7 @@ const context = {
 const makeUser = (uid: string) => ({
     uid,
     getIdTokenResult: vi.fn(async () => ({
-        token: 'firebase-test-id-token',
+        token: 'account-test-id-token',
         authTime: new Date().toISOString(),
     })),
 });
@@ -56,8 +56,8 @@ describe('account deletion before guest-to-account migration', () => {
         expect(result.status).toBe('pending');
         expect(fetchMock).toHaveBeenCalledTimes(2);
         expect(fetchMock.mock.calls[0]?.[1]?.headers).toMatchObject({
-            authorization: 'Bearer firebase-test-id-token',
-            'x-firebase-appcheck': 'limited-use-test-token',
+            authorization: 'Bearer account-test-id-token',
+            'x-capability-token': 'limited-use-test-token',
         });
         expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toHaveProperty('receiptToken');
         expect(context.purgeAllLocalUserData).not.toHaveBeenCalled();
@@ -70,12 +70,12 @@ describe('account deletion before guest-to-account migration', () => {
         expect(vi.mocked(signOut)).toHaveBeenCalledTimes(1);
     });
 
-    it('keeps the deletion receipt and untouched guest storage stub when Firebase sign-out fails', async () => {
+    it('keeps the deletion receipt and untouched guest storage stub when Account sign-out fails', async () => {
         const fetchMock = vi.fn(async (_url: RequestInfo | URL, options: RequestInit) =>
             Response.json({ uid: 'pre-consent-account', status: options.method === 'POST' ? 'requested' : 'complete' },
                 { status: options.method === 'POST' ? 202 : 200 }));
         vi.stubGlobal('fetch', fetchMock);
-        vi.mocked(signOut).mockRejectedValueOnce(new Error('Firebase sign-out unavailable'));
+        vi.mocked(signOut).mockRejectedValueOnce(new Error('Account sign-out unavailable'));
 
         const result = await deleteAccount(context);
 
@@ -114,7 +114,7 @@ describe('account deletion before guest-to-account migration', () => {
         const signedIn = makeUser('pre-consent-account');
         signedIn.getIdTokenResult.mockImplementation(async () => {
             mutableAuth.currentUser = makeUser('other-account') as unknown as typeof auth.currentUser;
-            return { token: 'firebase-test-id-token', authTime: new Date().toISOString() };
+            return { token: 'account-test-id-token', authTime: new Date().toISOString() };
         });
         mutableAuth.currentUser = signedIn as unknown as typeof auth.currentUser;
         const fetchMock = vi.fn();

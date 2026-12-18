@@ -81,7 +81,7 @@ function verifyTypeAwareCoverage() {
   const stem = '__logbook_typeaware_canary_' + process.pid;
   const source = 'src/' + stem + '.ts';
   // Keep the Admin fixtures covered after retirement of the server source root.
-  const folders = ['tests/fixtures/firebaseReplica/server', 'tests', 'e2e'];
+  const folders = ['tests/fixtures/accountReplica/server', 'tests', 'e2e'];
   const paths = [source, stem + '.ts', 'src/' + stem + '_jsx.tsx',
     ...folders.map(folder => folder + '/' + stem + '.ts'),
     'tests/' + stem + '_jsx.tsx'];

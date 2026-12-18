@@ -18,9 +18,9 @@ vi.mock('../../../src/hooks/useGuestSettings', () => ({
 import { AccountCard } from '../../../src/components/UI/AccountCard';
 
 describe('Public account card provider isolation', () => {
-    it('has no account legacy or Firebase imports in its public module', () => {
+    it('has no legacy account card import in its public module', () => {
         expect(readFileSync('src/components/UI/AccountCard.tsx', 'utf8'))
-            .not.toMatch(/AccountCardLegacy|firebase\//);
+            .not.toMatch(/AccountCardLegacy/);
     });
 
     it('shows local-only controls and hides them for any account-shaped identity', async () => {
@@ -34,7 +34,7 @@ describe('Public account card provider isolation', () => {
 
         await act(async () => {
             state.guest = false;
-            state.user = { uid: 'old-firebase-user' };
+            state.user = { uid: 'old-account-user' };
             view.rerender(<AccountCard />);
         });
         expect(screen.queryByRole('heading', { name: 'Modalità locale' })).toBeNull();

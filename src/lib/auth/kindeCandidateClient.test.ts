@@ -258,7 +258,7 @@ describe('candidate first-party Kinde client boundary', () => {
             ['deleting', 1], ['deleted', 1],
         ] as const) {
             for (const invalidUid of [
-                undefined, null, '', 1, 'firebase-user',
+                undefined, null, '', 1, 'account-user',
                 'k_' + 'A'.repeat(42), A + ' ', B,
             ]) {
                 const send = responses(
@@ -288,7 +288,7 @@ describe('candidate first-party Kinde client boundary', () => {
     it('never adopts malformed, unverified or inconsistent backend claims', async () => {
         for (const invalid of [
             { ...session(), emailVerified: false },
-            { ...session(), uid: 'firebase-user' },
+            { ...session(), uid: 'account-user' },
             { ...session(), healthConsentRevision: -1 },
             { ...session(), arbitraryToken: 'secret' },
         ]) {

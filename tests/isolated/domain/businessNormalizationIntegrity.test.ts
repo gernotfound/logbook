@@ -9,7 +9,7 @@ describe('business normalization integrity', () => {
         expect(error.name).toBe('CloudDataIntegrityError');
         expect(error.message).toContain('history_months/2026-11 (history.0.sets)');
         expect(error.message).toContain('sincronizzazione bloccata');
-        expect(error.message).not.toContain('Firestore');
+        expect(error.message).not.toContain('Documenti');
         expect(error.message).not.toContain('D1');
     });
 

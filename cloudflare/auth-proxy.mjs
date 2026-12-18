@@ -4,7 +4,7 @@ import { PUBLIC_D1_ROUTES } from './public-d1-route-list.mjs';
 import { presentLoginCallbackFailure } from './auth/kinde-callback-failure.mjs';
 
 // Only explicitly reviewed paths can reach the appropriate private Worker.
-// No wildcard, asset fallback or legacy Firebase /__/auth/* proxy is allowed.
+// No wildcard, asset fallback or legacy Account /__/auth/* proxy is allowed.
 const KINDE_AUTH_ROUTES = new Set([
   '/api/auth/kinde/start',
   '/api/auth/kinde/register',

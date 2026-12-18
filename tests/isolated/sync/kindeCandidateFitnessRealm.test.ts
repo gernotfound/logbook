@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
-vi.mock('../../fixtures/firebaseReplica/firebase', () => {
-    throw Error('Kinde realm must not load Firebase');
+vi.mock('../../fixtures/accountReplica/accountClient', () => {
+    throw Error('Kinde realm must not load Account');
 });
 const catalogSource = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('../../../src/lib/catalog/catalogService', () => ({
@@ -21,7 +21,7 @@ import { registerKindeCandidateFitnessRealmTestSetup, uid, owner, expected, brow
 let online: boolean;
 registerKindeCandidateFitnessRealmTestSetup(catalogSource, () => online, () => { online = true; });
 
-describe('Kinde fitness realm: workout and cycle draft recovery (no Firebase/global grant)', () => {
+describe('Kinde fitness realm: workout and cycle draft recovery (no Account/global grant)', () => {
     it('restores a historical workout draft and changes only the verified history entry', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         const activeSlot = protectedDeviceKey('draft:active-workout', owner);

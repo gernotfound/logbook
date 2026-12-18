@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
-import { doc, writeBatch } from 'firebase/firestore';
+import { doc, writeBatch } from '../../fixtures/localDocumentStore';
 
-vi.unmock('../../fixtures/firebaseReplica/db');
+vi.unmock('../../fixtures/accountReplica/db');
 import { ConsentedTestDB as DB, openTestCloudBusiness } from '../../testUtils';
 import { getSeedCatalog, saveCatalogToCache, clearCatalogCache } from '../../../src/lib/catalog/catalogService';
 import { resolveEffectiveExercises, resolveEffectiveFoods } from '../../../src/lib/catalog/deltaResolver';
@@ -20,12 +20,12 @@ import type {
 } from '../../../src/types';
 import { idbStore } from '../../setup';
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
+vi.mock('../../fixtures/accountReplica/accountClient', () => ({
     auth: {
         currentUser: { uid: 'test-user-id', email: 'test@example.com' },
         signOut: vi.fn().mockResolvedValue(undefined),
     },
-    db: { type: 'firestore_mock' },
+    db: { type: 'document_mock' },
     getDb: vi.fn().mockReturnValue({}),
     ensureAppCheck: vi.fn().mockResolvedValue(undefined),
     waitForPendingWrites: vi.fn().mockResolvedValue(undefined),
@@ -66,11 +66,11 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
     });
 
     // =========================================================================
-    // 5.3: CONSENTED ACCOUNT SNAPSHOT -> ENCRYPTED FIRESTORE PAYLOAD INSPECTION
+    // 5.3: CONSENTED ACCOUNT SNAPSHOT -> ENCRYPTED DOCUMENTI PAYLOAD INSPECTION
     // =========================================================================
-    describe('5.3: Consented account stress-save and encrypted Firestore payload inspection', () => {
+    describe('5.3: Consented account stress-save and encrypted Documenti payload inspection', () => {
 
-        it('T5.3.1: Massive user data stress (100 custom exercises, 100 custom foods, 50 routines, 200 history sessions, 180 nutrition days, 50 overrides) strictly excludes seed items and satisfies Firestore size limits', async () => {
+        it('T5.3.1: Massive user data stress (100 custom exercises, 100 custom foods, 50 routines, 200 history sessions, 180 nutrition days, 50 overrides) strictly excludes seed items and satisfies Documenti size limits', async () => {
             // Generate standard seed catalog fixture explicitly
             const fixtureExercises: import('../../../src/types').CatalogExercise[] = Array.from({ length: 176 }, (_, i) => ({
                 id: `std_exercise_${i}`,
@@ -290,7 +290,7 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
                 expect(Number(saved.weight)).toBeCloseTo(Number(day.weight));
             }
 
-            // The Firestore size limit applies to each ciphertext shard, not just the root.
+            // The Documenti size limit applies to each ciphertext shard, not just the root.
             for (const [path, sealed] of [
                 ...Object.entries(capturedHistoryMonthWrites),
                 ...Object.entries(capturedNutritionMonthWrites),
@@ -299,7 +299,7 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
                 expect(() => checkDocSize(sealed, path)).not.toThrow();
             }
 
-            // Check the actual encrypted Firestore document including _sync metadata,
+            // Check the actual encrypted Documenti document including _sync metadata,
             // not its smaller decrypted business projection.
             const userDocPayloadBytes = calculateDocSizeBytes(capturedSealedUserDoc);
             expect(userDocPayloadBytes).toBeLessThan(DOC_SIZE_LIMIT_BYTES * 0.20);

@@ -6,7 +6,7 @@ import { renderWithProviders, defaultMockUserData } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { clearSyncTimers } from '../../../src/store/slices/createSyncSlice';
-import { DB } from '../../fixtures/firebaseReplica/db';
+import { DB } from '../../fixtures/accountReplica/db';
 
 describe('Empirical Challenger: M1 Background Sync & Error Toast Stress Suite', () => {
 

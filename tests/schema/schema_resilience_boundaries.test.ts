@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { firestoreMockStore } from '../setup';
-import { getDocFromServer } from 'firebase/firestore';
+import { documentMockStore } from '../setup';
+import { getDocFromServer } from '../fixtures/localDocumentStore';
 import { prepareUnlockedTestArchive } from '../secureVaultFixture';
 import { readDeviceValueStrict, writeDeviceValue } from '../../src/lib/sync/deviceStorage';
 import { DeviceWorkoutCorruptError, getInitialLocalWorkout } from '../../src/store/slices/createWorkoutSlice';
@@ -14,22 +14,22 @@ import {
 } from '../../src/lib/schema';
 import type { UserData } from '../../src/types';
 
-vi.unmock('../fixtures/firebaseReplica/db');
-// The static catalog is intentionally unpublished in these Firebase-root
+vi.unmock('../fixtures/accountReplica/db');
+// The static catalog is intentionally unpublished in these Account-root
 // fixtures. Keep its missing-asset behavior offline without weakening the
-// authoritative Firestore root/month read oracle.
+// authoritative Documenti root/month read oracle.
 vi.mock('../../src/lib/catalog/staticCatalogAdapter', () => ({
     syncStaticCatalog: vi.fn(async () => {
         const { getCachedCatalog } = await import('../../src/lib/catalog/catalogService');
         return { catalog: await getCachedCatalog(), updated: false };
     }),
 }));
-import { DB } from '../fixtures/firebaseReplica/db';
+import { DB } from '../fixtures/accountReplica/db';
 
 describe('Zod Schema Resilience & Defensive Catches', () => {
     describe('Runtime Gateway in DB.loadCloudPayload', () => {
         it('UserDataSchema normalizes non-authoritative malformed objects', () => {
-            const mockFirestoreData = {
+            const mockDocumentiData = {
                 profile: { height: 175 },
                 library: [{ id: 'ex1', name: 'Deadlift', setsCount: 5, sets: [] }],
                 routines: 'corrupted string',
@@ -38,7 +38,7 @@ describe('Zod Schema Resilience & Defensive Catches', () => {
                 trainingCycles: null
             };
 
-            const parsed = UserDataSchema.parse(mockFirestoreData) as unknown as UserData;
+            const parsed = UserDataSchema.parse(mockDocumentiData) as unknown as UserData;
             expect(parsed.library?.[0].name).toBe('Deadlift');
             expect(parsed.routines).toEqual([]);
             expect(parsed.customFoods).toEqual([]);
@@ -46,9 +46,9 @@ describe('Zod Schema Resilience & Defensive Catches', () => {
             expect(parsed.activeWorkout).toBeNull();
         });
 
-        it('rejects lossy Firestore root data during real DB.loadCloudPayload', async () => {
+        it('rejects lossy Documenti root data during real DB.loadCloudPayload', async () => {
             const rootPath = 'users/test-user-id';
-            const original = firestoreMockStore[rootPath];
+            const original = documentMockStore[rootPath];
             const cloudRoot = {
                 _schemaVersion: 1,
                 _sync: {
@@ -59,16 +59,16 @@ describe('Zod Schema Resilience & Defensive Catches', () => {
                 routines: 'corrupted string',
             };
             const encryptedRoot = sealTestCloudFixture(cloudRoot);
-            firestoreMockStore[rootPath] = encryptedRoot;
+            documentMockStore[rootPath] = encryptedRoot;
             try {
                 await expect(DB.loadCloudPayload({ cloudKey: testCloudKey() })).rejects.toThrow(/dati cloud non validi/i);
                 expect(vi.mocked(getDocFromServer).mock.calls.some(([ref]) =>
                     (ref as { path?: string }).path === rootPath
                 )).toBe(true);
-                expect(firestoreMockStore[rootPath]).toBe(encryptedRoot);
+                expect(documentMockStore[rootPath]).toBe(encryptedRoot);
             } finally {
-                if (original === undefined) delete firestoreMockStore[rootPath];
-                else firestoreMockStore[rootPath] = original;
+                if (original === undefined) delete documentMockStore[rootPath];
+                else documentMockStore[rootPath] = original;
             }
         });
     });

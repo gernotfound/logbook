@@ -5,7 +5,7 @@ import {
 } from '../../src/lib/schema';
 import type { UserData } from '../../src/types';
 
-vi.unmock('../fixtures/firebaseReplica/db');
+vi.unmock('../fixtures/accountReplica/db');
 
 describe('Zod Schema Resilience & Defensive Catches', () => {
     describe('Completely Malformed Root Payloads', () => {

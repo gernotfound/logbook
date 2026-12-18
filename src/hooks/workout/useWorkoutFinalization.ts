@@ -34,7 +34,7 @@ export function useWorkoutFinalization({
         endingRef.current = true;
         try {
         // This reader is installed only by a mounted account provider. Guest
-        // workouts can still be finalized without initializing Firebase Auth.
+        // workouts can still be finalized without initializing Account Auth.
         let expectedUid: string | null;
         try {
             expectedUid = authenticatedIdentitySource.readUid();

@@ -33,7 +33,7 @@ export function GuestBanner({ onLogin }: { onLogin: () => void }) {
 }
 
 // Until Kinde can transfer guest archives with verified ownership, never
-// invoke the old Firebase login from a guest-owned view.
+// invoke the old Account login from a guest-owned view.
 export function GuestKindeTransitionGate({
   onClose, candidateIssuerOrigin, candidateReload,
 }: {

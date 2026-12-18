@@ -1,18 +1,18 @@
 import React from 'react';
 import { afterEach, describe, test, expect, beforeEach, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
-import { AuthProvider } from '../../fixtures/LegacyFirebaseAuthProvider';
+import { AuthProvider } from '../../fixtures/LocalAccountProvider';
 import { useAuth } from '../../../src/hooks/useAuth';
 import { useAppStore } from '../../../src/store/useAppStore';
-import { DB } from '../../fixtures/firebaseReplica/db';
-import { auth, onAuthStateChanged } from '../../fixtures/firebaseReplica/firebase';
+import { DB } from '../../fixtures/accountReplica/db';
+import { auth, onAuthStateChanged } from '../../fixtures/accountReplica/accountClient';
 import { refreshHealthConsent, suspendHealthConsentCloudAccess } from '../../../src/lib/healthConsent';
 import * as localRepository from '../../../src/lib/sync/localRepository';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 import { invalidateSession } from '../../../src/lib/sync/session';
-import { waitForPendingWrites } from 'firebase/firestore';
+import { waitForPendingWrites } from '../../fixtures/localDocumentStore';
 import type { UserData } from '../../../src/types';
 
 import { idbStore, localStorageMock } from '../../setup';
@@ -192,7 +192,7 @@ describe('authenticated startup and foreground recovery', () => {
     expect(DB.loadCloudPayload).toHaveBeenCalledTimes(readsBefore);
   });
 
-  test('does not hydrate an expired SAME-UID session after Firestore writes settle', async () => {
+  test('does not hydrate an expired SAME-UID session after Documenti writes settle', async () => {
     render(<AuthProvider><TestAuthConsumer /></AuthProvider>);
     await waitFor(() => expect(screen.getByTestId('loading-state').textContent).toBe('READY'));
     const readsBefore = vi.mocked(DB.loadCloudPayload).mock.calls.length;
@@ -314,7 +314,7 @@ describe('authenticated startup and foreground recovery', () => {
       authRun = authCallback(userB);
     });
 
-    // Device-key hydration is asynchronous even with a cached Firebase UID.
+    // Device-key hydration is asynchronous even with a cached Account UID.
     // B is exposed only after its own vault is ready, while A data stays fenced
     // and B's intentionally delayed business hydration remains in progress.
     await waitFor(() => expect(screen.getByTestId('user-state').textContent).toBe('b@example.com'));

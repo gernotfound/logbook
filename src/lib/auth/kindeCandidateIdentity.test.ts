@@ -159,7 +159,7 @@ describe('Kinde identity-only session observer', () => {
 
     it('rejects malformed owner/identity/unknown response keys', async () => {
         const invalid = [
-            { ...identity(), uid: 'firebase-user' },
+            { ...identity(), uid: 'account-user' },
             { ...identity(), emailVerified: 'true' },
             { ...identity(), fenceEpoch: -1 },
             { ...identity(), fenceEpoch: 0 },

@@ -268,7 +268,7 @@ Le fixture P3 conservano 16 coordinate causali `s00`…`s15` e verificano il lim
 - **MUST:** una replica assente, con checkpoint oltre 30 giorni o prossima alla fine lease esegue `loadCloudPayload({ allMonths: true })` e hydration `all` prima di ottenere/rinnovare lo slot.
 - **MUST:** `adoptReplicaCheckpoint()` ribasa eventuali pending locali sul nuovo slot senza perderle.
 - **MUST:** `replicateJournal()` rifiuta journal appartenenti a slot/generation precedenti.
-- **MUST:** il commit remoto aggiorna atomicamente documenti business, avanzamento `last_seq` della replica e ricevuta D1; preservare `_sync.writer` con slot/replicaId/generation/seq. I test del trasporto isolato conservano la propria transazione business/control secondo i [controlli residui](residual-provider-checks.md#invarianti-delle-fixture-di-replica-cifrata).
+- **MUST:** il commit remoto aggiorna atomicamente documenti business, avanzamento `last_seq` della replica e ricevuta D1; preservare `_sync.writer` con slot/replicaId/generation/seq. I test del trasporto isolato conservano la propria transazione business/control.
 - **MUST:** la stable frontier usata per terminal GC è il minimo componente-per-componente dei checkpoint delle sole repliche active.
 - **MUST:** la lease/retirement usa il wall clock solo per membership/fencing; non costituisce mai prova causale per rimuovere una tombstone.
 - **MUST:** dopo il cutover Protocol 3 i client non eliminano fisicamente i documenti sync root/mensili; un documento causalmente vuoto resta come empty shell fenced con `_schemaVersion` e `_sync.writer`.

@@ -140,7 +140,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 ## Esclusioni dal contesto ordinario
 
-**MUST:** lavorare solo sulla baseline Kinde/Cloudflare. Non caricare in blocco tutte le regole, tutte le guide, i registri di compliance o lo storico delle issue: selezionare le fonti in base al task, ai chiamanti e ai rischi effettivi. Non saltare contratti/verifiche pertinenti né recuperare per routine istruzioni legacy o ripristinare servizi ritirati. Soltanto per manutenzione dei controlli residui o dismissione esplicitamente in mandato, leggere il [contratto specialistico](.agents/rules/residual-provider-checks.md). I gate eseguibili ancora richiesti restano obbligatori; ritiro con equivalenza verificata, inventario live e GO specifico, senza billing.
+**MUST:** lavorare solo sulla baseline Kinde/Cloudflare. Non caricare in blocco tutte le regole, tutte le guide, i registri di compliance o lo storico delle issue: selezionare le fonti in base al task, ai chiamanti e ai rischi effettivi. Non saltare contratti/verifiche pertinenti né recuperare per routine istruzioni superate o ripristinare servizi ritirati. I gate eseguibili ancora richiesti restano obbligatori; ritiro con equivalenza verificata, inventario live e GO specifico, senza billing.
 
 ## Branch, versione e PR
 

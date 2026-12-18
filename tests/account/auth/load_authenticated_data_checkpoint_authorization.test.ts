@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { clear, get, update } from 'idb-keyval';
-import type { User } from 'firebase/auth';
+import type { User } from '../../fixtures/localAccountSession';
 import type { ReplicaCheckpoint } from '../../../src/lib/sync/replicaProtocol';
 import {
     mockControls, data, deferred, loadModules, installAuthenticatedHydrationFixture,
@@ -23,7 +23,7 @@ describe('authenticated hydration session fencing', () => {
         const { loadAuthenticatedData, initializeLocal, commitDomainOperations, readLocal, invalidateSession } = await loadModules();
         const repository = await import('../../../src/lib/sync/localRepository');
         const protocol = await import('../../../src/lib/sync/replicaProtocol');
-        const firebaseProtocol = await import('../../fixtures/firebaseReplica/sync/firebaseReplicaProtocol');
+        const replicaProtocol = await import('../../fixtures/accountReplica/sync/replicaProtocol');
         const catalogModule = await import('../../../src/lib/catalog/catalogService');
         const healthConsent = await import('../../../src/lib/healthConsent');
         const { captureSession, isCurrentSession } = await import('../../../src/lib/sync/session');
@@ -67,11 +67,11 @@ describe('authenticated hydration session fencing', () => {
         const cloudGate = vi.mocked(healthConsent.isHealthConsentCloudWritable);
         cloudGate.mockImplementation(() => cloudAllowed);
         vi.mocked(protocol.needsReplicaCheckpoint).mockReturnValue(true);
-        const retire = vi.spyOn(firebaseProtocol, 'retireExpiredReplicas').mockResolvedValue(undefined);
+        const retire = vi.spyOn(replicaProtocol, 'retireExpiredReplicas').mockResolvedValue(undefined);
         const catalogRead = vi.spyOn(catalogModule, 'getCachedCatalog');
         const originalUpdate = vi.mocked(update).getMockImplementation();
         if (!originalUpdate) throw new Error('Missing transactional IndexedDB adapter');
-        const claimCheckpoint = vi.spyOn(firebaseProtocol, 'claimReplicaCheckpoint').mockImplementationOnce(async () => {
+        const claimCheckpoint = vi.spyOn(replicaProtocol, 'claimReplicaCheckpoint').mockImplementationOnce(async () => {
             beforeAdoption = await readLocal('user:user-a');
             ciphertext = await get('logbook:v2:user:user-a');
             if (boundary === 'catalog') {

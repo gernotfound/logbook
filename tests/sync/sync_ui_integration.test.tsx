@@ -3,7 +3,7 @@ import { screen, fireEvent, act, within } from '@testing-library/react';
 import { useAppStore } from '../../src/store/useAppStore';
 import { useRegisterSW } from '../../src/lib/pwaRegistration';
 import { useDialogStore } from '../../src/store/useDialogStore';
-import { onAuthStateChanged } from 'firebase/auth';
+import { onAuthStateChanged } from '../fixtures/localAccountSession';
 import { activateGuestSession, GUEST_SESSION_KEY } from '../../src/lib/sync/session';
 import { renderSettledApp, setupSyncUiTest, teardownSyncUiTest } from './syncIndicatorUiFixture';
 
@@ -154,11 +154,11 @@ describe('Sync UI — integration', () => {
         useAppStore.setState({
           localWorkout: activeWorkout,
           syncing: false,
-          saveError: 'Timeout connessione Firestore'
+          saveError: 'Timeout connessione Documenti'
         });
       });
 
-      expect(screen.getByText(/Timeout connessione Firestore/i)).toBeDefined();
+      expect(screen.getByText(/Timeout connessione Documenti/i)).toBeDefined();
       expect(container.querySelector('#sync-overlay')).toBeNull();
 
       // Auto-dismisses at 5000ms while workout remains intact
@@ -166,7 +166,7 @@ describe('Sync UI — integration', () => {
         vi.advanceTimersByTime(5100);
       });
 
-      expect(screen.queryByText(/Timeout connessione Firestore/i)).toBeNull();
+      expect(screen.queryByText(/Timeout connessione Documenti/i)).toBeNull();
       expect(useAppStore.getState().localWorkout).toEqual(activeWorkout);
     });
   });

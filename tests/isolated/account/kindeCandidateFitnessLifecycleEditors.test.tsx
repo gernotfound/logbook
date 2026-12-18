@@ -19,7 +19,7 @@ vi.mock('../../../src/lib/auth/kindeCandidateFitnessRealm', () => ({
 
 registerKindeCandidateFitnessLifecycleFixture();
 
-describe('React candidate lifecycle: explicit owner access without promoting Kinde to Firebase Auth', () => {
+describe('React candidate lifecycle: explicit owner access without promoting Kinde to Account Auth', () => {
     it('routes the same biometric editor through the Kinde realm writer, never the legacy store', async () => {
         const fake = mockRealm();
         const edited = { ...snapshot, data: { ...snapshot.data, profile: { height: '191' } } };

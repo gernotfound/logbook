@@ -1,8 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => {
-    throw new Error('Il percorso allenamento guest ha caricato Firebase');
+vi.mock('../../fixtures/accountReplica/accountClient', () => {
+    throw new Error('Il percorso allenamento guest ha caricato Account');
 });
 
 import { useWorkoutSession } from '../../../src/hooks/useWorkoutSession';
@@ -22,7 +22,7 @@ beforeEach(() => {
     useAppStore.getState().resetStore({ force: true });
 });
 
-describe('Allenamento guest indipendente da Firebase', () => {
+describe('Allenamento guest indipendente da Account', () => {
     it('importa la vista e gli hook senza inizializzare l’SDK di identità legacy', () => {
         expect(typeof TrainingView).toBe('function');
         expect(authenticatedIdentitySource.hasReader()).toBe(false);

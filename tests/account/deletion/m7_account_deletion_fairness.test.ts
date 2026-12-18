@@ -16,7 +16,7 @@ function query(filters: Array<[string, string, unknown]> = [], sorted = false): 
     },
     limit(count: number) { state.queryLimits.push(count); return { async get() {
       if (!sorted) throw new Error('limit-before-orderBy would starve old jobs');
-      // Apply the actual Firestore predicates supplied by production. A
+      // Apply the actual Documenti predicates supplied by production. A
       // missing or broadened where() must change the rows returned here.
       const rows = [
         ...state.active.map(item => ({ ...item, status: item.status ?? 'requested', retryable: item.retryable ?? false })),
@@ -26,7 +26,7 @@ function query(filters: Array<[string, string, unknown]> = [], sorted = false): 
         if (field === 'status' && op === 'in' && Array.isArray(value)) return value.includes(item.status);
         if (field === 'status' && op === '==') return item.status === value;
         if (field === 'retryable' && op === '==') return item.retryable === value;
-        throw new Error('Unsupported Firestore query predicate: ' + field + ' ' + op);
+        throw new Error('Unsupported Documenti query predicate: ' + field + ' ' + op);
       }));
       const docs = filtered.sort((a, b) => a.updated - b.updated).slice(0, count)
         .map(item => ({ id: item.id, data: () => ({
@@ -38,7 +38,7 @@ function query(filters: Array<[string, string, unknown]> = [], sorted = false): 
   };
 }
 
-vi.mock('../../fixtures/firebaseReplica/server/accountDeletion/firebaseAdmin', () => ({
+vi.mock('../../fixtures/accountReplica/server/accountDeletion/adminClient', () => ({
   adminDb: () => ({
     collection: (name: string) => ({
       ...query(),
@@ -72,7 +72,7 @@ vi.mock('../../fixtures/firebaseReplica/server/accountDeletion/firebaseAdmin', (
   }),
   adminAuth: () => ({}),
 }));
-import { acquireDeletionLease, listRecoverableDeletionJobs } from '../../fixtures/firebaseReplica/server/accountDeletion/jobStore';
+import { acquireDeletionLease, listRecoverableDeletionJobs } from '../../fixtures/accountReplica/server/accountDeletion/jobStore';
 
 describe('account deletion recovery fairness', () => {
   beforeEach(() => {

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { writeBatch } from 'firebase/firestore';
+import { writeBatch } from '../../fixtures/localDocumentStore';
 
-vi.unmock('../../fixtures/firebaseReplica/db');
+vi.unmock('../../fixtures/accountReplica/db');
 import { ConsentedTestDB as DB, openTestCloudBusiness } from '../../testUtils';
 import { getSeedCatalog, saveCatalogToCache, clearCatalogCache } from '../../../src/lib/catalog/catalogService';
 import {
@@ -40,7 +40,7 @@ describe('Integration Suite: Guest Mode & Global Catalog Resolution', () => {
     describe('Tier 4: Real-World Scenarios & Cloud Merge Delta Isolation', () => {
 
         it('T4.1: mergeUserData preserves guest deltas and overrides with existing account data', () => {
-            // Cloud user already has data on Firestore
+            // Cloud user already has data on Documenti
             const cloudData: UserData = {
                 profile: { gender: 'M', height: '178', dob: '1992-04-15' },
                 library: [

@@ -2,8 +2,8 @@ import 'fake-indexeddb/auto';
 import { clear } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => {
-    throw new Error('Device-only backup must not initialize Firebase');
+vi.mock('../../fixtures/accountReplica/accountClient', () => {
+    throw new Error('Device-only backup must not initialize Account');
 });
 
 const readGate = vi.hoisted(() => ({
@@ -53,7 +53,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe('Device-only backup without Firebase', () => {
+describe('Device-only backup without Account', () => {
     it('exports an encrypted guest archive and recovery witness with device-only coverage', async () => {
         await initializeLocal('guest', data);
         writeDeviceValue('workout-intent:' + 'a'.repeat(32), '{"sequence":1}', 'guest');

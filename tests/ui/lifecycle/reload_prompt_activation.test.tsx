@@ -4,7 +4,7 @@ import { beforeEach, afterEach, describe, test, expect, vi } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import ReloadPrompt from '../../../src/components/UI/ReloadPrompt';
 import { useRegisterSW } from '../../../src/lib/pwaRegistration';
-import { idbStore, localStorageMock, mockFirebaseAuth } from '../../setup';
+import { idbStore, localStorageMock, testAccountSession } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
 import { initializeLocal } from '../../../src/lib/sync/localRepository';
@@ -199,7 +199,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('updates from the login screen without reporting a changed guest session', async () => {
-    mockFirebaseAuth.currentUser = null;
+    testAccountSession.currentUser = null;
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
     vi.mocked(useRegisterSW).mockReturnValue({
       needRefresh: [true, mockSetNeedRefresh],
@@ -217,7 +217,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('a native waiting signal also resolves the latest published release before activation', async () => {
-    mockFirebaseAuth.currentUser = null;
+    testAccountSession.currentUser = null;
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
     const target = { version: '9.99.0', sha: 'b'.repeat(40) };
     vi.mocked(observePublishedRelease).mockResolvedValueOnce({ kind: 'available', release: target });
@@ -234,7 +234,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('an independently discovered release is refreshed on click and the progress/error survives a current observation', async () => {
-    mockFirebaseAuth.currentUser = null;
+    testAccountSession.currentUser = null;
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
     const oldTarget = { version: '9.98.0', sha: 'a'.repeat(40) };
     const latest = { version: '9.99.0', sha: 'b'.repeat(40) };
@@ -269,7 +269,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('a Kinde fitness realm with unreadable ciphertext blocks the real PWA button on an otherwise empty login page', async () => {
-    mockFirebaseAuth.currentUser = null;
+    testAccountSession.currentUser = null;
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null,
       syncing: false, localPersistenceBlocked: false });
     const readback = vi.fn().mockRejectedValue(new Error('Archivio Kinde non leggibile'));
@@ -291,7 +291,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('a Kinde fitness realm closing during IndexedDB verification cannot activate the waiting worker', async () => {
-    mockFirebaseAuth.currentUser = null;
+    testAccountSession.currentUser = null;
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null,
       syncing: false, localPersistenceBlocked: false });
     let started!: () => void;
@@ -386,7 +386,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('reports real browser phases and offers retry after a bounded update failure', async () => {
-    mockFirebaseAuth.currentUser = null;
+    testAccountSession.currentUser = null;
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
     vi.mocked(useRegisterSW).mockReturnValue({
       needRefresh: [true, mockSetNeedRefresh],
@@ -416,7 +416,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('advances only after the actual four milestones and retains completion when navigation is requested', async () => {
-    mockFirebaseAuth.currentUser = null;
+    testAccountSession.currentUser = null;
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
     vi.mocked(useRegisterSW).mockReturnValue({
       needRefresh: [true, mockSetNeedRefresh],
@@ -465,7 +465,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('does not report 100 percent if the final worker proof or navigation fails', async () => {
-    mockFirebaseAuth.currentUser = null;
+    testAccountSession.currentUser = null;
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
     vi.mocked(useRegisterSW).mockReturnValue({
       needRefresh: [true, mockSetNeedRefresh],
@@ -488,7 +488,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('revalidates local data immediately before navigating after activation', async () => {
-    mockFirebaseAuth.currentUser = null;
+    testAccountSession.currentUser = null;
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
     vi.mocked(useRegisterSW).mockReturnValue({
       needRefresh: [true, mockSetNeedRefresh],

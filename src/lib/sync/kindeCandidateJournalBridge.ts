@@ -19,7 +19,7 @@ type ConsentingPrincipal = Extract<KindeCandidateAccess, { kind: 'consent-confir
  * Neither the Worker response nor a UID alone authorizes an owner switch.
  * Existing durable delivery code alone decides when a receipt permits ACK.
  *
- * This module is NOT wired to the Firebase AuthProvider or public routes.
+ * This module is NOT wired to the Account AuthProvider or public routes.
  * It never provisions an account vault, adopts a replica or clears local data.
  */
 export async function deliverKindeCandidateJournal({

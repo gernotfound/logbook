@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { doc } from 'firebase/firestore';
+import { doc } from '../../fixtures/localDocumentStore';
 
-vi.unmock('../../fixtures/firebaseReplica/db');
+vi.unmock('../../fixtures/accountReplica/db');
 import { TestDB as DB } from '../../testUtils';
 import { getCachedCatalog, saveCatalogToCache, clearCatalogCache } from '../../../src/lib/catalog/catalogService';
 import { resolveEffectiveExercises, resolveEffectiveFoods } from '../../../src/lib/catalog/deltaResolver';
@@ -13,12 +13,12 @@ import { idbStore } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { activateGuestSession, GUEST_SESSION_KEY } from '../../../src/lib/sync/session';
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
+vi.mock('../../fixtures/accountReplica/accountClient', () => ({
     auth: {
         currentUser: { uid: 'test-user-id', email: 'test@example.com' },
         signOut: vi.fn().mockResolvedValue(undefined),
     },
-    db: { type: 'firestore_mock' },
+    db: { type: 'document_mock' },
     getDb: vi.fn().mockReturnValue({}),
     ensureAppCheck: vi.fn().mockResolvedValue(undefined),
     waitForPendingWrites: vi.fn().mockResolvedValue(undefined),

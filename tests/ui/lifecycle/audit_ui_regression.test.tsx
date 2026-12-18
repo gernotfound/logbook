@@ -9,14 +9,14 @@ import { emptyUserData } from '../../setup';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useWorkoutSession } from '../../../src/hooks/useWorkoutSession';
 import { useNutritionPlanning } from '../../../src/hooks/useNutritionPlanning';
-import { DB } from '../../fixtures/firebaseReplica/db';
+import { DB } from '../../fixtures/accountReplica/db';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { GlobalDialog } from '../../../src/components/UI/GlobalDialog';
 import { clearSyncTimers } from '../../../src/store/slices/createSyncSlice';
 import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
 import { captureSession } from '../../../src/lib/sync/session';
 
-// Exercise the actual dialog store; Firebase remains mocked at the network boundary.
+// Exercise the actual dialog store; Account remains mocked at the network boundary.
 vi.unmock('../../../src/store/useDialogStore');
 const workout = { id: 'w-audit', date: '2026-09-10', routineName: 'Test', exercises: [], globalStartTime: 1000 };
 

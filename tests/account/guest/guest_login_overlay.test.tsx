@@ -75,7 +75,7 @@ import { useAppStore } from '../../../src/store/useAppStore';
 
 const OVERLAY_SESSION_KEY = 'logbook_guest_login_overlay';
 
-describe('guest login overlay presentation only (useAuth mocked; not a Firebase lifecycle test)', () => {
+describe('guest login overlay presentation only (useAuth mocked; not a Account lifecycle test)', () => {
     beforeEach(() => {
         window.history.replaceState({}, '', '/');
         vi.restoreAllMocks();
@@ -209,7 +209,7 @@ describe('guest login overlay presentation only (useAuth mocked; not a Firebase 
         expect(sessionStorage.getItem(OVERLAY_SESSION_KEY)).toBe('true');
     });
 
-    it('keeps unexpected Firebase migration states blocked without legacy merge/skip actions', () => {
+    it('keeps unexpected Account migration states blocked without legacy merge/skip actions', () => {
         render(<App />);
         fireEvent.click(screen.getByRole('button', { name: 'Accedi' }));
 

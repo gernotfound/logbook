@@ -1,25 +1,25 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createUserWithEmailAndPassword, getAuth, initializeAuth, onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup, signOut } from 'firebase/auth';
-import { auth } from '../../fixtures/firebaseReplica/firebase';
-import { mockFirebaseAuth, renderWithProviders, releaseLegacyTestIdentityReader } from '../../setup';
+import { createUserWithEmailAndPassword, getAuth, initializeAuth, onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup, signOut } from '../../fixtures/localAccountSession';
+import { auth } from '../../fixtures/accountReplica/accountClient';
+import { testAccountSession, renderWithProviders, releaseLegacyTestIdentityReader } from '../../setup';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 
-describe('shared Firebase Auth UI fixture contract', () => {
+describe('shared Account Auth UI fixture contract', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('exposes one Firebase Auth instance and a token-capable authenticated user', async () => {
+  it('exposes one Account Auth instance and a token-capable authenticated user', async () => {
     expect(getAuth()).toBe(auth);
     expect(initializeAuth({} as never, {} as never)).toBe(auth);
-    expect(mockFirebaseAuth.currentUser).toBe(auth.currentUser);
+    expect(testAccountSession.currentUser).toBe(auth.currentUser);
     expect(auth.currentUser?.uid).toBe('test-user-id');
     await expect(auth.currentUser!.getIdToken()).resolves.toBe('test-id-token');
   });
 
   it('preserves an intentional signed-out state instead of silently re-authenticating', () => {
-    mockFirebaseAuth.currentUser = null;
+    testAccountSession.currentUser = null;
     const observer = vi.fn();
     onAuthStateChanged(auth, observer);
 
@@ -44,7 +44,7 @@ describe('shared Firebase Auth UI fixture contract', () => {
 
 
   it('updates the shared session and auth observers after email sign-in and registration', async () => {
-    mockFirebaseAuth.currentUser = null;
+    testAccountSession.currentUser = null;
     const observer = vi.fn();
     const unsubscribe = onAuthStateChanged(auth, observer);
     expect(observer).toHaveBeenCalledExactlyOnceWith(null);
@@ -74,7 +74,7 @@ describe('shared Firebase Auth UI fixture contract', () => {
   });
 
   it('notifies auth observers after a successful Google popup sign-in', async () => {
-    mockFirebaseAuth.currentUser = null;
+    testAccountSession.currentUser = null;
     const observer = vi.fn();
     onAuthStateChanged(auth, observer);
 
@@ -86,7 +86,7 @@ describe('shared Firebase Auth UI fixture contract', () => {
     expect(observer).toHaveBeenCalledTimes(2);
   });
 
-  it('binds the legacy Firebase identity only during an actual AuthProvider mount', () => {
+  it('binds the legacy Account identity only during an actual AuthProvider mount', () => {
     releaseLegacyTestIdentityReader();
     expect(authenticatedIdentitySource.readUid()).toBeNull();
     const { unmount } = renderWithProviders(<div>Test lifecycle reader</div>);

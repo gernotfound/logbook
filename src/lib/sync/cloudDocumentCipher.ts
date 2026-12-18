@@ -8,7 +8,7 @@ import type { DocumentData } from './documentProjection';
 /**
  * Versioned, self-authenticating cloud DOCUMENT envelope.
  *
- * This module has no Firestore, Auth, KMS, IndexedDB or PWA lifecycle effects.
+ * This module has no Documenti, Auth, KMS, IndexedDB or PWA lifecycle effects.
  * Live callers must separately enforce authenticated account-key access,
  * Rules, backup/erasure and session fencing; this codec alone authorizes no I/O.
  */
@@ -139,7 +139,7 @@ export function sealCloudDocument(
     if (payload.length + AUTH_TAG_SIZE > MAX_CIPHERTEXT_SIZE) throw new CloudCiphertextError();
     const nonce = unbase64url(outer._sealed.nonce, NONCE_SIZE);
     outer._sealed.ciphertext = base64url(xchacha20poly1305(key, nonce, associatedData(uid, path, outer)).encrypt(payload));
-    // The actual Firestore envelope is larger than the plaintext after base64.
+    // The actual Documenti envelope is larger than the plaintext after base64.
     // Reuse the existing conservative 950 KB limit, not the plaintext estimate.
     checkDocSize(outer, path || 'User Profile');
     return outer;

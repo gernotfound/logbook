@@ -64,7 +64,6 @@ export default defineConfig({
       // Node-only isolated .test.ts suites have a separate runner. React
       // .test.tsx suites in the same directory must run here under jsdom.
       '**/tests/isolated/**/*.test.ts',
-      '**/tests/emulator/**',
       '**/tests/fuzz/**',
       '**/tests/recovery/**',
       '**/tests/gc/**',

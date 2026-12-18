@@ -1,18 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SyncTimeoutError } from '../../../src/lib/db/db_core';
-import { loadHistoryMonths } from '../../fixtures/firebaseReplica/db/db_training';
-import { loadNutritionMonths } from '../../fixtures/firebaseReplica/db/db_nutrition';
+import { loadHistoryMonths } from '../../fixtures/accountReplica/db/db_training';
+import { loadNutritionMonths } from '../../fixtures/accountReplica/db/db_nutrition';
 import { sealCloudDocument, CloudCiphertextError } from '../../../src/lib/sync/cloudDocumentCipher';
 import type { SyncMeta } from '../../../src/lib/sync/semanticProjection/contracts';
 
-const firestore = vi.hoisted(() => ({ getDoc: vi.fn(), getDocFromServer: vi.fn() }));
+const cloudReads = vi.hoisted(() => ({ getDoc: vi.fn(), getDocFromServer: vi.fn() }));
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => ({ getDb: () => ({}) }));
-vi.mock('firebase/firestore', () => ({
+vi.mock('../../fixtures/accountReplica/accountClient', () => ({ getDb: () => ({}) }));
+vi.mock('../../fixtures/localDocumentStore', () => ({
     doc: (_db: unknown, ...segments: string[]) => segments.join('/'),
-    getDoc: firestore.getDoc,
+    getDoc: cloudReads.getDoc,
     getDocFromServer: async (path: string) => {
-        const snap = await firestore.getDocFromServer(path);
+        const snap = await cloudReads.getDocFromServer(path);
         if (!snap?.exists?.()) return snap;
         const raw = snap.data();
         if (Object.hasOwn(raw, '_sealed')) return snap;
@@ -50,15 +50,15 @@ const owner = { uid: 'owner-1' };
 const cloudDocuments = () => new Map<string, Record<string, unknown>>();
 
 beforeEach(() => {
-    firestore.getDocFromServer.mockReset();
-    firestore.getDoc.mockReset();
+    cloudReads.getDocFromServer.mockReset();
+    cloudReads.getDoc.mockReset();
 });
 
 afterEach(() => {
     vi.useRealTimers();
 });
 
-describe('monthly Firestore read boundaries', () => {
+describe('monthly Documenti read boundaries', () => {
 
     it('authenticates encrypted monthly shards before publishing either business data or causal metadata', async () => {
         const key = crypto.getRandomValues(new Uint8Array(32));
@@ -69,7 +69,7 @@ describe('monthly Firestore read boundaries', () => {
             { '2026-05-11': { date: '2026-05-11', weight: 74 } }, meta);
         const state = draft();
         const docs = cloudDocuments();
-        firestore.getDocFromServer.mockImplementation(async (path: string) => ({
+        cloudReads.getDocFromServer.mockImplementation(async (path: string) => ({
             exists: () => true, data: () => path.includes('history_months') ? hist : nut,
         }));
         await Promise.all([
@@ -87,7 +87,7 @@ describe('monthly Firestore read boundaries', () => {
         const key = crypto.getRandomValues(new Uint8Array(32));
         const nut = sealCloudDocument(key, owner.uid, 'nutrition_months/2026-05',
             { '2026-05-11': { date: '2026-05-11', weight: 74 } }, syncMeta);
-        firestore.getDocFromServer.mockResolvedValue({ exists: () => true, data: () => nut });
+        cloudReads.getDocFromServer.mockResolvedValue({ exists: () => true, data: () => nut });
         const state = draft();
         const docs = cloudDocuments();
         await expect(loadNutritionMonths(owner, ['2026-05'], state, docs, crypto.getRandomValues(new Uint8Array(32))))
@@ -99,8 +99,8 @@ describe('monthly Firestore read boundaries', () => {
     });
 
     it('ignores stale cached misses and loads both month types from the server', async () => {
-        firestore.getDoc.mockResolvedValue({ exists: () => false }); // Cache lacks known cloud shards.
-        firestore.getDocFromServer.mockImplementation(async (path: string) =>
+        cloudReads.getDoc.mockResolvedValue({ exists: () => false }); // Cache lacks known cloud shards.
+        cloudReads.getDocFromServer.mockImplementation(async (path: string) =>
             path.includes('history_months')
                 ? snapshot({ workout: { id: 'workout', date: '2026-05-11', exercises: [] } })
                 : snapshot({ '2026-05-11': { date: '2026-05-11', weight: 74 } })
@@ -115,14 +115,14 @@ describe('monthly Firestore read boundaries', () => {
         expect(data.nutrition['2026-05-11']).toMatchObject({ weight: 74 });
         expect(documents.has('history_months/2026-05')).toBe(true);
         expect(documents.has('nutrition_months/2026-05')).toBe(true);
-        expect(firestore.getDocFromServer).toHaveBeenCalledTimes(2);
-        expect(firestore.getDoc).not.toHaveBeenCalled();
+        expect(cloudReads.getDocFromServer).toHaveBeenCalledTimes(2);
+        expect(cloudReads.getDoc).not.toHaveBeenCalled();
     });
 
     it('fails closed on a damaged history entry without publishing an incomplete month, then recovers on retry', async () => {
         const data = draft();
         const documents = cloudDocuments();
-        firestore.getDocFromServer.mockImplementation(async (path: string) => {
+        cloudReads.getDocFromServer.mockImplementation(async (path: string) => {
             if (path.endsWith('/2026-06')) return { exists: () => false };
             return snapshot({
                 good: { id: 'good', date: '2026-05-10', exercises: [] },
@@ -135,8 +135,8 @@ describe('monthly Firestore read boundaries', () => {
         expect(data.history).toEqual([]);
         expect(documents.size).toBe(0);
 
-        firestore.getDocFromServer.mockReset();
-        firestore.getDocFromServer.mockResolvedValue(snapshot({ good: { id: 'good', date: '2026-05-10', exercises: [] } }));
+        cloudReads.getDocFromServer.mockReset();
+        cloudReads.getDocFromServer.mockResolvedValue(snapshot({ good: { id: 'good', date: '2026-05-10', exercises: [] } }));
         await loadHistoryMonths(owner, ['2026-05'], data, documents, TEST_ADK);
         expect(data.history).toHaveLength(1);
         expect(documents.get('history_months/2026-05')).toMatchObject({ good: { id: 'good' }, _sync: syncMeta });
@@ -151,7 +151,7 @@ describe('monthly Firestore read boundaries', () => {
             { date: '2026-05-32', globalStartTime: startedAt },
             { globalStartTime: Number.MAX_VALUE },
         ]) {
-            firestore.getDocFromServer.mockResolvedValue(snapshot({
+            cloudReads.getDocFromServer.mockResolvedValue(snapshot({
                 workout: { id: 'workout', ...bad, exercises: [] },
             }));
             await expect(loadHistoryMonths(owner, ['2026-05'], state, docs, TEST_ADK))
@@ -162,7 +162,7 @@ describe('monthly Firestore read boundaries', () => {
 
         // The historical record with no explicit day is still recoverable when
         // the start instant is a genuine local calendar date.
-        firestore.getDocFromServer.mockResolvedValue(snapshot({
+        cloudReads.getDocFromServer.mockResolvedValue(snapshot({
             workout: { id: 'workout', globalStartTime: startedAt, exercises: [] },
         }));
         await loadHistoryMonths(owner, ['2026-05'], state, docs, TEST_ADK);
@@ -173,7 +173,7 @@ describe('monthly Firestore read boundaries', () => {
     it('fails closed on a damaged nutrition date without publishing partial days, then recovers on retry', async () => {
         const data = draft();
         const documents = cloudDocuments();
-        firestore.getDocFromServer.mockResolvedValue(snapshot({
+        cloudReads.getDocFromServer.mockResolvedValue(snapshot({
             '2026-05-03': { date: '2026-05-03', weight: 74 },
             '2026-05-04': { date: '2026-05-05', weight: 75 },
         }));
@@ -183,8 +183,8 @@ describe('monthly Firestore read boundaries', () => {
         expect(data.nutrition).toEqual({});
         expect(documents.size).toBe(0);
 
-        firestore.getDocFromServer.mockReset();
-        firestore.getDocFromServer.mockResolvedValue(snapshot({ '2026-05-03': { date: '2026-05-03', weight: 74 } }));
+        cloudReads.getDocFromServer.mockReset();
+        cloudReads.getDocFromServer.mockResolvedValue(snapshot({ '2026-05-03': { date: '2026-05-03', weight: 74 } }));
         await loadNutritionMonths(owner, ['2026-05'], data, documents, TEST_ADK);
         expect(data.nutrition['2026-05-03']).toMatchObject({ date: '2026-05-03', weight: 74 });
         expect(documents.get('nutrition_months/2026-05')).toHaveProperty('_sync', syncMeta);
@@ -193,7 +193,7 @@ describe('monthly Firestore read boundaries', () => {
     it('rejects lossy scalar fallbacks in monthly window hydration but accepts exact numeric conversions', async () => {
         const data = draft();
         const documents = cloudDocuments();
-        firestore.getDocFromServer.mockResolvedValue(snapshot({
+        cloudReads.getDocFromServer.mockResolvedValue(snapshot({
             '2026-05-03': { date: '2026-05-03', weight: 'corrupted' },
         }));
         await expect(loadNutritionMonths(owner, ['2026-05'], data, documents, TEST_ADK))
@@ -201,7 +201,7 @@ describe('monthly Firestore read boundaries', () => {
         expect(data.nutrition).toEqual({});
         expect(documents.size).toBe(0);
 
-        firestore.getDocFromServer.mockResolvedValue(snapshot({
+        cloudReads.getDocFromServer.mockResolvedValue(snapshot({
             '2026-05-03': { date: '2026-05-03', weight: '74.5' },
         }));
         await loadNutritionMonths(owner, ['2026-05'], data, documents, TEST_ADK);
@@ -211,7 +211,7 @@ describe('monthly Firestore read boundaries', () => {
     it('blocks a nutrition day with quarantined nested meal identities before any hydration', async () => {
         const data = draft();
         const documents = cloudDocuments();
-        firestore.getDocFromServer.mockResolvedValue(snapshot({
+        cloudReads.getDocFromServer.mockResolvedValue(snapshot({
             '2026-05-03': {
                 date: '2026-05-03',
                 meals: [
@@ -229,7 +229,7 @@ describe('monthly Firestore read boundaries', () => {
     it('refuses damaged nested workout sets and segments before treating a shard as complete', async () => {
         const state = draft();
         const docs = cloudDocuments();
-        firestore.getDocFromServer.mockResolvedValue(snapshot({
+        cloudReads.getDocFromServer.mockResolvedValue(snapshot({
             w: { id: 'w', date: '2026-05-11', exercises: [
                 { exId: 'e1', sets: [{ id: 's1', segments: [
                     { id: 'good', kg: '10', reps: '10' },
@@ -246,7 +246,7 @@ describe('monthly Firestore read boundaries', () => {
     it('does not publish an earlier valid shard if a later history shard is malformed', async () => {
         const state = draft();
         const docs = cloudDocuments();
-        firestore.getDocFromServer.mockImplementation(async (path: string) => path.endsWith('2026-05')
+        cloudReads.getDocFromServer.mockImplementation(async (path: string) => path.endsWith('2026-05')
             ? snapshot({ safe: { id: 'safe', date: '2026-05-10', exercises: [] } })
             : snapshot({ corrupt: { id: 'wrong', date: '2026-06-10', exercises: [] } }));
         await expect(loadHistoryMonths(owner, ['2026-05', '2026-06'], state, docs, TEST_ADK)).rejects.toThrow('Shard storico 2026-06 non integro');
@@ -257,7 +257,7 @@ describe('monthly Firestore read boundaries', () => {
     it('does not publish an earlier nutrition month if a later month contains damaged nested data', async () => {
         const state = draft();
         const docs = cloudDocuments();
-        firestore.getDocFromServer.mockImplementation(async (path: string) => path.endsWith('2026-05')
+        cloudReads.getDocFromServer.mockImplementation(async (path: string) => path.endsWith('2026-05')
             ? snapshot({ '2026-05-01': { date: '2026-05-01', weight: 70 } })
             : snapshot({ '2026-06-01': { date: '2026-06-02', weight: 71 } }));
         await expect(loadNutritionMonths(owner, ['2026-05', '2026-06'], state, docs, TEST_ADK)).rejects.toThrow('Shard nutrizione 2026-06 non integro');
@@ -268,7 +268,7 @@ describe('monthly Firestore read boundaries', () => {
     it('fails closed on an unsupported future data schema, then succeeds after correction', async () => {
         const data = draft();
         const documents = cloudDocuments();
-        firestore.getDocFromServer.mockResolvedValueOnce(snapshot({
+        cloudReads.getDocFromServer.mockResolvedValueOnce(snapshot({
             safe: { id: 'safe', date: '2026-05-11', exercises: [] },
         }, 999));
 
@@ -276,29 +276,29 @@ describe('monthly Firestore read boundaries', () => {
         expect(data.history).toEqual([]);
         expect(documents.size).toBe(0);
 
-        firestore.getDocFromServer.mockResolvedValueOnce(snapshot({
+        cloudReads.getDocFromServer.mockResolvedValueOnce(snapshot({
             safe: { id: 'safe', date: '2026-05-11', exercises: [] },
         }));
         await loadHistoryMonths(owner, ['2026-05'], data, documents, TEST_ADK);
         expect(data.history).toHaveLength(1);
     });
 
-    it('does not apply partially resolved months when a parallel Firestore read rejects', async () => {
+    it('does not apply partially resolved months when a parallel Documenti read rejects', async () => {
         const data = draft();
         const documents = cloudDocuments();
-        firestore.getDocFromServer.mockImplementation((path: string) => path.endsWith('/2026-06')
-            ? Promise.reject(new Error('Firestore temporarily unavailable'))
+        cloudReads.getDocFromServer.mockImplementation((path: string) => path.endsWith('/2026-06')
+            ? Promise.reject(new Error('Documenti temporarily unavailable'))
             : Promise.resolve(snapshot({
                 safe: { id: 'safe', date: '2026-05-11', exercises: [] },
             })));
 
         await expect(loadHistoryMonths(owner, ['2026-05', '2026-06'], data, documents, TEST_ADK))
-            .rejects.toThrow('Firestore temporarily unavailable');
+            .rejects.toThrow('Documenti temporarily unavailable');
         expect(data.history).toEqual([]);
         expect(documents.size).toBe(0);
 
-        firestore.getDocFromServer.mockReset();
-        firestore.getDocFromServer.mockResolvedValue(snapshot({
+        cloudReads.getDocFromServer.mockReset();
+        cloudReads.getDocFromServer.mockResolvedValue(snapshot({
             safe: { id: 'safe', date: '2026-05-11', exercises: [] },
         }));
         await loadHistoryMonths(owner, ['2026-05'], data, documents, TEST_ADK);
@@ -308,7 +308,7 @@ describe('monthly Firestore read boundaries', () => {
     it('keeps nutrition state untouched when one monthly fetch fails, then loads on retry', async () => {
         const data = draft();
         const documents = cloudDocuments();
-        firestore.getDocFromServer.mockImplementation((path: string) => path.endsWith('/2026-06')
+        cloudReads.getDocFromServer.mockImplementation((path: string) => path.endsWith('/2026-06')
             ? Promise.reject(new Error('Temporary nutrition fetch failure'))
             : Promise.resolve(snapshot({
                 '2026-05-03': { date: '2026-05-03', weight: 74 },
@@ -319,8 +319,8 @@ describe('monthly Firestore read boundaries', () => {
         expect(data.nutrition).toEqual({});
         expect(documents.size).toBe(0);
 
-        firestore.getDocFromServer.mockReset();
-        firestore.getDocFromServer.mockResolvedValue(snapshot({
+        cloudReads.getDocFromServer.mockReset();
+        cloudReads.getDocFromServer.mockResolvedValue(snapshot({
             '2026-05-03': { date: '2026-05-03', weight: 74 },
         }));
         await loadNutritionMonths(owner, ['2026-05'], data, documents, TEST_ADK);
@@ -337,7 +337,7 @@ describe('monthly Firestore read boundaries', () => {
         vi.useFakeTimers();
         const data = draft();
         const documents = cloudDocuments();
-        firestore.getDocFromServer.mockImplementation(() => new Promise(() => {}));
+        cloudReads.getDocFromServer.mockImplementation(() => new Promise(() => {}));
 
         const loading = loadNutritionMonths(owner, ['2026-05'], data, documents, TEST_ADK);
         const assertion = expect(loading).rejects.toBeInstanceOf(SyncTimeoutError);

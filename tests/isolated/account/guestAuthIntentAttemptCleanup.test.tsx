@@ -3,17 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     signInWithPopup, signInWithRedirect, signInWithEmailAndPassword,
     createUserWithEmailAndPassword,
-} from 'firebase/auth';
-import type { User, UserCredential } from 'firebase/auth';
-import { auth } from '../../fixtures/firebaseReplica/firebase';
-import { useGoogleAuthActions } from '../../fixtures/firebaseAuth/useGoogleAuthActions';
-import { useGuestMigrationRetry } from '../../fixtures/firebaseAuth/useGuestMigrationRetry';
+} from '../../fixtures/localAccountSession';
+import type { User, UserCredential } from '../../fixtures/localAccountSession';
+import { auth } from '../../fixtures/accountReplica/accountClient';
+import { useGoogleAuthActions } from '../../fixtures/accountSession/useGoogleAuthActions';
+import { useGuestMigrationRetry } from '../../fixtures/accountSession/useGuestMigrationRetry';
 import * as browserStorage from '../../../src/lib/sync/browserStorage';
 import * as safeReload from '../../../src/lib/sync/safeReload';
-import { useEmailAuthActions } from '../../fixtures/firebaseAuth/useEmailAuthActions';
-import { beginGuestMigrationIntent } from '../../fixtures/firebaseAuth/guestMigrationIntent';
-import { markGuestMigrationSyncRecovery } from '../../fixtures/firebaseAuth/guestMigrationSyncRecovery';
-import { resumePersistedGuestMigration } from '../../fixtures/firebaseAuth/resumePersistedGuestMigration';
+import { useEmailAuthActions } from '../../fixtures/accountSession/useEmailAuthActions';
+import { beginGuestMigrationIntent } from '../../fixtures/accountSession/guestMigrationIntent';
+import { markGuestMigrationSyncRecovery } from '../../fixtures/accountSession/guestMigrationSyncRecovery';
+import { resumePersistedGuestMigration } from '../../fixtures/accountSession/resumePersistedGuestMigration';
 import * as localRepository from '../../../src/lib/sync/localRepository';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
@@ -142,7 +142,7 @@ describe('serialized guest migration intent belongs to an exact Auth attempt', (
     );
 
     it('requires the actual Google popup result after an earlier same-UID Auth event', async () => {
-        const { bindGuestMigrationIntentToUser } = await import('../../fixtures/firebaseAuth/guestMigrationIntent');
+        const { bindGuestMigrationIntentToUser } = await import('../../fixtures/accountSession/guestMigrationIntent');
         const user = { uid: 'shared-account', email: 'same@example.test',
             providerData: [{ providerId: 'google.com' }] } as User;
         let deliver!: (credential: Awaited<ReturnType<typeof signInWithPopup>>) => void;
@@ -190,8 +190,8 @@ describe('serialized guest migration intent belongs to an exact Auth attempt', (
         }
     });
 
-    it('rejects a Firebase broadcast observed in a tab without the initiating receipt', async () => {
-        const { bindGuestMigrationIntentToUser, confirmGuestMigrationCredential } = await import('../../fixtures/firebaseAuth/guestMigrationIntent');
+    it('rejects a Account broadcast observed in a tab without the initiating receipt', async () => {
+        const { bindGuestMigrationIntentToUser, confirmGuestMigrationCredential } = await import('../../fixtures/accountSession/guestMigrationIntent');
         const attempt = await beginGuestMigrationIntent('merge', 'email', { email: 'same@example.test' });
         const receipt = sessionStorage.getItem('logbook:guest-auth-attempt');
         sessionStorage.removeItem('logbook:guest-auth-attempt');
@@ -207,7 +207,7 @@ describe('serialized guest migration intent belongs to an exact Auth attempt', (
 
     it('permits only an explicitly authenticated recovery to replace a reserved policy', async () => {
         const { bindGuestMigrationIntentToUser, clearGuestMigrationIntent } =
-            await import('../../fixtures/firebaseAuth/guestMigrationIntent');
+            await import('../../fixtures/accountSession/guestMigrationIntent');
         const old = await beginGuestMigrationIntent('merge', 'email', { email: 'a@example.test' });
         await expect(beginGuestMigrationIntent('skip', 'google')).rejects.toThrow('Un altro tentativo');
         const recovered = await beginGuestMigrationIntent('skip', 'recovery', {
@@ -298,11 +298,11 @@ describe('serialized guest migration intent belongs to an exact Auth attempt', (
     });
 
     it('never reports journal-only recovery as success while a stale guest snapshot belongs to another owner', async () => {
-        const { auth } = await import('../../fixtures/firebaseReplica/firebase');
+        const { auth } = await import('../../fixtures/accountReplica/accountClient');
         const { UserDataSchema } = await import('../../../src/lib/schema');
-        const { useGuestMigrationRetry } = await import('../../fixtures/firebaseAuth/useGuestMigrationRetry');
+        const { useGuestMigrationRetry } = await import('../../fixtures/accountSession/useGuestMigrationRetry');
         const safeReload = await import('../../../src/lib/sync/safeReload');
-        const journal = await import('../../fixtures/firebaseReplica/sync/replicateJournal');
+        const journal = await import('../../fixtures/accountReplica/sync/replicateJournal');
         const originalUser = auth.currentUser;
         const snapshot = useAppStore.getState();
         const user = { uid: 'authenticated-after-another-tab', emailVerified: true } as User;

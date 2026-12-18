@@ -41,7 +41,7 @@ void test('public documents are static, correctly labeled and linked for Google 
     assert.match(document, /12 mesi/);
     assert.match(document, /BOZZA NON APPROVATA/);
     assert.match(document, /\[DA COMPLETARE — V-01:/);
-    assert.doesNotMatch(document, /Firebase|Vercel|in sviluppo|lavori in corso|in preparazione|\[VERIFY/i);
+    assert.doesNotMatch(document, /in sviluppo|lavori in corso|in preparazione|\[VERIFY/i);
   }
   assert.match(privacy, /non vengono venduti/);
   for (const document of [privacy, appPrivacy]) {
@@ -86,7 +86,7 @@ void test('public documents are static, correctly labeled and linked for Google 
     }
   }
   for (const document of [terms, appTerms]) {
-    assert.doesNotMatch(document, /Firebase|Vercel|in sviluppo|lavori in corso|in preparazione|\[VERIFY|7 bis/i);
+    assert.doesNotMatch(document, /in sviluppo|lavori in corso|in preparazione|\[VERIFY|7 bis/i);
   }
   assert.doesNotMatch(css, /@import|url\(https?:|javascript:/i);
 });
@@ -105,7 +105,7 @@ void test('public pages bypass Workers API and unknown paths remain 404', () => 
 
 void test('PWA navigation fallback excludes public documents and retired diagnostic URLs', () => {
   const denylist = sw.match(/denylist:\s*\[([^\]]*)\]/)?.[1] ?? '';
-  assert.ok(denylist.includes("/^\\/__\\//"), 'Firebase Auth helper exclusion must remain');
+  assert.ok(denylist.includes("/^\\/__\\//"), 'Account Auth helper exclusion must remain');
   assert.ok(denylist.includes("/^\\/(?:about|privacy|terms)(?:\\/|\\.html|\\?|$)/"), 'public legal page exclusion must remain');
   assert.ok(denylist.includes('RETIRED_DIAGNOSTIC_NAVIGATION_DENYLIST'), 'retired diagnostic must not fall through to the app shell');
   assert.match(sw, /createHandlerBoundToURL\('\/index\.html'\)/);

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { User } from 'firebase/auth';
-import { auth } from '../../fixtures/firebaseReplica/firebase';
+import type { User } from '../../fixtures/localAccountSession';
+import { auth } from '../../fixtures/accountReplica/accountClient';
 import { invalidateSession } from '../../../src/lib/sync/session';
-import { loadAndDrainAuthenticatedData } from '../../fixtures/firebaseAuth/loadAndDrainAuthenticatedData';
-import type { loadAuthenticatedData } from '../../fixtures/firebaseAuth/loadAuthenticatedData';
+import { loadAndDrainAuthenticatedData } from '../../fixtures/accountSession/loadAndDrainAuthenticatedData';
+import type { loadAuthenticatedData } from '../../fixtures/accountSession/loadAuthenticatedData';
 
 const mocks = {
     load: vi.fn<typeof loadAuthenticatedData>(),
@@ -35,7 +35,7 @@ describe('authenticated checkpoint journal drain', () => {
         vi.resetAllMocks();
         localStorage.clear();
         invalidateSession();
-        // The real loader uses Firebase Auth + the owner-scoped session,
+        // The real loader uses Account Auth + the owner-scoped session,
         // not only the injected currentUid callback.
         (auth as { currentUser: unknown }).currentUser = { uid: 'account-a' };
         mocks.currentUid.mockReturnValue('account-a');
@@ -146,7 +146,7 @@ describe('authenticated checkpoint journal drain', () => {
         const draining = loadAndDrainAuthenticatedData(options(), environment);
         await vi.waitFor(() => expect(mocks.load).toHaveBeenCalledOnce());
         invalidateSession();
-        // A new Firebase login with the identical UID must not adopt the old request.
+        // A new Account login with the identical UID must not adopt the old request.
         (auth as { currentUser: unknown }).currentUser = { uid: 'account-a' };
         releaseHydration('ready');
         await draining;

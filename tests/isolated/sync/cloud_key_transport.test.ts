@@ -8,10 +8,10 @@ const h = vi.hoisted(() => ({
   writable: true,
   epoch: 'epoch-1',
 }));
-vi.mock('../../fixtures/firebaseReplica/firebase', () => ({
+vi.mock('../../fixtures/accountReplica/accountClient', () => ({
   auth: { currentUser: h.user }, ensureAppCheck: h.init,
 }));
-vi.mock('../../fixtures/firebaseReplica/appCheck', () => ({ getLimitedUseAppCheckToken: h.check }));
+vi.mock('../../fixtures/accountReplica/appCheck', () => ({ getLimitedUseAppCheckToken: h.check }));
 vi.mock('../../../src/lib/healthConsent', () => ({
   getVerifiedHealthConsentRevision: () => h.revision,
   isHealthConsentCloudWritable: () => h.writable,
@@ -26,7 +26,7 @@ vi.mock('../../../src/lib/sync/session', () => ({
 import {
   requireCloudAccountDataKey,
   CloudKeyAccessUnavailableError,
-} from '../../fixtures/firebaseReplica/sync/cloudAccountKeyAccess';
+} from '../../fixtures/accountReplica/sync/cloudAccountKeyAccess';
 
 import { classifySyncFailure } from '../../../src/lib/sync/syncFailure';
 
@@ -61,7 +61,7 @@ describe('online account-key access without a second device-persisted key', () =
     expect(init.method).toBe('POST');
     expect(init.cache).toBe('no-store');
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer id-token');
-    expect(new Headers(init.headers).get('x-firebase-appcheck')).toBe('one-use-appcheck');
+    expect(new Headers(init.headers).get('x-capability-token')).toBe('one-use-appcheck');
   });
 
   it('recovers a rotated ADK after completed health-data erasure and a new consent generation', async () => {

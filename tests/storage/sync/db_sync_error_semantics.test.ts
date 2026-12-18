@@ -1,13 +1,13 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-vi.unmock('../../fixtures/firebaseReplica/db');
+vi.unmock('../../fixtures/accountReplica/db');
 
-import { runTransaction } from 'firebase/firestore';
+import { runTransaction } from '../../fixtures/localDocumentStore';
 import { ConsentedTestDB as DB } from '../../testUtils';
-import { DB as RealDB } from '../../fixtures/firebaseReplica/db';
+import { DB as RealDB } from '../../fixtures/accountReplica/db';
 import { readLocal } from '../../../src/lib/sync/localRepository';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
-import { mockFirebaseAuth } from '../../setup';
+import { testAccountSession } from '../../setup';
 import { rememberAuthenticatedOwner, clearAuthenticatedOwnerHint } from '../../../src/lib/sync/authOwnerHint';
 import { storageOwner } from '../../../src/lib/sync/session';
 
@@ -53,21 +53,21 @@ describe('DB.saveUserData cloud transaction failure semantics', () => {
     });
 
 
-    it('never reports a cloud ACK when Firebase is signed out but the account journal remains durable', async () => {
+    it('never reports a cloud ACK when Account is signed out but the account journal remains durable', async () => {
         // The local journal was committed under the account before Auth was lost.
         const failed = await saveWithTransactionFailure({ code: 'unavailable' });
         expect(failed).toMatchObject({ ok: false, status: 'local-pending' });
         const original = await readLocal(OWNER);
         expect(original?.pending.length).toBeGreaterThan(0);
 
-        const signedIn = mockFirebaseAuth.currentUser;
+        const signedIn = testAccountSession.currentUser;
         rememberAuthenticatedOwner('test-user-id');
         try {
-            mockFirebaseAuth.currentUser = null;
+            testAccountSession.currentUser = null;
             expect(storageOwner()).toBe(OWNER);
 
             // A verified Kinde session may exist separately, but the legacy
-            // Firestore writer must not fake completion without its provider.
+            // Documenti writer must not fake completion without its provider.
             const replay = await RealDB.saveUserData(state);
             expect(replay).toMatchObject({ ok: false });
             expect(replay.status).not.toBe('synced');
@@ -76,7 +76,7 @@ describe('DB.saveUserData cloud transaction failure semantics', () => {
             expect(retained?.pending).toEqual(original?.pending);
             expect(retained?.actorSeq).toBe(original?.actorSeq);
         } finally {
-            mockFirebaseAuth.currentUser = signedIn;
+            testAccountSession.currentUser = signedIn;
             clearAuthenticatedOwnerHint(OWNER);
         }
     });
@@ -92,7 +92,7 @@ describe('DB.saveUserData cloud transaction failure semantics', () => {
         expect(acknowledged?.data.profile?.height).toBe('180');
     });
 
-    it.each(['resource-exhausted', 'firestore/resource-exhausted', 'quota-exceeded'])(
+    it.each(['resource-exhausted', 'quota-exceeded'])(
         'preserves the durable journal on cloud quota %s and can sync after recovery',
         async code => {
             const result = await saveWithTransactionFailure({ code });

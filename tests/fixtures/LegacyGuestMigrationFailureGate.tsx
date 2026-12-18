@@ -1,6 +1,6 @@
 import type { AuthContextType } from '../../src/contexts/AuthContextDef';
 
-// This UI belongs to the Firebase AuthProvider test/retirement boundary only.
+// This UI belongs to the Account AuthProvider test/retirement boundary only.
 // Public Kinde/guest providers never issue the capability that loads it.
 interface GuestMigrationFailureGateProps {
   isGuest: boolean;

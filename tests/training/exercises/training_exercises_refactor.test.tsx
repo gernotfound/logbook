@@ -1,7 +1,7 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import { renderWithProviders, mockFirebaseAuth } from '../../setup';
+import { renderWithProviders, testAccountSession } from '../../setup';
 import { ownerUiPreferenceKey } from '../../../src/lib/uiPreferenceKeys';
 
 const mocks = vi.hoisted(() => ({
@@ -65,8 +65,8 @@ describe('TrainingExercises decomposition parity', () => {
         expect(localStorage.getItem(ownerUiPreferenceKey('user:test-user-id', 'creating-exercise'))).toBe('true');
         first.unmount();
 
-        if (!mockFirebaseAuth.currentUser) throw new Error('Test authentication fixture missing');
-        mockFirebaseAuth.currentUser = { ...mockFirebaseAuth.currentUser, uid: 'new-account' };
+        if (!testAccountSession.currentUser) throw new Error('Test authentication fixture missing');
+        testAccountSession.currentUser = { ...testAccountSession.currentUser, uid: 'new-account' };
         renderWithProviders(<TrainingExercises />);
         expect(screen.getByRole('button', { name: 'Crea esercizio' })).toBeDefined();
         expect(screen.queryByRole('heading', { name: 'Nuovo esercizio' })).toBeNull();

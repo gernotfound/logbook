@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { auth } from '../fixtures/firebaseReplica/firebase';
+import { auth } from '../fixtures/accountReplica/accountClient';
 import { createAndMigrateVault } from '../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../src/lib/sync/secureArchiveSession';
 import { user, key, accepted, trustedConsentResponse, loadLegacyConsentTransport } from './healthConsentClientFixture';
 import { installLegacyHealthConsentIdentity } from '../../src/lib/healthConsentLegacyIdentity';
 
-// Exercise the actual consent policy while isolating only external Firebase/App Check adapters.
+// Exercise the actual consent policy while isolating only external Account/App Check adapters.
 vi.unmock('../../src/lib/healthConsent');
-vi.mock('../fixtures/firebaseReplica/firebase', () => ({ auth: { currentUser: null }, ensureAppCheck: vi.fn(async () => {}) }));
-vi.mock('../fixtures/firebaseReplica/appCheck', () => ({ getLimitedUseAppCheckToken: vi.fn(async () => 'fresh-limited-use') }));
+vi.mock('../fixtures/accountReplica/accountClient', () => ({ auth: { currentUser: null }, ensureAppCheck: vi.fn(async () => {}) }));
+vi.mock('../fixtures/accountReplica/appCheck', () => ({ getLimitedUseAppCheckToken: vi.fn(async () => 'fresh-limited-use') }));
 
 import { beginHealthConsentVerification, currentHealthConsentStatus, isHealthConsentWritable, isHealthConsentCloudWritable, getVerifiedHealthConsentRevision, refreshHealthConsent, withdrawHealthConsent } from '../../src/lib/healthConsent';
 
@@ -179,7 +179,7 @@ describe('account offline withdrawal always suspends old data', () => {
       expect(await refreshHealthConsent(actor)).toBe('active');
       expect(requests).toHaveBeenCalledTimes(1);
       online.mockReturnValue(false);
-      const { getLimitedUseAppCheckToken } = await import('../fixtures/firebaseReplica/appCheck');
+      const { getLimitedUseAppCheckToken } = await import('../fixtures/accountReplica/appCheck');
       vi.mocked(getLimitedUseAppCheckToken).mockClear();
       await expect(withdrawHealthConsent(actor)).resolves.toBeUndefined();
       expect(localStorage.getItem(key(uid))).toBe('pending:1');

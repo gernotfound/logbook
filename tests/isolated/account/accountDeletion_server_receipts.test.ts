@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { deletionMocks, context, response, headerValue, installSuccessfulServerFlow } from './accountDeletionFixture';
 import { get } from 'idb-keyval';
-import { deleteAccount, resumeAccountDeletion } from '../../fixtures/firebaseReplica/db/db_account';
+import { deleteAccount, resumeAccountDeletion } from '../../fixtures/accountReplica/db/db_account';
 import { isAccountDeletionPending, markAccountDeletion, readAccountDeletionMarker } from '../../../src/lib/sync/accountGate';
 
 const boundary = deletionMocks.boundary;
@@ -179,7 +179,7 @@ it('preserves local recovery and Auth session when the durable job reports faile
     expect(boundary.reset).not.toHaveBeenCalled();
 });
 
-it('keeps a pending server deletion recoverable without requiring Firebase Auth', async () => {
+it('keeps a pending server deletion recoverable without requiring Account Auth', async () => {
     boundary.auth.currentUser = null;
     const receipt = 'A'.repeat(43);
     markAccountDeletion('user:a', { receiptToken: receipt });

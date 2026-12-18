@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../fixtures/firebaseReplica/firebase', () => {
-    throw Error('Kinde D1 candidate must not initialize Firebase');
+vi.mock('../../fixtures/accountReplica/accountClient', () => {
+    throw Error('Kinde D1 candidate must not initialize Account');
 });
 
 import { prepareKindeCandidateOwner } from '../../../src/lib/sync/kindeCandidateOwnerBootstrap';
@@ -13,8 +13,8 @@ import { useKindeCandidateFitnessLifecycle } from '../../../src/contexts/auth/us
 import { restoreKindeCandidateBackup } from '../../../src/lib/auth/kindeCandidateRestore';
 import { withdrawKindeCandidateHealthConsent } from '../../../src/lib/auth/kindeCandidateWithdrawal';
 
-describe('Kinde D1 account modules do not import legacy Firebase', () => {
-    it('loads the complete owner, replica and journal entrypoints without Firebase', () => {
+describe('Kinde D1 account modules do not import legacy Account', () => {
+    it('loads the complete owner, replica and journal entrypoints without Account', () => {
         expect(typeof prepareKindeCandidateOwner).toBe('function');
         expect(typeof claimKindeCandidateReplica).toBe('function');
         expect(typeof deliverKindeCandidateJournal).toBe('function');
