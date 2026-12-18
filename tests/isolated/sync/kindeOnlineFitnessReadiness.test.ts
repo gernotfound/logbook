@@ -1745,6 +1745,87 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
         } finally { f.close(); }
     });
 
+    const truncatedConfirmation = () => new Response('{', {
+        status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+    });
+
+    it('shows a committed save when only the confirmation body is unreadable', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            const commits: string[] = [];
+            let truncated = false;
+            const lossy = firstPartySession(f, (path, _init, response) => {
+                if (path === '/v1/sync/online/commit' && response.status === 200) {
+                    commits.push(path);
+                    if (!truncated) {
+                        truncated = true;
+                        return truncatedConfirmation();
+                    }
+                }
+                return response;
+            });
+            const realm = await openKindeOnlineFitnessRealm({ ...lossy, expected: principal });
+            try {
+                const draft = await realm.openRoutineDraft();
+                draft.write({ name: 'Conferma illeggibile', exercises: [] });
+                expect(await realm.saveRoutineDraft(draft)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+                expect(realm.snapshot()?.data.routines?.[0]).toMatchObject({ name: 'Conferma illeggibile' });
+                expect(truncated).toBe(true);
+                expect(commits).toEqual(['/v1/sync/online/commit']);
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+            } finally { realm.close(); }
+        } finally { f.close(); }
+    });
+
+    it('reports an unreadable confirmation and receipt as unconfirmed, then shows the save once', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switched(f);
+            let commitHidden = false;
+            const lossy = firstPartySession(f, (path, _init, response) => {
+                if (path === '/v1/sync/online/commit' && response.status === 200 && !commitHidden) {
+                    commitHidden = true;
+                    return truncatedConfirmation();
+                }
+                // The receipt before the commit must stay readable. Every later
+                // receipt on this transport is the confirmation that did not arrive.
+                if (commitHidden && path === '/v1/sync/online/receipt') return truncatedConfirmation();
+                return response;
+            });
+            const slot = protectedDeviceKey('draft_routine', owner);
+            const first = await openKindeOnlineFitnessRealm({ ...lossy, expected: principal });
+            try {
+                const draft = await first.openRoutineDraft();
+                draft.write({ name: 'Una sola scheda', exercises: [] });
+                expect(await first.saveRoutineDraft(draft)).toMatchObject({
+                    outcome: { kind: 'local-pending' }, draftCleared: false,
+                });
+                expect(localStorage.getItem(slot)).toMatch(/^tlb-sealed:v1:/);
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+            } finally { first.close(); }
+            const retained = localStorage.getItem(slot);
+            const issued = await issueVerifiedSession(f.db, uid);
+            const cookies = issued.setCookies.map((value: string) => value.split(';')[0]).join('; ');
+            const csrf = issued.setCookies[1].split(';')[0].split('=')[1];
+            f.sessions.set(uid, { cookies, csrf });
+            await expect(openKindeOnlineFitnessRealm({ ...lossy, expected: principal })).rejects.toThrow();
+            expect(localStorage.getItem(slot)).toBe(retained);
+            const paths: string[] = [];
+            const options = { ...firstPartySession(f, (path, _init, response) => { paths.push(path); return response; }), expected: principal };
+            const restarted = await openKindeOnlineFitnessRealm(options);
+            try {
+                expect(restarted.snapshot()?.data.routines?.[0]).toMatchObject({ name: 'Una sola scheda' });
+                const recovered = await restarted.openRoutineDraft(restarted.snapshot()!.data.routines![0].id);
+                expect(recovered.initial).toMatchObject({ name: 'Una sola scheda', submitted: false, editing: true });
+                expect(localStorage.getItem(slot)).toBeNull();
+                expect(paths).toContain('/v1/sync/online/receipt');
+                expect(paths).not.toContain('/v1/sync/online/commit');
+                expect(f.count('online_sync_receipts', uid)).toBe(1);
+            } finally { restarted.close(); }
+        } finally { f.close(); }
+    });
+
     it.each([false, true])('classifies a historical receipt as acknowledged and keeps divergent targets (%s)', async divergent => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {

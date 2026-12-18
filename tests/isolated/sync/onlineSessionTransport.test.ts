@@ -41,3 +41,16 @@ it('distinguishes delivery uncertainty from terminal denial or malformed respons
     await expect(transport.page(query, 'csrf')).rejects.toMatchObject({ name: 'KindeCandidateBoundaryError', status: 401 });
     await expect(transport.page(query, 'csrf')).rejects.not.toBeInstanceOf(OnlineDeliveryUnavailableError);
 });
+
+it('treats a truncated confirmation as uncertainty and a cacheable body as a refusal', async () => {
+    const truncated = new Response('{', {
+        status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+    });
+    const cacheable = new Response('{}', { headers: { 'Content-Type': 'application/json' } });
+    const send = vi.fn<typeof fetch>()
+        .mockResolvedValueOnce(truncated)
+        .mockResolvedValueOnce(cacheable);
+    const transport = createOnlineSessionTransport(send);
+    await expect(transport.commit({} as never, 'csrf')).rejects.toBeInstanceOf(OnlineDeliveryUnavailableError);
+    await expect(transport.page(query, 'csrf')).rejects.toMatchObject({ name: 'KindeCandidateBoundaryError' });
+});
