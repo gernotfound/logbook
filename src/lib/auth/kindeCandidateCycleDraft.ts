@@ -52,7 +52,7 @@ export type KindeCycleDraft = {
 };
 
 export async function openKindeCandidateCycleDraft({
-    owner, revision, permitted, resolveAttempt, cycleId, cycles,
+    owner, revision, permitted, resolveAttempt, verifyDraftView, cycleId, cycles,
 }: KindeDraftScope & {
     cycleId?: string;
     cycles: TrainingCycle[];
@@ -62,10 +62,10 @@ export async function openKindeCandidateCycleDraft({
     const observed = (source?: TrainingCycle): StoredCycleDraft => ({
         version: 1, expected: source ?? null, values: initialCycleForm(source), submitted: false,
     });
-    const matchesBasis = (record: StoredCycleDraft, archive: readonly TrainingCycle[]) =>
+    const matchesBasis = (record: CycleDraftSnapshot, archive: readonly TrainingCycle[]) =>
         equal(archive.find(item => item.id === record.expected?.id) ?? null, record.expected);
     const device = await openKindeCatalogDraft<StoredCycleDraft>({
-        owner, revision, permitted, resolveAttempt, key: 'draft_training_cycle',
+        owner, revision, permitted, resolveAttempt, verifyDraftView, key: 'draft_training_cycle',
         parse: value => recordSchema.parse(value),
         initialize: () => {
             if (cycleId !== undefined && !requested) throw new Error('Ciclo non disponibile.');
@@ -75,7 +75,16 @@ export async function openKindeCandidateCycleDraft({
             ? { ...observed(), onlineRetained: record.onlineRetained, evidenceOnly: true } : null,
     });
     try {
-        const initial = device.current();
+        let initial = device.current();
+        if (verifyDraftView && !initial.submitted) {
+            const diverged = !initial.evidenceOnly && !matchesBasis(initial, cycles);
+            const onlineRetained = initial.onlineRetained?.filter(record => matchesBasis(record, cycles));
+            if (diverged || onlineRetained?.length !== initial.onlineRetained?.length) {
+                const next = diverged ? observed(requested ?? cycles.find(item => item.id === initial.expected?.id)) : initial;
+                await device.discardConflict({ ...next, onlineRetained }, Boolean(onlineRetained?.length || (!diverged && !next.evidenceOnly)));
+                initial = device.current();
+            }
+        }
         const diverges = (record: StoredCycleDraft) => !record.evidenceOnly && !matchesBasis(record, cycles);
         const showCurrent = !!resolveAttempt && !initial.submitted && (initial.evidenceOnly || diverges(initial));
         if (cycleId !== undefined && initial.expected?.id !== cycleId && !showCurrent) {
@@ -109,7 +118,6 @@ export async function openKindeCandidateCycleDraft({
                     if (!resolveAttempt) { device.persist({ ...active, values }); return; }
                     const diverged = diverges(active);
                     const retained = [...(active.onlineRetained ?? [])];
-                    if (diverged) retained.push({ expected: active.expected, values: active.values });
                     const basis = active.evidenceOnly || diverged ? current : active;
                     device.persist({ version: 1, expected: basis.expected, values, submitted: false,
                         ...(retained.length ? { onlineRetained: retained } : {}) });

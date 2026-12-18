@@ -4,7 +4,7 @@ import type { LoggedMealItem, UserData } from '../../types';
 import { LoggedMealItemSchema } from '../schemas/schema_nutrition';
 import { requireDate } from '../sync/domainOperations/validation';
 import { sanitizeDocumentValues } from '../utils/object';
-import { matchesMealPortionBasis, mealPortionChanges, mealPortionValues, type MealPortionValues } from '../nutrition/mealPortionDraft';
+import { matchesMealPortionBasis, mealPortionChanges, mealPortionQuantity, mealPortionValues, type MealPortionValues } from '../nutrition/mealPortionDraft';
 import type { DomainOperation } from '../sync/domainOperations';
 import { openKindeCatalogDraft, KindeDraftConflictError, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
@@ -40,6 +40,23 @@ export type KindeMealPortionController = KindeCatalogDraftController<KindeMealPo
 const findMeal = (data: UserData, date: string, id: string) => data.nutrition?.[date]?.meals?.find(item => item.id === id);
 const matches = (active: ActiveMealPortionDraft, data: UserData) =>
     matchesMealPortionBasis(data, active.date, active.basis);
+
+function compatiblePortion(active: ActiveMealPortionDraft, data: UserData): ActiveMealPortionDraft | null {
+    if (matches(active, data)) return active;
+    const current = sanitizeDocumentValues(findMeal(data, active.date, active.basis.id) ?? null);
+    if (!current) return null;
+    const { quantity: _oldQuantity, meal: _oldMeal, ...oldContext } = active.basis;
+    const { quantity: _newQuantity, meal: _newMeal, ...newContext } = current;
+    const before = mealPortionValues(active.basis);
+    const now = mealPortionValues(current);
+    if (!equal(oldContext, newContext) || (before.meal === 'quick') !== (now.meal === 'quick')
+        || (before.meal === 'quick') !== (active.values.meal === 'quick')) return null;
+    const quantity = before.quantity === now.quantity && mealPortionQuantity(active.values.quantity) !== now.quantity
+        ? active.values.quantity : now.quantity;
+    const meal = before.meal === now.meal ? active.values.meal : now.meal;
+    if (quantity === now.quantity && meal === now.meal) return null;
+    return { ...active, basis: current, values: { quantity, meal } };
+}
 
 export type MealPortionRecoveryReview = {
     kind: 'meal-portion-recovery';
@@ -92,6 +109,14 @@ export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope,
         afterResolution: record => record.retained?.length ? { ...record, submitted: false, active: null } : null,
     });
     try {
+        const original = device.current();
+        if (!original.submitted) {
+            const active = original.active ? compatiblePortion(original.active, data) : null;
+            const retained = original.retained?.filter(item => matches(item, data));
+            if (active !== original.active || retained?.length !== original.retained?.length) {
+                await device.discardConflict({ ...original, active, retained }, Boolean(active || retained?.length));
+            }
+        }
         const prepare = (current: UserData, removing: boolean, selection?: MealPortionRecoveryReview) => {
             const submitted = device.editable();
             const active = submitted.active;
@@ -129,10 +154,7 @@ export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope,
                     const original = findMeal(data, date, id);
                     if (!original) throw new Error('Alimento non più presente nella giornata.');
                     const active = activeSchema.parse({ date, basis: sanitizeDocumentValues(original), values: mealPortionValues(original) });
-                    // Opening a new edit takes the verified current basis and
-                    // keeps the divergent input outside the active form.
-                    const retained = current.active ? [...(current.retained ?? []), current.active] : current.retained;
-                    device.persist({ ...current, active, ...(retained ? { retained } : {}) });
+                    device.persist({ ...current, active });
                     return structuredClone(active);
                 },
                 write: values => {

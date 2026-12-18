@@ -4,7 +4,7 @@ import { openScopedDatedDraft } from '../sync/scopedDatedDraft';
 import { getLocalDateString, parseDateInput } from '../utils/date';
 import { z } from '../zod';
 import { onlineDraftAttemptSchema } from '../sync/onlineDraftAttempt';
-import { KindeDraftConflictError, recoverOnlineDatedDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
+import { KindeDraftConflictError, discardOnlineDatedConflict, recoverOnlineDatedDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
 const stepsValue = z.string().max(32);
 const stepsVersion = z.string().max(256);
@@ -32,7 +32,7 @@ export type KindeStepsDraft = {
 const stepsBasis = (day?: NutritionDay) => JSON.stringify(captureActivitySteps(day));
 
 export async function openKindeCandidateStepsDraft({
-    owner, revision, permitted, resolveAttempt, date, day,
+    owner, revision, permitted, resolveAttempt, verifyDraftView, date, day,
 }: KindeDraftScope & {
     date: string;
     day?: NutritionDay;
@@ -51,6 +51,22 @@ export async function openKindeCandidateStepsDraft({
                 ? { ...observed, onlineRetained: record.onlineRetained, evidenceOnly: 'yes' } : null;
         };
         await recoverOnlineDatedDraft(name, draft, resolveAttempt, afterResolution);
+        const stored = draft.current();
+        if (verifyDraftView && stored) {
+            const record = draftSchema.parse(stored);
+            if (record.submitted === 'no' && !record.onlineAttempt) {
+                const earlier = retainedFrom(record);
+                const retained = earlier.filter(input => input.basis === observed.basis);
+                const diverged = record.evidenceOnly !== 'yes' && record.basis !== observed.basis;
+                if (diverged || retained.length !== earlier.length) {
+                    const next = diverged ? observed : record;
+                    const { onlineRetained: _old, ...fields } = next;
+                    const remaining = retained.length ? { ...fields, onlineRetained: JSON.stringify(retained) } : fields;
+                    await discardOnlineDatedConflict(draft, verifyDraftView,
+                        retained.length || (!diverged && record.evidenceOnly !== 'yes') ? remaining : undefined);
+                }
+            }
+        }
         const initial = draftSchema.parse(draft.current() ?? observed);
         const diverges = (record: StepsDraftRecord) =>
             !!resolveAttempt && record.evidenceOnly !== 'yes' && record.basis !== observed.basis;
@@ -69,7 +85,6 @@ export async function openKindeCandidateStepsDraft({
                     const active = editable();
                     if (!resolveAttempt) { draft.replace(draftSchema.parse({ ...active, steps })); return; }
                     const retained = retainedFrom(active);
-                    if (diverges(active)) retained.push({ steps: active.steps, basis: active.basis });
                     draft.replace(draftSchema.parse({ ...observed, steps,
                         ...(retained.length ? { onlineRetained: JSON.stringify(retained) } : {}) }));
                 },

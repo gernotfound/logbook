@@ -55,11 +55,19 @@ export async function openKindeCandidateProfileDraft(scope: KindeDraftScope, dat
         resetAfterAbort: record => ({ ...record, submitted: false, selected: null }), afterResolution,
     });
     try {
+        const original = device.current();
+        if (!original.submitted) {
+            const edits = { ...original.edits };
+            for (const name of PROFILE_FIELDS) {
+                const input = edits[name];
+                if (input && input.basis !== (data.profile?.[name] ?? null)) delete edits[name];
+            }
+            const retained = original.retained?.filter(input => input.basis === (data.profile?.[input.field] ?? null));
+            if (!equal(edits, original.edits) || retained?.length !== original.retained?.length) {
+                await device.discardConflict({ ...original, edits, retained }, Boolean(Object.keys(edits).length || retained?.length));
+            }
+        }
         const draft = device.current();
-        const initialReview = review(draft.edits, data.profile);
-        const initialEdits = { ...draft.edits };
-        const conflicts = initialReview.filter(entry => entry.status === 'conflict');
-        if (!draft.submitted) for (const entry of conflicts) delete initialEdits[entry.field];
         const eligible = (edits: Draft['edits'], current: UserProfile | undefined) =>
             review(edits, current).filter(entry => entry.status !== 'conflict');
         const prepare = (current: UserData, selection?: ProfileRecoverySelection) => {
@@ -84,19 +92,12 @@ export async function openKindeCandidateProfileDraft(scope: KindeDraftScope, dat
         };
         return {
             handle: {
-                initial: { edits: structuredClone(initialEdits), submitted: draft.submitted },
-                hasRetainedInput: Boolean(draft.retained?.length || (!draft.submitted && conflicts.length)),
+                initial: { edits: structuredClone(draft.edits), submitted: draft.submitted },
+                hasRetainedInput: Boolean(draft.retained?.length),
                 write: (name, value) => {
                     const current = device.editable();
-                    const previous = current.edits[name];
                     const basis = data.profile?.[name] ?? null;
-                    // Reopening never changes the old input. A fresh edit
-                    // replaces just this field from the verified view.
-                    const retained = previous && previous.basis !== basis && previous.value !== basis
-                        ? [...(current.retained ?? []), { field: name, ...previous }]
-                        : current.retained;
-                    device.persist({ ...current, edits: { ...current.edits, [name]: { value, basis } },
-                        ...(retained ? { retained } : {}) });
+                    device.persist({ ...current, edits: { ...current.edits, [name]: { value, basis } } });
                 },
                 reviewRecovery: () => review(device.editable().edits, data.profile),
                 matchesBasis: current => eligible(device.current().edits, current).length > 0,

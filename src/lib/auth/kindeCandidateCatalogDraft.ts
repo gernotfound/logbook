@@ -11,11 +11,14 @@ import { onlineDraftAttemptSchema, type OnlineDraftAttempt, type OnlineDraftAtte
 // A known editor validation/conflict before staging is not an Auth failure.
 export class KindeDraftConflictError extends Error {}
 
+// The verified target no longer exists, so there is no editor to reopen.
+export class KindeDraftDiscarded extends Error {}
+
 // Drafts compare business state and owner/consent, not replica metadata.
 type KindeDraftCommitBasis = Readonly<{ owner: string; consentRevision?: number; data: UserData }>;
 export type KindeDraftWriteGuard = (current: KindeDraftCommitBasis | undefined, register?: RegisterOnlineDraftAttempt) => boolean;
 export type KindeDraftScope = { owner: string; revision: number; permitted: () => boolean;
-    resolveAttempt?: ResolveOnlineDraftAttempt };
+    resolveAttempt?: ResolveOnlineDraftAttempt; verifyDraftView?: () => Promise<void> };
 
 /** A dated record and all its writer witnesses remain under the same editor lock. */
 export async function recoverOnlineDatedDraft(name: string, draft: {
@@ -41,6 +44,14 @@ export async function recoverOnlineDatedDraft(name: string, draft: {
     draft.replace({ ...original, submitted: 'no' });
 }
 
+export async function discardOnlineDatedConflict(draft: {
+    clear: () => void; replace: (values: Record<string, string>) => void;
+}, verify: () => Promise<void>, remaining?: Record<string, string>) {
+    await verify();
+    if (remaining) draft.replace(remaining);
+    else draft.clear();
+}
+
 export type KindeCatalogDraftController<Handle> = {
     handle: Handle;
     prepare: (data: UserData) => {
@@ -52,7 +63,7 @@ export type KindeCatalogDraftController<Handle> = {
 };
 
 export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
-    owner, key, revision, permitted, parse, initialize, expectedRaw, resolveAttempt, resetAfterAbort, afterResolution,
+    owner, key, revision, permitted, parse, initialize, expectedRaw, resolveAttempt, verifyDraftView, resetAfterAbort, afterResolution,
 }: KindeDraftScope & {
     key: typeof ACCOUNT_EDITOR_DRAFT_KEYS[number];
     resetAfterAbort?: (submitted: T) => T;
@@ -145,6 +156,15 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
         };
         return {
             current, discard, clear, close,
+            discardConflict: async (next: T, retainCompatibleInput = false) => {
+                if (!verifyDraftView || draft.submitted || marker || raw === null) return false;
+                const validated = parse(next);
+                await verifyDraftView();
+                // replace checks the exact ciphertext, vault and current editor lease after the await.
+                raw = device.replace(raw, retainCompatibleInput ? encodeAccountWorkoutRecoveryDraft(key, owner, revision, validated) : null);
+                draft = validated;
+                return true;
+            },
             mayReconcileSubmitted: !resolveAttempt || attemptStatus === 'equivalent',
             captureRaw: () => { current(); return raw; },
             editable: () => {

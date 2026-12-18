@@ -46,7 +46,7 @@ const hasSleep = (day?: NutritionDay): boolean => SLEEP_FIELDS.some(field =>
 );
 
 export async function openKindeCandidateSleepDraft({
-    owner, revision, permitted, resolveAttempt, date, dayAtDate,
+    owner, revision, permitted, resolveAttempt, verifyDraftView, date, dayAtDate,
 }: KindeDraftScope & {
     date: string;
     dayAtDate: (date: string) => NutritionDay | undefined;
@@ -62,14 +62,24 @@ export async function openKindeCandidateSleepDraft({
         };
     };
     const device = await openKindeCatalogDraft<StoredSleepDraft>({
-        owner, key: 'draft_sleep', revision, permitted, resolveAttempt,
+        owner, key: 'draft_sleep', revision, permitted, resolveAttempt, verifyDraftView,
         parse: value => draftSchema.parse(value),
         initialize: () => observe(date),
         afterResolution: record => record.retained?.length
             ? { ...observe(record.date), retained: record.retained, evidenceOnly: true } : null,
     });
     try {
-        const stored = device.current();
+        let stored = device.current();
+        if (verifyDraftView && !stored.submitted) {
+            const matches = (input: z.infer<typeof draftInputSchema>) => input.basis === basisForDay(dayAtDate(input.date));
+            const diverged = !stored.evidenceOnly && !matches(stored);
+            const retained = stored.retained?.filter(matches);
+            if (diverged || retained?.length !== stored.retained?.length) {
+                const next = diverged ? observe(stored.date) : stored;
+                await device.discardConflict({ ...next, retained }, Boolean(retained?.length || (!diverged && !next.evidenceOnly)));
+                stored = device.current();
+            }
+        }
         // Keep the date of the active draft. An evidence-only record leaves
         // the picker free to open the requested day.
         const observed = observe(stored.evidenceOnly ? date : stored.date);
@@ -87,12 +97,7 @@ export async function openKindeCandidateSleepDraft({
                 write: values => {
                     const original = device.editable();
                     if (!resolveAttempt) { device.persist({ ...original, values }); return; }
-                    const retained = diverges(original)
-                        ? [...(original.retained ?? []), draftInputSchema.parse({
-                            date: original.date, basis: original.basis,
-                            hasExisting: original.hasExisting, values: original.values,
-                        })] : original.retained;
-                    device.persist({ ...observed, values, ...(retained ? { retained } : {}) });
+                    device.persist({ ...observed, values, retained: original.retained });
                 },
                 discard: device.discard, close: device.close,
             },

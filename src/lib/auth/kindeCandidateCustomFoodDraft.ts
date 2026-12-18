@@ -111,6 +111,14 @@ export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, 
         afterResolution: record => record.retained?.length ? { ...record, submitted: false, active: null } : null,
     });
     try {
+        const original = device.current();
+        if (!original.submitted) {
+            const active = original.active && matches(original.active, data.customFoods) ? original.active : null;
+            const retained = original.retained?.filter(item => matches(item, data.customFoods));
+            if (active !== original.active || retained?.length !== original.retained?.length) {
+                await device.discardConflict({ ...original, active, retained }, Boolean(active || retained?.length));
+            }
+        }
         const prepare = (current: UserData, selection?: CustomFoodRecoveryReview) => {
             const submitted = device.editable();
             const active = submitted.active;
@@ -149,10 +157,7 @@ export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, 
                         id: editingId ?? generateId('food'), basis: basisFor(food), location,
                         values: food ? customFoodDraftFrom(food) : emptyCustomFoodDraft(),
                     });
-                    // Opening a new edit takes the verified current basis and
-                    // keeps the divergent input outside the active form.
-                    const retained = current.active ? [...(current.retained ?? []), current.active] : current.retained;
-                    device.persist({ ...current, active, ...(retained ? { retained } : {}) });
+                    device.persist({ ...current, active });
                     return structuredClone(active);
                 },
                 write: values => {

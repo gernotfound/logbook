@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { KindeDraftDiscarded } from '../../lib/auth/kindeCandidateCatalogDraft';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { ActivityCardioSection, type ActivityCardioProps } from './activity/ActivityCardioSection';
 import type { ActivityEditorAccess } from './KindeCandidateActivity';
@@ -44,8 +45,8 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
             setValues(draft.initial.values);
             setBlocked(false);
             opened = true;
-        } catch {
-            if (witness.isCurrent()) await showAlert('Impossibile aprire la sessione. Usa “Aggiungi o riprendi cardio” per verificare la bozza del giorno.');
+        } catch (reason) {
+            if (!(reason instanceof KindeDraftDiscarded) && witness.isCurrent()) await showAlert('Impossibile aprire la sessione. Usa “Aggiungi o riprendi cardio” per verificare la bozza del giorno.');
         } finally {
             setOpening(false);
             if (!opened) access.release();

@@ -7,7 +7,7 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Account pubblici:** seguire [P4](account-online-sync.md): sessione e revisione correnti, bozze cifrate silenziose, nessun replay fra sessioni. Conservare prove, timer e guard di pulizia. Replay e journal causale sotto: guest e regressioni P3.
+**Account pubblici:** seguire [P4](account-online-sync.md): sessione e revisione correnti, bozze cifrate e scarto silenzioso solo dopo conflitto verificato, nessun replay fra sessioni. Conservare prove, timer e guard di pulizia. Replay e journal causale sotto: guest e regressioni P3.
 
 ## Boundary corrente
 

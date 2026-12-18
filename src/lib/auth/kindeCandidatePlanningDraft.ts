@@ -76,13 +76,17 @@ export async function openKindeCandidatePlanningDraft(scope: KindeDraftScope, da
         afterResolution: record => record.retained?.length ? { ...initialize(), retained: record.retained } : null,
     });
     try {
-        const draft = device.current();
+        const original = device.current();
         const observed = initialize();
-        const diverges = (record: RecordDraft) => record.dirty && !equal(record.basis, observed.basis);
-        // A reopened local form carries its original base, not an edit order
-        // relative to an unseen server change. Keep the saved view current
-        // and preserve the original bytes until an actual new input arrives.
-        const showOriginal = draft.submitted || (draft.dirty && !diverges(draft));
+        if (!original.submitted) {
+            const diverged = original.dirty && !equal(original.basis, observed.basis);
+            const retained = original.retained?.filter(item => equal(item.basis, observed.basis));
+            if (diverged || retained?.length !== original.retained?.length) {
+                const next = { ...(diverged ? observed : original), retained };
+                await device.discardConflict(next, Boolean(next.dirty || retained?.length));
+            }
+        }
+        const draft = device.current();
         const matchesBasis = (current: PlanningSource) => {
             const active = device.current();
             return equal(active.dirty ? active.basis : observed.basis, basisFor(current));
@@ -107,18 +111,11 @@ export async function openKindeCandidatePlanningDraft(scope: KindeDraftScope, da
         };
         return {
             handle: {
-                initial: { values: structuredClone(showOriginal ? draft.values : observed.values),
-                    submitted: draft.submitted, dirty: draft.dirty && showOriginal },
-                hasRetainedInput: Boolean(draft.retained?.length || (!draft.submitted && diverges(draft))),
+                initial: { values: structuredClone(draft.values), submitted: draft.submitted, dirty: draft.dirty },
+                hasRetainedInput: Boolean(draft.retained?.length),
                 write: values => {
                     const active = device.editable();
-                    const retained = diverges(active)
-                        ? [...(active.retained ?? []), { basis: active.basis, values: active.values }]
-                        : active.retained;
-                    // A fresh user edit is based on the verified view. A
-                    // reopen alone never changes or promotes the older input.
-                    device.persist({ ...observed, values: valuesSchema.parse(values), dirty: true,
-                        ...(retained ? { retained } : {}) });
+                    device.persist({ ...observed, values: valuesSchema.parse(values), dirty: true, retained: active.retained });
                 },
                 matchesBasis, reviewRecovery: () => reviewPlanning(device.editable(), data), discard: device.discard, close: device.close,
             },

@@ -65,8 +65,13 @@ const basisFor = (data: UserData, id: string) => sanitizeDocumentValues(findSupp
 export const supplementFormMatches = (form: NonNullable<SupplementDraftRecord['form']>, data: UserData) => equal(form.basis, basisFor(data, form.id));
 const findIntake = (data: UserData, id: string) => Object.entries(data.nutrition ?? {}).flatMap(([date, day]) =>
     (day.supplementsIntake ?? []).filter(item => item.id === id).map(intake => ({ date, intake })));
-export const supplementIntakeMatches = (entry: SupplementIntakeDraft, data: UserData) =>
-    equal(entry.basis, basisFor(data, entry.basis.id)) && findIntake(data, entry.id).length === 0;
+export function supplementIntakeMatches(entry: SupplementIntakeDraft, data: UserData) {
+    const current = findSupplement(data, entry.basis.id);
+    // Daily target and suggested portions do not change the unit or identity
+    // of an already-entered amount.
+    return Boolean(current && current.name === entry.basis.name && current.unit === entry.basis.unit
+        && findIntake(data, entry.id).length === 0);
+}
 
 type FormDraft = NonNullable<SupplementDraftRecord['form']>;
 type RecoveryStatus = 'available' | 'already-current' | 'conflict' | 'invalid';
@@ -125,7 +130,7 @@ function reviewIntake(entry: SupplementIntakeDraft, data: UserData): SupplementI
     if (amount == null) return structuredClone({ ...review, status: 'invalid' });
     // The draft has no saved intake timestamp until the user actually records
     // it. An existing ID is not a receipt or proof of the same intended intake.
-    if (!supplement || duplicates.length || supplement.name !== entry.basis.name || supplement.unit !== entry.basis.unit) {
+    if (!supplement || !supplementIntakeMatches(entry, data)) {
         return structuredClone(review);
     }
     return structuredClone({ ...review, status: 'available',
@@ -152,6 +157,18 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
         resetAfterAbort: record => ({ ...record, submitted: false, selection: null }), afterResolution,
     });
     try {
+        const original = device.current();
+        if (!original.submitted) {
+            const form = original.form && supplementFormMatches(original.form, data) ? original.form : null;
+            const intakes = original.intakes.filter(item => supplementIntakeMatches(item, data));
+            const retainedForms = original.retainedForms?.filter(item => supplementFormMatches(item, data));
+            const retainedIntakes = original.retainedIntakes?.filter(item => supplementIntakeMatches(item, data));
+            if (form !== original.form || intakes.length !== original.intakes.length
+                || retainedForms?.length !== original.retainedForms?.length || retainedIntakes?.length !== original.retainedIntakes?.length) {
+                await device.discardConflict({ ...original, form, intakes, retainedForms, retainedIntakes },
+                    Boolean(form || intakes.length || retainedForms?.length || retainedIntakes?.length));
+            }
+        }
         const store = (next: SupplementDraftRecord) => {
             if (!next.form && !next.intakes.length && !next.retainedForms?.length && !next.retainedIntakes?.length) device.clear();
             else device.persist(next);
@@ -168,12 +185,7 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
             const entry = intakeSchema.parse(remainsCurrent ? { ...existing, amount } : {
                 id: generateId('intake'), date, basis, amount: amount ?? basis.portion?.toString() ?? '',
             });
-            // A new typed quantity uses the verified unit. Never assign the
-            // old input or intake identity to changed supplement metadata.
-            const retainedIntakes = existing && !remainsCurrent
-                ? [...(current.retainedIntakes ?? []), existing] : current.retainedIntakes;
-            return store({ ...current, intakes: [...current.intakes.filter(item => item.id !== existing?.id), entry],
-                ...(retainedIntakes ? { retainedIntakes } : {}) });
+            return store({ ...current, intakes: [...current.intakes.filter(item => item.id !== existing?.id), entry] });
         };
         const prepareForm = (current: UserData, selection?: SupplementFormRecoveryReview) => {
             const submitted = device.editable();
@@ -233,9 +245,7 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
                     }
                     const basis = id === undefined ? null : basisFor(data, id);
                     if (id !== undefined && !basis) throw new Error('Integratore non più presente.');
-                    const retainedForms = current.form ? [...(current.retainedForms ?? []), current.form] : current.retainedForms;
-                    return store({ ...current, form: formSchema.parse({ id: id ?? generateId('supp'), basis, values: supplementFormFrom(basis) }),
-                        ...(retainedForms ? { retainedForms } : {}) });
+                    return store({ ...current, form: formSchema.parse({ id: id ?? generateId('supp'), basis, values: supplementFormFrom(basis) }) });
                 },
                 writeForm: (field, value) => {
                     const current = device.editable();
