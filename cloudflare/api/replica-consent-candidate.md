@@ -1,10 +1,10 @@
 # API private — consenso, chiavi e riferimento replica legacy
 
-**Quando leggere:** consenso, rights-only e chiavi. Le sezioni replica/ACK causale descrivono P3; per il writer degli account pubblici usare il [contratto P4](../../.agents/rules/account-online-sync.md).
+**Quando leggere:** consenso, rights-only e chiavi. Le sezioni replica/ACK causale sono riferimenti per le fixture storiche P3. Le corrispondenti route account sono ritirate e rispondono 404 nel gateway pubblico e nel Worker D1 standard. Per le operazioni account usare il [contratto P4](../../.agents/rules/account-online-sync.md).
 
 **Non inferire:** test isolati o status 200 non attestano consenso cloud, dati accessibili o GO pubblico.
 
-**Autorità normativa:** [`AGENTS.md`](../../AGENTS.md), [Storage candidato](../../.agents/rules/storage-cloudflare-candidate.md), [Consenso candidato](../../.agents/rules/health-cloudflare-candidate.md); [indice API](README.md) per navigazione e [guida operativa](../../docs/operations/current-guide.md) per checkpoint e prove, senza ampliare il mandato.
+**Autorità normativa:** [`AGENTS.md`](../../AGENTS.md), [Storage P4](../../.agents/rules/account-online-sync.md), [Consenso candidato](../../.agents/rules/health-cloudflare-candidate.md); [indice API](README.md) per navigazione e [guida operativa](../../docs/operations/current-guide.md) per checkpoint e prove, senza ampliare il mandato.
 
 **Stato:** specifica delle API private, non inventario live né autorizzazione Production. Il cutover fitness v2 è distribuito; il gateway pubblico same-origin inoltra soltanto le route abilitate dalla policy tramite `D1_API`, con ammissione trusted. Le route non ammesse restano chiuse. Binding, sessione, consenso, ADK e Recovery sono prove distinte; non ripristinare il blocco identity-only né esporre direttamente il Worker privato.
 

@@ -7,7 +7,7 @@
 
 ## Confine del protocollo puro
 
-`src/lib/sync/replicaProtocol.ts` definisce identità, registro, clock e controlli causali senza dipendenze provider. Il candidato Workers/D1 usa il protocollo puro e i propri boundary SQL/Worker.
+`src/lib/sync/replicaProtocol.ts` definisce identità, registro, clock e controlli causali senza dipendenze provider. Le fixture P3 esercitano il protocollo puro e i relativi boundary SQL/Worker.
 
 ## Obiettivo
 

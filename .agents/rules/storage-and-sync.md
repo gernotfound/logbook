@@ -210,6 +210,8 @@ La schermata account preserva l'escrow e blocca il fitness fino al marker di fin
 
 ## Pipeline di salvataggio transazionale (Journaling e Semantic Merge)
 
+Per gli account il [contratto P4](account-online-sync.md) usa un intento V6 cifrato, una revisione server e una ricevuta esatta. La pipeline causale seguente descrive il journal locale e le regressioni P3.
+
 La pipeline V4 mantiene debounce e protocollo causale delle milestone precedenti, ma M8 rende esplicito l'intento business:
 
 1. Le normali azioni UI/hook invocano `dispatchDomainOperation()` con una `DomainOperation` tipizzata.
@@ -220,7 +222,7 @@ La pipeline V4 mantiene debounce e protocollo causale delle milestone precedenti
 
 4. Il motore di merge condiviso valida documenti e `_sync`, confronta `FieldStamp` remoto e operation locale; l'adapter D1 prepara il batch cifrato senza inventare causalità.
 
-5. Il candidato D1 consegna il journal Envelope V5 in gruppi causali completi e bounded con intento durevole, receipt verificata e ACK locale; in assenza di rete o esito ambiguo le operation restano durevoli secondo il contratto di ripresa.
+5. La fixture P3 consegna il journal Envelope V5 in gruppi causali completi e bounded con intento durevole, receipt verificata e ACK locale; in assenza di rete o esito ambiguo le operation restano durevoli secondo il contratto di ripresa.
 
 6. `hydrateLocal()` assorbe il causal context remoto senza modificare gli stamp delle pending già esistenti e riproduce il journal localmente.
 
@@ -255,11 +257,13 @@ I boundary bulk — bootstrap/initialize, hydration, guest→account merge, impo
 
 ### Replica checkpoint, lease e stable frontier
 
+**Fixture P3:** il registro delle repliche, i lease e le chiamate di claim, ritiro e annullamento qui descritti sono contratti storici dei test isolati. Per le sessioni pubbliche usare [P4](account-online-sync.md).
+
 **MUST (CRITICAL, sessione durante manutenzione del vault):** il risequenziamento del journal per i batch remoti e le scritture locali di barriera cloud o checkpoint replica devono ricontrollare la sessione/Auth/consenso corrente nella callback sincrona della transazione IndexedDB. Un'operazione di manutenzione iniziata da una sessione obsoleta non può alterare un journal, un ciphertext o una replica adottati dalla sessione subentrata. Il controllo prima/dopo un `await` nel chiamante non sostituisce questo fence atomico.
 
 **MUST (annullamento esplicito SYNC-7 candidato):** `replica/cancel` riusa il body strict originale claim/retirement e il gate session/CSRF/consenso/epoch. Se la primaria vede receipt assente e la revisione originale ancora corrente, una singola UPDATE CAS su `sync_state` ricontrolla assenza ledger, sessione e chiave scrivibile nella stessa statement; avanza solo la revisione, senza modificare repliche, clock, receipt o documenti. L'esito del write (incluso zero row) non è prova: una nuova lettura primaria congiunta deve attestare `not-committed` e revisione strettamente maggiore. Se la richiesta originale vince la race, `committed` è stato storico e impone recovery, non autorizza rimozione locale. `cancelCloudflareReplicaMutation` salva prima della rete `cloudflareReplicaCancellation` con la mutationId originale, in un update cifrato; il parser rifiuta marker non vincolati all'unico intento. Replay, rebase e adozione normali sono sospesi e ricontrollano il marker dentro l'update IndexedDB. Dopo prova e control owner-bound con consenso/epoch e revisione non precedente, rimuove il marker e l'intento solo se non-committed; in caso committed rimuove solo il marker, conserva l'intento e richiede recovery normale. Verificare sessione/intent/replica nella callback IndexedDB; journal, baseline e dati restano immutati. Se risposta persa riprendere il cancel esatto, mai il claim/retirement normale. Mai invocarlo come retry automatico dopo 409/timeout. L'avanzamento invalida altri CAS alla stessa revisione: misurare abuso/quote con #1054 prima di GO; nessuna nuova tabella, nessuna attivazione pubblica.
 
-Protocol 3 mantiene 16 coordinate causali `s00`…`s15` (registro candidato D1 `sync_replicas`). La policy D1 candidata SYNC-7 ammette al massimo cinque incarnazioni con stato `active` e lease ancora valido incluso il margine di skew. La 0018 impone il cap nelle scritture SQL di nuova membership, anche quando una selezione Worker è obsoleta. Un rinnovo della stessa incarnazione valida non consuma una posizione; nessuna espulsione, troncamento del clock o eliminazione di ricevute. `409 replica-capacity` è un rifiuto tipizzato, mai prova di non-commit: preservare intento e journal, senza rebase automatico su questo esito. Il ritiro esplicito candidato 0019 usa lo stesso ledger, modalità separata con CAS e conferma immutabile, senza rendere ritirabili anticipatamente i lease nel percorso automatico; il dispositivo corrente non è ritirabile dal proprio staging locale. Il candidato di annullamento consente di liberare un intento non-committato, anche a cap raggiunto, senza alterare il journal. Il bridge di sola lettura può osservare il registro senza vault, ADK o claim, ma richiede prima/dopo consenso trusted, identità esatta e due control D1 owner-bound identici; la UI candidata non interpreta slot come dispositivi fisici o stato online. Il ritiro esplicito candidato usa il testimone esatto scelto dopo conferma del rischio offline e lo riverifica su due control stabili **dopo** aver sbloccato/creato il vault owner-scoped, idratando con scansione AEAD completa solo quando manca la baseline locale; un device numero sei non deve reclamare uno slot prima di liberarne uno. Staging e ripresa del ritiro richiedono sempre UID del control uguale all'owner, anche con lease scaduto, e journal intatto; un HTTP perso richiede recupero esplicito dell'intento già cifrato, non un nuovo staging. I pulsanti restano confinati al candidato, mai nel pubblico `identityOnly`. Restano annullamento esplicito nella UX, rientro del device ritirato e prove live. Ogni incarnazione di un device ha `replicaId` e `generation`; il riuso dello slot incrementa la generation e continua la sequence monotona.
+Le fixture P3 conservano 16 coordinate causali `s00`…`s15` e verificano il limite storico di cinque membership attive. Il rinnovo della stessa incarnazione mantiene la membership, il riuso dello slot incrementa la `generation` e conserva la sequence monotona. Un rifiuto `409 replica-capacity` non prova che un intento non sia stato committato. Il [test P4 dei sei browser](../../e2e/account/kinde-pwa-account.spec.ts) verifica invece che l’archivio si apra senza registrazione di repliche.
 
 - **MUST:** una replica assente, con checkpoint oltre 30 giorni o prossima alla fine lease esegue `loadCloudPayload({ allMonths: true })` e hydration `all` prima di ottenere/rinnovare lo slot.
 - **MUST:** `adoptReplicaCheckpoint()` ribasa eventuali pending locali sul nuovo slot senza perderle.
@@ -272,6 +276,8 @@ Protocol 3 mantiene 16 coordinate causali `s00`…`s15` (registro candidato D1 `
 Nel candidato D1 membership, generation e lease sono verificate dal Worker e dai vincoli SQL pertinenti. La completezza del checkpoint deriva dal full scan obbligatorio del client: non è attestata dalla sola autorizzazione server.
 
 ## Acknowledge causale e race remote commit → local edit → acknowledge
+
+Questa sezione e gli esempi di lost ACK e hydration che seguono descrivono il trasporto causale isolato. Per gli account pubblici seguire la verifica della ricevuta e dello snapshot corrente in [P4](account-online-sync.md).
 
 `acknowledgeThrough(owner, expectedSeq, remote, months, syncMeta, delivery, guard?)` è un boundary CRITICAL. Il `delivery` è obbligatorio: senza prefisso effettivamente consegnato e identità della replica, il journal non può essere acknowledged o riconciliato tramite snapshot.
 
@@ -320,7 +326,7 @@ Esistono due coperture distinte e non intercambiabili:
 
 ## Esiti della sincronizzazione
 
-La classificazione seguente appartiene al contratto comune e alle sue suite isolate; per gli esiti D1 esatti leggere il contratto di trasporto candidato:
+La classificazione seguente riguarda il journal e le sue suite isolate. Per lo stato degli intenti e delle ricevute dell'account consultare il [contratto P4](account-online-sync.md).
 
 | Status | Significato |
 |---|---|

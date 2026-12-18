@@ -9,7 +9,7 @@
 
 ## Obiettivo
 
-**Applicazione dei contratti:** `commitLocal()`, il journal owner-scoped e `acknowledgeThrough()` sono boundary locali condivisi. Gli esempi di `replicateJournal()` e `runTransaction` descrivono regressioni del trasporto isolato, non l'ingresso D1. Il candidato usa staging durevole, receipt reale e riconciliazione separati (`cloudflareJournalCandidate.ts`, `cloudReplicaDurableDelivery.ts`): vedere [Storage Cloudflare candidato](storage-cloudflare-candidate.md). I test del motore comune non attestano un nuovo trasporto o il GO.
+**Applicazione dei contratti:** [`onlineSessionLocal.ts`](../../src/lib/sync/onlineSessionLocal.ts) protegge l'intento V6, verifica la ricevuta esatta e riconcilia la copia account con lo snapshot server. Le sezioni seguenti documentano il journal IndexedDB locale e le regressioni causali P3, comprese le prove su `commitLocal()`, `acknowledgeThrough()` e `replicateJournal()`.
 
 La pipeline local-first deve rimanere recuperabile quando il processo viene interrotto o una singola boundary I/O fallisce. M3 non introduce una seconda coda o un secondo protocollo: rende verificabile il contratto già implicito in IndexedDB journal + semantic replay.
 

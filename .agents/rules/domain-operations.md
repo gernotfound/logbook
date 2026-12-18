@@ -16,7 +16,7 @@ Il percorso normativo per una normale azione utente nella baseline è:
 1. UI/hook produce una `DomainOperation` tipizzata.
 2. Il reducer puro calcola lo stato e il compiler genera `SemanticOperation`.
 3. Il commit IndexedDB rende durevoli insieme business state e journal nell'envelope corrente.
-4. Solo un adapter cloud autorizzato consegna il journal dopo i gate di replica: il candidato Workers/D1 usa il protocollo cifrato con ACK reali. Nessun doppio writer e nessun GO implicito.
+4. Per gli account, il writer P4 converte l’operazione business in un intento V6 cifrato e ne verifica la ricevuta. I gate di replica e la consegna del journal appartengono alle fixture P3.
 
 `DomainOperation` è un contratto di authoring locale. Non è un formato cloud, non è un nuovo sync protocol e non viene persistita come nuova coda.
 

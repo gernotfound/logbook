@@ -60,15 +60,7 @@ senza controllo recuperabile e la ripresa `migrating` ne convalida
 AEAD, owner e formato. Un guest ancora attivo non abilita
 `isKindeAccountLocalFitnessClear()`: la preparazione account
 scrive **solo** escrow senza account business o journal.
-L'importazione account business+journal+marker in un singolo commit IndexedDB
-è già implementata nel **candidato non pubblico**: segue escrow AEAD,
-controllo D1 pristine, sessione/consenso account e witness dell'intento.
-Il successivo invio D1 richiede staging durevole, receipt reale, ACK
-atomico locale, readback integrale e prova `guestKindeCompletion`; una
-copia escrow o un checkpoint osservato **non** costituiscono
-trasferimento completo o autorizzazione di purge. Contratto dei passaggi
-in [Storage Cloudflare candidato](storage-cloudflare-candidate.md) e
-[guida corrente](../../docs/operations/current-guide.md).
+Il [trasferimento P4](account-online-sync.md) protegge l'escrow guest, verifica che l'account di destinazione sia nuovo e sigilla l'intero intento prima dell'invio. L'esito del trasferimento richiede la ricevuta esatta e la rilettura integrale dei dati. La presenza dell'escrow attesta soltanto la preparazione e non autorizza la pulizia dell'archivio ospite.
 
 ## Recuperabilità nel passaggio ospite→account
 

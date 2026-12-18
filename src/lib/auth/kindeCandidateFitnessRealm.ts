@@ -107,10 +107,8 @@ export type KindeCandidateFitnessRealm = {
 };
 
 /**
- * Candidate React owner boundary, deliberately separate from the legacy
- * Firebase AuthContext and global authenticatedIdentitySource. A Kinde identity
- * alone cannot install an application owner while the legacy store still uses
- * Firebase consent and writer gates.
+ * P3 realm retained for isolated compatibility tests. A Kinde identity alone
+ * cannot install a fitness owner or authorize an account writer.
  *
  * Account editors need an online, trusted readiness check. A lost connection
  * suspends new edits; only the already durable journal and drafts survive.
@@ -119,8 +117,8 @@ export function openKindeCandidateFitnessRealm(options: Options): Promise<KindeC
     return openFitnessRealm(options, 3);
 }
 
-// Called only by the coordinated replacement path; no public selection from
-// cookies, storage or URL. The current app still opens Protocol 3 until cutover.
+// Public account realm selected by ACCOUNT_FITNESS_PROTOCOL. Cookies, storage
+// and URLs cannot select a different sync protocol.
 export function openKindeOnlineFitnessRealm(options: Options): Promise<KindeCandidateFitnessRealm> {
     return openFitnessRealm(options, 4);
 }

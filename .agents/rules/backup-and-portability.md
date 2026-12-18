@@ -29,7 +29,7 @@ Un'immagine obsoleta può perdere sessioni, documenti e ricevute di un altro own
 
 | Percorso | Prova di completezza | Cosa non autorizza |
 |---|---|---|
-| Backup JSON account Kinde (candidato) | Scansione cifrata D1 completa e verificata, envelope locale riletto, journal pending ricomposto e copertura Schema 3 dichiarata | Non è uno snapshot atomico fra dispositivi né prova di recuperabilità fisica |
+| Backup JSON account P4 | Scansione D1 completa con verifica AEAD, revisione e generazione Recovery attestate, rilettura stabile delle copie locali, Schema 3/sync 4 | Gli intenti irrisolti appartengono al recupero separato |
 | Recupero protetto con UI bloccata | Prove owner-scoped stabili; file marcato **parziale** | Non abilita hydration, upload o reimport automatico |
 | Export diritti dopo revoca Kinde (candidato) | Sessione e rights-only Worker, ADK esistente, verifica AEAD e checkpoint dei documenti **ancora disponibili** | Non riattiva fitness o sincronizzazione; non è un backup completo né ripristinabile; l'erasure può già aver rimosso documenti |
 | Import/restore business | Validazione lossless e commit con esito `SyncResult` | `local-pending` non è ACK cloud; witness grezzi non sono bozze portabili |
@@ -37,7 +37,7 @@ Un'immagine obsoleta può perdere sessioni, documenti e ricevute di un altro own
 
 Il percorso rapido `Exporter.exportEmergencyJSON()` richiamato dalla protezione del logout e dal dialogo dei conflitti nutrizionali è **distinto** dal recupero protetto della tabella: esporta il solo `userData` in memoria con copertura `device`, senza scansione cloud, envelope/journal o testimoni `recovery.device`. Non prova che tutte le modifiche e le copie device-only siano incluse e non costituisce conferma del salvataggio effettivo da parte del browser. L'azione «Esporta» nel dialogo di logout interrompe il logout; il file rapido non è una prova che un successivo logout forzato sia privo di rischio. Il download rapido MUST rifiutare un `userData` non più identico allo stato dell'owner/sessione corrente: un dialogo asincrono può conservare un riferimento del precedente account, che non deve essere etichettato come backup del nuovo proprietario. Non attribuire a questo percorso le garanzie del backup completo o del recupero protetto.
 
-**CF-04 candidato, versioni concorrenti di replica ritirata:** il campo
+**Fixture storica P3, versioni concorrenti di replica ritirata:** il campo
 `retiredReplicaConflictCapsule` dell'envelope owner-scoped è una copia
 cifrata **locale e storica** delle alternative business, delle rispettive
 prove causali, delle baseline dei documenti toccati e del journal originale,
