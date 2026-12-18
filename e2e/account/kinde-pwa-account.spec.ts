@@ -1009,7 +1009,9 @@ test('P4 shows the current profile when a saved field diverges and saves only a 
         await expect(dob).toHaveValue('2000-01-01');
         await expect(first.getByText(/Per i campi in conflitto sono visibili i dati attuali/)).toHaveCount(0);
         await expect(first.getByRole('button', { name: /Confronta bozza/ })).toHaveCount(0);
-        expect(await rawDraft()).toEqual(original);
+        const kept = await rawDraft();
+        expect(kept).toHaveLength(1);
+        expect(kept[0]).not.toBe(original[0]);
         expect(receipts()).toBe(1);
 
         await height.fill('191');
@@ -1021,7 +1023,7 @@ test('P4 shows the current profile when a saved field diverges and saves only a 
     }, { onlineAccount: true });
 });
 
-test('P4 prefers verified steps to a divergent draft, with the original copy still encrypted', async ({ browser }) => {
+test('P4 prefers verified steps and discards the divergent draft', async ({ browser }) => {
     test.setTimeout(120_000);
     await withKindeHostedPwa(browser, async ({ first, second, receipts }) => {
         await first.bringToFront();
@@ -1061,7 +1063,7 @@ test('P4 prefers verified steps to a divergent draft, with the original copy sti
         await openSteps(first);
         await expect(input).toHaveValue('7000');
         await expect(steps.getByText('La bozza precedente resta nella copia di recupero.')).toHaveCount(0);
-        expect(await rawDraft()).toBe(disputed);
+        expect(await rawDraft()).not.toBe(disputed);
         expect(receipts()).toBe(1);
         await input.fill('8000');
         await steps.getByRole('button', { name: 'Salva passi' }).click();
@@ -1121,7 +1123,7 @@ test('P4 reopens verified cardio instead of a divergent device draft', async ({ 
         await edit.click();
         await expect(duration).toHaveValue('40');
         await expect(cardio.getByText('La bozza precedente resta nella copia di recupero.')).toHaveCount(0);
-        expect(await rawDraft()).toBe(older);
+        expect(await rawDraft()).not.toBe(older);
         expect(receipts()).toBe(2);
         await duration.fill('45');
         await save.click();
@@ -1291,7 +1293,7 @@ test('P4 reopens the verified training cycle and keeps its routine', async ({ br
     }, { onlineAccount: true });
 });
 
-test('P4 reopens verified workout history and keeps the previous encrypted edit', async ({ browser }) => {
+test('P4 reopens verified workout history and discards the conflicting edit', async ({ browser }) => {
     test.setTimeout(120_000);
     await withKindeHostedPwa(browser, async ({ first, second, receipts }) => {
         await first.bringToFront();
@@ -1341,13 +1343,13 @@ test('P4 reopens verified workout history and keeps the previous encrypted edit'
         await editHistory(first);
         await expect(water).toHaveValue('1.5');
         await expect(editor.getByText('La bozza precedente resta nella copia di recupero.')).toHaveCount(0);
-        expect(await rawDraft()).toBe(older);
+        expect(await rawDraft()).toBeNull();
         expect(receipts()).toBe(3);
         await water.fill('2');
         await editor.getByRole('button', { name: 'Salva modifiche', exact: true }).click();
         await expect.poll(receipts).toBe(4);
         await expect(first.getByText('1 sessione registrata', { exact: true })).toBeVisible();
-        await expect.poll(rawDraft).toMatch(/^tlb-sealed:v1:/);
+        await expect.poll(rawDraft).toBeNull();
     }, { onlineAccount: true });
 });
 
@@ -1388,10 +1390,9 @@ test('P4 starts a fresh workout when another device closed the old active draft'
         await first.reload();
         await signIn(first);
         await open(first);
-        await firstWorkout.getByRole('button', { name: 'Riprendi allenamento', exact: true }).click();
-        await expect(firstWorkout.getByText('La seduta condivisa è cambiata o il salvataggio va verificato. La copia sul dispositivo è conservata.')).toBeVisible();
+        await expect(firstWorkout.getByText('La seduta condivisa è cambiata o il salvataggio va verificato. La copia sul dispositivo è conservata.')).toHaveCount(0);
         await expect(firstWorkout.getByRole('button', { name: 'Sincronizza seduta' })).toHaveCount(0);
-        await firstWorkout.getByRole('button', { name: 'Chiudi e conserva seduta' }).click();
+        await expect(firstWorkout.getByRole('button', { name: 'Chiudi e conserva seduta' })).toHaveCount(0);
         expect(receipts()).toBe(2);
         await start(firstWorkout);
         await expect.poll(receipts).toBe(3);
@@ -1518,7 +1519,7 @@ test('P4 food creation shares one encrypted draft between archive and meals, wit
     }, { onlineAccount: true });
 });
 
-test('P4 resumes a compatible portion draft and keeps a divergent copy off the editor', async ({ browser }) => {
+test('P4 resumes a compatible portion draft and discards a divergent copy', async ({ browser }) => {
     test.setTimeout(120_000);
     await withKindeHostedPwa(browser, async ({ first, second, receipts, activeReplicaCount }) => {
         await first.bringToFront();
@@ -1589,7 +1590,7 @@ test('P4 resumes a compatible portion draft and keeps a divergent copy off the e
         await expect(first.getByRole('region', { name: 'Bozza locale divergente' })).toHaveCount(0);
         await expect(first.getByRole('button', { name: 'Riprendi bozza porzione' })).toHaveCount(0);
         await expect(quantity).toHaveCount(0);
-        expect(await rawDraft()).toEqual(prior);
+        expect(await rawDraft()).toEqual([]);
         expect(receipts()).toBe(4);
         await editPortion(first).click();
         await expect(quantity).toHaveValue('190');
@@ -1597,7 +1598,7 @@ test('P4 resumes a compatible portion draft and keeps a divergent copy off the e
         await first.getByRole('button', { name: 'Salva', exact: true }).click();
         await expect.poll(receipts).toBe(5);
         await expect(editPortion(first)).toContainText('200');
-        await expect.poll(async () => (await rawDraft())[0]).toMatch(/^tlb-sealed:v1:/);
+        await expect.poll(rawDraft).toEqual([]);
         expect(activeReplicaCount()).toBe(0);
     }, { onlineAccount: true });
 });
