@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
 import { commitKindeHealthReacceptance } from '../../cloudflare/api/consent-reacceptance.mjs';
-import api from '../../cloudflare/api/worker.mjs';
+import api from './retired-document-api-fixture.mjs';
 import { releaseCloudAccountDataKey } from '../../cloudflare/api/cloud-key-store.mjs';
 import { unwrapCloudAccountDataKey } from '../../cloudflare/api/cloud-key-crypto.mjs';
 import { requireCurrentIndependentSyncFence } from '../../cloudflare/recovery/runtime-sync-fence.mjs';

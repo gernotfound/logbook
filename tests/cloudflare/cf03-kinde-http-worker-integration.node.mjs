@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import kindeHttpWorker from '../../cloudflare/auth/kinde-http-worker.mjs';
-import apiWorker from '../../cloudflare/api/worker.mjs';
+import apiWorker from './retired-document-api-fixture.mjs';
 import { routeCandidateFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
 import { PUBLIC_D1_ROUTES, RETIRED_ACCOUNT_SYNC_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 import { fixture, ORIGIN, ISSUER, SESSION, START, CALLBACK, LOGOUT, cloudCall, acceptance } from './kinde-http-worker-fixture.mjs';

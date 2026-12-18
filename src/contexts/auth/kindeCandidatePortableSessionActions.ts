@@ -67,28 +67,6 @@ export function useKindeCandidatePortableSessionActions(ctx: KindeSessionActionC
     const prepareOnlineRecoveryEvidence = () => prepareBackup('separate-evidence');
     const prepareOnlineDeviceEvidence = () => prepareBackup('device-evidence');
 
-    /** Retired-device evidence is optional and never replaces a recovery ACK. */
-    const prepareCandidateRetiredReplicaEvidence = async () => {
-        if (ACCOUNT_FITNESS_PROTOCOL !== 3) throw new KindeCandidateBoundaryError();
-        const { expected, current } = requireConsentedKindeCandidateAction(ctx);
-        return runCandidate(async () => {
-            const [{ prepareKindeCandidateRetiredReplicaEvidenceJson },
-                { createKindeCandidatePreparedJson }, { isKindeAccountLocalFitnessClear }] = await Promise.all([
-                import('../../lib/auth/kindeCandidateRetiredReplicaEvidence'),
-                import('../../lib/auth/kindeCandidatePreparedJson'),
-                import('../../lib/sync/kindeOwnerLocalFitnessFence'),
-            ]);
-            const allowed = () => current()
-                && isKindeAccountLocalFitnessClear('user:' + expected.uid, expected.healthConsentRevision);
-            if (!allowed()) throw new KindeCandidateBoundaryError();
-            const file = await prepareKindeCandidateRetiredReplicaEvidenceJson({
-                expected, stillCurrent: allowed,
-            });
-            if (!allowed()) throw new KindeCandidateBoundaryError();
-            return createKindeCandidatePreparedJson(file, allowed);
-        });
-    };
-
     /**
      * Candidate-only explicit restore. The import file is parsed before this
      * entrypoint; its schema/owner/coverage is checked before provisioning.
@@ -130,7 +108,7 @@ export function useKindeCandidatePortableSessionActions(ctx: KindeSessionActionC
     };
 
     return {
-        recoverOnlineChanges, prepareCandidateBackup, prepareCandidateRetiredReplicaEvidence, restoreCandidateBackup, importCandidateBackup,
+        recoverOnlineChanges, prepareCandidateBackup, restoreCandidateBackup, importCandidateBackup,
         prepareOnlineRecoveryEvidence, prepareOnlineDeviceEvidence,
     };
 }

@@ -51,7 +51,7 @@ vi.mock('../../../src/lib/sync/kindeCandidateOwnerBootstrap', async (importOrigi
     };
 });
 
-import api from '../../../cloudflare/api/worker.mjs';
+import api from '../../cloudflare/retired-document-api-fixture.mjs';
 import kinde from '../../../cloudflare/auth/kinde-http-worker.mjs';
 import { routeCandidateFirstPartyApi } from '../../../cloudflare/first-party-api-candidate.mjs';
 import { createCloudKeyHttpFixture, ORIGIN } from '../../cloudflare/cloud-key-http-fixture.mjs';

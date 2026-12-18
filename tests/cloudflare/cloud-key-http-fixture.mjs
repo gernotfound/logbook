@@ -2,7 +2,7 @@ import { applyCurrentD1RecoverySchema } from './current-d1-schema.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import api from '../../cloudflare/api/worker.mjs';
+import api from './retired-document-api-fixture.mjs';
 import gate, { hashSessionSecret } from '../../cloudflare/auth/session-gate.mjs';
 import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
 

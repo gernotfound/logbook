@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import handler, { createPublicAuthProxy } from '../../cloudflare/auth-proxy.mjs';
+import documentApi from '../../cloudflare/api/worker.mjs';
 import publicFitnessCutover from '../../config/public-fitness-cutover.json' with { type: 'json' };
 import { PUBLIC_D1_ROUTES, RETIRED_ACCOUNT_SYNC_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 import { CANDIDATE_API_ROUTE_PATHS, candidateApiRoutePolicy, requiresCandidatePilotAdmission, PUBLIC_FITNESS_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, PUBLIC_FITNESS_RECHECK_VALUE } from '../../cloudflare/api-route-policy.mjs';
@@ -215,6 +216,24 @@ void test('the deployed handler rejects retired account sync paths before callin
     }
   }
   assert.equal(forwarded, 0);
+});
+
+void test('the private document Worker rejects retired sync before session or storage access', async () => {
+  let authorizations = 0;
+  const env = {
+    API_ORIGIN: ORIGIN,
+    CF07_PUBLIC_FITNESS_ACCESS: 'enabled',
+    AUTH_GATE: { async fetch() { authorizations++; return new Response(null, { status: 204 }); } },
+  };
+  for (const route of RETIRED_ACCOUNT_SYNC_ROUTES) {
+    const direct = await documentApi.fetch(req(route, { method: 'POST', headers: { Origin: ORIGIN } }), env);
+    assert.equal(direct.status, 404, route);
+    const probe = await documentApi.fetch(req(PUBLIC_FITNESS_ATTESTATION_PATH, {
+      method: 'POST', headers: { Origin: ORIGIN, 'x-original-route': route },
+    }), env);
+    assert.equal(probe.status, 404, route);
+  }
+  assert.equal(authorizations, 0);
 });
 
 void test('the deployed handler follows the source release mode, never the incoming environment', async () => {

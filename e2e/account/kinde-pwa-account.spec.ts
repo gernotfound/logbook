@@ -23,13 +23,6 @@ async function signOutFromArchive(page: Page) {
     await page.getByRole('button', { name: 'Apri impostazioni' }).click();
     await page.getByRole('button', { name: /Account e accesso/ }).click();
     const account = page.getByRole('region', { name: 'Account e accesso', exact: true });
-    const registry = account.getByRole('region', { name: 'Registro repliche account' });
-    const recovery = registry.getByRole('button', { name: 'Controlla modifiche offline su questo dispositivo' });
-    const advanced = registry.locator('summary').filter({ hasText: 'Altre opzioni di recupero' });
-    await expect(recovery).not.toBeVisible();
-    await advanced.click();
-    await expect(recovery).toBeVisible();
-    await advanced.click();
     await expect(account.getByRole('region', { name: 'Zona pericolosa' })).toBeVisible();
     await account.getByRole('button', { name: 'Esci' }).click();
     await expect(page.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();

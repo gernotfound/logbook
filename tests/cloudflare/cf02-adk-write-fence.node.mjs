@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import { wrapCloudAccountDataKey } from '../../cloudflare/api/cloud-key-crypto.mjs';
 import { applyCurrentD1RecoverySchema } from './current-d1-schema.mjs';
-import worker from '../../cloudflare/api/worker.mjs';
+import worker from './retired-document-api-fixture.mjs';
 import { releaseCloudAccountDataKey } from '../../cloudflare/api/cloud-key-store.mjs';
 import { runOneHealthErasureStep } from '../../cloudflare/jobs/health-erasure-worker.mjs';
 import {

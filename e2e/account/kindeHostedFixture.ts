@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createConnection, type Socket } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import api from '../../cloudflare/api/worker.mjs';
+import retiredApi from '../../tests/cloudflare/retired-document-api-fixture.mjs';
 import healthErasureWorker from '../../cloudflare/jobs/health-erasure-worker.mjs';
 import { runOneKindeAccountErasureStep } from '../../cloudflare/jobs/kinde-account-erasure-runner.mjs';
 import { createKindeErasureKeyring } from '../../cloudflare/jobs/kinde-erasure-keyring.mjs';
@@ -217,7 +218,9 @@ export async function withKindeHostedPwa<T>(
                 D1_API: { fetch: (request: Request) => api.fetch(request, apiEnv) },
             };
             const response = !onlineAccount && RETIRED_ACCOUNT_SYNC_ROUTES.includes(url.pathname)
-                ? await routePublicFitnessFirstPartyApi(request, bindings, { enforcePublicSessionLimit: true })
+                ? await routePublicFitnessFirstPartyApi(request, {
+                    ...bindings, D1_API: { fetch: (input: Request) => retiredApi.fetch(input, apiEnv) },
+                }, { enforcePublicSessionLimit: true })
                 : await frontend.fetch(request, bindings);
             if (commit && loseCommitReply && response.status === 200) {
                 // D1 really committed. Hide only the response and subsequent

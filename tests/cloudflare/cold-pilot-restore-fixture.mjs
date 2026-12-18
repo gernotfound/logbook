@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { invalidateFixtureCredentials } from './cold-credential-fixture.mjs';
 import { verifyRecoveryPinAttestation } from '../../scripts/verify-cloudflare-recovery-pin-attestation.mjs';
-import api from '../../cloudflare/api/worker.mjs';
+import api from './retired-document-api-fixture.mjs';
 import gate from '../../cloudflare/auth/session-gate.mjs';
 import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
 import { routePilotAdmittedFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';

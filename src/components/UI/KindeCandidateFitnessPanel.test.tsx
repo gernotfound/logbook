@@ -12,13 +12,6 @@ vi.mock(import('../../contexts/auth/useKindeCandidateFitnessLifecycle'), async i
     ...await importOriginal(),
     useKindeCandidateFitnessLifecycle: vi.fn(),
 }));
-vi.mock('./KindeCandidateReplicaRegistryPanel', () => ({
-    KindeCandidateReplicaRegistryPanel: ({ entryRecovery, onRetirementVerified }: {
-        entryRecovery: boolean; onRetirementVerified?: () => void;
-    }) => <div data-recovery={String(entryRecovery)}>Registro account verificabile
-        <button onClick={onRetirementVerified}>Ritiro verificato</button>
-    </div>,
-}));
 vi.mock('../Home/KindeCandidateHome', () => ({
     KindeCandidateHome: ({ onNavigate, onOpenSettings }: {
         onNavigate: (section: 'training' | 'training-history' | 'nutrition') => void;
@@ -95,7 +88,7 @@ describe('Kinde account navigation', () => {
                 management={{ account: null, privacy: null, data: null }} />);
             fireEvent.click(screen.getByRole('button', { name: 'Apri archivio account' }));
             await waitFor(() => expect(screen.getByRole('button', { name: 'Apri impostazioni e recupero' })).toBeDefined());
-            expect(screen.queryByText('Registro account verificabile')).toBeNull();
+            expect(screen.queryByRole('region', { name: 'Registro repliche account' })).toBeNull();
             expect(screen.queryByText(/limite di cinque/)).toBeNull();
         } finally { protocol.value = 3; }
     });

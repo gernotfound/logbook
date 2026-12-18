@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import apiWorker from '../../cloudflare/api/worker.mjs';
+import apiWorker from './retired-document-api-fixture.mjs';
 import sessionGate, { hashSessionSecret } from '../../cloudflare/auth/session-gate.mjs';
 import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
 import { ORIGIN, acceptance, withdrawal, fixture, request, call, count } from './cf05-consent-fixture.mjs';
