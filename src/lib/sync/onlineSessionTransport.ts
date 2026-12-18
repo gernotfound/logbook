@@ -1,4 +1,4 @@
-import { KindeCandidateBoundaryError, readKindeCandidateJson } from '../auth/kindeCandidateClient';
+import { KindeCandidateBoundaryError, KindeCandidateIncompleteBodyError, readKindeCandidateJson } from '../auth/kindeCandidateClient';
 import { OnlineDeliveryUnavailableError, type OnlineSessionTransport, type OnlineSessionRefreshTransport } from './onlineSessionLocal';
 import type { OnlineActivationTransport } from './onlineSessionConversion';
 
@@ -33,7 +33,11 @@ export function createOnlineSessionTransport(send: typeof fetch = fetch): Online
             signal.throwIfAborted();
             return result;
         } catch (error) {
-            if (signal.aborted) throw new OnlineDeliveryUnavailableError();
+            // A 200 whose body never arrived intact can hide a committed save.
+            // It stays delivery uncertainty. A boundary refusal stays a refusal.
+            if (signal.aborted || error instanceof KindeCandidateIncompleteBodyError) {
+                throw new OnlineDeliveryUnavailableError();
+            }
             if (error instanceof KindeCandidateBoundaryError) throw error;
             throw new KindeCandidateBoundaryError();
         }

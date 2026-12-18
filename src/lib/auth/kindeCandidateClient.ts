@@ -22,6 +22,15 @@ export class KindeCandidateBoundaryError extends Error {
     }
 }
 
+/** Headers passed the boundary, but the body did not arrive as complete JSON.
+ * This is a missing confirmation, not a refusal and not a verified payload. */
+export class KindeCandidateIncompleteBodyError extends KindeCandidateBoundaryError {
+    constructor() {
+        super(0);
+        this.name = 'KindeCandidateIncompleteBodyError';
+    }
+}
+
 type CandidatePrincipal = {
     uid: string;
     fenceEpoch: number;
@@ -118,8 +127,11 @@ export async function readKindeCandidateJson(
             chunks.push(new Uint8Array(value.buffer, value.byteOffset, value.byteLength).slice());
         }
         throw new KindeCandidateBoundaryError();
-    } catch {
-        throw new KindeCandidateBoundaryError();
+    } catch (error) {
+        // Size, type and chunk limits are refusals. A truncated or undecodable
+        // body is only proof that the confirmation did not arrive intact.
+        if (error instanceof KindeCandidateBoundaryError) throw error;
+        throw new KindeCandidateIncompleteBodyError();
     } finally {
         signal.removeEventListener('abort', onAbort);
         void reader.cancel().catch(() => {});
