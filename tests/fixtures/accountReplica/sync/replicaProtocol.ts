@@ -169,5 +169,5 @@ export async function claimReplicaCheckpoint(
         });
 
         return { identity, baseSeq };
-    });
+    }) as Promise<ReplicaCheckpoint>;
 }

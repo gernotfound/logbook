@@ -44,13 +44,19 @@ export class FieldPath {
   }
 }
 
-export type QueryDocumentSnapshot = { id: string; data: () => Record<string, unknown> };
-export type DocumentReference = { id: string; path: string };
-export type DocumentData = Record<string, unknown>;
+export type QueryDocumentSnapshot = { id: string; ref: DocumentReference; data: () => any };
+export type DocumentReference = { id: string; path: string; get?: () => Promise<DocumentSnapshot> };
+export type DocumentData = { [field: string]: any };
+export type DocumentSnapshot = {
+  exists: boolean;
+  id: string;
+  ref: DocumentReference;
+  data: () => any;
+};
 export type Transaction = {
-  get: (ref: unknown) => Promise<unknown>;
-  set: (ref: unknown, data: unknown) => unknown;
+  get: (ref: unknown) => Promise<DocumentSnapshot>;
+  set: (ref: unknown, data: unknown, options?: unknown) => unknown;
   update: (ref: unknown, data: unknown) => unknown;
   delete: (ref: unknown) => unknown;
-  create?: (ref: unknown, data: unknown) => unknown;
+  create: (ref: unknown, data: unknown) => unknown;
 };

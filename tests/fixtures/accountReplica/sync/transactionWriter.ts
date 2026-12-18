@@ -84,5 +84,5 @@ export async function applyDocumentChanges(
         transaction.set(controlRef, advanceReplicaControl(control, replica, deliveredSeq, batchId));
 
         return { documents: staged.documents, syncMeta: staged.syncMeta };
-    }, { maxAttempts: 5 });
+    }, { maxAttempts: 5 }) as Promise<TransactionOutcome>;
 }

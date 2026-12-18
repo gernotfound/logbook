@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-export const documentMockStore: Record<string, unknown> = {};
+export const documentMockStore: Record<string, any> = {};
 
 export function clearDocumentMockStore(): void {
   for (const key of Object.keys(documentMockStore)) delete documentMockStore[key];
@@ -13,7 +13,7 @@ function snapshot(data: unknown) {
   const captured = data === undefined ? undefined : structuredClone(data);
   return {
     exists: () => captured !== undefined,
-    data: () => captured === undefined ? undefined : structuredClone(captured),
+    data: () => captured === undefined ? undefined : structuredClone(captured) as any,
   };
 }
 
@@ -64,20 +64,21 @@ export const doc = vi.fn((_db: unknown, ...parts: string[]) => ({ path: parts.jo
 export const setDoc = vi.fn(async (ref: { path?: string }, data: unknown) => { documentMockStore[refPath(ref)] = structuredClone(data); });
 export const deleteDoc = vi.fn(async (ref: { path?: string }) => { delete documentMockStore[refPath(ref)]; });
 export const collection = vi.fn((_db: unknown, ...parts: string[]) => ({ path: parts.join('/') }));
-export const getDocs = vi.fn().mockResolvedValue({ docs: [] });
-export const getDocsFromServer = vi.fn().mockResolvedValue({ docs: [], size: 0 });
+const emptyPage = () => ({ docs: [] as QueryDocumentSnapshot[], size: 0 });
+export const getDocs = vi.fn(async (..._args: unknown[]) => emptyPage());
+export const getDocsFromServer = vi.fn(async (..._args: unknown[]) => emptyPage());
 export const documentId = vi.fn(() => '__name__');
-export const orderBy = vi.fn(() => ({}));
-export const limit = vi.fn(() => ({}));
-export const startAfter = vi.fn(() => ({}));
-export const query = vi.fn((ref: unknown) => ref);
+export const orderBy = vi.fn((..._args: unknown[]) => ({}));
+export const limit = vi.fn((..._args: unknown[]) => ({}));
+export const startAfter = vi.fn((..._args: unknown[]) => ({}));
+export const query = vi.fn((ref: unknown, ..._constraints: unknown[]) => ref);
 export const deleteField = vi.fn();
 
-export const runTransaction = vi.fn(async (_db: unknown, callback: (tx: {
+export const runTransaction = vi.fn(async <T>(_db: unknown, callback: (tx: {
   get: (ref: { path?: string }) => Promise<ReturnType<typeof snapshot>>;
   set: (ref: { path?: string }, data: unknown) => void;
   delete: (ref: { path?: string }) => void;
-}) => Promise<{ conflicts?: unknown[] } | undefined>) => {
+}) => Promise<T>, _options?: unknown): Promise<T> => {
   const batch = writeBatch();
   const txGet = async (ref: { path?: string }) => {
     const path = refPath(ref);
@@ -86,10 +87,13 @@ export const runTransaction = vi.fn(async (_db: unknown, callback: (tx: {
     return getDoc(ref);
   };
   const result = await callback({ get: txGet, set: batch.set, delete: batch.delete });
-  if (!result?.conflicts?.length) await batch.commit();
+  const conflicts = result && typeof result === 'object' && 'conflicts' in result
+    ? (result as { conflicts?: unknown[] }).conflicts
+    : undefined;
+  if (!conflicts?.length) await batch.commit();
   return result;
 });
 
-export type Documenti = Record<string, never>;
+export type Documenti = object;
 export type QueryConstraint = unknown;
-export type QueryDocumentSnapshot = { id?: string; data: () => unknown };
+export type QueryDocumentSnapshot = { id: string; data: () => Record<string, unknown> };

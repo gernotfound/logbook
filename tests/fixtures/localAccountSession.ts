@@ -6,7 +6,8 @@ export interface TestAccountUser {
   displayName: string | null;
   emailVerified: boolean;
   providerData: Array<{ providerId: string }>;
-  getIdToken: () => Promise<string>;
+  getIdToken: (forceRefresh?: boolean) => Promise<string>;
+  getIdTokenResult: (forceRefresh?: boolean) => Promise<{ token: string; authTime: string }>;
 }
 
 export type User = TestAccountUser;
@@ -24,7 +25,8 @@ function createUser(options: { email?: string; verified?: boolean; providerId?: 
     displayName: 'Test User',
     emailVerified: options.verified ?? true,
     providerData: [{ providerId: options.providerId ?? 'password' }],
-    getIdToken: vi.fn(async () => 'test-id-token'),
+    getIdToken: vi.fn(async (_forceRefresh?: boolean) => 'test-id-token'),
+    getIdTokenResult: vi.fn(async (_forceRefresh?: boolean) => ({ token: 'test-id-token', authTime: new Date().toISOString() })),
   };
 }
 
@@ -34,6 +36,7 @@ export const auth = {
   currentUser: createUser() as TestAccountUser | null,
   languageCode: 'it',
   authStateReady: vi.fn(async () => undefined),
+  signOut: (_session?: { currentUser: TestAccountUser | null }) => Promise.resolve(),
 };
 
 function signIn(options: { email?: string; verified?: boolean; providerId?: 'password' | 'google.com' } = {}): UserCredential {
@@ -62,25 +65,17 @@ export function getAuth() {
   return auth;
 }
 
-export function initializeAuth() {
+export function initializeAuth(_app?: unknown, _options?: unknown) {
   return auth;
 }
 
-export async function signInWithPopup() {
-  return signIn({ providerId: 'google.com' });
-}
+export const signInWithPopup = vi.fn(async (..._args: unknown[]) => signIn({ providerId: 'google.com' }));
 
-export function signInWithRedirect() {
-  return undefined;
-}
+export const signInWithRedirect = vi.fn((..._args: unknown[]) => undefined);
 
-export async function signInWithEmailAndPassword(_auth: unknown, email: string) {
-  return signIn({ email });
-}
+export const signInWithEmailAndPassword = vi.fn(async (_session: unknown, email = 'test@example.com', _password?: string) => signIn({ email }));
 
-export async function createUserWithEmailAndPassword(_auth: unknown, email: string) {
-  return signIn({ email, verified: false });
-}
+export const createUserWithEmailAndPassword = vi.fn(async (_session: unknown, email = 'test@example.com', _password?: string) => signIn({ email, verified: false }));
 
 export const reauthenticateWithCredential = vi.fn().mockResolvedValue(undefined);
 export const reauthenticateWithPopup = vi.fn().mockResolvedValue(undefined);
@@ -99,19 +94,20 @@ export const validatePassword = vi.fn().mockResolvedValue({
 });
 export const getRedirectResult = vi.fn().mockResolvedValue(null);
 
-export async function signOut(session: { currentUser: TestAccountUser | null }) {
+export const signOut = vi.fn(async (session: { currentUser: TestAccountUser | null } = auth) => {
   session.currentUser = null;
   for (const listener of listeners) listener(null);
-}
+});
+auth.signOut = signOut;
 
-export function onAuthStateChanged(
+export const onAuthStateChanged = vi.fn((
   session: { currentUser: TestAccountUser | null },
   callback: (user: TestAccountUser | null) => void,
-) {
+) => {
   listeners.add(callback);
   callback(session.currentUser);
   return () => { listeners.delete(callback); };
-}
+});
 
 export const setPersistence = vi.fn().mockResolvedValue(undefined);
 export const browserLocalPersistence = {};
