@@ -3,133 +3,11 @@ import { test } from 'node:test';
 import { D1 } from './cloud-key-http-fixture.mjs';
 import { runOneHealthErasureStep } from '../../cloudflare/jobs/health-erasure-worker.mjs';
 import { TERMINAL_HEALTH_ERASURE_PROVEN_SQL } from '../../cloudflare/sql/terminal-health-erasure-proof.mjs';
-import { withFixture, owner, syntheticSessionHash, makeEnv, attempt, call, claim, retire } from './cf02-documents-fixture.mjs';
+import { withFixture, owner, makeEnv, attempt, call } from './cf02-documents-fixture.mjs';
 import { onlineBatchHash } from '../../cloudflare/api/online-session-contract.mjs';
-import { commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage, writeOnlineBulk } from '../../cloudflare/api/online-session-store.mjs';
+import { commitOnlineSessionBatch, writeOnlineBulk } from '../../cloudflare/api/online-session-store.mjs';
 import { finishOnlineConversion, readOnlineProtocolState } from '../../cloudflare/api/online-conversion-store.mjs';
-
-const witness = 'c'.repeat(64);
-const claims = { uid: owner, authenticated: true, emailVerified: true, csrfVerified: true,
-  rateGatePassed: true, sessionHash: syntheticSessionHash, fenceEpoch: 5, healthConsentRevision: 1 };
-
-function input(id='online-batch-0001', revision=1, sessionWitness=witness, paths=['']) {
-  return { batchId:id, expectedRevision:revision, expectedFenceEpoch:5, consentRevision:1, sessionWitness, expectedRecoveryGeneration:2,
-    documents:paths.map(path=>({path,document:{_schemaVersion:1,
-      _sync:{protocolVersion:4,revision:revision+1,consentRevision:1},
-      _sealed:{format:'thelogbook-cloud-document',version:2,nonce:'A'.repeat(32),ciphertext:'B'.repeat(48)}
-    }})) };
-}
-
-async function receiptQuery(batch) {
-  const { documents: _documents, ...scope }=batch;
-  return { ...scope,requestHash:await onlineBatchHash(batch) };
-}
-
-function conversionScope(revision=0, id='conversion-empty-0001', sessionWitness=witness) {
-  return { conversionId:id, expectedRevision:revision, sessionWitness, expectedFenceEpoch:5, consentRevision:1, expectedRecoveryGeneration:2 };
-}
-
-async function activateFixture(db) {
-  const result=await finishOnlineConversion(makeEnv(db),claims,{...conversionScope(),documentCount:0});
-  assert.equal(result.committedRevision,1);
-}
-
-function snapshot(db) {
-  return {
-    revision:db.sqlite.prepare('SELECT revision FROM sync_state WHERE uid=?').get(owner).revision,
-    docs:db.sqlite.prepare('SELECT * FROM sync_documents ORDER BY path').all(),
-    receipts:db.sqlite.prepare('SELECT * FROM online_sync_receipts ORDER BY batch_id').all(),
-    replicas:db.sqlite.prepare('SELECT * FROM sync_replicas ORDER BY slot').all(),
-  };
-}
-
-function replaceSession(db) {
-  const sessionHash='d'.repeat(64), newWitness='e'.repeat(64), now=Date.now()-1;
-  db.sqlite.prepare(`INSERT INTO auth_sessions
-    (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms)
-    VALUES (?,?,?,?,?,?,?)`).run(sessionHash,owner,5,newWitness,now,now+86400000,now+2592000000);
-  return { sessionHash,newWitness,claims:{...claims,sessionHash} };
-}
-
-void test('online candidate commits through one session and revision despite five old memberships',()=>withFixture(async db=>{
-  await activateFixture(db);
-  const now=Date.now();
-  for(let i=1;i<5;i++) db.sqlite.prepare(`INSERT INTO sync_replicas
-    (uid,slot,replica_id,generation,lease_until_ms,checkpoint_at_ms,checkpoint_clock_json,last_seq,status)
-    VALUES (?,?,?,?,?,?,?,?,?)`).run(owner,'s0'+i,'old-device-'+i,1,now+86400000,now,'{}',0,'active');
-  const env=makeEnv(db), before=snapshot(db), batch=input();
-  assert.equal((await inspectOnlineSessionBatch(env,claims,await receiptQuery(batch))).outcome,'retryable');
-  assert.deepEqual(await commitOnlineSessionBatch(env,claims,batch),
-    {outcome:'committed',batchId:batch.batchId,requestHash:await onlineBatchHash(batch),committedRevision:2,currentRevision:2,sameSession:true,recoveryGeneration:2});
-  const after=snapshot(db);
-  assert.equal(after.revision,2);
-  assert.equal(after.receipts.length,1);
-  assert.equal(after.docs.length,1);
-  assert.deepEqual(after.replicas,before.replicas);
-  assert.equal((await commitOnlineSessionBatch(env,claims,batch)).committedRevision,2);
-  assert.deepEqual(snapshot(db),after);
-  const changed=structuredClone(batch);
-  changed.documents[0].document._sealed.ciphertext='C'.repeat(48);
-  await assert.rejects(commitOnlineSessionBatch(env,claims,changed),/batch-id-conflict/);
-  await assert.rejects(commitOnlineSessionBatch(env,claims,input('online-stale-0001')),/revision-changed/);
-  assert.deepEqual(snapshot(db),after);
-}));
-
-void test('a replaced session cannot send a pending batch, but exact historical receipt remains inspectable',()=>withFixture(async db=>{
-  await activateFixture(db);
-  const env=makeEnv(db), committed=input();
-  await commitOnlineSessionBatch(env,claims,committed);
-  const pending=input('online-pending-01',2);
-  const next=replaceSession(db);
-  const before=snapshot(db);
-  await assert.rejects(commitOnlineSessionBatch(env,claims,pending));
-  await assert.rejects(commitOnlineSessionBatch(env,next.claims,pending),/session-replaced/);
-  assert.deepEqual(await inspectOnlineSessionBatch(env,next.claims,await receiptQuery(committed)),
-    {outcome:'committed',batchId:committed.batchId,requestHash:await onlineBatchHash(committed),committedRevision:2,currentRevision:2,sameSession:false,recoveryGeneration:2});
-  assert.equal((await inspectOnlineSessionBatch(env,next.claims,await receiptQuery(pending))).outcome,'recovery-only');
-  await assert.rejects(inspectOnlineSessionBatch(env,next.claims,{...await receiptQuery(pending),documents:pending.documents}));
-  await assert.rejects(inspectOnlineSessionBatch(env,next.claims,{...await receiptQuery(committed),requestHash:'a'.repeat(64)}),/batch-id-conflict/);
-  assert.deepEqual(snapshot(db),before);
-  await commitOnlineSessionBatch(env,next.claims,input('online-current-01',2,next.newWitness));
-  assert.equal(snapshot(db).revision,3);
-  assert.equal((await inspectOnlineSessionBatch(env,next.claims,await receiptQuery(committed))).currentRevision,3);
-}));
-
-void test('lost response is reconciled by exact receipt; a failed document rolls back the full transaction',()=>withFixture(async db=>{
-  await activateFixture(db);
-  const env=makeEnv(db), realBatch=db.batch.bind(db);
-  db.batch=async statements=>{await realBatch(statements);throw Error('synthetic lost response');};
-  assert.equal((await commitOnlineSessionBatch(env,claims,input())).committedRevision,2);
-  db.batch=realBatch;
-  const before=snapshot(db);
-  db.sqlite.exec("CREATE TRIGGER synthetic_fail_doc BEFORE INSERT ON sync_documents WHEN NEW.path='history_months/2026-12' BEGIN SELECT RAISE(ABORT,'synthetic failure'); END;");
-  await assert.rejects(commitOnlineSessionBatch(env,claims,input('online-failure-01',2,witness,['','history_months/2026-12'])),/commit-unconfirmed/);
-  assert.deepEqual(snapshot(db),before);
-}));
-
-void test('old protocol cannot read, acknowledge or modify a fresh P4 owner even with a valid current session',()=>withFixture(async db=>{
-  await activateFixture(db);
-  const old=attempt('old-reader-receipt01',1,0);
-  const oldClaim=claim('old-reader-mutation01',1,'another-synthetic-device',{s00:1});
-  const oldRoutes=[['read',{paths:['']}],['scan',{after:null,expectedRevision:null}],['control',{}],
-    ['receipt',{batchId:old.batchId}],['commit/status',{batchId:old.batchId,expectedRevision:0,expectedFenceEpoch:5,consentRevision:1,requestHash:'a'.repeat(64)}],
-    ['commit',old],['replica/status',oldClaim],['replica/claim',oldClaim],['replica/cancel',oldClaim],
-    ['replica/retire',retire('old-reader-retire01',1)]];
-  const before=snapshot(db);
-  for(const [route,body] of oldRoutes) assert.equal((await call(db,route,body)).status,403,route);
-  assert.deepEqual(snapshot(db),before);
-  assert.equal((await call(db,'online/page',{after:null,expectedRevision:null,expectedRecoveryGeneration:2})).status,200);
-}));
-
-void test('old protocol and direct revision advance cannot mutate an upgraded owner',()=>withFixture(async db=>{
-  await activateFixture(db);
-  const before=snapshot(db);
-  assert.notEqual((await call(db,'commit',attempt('old-protocol-0001',1,1))).status,200);
-  assert.notEqual((await call(db,'replica/claim',claim('old-protocol-0002',1))).status,200);
-  assert.throws(()=>db.sqlite.prepare('UPDATE sync_state SET revision=2 WHERE uid=?').run(owner),/online-write-fenced/);
-  assert.throws(()=>db.sqlite.prepare('UPDATE sync_state SET revision=2,write_protocol=3 WHERE uid=?').run(owner),/online-protocol-required|online-write-fenced/);
-  assert.deepEqual(snapshot(db),before);
-}));
+import { activateFixture, claims, conversionScope, input, receiptQuery, replaceSession, snapshot, witness } from './cf02-online-session-fixture.mjs';
 
 void test('online candidate rejects wrong protocol, plaintext, owner, consent, CSRF and SQL-time session replacement',()=>withFixture(async db=>{
   await activateFixture(db);
@@ -153,49 +31,6 @@ void test('independent denial or noncurrent health generation never becomes an o
   const env=makeEnv(db), before=snapshot(db);
   recovery.sqlite.prepare("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1").run();
   await assert.rejects(commitOnlineSessionBatch(env,claims,input()));
-  assert.deepEqual(snapshot(db),before);
-}));
-
-void test('online reader uses bounded pages pinned to the same authoritative revision',()=>withFixture(async db=>{
-  await activateFixture(db);
-  const env=makeEnv(db);
-  const paths=['',...Array.from({length:7},(_,i)=>'history_months/2026-0'+(i+1))];
-  await commitOnlineSessionBatch(env,claims,input('online-page-0001',1,witness,paths));
-  await commitOnlineSessionBatch(env,claims,input('online-page-0002',2,witness,['nutrition_months/2026-12']));
-  const first=await readOnlineSessionPage(env,claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:2});
-  assert.equal(first.revision,3);
-  assert.equal(first.documents.length,8);
-  assert.equal(first.complete,false);
-  assert.ok(first.documents.every(d=>d.revision===2));
-  const tail=await readOnlineSessionPage(env,claims,{after:first.nextAfter,expectedRevision:first.revision,expectedRecoveryGeneration:2});
-  assert.equal(tail.complete,true);
-  assert.equal(tail.documents[0].path,'nutrition_months/2026-12');
-  assert.equal(tail.documents[0].revision,3);
-  await commitOnlineSessionBatch(env,claims,input('online-page-0003',3));
-  await assert.rejects(readOnlineSessionPage(env,claims,{after:first.nextAfter,expectedRevision:first.revision,expectedRecoveryGeneration:2}),/revision-changed/);
-  const next=replaceSession(db);
-  await assert.rejects(readOnlineSessionPage(env,claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:2}));
-  assert.equal((await readOnlineSessionPage(env,next.claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:2})).revision,4);
-}));
-
-void test('a Recovery generation change invalidates pending writes and pinned reads without erasing receipts',()=>withFixture(async (db,_second,recovery)=>{
-  await activateFixture(db);
-  const env=makeEnv(db), batch=input();
-  await commitOnlineSessionBatch(env,claims,batch);
-  const pending=input('online-recovery-01',2);
-  const before=snapshot(db);
-  recovery.sqlite.prepare("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1").run();
-  recovery.sqlite.prepare("UPDATE recovery_control SET mode='open',generation=4 WHERE singleton=1").run();
-  await assert.rejects(commitOnlineSessionBatch(env,claims,pending),/recovery-generation-changed/);
-  await assert.rejects(readOnlineSessionPage(env,claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:2}));
-  const observed=await inspectOnlineSessionBatch(env,claims,await receiptQuery(pending));
-  assert.equal(observed.outcome,'recovery-only');
-  assert.equal(observed.sameSession,true);
-  assert.equal(observed.recoveryGeneration,4);
-  const receipt=await inspectOnlineSessionBatch(env,claims,await receiptQuery(batch));
-  assert.equal(receipt.outcome,'committed');
-  assert.equal(receipt.recoveryGeneration,4);
-  assert.equal((await readOnlineSessionPage(env,claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:4})).recoveryGeneration,4);
   assert.deepEqual(snapshot(db),before);
 }));
 

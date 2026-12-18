@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import worker from '../../cloudflare/api/worker.mjs';
+import worker from './retired-document-api-fixture.mjs';
 import { candidateApiRoutePolicy } from '../../cloudflare/api-route-policy.mjs';
 import { BODY_LIMIT_BYTES, BadInput, claimInput, readInput, pageInput, commitInput } from '../../cloudflare/api/replica-contracts.mjs';
 import { origin, withFixture, attempt, makeEnv, call, claim, retire } from './cf02-documents-fixture.mjs';

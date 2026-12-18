@@ -3,7 +3,7 @@ import test from 'node:test';
 import frontend from '../../cloudflare/auth-proxy.mjs';
 import { createKindeHttpHandler } from '../../cloudflare/auth/kinde-http-worker.mjs';
 import { fetchPrivateAuthGate } from '../../cloudflare/auth/private-auth-gate-response.mjs';
-import apiWorker from '../../cloudflare/api/worker.mjs';
+import apiWorker from './retired-document-api-fixture.mjs';
 import { acceptKindeDeletionWebhook } from '../../cloudflare/auth/kinde-deletion-webhook.mjs';
 
 const ORIGIN = 'https://thelogbook.me';

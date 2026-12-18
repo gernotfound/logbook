@@ -324,7 +324,7 @@ async function collectCompleteScan(
  * validates identity, health consent and session-bound CSRF independently.
  */
 export function createCloudflareReplicaTransport(send: typeof fetch = fetch) {
-    async function post(route: 'read' | 'scan' | 'control' | 'replica/claim' | 'replica/retire' | 'replica/status' | 'replica/cancel' | 'commit' | 'commit/status' | 'receipt', body: unknown, csrfToken?: string): Promise<unknown> {
+    async function post(route: 'read' | 'scan' | 'control' | 'replica/claim' | 'replica/status' | 'replica/cancel' | 'commit' | 'commit/status' | 'receipt', body: unknown, csrfToken?: string): Promise<unknown> {
         let response: Response;
         try {
             response = await send('/v1/sync/' + route, {
@@ -483,7 +483,6 @@ export function createCloudflareReplicaTransport(send: typeof fetch = fetch) {
             return confirmed;
         },
 
-        // Reuse the same primary-ledger proof for claim and retirement.
         // The original request body, not just its mutationId, is hash-bound.
         async claimMutationOutcome(
             body: CloudReplicaClaimRequest,
@@ -497,51 +496,6 @@ export function createCloudflareReplicaTransport(send: typeof fetch = fetch) {
         ): Promise<CloudReplicaClaimMutationOutcome> {
             return mutationOutcome(body, csrfToken, 'replica/cancel');
         },
-        async retirementMutationOutcome(
-            body: CloudReplicaRetirementRequest,
-            csrfToken: string,
-        ): Promise<CloudReplicaClaimMutationOutcome> {
-            return mutationOutcome(body, csrfToken);
-        },
-
-        // The exact retirement request must first be staged in the encrypted
-        // owner vault; replaying a lost response never generates a new ID.
-        async replayStoredRetirement(
-            body: CloudReplicaRetirementRequest,
-            csrfToken: string,
-        ): Promise<CloudReplicaMutationResult> {
-            if (!csrfToken) throw new CloudReplicaTransportError(0);
-            const value = await post('replica/retire', body, csrfToken);
-            const confirmed = parseMutationResponse(value, body.mutationId, body.expectedRevision, ['retire']);
-            if (confirmed.replica.slot !== body.replica.slot
-                || confirmed.replica.replicaId !== body.replica.replicaId
-                || confirmed.replica.generation !== body.replica.generation
-                || (body.confirmation !== undefined && (confirmed.baseSeq !== body.confirmation.lastSeq
-                    || confirmed.replica.checkpointAtMs !== body.confirmation.checkpointAtMs
-                    || confirmed.replica.leaseUntilMs !== body.confirmation.leaseUntilMs))) {
-                throw new CloudReplicaTransportError(0);
-            }
-            if (confirmed.reconciliationRequired) {
-                throw new CloudReplicaMutationReconciliationRequiredError(confirmed);
-            }
-            return confirmed;
-        },
-
-        async retireExpiredReplica(
-            control: CloudReplicaControlSnapshot,
-            replica: Pick<ReplicaIdentity, 'slot' | 'replicaId' | 'generation'>,
-            mutationId: string,
-            csrfToken: string,
-        ): Promise<CloudReplicaMutationResult> {
-            return this.replayStoredRetirement({
-                mutationId, expectedRevision: control.revision,
-                expectedFenceEpoch: control.fenceEpoch,
-                consentRevision: control.consentRevision,
-                replica: { slot: replica.slot, replicaId: replica.replicaId,
-                    generation: replica.generation },
-            }, csrfToken);
-        },
-
         // A partial page must never be published as a complete cloud checkpoint.
         // A concurrent write forces a 409 (and a fresh scan), never a silent
         // merge against an inconsistent collection of monthly documents.

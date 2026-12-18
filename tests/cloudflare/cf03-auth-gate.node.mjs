@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import gate, { hashSessionSecret } from '../../cloudflare/auth/session-gate.mjs';
-import apiWorker from '../../cloudflare/api/worker.mjs';
+import apiWorker from './retired-document-api-fixture.mjs';
 import { CANDIDATE_API_ROUTE_PATHS, CANDIDATE_PILOT_ATTESTATION_PATH, PUBLIC_FITNESS_ATTESTATION_PATH, PUBLIC_FITNESS_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../../cloudflare/api-route-policy.mjs';
 import { BODY_LIMIT_BYTES } from '../../cloudflare/api/replica-contracts.mjs';
 

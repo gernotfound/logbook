@@ -53,9 +53,6 @@ vi.mock('./KindeCandidateFitnessPanel', () => ({
 vi.mock('./KindeCandidateWithdrawalPanel', () => ({
     KindeCandidateWithdrawalPanel: () => <div data-testid="candidate-withdrawal" />,
 }));
-vi.mock('./KindeCandidateReplicaRegistryPanel', () => ({
-    KindeCandidateReplicaRegistryPanel: () => null,
-}));
 vi.mock('./KindeCandidateRestorePanel', () => ({
     KindeCandidateRestorePanel: () => null,
 }));

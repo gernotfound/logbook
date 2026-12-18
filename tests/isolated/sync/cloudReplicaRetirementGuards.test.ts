@@ -4,49 +4,68 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const catalogSource = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('../../../src/lib/catalog/catalogService', () => ({ getCachedCatalog: catalogSource.read }));
 
-import { get } from 'idb-keyval';
+import { clear, get } from 'idb-keyval';
 import { readAuthenticatedCloudflareCheckpoint } from '../../../src/lib/sync/cloudReplicaCheckpoint';
 import { stageCloudflareReplicaClaim } from '../../../src/lib/sync/cloudReplicaClaimRecovery';
-import { stageCloudflareReplicaRetirement, resumeCloudflareReplicaRetirement } from '../../../src/lib/sync/cloudReplicaRetirementRecovery';
-import { adoptReplicaCheckpoint, readLocal } from '../../../src/lib/sync/localRepository';
+import { stageCloudflareReplicaRetirement } from '../../../src/lib/sync/cloudReplicaRetirementRecovery';
+import { adoptReplicaCheckpoint, initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
-import { uid, owner, storage, stagedRetirement, remoteRetirement, resetRetirementFixture, cleanupRetirementFixture } from './cloudReplicaRetirementFixture';
+import { UserDataSchema } from '../../../src/lib/schema';
+import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
+import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
+import type { CachedGlobalCatalog, UserData } from '../../../src/types';
+
+const uid = 'a';
+const owner = 'user:' + uid;
+const storage = 'logbook:v2:' + owner;
+const catalog: CachedGlobalCatalog = {
+    manifest: { version: 'retirement-fixture', updatedAt: '2026-11-13T00:00:00.000Z',
+        schemaVersion: 1, docRefs: { exercises: 'fixture/e', foods: 'fixture/f' },
+        itemCounts: { exercises: 0, foods: 0 } },
+    exercises: [], foods: [], cachedAt: 0,
+};
+const data = (height: number) =>
+    UserDataSchema.parse({ profile: { height: String(height) } }) as unknown as UserData;
+
+async function resetRetirementFixture(catalogRead: ReturnType<typeof vi.fn>): Promise<void> {
+    await clear();
+    lockAllVaults();
+    localStorage.clear();
+    vi.stubGlobal('navigator', { locks: {
+        request: async (_name: string, _opts: unknown, callback: () => Promise<unknown>) => callback(),
+    } });
+    localStorage.setItem('logbook:v2:' + owner + ':health-consent-generation', '1');
+    catalogRead.mockReset().mockResolvedValue(catalog);
+    await createAndMigrateVault(owner);
+    await initializeLocal(owner, data(170));
+}
+function cleanupRetirementFixture(): void {
+    lockAllVaults();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+}
+
+async function stagedRetirement() {
+    const now = Date.now();
+    const target = {
+        slot: 's02', replicaId: 'expired-synthetic-device', generation: 1,
+        leaseUntilMs: now - 600000, checkpointAtMs: now - 86400000,
+    };
+    const control = {
+        uid, revision: 0, fenceEpoch: 5, consentRevision: 1,
+        replicas: {
+            s02: { ...target, status: 'active' as const,
+                lastSeq: 8, checkpointClock: { s00: 4 } },
+        },
+    };
+    const intent = await stageCloudflareReplicaRetirement(owner, control, target, () => true);
+    return { control, intent };
+}
 
 beforeEach(() => resetRetirementFixture(catalogSource.read));
 afterEach(cleanupRetirementFixture);
 
-describe('candidate D1 durable expired-replica retirement', () => {
-    it('rejects a moved or inconsistent replica register without clearing retirement or journal', async () => {
-        const { target } = await stagedRetirement();
-        const sealed = await get(storage);
-        const transport = remoteRetirement(target);
-        transport.control.mockResolvedValueOnce({
-            uid, revision: 2, fenceEpoch: 5, consentRevision: 1,
-            replicas: { s02: { ...target, status: 'active' as const,
-                lastSeq: 8, checkpointClock: { s00: 4 } } },
-        });
-        expect(await resumeCloudflareReplicaRetirement(owner, transport, 'session-csrf', () => true))
-            .toBe('reconciliation-required');
-        expect(await get(storage)).toBe(sealed);
-    });
-
-    it('preserves the ciphertext when session or consent changes before replay', async () => {
-        const { target } = await stagedRetirement();
-        await updateArchiveRecord<unknown>(owner, raw => ({ ...(raw as object), consentRevision: 2 }));
-        const sealed = await get(storage);
-        const transport = remoteRetirement(target);
-        await expect(resumeCloudflareReplicaRetirement(owner, transport, 'session-csrf', () => true))
-            .rejects.toThrow('Barriera integrità D1');
-        expect(transport.replayStoredRetirement).not.toHaveBeenCalled();
-        expect(await get(storage)).toBe(sealed);
-
-        await expect(stageCloudflareReplicaRetirement(owner, {
-            uid, revision: 0, fenceEpoch: 5, consentRevision: 1,
-            replicas: { s02: { ...target, status: 'active' as const,
-                lastSeq: 8, checkpointClock: {} } },
-        }, target, () => false)).rejects.toThrow('sessione');
-    });
-
+describe('archive guards for a historical retirement record', () => {
     it('blocks simultaneous claim and checkpoint mutation while retirement is unresolved', async () => {
         const { control } = await stagedRetirement();
         const sealed = await get(storage);

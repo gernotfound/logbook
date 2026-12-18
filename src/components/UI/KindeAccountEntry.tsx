@@ -33,9 +33,6 @@ const KindeCandidateGuestImportProgressGate = lazy(async () =>
     ({ default: (await import('./KindeCandidateGuestImportProgressGate')).KindeCandidateGuestImportProgressGate }));
 const KindeCandidateGuestModeRecoveryPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateGuestModeRecoveryPanel')).KindeCandidateGuestModeRecoveryPanel }));
-const KindeCandidateReplicaRegistryPanel = ACCOUNT_FITNESS_PROTOCOL === 3
-    ? lazy(async () => ({ default: (await import('./KindeCandidateReplicaRegistryPanel')).KindeCandidateReplicaRegistryPanel }))
-    : null;
 
 type Phase = ReturnType<typeof useKindeAccountSession>['view']['phase'];
 
@@ -215,11 +212,6 @@ function KindeAccountEntryView({
         <KindeCandidateRestorePanel session={session} />
     </Suspense>;
     const onlineAccount = ACCOUNT_FITNESS_PROTOCOL === 4;
-    const replicaRegistry = (settingsMode = false) => !KindeCandidateReplicaRegistryPanel || onlineAccount ? null : (
-        <Suspense fallback={<p role="status">Caricamento gestione sincronizzazione…</p>}>
-            <KindeCandidateReplicaRegistryPanel session={session} settingsMode={settingsMode} />
-        </Suspense>
-    );
     const onlineRecoveryPanels = onlineAccount ? <>
         <div className="settings-detail-card"><Suspense fallback={<p role="status">Caricamento recupero modifiche…</p>}>
             <KindeOnlineRecoveryPanel key={view.generation} session={session} />
@@ -238,7 +230,7 @@ function KindeAccountEntryView({
             </div>
     </> : null;
     const management = {
-        account: replicaRegistry(true),
+        account: null,
         accountDeletion,
         privacy: candidateLifecycleEnabled
             ? <Suspense fallback={<p role="status">Caricamento dei diritti account…</p>}>
@@ -251,7 +243,7 @@ function KindeAccountEntryView({
             {onlineRecoveryPanels}
         </>,
     };
-    const managementPanels = <>{replicaRegistry()}{accountDeletion}{management.privacy}{restorePanel}{onlineRecoveryPanels}</>;
+    const managementPanels = <>{accountDeletion}{management.privacy}{restorePanel}{onlineRecoveryPanels}</>;
 
     // Only direct trusted input, never a scroll/focus event that the
     // application itself can cause. No key, position or content is sent;

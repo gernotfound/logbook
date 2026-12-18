@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { legacyAccountTestBuild } from '../../scripts/e2e-legacy-account-build.mjs';
-import api from '../../cloudflare/api/worker.mjs';
+import api from '../../tests/cloudflare/retired-document-api-fixture.mjs';
 import kinde from '../../cloudflare/auth/kinde-http-worker.mjs';
 import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
 import { routeCandidateFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
@@ -264,8 +264,7 @@ export async function withKindeReplicaDevices<T>(
         beforeFirstDocumentRead: (action: () => Promise<void>) => void;
         renewFirstSession: () => Promise<void>;
         renewSecondSession: () => Promise<void>;
-        additionalDevice: () => Promise<Page>;
-        replicaCount: () => number; mutationCount: () => number;
+        replicaCount: () => number;
         switchPwaBuild: () => void;
         activateCurrentLegalVersions: () => void;
     }) => Promise<T>,
@@ -298,8 +297,8 @@ export async function withKindeReplicaDevices<T>(
         if (typeof count !== 'number') throw new Error('Receipt count unavailable');
         return count;
     };
-    const countRows = (table: 'sync_replicas' | 'sync_replica_mutations'): number => {
-        const count = fixture.count(table, uid);
+    const replicaCount = (): number => {
+        const count = fixture.count('sync_replicas', uid);
         if (typeof count !== 'number' || !Number.isSafeInteger(count)) {
             throw new Error('Replica register count unavailable');
         }
@@ -445,13 +444,7 @@ export async function withKindeReplicaDevices<T>(
             beforeFirstDocumentRead: action => { beforeFirstReads.push(action); },
             renewFirstSession: () => renewSession(first),
             renewSecondSession: () => renewSession(second),
-            additionalDevice: async () => {
-                const label = `additional-${sessions.size}`;
-                sessions.set(label, sharedCookies);
-                return createDevice(label);
-            },
-            replicaCount: () => countRows('sync_replicas'),
-            mutationCount: () => countRows('sync_replica_mutations'),
+            replicaCount,
         });
     } finally {
         try { await Promise.all(contexts.map(context => context.close())); }

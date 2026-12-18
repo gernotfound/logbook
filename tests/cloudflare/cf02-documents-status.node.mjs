@@ -1,93 +1,38 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { origin, owner, withFixture, makeEnv, call, claim, retire } from './cf02-documents-fixture.mjs';
+import { withFixture, makeEnv } from './cf02-documents-fixture.mjs';
+import { activateFixture, claims, input, receiptQuery, snapshot, witness } from './cf02-online-session-fixture.mjs';
+import { commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage } from '../../cloudflare/api/online-session-store.mjs';
 
-void test('primary D1 claim outcome proves non-commit only after irreversible revision advance', () => withFixture(async db => {
-  const old = claim('mutation0000000400', 0, 'device-not-registered');
-  assert.deepEqual(await call(db, 'replica/status', old),
-    { status: 200, body: { outcome: 'inconclusive', currentRevision: 0 } });
-  assert.equal((await call(db, 'replica/claim', claim('mutation0000000401', 0, 'other-device'))).status, 200);
-  assert.deepEqual(await call(db, 'replica/claim', old),
-    { status: 409, body: { error: 'replica-fenced-or-conflict' } });
-  assert.deepEqual(await call(db, 'replica/status', old),
-    { status: 200, body: { outcome: 'not-committed', currentRevision: 1 } });
-  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_replica_mutations WHERE mutation_id = ?')
-    .get(old.mutationId).n, 0);
-  // The original stale CAS cannot subsequently register a second replica.
-  assert.equal((await call(db, 'replica/claim', old)).status, 409);
-  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_replicas').get().n, 2);
+void test('lost response is reconciled by exact receipt; a failed document rolls back the full transaction',()=>withFixture(async db=>{
+  await activateFixture(db);
+  const env=makeEnv(db), realBatch=db.batch.bind(db);
+  db.batch=async statements=>{await realBatch(statements);throw Error('synthetic lost response');};
+  assert.equal((await commitOnlineSessionBatch(env,claims,input())).committedRevision,2);
+  db.batch=realBatch;
+  const before=snapshot(db);
+  db.sqlite.exec("CREATE TRIGGER synthetic_fail_doc BEFORE INSERT ON sync_documents WHEN NEW.path='history_months/2026-12' BEGIN SELECT RAISE(ABORT,'synthetic failure'); END;");
+  await assert.rejects(commitOnlineSessionBatch(env,claims,input('online-failure-01',2,witness,['','history_months/2026-12'])),/commit-unconfirmed/);
+  assert.deepEqual(snapshot(db),before);
 }));
 
-void test('a committed original mutation never reports not-committed after another revision', () => withFixture(async db => {
-  const original = claim('mutation0000000410', 0, 'first-device');
-  assert.equal((await call(db, 'replica/claim', original)).status, 200);
-  assert.deepEqual(await call(db, 'replica/status', original),
-    { status: 200, body: { outcome: 'committed', currentRevision: 1 } });
-  assert.equal((await call(db, 'replica/claim', claim('mutation0000000411', 1, 'second-device'))).status, 200);
-  assert.deepEqual(await call(db, 'replica/status', original),
-    { status: 200, body: { outcome: 'committed', currentRevision: 2 } });
-  assert.deepEqual(await call(db, 'replica/status', { ...original, candidateReplicaId: 'forged-device' }),
-    { status: 409, body: { error: 'mutation-id-conflict' } });
-  assert.equal((await call(db, 'replica/claim', original)).body.replayed, true);
-  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_replica_mutations').get().n, 2);
-}));
-
-void test('claim non-commit proof is strictly session/consent/CSRF-gated and requires a primary', () => withFixture(async db => {
-  const original = claim('mutation0000000420', 0, 'new-device');
-  assert.equal((await call(db, 'replica/status', original, { env: { DB: db, API_ORIGIN: origin } })).status, 503);
-  assert.equal((await call(db, 'replica/status', original, { env: makeEnv(db, { csrfVerified: false }) })).status, 403);
-  assert.equal((await call(db, 'replica/status', { ...original, consentRevision: 2 })).status, 403);
-  assert.equal((await call(db, 'replica/status', { ...original, expectedFenceEpoch: 7 })).status, 403);
-  assert.equal((await call(db, 'replica/status', { ...original, mutationId: 'tiny' })).status, 400);
-  const withSession = db.withSession;
-  db.withSession = undefined;
-  assert.deepEqual(await call(db, 'replica/status', original),
-    { status: 503, body: { error: 'cloud-unavailable' } });
-  db.withSession = withSession;
-  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_replica_mutations').get().n, 0);
-}));
-
-void test('retirement status on the primary distinguishes absent, committed and hash-conflicted mutations', () => withFixture(async db => {
-  db.sqlite.prepare("UPDATE sync_replicas SET lease_until_ms = ? WHERE uid = ? AND slot = 's00'")
-    .run(Date.now() - 600000, owner);
-  const old = retire('mutation0000000500', 0);
-  assert.deepEqual(await call(db, 'replica/status', old),
-    { status: 200, body: { outcome: 'inconclusive', currentRevision: 0 } });
-  assert.equal((await call(db, 'replica/claim', claim('mutation0000000501', 0, 'other-device'))).status, 200);
-  assert.deepEqual(await call(db, 'replica/retire', old),
-    { status: 409, body: { error: 'replica-fenced-or-conflict' } });
-  assert.deepEqual(await call(db, 'replica/status', old),
-    { status: 200, body: { outcome: 'not-committed', currentRevision: 1 } });
-  // Once the old CAS cannot commit, a new mutation at revision 1 may retire
-  // the original incarnation while leaving unrelated memberships untouched.
-  const next = retire('mutation0000000502', 1);
-  const saved = await call(db, 'replica/retire', next);
-  assert.equal(saved.status, 200);
-  assert.equal(saved.body.action, 'retire');
-  assert.equal(saved.body.revision, 2);
-  assert.deepEqual(await call(db, 'replica/status', next),
-    { status: 200, body: { outcome: 'committed', currentRevision: 2 } });
-  assert.deepEqual(await call(db, 'replica/status', old),
-    { status: 200, body: { outcome: 'not-committed', currentRevision: 2 } });
-  assert.deepEqual(await call(db, 'replica/status', { ...next, replica: {
-    ...next.replica, generation: 2,
-  } }), { status: 409, body: { error: 'mutation-id-conflict' } });
-  assert.equal(db.sqlite.prepare("SELECT status FROM sync_replicas WHERE uid = ? AND slot = 's00'")
-    .get(owner).status, 'retired');
-  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_replica_mutations').get().n, 2);
-}));
-
-void test('retirement status rejects ambiguous shapes, stale consent and unauthenticated clients', () => withFixture(async db => {
-  const old = retire('mutation0000000510', 0);
-  assert.equal((await call(db, 'replica/status', { ...old, checkpointClock: {} })).status, 400);
-  assert.equal((await call(db, 'replica/status', { ...old, replica: {
-    ...old.replica, slot: 's99',
-  } })).status, 400);
-  assert.equal((await call(db, 'replica/status', old, { env: { DB: db, API_ORIGIN: origin } })).status, 503);
-  assert.equal((await call(db, 'replica/status', old, {
-    env: makeEnv(db, { csrfVerified: false }),
-  })).status, 403);
-  assert.equal((await call(db, 'replica/status', { ...old, consentRevision: 2 })).status, 403);
-  assert.equal((await call(db, 'replica/status', { ...old, expectedFenceEpoch: 6 })).status, 403);
-  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_replica_mutations').get().n, 0);
+void test('a Recovery generation change invalidates pending writes and pinned reads without erasing receipts',()=>withFixture(async (db,_second,recovery)=>{
+  await activateFixture(db);
+  const env=makeEnv(db), batch=input();
+  await commitOnlineSessionBatch(env,claims,batch);
+  const pending=input('online-recovery-01',2);
+  const before=snapshot(db);
+  recovery.sqlite.prepare("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1").run();
+  recovery.sqlite.prepare("UPDATE recovery_control SET mode='open',generation=4 WHERE singleton=1").run();
+  await assert.rejects(commitOnlineSessionBatch(env,claims,pending),/recovery-generation-changed/);
+  await assert.rejects(readOnlineSessionPage(env,claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:2}));
+  const observed=await inspectOnlineSessionBatch(env,claims,await receiptQuery(pending));
+  assert.equal(observed.outcome,'recovery-only');
+  assert.equal(observed.sameSession,true);
+  assert.equal(observed.recoveryGeneration,4);
+  const receipt=await inspectOnlineSessionBatch(env,claims,await receiptQuery(batch));
+  assert.equal(receipt.outcome,'committed');
+  assert.equal(receipt.recoveryGeneration,4);
+  assert.equal((await readOnlineSessionPage(env,claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:4})).recoveryGeneration,4);
+  assert.deepEqual(snapshot(db),before);
 }));

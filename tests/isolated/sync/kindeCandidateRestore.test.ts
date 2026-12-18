@@ -8,7 +8,7 @@ vi.mock('../../fixtures/firebaseReplica/firebase', () => {
 const catalogSource = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('../../../src/lib/catalog/catalogService', () => ({ getCachedCatalog: catalogSource.read }));
 
-import api from '../../../cloudflare/api/worker.mjs';
+import api from '../../cloudflare/retired-document-api-fixture.mjs';
 import kinde from '../../../cloudflare/auth/kinde-http-worker.mjs';
 import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
 import { routeCandidateFirstPartyApi } from '../../../cloudflare/first-party-api-candidate.mjs';

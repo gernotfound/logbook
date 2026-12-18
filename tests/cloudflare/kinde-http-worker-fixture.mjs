@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { createKindeHttpHandler } from '../../cloudflare/auth/kinde-http-worker.mjs';
 import gate from '../../cloudflare/auth/session-gate.mjs';
-import apiWorker from '../../cloudflare/api/worker.mjs';
+import apiWorker from './retired-document-api-fixture.mjs';
 
 export const ORIGIN = 'https://candidate.invalid';
 export const ISSUER = 'https://synthetic-kinde.example';

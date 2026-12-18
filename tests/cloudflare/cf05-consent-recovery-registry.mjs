@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import apiWorker from '../../cloudflare/api/worker.mjs';
+import apiWorker from './retired-document-api-fixture.mjs';
 import { acceptance, withdrawal, fixture, request, call, count } from './cf05-consent-fixture.mjs';
 
 void test('unbound, aliased or sealed independent consent registry cannot start first consent', async () => {

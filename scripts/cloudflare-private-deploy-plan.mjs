@@ -16,6 +16,7 @@ const privateWorkflows = {
     job: 'Deploy and verify private Auth Gate + D1 API',
     paths: [
       'cloudflare/api-route-policy.mjs',
+      'cloudflare/public-d1-route-list.mjs',
       'cloudflare/api/**',
       'cloudflare/auth/**',
       'cloudflare/recovery/**',

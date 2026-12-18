@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
-import worker from '../../cloudflare/api/worker.mjs';
+import worker from './retired-document-api-fixture.mjs';
 import { syntheticSessionHash, origin, owner, replica, withFixture, envelope, attempt, makeEnv, call } from './cf02-documents-fixture.mjs';
 
 void test('primary D1 commit status distinguishes inconclusive, proven non-commit and immutable receipt', () => withFixture(async db => {

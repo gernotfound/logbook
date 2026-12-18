@@ -3,7 +3,7 @@ import test from 'node:test';
 import frontend from '../../cloudflare/auth-proxy.mjs';
 import { createKindeHttpHandler } from '../../cloudflare/auth/kinde-http-worker.mjs';
 import { boundedProviderJson } from '../../cloudflare/auth/kinde-oauth-flow.mjs';
-import apiWorker from '../../cloudflare/api/worker.mjs';
+import apiWorker from './retired-document-api-fixture.mjs';
 import { origin, withFixture, makeEnv } from './cf02-documents-fixture.mjs';
 
 function endlessEmptyChunks() {
