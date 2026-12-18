@@ -3,6 +3,7 @@ import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useK
 import { useDialogStore } from '../../store/useDialogStore';
 import { TrainingHistoryView } from './history/TrainingHistoryView';
 import { WorkoutReportView } from './report/WorkoutReportView';
+import { KindeDraftDiscarded } from '../../lib/auth/kindeCandidateCatalogDraft';
 import type { KindeHistoryWorkoutDraft } from '../../lib/auth/kindeCandidateHistoryWorkoutDraft';
 import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
 import { KindeHistoryWorkoutEditor } from './KindeHistoryWorkoutEditor';
@@ -31,9 +32,9 @@ export function KindeCandidateTrainingHistory({ realm, isActive = true }: { real
             if (!witness.isCurrent()) { draft.close(); return; }
             if (ACCOUNT_FITNESS_PROTOCOL === 3 && !draft.initial.stale && !draft.initial.submitted) draft.write(draft.initial);
             setEditor({ draft, isCurrent: witness.isCurrent });
-        } catch {
+        } catch (reason) {
             draft?.close();
-            if (witness.isCurrent()) await showAlert('Impossibile aprire la seduta. Verifica se esiste già una bozza dello storico.');
+            if (!(reason instanceof KindeDraftDiscarded) && witness.isCurrent()) await showAlert('Impossibile aprire la seduta. Verifica se esiste già una bozza dello storico.');
         } finally { operationInFlight.current = false; }
     };
 

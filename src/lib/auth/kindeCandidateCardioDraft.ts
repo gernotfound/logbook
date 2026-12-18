@@ -5,7 +5,7 @@ import { openScopedDatedDraft } from '../sync/scopedDatedDraft';
 import { generateId, getLocalDateString, parseDateInput } from '../utils/date';
 import { z } from '../zod';
 import { onlineDraftAttemptSchema } from '../sync/onlineDraftAttempt';
-import { KindeDraftConflictError, recoverOnlineDatedDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
+import { KindeDraftConflictError, KindeDraftDiscarded, discardOnlineDatedConflict, recoverOnlineDatedDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
 const fieldsSchema = z.strictObject({
     modality: z.string(),
@@ -41,7 +41,7 @@ export type KindeCardioDraft = {
 };
 
 export async function openKindeCandidateCardioDraft({
-    owner, revision, permitted, resolveAttempt, date, sessionId, day,
+    owner, revision, permitted, resolveAttempt, verifyDraftView, date, sessionId, day,
 }: KindeDraftScope & {
     date: string;
     sessionId: string | null;
@@ -66,13 +66,33 @@ export async function openKindeCandidateCardioDraft({
                 ? { ...observed(findInDay(record.target, day)), onlineRetained: record.onlineRetained, evidenceOnly: 'yes' } : null;
         };
         await recoverOnlineDatedDraft(name, draft, resolveAttempt, afterResolution);
-        const recovered = draft.current();
         const requested = findInDay(sessionId, day);
+        const basisChanged = (record: Pick<CardioDraftRecord, 'target' | 'basis'>) =>
+            JSON.stringify(findInDay(record.target, day) ?? null) !== record.basis;
+        const stored = draft.current();
+        let fallback = observed(requested);
+        if (verifyDraftView && stored) {
+            const record = draftSchema.parse(stored);
+            if (record.submitted === 'no' && !record.onlineAttempt) {
+                const earlier = retainedFrom(record);
+                const retained = earlier.filter(input => !basisChanged(input));
+                const diverged = record.evidenceOnly !== 'yes' && basisChanged(record);
+                if (diverged || retained.length !== earlier.length) {
+                    if (diverged && sessionId === null) fallback = observed(findInDay(record.target, day));
+                    const next = diverged ? fallback : record;
+                    const { onlineRetained: _old, ...fields } = next;
+                    const remaining = retained.length ? { ...fields, onlineRetained: JSON.stringify(retained) } : fields;
+                    await discardOnlineDatedConflict(draft, verifyDraftView,
+                        retained.length || (!diverged && record.evidenceOnly !== 'yes') ? remaining : undefined);
+                    if (diverged && sessionId !== null && !requested) throw new KindeDraftDiscarded();
+                }
+            }
+        }
+        const recovered = draft.current();
         if (sessionId !== null && !requested && (resolveAttempt || recovered === null)) {
             throw new Error('Sessione cardio non disponibile per questo giorno.');
         }
-        const initial = draftSchema.parse(recovered ?? observed(requested));
-        const basisChanged = (record: CardioDraftRecord) => JSON.stringify(findInDay(record.target, day) ?? null) !== record.basis;
+        const initial = draftSchema.parse(recovered ?? fallback);
         const diverges = (record: CardioDraftRecord) => record.evidenceOnly !== 'yes' && basisChanged(record);
         const showCurrent = !!resolveAttempt && initial.submitted === 'no'
             && (initial.evidenceOnly === 'yes' || diverges(initial));
@@ -105,10 +125,6 @@ export async function openKindeCandidateCardioDraft({
                         return;
                     }
                     const retained = retainedFrom(active);
-                    if (diverges(active)) {
-                        const { submitted: _submitted, onlineAttempt: _marker, onlineRetained: _older, evidenceOnly: _only, ...snapshot } = active;
-                        retained.push(snapshot);
-                    }
                     draft.replace(draftSchema.parse({ ...currentBasis, ...fields,
                         ...(retained.length ? { onlineRetained: JSON.stringify(retained) } : {}) }));
                 },

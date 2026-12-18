@@ -12,7 +12,7 @@ import { equivalentWorkoutSnapshot } from '../sync/workoutSnapshotEquality';
 import { draftRegistry } from '../utils/draftRegistry';
 import { normalizeTimerSnapshot, stoppedWorkoutTimer, type WorkoutTimerSnapshot } from '../workoutTimerSnapshot';
 import { z } from '../zod';
-import { openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
+import { KindeDraftDiscarded, openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 import { parseKindeWorkoutSnapshot } from './kindeCandidateWorkoutSnapshot';
 
 export type KindeWorkoutOrigin = { kind: 'free' } | { kind: 'routine'; routineId: string; cycleId?: string };
@@ -115,7 +115,7 @@ function prepareClosure({ workout, review }: KindeWorkoutEdit, closure: KindeWor
 }
 
 export async function openKindeCandidateWorkoutDraft({
-    owner, revision, permitted, resolveAttempt, data, origin, expectedRaw,
+    owner, revision, permitted, resolveAttempt, verifyDraftView, data, origin, expectedRaw,
 }: KindeDraftScope & {
     data: UserData;
     origin?: KindeWorkoutOrigin;
@@ -139,10 +139,10 @@ export async function openKindeCandidateWorkoutDraft({
             version: 1, submitted: false, closing: false, expectedCloud: cloud, workout, readiness: {}, review: null,
         });
     };
-    const conflictsWithView = (record: StoredWorkoutDraft) => !equivalentWorkoutSnapshot(cloud, record.expectedCloud)
+    const conflictsWithView = (record: Pick<StoredWorkoutDraft, 'expectedCloud' | 'workout'>) => !equivalentWorkoutSnapshot(cloud, record.expectedCloud)
         || (record.expectedCloud === null && !preparedSourceCurrent(data, record.workout));
     const device = await openKindeCatalogDraft<StoredWorkoutDraft>({
-        owner, revision, permitted, resolveAttempt, key: 'draft:active-workout', expectedRaw,
+        owner, revision, permitted, resolveAttempt, verifyDraftView, key: 'draft:active-workout', expectedRaw,
         resetAfterAbort: value => ({ ...value, submitted: false, closing: false }),
         parse: value => draftSchema.parse(value),
         initialize,
@@ -151,31 +151,34 @@ export async function openKindeCandidateWorkoutDraft({
     });
     try {
         let observed = device.current();
-        if (expectedRaw !== undefined && (observed.submitted || observed.closing || observed.evidenceOnly
-            || !observed.workout.globalStartTime || !observed.expectedCloud?.globalStartTime
-            || !equivalentWorkoutSnapshot(cloud, observed.expectedCloud))) {
-            throw new Error('Ripresa automatica non verificabile. Copia conservata.');
-        }
         if (device.mayReconcileSubmitted && observed.submitted && !observed.closing && equivalentWorkoutSnapshot(cloud, observed.workout)) {
             // The exact device image is present in the verified archive.
             // Retain it independently: a later cloud refresh must not replace it.
             observed = { ...observed, expectedCloud: cloud, submitted: false };
             device.persist(observed);
         }
-        // A foreground resume can adopt the verified workout under the same lock.
-        // Store the earlier input first in the same encrypted replacement.
-        if (resolveAttempt && expectedRaw === undefined && !observed.submitted && (cloud || origin)
-            && (observed.evidenceOnly || conflictsWithView(observed))) {
-            const baseline = initialize();
-            const retained = [...(observed.onlineRetained ?? [])];
-            if (!observed.evidenceOnly) {
-                retained.push({ expectedCloud: observed.expectedCloud, workout: observed.workout,
-                    readiness: observed.readiness, review: observed.review, timer: observed.timer });
+        let adoptedCloud = false;
+        if (verifyDraftView && !observed.submitted && !observed.closing) {
+            const diverged = !observed.evidenceOnly && conflictsWithView(observed);
+            const onlineRetained = observed.onlineRetained?.filter(record => !conflictsWithView(record));
+            if (diverged || onlineRetained?.length !== observed.onlineRetained?.length) {
+                const next = diverged && (cloud || origin) ? initialize() : observed;
+                // The timer is device-only and can stay with the same active workout.
+                const sameWorkout = diverged && cloud && cloud.id === observed.workout.id
+                    && cloud.globalStartTime === observed.workout.globalStartTime;
+                const replacement = { ...next, onlineRetained, timer: sameWorkout ? observed.timer : next.timer,
+                    ...(diverged && !cloud && !origin ? { evidenceOnly: true as const } : {}) };
+                const discarded = await device.discardConflict(replacement,
+                    Boolean(onlineRetained?.length || sameWorkout || (!diverged && !next.evidenceOnly)));
+                if (discarded && diverged && !cloud && !origin) throw new KindeDraftDiscarded();
+                adoptedCloud = discarded && diverged;
+                observed = device.current();
             }
-            const timer = !observed.evidenceOnly && cloud && cloud.id === observed.workout.id
-                && cloud.globalStartTime === observed.workout.globalStartTime ? observed.timer : baseline.timer;
-            observed = { ...baseline, timer, onlineRetained: retained };
-            device.persist(observed);
+        }
+        if (expectedRaw !== undefined && !adoptedCloud && (observed.submitted || observed.closing || observed.evidenceOnly
+            || !observed.workout.globalStartTime || !observed.expectedCloud?.globalStartTime
+            || !equivalentWorkoutSnapshot(cloud, observed.expectedCloud))) {
+            throw new Error('Ripresa automatica non verificabile. Copia conservata.');
         }
         // Starting an activity cannot silently reuse a draft from another
         // routine or discard a prepared session from an earlier visit.

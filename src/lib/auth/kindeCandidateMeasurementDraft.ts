@@ -106,7 +106,7 @@ function measurementPatch(values: KindeMeasurementValues, profile?: UserProfile)
 }
 
 export async function openKindeCandidateMeasurementDraft({
-    owner, revision, permitted, resolveAttempt, date, dayAtDate, profile,
+    owner, revision, permitted, resolveAttempt, verifyDraftView, date, dayAtDate, profile,
 }: KindeDraftScope & {
     date: string;
     dayAtDate: (date: string) => NutritionDay | undefined;
@@ -123,14 +123,24 @@ export async function openKindeCandidateMeasurementDraft({
         };
     };
     const device = await openKindeCatalogDraft<RecordDraft>({
-        owner, key: 'draft_measurement', revision, permitted, resolveAttempt,
+        owner, key: 'draft_measurement', revision, permitted, resolveAttempt, verifyDraftView,
         parse: value => draftSchema.parse(value),
         initialize: () => observe(date),
         afterResolution: record => record.retained?.length
             ? { ...observe(record.date), retained: record.retained, evidenceOnly: true } : null,
     });
     try {
-        const stored = device.current();
+        let stored = device.current();
+        if (verifyDraftView && !stored.submitted) {
+            const matches = (input: z.infer<typeof draftInputSchema>) => input.basis === basisForDay(dayAtDate(input.date)) && input.profileBasis === basisForProfile(profile);
+            const diverged = !stored.evidenceOnly && !matches(stored);
+            const retained = stored.retained?.filter(matches);
+            if (diverged || retained?.length !== stored.retained?.length) {
+                const next = diverged ? observe(stored.date) : stored;
+                await device.discardConflict({ ...next, retained }, Boolean(retained?.length || (!diverged && !next.evidenceOnly)));
+                stored = device.current();
+            }
+        }
         // Keep the date of the active draft. An evidence-only record leaves
         // the picker free to open the requested day.
         const observed = observe(stored.evidenceOnly ? date : stored.date);
@@ -148,12 +158,7 @@ export async function openKindeCandidateMeasurementDraft({
                 write: values => {
                     const original = device.editable();
                     if (!resolveAttempt) { device.persist({ ...original, values }); return; }
-                    const retained = diverges(original)
-                        ? [...(original.retained ?? []), draftInputSchema.parse({
-                            date: original.date, basis: original.basis, profileBasis: original.profileBasis,
-                            hasExisting: original.hasExisting, values: original.values,
-                        })] : original.retained;
-                    device.persist({ ...observed, values, ...(retained ? { retained } : {}) });
+                    device.persist({ ...observed, values, retained: original.retained });
                 },
                 discard: device.discard, close: device.close,
             },

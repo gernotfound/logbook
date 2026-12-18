@@ -27,7 +27,7 @@ export type KindeRoutineDraft = {
 const routineValues = ({ name, exercises }: WorkoutRoutine): Values => ({ name, exercises });
 const persistedValues = (value: Values): Values => JSON.parse(JSON.stringify(value)) as Values;
 
-export async function openKindeCandidateRoutineDraft({ owner, revision, permitted, resolveAttempt, routine, routines }: KindeDraftScope & {
+export async function openKindeCandidateRoutineDraft({ owner, revision, permitted, resolveAttempt, verifyDraftView, routine, routines }: KindeDraftScope & {
     routine?: WorkoutRoutine;
     routines: readonly WorkoutRoutine[];
 }): Promise<KindeCatalogDraftController<KindeRoutineDraft>> {
@@ -36,18 +36,27 @@ export async function openKindeCandidateRoutineDraft({ owner, revision, permitte
         return { version: 1, routineId: source?.id ?? generateId('rtn'), basis, submitted: false,
             name: basis?.name ?? '', exercises: basis?.exercises ?? [] };
     };
-    const matchesBasis = (record: KindeRoutineDraftValues, archive: readonly WorkoutRoutine[]) => {
+    const matchesBasis = (record: RoutineDraftSnapshot, archive: readonly WorkoutRoutine[]) => {
         const existing = archive.find(item => item.id === record.routineId);
         return record.basis ? !!existing && equal(persistedValues(routineValues(existing)), record.basis) : !existing;
     };
     const device = await openKindeCatalogDraft<KindeRoutineDraftValues>({
-        owner, key: KEY, revision, permitted, resolveAttempt, parse: value => accountRoutineDraftSchema.parse(value),
+        owner, key: KEY, revision, permitted, resolveAttempt, verifyDraftView, parse: value => accountRoutineDraftSchema.parse(value),
         initialize: () => observed(routine),
         afterResolution: record => record.onlineRetained?.length
             ? { ...observed(), onlineRetained: record.onlineRetained, evidenceOnly: true } : null,
     });
     try {
-        const draft = device.current();
+        let draft = device.current();
+        if (verifyDraftView && !draft.submitted) {
+            const diverged = !draft.evidenceOnly && !matchesBasis(draft, routines);
+            const onlineRetained = draft.onlineRetained?.filter(record => matchesBasis(record, routines));
+            if (diverged || onlineRetained?.length !== draft.onlineRetained?.length) {
+                const next = diverged ? observed(routine ?? routines.find(item => item.id === draft.routineId)) : draft;
+                await device.discardConflict({ ...next, onlineRetained }, Boolean(onlineRetained?.length || (!diverged && !next.evidenceOnly)));
+                draft = device.current();
+            }
+        }
         const diverges = (record: KindeRoutineDraftValues) => !record.evidenceOnly && !matchesBasis(record, routines);
         const showCurrent = !!resolveAttempt && !draft.submitted && (draft.evidenceOnly || diverges(draft));
         if (routine && (draft.routineId !== routine.id || !draft.basis) && !showCurrent) {
@@ -71,8 +80,7 @@ export async function openKindeCandidateRoutineDraft({ owner, revision, permitte
                 }
                 const diverged = diverges(active);
                 const retained = [...(active.onlineRetained ?? [])];
-                if (diverged) retained.push({ routineId: active.routineId, basis: active.basis,
-                    name: active.name, exercises: active.exercises });
+
                 const basis = active.evidenceOnly || diverged ? current : active;
                 device.persist({ version: 1, routineId: basis.routineId, basis: basis.basis, submitted: false,
                     name: values.name, exercises: values.exercises,

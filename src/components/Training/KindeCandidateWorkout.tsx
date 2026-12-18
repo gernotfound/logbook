@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { KindeDraftDiscarded } from '../../lib/auth/kindeCandidateCatalogDraft';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { useWorkoutSetMutations } from '../../hooks/workout/useWorkoutSetMutations';
 import type {
@@ -120,6 +121,7 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
         setError(null);
         try { await action(); }
         catch (reason) {
+            if (reason instanceof KindeDraftDiscarded) return;
             setError(isWorkoutClockAnomalyError(reason)
                 ? 'L’orologio del dispositivo è cambiato. Correggi l’ora e riapri TheLogBook prima di terminare.'
                 : message);

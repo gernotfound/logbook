@@ -8,7 +8,7 @@ import { equivalentWorkoutSnapshot } from '../sync/workoutSnapshotEquality';
 import { draftRegistry } from '../utils/draftRegistry';
 import { parseManualDuration } from '../utils/duration';
 import { z } from '../zod';
-import { KindeDraftConflictError, openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
+import { KindeDraftConflictError, KindeDraftDiscarded, openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 import { parseKindeWorkoutSnapshot } from './kindeCandidateWorkoutSnapshot';
 
 const workoutSchema = z.unknown().transform((value): WorkoutSession => parseKindeWorkoutSnapshot(value));
@@ -43,7 +43,7 @@ export type KindeHistoryWorkoutDraft = {
 };
 
 export async function openKindeCandidateHistoryWorkoutDraft({
-    owner, revision, permitted, resolveAttempt, history, workoutId,
+    owner, revision, permitted, resolveAttempt, verifyDraftView, history, workoutId,
 }: KindeDraftScope & {
     history: UserData['history'];
     workoutId?: string;
@@ -60,10 +60,10 @@ export async function openKindeCandidateHistoryWorkoutDraft({
             },
         },
     });
-    const matchesBasis = (record: StoredHistoryDraft, archive: UserData['history']) =>
+    const matchesBasis = (record: Pick<StoredHistoryDraft, 'expected'>, archive: UserData['history']) =>
         equivalentWorkoutSnapshot(archive?.find(workout => workout.id === record.expected.id), record.expected);
     const device = await openKindeCatalogDraft<StoredHistoryDraft>({
-        owner, revision, permitted, resolveAttempt, key: 'draft:history-workout',
+        owner, revision, permitted, resolveAttempt, verifyDraftView, key: 'draft:history-workout',
         parse: value => draftSchema.parse(value),
         initialize: () => {
             if (!requested) throw new Error('Nessuna seduta dello storico da modificare.');
@@ -73,7 +73,20 @@ export async function openKindeCandidateHistoryWorkoutDraft({
             ? { ...observed(record.expected), onlineRetained: record.onlineRetained, evidenceOnly: true } : null,
     });
     try {
-        const draft = device.current();
+        let draft = device.current();
+        if (verifyDraftView && !draft.submitted) {
+            const diverged = !draft.evidenceOnly && !matchesBasis(draft, history);
+            const onlineRetained = draft.onlineRetained?.filter(record => matchesBasis(record, history));
+            if (diverged || onlineRetained?.length !== draft.onlineRetained?.length) {
+                const source = requested ?? history?.find(workout => workout.id === draft.expected.id);
+                const next = diverged && source ? observed(source) : draft;
+                const discarded = await device.discardConflict({ ...next, onlineRetained,
+                    ...(diverged && !source ? { evidenceOnly: true as const } : {}) },
+                    Boolean(onlineRetained?.length || (!diverged && !next.evidenceOnly)));
+                if (discarded && diverged && !source) throw new KindeDraftDiscarded();
+                draft = device.current();
+            }
+        }
         const diverges = (record: StoredHistoryDraft) => !record.evidenceOnly && !matchesBasis(record, history);
         const showCurrent = !!resolveAttempt && !draft.submitted && (draft.evidenceOnly || diverges(draft));
         if (workoutId !== undefined && draft.expected.id !== workoutId && !showCurrent) {
@@ -105,7 +118,6 @@ export async function openKindeCandidateHistoryWorkoutDraft({
                     if (!resolveAttempt) { device.persist({ ...active, edit }); return; }
                     const diverged = diverges(active);
                     const retained = [...(active.onlineRetained ?? [])];
-                    if (diverged) retained.push({ expected: active.expected, edit: active.edit });
                     const basis = active.evidenceOnly || diverged ? current : active;
                     device.persist({ version: 1, expected: basis.expected, edit, submitted: false,
                         ...(retained.length ? { onlineRetained: retained } : {}) });

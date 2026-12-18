@@ -317,6 +317,8 @@ it('pins every page and preserves the prior archive if a later page changes or f
     expect((await readOnlineLocalArchive(scope)).documents).toHaveLength(9);
 });
 
+// Real SQLite, KEK and a nine-shard bulk exceed the isolated runner's 5s
+// default when the two CI workers contend. The assertions are unchanged.
 it('round trips the real owner vault through the actual SQLite commit, receipt and scan cores', async () => {
     await withFixture(async (db: InstanceType<typeof D1SqliteAdapter>) => {
         await finishOnlineConversion(makeEnv(db), { uid, authenticated: true, emailVerified: true, csrfVerified: true,
@@ -414,7 +416,7 @@ it('round trips the real owner vault through the actual SQLite commit, receipt a
                 .not.toContain('height');
         } finally { adk.fill(0); }
     });
-});
+}, 15_000);
 
 it('a renewed Recovery generation cannot replay the former intent or adopt an unpinned snapshot', async () => {
     const intent = await stage();
