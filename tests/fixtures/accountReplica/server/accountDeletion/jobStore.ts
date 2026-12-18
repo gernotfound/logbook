@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { FieldPath, FieldValue, Timestamp, type QueryDocumentSnapshot, type Transaction } from '../../../localAdminRecords';
+import { FieldPath, FieldValue, Timestamp, type QueryDocumentSnapshot, type Transaction } from '../../../localAdminRecords.js';
 import { adminAuth, adminDb } from './adminClient.js';
 import { completedDeletionPurgeAfter } from './retention.js';
 import { removeHealthConsentStateForDeletedAccount } from '../healthConsent/withdrawal.js';

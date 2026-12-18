@@ -1,4 +1,4 @@
-import { Timestamp, type DocumentReference, type QueryDocumentSnapshot } from '../../../localAdminRecords';
+import { Timestamp, type DocumentReference, type QueryDocumentSnapshot } from '../../../localAdminRecords.js';
 import { adminDb } from './adminClient.js';
 import type { AccountDeletionJob } from './types.js';
 

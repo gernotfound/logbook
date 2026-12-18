@@ -1,4 +1,4 @@
-import type { DocumentSnapshot, QueryDocumentSnapshot, Transaction } from '../../../localAdminRecords';
+import type { DocumentSnapshot, QueryDocumentSnapshot, Transaction } from '../../../localAdminRecords.js';
 
 export interface AdminQuery {
   id: string;

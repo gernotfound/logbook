@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Timestamp, FieldValue, FieldPath, type DocumentData, type QueryDocumentSnapshot, type Transaction } from '../../../localAdminRecords';
+import { Timestamp, FieldValue, FieldPath, type DocumentData, type QueryDocumentSnapshot, type Transaction } from '../../../localAdminRecords.js';
 import { adminDb } from '../accountDeletion/adminClient.js';
 import { PRIVATE_ACCOUNT_COLLECTIONS } from '../accountDeletion/types.js';
 

@@ -1,4 +1,4 @@
-import { Timestamp, type DocumentData, type Transaction } from '../../../localAdminRecords';
+import { Timestamp, type DocumentData, type Transaction } from '../../../localAdminRecords.js';
 import { adminDb } from '../accountDeletion/adminClient.js';
 import { LEGAL_VERSIONS } from '../../../../../src/lib/legalVersions.js';
 import { queueHealthDataErasureInTransaction } from './erasure.js';
