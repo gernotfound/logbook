@@ -6,7 +6,7 @@
 
 1. **Dominio:** un'unica implementazione di operazioni business, proiezione, schema, clock causali, AEAD e parsing, senza dipendenze da UI, rete o provider.
 2. **Vault:** archivio owner-scoped, chiave device indipendente e journal IndexedDB durevole, con lock/replay/ACK transazionale. Non sostituire owner o chiavi a seguito di errori.
-3. **Porte per responsabilità:** sessione e consenso, ADK effimera, replica control/read/commit/receipt, checkpoint completo, diritti/erasure e catalogo. Niente adapter generici opzionali o fallback fra provider.
+3. **Porte per responsabilità:** sessione e consenso, ADK effimera, lettura alla revisione corrente, commit e ricevuta P4, diritti/erasure e catalogo. Niente adapter generici opzionali o fallback fra provider.
 4. **Composizione:** guest locale e account Kinde verificato hanno capability distinte; un toggle UI non concede grant o chiave. Nessun doppio writer.
 5. **Manutenzione:** conservare formati realmente supportati e regressioni pertinenti. Rimuovere dipendenze o suite solo con censimento di chiamanti, import dinamici, workflow e prova di copertura equivalente; nessuna compatibilità pre-lancio.
 
@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | UI / principal | [main.tsx](../../src/main.tsx), [App.tsx](../../src/App.tsx), [lifecycle fitness](../../src/contexts/auth/useKindeCandidateFitnessLifecycle.ts) | Guest e account Kinde fitness nella baseline aperta; modalità e ammissione v2 selezionate e verificate separatamente |
 | Operazioni device | [realm](../../src/lib/auth/kindeCandidateFitnessRealm.ts), [writer](../../src/lib/auth/kindeCandidateDomainIntent.ts) | Guest offline; account online → transazione vault → pending di recupero per owner → ricevuta verificata; nessun writer offline account |
-| Replica | [commit](../../src/lib/sync/cloudReplicaCommit.ts), [delivery](../../src/lib/sync/cloudReplicaDurableDelivery.ts), [transport](../../src/lib/sync/cloudReplicaTransport.ts) | SQL CAS, receipt autentica e ACK IndexedDB distinti; [merge puro](../../src/lib/sync/cloudMergeEngine.ts) e [protocollo causale](../../src/lib/sync/replicaProtocol.ts) condivisi |
+| Sincronizzazione account P4 | [trasporto](../../src/lib/sync/onlineSessionTransport.ts), [intenti locali V6](../../src/lib/sync/onlineSessionLocal.ts), [transazione D1](../../cloudflare/api/online-session-store.mjs) | Scansione completa con revisione verificata, controllo atomico della revisione e ricevuta vincolata al singolo intento |
 | Chiavi e consenso | [accesso ADK](../../src/lib/sync/cloudflareAccountKeyCandidate.ts), [Worker chiavi](../../cloudflare/api/cloud-key-worker.mjs), [session gate](../../cloudflare/auth/session-gate.mjs) | Sessione, CSRF, generazione, consenso; ADK account online distinta dalla chiave device, non persistita in singleton/IndexedDB/DTO |
 | Autorizzazione, erasure, Recovery | [route policy](../../cloudflare/api-route-policy.mjs), [Worker SQL](../../cloudflare/api/worker.mjs), [registro indipendente](../../cloudflare/recovery/), [job](../../cloudflare/jobs/) | Enforcement Worker+SQL, recovery anti-resurrection indipendente; nessun cron o DELETE Production senza mandato e prove |
 | Catalogo, hydration e portabilità | [catalogo statico](../../src/lib/catalog/staticCatalogAdapter.ts), [backup device](../../src/lib/db/deviceBackupSnapshot.ts), [backup account](../../src/lib/auth/kindeCandidatePortableBackup.ts), [restore](../../src/lib/auth/kindeCandidateRestore.ts) | Reader espliciti, copertura e provenienza dichiarate; dati corrotti/incompleti non equivalgono a archivio vuoto |
@@ -36,9 +36,9 @@ Preservare la presentazione e l'UX pre-migrazione secondo il [Design System](../
 ## Matrice di prove e ordine di lavoro
 
 - [Import boundary](../../tests/isolated/sync/kindeCandidateImportBoundary.test.ts) e [guest journal](../../tests/isolated/sync/guestJournalTransportBoundary.test.ts): confinamento, anche dei chunk asincroni. Distinguere grafo sorgente, bundle effettivo e comportamento distribuito.
-- [Commit replica](../../tests/isolated/sync/cloudReplicaCommit.test.ts): equivalenza business decrittata, replay, concorrenza, lost ACK; nessun ACK fittizio.
+- [Archivio e intenti P4](../../tests/isolated/sync/onlineSessionLocal.test.ts) e [Worker P4](../../tests/cloudflare/cf02-online-session-candidate.mjs): revisione, commit atomico, risposta persa e sicurezza di sessione.
 - [ADR-2](cloudflare-trust-boundaries.md): rifiuti server, race A→B→A, revoca, diritti, cancellazione e Recovery.
-- Esercitare il percorso completo Kinde → consenso → vault/ADK → journal → Worker/D1 → receipt/ACK → secondo browser/device con fixture locali/CI; nessuna D1 remota di test. Prima dell'apertura verificare Safari/PWA fisici, quote Free, abuse, backup/restore e gate legali secondo la guida corrente.
+- Esercitare Kinde → consenso → vault/ADK → intento V6 → commit D1 → ricevuta e rilettura. Verificare che un login da un secondo dispositivo sostituisca la sessione precedente. Usare fixture locali/CI e le verifiche di rilascio indicate nella guida operativa.
 
 Preservare tutti i gate obbligatori, inclusi il controllo anti-reintroduzione delle sorgenti dismesse, il prototipo CF-00 locale e i controlli analytics/privacy. Nessun ripristino di ambienti remoti di test, seed o deploy automatico di risorse. Le informative e l'effettiva configurazione di Web Analytics vanno allineate nel percorso compliance dedicato. Per manutenzione delle verifiche residue leggere il contratto specialistico **solo se pertinente al mandato**, non per il normale sviluppo. Lo storico è già in Git; non recuperarlo per ricostruire il piano corrente.
 

@@ -78,7 +78,7 @@ export function prepareCloudflareCommit(
     if (lastSeq < 1) throw new CloudReplicaStaleSnapshotError();
     // TypeScript Pick does not strip runtime properties. A persisted
     // ReplicaIdentity also carries lease/checkpoint timestamps: never spread
-    // those into the strict public writer or the HTTP replica DTO.
+    // those into the strict P3 commit metadata or the isolated replica DTO.
     const replicaTuple = {
         slot: replica.slot, replicaId: replica.replicaId, generation: replica.generation,
     };

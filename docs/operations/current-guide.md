@@ -73,7 +73,7 @@ Per le verifiche di dettaglio usare [account guest](../../.agents/rules/account-
 
 ## Completamento della migrazione dopo il cutover
 
-**Account pubblici:** [P4](../../.agents/rules/account-online-sync.md), una sessione attiva e dato server autorevole. Niente migrazione V5/P3, registrazione di repliche o reset impliciti. Ospite offline invariato, bozze protette e nessun reinvio automatico fra sessioni. Stato: #1063. Informative #1843 dopo stabilizzazione; non pubblicare o cambiare versioni legali ora.
+**Account pubblici:** [P4](../../.agents/rules/account-online-sync.md), una sessione attiva e dato server autorevole. Il gateway e il Worker D1 standard rifiutano i percorsi account P3 ritirati (#1857). Le regressioni P3 restano isolate. L’account P4 si apre senza registrare repliche e senza migrare archivi V5. Ospite offline invariato, bozze protette e nessun reinvio automatico fra sessioni. Stato: #1063. Informative #1843 dopo stabilizzazione; non pubblicare o cambiare versioni legali ora.
 
 Seguire la tabella vigente della #1063: parità grafico-funzionale GO-1; Auth/trasferimento; sync, guest offline, account online con recovery delle interruzioni e dispositivi; diritti/lifecycle; Recovery e Free essenziali; accettazione tecnica e rilascio. C0–C5 sono categorie di prove residue, non un nuovo gate per ripetere il cutover. GO-5b separato, E dopo priorità funzionale. Nessuna spunta da solo merge/deploy.
 

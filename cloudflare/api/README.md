@@ -6,16 +6,17 @@
 
 **Stato di riferimento:** dopo il cutover autorizzato del 12/12/2026, il selettore versionato `fitness` inoltra le route inventariate al confine v2 e non espone direttamente i Worker privati. La modalità `identity` continua a negare le route fitness con 404. Per le sessioni usare il [contratto Auth corrente](auth-session-candidate.md#confine-pubblico-corrente); per rilascio, autorizzazioni e prove residue vedere la [guida corrente](../../docs/operations/current-guide.md) e [#1063](https://github.com/gernotfound/logbook/issues/1063). Worker privato distribuito, binding o selettore non dimostrano autorizzazione del singolo account o stato live: verificare il provider.
 
-**Route authorization boundary:** `cloudflare/api-route-policy.mjs` is the shared allowlist and scope classification used by the public first-party D1 gateway, private `AUTH_GATE` and replica API's defensive checks of internal claims. It keeps `/v1/auth/logout` internal, distinguishes identity-only rights/withdrawal from verified-email fitness/initial consent, and marks routes that require CSRF. Its per-route byte ceilings reject excessive declared requests at the gateway and bound the replica and consent HTTP readers; empty-body routes retain their independent stream-draining guards. `Content-Length` is never proof of the actual stream length. Replica API JSON reads also have a 2-second per-read idle bound and 15-second total bound, matching the existing body-reader budget and browser cloud-request budget respectively. A timed-out body returns 408, while oversize and read failures remain fail-closed; cancellation is best-effort and never delays the response. The private Workers still own schema, session, owner, consent and recovery readbacks; a policy entry alone never grants access or publishes a Worker binding. Runtime-backed negative tests enforce the independently reviewed route set. A new route must be assigned exposure, scope and budget deliberately before either gateway can accept it.
+**Route authorization boundary:** `cloudflare/api-route-policy.mjs` is the shared allowlist and scope classification used by the public first-party D1 gateway, private `AUTH_GATE` and document API's defensive checks of internal claims. It keeps `/v1/auth/logout` internal, distinguishes identity-only rights/withdrawal from verified-email fitness/initial consent, and marks routes that require CSRF. Its per-route byte ceilings reject excessive declared requests at the gateway and bound the document and consent HTTP readers; empty-body routes retain their independent stream-draining guards. `Content-Length` is never proof of the actual stream length. Document API JSON reads also have a 2-second per-read idle bound and 15-second total bound, matching the existing body-reader budget and browser cloud-request budget respectively. A timed-out body returns 408, while oversize and read failures remain fail-closed; cancellation is best-effort and never delays the response. The private Workers still own schema, session, owner, consent and recovery readbacks; a policy entry alone never grants access or publishes a Worker binding. Runtime-backed negative tests enforce the independently reviewed route set. A new route must be assigned exposure, scope and budget deliberately before either gateway can accept it.
 
-**Account pubblici:** usare il [contratto P4](../../.agents/rules/account-online-sync.md), con una sessione attiva e senza registrazioni di repliche. Il Worker distribuito rifiuta claim, ritiro, stato e annullamento delle repliche, oltre ai vecchi percorsi di lettura e scrittura. Il limite di cinque membership e gli slot causali appartengono agli adattatori storici usati nelle sole prove isolate. Le migrazioni e i controlli di cancellazione conservano lo schema esistente.
+**Account pubblici:** usare il [contratto P4](../../.agents/rules/account-online-sync.md), con una sessione attiva e senza registrazioni di repliche. Il Worker distribuito rifiuta claim, ritiro, stato e annullamento delle repliche, oltre ai vecchi percorsi di lettura e scrittura. Il limite di cinque membership e gli slot causali appartengono agli adattatori storici usati nelle sole prove isolate. Le migrazioni e i controlli di cancellazione conservano lo schema esistente. Per le prove isolate sul vecchio trasporto consultare il [riferimento storico](replica-consent-candidate.md).
 
 ## Guida alla lettura selettiva
 
 | Boundary | Documento |
 |---|---|
 | Account/sessione Kinde, HTTP bridge e OAuth fidato | [Auth e sessione candidate](auth-session-candidate.md) |
-| Dati cifrati, rights-only, consenso, schema e custodia chiavi | [Replica e consenso candidate](replica-consent-candidate.md) |
+| Lettura account, intenti cifrati, commit e ricevute | [Contratto online P4](../../.agents/rules/account-online-sync.md) |
+| Consenso e chiavi account | [Contratto salute Cloudflare](../../.agents/rules/health-cloudflare-candidate.md) |
 | Erasure CF-06 e osservazione attività identity-only | [Erasure e attività candidate](erasure-candidate.md) |
 
 Queste sezioni conservano contratti e prove tecniche del candidato: leggere quelle pertinenti insieme ai gate di autorizzazione qui sotto. Per riprendere il lavoro usare la [guida operativa corrente](../../docs/operations/current-guide.md) e la [#1063](https://github.com/gernotfound/logbook/issues/1063). I checkpoint passati sono nella cronologia Git, non attestano il runtime corrente; verificare codice e provider prima di operare.
@@ -44,34 +45,9 @@ succeeded without an authoritative response. The public Kinde frontend uses its 
 
 ## Review: recheck the actual session at D1 transaction time
 
-The internal `AUTH_GATE` now includes the SHA-256 digest of the current
-opaque session in its **private** claims for sync routes as well as
-identity-only routes. Neither the client nor its JSON body can supply this
-value. Both ciphertext commits and replica membership mutations use
-`cloudflare/auth/session-write-fence.mjs` inside the **first SQL INSERT**
-of their atomic D1 batch: a revoked/expired session, changed account epoch,
-disabled/unverified principal or mismatched owner forces the existing
-`request_hash` CHECK to abort the complete batch. It cannot create
-a document, receipt or new replica grant after a logout that committed
-before this SQL statement. The original 0001..0004 schemas are unchanged.
+The private `AUTH_GATE` includes the hashed session token in its claims. The P4 [store](online-session-store.mjs) uses it to authorize reads and writes in D1 alongside the authenticated owner, session epoch, consent revision and Recovery generation. A checked session at the gateway alone cannot authorize later SQL. The hash stays out of client DTOs.
 
-**Read-side follow-up in the historical implementation increment:** snapshot, paginated scan, replica
-control, historical receipts/status, checkpoint-clock validation and error
-reconciliation now require the same live session hash in their authorizing
-SQL query. Protected reads use `withSession('first-primary')`; multiple
-SELECTs are batched in a single D1 transaction so no unauthenticated page
-can escape after an earlier authorization query. A revoked/expired/foreign
-token or a changed account epoch yields no business result or ACK. The
-session hash never appears in the HTTP request body, response or log.
-
-A revocation that commits **before the relevant D1 transaction** blocks
-the next protected read or write. This is not an absolute guarantee that
-an already-running response can be recalled if logout occurs *after* that
-transaction's snapshot, or that committed receipts should be discarded.
-Consent withdrawal/erasure, global logout and account deletion still need
-their own transactional protocol. Tests here run against synthetic
-SQLite, not the deployed Workers/D1 runtime; CPU, quotas, mobile recovery
-and the actual frontend flow remain release blockers.
+A session revocation committed before the protected transaction blocks that transaction. A response already produced by an authorized transaction cannot be recalled. Withdrawal and account deletion have separate lifecycles. Membership writes and causal receipts belong to the isolated P3 fixture.
 
 ## Kinde identity proof — helper interni del percorso OAuth montato
 

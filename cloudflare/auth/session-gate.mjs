@@ -1,5 +1,5 @@
-// Private, read-only Auth service binding for the candidate D1 replica API.
-// Only a future trusted Auth issuer may create/revoke these sessions.
+// Private, read-only Auth service binding for the D1 document API.
+// The trusted Kinde session lifecycle owns session issuance and revocation.
 // This Worker has no public route and cannot mint an identity on request.
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
 import { CANDIDATE_PILOT_ATTESTATION_PATH, PUBLIC_FITNESS_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_VALUE, PUBLIC_FITNESS_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../api-route-policy.mjs';

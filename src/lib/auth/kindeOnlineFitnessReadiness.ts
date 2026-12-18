@@ -39,9 +39,8 @@ type Options = {
 type Snapshot = Awaited<ReturnType<typeof readOnlineFitnessSnapshot>>;
 type EditorBase = Readonly<{ revision: number; recoveryGeneration: number; sessionWitness: string }>;
 
-/** Scoped P4 readiness for the replacement account runtime. This is not a
- * global owner grant or a switch from P3; the coordinated cutover must select
- * it only once all readers, guest transfer, rights and writers support P4.
+/** Scoped readiness for the public P4 account realm. Use the resulting proof
+ * only for the owner and session verified by this operation.
  * A new trusted read is required after an observed disconnect, including an
  * offline/online bounce during bootstrap. The ADK never leaves this operation. */
 type ScopedOnlineAccess = {

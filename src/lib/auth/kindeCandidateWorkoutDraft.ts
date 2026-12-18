@@ -193,7 +193,7 @@ export async function openKindeCandidateWorkoutDraft({
         };
         const verify = () => { device.current(); };
         // P4 is already registered by the shared device controller.
-        // Keep the old workout-only registration for P3 until cutover.
+        // The workout-only registration serves the isolated P3 path.
         if (!resolveAttempt) draftRegistry.register(verify);
         const unregisterRecovery = !resolveAttempt ? requiredUpdateRecoveryRegistry.register(verify) : undefined;
         const close = () => {
