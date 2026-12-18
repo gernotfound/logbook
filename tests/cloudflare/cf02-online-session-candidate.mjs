@@ -5,7 +5,7 @@ import { runOneHealthErasureStep } from '../../cloudflare/jobs/health-erasure-wo
 import { TERMINAL_HEALTH_ERASURE_PROVEN_SQL } from '../../cloudflare/sql/terminal-health-erasure-proof.mjs';
 import { withFixture, owner, makeEnv, attempt, call } from './cf02-documents-fixture.mjs';
 import { onlineBatchHash } from '../../cloudflare/api/online-session-contract.mjs';
-import { commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage, writeOnlineBulk } from '../../cloudflare/api/online-session-store.mjs';
+import { commitOnlineSessionBatch, writeOnlineBulk } from '../../cloudflare/api/online-session-store.mjs';
 import { finishOnlineConversion, readOnlineProtocolState } from '../../cloudflare/api/online-conversion-store.mjs';
 import { activateFixture, claims, conversionScope, input, receiptQuery, replaceSession, snapshot, witness } from './cf02-online-session-fixture.mjs';
 
