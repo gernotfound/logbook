@@ -355,7 +355,7 @@ it('round trips the real owner vault through the actual SQLite commit, receipt a
             expect(await resumeOnlineLocalSave(scope, adk, firstTransport)).toBe('acknowledged');
             expect(firstTransport.commit).toHaveBeenCalledTimes(1);
             expect((await readOnlineLocalArchive(scope)).serverRevision).toBe(2);
-            const pending = await stageOnlineLocalSave(scope, 2, [{ path: '', business: root('172') }], adk);
+            await stageOnlineLocalSave(scope, 2, [{ path: '', business: root('172') }], adk);
             setToken(2);
             const nextClaims = await newSession(token(2), 10);
             const replacement = await capture();

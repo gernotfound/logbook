@@ -3,7 +3,7 @@ import { withKindeHostedPwa } from './kindeHostedFixture';
 import { openKindeAccountArchive } from './kindeReplicaFixture';
 import { acceptHealthConsent, sealedSlotValue, sealedSlotValues, signIn } from './kindePwaAccountFlow';
 
-test('the real P4 App preserves an incomplete encrypted plan through navigation, reload and a new session', async ({ browser }) => {
+test('the real P4 App preserves an incomplete encrypted plan through navigation and reload, then discards it after a new login', async ({ browser }) => {
     test.setTimeout(120_000);
     await withKindeHostedPwa(browser, async ({ first, second, receipts, onlineActivationReceipts, activeReplicaCount }) => {
         await first.bringToFront();
@@ -43,9 +43,11 @@ test('the real P4 App preserves an incomplete encrypted plan through navigation,
         await first.reload();
         await signIn(first);
         await openKindeAccountArchive(first, 'nutrition', 'Pianificazione');
-        await expect(notes).toHaveValue(value);
+        await expect(notes).toHaveValue('');
         await expect(days).toHaveValue('');
+        expect(await rawDraft()).toEqual([]);
         expect(receipts()).toBe(0);
+        await notes.fill(value);
         await days.fill('3');
         await first.getByRole('button', { name: 'Salva pianificazione' }).click();
         await expect.poll(receipts).toBe(1);
@@ -119,19 +121,17 @@ test('P4 shows the current profile when a saved field diverges and saves only a 
         await signIn(first);
         await openKindeAccountArchive(first, 'data', 'Biometria');
         await expect(height).toHaveValue('190');
-        await expect(dob).toHaveValue('2000-01-01');
+        await expect(dob).toHaveValue('');
         await expect(first.getByText(/Per i campi in conflitto sono visibili i dati attuali/)).toHaveCount(0);
         await expect(first.getByRole('button', { name: /Confronta bozza/ })).toHaveCount(0);
-        const kept = await rawDraft();
-        expect(kept).toHaveLength(1);
-        expect(kept[0]).not.toBe(original[0]);
+        expect(await rawDraft()).toEqual([]);
         expect(receipts()).toBe(1);
 
         await height.fill('191');
         await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
         await expect.poll(receipts).toBe(2);
         await expect(height).toHaveValue('191');
-        await expect(dob).toHaveValue('2000-01-01');
+        await expect(dob).toHaveValue('');
         await expect.poll(rawDraft).toEqual([]);
     }, { onlineAccount: true });
 });
