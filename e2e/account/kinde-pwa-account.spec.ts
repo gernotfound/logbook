@@ -1019,7 +1019,7 @@ test('P4 shows the current profile when a saved field diverges and saves only a 
         await expect.poll(receipts).toBe(2);
         await expect(height).toHaveValue('191');
         await expect(dob).toHaveValue('2000-01-01');
-        await expect.poll(async () => (await rawDraft())[0]).toMatch(/^tlb-sealed:v1:/);
+        await expect.poll(rawDraft).toEqual([]);
     }, { onlineAccount: true });
 });
 
