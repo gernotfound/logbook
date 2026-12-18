@@ -9,5 +9,5 @@ export function KindeCandidateJournalStatus({ state }: { state: State }) {
     }
     if (state.phase !== 'recheck-required' && state.phase !== 'offline-pending'
         && (state.phase !== 'ready' || !state.hasPendingJournal)) return null;
-    return <p role="status">Modifiche salvate sul dispositivo. Conferma cloud in attesa.</p>;
+    return <p role="status">Salvataggio online non confermato</p>;
 }

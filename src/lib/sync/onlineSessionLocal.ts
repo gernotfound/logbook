@@ -29,6 +29,7 @@ import { compareRecoveryDocuments, applyRecoveryChoices, recoverySelectionSchema
 import { onlineDraftLedgerSchema, newOnlineDraftLedger, newOnlineAttemptId, prepareOnlineDraftAttempt,
     settleOnlineDraftAttempt, classifyOnlineDraftAttempt, onlineDraftTarget, readOnlineDraftTarget, type OnlineDraftEffect, type OnlineDraftAttempt,
     type RegisterOnlineDraftAttempt } from './onlineDraftAttempt';
+import { discardUnsentDraftsOfReplacedSession } from './replacedSessionDrafts';
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const path = z.string().regex(/^(?:(?:history_months|nutrition_months)\/[0-9]{4}-(?:0[1-9]|1[0-2]))?$/);
@@ -645,10 +646,13 @@ export async function readCompleteOnlineSnapshot(scope: Scope, accountKey: Uint8
 }
 
 /**
- * Refresh from the server, not from stale local business. A pending old
- * session is quarantined in the same encrypted owner record (never restaged).
- * An exact committed receipt permits removal only alongside a fresh full
- * snapshot; it never installs the old batch as today's authoritative state.
+ * Refresh from the server, not from stale local business. A pending save of
+ * the same session is quarantined when its receipt is not a commit. A replaced
+ * session discards that unsent editor draft instead, after the receipt is
+ * read: no recovery choice, no resend. An exact committed receipt permits
+ * removal only alongside a fresh full snapshot; it never installs the old
+ * batch as today's authoritative state. A receipt that cannot be read leaves
+ * the draft untouched.
  */
 export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, transport: OnlineSessionRefreshTransport,
     validateSnapshot: (snapshot: Pick<Archive, 'documents'>) => void) {
@@ -671,7 +675,11 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
                 checkCurrent(scope);
                 if (proof.outcome === 'retryable') return 'pending';
             }
-            if (proof?.outcome !== 'committed') {
+            const sessionReplaced = !!before && before.sessionWitness !== scope.sessionWitness;
+            // The old session's editor draft is not a recovery choice once the
+            // receipt shows it never committed. Same-session uncertainty still
+            // keeps the encrypted preimage for an explicit decision.
+            if (proof?.outcome !== 'committed' && !(sessionReplaced && proof)) {
                 // The durable pending record and its preimages are read from
                 // the same authenticated archive; the transaction below
                 // requires that archive to remain unchanged until quarantine.
@@ -707,6 +715,16 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
         // or that its target is still safe to clear in the new generation.
         const draftAttempts = before && before.recoveryGeneration !== scope.recoveryGeneration && settledAttempts
             ? { ...settledAttempts, archiveId: newOnlineAttemptId() } : settledAttempts;
+        const sessionReplaced = !!before && before.sessionWitness !== scope.sessionWitness;
+        if (sessionReplaced && (!pending || proof)) {
+            await discardUnsentDraftsOfReplacedSession({
+                owner: scope.owner,
+                consentRevision: scope.consentRevision,
+                permitted: () => { checkCurrent(scope); return true; },
+                dropAttemptId: proof?.outcome === 'committed' ? null : pending?.batch.batchId ?? null,
+                keepAttemptId: proof?.outcome === 'committed' ? pending?.batch.batchId ?? null : null,
+            });
+        }
         await updateArchiveRecord<unknown>(scope.owner, currentRaw => {
             checkCurrent(scope);
             const current = currentRaw === undefined ? undefined : parseArchive(currentRaw, scope.owner);
