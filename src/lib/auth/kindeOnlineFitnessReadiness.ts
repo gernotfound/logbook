@@ -12,7 +12,7 @@ import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { unlockVaultForOwner } from '../sync/secureArchiveSession';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import { getArchiveRecord } from '../sync/secureArchiveRepository';
-import { assertGuestKindeSourceCiphertextUnchanged, inspectGuestKindeSourceCiphertextStatus } from '../sync/guestKindeSourceCiphertext';
+import { assertGuestKindeSourceCiphertextUnchanged, assertGuestKindeTransferredSourceSettled, inspectGuestKindeSourceCiphertextStatus } from '../sync/guestKindeSourceCiphertext';
 import { createGuestKindeD1ReadFence } from './kindeCandidateGuestTransferD1ReadFence';
 import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransferPreflight';
 import { captureOnlineLocalSession, prepareOnlineFitnessArchive, readOnlineFitnessSnapshot,
@@ -113,7 +113,13 @@ async function withKindeOnlineScope<T>(
                     || escrow.handoff.consentRevision !== principal.healthConsentRevision) throw new KindeCandidateBoundaryError();
                 await authorizeGuestAdmission(escrow.handoff.intentId);
                 if (mode === 'guest-import') {
-                    await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scope.current);
+                    const existingImport = existing === undefined ? undefined
+                        : parseOnlineRecoveryArchive(existing, scope).guestImport;
+                    if (existingImport?.state === 'complete' || existingImport?.state === 'empty') {
+                        await assertGuestKindeTransferredSourceSettled(escrow.guestCiphertextDigest, scope.current);
+                    } else {
+                        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scope.current);
+                    }
                 }
                 requireOnline(scope.current);
             }

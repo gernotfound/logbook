@@ -41,6 +41,15 @@ describe('candidate guest-bound OAuth start (no data transfer)', () => {
             headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
         },
     );
+    const signedOut = () => new Response(JSON.stringify({ error: 'unauthorized' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+    });
+    const retrySend = (register: () => Response | Promise<Response>) =>
+        vi.fn<typeof fetch>().mockImplementation(async route => {
+            if (route === '/api/auth/session') return signedOut();
+            return register();
+        });
     const options = (source: Awaited<ReturnType<typeof inspectKindeGuestTransferSource>>,
         mode: 'login' | 'register', send: typeof fetch, navigate: (url: string) => void) => ({
         source, mode, issuerOrigin, appOrigin, send, navigate, stillCurrent: () => true,
@@ -78,14 +87,14 @@ describe('candidate guest-bound OAuth start (no data transfer)', () => {
         const originalGuest = await get(guestKey);
         const originalReservation = localStorage.getItem('logbook:v2:guest:kinde-transfer-intent');
         sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
-        const send = vi.fn<typeof fetch>().mockResolvedValue(accepted(hosted('register')));
+        const send = retrySend(() => accepted(hosted('register')));
         const navigate = vi.fn<(url: string) => void>();
         await expect(retryOriginalKindeGuestRegistrationOAuth({
             issuerOrigin, appOrigin, send, navigate, stillCurrent: () => true,
         })).resolves.toBeUndefined();
-        expect(send).toHaveBeenCalledTimes(1);
-        expect(send.mock.calls[0][0]).toBe('/api/auth/kinde/register');
-        expect(new Headers(send.mock.calls[0][1]?.headers)
+        expect(send.mock.calls.some(call => call[0] === '/api/auth/session')).toBe(true);
+        expect(send.mock.calls.at(-1)?.[0]).toBe('/api/auth/kinde/register');
+        expect(new Headers(send.mock.calls.at(-1)?.[1]?.headers)
             .get('x-logbook-guest-transfer-intent')).toBe(intent.id);
         expect(navigate).toHaveBeenCalledWith(hosted('register'));
         expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBe(originalReservation);
@@ -96,12 +105,37 @@ describe('candidate guest-bound OAuth start (no data transfer)', () => {
         expect(await get('logbook:v2:user:guest')).toBeUndefined();
     });
 
+    it('refuses a new hosted attempt when the original Kinde identity is already verified', async () => {
+        const source = await inspectKindeGuestTransferSource();
+        await reserveKindeGuestTransferIntent(source, 'register');
+        const originalGuest = await get(guestKey);
+        sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
+        document.cookie = '__Host-logbook_csrf=' + 'A'.repeat(43);
+        const send = vi.fn<typeof fetch>().mockImplementation(async route => {
+            if (route === '/api/auth/session') {
+                return new Response(JSON.stringify({
+                    authenticated: true, uid: 'k_' + 'A'.repeat(43),
+                    emailVerified: true, fenceEpoch: 1, healthConsentRevision: 1,
+                }), { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+            }
+            throw new Error('A verified identity must not start a second registration');
+        });
+        const navigate = vi.fn<(url: string) => void>();
+        await expect(retryOriginalKindeGuestRegistrationOAuth({
+            issuerOrigin, appOrigin, send, navigate, stillCurrent: () => true,
+        })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        expect(navigate).not.toHaveBeenCalled();
+        expect(send.mock.calls.every(call => call[0] === '/api/auth/session')).toBe(true);
+        expect(await get(guestKey)).toBe(originalGuest);
+        expect(inspectKindeGuestTransferReservation().kind).toBe('other-tab');
+    });
+
     it('refuses to navigate if an old guest tab changed the original ciphertext during reauthentication', async () => {
         const source = await inspectKindeGuestTransferSource();
         await reserveKindeGuestTransferIntent(source, 'register');
         sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
         const navigate = vi.fn<(url: string) => void>();
-        const send = vi.fn<typeof fetch>().mockImplementation(async () => {
+        const send = retrySend(async () => {
             const local = (await readLocal('guest'))!;
             const modified = { ...local, revision: local.revision + 1,
                 data: { ...local.data, profile: { ...local.data.profile, height: '188' } } };
@@ -127,7 +161,7 @@ describe('candidate guest-bound OAuth start (no data transfer)', () => {
         const navigate = vi.fn<(url: string) => void>();
         await expect(retryOriginalKindeGuestRegistrationOAuth({
             issuerOrigin, appOrigin,
-            send: vi.fn<typeof fetch>().mockResolvedValue(accepted(bad.href)),
+            send: retrySend(() => accepted(bad.href)),
             navigate, stillCurrent: () => true,
         })).rejects.toThrow();
         expect(navigate).not.toHaveBeenCalled();

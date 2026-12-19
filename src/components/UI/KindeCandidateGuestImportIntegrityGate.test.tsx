@@ -35,6 +35,12 @@ vi.mock('../../lib/sync/localArchiveBootstrap', () => ({
 }));
 
 vi.mock('../../lib/auth/accountFitnessProtocol', () => ({ ACCOUNT_FITNESS_PROTOCOL: 3 }));
+vi.mock('../../lib/sync/guestKindeAccountEscrowRepository', () => ({
+    readGuestKindeAccountEscrow: vi.fn(),
+}));
+vi.mock('../../lib/auth/kindeCandidateGuestTransferredCopyRetirement', () => ({
+    retireTransferredGuestCopyAfterVerifiedImport: vi.fn(),
+}));
 
 registerGuestImportProgressFixture();
 
@@ -48,7 +54,6 @@ describe('Kinde candidate guest D1 progress gate', () => {
             kind: 'account-batch-acknowledged-guest-diverged',
         });
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText(/La copia ospite è cambiata/)).toBeTruthy();
         expect(screen.getByText(/rilettura completa/)).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Riprendi il trasferimento' })).toBeNull();
@@ -71,7 +76,6 @@ describe('Kinde candidate guest D1 progress gate', () => {
         } as unknown as Awaited<ReturnType<typeof readLocal>>);
         vi.mocked(runKindeGuestImportD1Candidate).mockRejectedValueOnce(new LocalCiphertextError());
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText(/Non posso verificare lo stato/)).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Riprendi il trasferimento' })).toBeNull();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
@@ -96,7 +100,6 @@ describe('Kinde candidate guest D1 progress gate', () => {
             kind: 'guest-source-consent-unavailable',
         });
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText(/consenso sanitario della modalità ospite/)).toBeTruthy();
         expect(screen.queryByText(/La copia ospite è cambiata/)).toBeNull();
         expect(screen.queryByRole('button', { name: 'Riprendi il trasferimento' })).toBeNull();
@@ -124,7 +127,6 @@ describe('Kinde candidate guest D1 progress gate', () => {
             generation: 'c'.repeat(32), intentId: 'd'.repeat(32),
         });
         mount(undefined, reload);
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText(/La copia ospite è cambiata/)).toBeTruthy();
         expect(screen.getByText(/3 documenti/)).toBeTruthy();
         expect(screen.getByText(/4 non verificati/)).toBeTruthy();
@@ -152,7 +154,6 @@ describe('Kinde candidate guest D1 progress gate', () => {
             documentCount: 11,
         });
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText(/rilettura cifrata completa su Cloudflare/)).toBeTruthy();
         expect(screen.getByText(/11 documenti della copia originale/)).toBeTruthy();
         expect(screen.getByText(/modifiche successive/)).toBeTruthy();
@@ -172,7 +173,6 @@ describe('Kinde candidate guest D1 progress gate', () => {
         vi.mocked(finalizeKindeGuestImportCandidate)
             .mockResolvedValueOnce({ kind: 'account-import-not-finalized' });
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText(/È necessaria una riconciliazione/)).toBeTruthy();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
         expect(await get(GUEST_KEY)).toBe(guest);

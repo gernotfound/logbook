@@ -17,6 +17,7 @@ import { prepareKindeGuestAccountEscrowCandidate } from '../../lib/auth/kindeCan
 import { inspectKindeGuestOwnerSwitchPreflight } from '../../lib/auth/kindeCandidateGuestOwnerSwitchPreflight';
 import { selectKindeGuestAccountModeCandidate } from '../../lib/auth/kindeCandidateGuestOwnerModeHandoff';
 import { inspectKindeGuestReconciliationCandidate } from '../../lib/auth/kindeCandidateGuestReconciliationInspection';
+import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 
 export const ISSUER = 'https://kinde.example';
 export const intent: KindeGuestTransferIntent = {
@@ -107,5 +108,6 @@ export function registerGuestTransitionGateFixture(
         vi.mocked(cancelKindeGuestTransferSafely).mockImplementation(async () => {
             setReservation({ kind: 'absent' });
         });
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
     });
 }

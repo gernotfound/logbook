@@ -189,8 +189,7 @@ export async function retryOriginalKindeGuestRegistrationOAuth({
         && isGuestKindeTransferHealthConsentClear();
     if (!current()) throw new KindeCandidateBoundaryError();
     const reservation = inspectKindeGuestTransferReservation();
-    if (reservation.kind === 'absent' || reservation.intent.mode !== 'register'
-        || reservation.kind === 'own-tab' && !reservation.expired) {
+    if (reservation.kind === 'absent' || reservation.intent.mode !== 'register') {
         throw new KindeCandidateBoundaryError();
     }
     const original = reservation.intent;
@@ -218,6 +217,15 @@ export async function retryOriginalKindeGuestRegistrationOAuth({
         throw new KindeCandidateBoundaryError();
     }
     if (source) await assertKindeGuestTransferSourceStillIntact(source, current);
+    // Witness the current Kinde identity before any new hosted attempt.
+    // An already verified session of the original intent must be resumed,
+    // never replaced by a second registration.
+    const identity = await readKindeCandidateIdentity({
+        stillCurrent: current, send, browserCookies: () => document.cookie,
+    });
+    if (!current() || identity.kind !== 'signed-out') {
+        throw new KindeCandidateBoundaryError();
+    }
     const authorizationUrl = await requestOriginalKindeGuestRegistrationOAuth({
         intent: original, issuerOrigin, stillCurrent: current,
         send, appOrigin,

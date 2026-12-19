@@ -517,7 +517,7 @@ for (const onlineAccount of [false, true]) test(
 });
 
 for (const onlineAccount of [false, true]) test(
-    onlineAccount ? 'P4 transfers the encrypted guest archive once and preserves the original device copy'
+    onlineAccount ? 'P4 transfers the encrypted guest archive once and retires only the transferred device copy'
         : 'moves a real guest archive to a newly registered Kinde account only after explicit confirmation',
     async ({ browser }) => {
     test.setTimeout(90_000);
@@ -561,7 +561,7 @@ for (const onlineAccount of [false, true]) test(
             await expect.poll(() => oauthStatuses.find(event => event.route === 'callback')?.status,
                 { message: 'hosted guest OAuth callback in the first-party worker', timeout: 10_000 }).toBe(303);
             await expect.poll(sessions).toBe(1);
-            await transition.getByRole('button', { name: 'Verifica l’accesso all’account' }).click();
+            await expect(transition.getByRole('button', { name: 'Conferma consenso' })).toBeVisible();
         });
 
         await test.step('Accept account consent and pivot from the encrypted guest copy', async () => {
@@ -572,30 +572,25 @@ for (const onlineAccount of [false, true]) test(
             await transition.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
             await transition.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
             await confirmConsent.click();
-            await transition.getByRole('button', { name: 'Prepara copia cifrata per il nuovo account' }).click();
-            await transition.getByRole('button', { name: 'Verifica le due copie cifrate' }).click();
-            await transition.getByRole('button', { name: 'Passa all’account conservando i dati ospite' }).click();
+            await transition.getByRole('button', { name: 'Passa all’account e porta con te i tuoi dati' }).click();
         });
 
         await test.step('Confirm D1 transfer and verify both profiles', async () => {
-            const progress = first.getByRole('region', { name: 'Recupero trasferimento ospite' });
-            await expect(progress).toBeVisible();
             await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
             expect(sessions()).toBe(1);
-            expect(receipts()).toBe(0);
-            const guestArchive = await readKindeSealedArchive(first, 'guest');
-            await progress.getByRole('button', { name: 'Riprendi il trasferimento' }).click();
             // The import's receipt and its finalization precede the ordinary
             // automatic archive readiness. Do not retry the transfer or click
             // a manual recovery button to hide an automatic-entry failure.
+            await expect(first.getByText('Trasferimento completato')).toBeVisible({ timeout: 30_000 });
             await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible({ timeout: 30_000 });
             await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
             await openKindeAccountArchive(first, 'data', 'Biometria');
             await expect(first.getByLabel(/^Altezza/)).toHaveValue('181');
-            expect(await readKindeSealedArchive(first, 'guest')).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
             if (onlineAccount) {
-                expect(await readKindeSealedArchive(first, 'guest')).toBe(guestArchive);
+                expect(await readKindeSealedArchive(first, 'guest')).toBeUndefined();
                 expect(activeReplicaCount()).toBe(0);
+            } else {
+                expect(await readKindeSealedArchive(first, 'guest')).toBeUndefined();
             }
             expect(receipts()).toBe(1);
 

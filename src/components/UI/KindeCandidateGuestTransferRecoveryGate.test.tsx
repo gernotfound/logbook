@@ -52,6 +52,9 @@ vi.mock('../../lib/auth/kindeCandidateGuestOwnerModeHandoff', () => ({
 vi.mock('../../lib/auth/kindeCandidateGuestReconciliationInspection', () => ({
     inspectKindeGuestReconciliationCandidate: vi.fn(),
 }));
+vi.mock('../../lib/auth/kindeCandidateIdentity', () => ({
+    readKindeCandidateIdentity: vi.fn(),
+}));
 
 let reservation: KindeGuestTransferReservationState;
 
@@ -84,7 +87,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             name: 'Riprendi la registrazione verificando Kinde',
         }));
         await waitFor(() => expect(recoverKindeGuestTransferTabExplicitly).toHaveBeenCalledTimes(1));
-        expect(await screen.findByRole('button', { name: 'Verifica l’accesso all’account' })).toBeTruthy();
+        expect(await screen.findByRole('region', { name: 'Consenso iniziale' })).toBeTruthy();
         expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
     });
@@ -101,7 +104,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         }));
         expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Annulla in sicurezza il tentativo di un’altra scheda' })).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'Verifica l’accesso all’account' })).toBeNull();
+        expect(screen.queryByRole('region', { name: 'Consenso iniziale' })).toBeNull();
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
     });
 
@@ -134,7 +137,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         fireEvent.click(screen.getByRole('button', {
             name: 'Riprova Kinde con la registrazione originale',
         }));
-        expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
+        expect(await screen.findByText(/Non è stato possibile creare l’account. Puoi riprovare/)).toBeTruthy();
         expect(screen.getByRole('button', {
             name: 'Annulla in sicurezza il tentativo di un’altra scheda',
         })).toBeTruthy();
@@ -160,12 +163,12 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
         await waitFor(() => {
             expect(beginKindeGuestTransferOAuth).toHaveBeenCalledTimes(1);
-            expect(screen.getByRole('button', { name: 'Verifica l’accesso all’account' })).toBeTruthy();
+            expect(screen.getByRole('region', { name: 'Consenso iniziale' })).toBeTruthy();
         });
         const [args] = vi.mocked(beginKindeGuestTransferOAuth).mock.calls[0];
         expect(args).toMatchObject({ source, mode: 'register', issuerOrigin: ISSUER });
         expect(args.stillCurrent()).toBe(true);
-        expect(inspectKindeGuestTransferOAuthReturn).not.toHaveBeenCalled();
+        expect(inspectKindeGuestTransferOAuthReturn).toHaveBeenCalled();
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
     });
 

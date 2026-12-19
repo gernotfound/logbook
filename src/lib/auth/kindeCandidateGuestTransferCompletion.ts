@@ -5,7 +5,8 @@ import {
 } from '../sync/guestKindeAccountCompletionRecord';
 import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeAccountImportRecord';
 import {
-    assertGuestKindeSourceCiphertextUnchanged, isGuestKindeTransferHealthConsentClear,
+    assertGuestKindeSourceCiphertextUnchanged, assertGuestKindeTransferredSourceSettled,
+    isGuestKindeTransferHealthConsentClear,
 } from '../sync/guestKindeSourceCiphertext';
 import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
 import { readLocal } from '../sync/localArchiveBootstrap';
@@ -105,7 +106,7 @@ export async function inspectKindeGuestImportCompletionLocal({
         if (!scoped() || !escrow) throw new KindeCandidateBoundaryError();
         const marker = assertSavedCompletion(local, escrow, expected);
         if (!marker) throw new KindeCandidateBoundaryError();
-        await assertGuestKindeSourceCiphertextUnchanged(
+        await assertGuestKindeTransferredSourceSettled(
             marker.reconciliation?.guestCiphertextDigest ?? marker.equivalentGuestCiphertextDigest ?? escrow.guestCiphertextDigest, scoped,
         );
         await assertCurrentSavedCompletion(owner, expected, escrow, marker, scoped);
@@ -159,9 +160,10 @@ export async function finalizeKindeGuestImportCandidate({
             assertCompletionSource(observed, observedEscrow, expected);
             if (!firstScoped() || !observedEscrow) throw new KindeCandidateBoundaryError();
             const prior = assertSavedCompletion(observed, observedEscrow, expected);
-            await assertGuestKindeSourceCiphertextUnchanged(
-                prior?.reconciliation?.guestCiphertextDigest ?? prior?.equivalentGuestCiphertextDigest ?? observedEscrow.guestCiphertextDigest, firstScoped,
-            );
+            const sourceDigest = prior?.reconciliation?.guestCiphertextDigest
+                ?? prior?.equivalentGuestCiphertextDigest ?? observedEscrow.guestCiphertextDigest;
+            if (prior) await assertGuestKindeTransferredSourceSettled(sourceDigest, firstScoped);
+            else await assertGuestKindeSourceCiphertextUnchanged(sourceDigest, firstScoped);
             if (prior) {
                 await assertCurrentSavedCompletion(owner, expected, observedEscrow, prior, firstScoped);
                 return {

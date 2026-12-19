@@ -39,8 +39,16 @@ describe('guest→Kinde account-side ciphertext observation (no guest key openin
         expect(await get(GUEST_KEY)).toBe(changed);
     });
 
+    it('reports a missing guest archive separately from a ciphertext edit', async () => {
+        const original = sealedGuest('175');
+        await set(GUEST_KEY, original);
+        const digest = await readGuestKindeSourceCiphertextDigest();
+        await clear();
+        expect(await inspectGuestKindeSourceCiphertextStatus(digest, () => true)).toBe('absent');
+        expect(await get(GUEST_KEY)).toBeUndefined();
+    });
+
     it.each([
-        ['absent', undefined],
         ['plaintext', '{"profile":{"height":"179"}}'],
         ['unknown format', 'tlb-sealed:v2:not-encrypted'],
         ['broken payload', 'tlb-sealed:v1:bad'],

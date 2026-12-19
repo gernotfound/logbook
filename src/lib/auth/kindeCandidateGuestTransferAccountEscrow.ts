@@ -178,7 +178,7 @@ export type KindeAccountGuestEscrowObservation =
     | { kind: 'absent' }
     | { kind: 'sealed-account-escrow'; owner: string; uid: string;
         intentId: string; sourceDigest: string;
-        source: 'intact' | 'changed-requires-new-choice'; business: UserData };
+        source: 'intact' | 'changed-requires-new-choice' | 'absent'; business: UserData };
 
 /**
  * Read the escrow AFTER an authenticated owner switch / reload. A new

@@ -3,6 +3,7 @@ import { hasUserData } from '../merge';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
 import {
     assertGuestKindeSourceCiphertextUnchanged,
+    assertGuestKindeTransferredSourceSettled,
     isGuestKindeTransferHealthConsentClear,
 } from '../sync/guestKindeSourceCiphertext';
 import {
@@ -77,7 +78,7 @@ export async function inspectKindeGuestEmptyRegistrationLocal({
             throw new KindeCandidateBoundaryError();
         }
         assertEmptySource(local, marker);
-        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
+        await assertGuestKindeTransferredSourceSettled(escrow.guestCiphertextDigest, scoped);
         const latest = await readLocal(owner);
         const laterEscrow = await readGuestKindeAccountEscrow(owner);
         if (!scoped() || !equal(latest?.guestKindeEmptyRegistration, marker)

@@ -43,13 +43,22 @@ export async function readGuestKindeSourceCiphertextDigest(): Promise<string> {
  * Account-side observation of the original guest: only a stable formatted
  * ciphertext mismatch is eligible for explicit re-choice, never a new write.
  * No AEAD authentication, import or cloud proof can follow from this result.
+ * Absence of the guest archive is reported separately: after a verified
+ * transfer that absence can mean the transferred copy was retired; before
+ * completion it remains unresolved, never empty.
  */
 export async function inspectGuestKindeSourceCiphertextStatus(
     expected: string, current: () => boolean,
-): Promise<'intact' | 'changed-requires-new-choice'> {
+): Promise<'intact' | 'changed-requires-new-choice' | 'absent'> {
     if (!current() || !/^[0-9a-f]{64}$/.test(expected)
         || !isGuestKindeTransferHealthConsentClear()) {
         throw new Error('Sorgente guest non verificabile: copie cifrate preservate.');
+    }
+    if (await get<unknown>(GUEST_ARCHIVE) === undefined) {
+        if (!current() || await get<unknown>(GUEST_ARCHIVE) !== undefined) {
+            throw new Error('Sorgente guest instabile durante il controllo: originali preservati.');
+        }
+        return 'absent';
     }
     const before = await readGuestKindeSourceCiphertextDigest();
     if (!current() || !isGuestKindeTransferHealthConsentClear()) {
@@ -60,6 +69,18 @@ export async function inspectGuestKindeSourceCiphertextStatus(
         throw new Error('Sorgente guest instabile durante il controllo: originali preservati.');
     }
     return before === expected ? 'intact' : 'changed-requires-new-choice';
+}
+
+/** Historical complete/empty markers may outlive the transferred guest copy.
+ * A still-present archive must keep the original digest; absence is allowed
+ * only after the caller has already proved completion. */
+export async function assertGuestKindeTransferredSourceSettled(
+    expected: string, current: () => boolean,
+): Promise<void> {
+    const status = await inspectGuestKindeSourceCiphertextStatus(expected, current);
+    if (status === 'changed-requires-new-choice') {
+        throw new Error('Sorgente guest cambiata: importazione bloccata, entrambe le copie preservate.');
+    }
 }
 
 export async function assertGuestKindeSourceCiphertextUnchanged(

@@ -19,6 +19,7 @@ import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../.
 import { lockAllVaults, requireUnlockedLocalKey, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
 import { getArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { inspectOnlineGuestLocalAdmission } from '../../../src/lib/sync/onlineSessionLocal';
+import { retireTransferredGuestCopyAfterVerifiedImport } from '../../../src/lib/auth/kindeCandidateGuestTransferredCopyRetirement';
 import { guestKindeAccountEscrowStorageKey } from '../../../src/lib/sync/guestKindeAccountEscrowRecord';
 import { sealLocalJson } from '../../../src/lib/sync/secureArchiveCipher';
 import { UserDataSchema } from '../../../src/lib/schema';
@@ -190,6 +191,82 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
                 kind: 'account-import-finalized-guest-preserved', documentCount: 12,
             });
             expect(f.count('online_sync_receipts', uid)).toBe(1);
+        } finally { f.close(); }
+    });
+    it('retires only the transferred guest copy after receipt and readback, then reopens without a live guest generation', async () => {
+        const f = await createCloudKeyHttpFixture([]);
+        try {
+            const saved = await prepared(f);
+            const request = options(f);
+            expect(await runKindeOnlineGuestImport(request)).toEqual({
+                kind: 'account-import-finalized-guest-preserved', documentCount: 12,
+            });
+            expect(await get(guestKey)).toBe(saved.guestBytes);
+            const retirementGrant = await unlockVaultForOwner(owner);
+            try {
+                await expect(retireTransferredGuestCopyAfterVerifiedImport({
+                    uid, expectedDigest: saved.escrow.guestCiphertextDigest, stillCurrent: () => true,
+                })).resolves.toBe('guest-copy-retired');
+            } finally { retirementGrant.release(); }
+            expect(await get(guestKey)).toBeUndefined();
+            expect(await get(escrowKey)).toBe(saved.escrowBytes);
+            expect(localStorage.getItem('logbook_is_guest')).toBe('false');
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                expect(await inspectOnlineGuestLocalAdmission({
+                    owner, consentRevision: 1, fenceEpoch: 1, current: () => true,
+                })).toBe('account-import-complete');
+            } finally { grant.release(); }
+            const read = await withKindeOnlineFitnessReadiness(request, async ready => ready.snapshot.data);
+            expect(read).toMatchObject({ kind: 'ready', value: { profile: saved.guest.profile } });
+        } finally { f.close(); }
+    });
+    it('does not retire a newer guest copy after a completed transfer', async () => {
+        const f = await createCloudKeyHttpFixture([]);
+        try {
+            const saved = await prepared(f);
+            expect((await runKindeOnlineGuestImport(options(f))).kind)
+                .toBe('account-import-finalized-guest-preserved');
+            await set(guestKey, saved.changed);
+            const retirementGrant = await unlockVaultForOwner(owner);
+            try {
+                await expect(retireTransferredGuestCopyAfterVerifiedImport({
+                    uid, expectedDigest: saved.escrow.guestCiphertextDigest, stillCurrent: () => true,
+                })).rejects.toThrow(/copia più recente/);
+            } finally { retirementGrant.release(); }
+            expect(await get(guestKey)).toBe(saved.changed);
+            expect(await get(escrowKey)).toBe(saved.escrowBytes);
+        } finally { f.close(); }
+    });
+    it('resumes an interrupted retirement without ordinary guest logout purge', async () => {
+        const f = await createCloudKeyHttpFixture([]);
+        try {
+            const saved = await prepared(f);
+            expect((await runKindeOnlineGuestImport(options(f))).kind)
+                .toBe('account-import-finalized-guest-preserved');
+            localStorage.setItem('logbook:local-purge-fence:v1:guest', 'purge-in-progress:v1');
+            const { del } = await import('idb-keyval');
+            await del(guestKey);
+            const { resumeInterruptedLocalPurge } = await import('../../../src/lib/db/localPurgeRecovery');
+            await resumeInterruptedLocalPurge('guest');
+            expect(await get(guestKey)).toBeUndefined();
+            expect(await get(escrowKey)).toBe(saved.escrowBytes);
+            expect(localStorage.getItem('logbook_is_guest')).toBe('false');
+            expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBeNull();
+            expect(localStorage.getItem('logbook:local-purge-fence:v1:guest')).toBe('purge-complete:v1');
+        } finally { f.close(); }
+    });
+    it('does not finish an interrupted retirement over a surviving guest archive', async () => {
+        const f = await createCloudKeyHttpFixture([]);
+        try {
+            const saved = await prepared(f);
+            expect((await runKindeOnlineGuestImport(options(f))).kind)
+                .toBe('account-import-finalized-guest-preserved');
+            localStorage.setItem('logbook:local-purge-fence:v1:guest', 'purge-in-progress:v1');
+            const { resumeInterruptedLocalPurge } = await import('../../../src/lib/db/localPurgeRecovery');
+            await expect(resumeInterruptedLocalPurge('guest')).rejects.toThrow(/recupero necessario/);
+            expect(await get(guestKey)).toBe(saved.guestBytes);
+            expect(await get(escrowKey)).toBe(saved.escrowBytes);
         } finally { f.close(); }
     });
 

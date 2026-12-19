@@ -21,7 +21,7 @@ import { normalizeBusinessId, requireBusinessId } from '../businessIdentity';
 import { sanitizeDocumentValues } from '../utils/object';
 import { hasUserData } from '../merge';
 import type { GuestKindeAccountEscrowRecord } from './guestKindeAccountEscrowRecord';
-import { assertGuestKindeSourceCiphertextUnchanged, inspectGuestKindeSourceCiphertextStatus, isGuestKindeTransferHealthConsentClear } from './guestKindeSourceCiphertext';
+import { assertGuestKindeSourceCiphertextUnchanged, assertGuestKindeTransferredSourceSettled, inspectGuestKindeSourceCiphertextStatus, isGuestKindeTransferHealthConsentClear } from './guestKindeSourceCiphertext';
 import { readBrowserValueStrict } from './browserStorage';
 import { GUEST_SESSION_KEY } from './sessionKeys';
 import { compareRecoveryDocuments, applyRecoveryChoices, recoverySelectionSchema, recoveryChoicesSchema,
@@ -812,8 +812,10 @@ export async function prepareOnlineFitnessArchive(
         if (archive.guestImport) {
             if (!escrow || archive.guestImport.state === 'staged'
                 || !matchesOnlineGuestSource(archive.guestImport, escrow)) fail();
-            await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest,
-                () => scope.current() && onlineGuestGenerationCurrent(escrow));
+            // A completed transfer may outlive the retired guest copy. A still
+            // present archive must keep the original digest; absence is allowed
+            // only after the complete/empty marker already exists.
+            await assertGuestKindeTransferredSourceSettled(escrow.guestCiphertextDigest, scope.current);
         } else if (escrow) fail();
         refreshed = await refreshOnlineLocalArchive(scope, accountKey, transport, validateSnapshot);
     } else {
@@ -1228,10 +1230,14 @@ export async function inspectOnlineGuestLocalAdmission(expected: {
         if (!marker) state = 'escrow-present';
         else {
             if (!matchesOnlineGuestSource(marker, escrow)) fail();
-            if (marker.state === 'staged') state = 'escrow-present';
-            else {
+            if (marker.state === 'staged') {
+                if (!onlineGuestGenerationCurrent(escrow)) fail();
                 const source = await inspectGuestKindeSourceCiphertextStatus(escrow.guestCiphertextDigest,
                     () => current() && onlineGuestGenerationCurrent(escrow));
+                if (source !== 'intact') fail();
+                state = 'escrow-present';
+            } else {
+                const source = await inspectGuestKindeSourceCiphertextStatus(escrow.guestCiphertextDigest, current);
                 state = source === 'changed-requires-new-choice' ? 'guest-source-changed'
                     : marker.state === 'empty' ? 'account-no-import-required' : 'account-import-complete';
             }
@@ -1248,16 +1254,21 @@ export async function inspectOnlineGuestLocalAdmission(expected: {
 export async function inspectOnlineGuestTransferReadback(scope: Scope, escrow: GuestKindeAccountEscrowRecord,
     accountKey: Uint8Array, transport: OnlineSessionRefreshTransport) {
     checkOnline(scope);
-    if (!onlineGuestGenerationCurrent(escrow) || escrow.uid !== scope.uid
+    if (escrow.uid !== scope.uid
         || escrow.handoff.consentRevision !== scope.consentRevision || escrow.handoff.fenceEpoch !== scope.fenceEpoch) fail();
     const raw = await getArchiveRecord<unknown>(scope.owner);
     const archive = parseOnlineRecoveryArchive(raw, scope);
     const marker = archive.guestImport;
     if (!marker || !matchesOnlineGuestSource(marker, escrow) || archive.recoveryGeneration !== scope.recoveryGeneration
         || archive.fenceEpoch !== scope.fenceEpoch) fail();
+    const staged = marker.state === 'staged';
+    if (staged && !onlineGuestGenerationCurrent(escrow)) fail();
     const assertUnchanged = async () => {
         if (!equal(await getArchiveRecord<unknown>(scope.owner), raw)
-            || !equal(await readGuestKindeAccountEscrow(scope.owner), escrow) || !onlineGuestGenerationCurrent(escrow)) fail();
+            || !equal(await readGuestKindeAccountEscrow(scope.owner), escrow)
+            || (staged && !onlineGuestGenerationCurrent(escrow))) fail();
+        // Readback proves the original receipt. A later guest edit is recovered
+        // separately; retirement after completion may also leave the copy absent.
         checkOnline(scope);
     };
     const pending = archive.pending;
@@ -1308,7 +1319,8 @@ export type OnlineGuestImportOutcome =
  * independently proves the OAuth admission and account consent. The
  * original escrow/source and guest lifecycle lock cover staging, retry and
  * the complete readback; a lost response leaves the same V6 intent intact.
- * No path here retires the guest or removes the escrow. */
+ * Retirement of the transferred guest copy is a separate post-readback step.
+ * Escrow remains the historical account proof. */
 export function runOnlineGuestImport(
     scope: Scope, legalConsent: LegalConsent, catalog: CachedGlobalCatalog,
     accountKey: Uint8Array, transport: OnlineSessionTransport & OnlineSessionRefreshTransport,
@@ -1324,13 +1336,25 @@ export function runOnlineGuestImport(
         if (!escrow || escrow.uid !== scope.uid || escrow.handoff.fenceEpoch !== scope.fenceEpoch
             || escrow.handoff.consentRevision !== scope.consentRevision) fail();
         const guestScope: Scope = { ...scope, current: () => scope.current() && onlineGuestGenerationCurrent(escrow) };
-        const assertSource = async () => {
+        const assertLiveSource = async () => {
             checkOnline(guestScope);
             if (!equal(await readGuestKindeAccountEscrow(scope.owner), escrow)) fail();
             await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, guestScope.current);
             checkOnline(guestScope);
         };
+        const assertSettledSource = async () => {
+            checkOnline(scope);
+            if (!equal(await readGuestKindeAccountEscrow(scope.owner), escrow)) fail();
+            await assertGuestKindeTransferredSourceSettled(escrow.guestCiphertextDigest, scope.current);
+            checkOnline(scope);
+        };
         await authorizeAdmission(escrow.handoff.intentId);
+        let raw = await getArchiveRecord<unknown>(scope.owner);
+        const historical = raw !== undefined && (() => {
+            const existing = parseArchive(raw, scope.owner);
+            return existing.guestImport?.state === 'complete' || existing.guestImport?.state === 'empty';
+        })();
+        const assertSource = historical ? assertSettledSource : assertLiveSource;
         await assertSource();
         // Recheck the frozen source before every actual network write. A
         // late denial after a committed write preserves the pending receipt
@@ -1343,16 +1367,15 @@ export function runOnlineGuestImport(
                 await assertSource(); return transport.bulk!(input, csrf);
             } } : {}),
         };
-        let raw = await getArchiveRecord<unknown>(scope.owner);
-        checkOnline(guestScope);
+        checkOnline(historical ? scope : guestScope);
         if (raw === undefined) {
-            await prepareDestination(guestScope, assertSource);
-            await assertSource();
+            await prepareDestination(guestScope, assertLiveSource);
+            await assertLiveSource();
             // Verified activation of a genuinely pristine destination advances 0→1.
             // A cleared or previously used destination is not pristine.
             const remote = await readCompleteOnlineSnapshot(guestScope, accountKey, guarded);
             if (remote.revision !== 1 || remote.documents.length) fail();
-            await assertSource();
+            await assertLiveSource();
             await updateArchiveRecord<unknown>(scope.owner, current => {
                 checkOnline(guestScope);
                 if (current !== undefined) fail();

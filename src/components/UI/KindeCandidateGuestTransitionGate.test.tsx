@@ -52,6 +52,9 @@ vi.mock('../../lib/auth/kindeCandidateGuestOwnerModeHandoff', () => ({
 vi.mock('../../lib/auth/kindeCandidateGuestReconciliationInspection', () => ({
     inspectKindeGuestReconciliationCandidate: vi.fn(),
 }));
+vi.mock('../../lib/auth/kindeCandidateIdentity', () => ({
+    readKindeCandidateIdentity: vi.fn(),
+}));
 
 let reservation: KindeGuestTransferReservationState;
 
@@ -67,13 +70,14 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         await candidateDialog();
         expect(inspectKindeGuestReconciliationCandidate).not.toHaveBeenCalled();
         expect(screen.queryByRole('status', { name: 'Confronto dati ospite e copia Kinde' })).toBeNull();
+        fireEvent.click(screen.getByText('Confronto e recupero delle copie'));
         fireEvent.click(screen.getByRole('button', { name: 'Confronta le copie preparate (sola lettura)' }));
         expect(await screen.findByRole('status', { name: 'Confronto dati ospite e copia Kinde' })).toBeTruthy();
         expect(screen.getByText(/1 aggiunti/)).toBeTruthy();
         expect(screen.getByText(/1 rimosse/)).toBeTruthy();
         expect(screen.getByText(/Altre sezioni modificate: 2/)).toBeTruthy();
         expect(screen.getByText(/nessuna fusione automatica/)).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'Passa all’account conservando i dati ospite' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Passa all’account e porta con te i tuoi dati' })).toBeNull();
         expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
     });
@@ -106,6 +110,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         mount();
         await candidateDialog();
         expect(screen.queryByRole('button', { name: /Verifica l’archivio D1 attuale/ })).toBeNull();
+        fireEvent.click(screen.getByText('Confronto e recupero delle copie'));
         fireEvent.click(screen.getByRole('button', { name: 'Confronta le copie preparate (sola lettura)' }));
         const currentButton = await screen.findByRole('button', { name: /Verifica l’archivio D1 attuale/ });
         expect(vi.mocked(inspectKindeGuestReconciliationCandidate).mock.calls[0]?.[0]).toMatchObject({
@@ -153,6 +158,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         const reload = vi.fn();
         mount(ISSUER, vi.fn(), reload);
         await candidateDialog();
+        fireEvent.click(screen.getByText('Confronto e recupero delle copie'));
         fireEvent.click(screen.getByRole('button', { name: 'Confronta le copie preparate (sola lettura)' }));
         const verify = await screen.findByRole('button', { name: /Verifica l’archivio D1 attuale/ });
         expect(screen.queryByRole('button', { name: /Prepara le modifiche ospite/ })).toBeNull();
@@ -228,6 +234,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         const reload = vi.fn();
         mount(ISSUER, vi.fn(), reload);
         await candidateDialog();
+        fireEvent.click(screen.getByText('Confronto e recupero delle copie'));
         fireEvent.click(screen.getByRole('button', { name: 'Confronta le copie preparate (sola lettura)' }));
         await screen.findByText(/Ultima verifica D1 salvata/);
         const prepareName = 'Prepara il prossimo batch del trasferimento originale';
@@ -287,6 +294,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         mount(ISSUER, vi.fn(), reload);
         await candidateDialog();
         const continueName = 'Continua nell’account senza nuovi invii';
+        fireEvent.click(screen.getByText('Confronto e recupero delle copie'));
         fireEvent.click(screen.getByRole('button', { name: 'Confronta le copie preparate (sola lettura)' }));
         await screen.findByText(/Ultima verifica D1 salvata/);
         expect(screen.queryByRole('button', { name: continueName })).toBeNull();
@@ -328,6 +336,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         });
         mount();
         await candidateDialog();
+        fireEvent.click(screen.getByText('Confronto e recupero delle copie'));
         fireEvent.click(screen.getByRole('button', { name: 'Confronta le copie preparate (sola lettura)' }));
         expect(await screen.findByText(/Confronto con la copia locale dell’account/)).toBeTruthy();
         expect(screen.getByText(/in conflitto: /)).toBeTruthy();
@@ -339,6 +348,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         reservation = { kind: 'own-tab', intent, expired: false };
         mount();
         await candidateDialog();
+        fireEvent.click(screen.getByText('Confronto e recupero delle copie'));
         fireEvent.click(screen.getByRole('button', { name: 'Confronta le copie preparate (sola lettura)' }));
         expect(await screen.findByRole('status', { name: 'Confronto dati ospite e copia Kinde' })).toBeTruthy();
         window.dispatchEvent(new Event('focus'));
@@ -367,23 +377,18 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         mount(ISSUER, onClose, reload);
         await candidateDialog();
         expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole('button', { name: 'Verifica l’accesso all’account' }));
-        fireEvent.click(await screen.findByRole('button', {
-            name: 'Prepara copia cifrata per il nuovo account',
-        }));
-        fireEvent.click(await screen.findByRole('button', { name: 'Verifica le due copie cifrate' }));
-        expect(await screen.findByRole('button', {
-            name: 'Passa all’account conservando i dati ospite',
+                        expect(await screen.findByRole('button', {
+            name: 'Passa all’account e porta con te i tuoi dati',
         })).toBeTruthy();
         expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', {
-            name: 'Passa all’account conservando i dati ospite',
+            name: 'Passa all’account e porta con te i tuoi dati',
         }));
         await waitFor(() => {
             expect(selectKindeGuestAccountModeCandidate).toHaveBeenCalledTimes(1);
             expect(reload).toHaveBeenCalledTimes(1);
         });
-        expect(screen.getByText(/Le due copie sono conservate/)).toBeTruthy();
+        expect(screen.getByText(/Le copie sono conservate/)).toBeTruthy();
         expect(screen.queryByRole('button', { name: /Annulla in sicurezza/ })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Torna alla modalità locale' })).toBeNull();
         await act(async () => { window.dispatchEvent(new Event('storage')); });
@@ -412,10 +417,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         const reload = vi.fn();
         mount(ISSUER, vi.fn(), reload);
         await candidateDialog();
-        fireEvent.click(screen.getByRole('button', { name: 'Verifica l’accesso all’account' }));
-        fireEvent.click(await screen.findByRole('button', { name: 'Prepara copia cifrata per il nuovo account' }));
-        fireEvent.click(await screen.findByRole('button', { name: 'Verifica le due copie cifrate' }));
-        fireEvent.click(await screen.findByRole('button', { name: 'Passa all’account conservando i dati ospite' }));
+                                fireEvent.click(await screen.findByRole('button', { name: 'Passa all’account e porta con te i tuoi dati' }));
         expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Torna alla modalità locale' })).toBeTruthy();
         expect(reload).not.toHaveBeenCalled();
