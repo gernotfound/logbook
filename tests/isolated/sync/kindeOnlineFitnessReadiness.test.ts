@@ -589,13 +589,22 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
             const next = await openKindeOnlineFitnessRealm(options);
             try {
                 const restored = await next.openSupplementDraft();
-                expect(restored.initial.form).toBeNull();
                 expect(restored.initial.intakes).toEqual([preserved]);
                 expect(localStorage.getItem(slot)).not.toBe(raw);
                 expect(localStorage.getItem(slot)).toMatch(/^tlb-sealed:v1:/);
                 expect(next.snapshot()?.data.supplements?.find(item => item.id === supplement.id)).toEqual(
                     operation.type === 'supplement.edit' ? operation.supplement : undefined);
-                expect(f.count('online_sync_receipts', uid)).toBe(3);
+                if (mode === 'compatible') {
+                    expect(restored.initial.form?.values).toMatchObject({ name: 'Nome aggiornato', target: '7', unit: 'g' });
+                    expect(await next.saveSupplementDraft(restored)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+                    expect(next.snapshot()?.data.supplements?.find(item => item.id === supplement.id)).toMatchObject({
+                        name: 'Nome aggiornato', target: 7, unit: 'g',
+                    });
+                    expect(f.count('online_sync_receipts', uid)).toBe(4);
+                } else {
+                    expect(restored.initial.form).toBeNull();
+                    expect(f.count('online_sync_receipts', uid)).toBe(3);
+                }
             } finally { next.close(); }
         } finally { f.close(); }
     });
@@ -1105,13 +1114,26 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
             const next = await openKindeOnlineFitnessRealm(options);
             try {
                 const restored = await next.openCustomFoodDraft();
-                expect(restored.initial.active).toBeNull();
                 expect(raw).toMatch(/^tlb-sealed:v1:/);
-                expect(localStorage.getItem(slot)).toBeNull();
                 const found = next.snapshot()?.data.customFoods?.find(item => item.id === food.id);
                 if (operation.type === 'food.edit') expect(found).toMatchObject(operation.food);
                 else expect(found).toBeUndefined();
-                expect(f.count('online_sync_receipts', uid)).toBe(2);
+                if (mode === 'compatible' || mode === 'nutrient-conflict') {
+                    expect(restored.initial.active?.values.name).toBe('Modifica locale');
+                    expect(restored.initial.active?.values.kcal).toBe('100');
+                    expect(restored.initial.active?.values.carbs).toBe('20');
+                    expect(restored.matchesBasis(next.snapshot()?.data.customFoods)).toBe(true);
+                    expect(await next.saveCustomFoodDraft(restored)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+                    expect(next.snapshot()?.data.customFoods?.find(item => item.id === food.id)).toMatchObject({
+                        ...food, name: 'Modifica locale', fiber: 5, potassium: 135,
+                    });
+                    expect(localStorage.getItem(slot)).toBeNull();
+                    expect(f.count('online_sync_receipts', uid)).toBe(3);
+                } else {
+                    expect(restored.initial.active).toBeNull();
+                    expect(localStorage.getItem(slot)).toBeNull();
+                    expect(f.count('online_sync_receipts', uid)).toBe(2);
+                }
             } finally { next.close(); }
         } finally { f.close(); }
     });

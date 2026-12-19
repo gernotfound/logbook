@@ -41,8 +41,53 @@ const findFood = (foods: Food[] | undefined, id: string | number) =>
 const basisFor = (food: Food | undefined) => food ? z.record(z.string(), z.json()).parse(JSON.parse(JSON.stringify(food))) : null;
 const matches = (active: ActiveCustomFoodDraft, foods: Food[] | undefined) =>
     equal(active.basis, basisFor(findFood(foods, active.id)));
-
 type IdentifiedFood = Food & { id: string | number };
+const foodNutritionKeys = (original: Food, proposed: Food, current: Food) =>
+    [...new Set([...Object.keys(original), ...Object.keys(proposed), ...Object.keys(current)])]
+        .filter(key => !['id', 'isCustom', 'category', 'name', 'brand'].includes(key)).sort();
+const sameFoodKeys = (left: Food, right: Food, keys: readonly string[]) =>
+    keys.every(key => Object.hasOwn(left, key) === Object.hasOwn(right, key)
+        && equal((left as unknown as Record<string, unknown>)[key], (right as unknown as Record<string, unknown>)[key]));
+const foodFormSignature = (values: CustomFoodDraft) => ({
+    name: values.name, brand: values.brand ?? '', unit: values.unit, pieceWeight: values.pieceWeight ?? '',
+    baseQty: values.baseQty, kcal: String(values.kcal ?? ''), carbs: String(values.carbs ?? ''),
+    pro: String(values.pro ?? ''), fat: String(values.fat ?? ''),
+});
+
+/** Keep only independently compatible groups. A hidden nutrient change is
+ * not a reason to drop a still-compatible name, and the reverse is also true. */
+function compatibleCustomFood(active: ActiveCustomFoodDraft, foods: Food[] | undefined): ActiveCustomFoodDraft | null {
+    if (matches(active, foods)) return active;
+    const currentFood = findFood(foods, active.id);
+    if (active.basis === null) return currentFood ? null : active;
+    if (!currentFood) return null;
+    const original = active.basis as unknown as IdentifiedFood;
+    const current = sanitizeDocumentValues(currentFood) as IdentifiedFood;
+    if (current.id !== original.id) return null;
+    const now = customFoodDraftFrom(current);
+    const proposed = proposedFood(active);
+    const nutrition = foodNutritionKeys(original, proposed ?? original, current);
+    const nameBrandServerSame = (original.name || '') === (current.name || '')
+        && (original.brand || '') === (current.brand || '');
+    const nutritionServerSame = sameFoodKeys(original, current, nutrition);
+    const values: CustomFoodDraft = {
+        ...active.values,
+        name: nameBrandServerSame ? active.values.name : now.name,
+        brand: nameBrandServerSame ? active.values.brand : now.brand,
+    };
+    if (!nutritionServerSame) {
+        values.unit = now.unit;
+        values.pieceWeight = now.pieceWeight;
+        values.kcal = now.kcal;
+        values.carbs = now.carbs;
+        values.pro = now.pro;
+        values.fat = now.fat;
+        if (now.baseQty !== undefined) values.baseQty = now.baseQty;
+        else delete values.baseQty;
+    }
+    if (equal(foodFormSignature(values), foodFormSignature(now))) return null;
+    return { ...active, basis: basisFor(current), values };
+}
 export type CustomFoodRecoveryReview = {
     kind: 'food-recovery';
     original: ActiveCustomFoodDraft['basis'];
@@ -92,8 +137,7 @@ function reviewFood(active: ActiveCustomFoodDraft, data: UserData): CustomFoodRe
         if (!current || current.id !== original.id) return structuredClone(review);
         // Keep calorie/macronutrient changes, reference unit and any other
         // nutritional metadata together; a new name alone need not reset them.
-        const nutrition = [...new Set([...Object.keys(original), ...Object.keys(proposed), ...Object.keys(current)])]
-            .filter(key => !['id', 'isCustom', 'category', 'name', 'brand'].includes(key)).sort();
+        const nutrition = foodNutritionKeys(original, proposed, current);
         const merged = reconcileDraftGroups<Food>(original, proposed, current, [['name', 'brand'], nutrition]);
         result = merged ? { ...merged, id: active.id, isCustom: current.isCustom ?? true } : null;
         if (equal(original, proposed)) return structuredClone({ ...review, status: 'invalid' });
@@ -113,9 +157,9 @@ export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, 
     try {
         const original = device.current();
         if (!original.submitted) {
-            const active = original.active && matches(original.active, data.customFoods) ? original.active : null;
+            const active = original.active ? compatibleCustomFood(original.active, data.customFoods) : null;
             const retained = original.retained?.filter(item => matches(item, data.customFoods));
-            if (active !== original.active || retained?.length !== original.retained?.length) {
+            if (!equal(active, original.active) || retained?.length !== original.retained?.length) {
                 await device.discardConflict({ ...original, active, retained }, Boolean(active || retained?.length));
             }
         }

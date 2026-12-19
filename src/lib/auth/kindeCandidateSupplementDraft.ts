@@ -63,6 +63,28 @@ const initial = (): SupplementDraftRecord => ({ version: 1, submitted: false, se
 const findSupplement = (data: UserData, id: string) => data.supplements?.find(item => item.id === id);
 const basisFor = (data: UserData, id: string) => sanitizeDocumentValues(findSupplement(data, id) ?? null);
 export const supplementFormMatches = (form: NonNullable<SupplementDraftRecord['form']>, data: UserData) => equal(form.basis, basisFor(data, form.id));
+const SUPPLEMENT_DOSE_FIELDS = ['unit', 'target', 'portion'] as const;
+
+/** Name and the unit/dose group stay independent. A confirmed conflict
+ * drops only that group; the other group is rebased onto the current card. */
+function compatibleSupplementForm(form: NonNullable<SupplementDraftRecord['form']>, data: UserData) {
+    if (supplementFormMatches(form, data)) return form;
+    const current = basisFor(data, form.id);
+    if (form.basis === null) return current ? null : form;
+    if (!current) return null;
+    const before = supplementFormFrom(form.basis);
+    const now = supplementFormFrom(current);
+    const name = before.name === now.name ? form.values.name : now.name;
+    const dosesUnchanged = SUPPLEMENT_DOSE_FIELDS.every(field => before[field] === now[field]);
+    const values = {
+        name,
+        unit: dosesUnchanged ? form.values.unit : now.unit,
+        target: dosesUnchanged ? form.values.target : now.target,
+        portion: dosesUnchanged ? form.values.portion : now.portion,
+    };
+    if (equal(values, now)) return null;
+    return { ...form, basis: current, values };
+}
 const findIntake = (data: UserData, id: string) => Object.entries(data.nutrition ?? {}).flatMap(([date, day]) =>
     (day.supplementsIntake ?? []).filter(item => item.id === id).map(intake => ({ date, intake })));
 export function supplementIntakeMatches(entry: SupplementIntakeDraft, data: UserData) {
@@ -159,11 +181,11 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
     try {
         const original = device.current();
         if (!original.submitted) {
-            const form = original.form && supplementFormMatches(original.form, data) ? original.form : null;
+            const form = original.form ? compatibleSupplementForm(original.form, data) : null;
             const intakes = original.intakes.filter(item => supplementIntakeMatches(item, data));
             const retainedForms = original.retainedForms?.filter(item => supplementFormMatches(item, data));
             const retainedIntakes = original.retainedIntakes?.filter(item => supplementIntakeMatches(item, data));
-            if (form !== original.form || intakes.length !== original.intakes.length
+            if (!equal(form, original.form) || intakes.length !== original.intakes.length
                 || retainedForms?.length !== original.retainedForms?.length || retainedIntakes?.length !== original.retainedIntakes?.length) {
                 await device.discardConflict({ ...original, form, intakes, retainedForms, retainedIntakes },
                     Boolean(form || intakes.length || retainedForms?.length || retainedIntakes?.length));
