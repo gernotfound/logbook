@@ -42,18 +42,17 @@ try {
   const oldLock = parseJson(git('show', base + ':package-lock.json'), 'base lockfile');
   const pkg = parseJson(readFileSync('package.json', 'utf8'), 'candidate package');
   const lock = parseJson(readFileSync('package-lock.json', 'utf8'), 'candidate lockfile');
-  const [major, minor] = version(oldPkg.version, 'base');
+  const [major, minor, patch] = version(oldPkg.version, 'base');
   const [nextMajor, nextMinor, nextPatch] = version(pkg.version, 'candidate');
   lockMatches(oldLock, oldPkg.version, 'base');
   lockMatches(lock, pkg.version, 'candidate');
-  // The product owner explicitly designated cloud encryption as the one-time
-  // 2.0.0 major release. Keep every other candidate on the exact minor-bump
-  // policy; this is not a wildcard major or patch bypass.
-  const expectedMinor = nextMajor === major && nextMinor === minor + 1 && nextPatch === 0;
-  const authorizedV2 = major === 1 && nextMajor === 2 && nextMinor === 0 && nextPatch === 0;
-  if (!expectedMinor && !authorizedV2) {
-    throw new Error('expected ' + major + '.' + (minor + 1)
-      + '.0 or one-time 2.0.0 transition from major 1, relative to '
+  // The product owner designated 3.0.0 as the one-time major release from
+  // major 2. Every later candidate must increment only the patch by one.
+  const authorizedV3 = major === 2 && nextMajor === 3 && nextMinor === 0 && nextPatch === 0;
+  const expectedPatch = major >= 3 && nextMajor === major && nextMinor === minor && nextPatch === patch + 1;
+  if (!authorizedV3 && !expectedPatch) {
+    throw new Error('expected ' + major + '.' + minor + '.' + (patch + 1)
+      + ' or one-time 3.0.0 transition from major 2, relative to '
       + oldPkg.version + ', got ' + pkg.version);
   }
   console.log('Version bump OK: ' + oldPkg.version + ' -> ' + pkg.version + ' base=' + base + ' head=' + head);
