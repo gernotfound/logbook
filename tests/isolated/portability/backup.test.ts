@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createBackup, decodeImport, prepareImport } from '../../../src/lib/backup';
+import { createBackup, createShareBackup, decodeImport, prepareImport } from '../../../src/lib/backup';
 import { UserDataSchema } from '../../../src/lib/schema';
 import {
     CURRENT_BACKUP_SCHEMA,
@@ -71,6 +71,19 @@ describe('versioned backup and non-mutating restore', () => {
         expect(prepareImport(parse({}), decoded.data, 'restore', decoded.coverage).data).toEqual(data);
         expect(() => decodeImport(payload, 'guest')).toThrow('altro utente');
         expect(() => decodeImport({ ...payload, syncProtocolVersion: 5 }, owner)).toThrow(FutureVersionError);
+    });
+
+    it('keeps guest share on protocol 3 and accepts account share on protocol 4', () => {
+        const data = parse({ library: [{ id: 'shared', name: 'Squat', isDefault: false }] });
+        const guestShare = createShareBackup({ library: data.library });
+        const accountShare = createShareBackup({ library: data.library }, 4);
+        expect(guestShare).toMatchObject({ type: 'share', owner: null, syncProtocolVersion: CURRENT_SYNC_PROTOCOL });
+        expect(accountShare).toMatchObject({ type: 'share', owner: null, syncProtocolVersion: 4 });
+        expect(guestShare.recovery).toBeUndefined();
+        expect(accountShare.recovery).toBeUndefined();
+        expect(decodeImport(guestShare, 'guest').share).toBe(true);
+        expect(decodeImport(accountShare, 'user:k_' + 'A'.repeat(43)).share).toBe(true);
+        expect(decodeImport(accountShare, 'guest').data.library).toEqual(data.library);
     });
 
     it('rejects cross-account imports even when currently guest', () => {

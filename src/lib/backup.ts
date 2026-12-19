@@ -174,9 +174,15 @@ export function createBackup(userData: UserData, owner: string | null, coverage:
     };
 }
 
-export function createShareBackup(userData: Pick<UserData, 'library' | 'routines' | 'trainingCycles'>) {
+export function createShareBackup(
+    userData: Pick<UserData, 'library' | 'routines' | 'trainingCycles'>,
+    // Guest share keeps the local protocol. Public account share passes the
+    // account fitness protocol so the file does not reissue the replica flow.
+    protocol: BackupPayload['syncProtocolVersion'] = CURRENT_SYNC_PROTOCOL,
+) {
     return {
         ...backupMetadata(null, { scope: 'device', months: [] }),
+        syncProtocolVersion: protocol,
         type: 'share' as const,
         userData: structuredClone(userData),
     };

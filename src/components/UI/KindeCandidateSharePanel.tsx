@@ -4,6 +4,7 @@ import { ExportSelector, type ExportSelection, type ExportSelectorItem } from '.
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import type { KindeCandidateFitnessSnapshot } from '../../lib/auth/kindeCandidateFitnessRealm';
 import { createKindeCandidatePreparedJson, type KindeCandidatePreparedJson } from '../../lib/auth/kindeCandidatePreparedJson';
+import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
 import { createShareBackup } from '../../lib/backup';
 import { buildShareExportData } from '../../lib/shareExport';
 
@@ -58,7 +59,7 @@ export function KindeCandidateSharePanel({ realm, busy }: { realm: Realm; busy: 
             });
             const file = createKindeCandidatePreparedJson({
                 filename: 'logbook_condivisione.json',
-                json: JSON.stringify(createShareBackup(data), null, 2),
+                json: JSON.stringify(createShareBackup(data, ACCOUNT_FITNESS_PROTOCOL), null, 2),
             }, witness.isCurrent);
             const next = { snapshot, file };
             fileRef.current = next;

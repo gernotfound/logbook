@@ -282,8 +282,8 @@ function applyKindeOnlinePortableFile(options: PortableOptions, mode: ImportMode
         const request = { expected, send: options.send, browserCookies: options.browserCookies,
             stillCurrent: fence.stillCurrent };
         const decoded = decodeKindePortableFile(options.backup, owner, mode, true);
-        // The shared share format remains usable by guest and account. A
-        // personal account backup must originate from the supported P4 format.
+        // Guest share stays protocol 3; account share uses protocol 4. Both
+        // remain business-only files. A personal account backup must be P4.
         if ((!decoded.share && (options.backup as { syncProtocolVersion?: unknown }).syncProtocolVersion !== 4)
             || decoded.data.pendingConflicts !== undefined) throw new KindeCandidateBoundaryError();
         const preview = await withKindeOnlineFitnessReadiness(request, async ready => {
