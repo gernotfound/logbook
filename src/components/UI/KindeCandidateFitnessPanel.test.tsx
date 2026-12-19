@@ -93,14 +93,15 @@ describe('Kinde account navigation', () => {
         } finally { protocol.value = 3; }
     });
 
-    it('opens the recovery data settings directly from the P4 Home', () => {
+    it('does not offer a manual interrupted-save chooser from the P4 Home', () => {
         protocol.value = 4;
         try {
             if (ready.phase !== 'ready') throw Error('Fixture readiness missing');
             setRealmState({ ...ready, snapshot: { ...ready.snapshot, recoveryCount: 1 } });
             render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: <div>Recupero verificato</div> }} />);
-            fireEvent.click(screen.getByRole('button', { name: 'Recupera modifiche' }));
-            expect(screen.getByText('Recupero verificato')).toBeTruthy();
+            expect(screen.queryByRole('button', { name: 'Recupera modifiche' })).toBeNull();
+            expect(screen.queryByText('Ci sono modifiche precedenti da verificare. I dati attuali sono al sicuro.')).toBeNull();
+            expect(screen.getByText('Riepilogo verificato')).toBeTruthy();
         } finally { protocol.value = 3; }
     });
 

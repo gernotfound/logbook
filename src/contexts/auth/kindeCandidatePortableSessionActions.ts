@@ -4,7 +4,6 @@ import type { restoreKindeCandidateBackup } from '../../lib/auth/kindeCandidateR
 import { requireConsentedKindeCandidateAction, type KindeSessionActionContext } from './kindeSessionActionContext';
 
 type CandidateRestoreResult = Awaited<ReturnType<typeof restoreKindeCandidateBackup>>;
-type RecoveryOptions = Parameters<typeof import('../../lib/auth/kindeOnlineFitnessReadiness').recoverKindeOnlineSelection>[0];
 
 export function useKindeCandidatePortableSessionActions(ctx: KindeSessionActionContext) {
     const { runCandidate } = ctx;
@@ -94,21 +93,8 @@ export function useKindeCandidatePortableSessionActions(ctx: KindeSessionActionC
     const importCandidateBackup = (backup: unknown, confirm: (summary: string) => Promise<boolean>, selectionCurrent: () => boolean) =>
         applyPortableFile(backup, 'merge', confirm, selectionCurrent);
 
-    const recoverOnlineChanges = async (choose: RecoveryOptions['choose'], selectionCurrent: () => boolean) => {
-        if (ACCOUNT_FITNESS_PROTOCOL !== 4) throw new KindeCandidateBoundaryError();
-        const { expected, current } = requireConsentedKindeCandidateAction(ctx);
-        const allowed = () => current() && selectionCurrent();
-        return runCandidate(async () => {
-            const { recoverKindeOnlineSelection } = await import('../../lib/auth/kindeOnlineFitnessReadiness');
-            if (!allowed()) throw new KindeCandidateBoundaryError();
-            const result = await recoverKindeOnlineSelection({ expected, stillCurrent: allowed, choose });
-            if (!allowed()) throw new KindeCandidateBoundaryError();
-            return result;
-        });
-    };
-
     return {
-        recoverOnlineChanges, prepareCandidateBackup, restoreCandidateBackup, importCandidateBackup,
+        prepareCandidateBackup, restoreCandidateBackup, importCandidateBackup,
         prepareOnlineRecoveryEvidence, prepareOnlineDeviceEvidence,
     };
 }

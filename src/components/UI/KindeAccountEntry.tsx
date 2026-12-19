@@ -21,8 +21,6 @@ const KindeCandidateWithdrawalPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateWithdrawalPanel')).KindeCandidateWithdrawalPanel }));
 const KindeCandidateAccountDeletionPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateAccountDeletionPanel')).KindeCandidateAccountDeletionPanel }));
-const KindeOnlineRecoveryPanel = lazy(async () =>
-    ({ default: (await import('./KindeOnlineRecoveryPanel')).KindeOnlineRecoveryPanel }));
 const KindeCandidateRestorePanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateRestorePanel')).KindeCandidateRestorePanel }));
 const KindeCandidateRightsPanel = lazy(async () =>
@@ -213,9 +211,6 @@ function KindeAccountEntryView({
     </Suspense>;
     const onlineAccount = ACCOUNT_FITNESS_PROTOCOL === 4;
     const onlineRecoveryPanels = onlineAccount ? <>
-        <div className="settings-detail-card"><Suspense fallback={<p role="status">Caricamento recupero modifiche…</p>}>
-            <KindeOnlineRecoveryPanel key={view.generation} session={session} />
-        </Suspense></div>
         <div className="settings-detail-card">
             <KindeCandidateJsonPanel label="Copia di recupero" sessionBusy={busy}
                     prepareFile={session.prepareOnlineRecoveryEvidence} prepareLabel="Prepara copia di recupero"

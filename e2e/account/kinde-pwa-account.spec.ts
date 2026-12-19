@@ -641,6 +641,22 @@ test('P4 opens the verified archive on a new login without replica registration'
     }, { onlineAccount: true });
 });
 
+test('P4 Settings keep recovery copies without a manual interrupted-save chooser', async ({ browser }) => {
+    test.setTimeout(90_000);
+    await withKindeHostedPwa(browser, async ({ first }) => {
+        await signIn(first);
+        await acceptHealthConsent(first);
+        await openKindeAccountArchive(first, 'home');
+        await expect(first.getByRole('button', { name: 'Recupera modifiche' })).toHaveCount(0);
+        await first.getByRole('button', { name: 'Apri impostazioni' }).click();
+        await first.getByRole('button', { name: /Dati e backup/ }).click();
+        await expect(first.getByRole('heading', { name: 'Recupera modifiche interrotte' })).toHaveCount(0);
+        await expect(first.getByRole('button', { name: 'Verifica modifiche da recuperare' })).toHaveCount(0);
+        await expect(first.getByRole('heading', { name: 'Copia di recupero' })).toBeVisible();
+        await expect(first.getByRole('button', { name: 'Prepara copia di recupero' })).toBeVisible();
+    }, { onlineAccount: true });
+});
+
 // Exercise the real App across owner-keyed remounts, with only synthetic local data.
 test('a guest launch shortcut is consumed before exiting guest and starting ordinary account login', async ({ browser }) => {
     test.setTimeout(60_000);
