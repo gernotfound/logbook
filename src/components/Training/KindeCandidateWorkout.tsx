@@ -43,11 +43,17 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
     const persistenceBlocked = useRef(false);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [restoreBlocked, setRestoreBlocked] = useState(false);
-    const [restoreSettled, setRestoreSettled] = useState(false);
     const restoreAttempted = useRef(false);
     const [restoreRetry, setRestoreRetry] = useState(0);
+    const [restorePhase, setRestorePhase] = useState<'pending' | 'ready' | 'blocked'>('pending');
+    const [activeVisit, setActiveVisit] = useState(isActive);
     const showConfirm = useDialogStore(state => state.showConfirm);
+    if (activeVisit !== isActive) {
+        // Reset the Avvia gate during render when the visit changes, without
+        // writing refs or scheduling a cascading effect update.
+        setActiveVisit(isActive);
+        setRestorePhase('pending');
+    }
 
     const publish = useCallback((next: Editor | null) => {
         active.current = next;
@@ -139,20 +145,17 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
             // Leaving Sessione ends this visit: the next activation must probe again
             // after reload-equivalent remounts, without keeping a stale Avvia gate.
             restoreAttempted.current = false;
-            setRestoreSettled(false);
-            setRestoreBlocked(false);
             return;
         }
         if (editor?.isCurrent()) {
             restoreAttempted.current = true;
-            setRestoreSettled(true);
-            setRestoreBlocked(false);
             return;
         }
-        // Probe once per visit. Clearing restoreBlocked after an empty slot must not
-        // restart enter(): that loop hid Avvia and swallowed the user's start click.
-        if (realm.state.phase !== 'ready' || restoreAttempted.current || inFlight.current
-            || reportId !== null || navigator.onLine === false || document.visibilityState === 'hidden') return;
+        // Probe once per visit. Marking the empty slot ready must not restart
+        // enter(): that loop hid Avvia and swallowed the user's start click.
+        if (realm.state.phase !== 'ready' || restoreAttempted.current || restorePhase !== 'pending'
+            || inFlight.current || reportId !== null || navigator.onLine === false
+            || document.visibilityState === 'hidden') return;
         const principal = realm.state.snapshot.principal;
         let cancelled = false;
         queueMicrotask(() => {
@@ -167,27 +170,23 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
             const raw = resumeHint?.take(principal) ?? null;
             // Hold Avvia until the verified copy is mounted, or until absence is proven
             // by the same open path used for an explicit editor lease.
-            setRestoreBlocked(true);
             void run(async () => {
                 try {
                     await enter(undefined, raw ?? undefined);
                     if (!active.current?.isCurrent()) throw new Error('Riapertura della seduta non verificabile.');
-                    setRestoreBlocked(false);
-                    setRestoreSettled(true);
+                    setRestorePhase('ready');
                 } catch (reason) {
                     if (reason instanceof KindeDraftDiscarded) {
-                        setRestoreBlocked(false);
-                        setRestoreSettled(true);
+                        setRestorePhase('ready');
                         return;
                     }
                     // Empty slot and no cloud workout: Sessione shows Avvia, not a recovery error.
                     if (reason instanceof Error && reason.message === 'Nessuna seduta da riaprire.') {
-                        setRestoreBlocked(false);
-                        setRestoreSettled(true);
+                        setRestorePhase('ready');
                         setError(null);
                         return;
                     }
-                    setRestoreSettled(true);
+                    setRestorePhase('blocked');
                     throw reason;
                 }
             }, raw !== null
@@ -195,7 +194,7 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
                 : 'Impossibile riaprire la seduta. La copia è conservata oppure è aperta in un’altra scheda.');
         });
         return () => { cancelled = true; };
-    }, [resumeHint, isActive, realm, editor, enter, run, reportId, restoreRetry]);
+    }, [resumeHint, isActive, realm, editor, enter, run, reportId, restoreRetry, restorePhase]);
     if (realm.state.phase !== 'ready') return null;
     const data = realm.state.snapshot.data;
     const activeCycle = data.trainingCycles?.find(cycle => cycle.id === data.activeCycleId);
@@ -288,9 +287,9 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
                 onNavigateHome?.();
             }} />
             : !current || !workout ? <>
-            {data.activeWorkout && !restoreBlocked && restoreSettled && <p>In corso: {data.activeWorkout.routineName || 'Allenamento libero'}</p>}
-            {(pending || (!restoreSettled && !restoreBlocked)) && <p role="status">Apertura della seduta in corso</p>}
-            {!restoreBlocked && restoreSettled && !pending && !data.activeWorkout && <TrainingSessionSetupView activeCycle={activeCycle}
+            {data.activeWorkout && restorePhase === 'ready' && <p>In corso: {data.activeWorkout.routineName || 'Allenamento libero'}</p>}
+            {(pending || restorePhase === 'pending') && <p role="status">Apertura della seduta in corso</p>}
+            {restorePhase === 'ready' && !pending && !data.activeWorkout && <TrainingSessionSetupView activeCycle={activeCycle}
                 routines={data.routines ?? []} history={data.history ?? []}
                 onNavigateToPlanning={onNavigateToPlanning}
                 startWorkout={(routineId, cycle) => run(() => enter({ kind: 'routine', routineId, cycleId: cycle?.cycleId }),
