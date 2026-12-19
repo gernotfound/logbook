@@ -98,26 +98,23 @@ export function KindeCandidateWithdrawalPanel({
     const legalUpdateRequired = session.view.phase === 'legal-update-required';
     const canOfferBackup = allowWithdrawal && allowBackup && marker === 'none' && phase !== 'working'
         && phase !== 'pending' && phase !== 'confirmed';
+    const beforeRevocation = allowWithdrawal && (marker === 'none' || marker === 'staged');
     const inFlight = phase === 'working' || localPurge === 'working' || session.busy;
     if (!allowWithdrawal && marker === 'none' && !terminalErasure) return null;
     return (
         <section aria-label="Gestione del consenso sanitario">
             {canOfferBackup && <KindeCandidateBackupPanel session={session} />}
             {allowWithdrawal && !allowBackup && !legalUpdateRequired && marker === 'none' && (
-                <p role="status">Non è possibile preparare il backup completo
-                    senza una email verificata. Puoi comunque revocare il
-                    consenso; non è necessario verificare nuovamente l’email.</p>
+                <p role="status">Senza email verificata non è possibile preparare una copia completa.
+                    Puoi comunque revocare il consenso.</p>
             )}
             <section aria-label="Revoca del consenso sanitario">
                 <h2>Revoca del consenso sanitario</h2>
                 {legalUpdateRequired && <p>Puoi revocare il consenso senza accettare le nuove versioni dei documenti legali.</p>}
                 <p>La revoca sospende le funzioni fitness e avvia la cancellazione
-                    dei dati sanitari cloud.{!legalUpdateRequired && <> Puoi salvare facoltativamente una
-                        copia prima di confermare; non è necessario scaricare un
-                        backup per esercitare il diritto di revoca.</>}</p>
-                {!legalUpdateRequired && <p>Il clic sul download non dimostra che il file sia stato
-                    conservato: verifica personalmente la copia, se la desideri,
-                    prima di avviare la cancellazione.</p>}
+                    dei dati sanitari.{beforeRevocation && !legalUpdateRequired && <> Puoi salvare
+                        facoltativamente una copia prima di confermare. Non è necessario
+                        scaricare un backup per revocare il consenso.</>}</p>
                 {canConfirm && phase !== 'confirmed' && (
                     <>
                         <label>
@@ -135,24 +132,36 @@ export function KindeCandidateWithdrawalPanel({
                     </>
                 )}
                 {marker === 'staged' && (
-                    <p role="status">La decisione di revoca è salvata su questo dispositivo e
-                        le funzioni fitness sono bloccate. Non risulta inviato alcun
-                        ordine di cancellazione cloud: ripeti la conferma per inviarlo
-                        quando la sessione e la connessione sono disponibili.</p>
+                    <p role="status">La revoca è salvata su questo dispositivo e le funzioni
+                        fitness sono bloccate. Conferma di nuovo per inviarla quando
+                        la connessione è disponibile.</p>
                 )}
                 {marker === 'invalid' && (
                     <p role="alert">Stato locale della revoca non verificabile.
                         Nessuna nuova richiesta viene autorizzata.</p>
                 )}
-                {(marker === 'pending' || marker === 'withdrawn') && phase !== 'confirmed' && (
+                {marker === 'pending' && phase !== 'confirmed' && (
                     <>
                         <p role="status">{terminalErasure
                             ? 'La cancellazione sanitaria è attestata dal server. Verifica la revoca locale senza inviare altre richieste di cancellazione.'
-                            : 'Revoca in verifica. La risposta può essere andata persa o il job di cancellazione può essere già iniziato. Puoi verificarne lo stato oppure confermare di nuovo la stessa revoca, se disponibile. Nessun invio automatico.'}</p>
+                            : 'La revoca è in corso di verifica. Puoi controllarne lo stato. Non viene inviata di nuovo da sola.'}</p>
                         <button type="button" className="btn"
                             disabled={inFlight} onClick={reconcile}>
                             Verifica stato della revoca
                         </button>
+                    </>
+                )}
+                {marker === 'withdrawn' && phase !== 'confirmed' && (
+                    <>
+                        <p role="status">{terminalErasure
+                            ? 'La cancellazione sanitaria è attestata dal server. Verifica la revoca locale senza inviare altre richieste di cancellazione.'
+                            : 'Il consenso sanitario è revocato. Le funzioni fitness restano sospese. La cancellazione dei dati è in corso.'}</p>
+                        {terminalErasure && (
+                            <button type="button" className="btn"
+                                disabled={inFlight} onClick={reconcile}>
+                                Verifica stato della revoca
+                            </button>
+                        )}
                     </>
                 )}
                 {marker === 'staged' && phase !== 'confirmed' && (
@@ -164,7 +173,7 @@ export function KindeCandidateWithdrawalPanel({
                 {phase === 'confirmed' && (
                     <p role="status">{terminalErasure
                         ? 'Cancellazione sanitaria completata e attestata dal server. Le funzioni fitness restano sospese.'
-                        : 'Revoca attestata dal server. La cancellazione è stata accodata o avviata: non è confermato che sia completa.'}</p>
+                        : 'Il consenso sanitario è revocato. La cancellazione dei dati è in corso.'}</p>
                 )}
                 {terminalErasure && marker !== 'invalid' && localPurge !== 'complete' && (
                     <button type="button" className="btn btn-danger" disabled={inFlight} onClick={cleanDevice}>

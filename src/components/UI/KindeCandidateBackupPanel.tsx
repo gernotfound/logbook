@@ -16,8 +16,9 @@ export function KindeCandidateBackupPanel({ session, purpose = 'withdrawal' }: {
             <p>{purpose === 'personal' ? 'Puoi conservare facoltativamente' : 'Prima di revocare il consenso, puoi preparare'} una copia JSON dei dati
                 verificabili del cloud e di questo dispositivo. Il file contiene
                 dati sanitari leggibili: conservalo in un luogo riservato.</p>
-            <p>Se le copie non sono coerenti, non verrà creato alcun backup
-                completo. {purpose === 'withdrawal' ? 'Il download è facoltativo e non revoca il consenso.' : 'Non è necessario esportare periodicamente un backup per usare TheLogBook.'}</p>
+            <p>{purpose === 'withdrawal'
+                ? 'Il download è facoltativo e non revoca il consenso.'
+                : 'Non è necessario esportare periodicamente un backup per usare TheLogBook.'}</p>
         </KindeCandidateJsonPanel>
     );
 }

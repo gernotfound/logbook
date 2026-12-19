@@ -15,13 +15,9 @@ export function KindeCandidateRightsPanel({ session }: { session: Session }) {
             errorMessage="Dati cloud non disponibili o sessione cambiata. La cancellazione può essere già avanzata o completata; non è stato creato un file incompleto."
             sessionBusy={session.busy}
             prepareFile={session.prepareCandidateRightsJson}>
-            <p>Dopo la revoca, la cancellazione dei dati sanitari viene avviata
-                automaticamente. Puoi richiedere soltanto i documenti cloud
-                che risultano ancora leggibili in questo momento.</p>
-            <p>Questo JSON è un’esportazione per esercitare i diritti, non un
-                backup completo o ripristinabile: non comprende bozze,
-                modifiche solo locali né documenti già cancellati.</p>
-            <p>Il file contiene dati sanitari in chiaro. Conservalo in modo riservato.</p>
+            <p>Dopo la revoca puoi scaricare i dati cloud ancora disponibili.
+                Il file non ripristina il diario e contiene dati sanitari in chiaro:
+                conservalo in modo riservato.</p>
         </KindeCandidateJsonPanel>
     );
 }

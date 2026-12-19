@@ -130,7 +130,7 @@ describe('Kinde candidate entry: backup, revocation and rights', () => {
         render(<KindeAccountEntry candidateMode="preparation" candidateLifecycleEnabled />);
         const button = await screen.findByRole('button', { name: 'Conferma e invia la revoca salvata' });
         expect(button).toHaveProperty('disabled', true);
-        expect(screen.getByText(/Non risulta inviato alcun/)).toBeDefined();
+        expect(screen.getByText(/Conferma di nuovo per inviarla/)).toBeDefined();
         expect(screen.queryByRole('button', { name: 'Prepara backup JSON' })).toBeNull();
         expect(withdrawKindeCandidateHealthConsent).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Verifica se la revoca è già registrata' }));

@@ -466,6 +466,7 @@ for (const onlineAccount of [false, true]) test(
         await finishHealthErasure();
         if (onlineAccount) {
             await first.reload();
+            await first.getByRole('button', { name: 'Ridai il consenso sanitario' }).click();
             await expect(first.getByRole('region', { name: 'Nuovo consenso sanitario' })).toBeVisible();
             await expect(rights).toHaveCount(0);
         }
@@ -497,6 +498,7 @@ for (const onlineAccount of [false, true]) test(
         if (!onlineAccount) return;
 
         expect(receipts()).toBe(0);
+        await second.getByRole('button', { name: 'Ridai il consenso sanitario' }).click();
         const renewed = second.getByRole('region', { name: 'Nuovo consenso sanitario' });
         await acceptHealthConsent(renewed);
         await expect(second.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
