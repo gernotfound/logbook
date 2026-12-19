@@ -603,8 +603,8 @@ for (const onlineAccount of [false, true]) test(
     }, { guestTransfer: true, onlineAccount });
 });
 
-test('P4 opens the verified archive on six browsers without replica registration', async ({ browser }) => {
-    test.setTimeout(150_000);
+test('P4 opens the verified archive on a new login without replica registration', async ({ browser }) => {
+    test.setTimeout(90_000);
     await withKindeHostedPwa(browser, async ({ first, second, additionalDevice, activeReplicaCount, receipts, setSubject }) => {
         const nav = (page: Page) => page.getByRole('navigation', { name: 'Navigazione principale' });
         await signIn(first);
@@ -614,20 +614,20 @@ test('P4 opens the verified archive on six browsers without replica registration
         await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
         await expect.poll(receipts).toBe(1);
 
-        const openVerifiedProfile = async (device: Page) => {
-            await device.bringToFront();
-            await signIn(device);
-            await expect(nav(device).getByRole('button', { name: 'Home', exact: true }))
-                .toHaveAttribute('aria-current', 'page', { timeout: 30_000 });
-            await openKindeAccountArchive(device, 'data', 'Biometria');
-            return device.getByLabel(/^Altezza/);
-        };
-        await expect(await openVerifiedProfile(second)).toHaveValue('184');
-        for (let count = 3; count <= 6; count++) {
-            await expect(await openVerifiedProfile(await additionalDevice())).toHaveValue('184');
-        }
+        await second.bringToFront();
+        await signIn(second);
+        await expect(nav(second).getByRole('button', { name: 'Home', exact: true }))
+            .toHaveAttribute('aria-current', 'page', { timeout: 30_000 });
+        await openKindeAccountArchive(second, 'data', 'Biometria');
+        await expect(second.getByLabel(/^Altezza/)).toHaveValue('184');
         expect(activeReplicaCount()).toBe(0);
         expect(receipts()).toBe(1);
+
+        // A later verified login replaces the previous application session.
+        await first.bringToFront();
+        await first.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await expect(first.getByText('La sessione è terminata. Accedi nuovamente per continuare.')).toBeVisible();
+        await expect(nav(first)).toHaveCount(0);
 
         setSubject('kp_synthetic_no_replicas_other_owner');
         const other = await additionalDevice();
