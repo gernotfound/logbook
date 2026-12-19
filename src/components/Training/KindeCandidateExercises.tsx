@@ -44,7 +44,7 @@ export function KindeCandidateExercises({ realm }: { realm: ReturnType<typeof us
         } catch {
             if (witness.isCurrent()) await showAlert(id === undefined
                 ? 'Impossibile aprire la bozza dell’esercizio. Le copie sul dispositivo sono conservate.'
-                : 'Impossibile aprire l’esercizio. Usa «Crea o riprendi esercizio» per verificare la bozza in corso.');
+                : 'Impossibile aprire l’esercizio. Usa «Crea» per verificare la bozza in corso.');
         } finally {
             openingRef.current = false;
             setOpening(false);
@@ -82,8 +82,8 @@ export function KindeCandidateExercises({ realm }: { realm: ReturnType<typeof us
             <header className="exercise-library-header">
                 <h2>Esercizi</h2>
                 {!editing && <button type="button" className="btn btn-primary exercise-create-button"
-                    disabled={opening} onClick={() => { void openEditor(); }}>
-                    <Plus size={18} aria-hidden="true" /> Crea o riprendi esercizio
+                    disabled={opening} aria-label="Crea esercizio" onClick={() => { void openEditor(); }}>
+                    <Plus size={18} aria-hidden="true" /> Crea
                 </button>}
             </header>
             {!editing && hasCatalog && <div className="auth-mode-switch" role="group" aria-label="Fonte esercizi account">

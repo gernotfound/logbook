@@ -43,7 +43,17 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
     const persistenceBlocked = useRef(false);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const restoreAttempted = useRef(false);
+    const [restoreRetry, setRestoreRetry] = useState(0);
+    const [restorePhase, setRestorePhase] = useState<'pending' | 'ready' | 'blocked'>('pending');
+    const [activeVisit, setActiveVisit] = useState(isActive);
     const showConfirm = useDialogStore(state => state.showConfirm);
+    if (activeVisit !== isActive) {
+        // Reset the Avvia gate during render when the visit changes, without
+        // writing refs or scheduling a cascading effect update.
+        setActiveVisit(isActive);
+        setRestorePhase('pending');
+    }
 
     const publish = useCallback((next: Editor | null) => {
         active.current = next;
@@ -131,28 +141,63 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
         }
     }, []);
     useEffect(() => {
-        if (!resumeHint || !isActive || realm.state.phase !== 'ready' || editor?.isCurrent()
-            || inFlight.current || navigator.onLine === false || document.visibilityState === 'hidden') return;
+        if (!isActive) {
+            // Leaving Sessione ends this visit: the next activation must probe again
+            // after reload-equivalent remounts, without keeping a stale Avvia gate.
+            restoreAttempted.current = false;
+            return;
+        }
+        if (editor?.isCurrent()) {
+            restoreAttempted.current = true;
+            return;
+        }
+        // Probe once per visit. Marking the empty slot ready must not restart
+        // enter(): that loop hid Avvia and swallowed the user's start click.
+        if (realm.state.phase !== 'ready' || restoreAttempted.current || restorePhase !== 'pending'
+            || inFlight.current || reportId !== null || navigator.onLine === false
+            || document.visibilityState === 'hidden') return;
         const principal = realm.state.snapshot.principal;
         let cancelled = false;
         queueMicrotask(() => {
-            if (cancelled || inFlight.current || active.current?.isCurrent()
-                || !realm.captureEditWitness()?.isCurrent()) return;
-            const raw = resumeHint.take(principal);
-            if (raw !== null) void run(() => enter(undefined, raw),
-                'Ripresa automatica non verificabile. La copia è conservata: riprendi la seduta esplicitamente.');
+            if (cancelled || restoreAttempted.current || active.current?.isCurrent()) return;
+            // Witness or another draft open can be briefly unavailable; retry this visit
+            // instead of leaving Sessione on the opening status with Avvia hidden.
+            if (inFlight.current || !realm.captureEditWitness()?.isCurrent()) {
+                window.setTimeout(() => { if (!cancelled) setRestoreRetry(value => value + 1); }, 50);
+                return;
+            }
+            restoreAttempted.current = true;
+            const raw = resumeHint?.take(principal) ?? null;
+            // Hold Avvia until the verified copy is mounted, or until absence is proven
+            // by the same open path used for an explicit editor lease.
+            void run(async () => {
+                try {
+                    await enter(undefined, raw ?? undefined);
+                    if (!active.current?.isCurrent()) throw new Error('Riapertura della seduta non verificabile.');
+                    setRestorePhase('ready');
+                } catch (reason) {
+                    if (reason instanceof KindeDraftDiscarded) {
+                        setRestorePhase('ready');
+                        return;
+                    }
+                    // Empty slot and no cloud workout: Sessione shows Avvia, not a recovery error.
+                    if (reason instanceof Error && reason.message === 'Nessuna seduta da riaprire.') {
+                        setRestorePhase('ready');
+                        setError(null);
+                        return;
+                    }
+                    setRestorePhase('blocked');
+                    throw reason;
+                }
+            }, raw !== null
+                ? 'Riapertura automatica non verificabile. La copia è conservata.'
+                : 'Impossibile riaprire la seduta. La copia è conservata oppure è aperta in un’altra scheda.');
         });
         return () => { cancelled = true; };
-    }, [resumeHint, isActive, realm, editor, enter, run]);
+    }, [resumeHint, isActive, realm, editor, enter, run, reportId, restoreRetry, restorePhase]);
     if (realm.state.phase !== 'ready') return null;
     const data = realm.state.snapshot.data;
     const activeCycle = data.trainingCycles?.find(cycle => cycle.id === data.activeCycleId);
-    const leave = () => {
-        resumeHint?.clear();
-        active.current?.draft.close();
-        publish(null);
-        setError(null);
-    };
     const commit = async (closure?: KindeWorkoutClosure) => {
         const current = active.current;
         if (!current?.isCurrent()) throw new Error('Sessione della seduta cambiata.');
@@ -242,12 +287,9 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
                 onNavigateHome?.();
             }} />
             : !current || !workout ? <>
-            {data.activeWorkout && <p>In corso: {data.activeWorkout.routineName || 'Allenamento libero'}</p>}
-            <button type="button" className="btn" disabled={pending}
-                onClick={() => { void run(() => enter(), 'Nessuna seduta da riprendere oppure la copia è aperta in un’altra scheda.'); }}>
-                Riprendi allenamento
-            </button>
-            {!data.activeWorkout && <TrainingSessionSetupView activeCycle={activeCycle}
+            {data.activeWorkout && restorePhase === 'ready' && <p>In corso: {data.activeWorkout.routineName || 'Allenamento libero'}</p>}
+            {(pending || restorePhase === 'pending') && <p role="status">Apertura della seduta in corso</p>}
+            {restorePhase === 'ready' && !pending && !data.activeWorkout && <TrainingSessionSetupView activeCycle={activeCycle}
                 routines={data.routines ?? []} history={data.history ?? []}
                 onNavigateToPlanning={onNavigateToPlanning}
                 startWorkout={(routineId, cycle) => run(() => enter({ kind: 'routine', routineId, cycleId: cycle?.cycleId }),
@@ -255,7 +297,6 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
                 startFreeWorkout={() => run(() => enter({ kind: 'free' }),
                     'Impossibile preparare un allenamento. Verifica la bozza esistente.')} />}
         </> : <>
-            <button type="button" className="btn" disabled={pending} onClick={leave}>Chiudi e conserva seduta</button>
             {current.draft.initial.stale || current.draft.initial.submitted ? <>
                 <p role="status">La seduta condivisa è cambiata o il salvataggio va verificato. La copia sul dispositivo è conservata.</p>
                 <p>{workout.routineName}</p>

@@ -16,7 +16,7 @@ test('recovers a Kinde cycle draft after reload and edits the same active cycle 
             await openKindeAccountArchive(first, 'training', 'Pianificazione');
             await expect(cycles).toBeVisible();
         };
-        const resume = cycles.getByRole('button', { name: 'Nuovo o riprendi ciclo' });
+        const resume = cycles.getByRole('button', { name: 'Crea ciclo' });
         const name = cycles.getByLabel('Nome ciclo', { exact: true });
         await open();
         await resume.click();

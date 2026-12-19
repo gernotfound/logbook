@@ -145,7 +145,7 @@ test('recovers an encrypted Kinde routine draft after reload, then creates and e
         const open = async () => {
             await mountKindePlanning(first);
             await openKindeAccountArchive(first, 'training', 'Schede');
-            await library.getByRole('button', { name: 'Crea o riprendi scheda' }).click();
+            await library.getByRole('button', { name: 'Crea scheda' }).click();
         };
         await first.bringToFront();
         await open();
@@ -178,7 +178,7 @@ test('recovers an encrypted Kinde routine draft after reload, then creates and e
         await library.getByRole('menuitem', { name: 'Modifica' }).click();
         await editor.getByRole('textbox', { name: 'Nome scheda' }).fill('Scheda aggiornata');
         await editor.getByRole('button', { name: 'Chiudi' }).click();
-        await library.getByRole('button', { name: 'Crea o riprendi scheda' }).click();
+        await library.getByRole('button', { name: 'Crea scheda' }).click();
         await expect(editor.getByRole('textbox', { name: 'Nome scheda' })).toHaveValue('Scheda aggiornata');
         await editor.getByRole('button', { name: 'Salva modifiche' }).click();
         await expect(library.getByText('Scheda aggiornata', { exact: true })).toBeVisible();

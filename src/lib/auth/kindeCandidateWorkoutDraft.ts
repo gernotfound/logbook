@@ -134,7 +134,7 @@ export async function openKindeCandidateWorkoutDraft({
         if (origin?.kind === 'routine' && origin.cycleId && !requestedCycle) throw new Error('Rotazione del ciclo cambiata.');
         const cycle = requestedCycle ? { cycleId: requestedCycle.id, cycleName: requestedCycle.name } : undefined;
         const workout = routine ? buildRoutineWorkout(data, routine, cycle) : origin ? buildFreeWorkout() : cloud;
-        if (!workout) throw new Error('Nessuna seduta da riprendere.');
+        if (!workout) throw new Error('Nessuna seduta da riaprire.');
         return draftSchema.parse({
             version: 1, submitted: false, closing: false, expectedCloud: cloud, workout, readiness: {}, review: null,
         });
@@ -184,10 +184,10 @@ export async function openKindeCandidateWorkoutDraft({
         // routine or discard a prepared session from an earlier visit.
         if (origin && (observed.expectedCloud || observed.submitted
             || (origin.kind === 'routine' ? observed.workout.routineId !== origin.routineId : observed.workout.routineId))) {
-            throw new Error('Riprendi prima la seduta già preparata.');
+            throw new Error('Esiste già una seduta preparata.');
         }
         if (origin?.kind === 'routine' && origin.cycleId && observed.workout.cycleId !== origin.cycleId) {
-            throw new Error('Riprendi prima la seduta già preparata.');
+            throw new Error('Esiste già una seduta preparata.');
         }
         const stale = !!observed.evidenceOnly || conflictsWithView(observed);
         const editable = () => {

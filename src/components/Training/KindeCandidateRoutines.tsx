@@ -40,7 +40,7 @@ export function KindeCandidateRoutines({ realm }: { realm: Realm }) {
         } catch {
             if (witness.isCurrent()) await showAlert(routineId === undefined
                 ? 'Impossibile aprire la bozza della scheda. Le copie sul dispositivo sono conservate.'
-                : 'Impossibile aprire la scheda. Usa «Crea o riprendi scheda» per verificare la bozza in corso.');
+                : 'Impossibile aprire la scheda. Usa «Crea» per verificare la bozza in corso.');
         } finally {
             operationInFlight.current = false;
             setOpening(false);
@@ -93,8 +93,8 @@ export function KindeCandidateRoutines({ realm }: { realm: Realm }) {
             <header className="routine-library-header">
                 <h2>Schede</h2>
                 {!editing && <button type="button" className="btn btn-primary routine-create-button"
-                    disabled={opening} onClick={() => { void openEditor(); }}>
-                    <Plus size={18} aria-hidden="true" /> Crea o riprendi scheda
+                    disabled={opening} aria-label="Crea scheda" onClick={() => { void openEditor(); }}>
+                    <Plus size={18} aria-hidden="true" /> Crea
                 </button>}
             </header>
             {editing ? <KindeRoutineEditor

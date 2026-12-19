@@ -59,7 +59,7 @@ test('recovers a Kinde exercise draft and replicates its creation, edit and conf
         const start = receipts();
         const sealedSlot = `logbook:v2:user:k_${'T'.repeat(43)}:sealed:draft_exercise`;
         const openArchive = () => openKindeAccountArchive(first, 'training', 'Esercizi');
-        const openDraft = () => archive.getByRole('button', { name: 'Crea o riprendi esercizio' }).click();
+        const openDraft = () => archive.getByRole('button', { name: 'Crea esercizio' }).click();
 
         await first.bringToFront();
         await mountKindePlanning(first);

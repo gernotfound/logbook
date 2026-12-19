@@ -205,9 +205,11 @@ rivalidano sessione e identità della seduta, dell'esercizio o della serie.
 L'avvio e la sincronizzazione usano il journal dopo un confronto dello
 stato condiviso nell'update IndexedDB. Il tentativo marcato si riapre
 per nuovi edit soltanto se la copia esatta è presente nell'archivio
-verificato. Una ripresa esplicita in Protocollo 4 può aprire la seduta
-verificata se la bozza non è stata inviata, conservando il precedente
-input nella stessa sostituzione cifrata. Il timer può proseguire soltanto
+verificato. Decisione PO 19/12/2026: in Protocollo 4, andare in Sessione
+riapre automaticamente la seduta verificata dopo readiness, anche dopo
+reload, se esiste il check-in o un allenamento in corso. Se la bozza non
+è stata inviata, si conserva il precedente input nella stessa sostituzione
+cifrata. Il timer può proseguire soltanto
 per la stessa seduta con la stessa ora di avvio. Una seduta chiusa resta
 solo come prova di recupero. Una chiusura conserva lo storico o la prova di
 eliminazione nel commit locale prima della pulizia della bozza.

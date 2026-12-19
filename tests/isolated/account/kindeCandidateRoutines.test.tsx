@@ -56,7 +56,7 @@ describe('Kinde routine library: verified owner boundary', () => {
             const library = screen.getByRole('region', { name: 'Schede allenamento account' });
             expect(screen.getByText('Scheda account')).toBeDefined();
             expect(screen.queryByText('Scheda guest estranea')).toBeNull();
-            expect(screen.getByRole('button', { name: 'Crea o riprendi scheda' })).toBeDefined();
+            expect(screen.getByRole('button', { name: 'Crea scheda' })).toBeDefined();
             fireEvent.click(screen.getByRole('button', { name: 'Opzioni' }));
             expect(screen.getByRole('menuitem', { name: 'Modifica' })).toBeDefined();
             expect(screen.getByRole('menuitem', { name: 'Duplica' })).toBeDefined();
