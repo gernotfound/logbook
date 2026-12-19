@@ -88,7 +88,7 @@ function App() {
 }
 
 function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: string | null; onStartupTabConsumed: () => void }) {
-  const { currentUser, loading, isGuest, guestMigrationStatus, retryGuestMigration, legacyGuestMigrationRecovery, emailVerificationRequired, loginAsGuest } = useAuth();
+  const { currentUser, loading, isGuest, guestMigrationStatus, emailVerificationRequired, loginAsGuest } = useAuth();
   const kindeSession = useSharedKindeAccountSession();
   const kindeFitnessCandidate = kindeSession?.mode === 'fitness';
   const healthConsentStatus = useSyncExternalStore(subscribeHealthConsent, () => currentUser ? currentHealthConsentStatus(currentUser.uid) : isGuest ? getGuestHealthConsentStatus() : currentHealthConsentStatus(undefined), () => 'checking' as const);
@@ -101,7 +101,7 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
         reconcile();
       }
     };
-    // AuthProvider owns focus/online/visibility rechecks. Running a second
+    // Session providers own focus/online/visibility rechecks. Running a second
     // check here would supersede the first result and briefly fence the UI.
     window.addEventListener('storage', onStorage);
     return () => {
@@ -314,12 +314,9 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
   }
 
   if (guestLoginMigrationFailed) {
-    // Recovery actions are available only in the retired Account provider's
-    // isolated test boundary, never from a guest/Kinde identity observation.
-    const LegacyRecovery = legacyGuestMigrationRecovery;
-    return LegacyRecovery
-      ? <LegacyRecovery isGuest={isGuest} retryGuestMigration={retryGuestMigration} />
-      : <BrandLoadingScreen label="Account non disponibile: trasferimento locale da verificare" />;
+    // Unexpected Account-shaped migration failure stays fail-closed. The
+    // public guest/Kinde path never offers merge, skip, or retry actions here.
+    return <BrandLoadingScreen label="Account non disponibile: trasferimento locale da verificare" />;
   }
 
   if (isGuest && healthConsentStatus !== 'active') {

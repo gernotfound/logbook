@@ -130,7 +130,10 @@ export function registerLegacyGuestHandoffCases({
             draftRegistry.register(failDraft);
             try {
                 render(<AuthProvider><App /></AuthProvider>);
-                await waitFor(() => expect(screen.getByText('Accesso non completato')).toBeTruthy());
+                await waitFor(() => expect(screen.getByRole('status', { name: 'Account non disponibile: trasferimento locale da verificare' })).toBeTruthy());
+                expect(screen.queryByText('Accesso non completato')).toBeNull();
+                expect(screen.queryByRole('button', { name: 'Trasferisci i progressi nell’account' })).toBeNull();
+                expect(screen.queryByRole('button', { name: 'Non trasferire i progressi' })).toBeNull();
 
                 expect(DB.loadCloudPayload).not.toHaveBeenCalled();
                 expect(localStorage.getItem(GUEST_KEY)).toBe('true');

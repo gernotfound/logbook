@@ -1,4 +1,4 @@
-import { createContext, type ComponentType } from 'react';
+import { createContext } from 'react';
 import type { LegacyAuthenticatedPrincipal } from '../lib/auth/legacyAuthenticatedPrincipal';
 
 type LogoutOptions = { mode: 'normal' | 'force'; skipConfirm?: boolean };
@@ -12,10 +12,6 @@ export interface AuthContextType {
     loading: boolean;
     isGuest: boolean;
     guestMigrationStatus: GuestMigrationStatus;
-    legacyGuestMigrationRecovery: ComponentType<{
-        isGuest: boolean;
-        retryGuestMigration: (policy?: GuestMigrationPolicy) => Promise<void>;
-    }> | null;
     emailVerificationRequired: boolean;
     login: (guestPolicy?: GuestMigrationPolicy) => Promise<void>;
     loginAsGuest: (stillCurrent?: () => boolean) => Promise<void>;
@@ -34,7 +30,6 @@ export const defaultAuthContext: AuthContextType = {
     loading: false,
     isGuest: false,
     guestMigrationStatus: 'idle',
-    legacyGuestMigrationRecovery: null,
     emailVerificationRequired: false,
     login: async () => {},
     loginAsGuest: async () => {},

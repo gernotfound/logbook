@@ -51,7 +51,9 @@ export function registerLegacyGuestOwnerSwitchCases({
         await act(async () => { releaseACommit(); await aRun; await bRun; });
 
         // B cannot inherit the merge/skip decision that was bound to A.
-        await waitFor(() => expect(screen.getByText('Accesso non completato')).toBeTruthy());
+        await waitFor(() => expect(screen.getByRole('status', { name: 'Account non disponibile: trasferimento locale da verificare' })).toBeTruthy());
+        expect(screen.queryByText('Accesso non completato')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Trasferisci i progressi nell’account' })).toBeNull();
         expect(DB.loadCloudPayload).toHaveBeenCalledTimes(1);
         expect(localStorage.getItem(GUEST_KEY)).toBe('true');
         expect(localStorage.getItem(SYNC_RECOVERY_KEY)).toBeNull();
