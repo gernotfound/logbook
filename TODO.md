@@ -7,7 +7,7 @@ Miglioramenti dell’app emersi in chat. La lista non autorizza modifiche al cod
 - [x] Mappare su TST cosa serve ancora al flusso online e cosa appartiene solo a P3: pannello residuo di gestione delle repliche nelle impostazioni, API di registrazione e ritiro, limite di cinque repliche, modalità di test e componenti condivisi. Non classificare un file come obsoleto solo dal nome.
 - [x] Dopo conferma, rimuovere i percorsi esclusivi di P3 e i relativi test; mantenere i componenti ancora usati da accesso, consenso, cifratura, esportazione e recupero. Nessuna modifica a database o migrazioni in questa fase.
 - [x] Mantenere un solo flusso per gli account: dato online come riferimento, una sola sessione attiva e bozze locali cifrate. La modalità ospite resta separata. I formati dei file scaricabili non devono mantenere in vita un secondo flusso di sincronizzazione.
-- [ ] Tenere il test dei sei browser finché esiste il vecchio limite. Dopo il ritiro, valutare un test più corto che protegga comunque nuovo accesso, sessione unica, archivio verificato senza registrare repliche e isolamento tra account. Preservare i test di riconnessione, revoca del consenso e recupero.
+- [x] Tenere il test dei sei browser finché esiste il vecchio limite. Dopo il ritiro, valutare un test più corto che protegga comunque nuovo accesso, sessione unica, archivio verificato senza registrare repliche e isolamento tra account. Preservare i test di riconnessione, revoca del consenso e recupero.
 - [x] Allineare commenti e documenti alla logica rimasta: descrivere il comportamento attuale e rimuovere i rimandi operativi ai percorsi ritirati.
 
 ## 2. Bozze negli editor: verificare la copertura
