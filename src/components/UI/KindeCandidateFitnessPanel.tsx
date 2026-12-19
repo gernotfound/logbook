@@ -279,10 +279,6 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                         <div>
                             <div className="kinde-candidate-app-content" style={{ display: settingsOpen ? 'none' : 'block' }}>
                                 <div style={{ display: section === 'home' ? 'block' : 'none' }}>
-                                    {onlineAccount && !!realm.state.snapshot.recoveryCount && <div role="status">
-                                        <p>Ci sono modifiche precedenti da verificare. I dati attuali sono al sicuro.</p>
-                                        <button type="button" className="btn" onClick={() => openSettingsFromDiary('data')}>Recupera modifiche</button>
-                                    </div>}
                                     <KindeCandidateHome realm={realm} isActive={!settingsOpen && section === 'home'}
                                         onNavigate={navigateFromHome} onOpenSettings={() => openSettingsFromDiary()} />
                                 </div>
