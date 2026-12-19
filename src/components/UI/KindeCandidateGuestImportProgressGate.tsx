@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { get } from 'idb-keyval';
 import type { OnlineGuestRestartWitness } from '../../lib/sync/onlineSessionLocal';
 import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
@@ -343,7 +343,7 @@ export function KindeCandidateGuestImportProgressGate({
     const guestConsentUnavailable = outcome?.kind === 'guest-source-consent-unavailable';
     const canInspectOnlineGuest = onlineAccount && !restartOffer && (failed || outcome?.kind === 'reconciliation-required');
 
-    const run = (action: 'resume' | 'guest-recovery' | 'restart') => {
+    const run = useCallback((action: 'resume' | 'guest-recovery' | 'restart') => {
         if (running.current || guestReopened.current || !principal || !owner
             || (action !== 'guest-recovery' && presence !== 'escrow-present')
             || (action === 'guest-recovery' && !(guestSourceDiverged || canInspectOnlineGuest || presence === 'guest-source-changed'))
@@ -528,7 +528,8 @@ export function KindeCandidateGuestImportProgressGate({
                 setBusy(false);
             }
         });
-    };
+    }, [principal, owner, presence, guestSourceDiverged, canInspectOnlineGuest,
+        onlineAccount, restartOffer, view.generation, reloadDocument]);
 
     useEffect(() => {
         if (presence !== 'escrow-present' || busy || failed || restartOffer || transferCompleted || interrupted) return;
@@ -537,8 +538,7 @@ export function KindeCandidateGuestImportProgressGate({
         run('resume');
         // Ordinary resume is automatic after a valid account session; Riprendi
         // remains only after an interruption or an unresolved receipt.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [presence, busy, failed, restartOffer, transferCompleted, interrupted]);
+    }, [presence, busy, failed, restartOffer, transferCompleted, interrupted, run]);
 
     if (guestReloadRequired) {
         return <section aria-label="Ripresa della copia ospite">

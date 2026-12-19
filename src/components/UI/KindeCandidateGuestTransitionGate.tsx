@@ -1,5 +1,5 @@
 import type { GuestOriginalRecoveryAction } from '../../lib/auth/kindeCandidateGuestOriginalRecovery';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { KindeCandidateGuestReconciliationPanel } from './KindeCandidateGuestReconciliationPanel';
 import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
 import { useDialogStore } from '../../store/useDialogStore';
@@ -137,7 +137,7 @@ export function KindeCandidateGuestTransitionGate({
         };
     }, []);
 
-    const run = (action: (stillCurrent: () => boolean) => Promise<void>, options?: {
+    const run = useCallback((action: (stillCurrent: () => boolean) => Promise<void>, options?: {
         creationFailure?: boolean;
     }) => {
         if (running.current || modeSelected.current || !mounted.current) return Promise.resolve();
@@ -164,9 +164,9 @@ export function KindeCandidateGuestTransitionGate({
                 setPhase('idle');
             }
         });
-    };
+    }, []);
 
-    const verifyAccess = async (current: () => boolean) => {
+    const verifyAccess = useCallback(async (current: () => boolean) => {
         setPhase('checking-access');
         const state = inspectKindeGuestTransferReservation();
         if (state.kind !== 'own-tab' || state.expired) {
@@ -205,7 +205,7 @@ export function KindeCandidateGuestTransitionGate({
             && access.principal.healthConsentRevision === 1) {
             setTransferStep({ kind: 'ready-to-transfer' });
         } else throw new KindeCandidateBoundaryError();
-    };
+    }, []);
 
     const begin = () => {
         if (!confirmedAdultForRegistration) return;
@@ -223,9 +223,9 @@ export function KindeCandidateGuestTransitionGate({
         }, { creationFailure: true });
     };
 
-    const verify = () => {
+    const verify = useCallback(() => {
         void run(async current => { await verifyAccess(current); }, { creationFailure: true });
-    };
+    }, [run, verifyAccess]);
 
     useEffect(() => {
         if (!mounted.current || running.current || modeSelected.current || autoVerified.current) return;
@@ -233,8 +233,7 @@ export function KindeCandidateGuestTransitionGate({
         autoVerified.current = true;
         verify();
         // Auto-verify only the current own-tab reservation; later retries stay explicit.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [reservation, transferStep]);
+    }, [reservation, transferStep, verify]);
 
     const accept = (decision: KindeInitialConsentDecision): Promise<void> => {
         if (transferStep?.kind !== 'needs-account-consent') return Promise.resolve();
