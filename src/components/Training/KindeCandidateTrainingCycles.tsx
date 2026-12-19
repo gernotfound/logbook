@@ -34,7 +34,7 @@ export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: 
             setEditor({ draft, isCurrent: witness.isCurrent });
             window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch {
-            if (witness.isCurrent()) await showAlert('Impossibile aprire il ciclo. Usa “Nuovo o riprendi ciclo” per verificare la bozza.');
+            if (witness.isCurrent()) await showAlert('Impossibile aprire il ciclo. Usa “+ Crea” per verificare la bozza.');
         } finally {
             pending.current = false;
             setOpening(false);
@@ -134,7 +134,7 @@ export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: 
             <header className="planning-page-header">
                 <h1>Pianificazione</h1>
                 <button type="button" className="planning-create-button" disabled={opening}
-                    aria-label="Nuovo o riprendi ciclo" onClick={() => { void open(); }}>+ Crea / riprendi</button>
+                    aria-label="Crea ciclo" onClick={() => { void open(); }}>+ Crea</button>
             </header>
             <TrainingPlanningOverview activeCycle={activeCycle} inactiveCycles={inactiveCycles}
                 trainingCycles={trainingCycles} routines={routines} library={library} history={history}

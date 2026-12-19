@@ -737,11 +737,9 @@ test('cross-tab appearance keeps the diary; trusted re-entry restores navigation
             await workout.getByLabel('Acqua bevuta (litri)').fill('1.5');
             await reenter();
             await expect(workout.getByLabel('Acqua bevuta (litri)')).toHaveValue('1.5');
-            await workout.getByRole('button', { name: 'Chiudi e conserva seduta' }).click();
+            await expect(workout.getByRole('button', { name: 'Chiudi e conserva seduta' })).toHaveCount(0);
             await reenter();
-            await expect(workout.getByRole('button', { name: 'Riprendi allenamento' })).toBeVisible();
-            await expect(workout.getByLabel('Acqua bevuta (litri)')).toHaveCount(0);
-            await workout.getByRole('button', { name: 'Riprendi allenamento' }).click();
+            await expect(workout.getByRole('button', { name: 'Riprendi allenamento' })).toHaveCount(0);
             await expect(workout.getByLabel('Acqua bevuta (litri)')).toHaveValue('1.5');
             expect(receipts()).toBe(1);
         } finally { await writer.close(); }

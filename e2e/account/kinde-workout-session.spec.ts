@@ -28,7 +28,14 @@ test('starts a Kinde cycle routine, restores the timer and device edits, and adv
             await expect(workout).toBeVisible();
         };
         await open();
+        await expect(workout.getByRole('button', { name: 'Riprendi allenamento' })).toHaveCount(0);
+        await expect(workout.getByRole('button', { name: /Avvia Scheda sintetica/ })).toBeVisible();
         await workout.getByRole('button', { name: /Avvia Scheda sintetica/ }).click();
+        await expect(workout.getByRole('heading', { name: 'Come arrivi oggi?' })).toBeVisible();
+        await first.reload();
+        await open();
+        await expect(workout.getByRole('button', { name: 'Riprendi allenamento' })).toHaveCount(0);
+        await expect(workout.getByRole('heading', { name: 'Come arrivi oggi?' })).toBeVisible();
         await workout.getByRole('button', { name: 'Energia: 4 su 5' }).click();
         await workout.getByRole('button', { name: 'Inizia allenamento' }).click();
 
@@ -49,13 +56,18 @@ test('starts a Kinde cycle routine, restores the timer and device edits, and adv
         await first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Allenamento', exact: true }).click();
         await expect(workout.getByPlaceholder('Kg', { exact: true })).toHaveValue('55.5');
         await expect(workout.getByPlaceholder('Reps', { exact: true })).toHaveValue('8');
+        await first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Home', exact: true }).click();
+        await first.getByRole('button', { name: 'Riprendi allenamento', exact: true }).click();
+        await expect(first.getByRole('tab', { name: 'Sessione', selected: true })).toBeVisible();
+        await expect(workout.getByRole('button', { name: 'Termina allenamento' })).toBeVisible();
+        await expect(workout.getByPlaceholder('Kg', { exact: true })).toHaveValue('55.5');
         expect(receipts()).toBe(before + 1);
         expect(await first.evaluate(() => Object.keys(localStorage).some(key =>
             key.includes('draft:buffered:') || key === 'logbook:v2:guest:sealed:timer'))).toBe(false);
 
         await first.reload();
         await open();
-        await workout.getByRole('button', { name: 'Riprendi allenamento' }).click();
+        await expect(workout.getByRole('button', { name: 'Riprendi allenamento' })).toHaveCount(0);
         await expect(workout.getByRole('button', { name: 'Pausa recupero' })).toBeVisible();
         await workout.getByRole('button', { name: 'Pausa recupero' }).click();
         await workout.getByRole('button', { name: 'Opzioni timer' }).click();
@@ -73,7 +85,7 @@ test('starts a Kinde cycle routine, restores the timer and device edits, and adv
         await workout.getByLabel('Acqua bevuta (litri)').fill('1.5');
         await first.reload();
         await open();
-        await workout.getByRole('button', { name: 'Riprendi allenamento' }).click();
+        await expect(workout.getByRole('button', { name: 'Riprendi allenamento' })).toHaveCount(0);
         await expect(workout.getByLabel('Acqua bevuta (litri)')).toHaveValue('1.5');
         await workout.getByRole('button', { name: 'Salva e termina' }).click();
         await expect.poll(receipts).toBe(before + 3);

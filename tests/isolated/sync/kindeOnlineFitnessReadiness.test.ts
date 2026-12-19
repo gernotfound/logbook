@@ -2489,7 +2489,7 @@ describe('Protocol 4 shared fitness realm (not public activation)', () => {
                     outcome: { kind: 'cloud-acknowledged' }, draftCleared: true,
                 });
                 expect(next.snapshot()?.data.activeWorkout).toBeNull();
-                await expect(next.openWorkoutDraft()).rejects.toThrow('Nessuna seduta da riprendere');
+                await expect(next.openWorkoutDraft()).rejects.toThrow('Nessuna seduta da riaprire');
                 expect(f.count('online_sync_receipts', uid)).toBe(4);
             } finally { next.close(); }
 

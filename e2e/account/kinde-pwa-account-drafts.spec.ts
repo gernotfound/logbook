@@ -250,7 +250,7 @@ test('P4 reopens the verified exercise and preserves a divergent local copy', as
             await page.getByRole('region', { name: 'Dettaglio esercizio' }).getByRole('button', { name: 'Modifica', exact: true }).click();
         };
 
-        await first.getByRole('button', { name: 'Crea o riprendi esercizio' }).click();
+        await first.getByRole('button', { name: 'Crea esercizio' }).click();
         await name.fill('Rematore sintetico');
         await save.click();
         await expect.poll(receipts).toBe(1);
@@ -299,7 +299,7 @@ test('P4 reopens the verified routine when its local draft diverges', async ({ b
             await list.getByRole('menuitem', { name: 'Modifica' }).click();
         };
 
-        await routines.getByRole('button', { name: 'Crea o riprendi scheda' }).click();
+        await routines.getByRole('button', { name: 'Crea scheda' }).click();
         await name.fill('Scheda sintetica');
         await save.click();
         await expect.poll(receipts).toBe(1);
@@ -336,7 +336,7 @@ test('P4 reopens the verified training cycle and keeps its routine', async ({ br
         await signIn(first);
         await acceptHealthConsent(first);
         await openKindeAccountArchive(first, 'training', 'Schede');
-        await first.getByRole('button', { name: 'Crea o riprendi scheda' }).click();
+        await first.getByRole('button', { name: 'Crea scheda' }).click();
         const routine = first.getByRole('region', { name: 'Bozza scheda account' });
         await routine.getByRole('textbox', { name: 'Nome scheda' }).fill('Scheda del ciclo');
         await routine.getByRole('button', { name: 'Salva', exact: true }).click();
@@ -353,7 +353,7 @@ test('P4 reopens the verified training cycle and keeps its routine', async ({ br
             await cycle.getByRole('button', { name: 'Opzioni' }).click();
             await cycle.getByRole('menuitem', { name: 'Modifica' }).click();
         };
-        await cycles.getByRole('button', { name: 'Nuovo o riprendi ciclo' }).click();
+        await cycles.getByRole('button', { name: 'Crea ciclo' }).click();
         await name.fill('Ciclo sintetico');
         await cycles.getByRole('combobox', { name: 'Aggiungi scheda alla sequenza' }).fill('Scheda del ciclo');
         await cycles.getByRole('option', { name: /Scheda del ciclo/ }).click();
@@ -464,7 +464,8 @@ test('P4 starts a fresh workout when another device closed the old active draft'
         await second.bringToFront();
         await signIn(second);
         const secondWorkout = await open(second);
-        await secondWorkout.getByRole('button', { name: 'Riprendi allenamento', exact: true }).click();
+        await expect(secondWorkout.getByRole('button', { name: 'Riprendi allenamento' })).toHaveCount(0);
+        await expect(secondWorkout.getByRole('button', { name: 'Termina allenamento', exact: true })).toBeVisible();
         await secondWorkout.getByRole('button', { name: 'Termina allenamento', exact: true }).click();
         await secondWorkout.getByRole('button', { name: 'Umore: 4 su 5' }).click();
         await secondWorkout.getByRole('button', { name: 'Salva e termina', exact: true }).click();
