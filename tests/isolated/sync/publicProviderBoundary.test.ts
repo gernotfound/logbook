@@ -235,9 +235,13 @@ describe('public guest static import closure', () => {
         expect(app).not.toContain("import('./components/UI/HealthConsentSuspended')");
         expect(existsSync('src/components/UI/HealthConsentSuspended.tsx')).toBe(false);
         // A lazy import from App still ships a public chunk and can enter the
-        // service worker precache. Only the retired provider may import this UI.
+        // service worker precache. The retired Account migration recovery
+        // screen is gone from both the public bundle and the isolated fixtures.
         expect(app).not.toContain('LegacyGuestMigrationFailureGate');
+        expect(app).not.toContain('legacyGuestMigrationRecovery');
         expect(existsSync('src/components/UI/LegacyGuestMigrationFailureGate.tsx')).toBe(false);
+        expect(existsSync('tests/fixtures/LegacyGuestMigrationFailureGate.tsx')).toBe(false);
+        expect(existsSync('src/components/UI/KindeDeviceDraftRecovery.tsx')).toBe(false);
         expect(readFileSync('src/lib/healthConsent.ts', 'utf8'))
             .not.toContain("import('./healthConsentTransport')");
         expect(readFileSync('src/store/slices/createSyncSlice.ts', 'utf8'))
@@ -248,7 +252,7 @@ describe('public guest static import closure', () => {
         // The old account provider stays in tests, not in src.
         expect(existsSync('src/contexts/AuthContext.tsx')).toBe(false);
         expect(readFileSync('tests/fixtures/LocalAccountProvider.tsx', 'utf8'))
-            .toContain("import { LegacyGuestMigrationFailureGate }");
+            .not.toContain('LegacyGuestMigrationFailureGate');
         // The test-only settings composition was retired rather than
         // left as a dormant public entry.
         for (const path of [
@@ -272,10 +276,6 @@ describe('public guest static import closure', () => {
                   [
                             "src/contexts/AuthContext.tsx",
                             "tests/fixtures/LocalAccountProvider.tsx"
-                  ],
-                  [
-                            "src/components/UI/LegacyGuestMigrationFailureGate.tsx",
-                            "tests/fixtures/LegacyGuestMigrationFailureGate.tsx"
                   ],
                   [
                             "src/contexts/auth/attachAuthRedirectRecovery.ts",

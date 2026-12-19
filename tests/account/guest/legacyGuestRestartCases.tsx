@@ -1,7 +1,10 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { useAuth } from '../../../src/hooks/useAuth';
 import type { LegacyGuestRestartTestContext } from './guest_migration_restart_recovery.test';
+
+const BLOCKED_MIGRATION = 'Account non disponibile: trasferimento locale da verificare';
 
 export function registerLegacyGuestRestartCases({
     GUEST_KEY, GUEST_ARCHIVE_KEY, OVERLAY_SESSION_KEY, SYNC_RECOVERY_KEY,
@@ -10,7 +13,7 @@ export function registerLegacyGuestRestartCases({
     markGuestMigrationSyncRecovery, activateGuestSession, GUEST_SESSION_KEY,
     resumePersistedGuestMigration, getOnlineSpy,
 }: LegacyGuestRestartTestContext): void {
-    describe('legacy restart: encrypted vault, pending journal and recovery UI', () => {
+    describe('legacy restart: encrypted vault, pending journal and fail-closed block', () => {
     it('restores an already-durable authenticated archive without rewriting a stale guest view', async () => {
         const { cloud, guest } = fixtures();
         await localRepository.initializeLocal(user.uid, cloud, []);
@@ -85,7 +88,8 @@ export function registerLegacyGuestRestartCases({
 
         render(<AuthProvider><App /></AuthProvider>);
 
-        await waitFor(() => expect(screen.getByText('Accesso non completato')).toBeTruthy());
+        await waitFor(() => expect(screen.getByRole('status', { name: BLOCKED_MIGRATION })).toBeTruthy());
+        expect(screen.queryByText('Accesso non completato')).toBeNull();
         expect(JSON.parse(localStorage.getItem(SYNC_RECOVERY_KEY)!))
             .toMatchObject({ uid: user.uid, guestSessionId: 'guest-restart-generation' });
         expect(useAppStore.getState().saveError).toContain('copia locale autenticata non disponibile');
@@ -134,7 +138,8 @@ export function registerLegacyGuestRestartCases({
 
         render(<AuthProvider><App /></AuthProvider>);
 
-        await waitFor(() => expect(screen.getByText('Accesso non completato')).toBeTruthy());
+        await waitFor(() => expect(screen.getByRole('status', { name: BLOCKED_MIGRATION })).toBeTruthy());
+        expect(screen.queryByText('Accesso non completato')).toBeNull();
         expect(JSON.parse(localStorage.getItem(SYNC_RECOVERY_KEY)!)).toMatchObject({ uid: user.uid });
         expect(useAppStore.getState().saveError).toContain('I dati locali sono stati lasciati intatti');
         expect(screen.queryByTestId('bottom-nav')).toBeNull();
@@ -155,7 +160,8 @@ export function registerLegacyGuestRestartCases({
         const permissionDenied = Object.assign(new Error('permission denied'), { code: 'permission-denied' });
         vi.mocked(runTransaction).mockRejectedValueOnce(permissionDenied);
         const firstRender = render(<AuthProvider><App /></AuthProvider>);
-        await waitFor(() => expect(screen.getByText('Accesso non completato')).toBeTruthy());
+        await waitFor(() => expect(screen.getByRole('status', { name: BLOCKED_MIGRATION })).toBeTruthy());
+        expect(screen.queryByText('Accesso non completato')).toBeNull();
         expect(JSON.parse(localStorage.getItem(SYNC_RECOVERY_KEY)!)).toMatchObject({ uid: user.uid });
         expect(sessionStorage.getItem(OVERLAY_SESSION_KEY)).toBeNull();
         expect(screen.queryByTestId('bottom-nav')).toBeNull();
@@ -163,15 +169,20 @@ export function registerLegacyGuestRestartCases({
         expect((await localRepository.readLocal(user.uid))?.pending.length).toBeGreaterThan(0);
         firstRender.unmount();
         vi.mocked(runTransaction).mockRejectedValueOnce(permissionDenied);
-        render(<AuthProvider><App /></AuthProvider>);
-        await waitFor(() => expect(screen.getByText('Accesso non completato')).toBeTruthy());
+        const retry = renderHook(() => useAuth(), {
+            wrapper: ({ children }) => <AuthProvider><><App />{children}</></AuthProvider>,
+        });
+        await waitFor(() => expect(screen.getByRole('status', { name: BLOCKED_MIGRATION })).toBeTruthy());
+        expect(screen.queryByText('Accesso non completato')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Riprova' })).toBeNull();
         expect(JSON.parse(localStorage.getItem(SYNC_RECOVERY_KEY)!)).toMatchObject({ uid: user.uid });
         expect(sessionStorage.getItem(OVERLAY_SESSION_KEY)).toBeNull();
         expect(screen.queryByTestId('bottom-nav')).toBeNull();
         expect(document.getElementById('app-container')).toBeNull();
         expect((await localRepository.readLocal(user.uid))?.pending.length).toBeGreaterThan(0);
         getOnlineSpy()?.mockReturnValue(false);
-        fireEvent.click(screen.getByRole('button', { name: 'Riprova' }));
+        // Retry stays on the isolated Account provider; the retired screen is gone.
+        await act(async () => { await retry.result.current.retryGuestMigration(); });
         await waitFor(() => expect(localStorage.getItem(SYNC_RECOVERY_KEY)).toBeNull());
         expect(sessionStorage.getItem(OVERLAY_SESSION_KEY)).toBeNull();
         expect(screen.getByTestId('bottom-nav')).toBeTruthy();
