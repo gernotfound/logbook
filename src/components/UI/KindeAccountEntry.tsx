@@ -375,12 +375,12 @@ function KindeAccountEntryView({
                     </Suspense>
                 )}
             {candidateEnabled && candidateLifecycleEnabled && phase === 'consent-suspended'
-                && isTerminalConsentRevision(view.principal.healthConsentRevision) && (
-                    <section aria-label="Nuovo consenso sanitario">
-                        <h2>Riattiva le funzioni fitness</h2>
-                        <p>I dati della precedente generazione sono stati cancellati dal cloud. Un nuovo consenso richiede un nuovo accesso e la preparazione dell’archivio sul dispositivo. I dati precedenti non saranno reimportati.</p>
-                        <KindeInitialConsentForm key={view.generation} busy={busy} onAccept={acceptConsent} />
-                    </section>
+                && 'principal' in view
+                && (isActiveConsentRevision(view.principal.healthConsentRevision)
+                    || isTerminalConsentRevision(view.principal.healthConsentRevision)) && (
+                    <KindeRenewedConsentOffer key={view.generation} busy={busy}
+                        terminal={isTerminalConsentRevision(view.principal.healthConsentRevision)}
+                        generation={view.generation} onAccept={acceptConsent} />
                 )}
             {candidateEnabled && candidateLifecycleEnabled
                 && 'principal' in view && isActiveConsentRevision(view.principal.healthConsentRevision)
@@ -414,6 +414,36 @@ function KindeAccountEntryView({
                     onClick={() => { consumeStartupDestination(); void logout(); }}>Termina sessione TheLogBook</button>
             )}
         </main>
+    );
+}
+
+/** Re-grant stays behind a button and never bypasses unfinished health erasure. */
+function KindeRenewedConsentOffer({ busy, terminal, generation, onAccept }: {
+    busy: boolean;
+    terminal: boolean;
+    generation: number;
+    onAccept: Session['acceptConsent'];
+}) {
+    const [requested, setRequested] = useState(false);
+    return (
+        <section aria-label="Ridai il consenso sanitario">
+            {(!requested || !terminal) && (
+                <button type="button" className="btn" disabled={busy}
+                    onClick={() => setRequested(true)}>
+                    Ridai il consenso sanitario
+                </button>
+            )}
+            {requested && !terminal && (
+                <p role="status">Puoi ridare il consenso quando la cancellazione dei dati sanitari è completata. I dati precedenti non saranno ripristinati.</p>
+            )}
+            {requested && terminal && (
+                <section aria-label="Nuovo consenso sanitario">
+                    <h2>Riattiva le funzioni fitness</h2>
+                    <p>I dati della precedente generazione sono stati cancellati. Un nuovo consenso richiede un nuovo accesso e la preparazione dell’archivio. I dati precedenti non saranno reimportati.</p>
+                    <KindeInitialConsentForm key={generation} busy={busy} onAccept={onAccept} />
+                </section>
+            )}
+        </section>
     );
 }
 

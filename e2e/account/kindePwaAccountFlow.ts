@@ -8,6 +8,9 @@ export async function signIn(page: Page, prepareRenewedDevice = false) {
     await expect.poll(async () =>
         await page.getByText('Identità e consenso verificati.', { exact: true }).isVisible()
         || await page.getByRole('button', { name: 'Conferma consenso' }).isVisible()
+        // After revocation the renewed form stays behind this button, so a
+        // successful sign-in lands here instead of on "Conferma consenso".
+        || await page.getByRole('button', { name: 'Ridai il consenso sanitario' }).isVisible()
         || await page.getByRole('navigation', { name: 'Navigazione principale' }).isVisible()
         || (prepareRenewedDevice && await page.getByRole('region', { name: 'Preparazione nuovo archivio' }).isVisible())
     ).toBe(true);
