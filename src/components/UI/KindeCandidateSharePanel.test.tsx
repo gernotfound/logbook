@@ -77,7 +77,7 @@ describe('Kinde selective share export', () => {
         expect(files).toHaveLength(1);
         expect(screen.getByRole('link', { name: 'Scarica JSON da condividere' }).getAttribute('download')).toBe('logbook_condivisione.json');
         const payload = JSON.parse(await files[0].text());
-        expect(payload).toMatchObject({ format: 'logbook-backup', version: 3, type: 'share', owner: null });
+        expect(payload).toMatchObject({ format: 'logbook-backup', version: 3, type: 'share', owner: null, syncProtocolVersion: 4 });
         expect(Object.keys(payload.userData).sort()).toEqual(['library', 'routines', 'trainingCycles']);
         expect(payload.recovery).toBeUndefined();
         expect(payload.userData.library.map((item: { id: string }) => item.id)).toEqual(['ex-1']);

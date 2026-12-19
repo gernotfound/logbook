@@ -2771,12 +2771,19 @@ describe('Protocol 4 portable file workflows (not public activation)', () => {
             const share = JSON.parse(JSON.stringify(createShareBackup(UserDataSchema.parse({
                 library: [{ id: 'existing', name: 'Non sostituire', isDefault: false }, { id: 'new', name: 'Nuovo', isDefault: false }],
             }))));
+            expect(share.syncProtocolVersion).toBe(3);
             expect(await importKindeOnlineBackup({ ...options, backup: share, confirm: async () => true }))
                 .toEqual({ kind: 'cloud-acknowledged' });
+            const accountShare = JSON.parse(JSON.stringify(createShareBackup(UserDataSchema.parse({
+                library: [{ id: 'existing', name: 'Non sostituire', isDefault: false }, { id: 'account-share', name: 'Account', isDefault: false }],
+            }), 4)));
+            expect(accountShare.syncProtocolVersion).toBe(4);
+            expect(await importKindeOnlineBackup({ ...options, backup: accountShare, confirm: async () => true }))
+                .toEqual({ kind: 'cloud-acknowledged' });
             const result = await withKindeOnlineFitnessReadiness(options, async ready => ready.snapshot);
-            expect(result).toMatchObject({ kind: 'ready', value: { revision: 4, data: {
+            expect(result).toMatchObject({ kind: 'ready', value: { revision: 5, data: {
                 profile: { height: '180' }, nutrition: monthsOfSteps(),
-                library: [{ id: 'existing', name: 'Originale' }, { id: 'new', name: 'Nuovo' }],
+                library: [{ id: 'existing', name: 'Originale' }, { id: 'new', name: 'Nuovo' }, { id: 'account-share', name: 'Account' }],
             } } });
             if (result.kind !== 'ready') throw new Error('missing snapshot');
             expect(result.value.data.pendingConflicts).toBeUndefined();
