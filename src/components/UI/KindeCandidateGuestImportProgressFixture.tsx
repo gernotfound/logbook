@@ -11,6 +11,8 @@ import { finalizeKindeGuestImportCandidate, inspectKindeGuestImportCompletionLoc
 import { isVaultUnlocked, unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 import { readLocal } from '../../lib/sync/localArchiveBootstrap';
 import { guestKindeAccountEscrowStorageKey } from '../../lib/sync/guestKindeAccountEscrowRecord';
+import { readGuestKindeAccountEscrow } from '../../lib/sync/guestKindeAccountEscrowRepository';
+import { retireTransferredGuestCopyAfterVerifiedImport } from '../../lib/auth/kindeCandidateGuestTransferredCopyRetirement';
 
 export const UID = 'k_' + 'A'.repeat(43);
 export const OWNER = 'user:' + UID;
@@ -61,6 +63,10 @@ export function registerGuestImportProgressFixture() {
     vi.mocked(unlockVaultForOwner).mockImplementation(async () => ({
         isCurrent: () => true, release: vi.fn(),
     } as Awaited<ReturnType<typeof unlockVaultForOwner>>));
+    vi.mocked(readGuestKindeAccountEscrow).mockResolvedValue({
+        uid: UID, guestCiphertextDigest: 'd'.repeat(64),
+    } as Awaited<ReturnType<typeof readGuestKindeAccountEscrow>>);
+    vi.mocked(retireTransferredGuestCopyAfterVerifiedImport).mockResolvedValue('guest-copy-retired');
 });
     afterEach(() => {
     cleanup();

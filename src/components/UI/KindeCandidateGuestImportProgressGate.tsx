@@ -22,6 +22,9 @@ import { readLocal } from '../../lib/sync/localArchiveBootstrap';
 import { LocalCiphertextError } from '../../lib/sync/secureArchiveCipher';
 import { userOwner } from '../../lib/sync/owner';
 import { isVaultUnlocked, unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
+import { readGuestKindeAccountEscrow } from '../../lib/sync/guestKindeAccountEscrowRepository';
+import { retireTransferredGuestCopyAfterVerifiedImport } from '../../lib/auth/kindeCandidateGuestTransferredCopyRetirement';
+import { isLocalPurgeIncomplete } from '../../lib/sync/localPurgeFence';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
 type Presence = 'checking' | 'absent' | 'escrow-present' | 'account-import-complete'
@@ -31,6 +34,23 @@ type Presence = 'checking' | 'absent' | 'escrow-present' | 'account-import-compl
 // Each invocation is receipt-first and capped independently. Re-enter only
 // after a complete D1 prefix proof, with an overall bound on foreground work.
 const MAX_AUTO_RESUME_ROUNDS = 8;
+
+async function transferredGuestCopyStillPresent(): Promise<boolean> {
+    return await get<unknown>('logbook:v2:guest') !== undefined
+        || isLocalPurgeIncomplete('guest')
+        || readBrowserValueStrict('logbook:v2:guest:kinde-transfer-intent') !== null;
+}
+
+async function retireVerifiedGuestCopy(owner: string, uid: string, current: () => boolean): Promise<void> {
+    const grant = isVaultUnlocked(owner) ? null : await unlockVaultForOwner(owner, current);
+    try {
+        const escrow = await readGuestKindeAccountEscrow(owner);
+        if (!current() || !escrow || escrow.uid !== uid) throw new Error('Copia ospite non verificabile.');
+        await retireTransferredGuestCopyAfterVerifiedImport({
+            uid, expectedDigest: escrow.guestCiphertextDigest, stillCurrent: current,
+        });
+    } finally { grant?.release(); }
+}
 
 /**
  * Candidate account-side recovery screen. A raw IndexedDB presence read is
@@ -53,9 +73,12 @@ export function KindeCandidateGuestImportProgressGate({
     const guestReopened = useRef(false);
     const [outcome, setOutcome] = useState<KindeGuestImportD1RunOutcome | null>(null);
     const [restartOffer, setRestartOffer] = useState<{ generation: number; witness: OnlineGuestRestartWitness } | null>(null);
+    const [transferCompleted, setTransferCompleted] = useState(false);
+    const [interrupted, setInterrupted] = useState(false);
     const active = useRef(false);
     const running = useRef(false);
     const completed = useRef(false);
+    const autoResumed = useRef(false);
     const lifetime = useRef(0);
     const latestSession = useRef(session);
     useEffect(() => {
@@ -114,6 +137,11 @@ export function KindeCandidateGuestImportProgressGate({
                             fenceEpoch: pinned.fenceEpoch, current });
                         if (await get<unknown>(accountKey) !== rawAccount
                             || await get<unknown>(guestKindeAccountEscrowStorageKey(owner)) !== value || !current()) throw new Error('Archivio cambiato.');
+                        if ((state === 'account-import-complete' || state === 'account-no-import-required')
+                            && await transferredGuestCopyStillPresent()) {
+                            await retireVerifiedGuestCopy(owner, pinned.uid, current);
+                            if (!current()) throw new Error('Sessione cambiata.');
+                        }
                         completed.current = state !== 'escrow-present' && state !== 'guest-source-changed' && rawAccount !== undefined;
                         setPresence(state);
                     } finally { grant?.release(); }
@@ -235,6 +263,23 @@ export function KindeCandidateGuestImportProgressGate({
                         },
                     });
                     if (!alive || ticket !== probe) return;
+                    if ((noImport || marker) && await transferredGuestCopyStillPresent()) {
+                        const pinned = {
+                            uid: observed.principal.uid,
+                            fenceEpoch: observed.principal.fenceEpoch,
+                            healthConsentRevision: observed.principal.healthConsentRevision,
+                        };
+                        await retireVerifiedGuestCopy(owner, pinned.uid, () => {
+                            const fresh = latestSession.current.view;
+                            return alive && active.current && ticket === probe
+                                && fresh.phase === 'consent-confirmed'
+                                && fresh.generation === originalGeneration
+                                && fresh.principal.uid === pinned.uid
+                                && fresh.principal.fenceEpoch === pinned.fenceEpoch
+                                && fresh.principal.healthConsentRevision === pinned.healthConsentRevision;
+                        });
+                    }
+                    if (!alive || ticket !== probe) return;
                     completed.current = Boolean(noImport || marker);
                     setPresence(noImport ? 'account-no-import-required'
                         : marker ? 'account-import-complete' : 'escrow-present');
@@ -255,8 +300,11 @@ export function KindeCandidateGuestImportProgressGate({
                 return;
             }
             lifetime.current += 1;
+            autoResumed.current = true;
+            setInterrupted(true);
             setOutcome(null);
             setRestartOffer(null);
+            setTransferCompleted(false);
             setFailed(running.current);
             if (running.current) return;
             setPresence('checking');
@@ -289,6 +337,12 @@ export function KindeCandidateGuestImportProgressGate({
         };
     }, [owner, view.generation, onlineAccount]);
 
+    const guestSourceDiverged = outcome?.kind === 'account-prefix-confirmed-guest-diverged'
+        || outcome?.kind === 'account-readback-confirmed-guest-diverged'
+        || outcome?.kind === 'account-batch-acknowledged-guest-diverged';
+    const guestConsentUnavailable = outcome?.kind === 'guest-source-consent-unavailable';
+    const canInspectOnlineGuest = onlineAccount && !restartOffer && (failed || outcome?.kind === 'reconciliation-required');
+
     const run = (action: 'resume' | 'guest-recovery' | 'restart') => {
         if (running.current || guestReopened.current || !principal || !owner
             || (action !== 'guest-recovery' && presence !== 'escrow-present')
@@ -315,6 +369,7 @@ export function KindeCandidateGuestImportProgressGate({
         setBusy(true);
         setFailed(false);
         if (action === 'resume' || action === 'restart') setOutcome(null);
+        setInterrupted(false);
         setRestartOffer(null);
         setStep('Verifica dell’account e delle copie cifrate…');
         void (async () => {
@@ -342,9 +397,14 @@ export function KindeCandidateGuestImportProgressGate({
                 }
                 if (result.kind === 'receipt-recovery-required') {
                     setOutcome({ kind: 'reconciliation-required' });
+                    setFailed(true);
                     return;
                 }
+                setStep('Verifica dei dati trasferiti…');
+                await retireVerifiedGuestCopy(owner, pinned.uid, current);
+                if (!current()) return;
                 completed.current = true;
+                setTransferCompleted(true);
                 setPresence(result.kind === 'account-no-import-required' ? 'account-no-import-required' : 'account-import-complete');
                 return;
             }
@@ -376,7 +436,11 @@ export function KindeCandidateGuestImportProgressGate({
                 });
                 if (!current()) throw new Error('Sessione cambiata.');
                 if (empty === 'empty-guest-registration-verified') {
+                    setStep('Verifica dei dati trasferiti…');
+                    await retireVerifiedGuestCopy(owner, pinned.uid, current);
+                    if (!current()) return;
                     completed.current = true;
+                    setTransferCompleted(true);
                     setPresence('account-no-import-required');
                     return;
                 }
@@ -417,7 +481,11 @@ export function KindeCandidateGuestImportProgressGate({
                         setOutcome({ kind: 'reconciliation-required' });
                         return;
                     }
+                    setStep('Verifica dei dati trasferiti…');
+                    await retireVerifiedGuestCopy(owner, pinned.uid, current);
+                    if (!current()) return;
                     completed.current = true;
+                    setTransferCompleted(true);
                     setPresence('account-import-complete');
                     return;
                 }
@@ -462,11 +530,15 @@ export function KindeCandidateGuestImportProgressGate({
         });
     };
 
-    const guestSourceDiverged = outcome?.kind === 'account-prefix-confirmed-guest-diverged'
-        || outcome?.kind === 'account-readback-confirmed-guest-diverged'
-        || outcome?.kind === 'account-batch-acknowledged-guest-diverged';
-    const guestConsentUnavailable = outcome?.kind === 'guest-source-consent-unavailable';
-    const canInspectOnlineGuest = onlineAccount && !restartOffer && (failed || outcome?.kind === 'reconciliation-required');
+    useEffect(() => {
+        if (presence !== 'escrow-present' || busy || failed || restartOffer || transferCompleted || interrupted) return;
+        if (autoResumed.current || running.current) return;
+        autoResumed.current = true;
+        run('resume');
+        // Ordinary resume is automatic after a valid account session; Riprendi
+        // remains only after an interruption or an unresolved receipt.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [presence, busy, failed, restartOffer, transferCompleted, interrupted]);
 
     if (guestReloadRequired) {
         return <section aria-label="Ripresa della copia ospite">
@@ -476,13 +548,19 @@ export function KindeCandidateGuestImportProgressGate({
             </button>
         </section>;
     }
+    if (transferCompleted && (presence === 'account-import-complete'
+        || presence === 'account-no-import-required')) {
+        return <section aria-label="Trasferimento completato">
+            <p role="status">Trasferimento completato</p>
+            {children}
+        </section>;
+    }
     if (presence === 'absent' || presence === 'account-import-complete'
         || presence === 'account-no-import-required') return <>{children}</>;
     if (presence === 'checking' && ordinaryEntry) return <KindeDiaryLoading />;
     return <section aria-label="Recupero trasferimento ospite" aria-busy={busy}>
         <h3>Trasferisci i tuoi progressi</h3>
-        <p>La copia originale in modalità ospite rimane sul dispositivo. Nessun dato verrà eliminato
-            automaticamente, neanche dopo il salvataggio nell’account.</p>
+        <p>Il diario ospite resta sul dispositivo finché il trasferimento non è confermato e verificato.</p>
         {presence === 'checking' && <p role="status">Controllo delle copie cifrate…</p>}
         {presence === 'unreadable' && <p role="alert">Non posso verificare lo stato
             del trasferimento: l’archivio account resta bloccato.</p>}
@@ -573,11 +651,13 @@ export function KindeCandidateGuestImportProgressGate({
                 <button type="button" className="btn btn-primary" disabled={busy}
                     onClick={() => run('restart')}>Conferma nuovo trasferimento</button>
             </>}
-            {outcome?.kind !== 'account-readback-confirmed-guest-intact'
+            {(interrupted || failed || outcome?.kind === 'reconciliation-required'
+                || outcome?.kind === 'account-prefix-confirmed-guest-intact')
+                && outcome?.kind !== 'account-readback-confirmed-guest-intact'
                 && (!restartOffer || restartOffer.generation !== view.generation)
                 && !guestSourceDiverged && !guestConsentUnavailable && (
                 <button type="button" className="btn btn-primary" disabled={busy}
-                    onClick={() => run('resume')}>Riprendi il trasferimento</button>
+                    onClick={() => { autoResumed.current = true; run('resume'); }}>Riprendi il trasferimento</button>
             )}
         </>}
         <details>

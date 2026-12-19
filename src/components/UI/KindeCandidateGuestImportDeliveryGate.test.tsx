@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
 import { get, set } from 'idb-keyval';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { runKindeGuestImportD1Candidate } from '../../lib/auth/kindeCandidateGuestTransferD1Orchestrator';
 import { stageKindeGuestAccountBusinessImport } from '../../lib/auth/kindeCandidateGuestTransferAccountEscrow';
 import { finalizeKindeGuestImportCandidate } from '../../lib/auth/kindeCandidateGuestTransferCompletion';
@@ -30,6 +30,12 @@ vi.mock('../../lib/sync/localArchiveBootstrap', () => ({
 }));
 
 vi.mock('../../lib/auth/accountFitnessProtocol', () => ({ ACCOUNT_FITNESS_PROTOCOL: 3 }));
+vi.mock('../../lib/sync/guestKindeAccountEscrowRepository', () => ({
+    readGuestKindeAccountEscrow: vi.fn(),
+}));
+vi.mock('../../lib/auth/kindeCandidateGuestTransferredCopyRetirement', () => ({
+    retireTransferredGuestCopyAfterVerifiedImport: vi.fn(),
+}));
 
 registerGuestImportProgressFixture();
 
@@ -41,10 +47,7 @@ describe('Kinde candidate guest D1 progress gate', () => {
         await set(ESCROW_KEY, escrow);
         const session = getSession();
         mount(session);
-        expect(await screen.findByRole('button', { name: 'Riprendi il trasferimento' })).toBeTruthy();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
-        expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText('Editor fitness account')).toBeTruthy();
         expect(session.prepareCandidateArchive).toHaveBeenCalledWith({ drainPendingJournal: false });
         expect(stageKindeGuestAccountBusinessImport).toHaveBeenCalledTimes(1);
@@ -65,7 +68,6 @@ describe('Kinde candidate guest D1 progress gate', () => {
         await set(ESCROW_KEY, 'tlb-sealed:v1:retained');
         vi.mocked(runKindeGuestImportD1Candidate).mockRejectedValueOnce(new Error('offline'));
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
         expect(await get(ESCROW_KEY)).toBe('tlb-sealed:v1:retained');
         expect(screen.queryByText(/Il salvataggio e la verifica completa sono confermati/)).toBeNull();
@@ -87,7 +89,6 @@ describe('Kinde candidate guest D1 progress gate', () => {
                 revision: 4, documentCount: 3,
             });
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText('Editor fitness account')).toBeTruthy();
         expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(2);
         expect(await get(GUEST_KEY)).toBe(originalGuest);
@@ -110,7 +111,6 @@ describe('Kinde candidate guest D1 progress gate', () => {
             };
         });
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText(/Verificati 8 documenti/)).toBeTruthy();
         expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(8);
         expect(screen.getByRole('button', { name: 'Riprendi il trasferimento' })).toBeTruthy();
@@ -127,7 +127,6 @@ describe('Kinde candidate guest D1 progress gate', () => {
             remainingDocumentCount: 3, remainingBatchCount: 2,
         });
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText(/È necessaria una riconciliazione/)).toBeTruthy();
         expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(2);
         expect(screen.queryByText('Editor fitness account')).toBeNull();
@@ -147,7 +146,6 @@ describe('Kinde candidate guest D1 progress gate', () => {
             })
             .mockRejectedValueOnce(new Error('Lost D1 receipt'));
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
         expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(2);
         expect(screen.queryByText('Editor fitness account')).toBeNull();
@@ -167,7 +165,6 @@ describe('Kinde candidate guest D1 progress gate', () => {
             ),
         );
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         await waitFor(() => expect(runKindeGuestImportD1Candidate).toHaveBeenCalledTimes(1));
         window.dispatchEvent(new Event('focus'));
         await act(async () => {

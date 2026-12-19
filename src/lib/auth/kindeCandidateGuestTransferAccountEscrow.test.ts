@@ -51,6 +51,11 @@ describe('original guest→Kinde OAuth attempt: explicit lost-tab recovery', () 
             code_challenge_method: 'S256', prompt: 'create',
         })) authorize.searchParams.set(field, value);
         const send = vi.fn<typeof fetch>().mockImplementation(async (route, init) => {
+            if (route === '/api/auth/session') {
+                return new Response(JSON.stringify({ error: 'unauthorized' }), {
+                    status: 401, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+                });
+            }
             expect(route).toBe('/api/auth/kinde/register');
             expect(init).toMatchObject({
                 method: 'POST', credentials: 'same-origin',
@@ -63,7 +68,8 @@ describe('original guest→Kinde OAuth attempt: explicit lost-tab recovery', () 
         await expect(retryOriginalKindeGuestRegistrationOAuth({
             issuerOrigin, appOrigin, send, navigate, stillCurrent: () => true,
         })).resolves.toBeUndefined();
-        expect(send).toHaveBeenCalledTimes(1);
+        expect(send.mock.calls.some(call => call[0] === '/api/auth/session')).toBe(true);
+        expect(send.mock.calls.at(-1)?.[0]).toBe('/api/auth/kinde/register');
         expect(navigate).toHaveBeenCalledWith(authorize.href);
         expect(await get(guestKey)).toBe(guestBytes);
         expect((await readLocal('guest'))).toEqual(guestRecord);

@@ -104,10 +104,14 @@ describe('guest→Kinde escrow: local preparation, cutover and recovery (candida
         if (malformed) await set(guestKey, 'tlb-sealed:v1:invalid');
         else await del(guestKey);
         const expectedBytes = await get(guestKey);
-        await expect(inspectKindeGuestAccountEscrow({
+        const observation = inspectKindeGuestAccountEscrow({
             expected: principal, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
-        })).rejects.toBeInstanceOf(LocalCiphertextError);
+        });
+        if (malformed) await expect(observation).rejects.toBeInstanceOf(LocalCiphertextError);
+        else await expect(observation).resolves.toMatchObject({
+            kind: 'sealed-account-escrow', source: 'absent',
+        });
         expect(await get(guestKey)).toBe(expectedBytes);
         expect(await get(ESCROW_KEY)).toBe(escrowBytes);
         expect(expectedBytes).not.toBe(originalGuest);

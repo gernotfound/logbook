@@ -44,6 +44,12 @@ vi.mock('../../lib/auth/kindeCandidateGuestModeRecovery', () => ({
     reopenKindeGuestViewForReconciliation: vi.fn(),
     reopenKindeOnlineGuestViewForReconciliation: vi.fn(),
 }));
+vi.mock('../../lib/sync/guestKindeAccountEscrowRepository', () => ({
+    readGuestKindeAccountEscrow: vi.fn(),
+}));
+vi.mock('../../lib/auth/kindeCandidateGuestTransferredCopyRetirement', () => ({
+    retireTransferredGuestCopyAfterVerifiedImport: vi.fn(),
+}));
 
 registerGuestImportProgressFixture();
 
@@ -57,7 +63,6 @@ describe('Kinde candidate guest D1 progress gate', () => {
             vi.mocked(runKindeOnlineGuestImport).mockResolvedValueOnce({ kind: 'receipt-recovery-required' })
                 .mockResolvedValueOnce({ kind: 'account-import-finalized-guest-preserved', documentCount: 2 });
             mount();
-            fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
             expect(await screen.findByText(/È necessaria una riconciliazione/)).toBeTruthy();
             expect(screen.queryByText('Editor fitness account')).toBeNull();
             fireEvent.click(screen.getByRole('button', { name: 'Riprendi il trasferimento' }));
@@ -87,7 +92,7 @@ describe('Kinde candidate guest D1 progress gate', () => {
             const reload = vi.fn();
             mount(undefined, reload);
             expect(screen.queryByRole('button', { name: 'Verifica la copia ospite in sola lettura' })).toBeNull();
-            fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
+            expect(await screen.findByText(/È necessaria una riconciliazione/)).toBeTruthy();
             fireEvent.click(await screen.findByRole('button', { name: 'Verifica la copia ospite in sola lettura' }));
             expect(await screen.findByText('Ricarica la scheda per consultare la copia ospite in sola lettura.')).toBeTruthy();
             expect(reload).toHaveBeenCalledOnce();
@@ -134,7 +139,6 @@ describe('Kinde candidate guest D1 progress gate', () => {
             vi.mocked(runKindeOnlineGuestImport).mockResolvedValueOnce({ kind: 'replacement-confirmation-required', witness })
                 .mockResolvedValueOnce({ kind: 'account-import-finalized-guest-preserved', documentCount: 2 });
             mount();
-            fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
             const confirm = await screen.findByRole('button', { name: 'Conferma nuovo trasferimento' });
             expect(runKindeOnlineGuestImport).toHaveBeenCalledTimes(1);
             expect(screen.queryByText('Editor fitness account')).toBeNull();
@@ -154,7 +158,6 @@ describe('Kinde candidate guest D1 progress gate', () => {
         vi.mocked(finalizeKindeGuestEmptyRegistrationCandidate)
             .mockResolvedValue('empty-guest-registration-verified');
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText('Editor fitness account')).toBeTruthy();
         expect(finalizeKindeGuestEmptyRegistrationCandidate).toHaveBeenCalledTimes(1);
         expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
@@ -187,7 +190,6 @@ describe('Kinde candidate guest D1 progress gate', () => {
         vi.mocked(finalizeKindeGuestEmptyRegistrationCandidate).mockRejectedValue(
             new Error('D1 historical journal is not pristine'));
         mount();
-        fireEvent.click(await screen.findByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
         expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();

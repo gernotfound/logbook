@@ -52,6 +52,9 @@ vi.mock('../../lib/auth/kindeCandidateGuestOwnerSwitchPreflight', () => ({
 vi.mock('../../lib/auth/kindeCandidateGuestOwnerModeHandoff', () => ({
     selectKindeGuestAccountModeCandidate: vi.fn(),
 }));
+vi.mock('../../lib/auth/kindeCandidateIdentity', () => ({
+    readKindeCandidateIdentity: vi.fn(),
+}));
 vi.mock('../../lib/auth/kindeCandidateGuestReconciliationInspection', () => ({
     inspectKindeGuestReconciliationCandidate: vi.fn(),
 }));
@@ -69,11 +72,14 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             reservation = { kind: 'own-tab', intent, expired: false };
             throw new Error('lost network response');
         });
+        vi.mocked(inspectKindeGuestTransferOAuthReturn).mockRejectedValue(
+            new Error('OAuth return not yet provable'),
+        );
         mount();
         await candidateDialog();
         confirmAdultForRegistration();
         fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
-        expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
+        expect(await screen.findByText(/Non è stato possibile creare l’account. Puoi riprovare/)).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Annulla in sicurezza il tentativo corrente' })).toBeTruthy();
         expect(beginKindeGuestTransferOAuth).toHaveBeenCalledTimes(1);
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
@@ -83,7 +89,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         reservation = { kind: 'other-tab', intent, expired: false };
         mount();
         await candidateDialog();
-        expect(screen.queryByRole('button', { name: 'Verifica l’accesso all’account' })).toBeNull();
+        expect(screen.queryByRole('region', { name: 'Consenso iniziale' })).toBeNull();
         expect(screen.getByText(/tentativo associato a un’altra scheda/)).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Annulla in sicurezza il tentativo di un’altra scheda' }));
         await waitFor(() => expect(cancelKindeGuestTransferSafely).toHaveBeenCalledTimes(1));
@@ -99,7 +105,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         reservation = { kind: 'own-tab', intent, expired: true };
         mount();
         await candidateDialog();
-        expect(screen.queryByRole('button', { name: 'Verifica l’accesso all’account' })).toBeNull();
+        expect(screen.queryByRole('region', { name: 'Consenso iniziale' })).toBeNull();
         expect(screen.getByText(/La prenotazione è scaduta/)).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Riprendi la registrazione verificando Kinde' })).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Annulla in sicurezza il tentativo corrente' }));
@@ -128,12 +134,10 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         reservation = { kind: 'own-tab', intent, expired: false };
         mount();
         await candidateDialog();
-        fireEvent.click(screen.getByRole('button', { name: 'Verifica l’accesso all’account' }));
-        await screen.findByText(/Accesso all’account verificato/);
+                await screen.findByRole('region', { name: 'Consenso iniziale' });
         reservation = { kind: 'own-tab', intent, expired: true };
         await act(async () => { window.dispatchEvent(new Event('storage')); });
-        expect(screen.queryByText(/Accesso all’account verificato/)).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Verifica l’accesso all’account' })).toBeNull();
+        expect(screen.queryByRole('region', { name: 'Consenso iniziale' })).toBeNull();
         expect(inspectKindeGuestTransferOAuthReturn).toHaveBeenCalledTimes(1);
     });
 
@@ -154,22 +158,17 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             });
             mount();
             await candidateDialog();
-            fireEvent.click(screen.getByRole('button', { name: 'Verifica l’accesso all’account' }));
-            fireEvent.click(await screen.findByRole('button', {
-                name: 'Prepara copia cifrata per il nuovo account',
-            }));
-            fireEvent.click(await screen.findByRole('button', { name: 'Verifica le due copie cifrate' }));
             expect(await screen.findByRole('button', {
-                name: 'Passa all’account conservando i dati ospite',
+                name: 'Passa all’account e porta con te i tuoi dati',
             })).toBeTruthy();
             await act(async () => {
                 (eventName === 'visibilitychange' ? document : window).dispatchEvent(new Event(eventName));
             });
-            expect(screen.queryByRole('button', {
-                name: 'Passa all’account conservando i dati ospite',
-            })).toBeNull();
+            expect(await screen.findByRole('button', {
+                name: 'Passa all’account e porta con te i tuoi dati',
+            })).toBeTruthy();
             expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
-            expect(inspectKindeGuestOwnerSwitchPreflight).toHaveBeenCalledTimes(1);
+            expect(inspectKindeGuestOwnerSwitchPreflight).not.toHaveBeenCalled();
     });
 
     it.each(['pageshow', 'pagehide', 'focus', 'visibilitychange'] as const)(

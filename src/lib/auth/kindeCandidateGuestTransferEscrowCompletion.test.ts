@@ -402,9 +402,9 @@ describe('guest→Kinde escrow: finalization after complete D1 ACK (candidate on
             browserCookies: cookie, send: mockedAccess(false, 4),
         })).toMatchObject({ kind: 'account-import-finalized-guest-preserved' });
         const accountBytes = await get('logbook:v2:' + OWNER);
-        const verify = guestSource.assertGuestKindeSourceCiphertextUnchanged;
+        const verify = guestSource.assertGuestKindeTransferredSourceSettled;
         let injected = false;
-        vi.spyOn(guestSource, 'assertGuestKindeSourceCiphertextUnchanged')
+        vi.spyOn(guestSource, 'assertGuestKindeTransferredSourceSettled')
             .mockImplementationOnce(async (...args) => {
                 await verify(...args);
                 await del(ESCROW_KEY);

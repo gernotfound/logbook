@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type { KindeGuestTransferReservationState } from '../../lib/auth/kindeCandidateGuestTransferIntent';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { LEGAL_VERSIONS } from '../../lib/legalVersions';
-import { beginKindeGuestTransferOAuth } from '../../lib/auth/kindeCandidateGuestTransferStart';
 import { inspectKindeGuestTransferOAuthReturn } from '../../lib/auth/kindeCandidateGuestTransferPreflight';
 import { readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
@@ -10,6 +9,7 @@ import { inspectStagedKindeGuestHandoff } from '../../lib/auth/kindeCandidateGue
 import { prepareKindeGuestAccountEscrowCandidate } from '../../lib/auth/kindeCandidateGuestTransferEscrowPreparation';
 import { inspectKindeGuestOwnerSwitchPreflight } from '../../lib/auth/kindeCandidateGuestOwnerSwitchPreflight';
 import { selectKindeGuestAccountModeCandidate } from '../../lib/auth/kindeCandidateGuestOwnerModeHandoff';
+import { beginKindeGuestTransferOAuth } from '../../lib/auth/kindeCandidateGuestTransferStart';
 import { registerGuestTransitionGateFixture, mount, candidateDialog, intent } from './KindeCandidateGuestTransitionGateFixture';
 
 vi.mock('../../lib/auth/kindeCandidateGuestTransferStart', () => ({
@@ -23,9 +23,7 @@ vi.mock('../../lib/auth/kindeCandidateGuestTransferPreflight', () => ({
 }));
 vi.mock('../../lib/auth/kindeCandidateGuestTransferIntent', () => ({
     inspectKindeGuestTransferReservation: vi.fn(),
- 
 }));
-
 vi.mock('../../lib/auth/kindeCandidateGuestTransferRecovery', () => ({
     recoverKindeGuestTransferTabExplicitly: vi.fn(),
     retryOriginalKindeGuestRegistrationOAuth: vi.fn(),
@@ -55,6 +53,9 @@ vi.mock('../../lib/auth/kindeCandidateGuestOwnerModeHandoff', () => ({
 vi.mock('../../lib/auth/kindeCandidateGuestReconciliationInspection', () => ({
     inspectKindeGuestReconciliationCandidate: vi.fn(),
 }));
+vi.mock('../../lib/auth/kindeCandidateIdentity', () => ({
+    readKindeCandidateIdentity: vi.fn(),
+}));
 
 let reservation: KindeGuestTransferReservationState;
 
@@ -64,26 +65,23 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         value => { reservation = value; },
     );
 
-    it('requires an explicit return check and never displays an owner grant or an ACK', async () => {
+    it('verifies the OAuth return automatically and never displays an owner grant or an ACK', async () => {
         reservation = { kind: 'own-tab', intent, expired: false };
         mount();
         await candidateDialog();
-        expect(inspectKindeGuestTransferOAuthReturn).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole('button', { name: 'Verifica l’accesso all’account' }));
-        expect(await screen.findByText(/Accesso all’account verificato/)).toBeTruthy();
+        expect(await screen.findByRole('region', { name: 'Consenso iniziale' })).toBeTruthy();
         expect(inspectKindeGuestTransferOAuthReturn).toHaveBeenCalledTimes(1);
         expect(readKindeCandidateAccess).toHaveBeenCalledTimes(1);
         const [args] = vi.mocked(inspectKindeGuestTransferOAuthReturn).mock.calls[0];
         expect(args.stillCurrent()).toBe(true);
-        expect(screen.getByText(/Il trasferimento dei progressi non è ancora completato/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Passa all’account e porta con te i tuoi dati' })).toBeNull();
         expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
     });
 
-    it('requires three unprefilled account consents and a separate explicit escrow action', async () => {
+    it('requires three unprefilled account consents before the single transfer action', async () => {
         reservation = { kind: 'own-tab', intent, expired: false };
         mount();
         await candidateDialog();
-        fireEvent.click(screen.getByRole('button', { name: 'Verifica l’accesso all’account' }));
         expect(await screen.findByRole('region', { name: 'Consenso iniziale' })).toBeTruthy();
         expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
         expect(prepareKindeGuestAccountEscrowCandidate).not.toHaveBeenCalled();
@@ -104,17 +102,14 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             decision: { acceptedHealthData: true, acceptedTerms: true, confirmsOver18: true },
             stillCurrent: expect.any(Function),
         });
-        const prepare = await screen.findByRole('button', {
-            name: 'Prepara copia cifrata per il nuovo account',
-        });
+        expect(await screen.findByRole('button', {
+            name: 'Passa all’account e porta con te i tuoi dati',
+        })).toBeTruthy();
         expect(prepareKindeGuestAccountEscrowCandidate).not.toHaveBeenCalled();
-        fireEvent.click(prepare);
-        expect(await screen.findByText(/La copia per il nuovo account è stata salvata in modo protetto/)).toBeTruthy();
-        expect(prepareKindeGuestAccountEscrowCandidate).toHaveBeenCalledTimes(1);
-        expect(screen.getByText(/Il trasferimento dei dati nell’account/)).toBeTruthy();
+        expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
     });
 
-    it('verifies guest and destination escrow only on explicit click, without mode change', async () => {
+    it('runs escrow, copy verification and mode pivot from the single post-consent button', async () => {
         reservation = { kind: 'own-tab', intent, expired: false };
         vi.mocked(readKindeCandidateAccess).mockResolvedValue({
             kind: 'consent-confirmed',
@@ -128,52 +123,47 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             kind: 'oauth-return-observed', reservationId: intent.id,
             principal: { uid: 'k_' + 'A'.repeat(43), fenceEpoch: 1, healthConsentRevision: 1 },
         });
-        mount();
+        const reload = vi.fn();
+        mount('https://kinde.example', vi.fn(), reload);
         await candidateDialog();
-        fireEvent.click(screen.getByRole('button', { name: 'Verifica l’accesso all’account' }));
-        fireEvent.click(await screen.findByRole('button', {
-            name: 'Prepara copia cifrata per il nuovo account',
-        }));
-        const verify = await screen.findByRole('button', { name: 'Verifica le due copie cifrate' });
+        const transfer = await screen.findByRole('button', {
+            name: 'Passa all’account e porta con te i tuoi dati',
+        });
+        expect(prepareKindeGuestAccountEscrowCandidate).not.toHaveBeenCalled();
         expect(inspectKindeGuestOwnerSwitchPreflight).not.toHaveBeenCalled();
-        fireEvent.click(verify);
-        expect(await screen.findByText(/Le due copie sono state verificate/)).toBeTruthy();
+        fireEvent.click(transfer);
+        await waitFor(() => expect(selectKindeGuestAccountModeCandidate).toHaveBeenCalledTimes(1));
+        expect(prepareKindeGuestAccountEscrowCandidate).toHaveBeenCalledTimes(1);
         expect(inspectKindeGuestOwnerSwitchPreflight).toHaveBeenCalledWith({
             stillCurrent: expect.any(Function),
         });
-        expect(screen.getByText(/Puoi passare all’account dopo/)).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'Passa all’account conservando i dati ospite' })).toBeTruthy();
-        expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
+        expect(reload).toHaveBeenCalledTimes(1);
         expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
     });
 
     it('preserves the waiting state when the new integrity check cannot finish', async () => {
         reservation = { kind: 'own-tab', intent, expired: false };
-        vi.mocked(inspectStagedKindeGuestHandoff).mockResolvedValueOnce({
-            kind: 'staged', source: 'intact',
-            record: {
-                format: 1, intentId: intent.id,
-                guestGeneration: intent.source.guestGeneration,
-                sourceRevision: intent.source.sourceRevision,
-                vaultEpoch: intent.source.vaultEpoch,
-                guestConsentMarker: intent.source.guestConsentMarker,
-                stagedRevision: intent.source.sourceRevision + 1,
-                sourceDigest: 'f'.repeat(64), targetUid: 'k_' + 'A'.repeat(43),
-                fenceEpoch: 1, consentRevision: 1,
-                capturedAt: new Date().toISOString(),
-            },
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue({
+            kind: 'consent-confirmed',
+            principal: { uid: 'k_' + 'A'.repeat(43), fenceEpoch: 1,
+                healthConsentRevision: 1 },
+            legalConsent: { hasAcceptedTerms: true, hasAcceptedHealthData: true,
+                privacyVersion: LEGAL_VERSIONS.privacy, termsVersion: LEGAL_VERSIONS.terms,
+                acceptedAt: new Date().toISOString() },
+        });
+        vi.mocked(inspectKindeGuestTransferOAuthReturn).mockResolvedValue({
+            kind: 'oauth-return-observed', reservationId: intent.id,
+            principal: { uid: 'k_' + 'A'.repeat(43), fenceEpoch: 1, healthConsentRevision: 1 },
         });
         vi.mocked(inspectKindeGuestOwnerSwitchPreflight).mockRejectedValueOnce(new Error('offline'));
         mount();
         await candidateDialog();
-        fireEvent.click(screen.getByRole('button', { name: 'Verifica l’accesso all’account' }));
         fireEvent.click(await screen.findByRole('button', {
-            name: 'Prepara copia cifrata per il nuovo account',
+            name: 'Passa all’account e porta con te i tuoi dati',
         }));
-        fireEvent.click(await screen.findByRole('button', { name: 'Verifica le due copie cifrate' }));
         expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
-        expect(screen.queryByText(/Le due copie sono state verificate/)).toBeNull();
-        expect(screen.getByRole('button', { name: 'Verifica le due copie cifrate' })).toBeTruthy();
+        expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Passa all’account e porta con te i tuoi dati' })).toBeTruthy();
     });
 
     it('does not trust an OAuth return for an unrelated account or a suspended consent', async () => {
@@ -186,8 +176,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         });
         mount();
         await candidateDialog();
-        fireEvent.click(screen.getByRole('button', { name: 'Verifica l’accesso all’account' }));
-        expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
+        expect(await screen.findByText(/Non è stato possibile creare l’account. Puoi riprovare/)).toBeTruthy();
         expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
         expect(prepareKindeGuestAccountEscrowCandidate).not.toHaveBeenCalled();
     });
@@ -210,17 +199,12 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         });
         mount();
         await candidateDialog();
-        fireEvent.click(screen.getByRole('button', { name: 'Verifica l’accesso all’account' }));
         expect(await screen.findByRole('button', {
-            name: 'Prepara copia cifrata per il nuovo account',
+            name: 'Passa all’account e porta con te i tuoi dati',
         })).toBeTruthy();
-        expect(screen.queryByText(/Accesso all’account verificato/)).toBeNull();
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
         expect(inspectKindeGuestTransferOAuthReturn).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole('button', {
-            name: 'Prepara copia cifrata per il nuovo account',
-        }));
-        expect(await screen.findByText(/La copia per il nuovo account è stata salvata in modo protetto/)).toBeTruthy();
+        expect(prepareKindeGuestAccountEscrowCandidate).not.toHaveBeenCalled();
     });
 
     it('keeps an interrupted escrow preparation recoverable without claiming success', async () => {
@@ -240,13 +224,12 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             .mockRejectedValueOnce(new Error('Lost escrow response'));
         mount();
         await candidateDialog();
-        fireEvent.click(screen.getByRole('button', { name: 'Verifica l’accesso all’account' }));
         fireEvent.click(await screen.findByRole('button', {
-            name: 'Prepara copia cifrata per il nuovo account',
+            name: 'Passa all’account e porta con te i tuoi dati',
         }));
         expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
-        expect(screen.queryByText(/La copia per il nuovo account è stata salvata in modo protetto/)).toBeNull();
-        expect(screen.getByRole('button', { name: 'Prepara copia cifrata per il nuovo account' })).toBeTruthy();
+        expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Passa all’account e porta con te i tuoi dati' })).toBeTruthy();
     });
 
 });
