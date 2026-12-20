@@ -5,9 +5,9 @@ import { continueAsGuestWithLegalConsent } from '../guest-onboarding';
 test.describe.configure({ retries: 0 });
 
 const appearances = [
-  { preference: 'light', system: 'dark', resolved: 'light' },
+  { preference: 'light', system: 'dark', resolved: 'dark' },
   { preference: 'dark', system: 'light', resolved: 'dark' },
-  { preference: 'system', system: 'light', resolved: 'light' },
+  { preference: 'system', system: 'light', resolved: 'dark' },
   { preference: 'system', system: 'dark', resolved: 'dark' },
 ] as const;
 const viewports = [{ width: 320, height: 568 }, { width: 1280, height: 900 }];
@@ -27,7 +27,7 @@ async function enterGuest(page: Page, viewport: (typeof viewports)[number], appe
   await page.addInitScript(preference => localStorage.setItem('logbook:appearance:v1', preference), appearance.preference);
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', appearance.resolved);
-  await expect(page.locator('html')).toHaveAttribute('data-theme-preference', appearance.preference);
+  expect(await page.evaluate(() => localStorage.getItem('logbook:appearance:v1'))).toBe(appearance.preference);
   await continueAsGuestWithLegalConsent(page);
 }
 

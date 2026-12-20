@@ -699,12 +699,13 @@ test('cross-tab appearance keeps the diary; trusted re-entry restores navigation
             await nav.getByRole('button', { name: 'Nutrizione' }).click();
             await first.getByRole('tab', { name: 'Alimenti' }).click();
             const initial = await nav.elementHandle();
-            const changed = await first.evaluate(() => document.documentElement.dataset.themePreference === 'dark' ? 'light' : 'dark');
+            const changed = 'light';
             const paths: string[] = [];
             const record = (request: import('@playwright/test').Request) => paths.push(new URL(request.url()).pathname);
             first.on('request', record);
             await writer.evaluate(theme => localStorage.setItem('logbook:appearance:v1', theme), changed);
-            await expect(first.locator('html')).toHaveAttribute('data-theme-preference', changed);
+            await expect.poll(() => first.evaluate(() => localStorage.getItem('logbook:appearance:v1'))).toBe(changed);
+            await expect(first.locator('html')).toHaveAttribute('data-theme', 'dark');
             expect(await initial!.evaluate(element => element.isConnected)).toBe(true);
             await expect(first.getByRole('tab', { name: 'Alimenti', selected: true })).toBeVisible();
             expect(paths).not.toContain('/v1/consent/status');
@@ -776,17 +777,17 @@ test('account Settings preserve theme, focus and diary navigation across narrow 
         const noOverflow = async () => {
             expect(await first.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
         };
-        for (const [viewport, theme, preference] of [
-            [{ width: 320, height: 568 }, 'dark', 'Scuro'],
-            [{ width: 1280, height: 900 }, 'light', 'Chiaro'],
+        for (const viewport of [
+            { width: 320, height: 568 },
+            { width: 1280, height: 900 },
         ] as const) {
             await first.setViewportSize(viewport);
             await first.getByRole('button', { name: 'Apri impostazioni' }).click();
             const appearance = settings.getByRole('button', { name: /Aspetto e applicazione/ });
             await appearance.click();
             await expect(settings.getByRole('heading', { name: 'Aspetto e applicazione', level: 1 })).toBeFocused();
-            await settings.getByRole('radio', { name: preference }).check();
-            await expect(first.locator('html')).toHaveAttribute('data-theme', theme);
+            await expect(settings.getByRole('radio', { name: /Sistema|Chiaro|Scuro/ })).toHaveCount(0);
+            await expect(first.locator('html')).toHaveAttribute('data-theme', 'dark');
             await noOverflow();
             await settings.getByRole('button', { name: 'Torna alle impostazioni' }).click();
             await expect(appearance).toBeFocused();
@@ -826,7 +827,7 @@ test('account Settings preserve theme, focus and diary navigation across narrow 
             await settings.getByRole('button', { name: 'Torna alla Home' }).click();
             await expect(settings).toHaveCount(0);
             await expect(nav.getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
-            await expect(first.locator('html')).toHaveAttribute('data-theme', theme);
+            await expect(first.locator('html')).toHaveAttribute('data-theme', 'dark');
             await noOverflow();
         }
         expect(receipts()).toBe(0);

@@ -1,17 +1,7 @@
 import { RefreshCw, Smartphone, WifiOff } from 'lucide-react';
-import type { ThemePreference } from '../../store/useAppearanceStore';
 import { StorageDiagnostics } from './StorageDiagnostics';
 
-const APPEARANCE_OPTIONS: readonly { id: ThemePreference; label: string }[] = [
-    { id: 'system', label: 'Sistema' },
-    { id: 'light', label: 'Chiaro' },
-    { id: 'dark', label: 'Scuro' },
-];
-
 interface ApplicationSettingsTabProps {
-    appearance: ThemePreference;
-    onAppearanceChange: (preference: ThemePreference) => void;
-    appearanceNotSaved: boolean;
     isInstallable: boolean;
     isIOSInstallable: boolean;
     onInstall: () => void;
@@ -22,25 +12,11 @@ interface ApplicationSettingsTabProps {
 }
 
 export function ApplicationSettingsTab({
-    appearance, onAppearanceChange, appearanceNotSaved,
     isInstallable, isIOSInstallable, onInstall, isOffline, isGuest,
     checkingForUpdate, onCheckUpdate,
 }: ApplicationSettingsTabProps) {
     return (
         <section className="settings-detail-stack" aria-label="Aspetto e applicazione">
-            <div className="settings-detail-card">
-                <h2>Tema</h2>
-                <fieldset className="appearance-options" aria-label="Tema dell'app">
-                    {APPEARANCE_OPTIONS.map(option => (
-                        <label key={option.id} className={'appearance-option ' + (appearance === option.id ? 'is-selected' : '')}>
-                            <input type="radio" name="appearance" value={option.id} checked={appearance === option.id} onChange={() => onAppearanceChange(option.id)} />
-                            {option.label}
-                        </label>
-                    ))}
-                </fieldset>
-                {appearanceNotSaved && <p role="status" className="settings-help settings-help-last">Il tema è attivo ora, ma il browser non ha potuto conservarlo per i prossimi avvii.</p>}
-            </div>
-
             {isInstallable && (
                 <div className="settings-detail-card">
                     <h2><Smartphone size={20} aria-hidden="true" /> Installa TheLogBook</h2>

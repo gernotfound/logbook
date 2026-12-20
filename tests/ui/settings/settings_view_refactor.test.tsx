@@ -82,15 +82,13 @@ describe('SettingsView hierarchical navigation', () => {
         expect(onClose).not.toHaveBeenCalled();
     });
 
-    it('groups theme, updates and storage diagnostics under Aspetto e applicazione', () => {
+    it('groups updates and storage diagnostics under Aspetto e applicazione', () => {
         renderGuestSettings(<SettingsView />);
         fireEvent.click(screen.getByRole('button', { name: /Aspetto e applicazione/i }));
 
         expect(screen.getByRole('heading', { name: 'Aspetto e applicazione' })).toBeDefined();
-        expect(screen.getByRole('radio', { name: 'Sistema' })).toBeDefined();
-        expect(screen.getByRole('radio', { name: 'Chiaro' })).toBeDefined();
-        expect(screen.getByRole('radio', { name: 'Scuro' })).toBeDefined();
-        expect(screen.getByRole('heading', { name: 'Tema' })).toBeDefined();
+        expect(screen.queryByRole('radio', { name: /Sistema|Chiaro|Scuro/ })).toBeNull();
+        expect(screen.queryByRole('heading', { name: 'Tema' })).toBeNull();
         expect(screen.getByRole('button', { name: /Cerca aggiornamenti/i })).toBeDefined();
         expect(screen.getByText(/Diagnostica archiviazione/i)).toBeDefined();
         expect(screen.getByText(/Versione .* build/i)).toBeDefined();

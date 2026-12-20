@@ -113,18 +113,17 @@ describe('Adversarial Challenger Suite: Mobile UX, Layout, Sentence Case & Edge 
   /* 2. ADAPTIVE THEME VARIABLES & CONSISTENCY                                  */
   /* -------------------------------------------------------------------------- */
   describe('2. Adaptive Theme Variables & Theme Consistency', () => {
-    it('verifies ContextMenu uses semantic tokens defined for both themes', () => {
+    it('verifies ContextMenu uses semantic tokens defined for the dark theme', () => {
       const stylesDir = path.resolve(__dirname, '../../../src/styles');
       const globalCss = fs.readFileSync(path.join(stylesDir, 'global.css'), 'utf-8');
       const menuCss = fs.readFileSync(path.join(stylesDir, 'context-menu.css'), 'utf-8');
       const tokensCss = fs.readFileSync(path.join(stylesDir, 'tokens.css'), 'utf-8');
 
       expect(globalCss).toContain('.context-menu-dropdown');
-      expect(globalCss).toContain(':root[data-theme="light"]');
-      expect(tokensCss).toContain(':root[data-theme="light"]');
+      expect(tokensCss).not.toContain(':root[data-theme="light"]');
       for (const token of ['text-muted', 'text-main', 'surface-color', 'border-strong', 'primary-color', 'danger-color']) {
         expect(menuCss).toContain(`var(--${token})`);
-        expect(tokensCss.match(new RegExp(`--${token}:`, 'g'))?.length).toBeGreaterThanOrEqual(2);
+        expect(tokensCss.match(new RegExp(`--${token}:`, 'g'))?.length).toBeGreaterThanOrEqual(1);
       }
     });
 

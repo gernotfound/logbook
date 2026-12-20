@@ -30,7 +30,7 @@ test(`representative guest surfaces have no serious automated accessibility viol
   await page.emulateMedia({ colorScheme: theme });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'TheLogBook' })).toBeVisible();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   const blocking = await collectBlockingAccessibilityViolations(page, 'login');
 
   await continueAsGuest(page);

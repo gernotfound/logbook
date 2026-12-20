@@ -14,7 +14,6 @@ import { AccountSettingsTab } from './Settings/AccountSettingsTab';
 import { PrivacySettingsTab } from './Settings/PrivacySettingsTab';
 import { ApplicationSettingsTab } from './Settings/ApplicationSettingsTab';
 import { ExportSettingsTab } from './Settings/ExportSettingsTab';
-import { useAppearanceStore } from '../store/useAppearanceStore';
 import { checkForAvailablePWAUpdate } from '../lib/pwaUpdate';
 import './SettingsView.css';
 
@@ -35,9 +34,6 @@ const SettingsView = ({ onClose, onGuestAccount }: SettingsViewProps) => {
     // Revocation writes a durable cross-session fence before the network request.
     const withdrawingRef = useRef(false);
     const [activeSection, setActiveSection] = useState<SettingsSection | null>(null);
-    const appearance = useAppearanceStore(state => state.preference);
-    const setAppearance = useAppearanceStore(state => state.setPreference);
-    const [appearanceNotSaved, setAppearanceNotSaved] = useState(false);
     const [checkingForUpdate, setCheckingForUpdate] = useState(false);
     const [exportLibrary, setExportLibrary] = useState<ExportSelection>('all');
     const [exportRoutines, setExportRoutines] = useState<ExportSelection>('all');
@@ -155,9 +151,6 @@ const SettingsView = ({ onClose, onGuestAccount }: SettingsViewProps) => {
 
             {activeSection === 'application' && (
                 <ApplicationSettingsTab
-                    appearance={appearance}
-                    onAppearanceChange={preference => setAppearanceNotSaved(!setAppearance(preference))}
-                    appearanceNotSaved={appearanceNotSaved}
                     isInstallable={isInstallable}
                     isIOSInstallable={isIOSInstallable}
                     onInstall={promptInstall}

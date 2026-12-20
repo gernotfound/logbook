@@ -40,11 +40,6 @@
 .settings-details>div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.5rem; font-size:var(--font-size-secondary); }
 .settings-details dt { color:var(--text-muted); }
 .settings-details dd { margin:0; font-variant-numeric:tabular-nums; font-weight:600; }
-.appearance-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; margin:0; padding:0; border:0; }
-.appearance-option { display:flex; min-height:3.25rem; flex-wrap:wrap; align-items:center; justify-content:center; gap:.5rem; padding:.75rem .375rem; border:1px solid var(--border-strong); border-radius:.875rem; background:var(--surface-light); color:var(--text-main); font-size:var(--font-size-secondary); cursor:pointer; }
-.appearance-option.is-selected { border-color:var(--primary-color); background:var(--primary-soft); color:var(--primary-color); }
-.appearance-option:focus-within { outline:2px solid var(--primary-color); outline-offset:3px; }
-.appearance-option input { width:1.25rem; height:1.25rem; min-height:0; flex:0 0 1.25rem; margin:0; accent-color:var(--primary-color); }
 @media (max-width:22rem) {
   .settings-menu-row,.settings-simple-row { padding-inline:.75rem; }
   .settings-row-icon { width:2.5rem; height:2.5rem; flex-basis:2.5rem; }

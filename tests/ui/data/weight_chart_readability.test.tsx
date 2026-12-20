@@ -29,7 +29,7 @@ function theme(themeName: 'dark' | 'light', reducedMotion = false) {
     return {
         reducedMotion,
         colors: {
-            theme: themeName,
+            theme: 'dark' as const,
             text: dark ? '#f6f7f9' : '#161719',
             muted: dark ? '#a4a9b2' : '#5b626b',
             grid: dark ? '#777780' : '#747b86',

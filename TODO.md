@@ -94,8 +94,8 @@ I percorsi che iniziano con `Training/` o `Data/` sono relativi a `src/component
 ### Fase 4 · Rendere coerente l’avvio solo scuro
 
 - [ ] Coordina `index.html`, `public/appearance.js`, `public/appearance.css`, `src/styles/tokens.css`, `src/store/useAppearanceStore.ts`, Impostazioni, colore del browser e manifest. Preserva markup iniziale, mascotte e spinner, inclusa la riduzione del movimento.
-- [ ] Mantieni un’unica fonte dei valori condivisi fra primo disegno e React. Genera o deriva il blocco critico con gli strumenti esistenti, mantenendo il CSS disponibile prima del bundle, anche offline. Verifica la parità automatica e la disponibilità in sviluppo, build e precache. Evita richieste remote aggiuntive.
-- [ ] Ritira la scelta del tema dall’interfaccia. Ignora vecchie preferenze chiare o di sistema senza cancellarle, senza introdurre migrazioni e senza toccare altri eventi di archiviazione. Verifica sistema chiaro e scuro, preferenze precedenti, storage indisponibile, più schede e riavvio a freddo.
+- [x] Mantieni un’unica fonte dei valori condivisi fra primo disegno e React. Genera o deriva il blocco critico con gli strumenti esistenti, mantenendo il CSS disponibile prima del bundle, anche offline. Verifica la parità automatica e la disponibilità in sviluppo, build e precache. Evita richieste remote aggiuntive.
+- [x] Ritira la scelta del tema dall’interfaccia. Ignora vecchie preferenze chiare o di sistema senza cancellarle, senza introdurre migrazioni e senza toccare altri eventi di archiviazione. Verifica sistema chiaro e scuro, preferenze precedenti, storage indisponibile, più schede e riavvio a freddo.
 - [ ] Aggiorna i test della vecchia selezione del tema con prove del nuovo comportamento. Mantieni controlli di tipografia, coerenza, assenza di lampi chiari, callback, avvio offline e aggiornamenti. Allinea in modo circoscritto le sole istruzioni grafiche superate, senza alterare regole operative o di sicurezza.
 
 **Uscita** — Il primo fotogramma, la schermata di caricamento e la pagina montata hanno lo stesso fondo scuro in tutti i casi verificabili. Nessun selettore inattivo o valore chiaro riapplicato.
