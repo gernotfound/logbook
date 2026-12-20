@@ -48,4 +48,21 @@ describe('Training stylesheet module boundaries', () => {
     expect(css).toMatch(/@media\s*\(max-width:\s*24\.375rem\)/);
     expect(css).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)/);
   });
+
+  it('loads one shared calendar stylesheet with both populated states', async () => {
+    const uiDirectory = path.resolve('src/components/UI');
+    const component = await readFile(path.join(uiDirectory, 'HistoryCalendar.tsx'), 'utf8');
+    const shared = await readFile(path.join(uiDirectory, 'history-calendar.css'), 'utf8');
+    const trainingHistory = await readFile(path.join(directory, 'training-history.css'), 'utf8');
+    const dataHistory = await readFile(path.resolve('src/components/Data/data-history.css'), 'utf8');
+
+    expect(component).toMatch(/import ['"]\.\/history-calendar\.css['"]/);
+    expect(shared).toContain('.history-month-button:is(.has-workout, .has-data)::after');
+    expect(shared).toContain('.history-day:is(.has-workout, .has-data):not(.has-multiple)::after');
+    expect(shared).toContain(':is(#view-data, .kinde-measurement-history) .history-day');
+    expect(shared).toContain('var(--radius-control, .875rem)');
+    expect(shared).toContain('var(--radius-card, 1.25rem)');
+    expect(trainingHistory).not.toMatch(/\.history-day\.selected\s*\{/);
+    expect(dataHistory).not.toMatch(/\.history-day\.selected\s*\{/);
+  });
 });
