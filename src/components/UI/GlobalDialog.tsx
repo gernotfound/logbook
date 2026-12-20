@@ -68,18 +68,18 @@ export const GlobalDialog: React.FC = () => {
   if (!isOpen) return null;
 
   return createPortal(
-    <div ref={overlayRef} className="dialog-overlay ui-global-dialog-1" style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, display: "flex", justifyContent: "center", alignItems: "center", zIndex: 100001 }}>
+    <div ref={overlayRef} className="dialog-overlay ui-global-dialog-backdrop" style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, display: "flex", justifyContent: "center", alignItems: "center", zIndex: 100001 }}>
       <div
         ref={boxRef}
         tabIndex={-1}
-        className="dialog-box card safe-top safe-bottom ui-global-dialog-2"
+        className="dialog-box card safe-top safe-bottom ui-global-dialog-panel"
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="global-dialog-title"
         aria-describedby="global-dialog-message"
         style={{ width: "90%", maxWidth: "25rem", maxHeight: "90vh", overflowY: "auto", padding: "1.5625rem", textAlign: "center", animation: "fadeIn 0.2s ease-out" }}
       >
-        <h2 id="global-dialog-title" className="ui-global-dialog-3" style={{ margin: "0 0 0.9375rem 0" }}>{title}</h2>
+        <h2 id="global-dialog-title" className="ui-global-dialog-title" style={{ margin: "0 0 0.9375rem 0" }}>{title}</h2>
 
         {type === 'password-prompt' ? (
           <div style={{ display: "flex", flexDirection: "column", gap: "0.9375rem", textAlign: "left" }}>
@@ -125,11 +125,11 @@ export const GlobalDialog: React.FC = () => {
           if (isSafeNow) {
             return (
               <div style={{ display: "flex", flexDirection: "column", gap: "0.9375rem" }}>
-                <p id="global-dialog-message" className="ui-global-dialog-4" style={{ marginBottom: "0.9375rem", lineHeight: "1.5", whiteSpace: "pre-wrap", textAlign: "center", fontWeight: "bold" }}>
+                <p id="global-dialog-message" className="ui-global-dialog-success-message" style={{ marginBottom: "0.9375rem", lineHeight: "1.5", whiteSpace: "pre-wrap", textAlign: "center", fontWeight: "bold" }}>
                   Sincronizzazione completata con successo!
                 </p>
                 <button
-                  className="btn btn-primary ui-global-dialog-5"
+                  className="btn btn-primary ui-global-dialog-safe-exit"
 
                   onClick={() => onAction?.('safe-exit')}
                 >
@@ -137,7 +137,7 @@ export const GlobalDialog: React.FC = () => {
                 </button>
                 <button
                   data-dialog-initial-focus="true"
-                  className="btn ui-global-dialog-6"
+                  className="btn ui-global-dialog-cancel-action"
 
                   onClick={() => onAction?.('cancel')}
                 >
@@ -149,7 +149,7 @@ export const GlobalDialog: React.FC = () => {
 
           return (
             <div style={{ display: "flex", flexDirection: "column", gap: "0.9375rem" }}>
-              <p id="global-dialog-message" className="ui-global-dialog-7" style={{ marginBottom: "0.9375rem", lineHeight: "1.5", whiteSpace: "pre-wrap", textAlign: "left" }}>
+              <p id="global-dialog-message" className="ui-global-dialog-message" style={{ marginBottom: "0.9375rem", lineHeight: "1.5", whiteSpace: "pre-wrap", textAlign: "left" }}>
                 {unsyncedReason === 'offline' && "Ci sono modifiche salvate localmente ma non ancora sincronizzate con il server (sei offline o la connessione è lenta)."}
                 {unsyncedReason === 'rejected' && "Alcune modifiche sono state rifiutate dal server. Controlla i permessi o riprova l'accesso."}
                 {unsyncedReason === 'failed' && "Errore imprevisto durante la sincronizzazione. I dati locali non sono salvati sul cloud."}
@@ -158,14 +158,14 @@ export const GlobalDialog: React.FC = () => {
               </p>
 
               <button
-                className="btn ui-global-dialog-8"
+                className="btn ui-global-dialog-secondary-action"
 
                 onClick={() => onAction?.('export')}
               >
                 Esporta backup locale (JSON)
               </button>
               <button
-                className="btn btn-secondary ui-global-dialog-9"
+                className="btn btn-secondary ui-global-dialog-danger-action"
 
                 onClick={() => onAction?.('force-exit')}
               >
@@ -173,7 +173,7 @@ export const GlobalDialog: React.FC = () => {
               </button>
               <button
                 data-dialog-initial-focus="true"
-                className="btn ui-global-dialog-10"
+                className="btn ui-global-dialog-cancel-action"
 
                 onClick={() => onAction?.('cancel')}
               >
@@ -183,7 +183,7 @@ export const GlobalDialog: React.FC = () => {
           );
         })() : (
           <>
-            <p id="global-dialog-message" className="ui-global-dialog-11" style={{ marginBottom: "1.5625rem", lineHeight: "1.5", whiteSpace: "pre-wrap", textAlign: "left" }}>
+            <p id="global-dialog-message" className="ui-global-dialog-message" style={{ marginBottom: "1.5625rem", lineHeight: "1.5", whiteSpace: "pre-wrap", textAlign: "left" }}>
               {message}
             </p>
 
@@ -191,7 +191,7 @@ export const GlobalDialog: React.FC = () => {
               {type === 'confirm' && (
                 <button
                   data-dialog-initial-focus="true"
-                  className="btn btn-secondary ui-global-dialog-12"
+                  className="btn btn-secondary ui-global-dialog-secondary-action"
                   onClick={onCancel}
                   style={{ flex: 1, padding: "0.75rem" }}
                 >

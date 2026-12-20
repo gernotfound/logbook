@@ -94,7 +94,7 @@ describe('shared Kinde session → candidate account entry', () => {
         const card = screen.getByRole('main');
         expect(card.id).toBe('auth-kinde-entry');
         expect(card.classList.contains('auth-login-card')).toBe(true);
-        expect(card.classList.contains('ui-login-box-1')).toBe(true);
+        expect(card.classList.contains('ui-login-box-card')).toBe(true);
         expect(card.classList.contains('auth-login-card--signed-out')).toBe(true);
         expect(screen.getByRole('heading', { level: 2, name: 'Il tuo diario fitness' })).toBeDefined();
         expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
@@ -140,7 +140,7 @@ describe('shared Kinde session → candidate account entry', () => {
         const card = screen.getByRole('main');
         expect(card.id).toBe('auth-kinde-entry');
         expect(card.classList.contains('auth-login-card')).toBe(true);
-        expect(card.classList.contains('ui-login-box-1')).toBe(true);
+        expect(card.classList.contains('ui-login-box-card')).toBe(true);
         expect(card.classList.contains('auth-login-card--signed-out')).toBe(false);
         expect(submit).toHaveProperty('disabled', true);
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);

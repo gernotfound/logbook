@@ -225,14 +225,14 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
       style={{ display: "flex", flexDirection: "column", gap: "0.75rem", alignItems: "center", textAlign: "center" }}
     >
       <div
-        className="ui-reload-prompt-1" style={{ fontWeight: 700 }}
+        className="ui-reload-prompt-title" style={{ fontWeight: 700 }}
       >
         {updating ? 'Aggiornamento in corso' : reloadReady ? 'Ricaricamento dell’applicazione' : chunkFailed ? 'Aggiornamento richiesto per caricare questa schermata' : 'Nuova versione disponibile'}
       </div>
       {published.release && !updating && !updateError && !reloadReady && <p style={{ margin: 0, color: 'var(--text-muted)' }}>
         Versione {published.release.version} pubblicata. Premi Aggiorna per prepararla e applicarla in sicurezza.
       </p>}
-      {updateError && <p role="alert" className="ui-reload-prompt-2" style={{ margin: 0 }}>{updateError}</p>}
+      {updateError && <p role="alert" className="ui-reload-prompt-error" style={{ margin: 0 }}>{updateError}</p>}
       {(updating || reloadReady) && <div className="reload-prompt-progress" role="progressbar"
         aria-label="Avanzamento delle fasi di aggiornamento" aria-valuemin={0} aria-valuemax={100}
         aria-valuenow={completedSteps * 25} aria-valuetext={`${completedSteps} di 4 fasi completate`}>
@@ -248,7 +248,7 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
         <button
           type="button"
           aria-label={updateError && !updating ? "Riprova aggiornamento" : reloadReady ? "Ricarica applicazione" : "Aggiorna applicazione"}
-          className="btn btn-primary btn-small ui-reload-prompt-3"
+          className="btn btn-primary btn-small ui-reload-prompt-action"
           onClick={handleUpdate}
           disabled={updating}
           style={{ flex: 1, padding: "0.625rem", margin: 0, minHeight: "2.75rem", cursor: "pointer" }}
@@ -258,7 +258,7 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
         <button
           type="button"
           aria-label={updating ? "Annulla aggiornamento" : "Chiudi notifica"}
-          className="btn btn-secondary btn-small ui-reload-prompt-4"
+          className="btn btn-secondary btn-small ui-reload-prompt-action"
           onClick={handleClose}
           disabled={updating && (updatePhase === 'saving' || updatePhase === 'reloading')}
           style={{ flex: 1, padding: "0.625rem", margin: 0, minHeight: "2.75rem", cursor: "pointer" }}

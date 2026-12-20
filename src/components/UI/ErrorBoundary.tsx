@@ -130,12 +130,12 @@ class ErrorBoundary extends Component<Props, State> {
       const isNetworkError = this.state.error?.message?.includes('Failed to fetch dynamically imported module');
 
       return (
-        <div className="ui-error-boundary-1" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100vh", padding: "1.25rem", textAlign: "center" }}>
+        <div className="ui-error-boundary-page" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100vh", padding: "1.25rem", textAlign: "center" }}>
           <GlobalDialog />
-          <h1 className="ui-error-boundary-2" style={{ marginBottom: "0.625rem" }}>
+          <h1 className="ui-error-boundary-title" style={{ marginBottom: "0.625rem" }}>
             {isNetworkError ? 'Sei offline' : 'Ops, qualcosa è andato storto!'}
           </h1>
-          <p className="ui-error-boundary-3" style={{ marginBottom: "1.25rem", maxWidth: "18.75rem" }}>
+          <p className="ui-error-boundary-description" style={{ marginBottom: "1.25rem", maxWidth: "18.75rem" }}>
             {isNetworkError
               ? 'Connettiti a internet per accedere a questa sezione. Se sei già connesso, la versione dell\'app potrebbe essere stata aggiornata.'
               : 'Si è verificato un errore imprevisto. Prova a ricaricare la pagina.'}
@@ -149,7 +149,7 @@ class ErrorBoundary extends Component<Props, State> {
               <span aria-hidden="true">🔄</span> Ricarica pagina
             </button>
             <button
-              className="btn ui-error-boundary-4"
+              className="btn ui-error-boundary-reset"
 
               onClick={this.handleLocalReset}
             >
