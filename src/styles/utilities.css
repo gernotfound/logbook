@@ -53,47 +53,8 @@
     border: 0;
 }
 
-.reload-prompt-toast {
-    position: fixed;
-    bottom: var(--notice-bottom);
-    left: 0;
-    right: 0;
-    margin: 0 auto;
-    width: calc(100% - 1.5rem);
-    max-width: 35rem;
-    background: var(--surface-color);
-    border: 1px solid var(--border-strong);
-    border-radius: 1rem;
-    padding: 0.875rem 1rem;
-    z-index: 10002;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-}
-
-.reload-prompt-actions { display: flex; gap: 0.5rem; }
-
-.home-bento-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
-    padding-bottom: 1.25rem;
-}
-
-.bento-full { grid-column: span 2; }
-
-@media (max-width: 30rem) {
-    .home-bento-grid { grid-template-columns: minmax(0, 1fr); }
-    .bento-full { grid-column: span 1; }
-}
-
 @media (max-width: 23.75rem) {
     :root { --spacing: 0.75rem; }
-    .reload-prompt-toast { flex-direction: column; align-items: stretch; }
-    .reload-prompt-actions { justify-content: flex-end; }
-    .reload-prompt-actions .btn { flex: 1; }
-    .nav-item { font-size: var(--font-size-micro); }
 }
 
 @media (min-width: 48rem) {

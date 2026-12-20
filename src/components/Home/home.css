@@ -1,3 +1,17 @@
+.home-bento-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    padding-bottom: 1.25rem;
+}
+
+.bento-full { grid-column: span 2; }
+
+@media (max-width: 30rem) {
+    .home-bento-grid { grid-template-columns: minmax(0, 1fr); }
+    .bento-full { grid-column: span 1; }
+}
+
 .home-header { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:start; gap:.75rem 1rem; }
 .home-header-copy { min-width:0; }
 .home-header h1 { margin:.25rem 0 0; }
