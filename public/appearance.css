@@ -45,6 +45,13 @@
   --muscle-active: #00e5ff;
   --muscle-recent: #ffad57;
   --muscle-pain: #ff8392;
+  --chart-series: #00e5ff;
+  --chart-mixed-bar: #00e5ff;
+  --chart-mixed-line: #ffc45b;
+  --muscle-secondary: #c49aff;
+  --muscle-idle: #242427;
+  --muscle-stroke: #a4a9b2;
+  --muscle-separator: #171719;
   --glass-bg: var(--surface-color);
   --bg-card: var(--surface-color);
   --border-color: var(--glass-border);
@@ -91,6 +98,13 @@
   --muscle-active: #006978;
   --muscle-recent: #a55400;
   --muscle-pain: #b3263d;
+  --chart-series: #006978;
+  --chart-mixed-bar: #006978;
+  --chart-mixed-line: #855200;
+  --muscle-secondary: #7934bd;
+  --muscle-idle: #e9ebef;
+  --muscle-stroke: #5b626b;
+  --muscle-separator: #ffffff;
 }
 
 @media (prefers-color-scheme: light) {
@@ -125,6 +139,13 @@
     --muscle-active: #006978;
     --muscle-recent: #a55400;
     --muscle-pain: #b3263d;
+    --chart-series: #006978;
+    --chart-mixed-bar: #006978;
+    --chart-mixed-line: #855200;
+    --muscle-secondary: #7934bd;
+    --muscle-idle: #e9ebef;
+    --muscle-stroke: #5b626b;
+    --muscle-separator: #ffffff;
   }
 }
 

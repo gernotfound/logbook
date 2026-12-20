@@ -187,3 +187,26 @@ describe('prepaint and runtime theme-token contract', () => {
     expect(extractThemeTokens(runtimeCss, ':root')['--nav-height']).toBe('3.25rem');
   });
 });
+
+describe('chart color roles', () => {
+  it('keeps chart colors independent from the primary action in both directions', async () => {
+    const root = document.documentElement;
+    const original = root.style.cssText;
+    try {
+      root.style.setProperty('--primary-color', '#123456');
+      root.style.setProperty('--chart-series', '#abcdef');
+      root.style.setProperty('--chart-mixed-bar', '#445566');
+      root.style.setProperty('--chart-mixed-line', '#778899');
+      const { getChartColors } = await import('../../../src/store/useAppearanceStore');
+      const before = getChartColors();
+      root.style.setProperty('--primary-color', '#654321');
+      expect(getChartColors()).toEqual(before);
+      root.style.setProperty('--chart-series', '#fedcba');
+      expect(getChartColors().primary).toBe('#fedcba');
+      expect(getComputedStyle(root).getPropertyValue('--primary-color').trim()).toBe('#654321');
+      expect(getChartColors()).toMatchObject({ mixedBar: '#445566', mixedLine: '#778899' });
+    } finally {
+      root.style.cssText = original;
+    }
+  });
+});

@@ -91,7 +91,7 @@ export default function MuscleModel({
                 onMouseLeave={handleMouseLeave}
                 onClick={handleClick}
             >
-                <g id={`${instanceId}-figures`} stroke="var(--text-muted)" strokeWidth="0.3" fill="var(--surface-light)">
+                <g id={`${instanceId}-figures`} stroke="var(--muscle-stroke)" strokeWidth="0.3" fill="var(--muscle-idle)">
                     <MuscleModelPaths getPathStyle={getPathStyle} getPathId={getPathId} />
                 </g>
             </svg>

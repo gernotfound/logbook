@@ -35,6 +35,8 @@ function theme(themeName: 'dark' | 'light', reducedMotion = false) {
             grid: dark ? '#777780' : '#747b86',
             surface: dark ? '#171719' : '#ffffff',
             primary: dark ? '#00e5ff' : '#006978',
+            mixedBar: dark ? '#00e5ff' : '#006978',
+            mixedLine: dark ? '#ffc45b' : '#855200',
             secondary: '#7934bd',
             warning: '#855200',
             success: '#12653e',

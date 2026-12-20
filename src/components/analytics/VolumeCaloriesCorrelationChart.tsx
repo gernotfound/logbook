@@ -109,9 +109,9 @@ export default function VolumeCaloriesCorrelationChart({
           label: 'Volume di allenamento (kg)',
           data: points.map(p => p.volumeKg),
           yAxisID: 'yVolume',
-          backgroundColor: colors.primary,
-          hoverBackgroundColor: colors.primary,
-          borderColor: colors.primary,
+          backgroundColor: colors.mixedBar,
+          hoverBackgroundColor: colors.mixedBar,
+          borderColor: colors.mixedBar,
           borderWidth: 1.5,
           borderRadius: 5,
           borderSkipped: false,
@@ -122,16 +122,16 @@ export default function VolumeCaloriesCorrelationChart({
           label: 'Calorie medie giornaliere (kcal)',
           data: points.map(p => (p.avgDailyKcal > 0 ? p.avgDailyKcal : null)),
           yAxisID: 'yCalories',
-          borderColor: colors.warning,
-          backgroundColor: colors.warning,
+          borderColor: colors.mixedLine,
+          backgroundColor: colors.mixedLine,
           borderWidth: 2.5,
           pointRadius: 4,
           pointHoverRadius: 6,
           pointBackgroundColor: colors.surface,
-          pointBorderColor: colors.warning,
+          pointBorderColor: colors.mixedLine,
           pointBorderWidth: 2,
           pointHoverBackgroundColor: colors.surface,
-          pointHoverBorderColor: colors.warning,
+          pointHoverBorderColor: colors.mixedLine,
           pointHoverBorderWidth: 3,
           tension: 0.35,
           spanGaps: true,
@@ -205,7 +205,7 @@ export default function VolumeCaloriesCorrelationChart({
           beginAtZero: true,
           grid: { color: colors.grid },
           ticks: {
-            color: colors.primary,
+            color: colors.mixedBar,
             font: { size: 11 },
             callback: val => {
               return formatVolumeAxisTick(val);
@@ -218,7 +218,7 @@ export default function VolumeCaloriesCorrelationChart({
           beginAtZero: true,
           grid: { drawOnChartArea: false },
           ticks: {
-            color: colors.warning,
+            color: colors.mixedLine,
             font: { size: 11 },
             callback: val => `${Number(val)} kcal`
           }
