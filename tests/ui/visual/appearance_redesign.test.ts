@@ -166,6 +166,14 @@ describe('prepaint and runtime theme-token contract', () => {
   const bootstrapCss = readFileSync(resolve('public/appearance.css'), 'utf8');
   const runtimeCss = readFileSync(resolve('src/styles/tokens.css'), 'utf8');
 
+  it('derives the complete prepaint stylesheet from the runtime tokens and splash source', () => {
+    const splashCss = readFileSync(resolve('src/styles/appearance-splash.css'), 'utf8');
+    expect(bootstrapCss).toBe(
+      '/* Generated from src/styles/tokens.css and appearance-splash.css. */\n'
+      + runtimeCss.trimEnd() + '\n\n' + splashCss,
+    );
+  });
+
   it.each([
     ['dark', ':root'],
     ['light', ':root[data-theme="light"]'],
