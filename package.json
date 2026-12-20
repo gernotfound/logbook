@@ -126,7 +126,7 @@
     "fake-indexeddb": "6.2.9",
     "jsdom": "^31.2.0",
     "knip": "^6.55.0",
-    "oxlint": "^1.95.0",
+    "oxlint": "^1.98.0",
     "oxlint-tsgolint": "^7.0.2007",
     "picomatch": "file:vendor/picomatch",
     "rollup-plugin-visualizer": "^7.1.2",
