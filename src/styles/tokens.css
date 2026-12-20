@@ -56,6 +56,7 @@
     --font-size-timer: 2.25rem;      /* 36px: timer */
     --sticky-top: env(safe-area-inset-top, 0px);
     --nav-height: 3.25rem;
+    --notice-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 0.5rem);
 }
 
 :root[data-theme="light"] {

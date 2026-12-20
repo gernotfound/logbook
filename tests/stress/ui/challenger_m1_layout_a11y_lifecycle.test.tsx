@@ -278,22 +278,25 @@ describe('Empirical Challenger: Layout Geometry, Accessibility, Z-Index & Online
       const navBlock = cssContent.match(/\.bottom-nav\s*\{([^}]+)\}/)![1];
 
       expect(tokensCss).toMatch(/--nav-height:\s*3\.25rem/);
+      expect(tokensCss).toMatch(/--notice-bottom:\s*calc\(var\(--nav-height\)\s*\+\s*env\(safe-area-inset-bottom,\s*0px\)\s*\+\s*0\.5rem\)/);
       expect(navBlock).toMatch(/padding-bottom:\s*env\(safe-area-inset-bottom,\s*0px\)/);
 
       // .sync-indicator positioning
       const indicatorBlock = cssContent.match(/\.sync-indicator\s*\{([^}]+)\}/)![1];
       expect(indicatorBlock).toMatch(/position:\s*fixed/);
-      expect(indicatorBlock).toMatch(/bottom:\s*calc\(var\(--nav-height\)\s*\+\s*env\(safe-area-inset-bottom,\s*0px\)\s*\+\s*0\.5rem\)/);
+      expect(indicatorBlock).toMatch(/bottom:\s*var\(--notice-bottom\)/);
       expect(indicatorBlock).toMatch(/right:\s*max\(1rem,\s*env\(safe-area-inset-right,\s*0px\)\)/);
       expect(indicatorBlock).toMatch(/border-radius:\s*999px/);
 
       // .sync-error-toast positioning & styling
       const toastBlock = cssContent.match(/\.sync-error-toast\s*\{([^}]+)\}/)![1];
       expect(toastBlock).toMatch(/position:\s*fixed/);
-      expect(toastBlock).toMatch(/bottom:\s*calc\(var\(--nav-height\)\s*\+\s*env\(safe-area-inset-bottom,\s*0px\)\s*\+\s*0\.5rem\)/);
+      expect(toastBlock).toMatch(/bottom:\s*var\(--notice-bottom\)/);
       expect(toastBlock).toMatch(/max-width:\s*30rem/);
       expect(toastBlock).toMatch(/background:\s*var\(--danger-soft\)/);
       expect(toastBlock).toMatch(/border:\s*1px\s+solid\s+var\(--danger-color\)/);
+      const reloadBlock = cssContent.match(/\.reload-prompt-toast\s*\{([^}]+)\}/)![1];
+      expect(reloadBlock).toMatch(/bottom:\s*var\(--notice-bottom\)/);
     });
 
     it('verifies Italian sentence case in App and store notifications', async () => {
