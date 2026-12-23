@@ -4,6 +4,7 @@ import { issueVerifiedSession } from './session-issuer.mjs';
 import { createKindeDeletionReauthVerifier } from './kinde-login-proof.mjs';
 import { consumeKindeDeletionAttempt, saveKindeDeletionAttempt } from './kinde-deletion-attempts.mjs';
 import { CALLBACK_FAILURE_PHASE_HEADER, isCallbackFailurePhase } from './kinde-callback-failure.mjs';
+import { inviteIsOpen, requestInviteHash } from './invite-codes.mjs';
 import { isKindeEntryShortcut, readKindeEntryShortcut } from './kinde-entry-navigation.mjs';
 
 const START_PATH = '/api/auth/kinde/start';
@@ -53,6 +54,14 @@ function denied(status = 400, phase = null) {
     headers.set(CALLBACK_FAILURE_PHASE_HEADER, phase);
   }
   return new Response(JSON.stringify(payload), { status, headers });
+}
+
+/** Only a fixed reason reaches the app, which then asks for a code again.
+ * @param {string} appOrigin @param {'richiesto' | 'non-associato'} reason */
+function inviteRedirect(appOrigin, reason) {
+  const headers = noStoreHeaders();
+  headers.set('Location', appOrigin + '/?invito=' + reason);
+  return new Response(null, { status: 303, headers });
 }
 
 function randomSecret() {
@@ -322,6 +331,9 @@ export function createKindeOAuthFlow(configuration, {
       || request.headers.get('accept') !== 'application/json')) return denied(400);
     try {
       if (await rateLimit(request) !== true) return denied(429);
+      if (!await inviteIsOpen(db, await requestInviteHash(request))) {
+        return transferId === null ? inviteRedirect(config.appOrigin, 'richiesto') : denied(403);
+      }
       // The registry must be usable before sending someone to Kinde. The
       // callback will separately verify the signed owner and its denial.
       const generation = await recoveryGeneration();
@@ -427,8 +439,11 @@ export function createKindeOAuthFlow(configuration, {
         // start; the same callback may issue its import-bound session only
         // when this OAuth identity was first admitted to LogBook in D1.
         principal = await provision(db, tokens, saved.nonce,
-          saved.guest_transfer_hash);
+          saved.guest_transfer_hash, await requestInviteHash(request));
       } catch (error) {
+        if (error instanceof KindePrincipalProvisionError && error.phase === 'invite') {
+          return inviteRedirect(config.appOrigin, 'non-associato');
+        }
         if (error instanceof KindePrincipalProvisionError
           && isCallbackFailurePhase(error.phase)) {
           phase = error.phase;

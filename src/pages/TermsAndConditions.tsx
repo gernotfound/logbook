@@ -18,7 +18,7 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
               Termini e condizioni
             </h2>
             <p style={{ margin: '4px 0 0', fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-              Versione 2.0.0 · In vigore dal 23 dicembre 2026
+              Versione 2.1.0 · In vigore dal 23 dicembre 2026
             </p>
           </div>
           <button
@@ -47,7 +47,7 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
           </Section>
 
           <Section title="3. Modalità ospite e account">
-            <p>Puoi usare TheLogBook senza account o creare un account con email e password oppure con accesso Google. Le credenziali sono gestite dal servizio di autenticazione; sei tenuto a proteggerle e a non consentire ad altri l'uso del tuo account.</p>
+            <p>Puoi usare TheLogBook senza account o creare un account con email e password oppure con accesso Google. L'accesso con account e la registrazione richiedono un codice invito personale, fornito dal gestore e revocabile finché non è collegato a un account. La modalità ospite non richiede un codice. Le credenziali sono gestite dal servizio di autenticazione; sei tenuto a proteggerle e a non consentire ad altri l'uso del tuo account.</p>
             <p>La modalità ospite è utilizzabile anche senza connessione quando l'app è disponibile sul dispositivo. Le funzioni fitness con account richiedono invece una connessione a Internet e una sessione verificata. È consentita una sola sessione applicativa per account, utilizzabile in più schede dello stesso browser. Un nuovo accesso verificato sostituisce la sessione precedente.</p>
             <p>Se la connessione si interrompe, le funzioni fitness dell'account e le nuove modifiche sono sospese. Le modifiche non ancora confermate dal server potrebbero non essere disponibili su altri dispositivi. Le bozze cifrate presenti sul dispositivo vengono riaperte, dopo una nuova verifica delle autorizzazioni, solo se sono compatibili con i dati salvati sul server. Se i dati sul server sono cambiati, oppure se un nuovo accesso ha sostituito la sessione prima del salvataggio, prevalgono i dati del server e la bozza viene eliminata dal dispositivo senza avviso. Non è previsto un recupero manuale delle bozze eliminate.</p>
             <p>I dati ospite non vengono sincronizzati con il cloud. Il trasferimento dell'archivio ospite verso un nuovo account richiede una scelta espressa e un consenso sanitario distinto.</p>

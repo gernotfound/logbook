@@ -15,6 +15,7 @@ import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
 import { routeCandidateFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
 import type { KindeCandidateFitnessRealm } from '../../src/lib/auth/kindeCandidateFitnessRealm';
 import { assertLoopbackE2eUrl } from '../../scripts/e2e-environment.mjs';
+import { invitedDevice } from '../invited-device';
 import { ACCEPT, createCloudKeyHttpFixture, ORIGIN } from '../../tests/cloudflare/cloud-key-http-fixture.mjs';
 
 const uid = 'k_' + 'T'.repeat(43);
@@ -399,7 +400,7 @@ export async function withKindeReplicaDevices<T>(
             outgoing.writeHead(response.status, Object.fromEntries(response.headers)).end(bytes);
         });
         async function createDevice(device: string) {
-            const context = await browser.newContext({ serviceWorkers: pwaBuilds ? 'allow' : 'block', ignoreHTTPSErrors: true,
+            const context = await browser.newContext({ storageState: invitedDevice(listening.origin), serviceWorkers: pwaBuilds ? 'allow' : 'block', ignoreHTTPSErrors: true,
                 extraHTTPHeaders: { 'x-logbook-fixture-profile': device === 'first' ? 'first' : 'other' } });
             contexts.push(context);
             await context.route('**/*', route => new URL(route.request().url()).origin === listening.origin

@@ -1,10 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { REPLACEMENT_CSRF, browserWitness, principal, verified, confirmed } from './KindeAccountEntryTestFixture';
 import { KindeAccountEntry } from './KindeAccountEntry';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 import { KindeCandidateBoundaryError, readKindeCandidateAccess, revokeKindeCandidateSession, submitKindeHostedSignIn } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
+
+// The device already passed the invite page; KindeInviteGate.test.tsx covers it.
+beforeEach(() => localStorage.setItem('logbook_invite_entered', 'true'));
 
 describe('public Kinde identity-only entry boundary', () => {
     it('exposes both legal documents before login without starting an authentication request', async () => {

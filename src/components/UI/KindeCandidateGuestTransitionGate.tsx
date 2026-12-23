@@ -14,6 +14,8 @@ import { inspectKindeGuestOwnerSwitchPreflight } from '../../lib/auth/kindeCandi
 import { selectKindeGuestAccountModeCandidate } from '../../lib/auth/kindeCandidateGuestOwnerModeHandoff';
 import { inspectKindeGuestReconciliationCandidate,
     type GuestKindeReconciliationObservation } from '../../lib/auth/kindeCandidateGuestReconciliationInspection';
+import { KindeInviteGate } from './KindeInviteGate';
+import { consumeInviteRefusal, hasEnteredInvite, readInviteRefusal } from '../../lib/auth/inviteAccess';
 import { KindeInitialConsentForm, type KindeInitialConsentDecision } from './KindeInitialConsentForm';
 import { inspectKindeGuestTransferSource } from '../../lib/auth/kindeCandidateGuestTransferSource';
 import {
@@ -73,6 +75,9 @@ export function KindeCandidateGuestTransitionGate({
     issuerOrigin: string;
 }) {
     const [reservation, setReservation] = useState<Reservation>(readReservation);
+    const [inviteRefusal, setInviteRefusal] = useState(readInviteRefusal);
+    const [invited, setInvited] = useState(() => inviteRefusal === null && hasEnteredInvite());
+    useEffect(() => { if (inviteRefusal !== null) consumeInviteRefusal(); }, [inviteRefusal]);
     const [busy, setBusy] = useState(false);
     const [confirmedAdultForRegistration, setConfirmedAdultForRegistration] = useState(false);
     const [error, setError] = useState(false);
@@ -139,6 +144,8 @@ export function KindeCandidateGuestTransitionGate({
 
     const run = useCallback((action: (stillCurrent: () => boolean) => Promise<void>, options?: {
         creationFailure?: boolean;
+        // The server refuses a registration start without a valid code.
+        startsRegistration?: boolean;
     }) => {
         if (running.current || modeSelected.current || !mounted.current) return Promise.resolve();
         running.current = true;
@@ -150,7 +157,11 @@ export function KindeCandidateGuestTransitionGate({
         const lease = lifetime.current;
         const stillCurrent = () => mounted.current && lifetime.current === lease;
         return action(stillCurrent).catch(cause => {
-            if (stillCurrent()) {
+            if (stillCurrent() && options?.startsRegistration
+                && cause instanceof KindeCandidateBoundaryError && cause.status === 403) {
+                setInviteRefusal('richiesto');
+                setInvited(false);
+            } else if (stillCurrent()) {
                 const hint = guestTransferRecoveryHint(cause);
                 setRecoveryHint(hint);
                 if (options?.creationFailure && !hint) setCreationFailed(true);
@@ -220,7 +231,7 @@ export function KindeCandidateGuestTransitionGate({
             });
             // Navigating away invalidates this view; the persisted marker
             // remains and must be explicitly checked on a later return.
-        }, { creationFailure: true });
+        }, { creationFailure: true, startsRegistration: true });
     };
 
     const verify = useCallback(() => {
@@ -310,7 +321,7 @@ export function KindeCandidateGuestTransitionGate({
             });
             // A successful restart navigates to Kinde with a fresh server
             // state. The original guest reservation remains unchanged.
-        }, { creationFailure: true });
+        }, { creationFailure: true, startsRegistration: true });
     };
 
     const inspectBusiness = (verifyCurrentD1Checkpoint: boolean, stageForCheckpointDigest?: string,
@@ -371,7 +382,13 @@ export function KindeCandidateGuestTransitionGate({
             <h2 id="guest-kinde-candidate-title">Crea il tuo account</h2>
             <p>Crea un account per trasferire i progressi salvati su questo dispositivo.
                 Il diario ospite resta sul dispositivo finché il trasferimento non è confermato.</p>
-            {ready && !needsReload && (
+            {!invited && !needsReload && !transferStep && (
+                <KindeInviteGate key={inviteRefusal} refusal={inviteRefusal} onAccepted={() => {
+                    setInviteRefusal(null);
+                    setInvited(true);
+                }} />
+            )}
+            {ready && invited && !needsReload && (
                 <div>
                     <p>Da questa modalità puoi avviare soltanto una nuova registrazione.
                         Se hai già un account, i progressi ospite non saranno importati automaticamente.</p>

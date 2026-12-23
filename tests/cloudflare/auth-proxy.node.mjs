@@ -42,7 +42,7 @@ void test('public Worker code and routing configuration contain no retired Accou
   const config = JSON.parse(readFileSync(new URL('../../cloudflare/wrangler.jsonc', import.meta.url), 'utf8'));
   assert.ok(config.assets.run_worker_first.every(route => !route.startsWith('/__/')));
   assert.deepEqual(config.assets.run_worker_first, [
-    '/api/auth/kinde/start', '/api/auth/kinde/register', '/api/auth/kinde/callback',
+    '/api/auth/invite', '/api/auth/kinde/start', '/api/auth/kinde/register', '/api/auth/kinde/callback',
     '/api/auth/kinde/transfer/status',
     '/api/auth/kinde/deletion/start', '/api/auth/kinde/deletion/callback',
     '/api/auth/kinde/deletion/status',

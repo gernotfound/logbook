@@ -24,8 +24,8 @@ void test('CF-06 scheduled-only candidate is unscheduled, unexposed and has dist
   const workflow = candidate.exports.OperatorAccountErasure;
   for (const change of [
     { exports: undefined }, { workflows: [{ binding: 'X', name: workflow.name, class_name: 'OperatorAccountErasure' }] },
-    { exports: { OperatorAccountErasure: { ...workflow, schedules: '0 0 * * *' } } },
-    { exports: { OperatorAccountErasure: { ...workflow, jurisdiction: 'us' } } },
+    { exports: { ...candidate.exports, OperatorAccountErasure: { ...workflow, schedules: '0 0 * * *' } } },
+    { exports: { ...candidate.exports, OperatorAccountErasure: { ...workflow, jurisdiction: 'us' } } },
     { exports: { ...candidate.exports, Other: { type: 'worker' } } },
     { vars: { CF06_OPERATOR_ERASURE_ENABLED: 'enabled' } },
   ]) {

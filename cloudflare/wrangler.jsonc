@@ -8,6 +8,7 @@
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     "run_worker_first": [
+      "/api/auth/invite",
       "/api/auth/kinde/start",
       "/api/auth/kinde/register",
       "/api/auth/kinde/callback",

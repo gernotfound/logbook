@@ -1,0 +1,51 @@
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { submitInviteCode, type InviteRefusal, type InviteResult } from '../../lib/auth/inviteAccess';
+
+const REFUSAL: Record<InviteRefusal, string> = {
+    richiesto: 'Il codice non è più valido su questo dispositivo. Inseriscilo di nuovo.',
+    'non-associato': 'Il codice inserito non è collegato all’account scelto. Usa il tuo codice personale e il tuo account.',
+};
+const FAILURE: Record<Exclude<InviteResult, 'accepted'>, string> = {
+    rejected: 'Codice non valido. Controlla di averlo scritto correttamente.',
+    'rate-limited': 'Troppi tentativi. Attendi circa un minuto, poi riprova.',
+    unavailable: 'Impossibile verificare il codice. Controlla la connessione e riprova.',
+};
+
+export function KindeInviteGate({ refusal, onAccepted, children }: {
+    refusal: InviteRefusal | null;
+    onAccepted: () => void;
+    children?: ReactNode;
+}) {
+    const inputId = useId();
+    const messageId = useId();
+    const [code, setCode] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [message, setMessage] = useState(refusal ? REFUSAL[refusal] : null);
+    const submit = async (event: FormEvent) => {
+        event.preventDefault();
+        if (busy || !code.trim()) return;
+        setBusy(true);
+        setMessage(null);
+        const result = await submitInviteCode(code.trim());
+        setBusy(false);
+        if (result === 'accepted') onAccepted();
+        else setMessage(FAILURE[result]);
+    };
+    return (
+        <>
+            <p className="auth-entry-intro">Per accedere o registrarti serve il tuo codice invito personale.</p>
+            <form className="auth-invite-form" onSubmit={event => { void submit(event); }}>
+                <label htmlFor={inputId}>Codice invito</label>
+                <input id={inputId} type="text" value={code} maxLength={40} autoComplete="off"
+                    autoCapitalize="characters" autoCorrect="off" spellCheck={false}
+                    aria-describedby={message ? messageId : undefined}
+                    onChange={event => setCode(event.target.value)} />
+                {message && <p id={messageId} role="alert">{message}</p>}
+                <button type="submit" className="btn btn-primary" disabled={busy || !code.trim()}>
+                    {busy ? 'Verifica in corso…' : 'Continua'}
+                </button>
+            </form>
+            {children}
+        </>
+    );
+}

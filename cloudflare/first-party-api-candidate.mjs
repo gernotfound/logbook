@@ -4,9 +4,11 @@
 import { edgeOAuthRateBucket, edgeSessionRateKey, OAUTH_RATE_BUCKET_HEADER } from './auth/oauth-rate-bucket.mjs';
 import { CANDIDATE_PILOT_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE, PUBLIC_FITNESS_ATTESTATION_PATH, PUBLIC_FITNESS_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from './api-route-policy.mjs';
 import { KINDE_DELETION_WEBHOOK_PATH, MAX_KINDE_WEBHOOK_BYTES } from './auth/kinde-deletion-webhook.mjs';
+import { INVITE_HEADER, INVITE_PATH } from './auth/invite-codes.mjs';
 import { readKindeEntryShortcut } from './auth/kinde-entry-navigation.mjs';
 
 const KINDE_ROUTES = new Map([
+  [INVITE_PATH, 'POST'],
   ['/api/auth/kinde/start', 'POST'],
   ['/api/auth/kinde/register', 'POST'],
   ['/api/auth/kinde/callback', 'GET'],
@@ -167,6 +169,10 @@ async function routeFirstPartyCandidate(request, env, { enforcePublicSessionLimi
     const transfer = request.headers.get('x-logbook-guest-transfer-intent');
     if (transfer !== null) headers.set('x-logbook-guest-transfer-intent', transfer);
   }
+  if (url.pathname === INVITE_PATH) {
+    const code = request.headers.get(INVITE_HEADER);
+    if (code !== null) headers.set(INVITE_HEADER, code);
+  }
   if (url.pathname === '/api/auth/kinde/deletion/status') {
     const binding = request.headers.get('x-logbook-deletion-receipt-binding');
     if (binding !== null) headers.set('x-logbook-deletion-receipt-binding', binding);
@@ -184,7 +190,7 @@ async function routeFirstPartyCandidate(request, env, { enforcePublicSessionLimi
   }
   let response;
   try {
-    if (callback || url.pathname === '/api/auth/kinde/start'
+    if (callback || url.pathname === INVITE_PATH || url.pathname === '/api/auth/kinde/start'
       || url.pathname === '/api/auth/kinde/register'
       || url.pathname === '/api/auth/kinde/deletion/start'
       || url.pathname === '/api/auth/kinde/deletion/status'

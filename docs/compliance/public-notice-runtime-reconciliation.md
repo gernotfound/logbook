@@ -1,6 +1,6 @@
 # Riconciliazione tra informative pubbliche e prodotto definitivo — revisione legale separata
 
-**Decisione PO 23/12/2026:** Privacy e Termini sono testi definitivi, versione 2.0.0, senza segnaposto né indicazioni di bozza, in vigore dal 23 dicembre 2026; sostituisce il mandato del 16/12. Non esistono account: nessuna compatibilità, migrazione o rinnovo speciale. La versione definitiva dei testi non attesta revisione professionale, DPIA, adesione al DPA Kinde o GO per utenti reali, che restano da documentare. Il rinnovo trusted non distruttivo è obbligatorio per le versioni successive. Decisioni di prodotto nel [README compliance](README.md); invarianti in [contratto consenso](../../.agents/rules/health-consent.md).
+**Decisione PO 23/12/2026:** Privacy e Termini sono testi definitivi, versione 2.1.0 (account su invito), senza segnaposto né indicazioni di bozza, in vigore dal 23 dicembre 2026; sostituisce il mandato del 16/12. Non esistono account: nessuna compatibilità, migrazione o rinnovo speciale. La versione definitiva dei testi non attesta revisione professionale, DPIA, adesione al DPA Kinde o GO per utenti reali, che restano da documentare. Il rinnovo trusted non distruttivo è obbligatorio per le versioni successive. Decisioni di prodotto nel [README compliance](README.md); invarianti in [contratto consenso](../../.agents/rules/health-consent.md).
 
 ## Requisiti redazionali del prodotto definitivo
 

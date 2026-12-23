@@ -1,6 +1,7 @@
 import { createServer, request } from 'node:http';
 import { assertLoopbackE2eUrl } from '../scripts/e2e-environment.mjs';
 import { test as base, expect } from './fixtures';
+import { invitedDevice } from './invited-device';
 
 type UpgradeServer = { origin: string; useNextBuild(): void; holdNextWorkerScript(): () => void };
 
@@ -88,6 +89,9 @@ export const test = base.extend<{ upgradeServer: UpgradeServer }>({
   },
   baseURL: async ({ upgradeServer }, provide) => {
     await provide(upgradeServer.origin);
+  },
+  storageState: async ({ upgradeServer }, provide) => {
+    await provide(invitedDevice(upgradeServer.origin));
   },
 });
 

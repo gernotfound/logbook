@@ -4,10 +4,11 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { LEGAL_VERSIONS } from '../../lib/legalVersions';
 import { inspectKindeGuestTransferOAuthReturn } from '../../lib/auth/kindeCandidateGuestTransferPreflight';
 import { cancelKindeGuestTransferSafely } from '../../lib/auth/kindeCandidateGuestTransferCancellation';
-import { readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
+import { beginKindeGuestTransferOAuth } from '../../lib/auth/kindeCandidateGuestTransferStart';
+import { KindeCandidateBoundaryError, readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
 import { selectKindeGuestAccountModeCandidate } from '../../lib/auth/kindeCandidateGuestOwnerModeHandoff';
 import { inspectKindeGuestReconciliationCandidate } from '../../lib/auth/kindeCandidateGuestReconciliationInspection';
-import { registerGuestTransitionGateFixture, mount, candidateDialog, ISSUER, intent } from './KindeCandidateGuestTransitionGateFixture';
+import { registerGuestTransitionGateFixture, mount, candidateDialog, confirmAdultForRegistration, ISSUER, intent } from './KindeCandidateGuestTransitionGateFixture';
 
 vi.mock('../../lib/auth/kindeCandidateGuestTransferStart', () => ({
     beginKindeGuestTransferOAuth: vi.fn(),
@@ -63,6 +64,34 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         () => reservation,
         value => { reservation = value; },
     );
+
+    it('asks the guest for an invite code before any registration attempt', async () => {
+        localStorage.removeItem('logbook_invite_entered');
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })));
+        mount();
+        await candidateDialog();
+        expect(screen.queryByRole('button', { name: 'Crea un account' })).toBeNull();
+        fireEvent.change(screen.getByLabelText('Codice invito'), { target: { value: 'ABCD-EFGH-JKMN' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Continua' }));
+        expect(await screen.findByRole('button', { name: 'Crea un account' })).toBeTruthy();
+        expect(screen.queryByLabelText('Codice invito')).toBeNull();
+        expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
+    });
+
+    it('asks again when the server refuses the registration start', async () => {
+        vi.mocked(beginKindeGuestTransferOAuth).mockImplementation(async () => {
+            reservation = { kind: 'own-tab', intent, expired: false };
+            throw new KindeCandidateBoundaryError(403);
+        });
+        mount();
+        await candidateDialog();
+        confirmAdultForRegistration();
+        fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
+        expect(await screen.findByText(/Il codice non è più valido/)).toBeTruthy();
+        expect(screen.getByLabelText('Codice invito')).toBeTruthy();
+        expect(localStorage.getItem('logbook_invite_entered')).toBeNull();
+        expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
+    });
 
     it('shows only evidence from an explicitly requested original guest comparison, never a merge action', async () => {
         reservation = { kind: 'own-tab', intent, expired: false };

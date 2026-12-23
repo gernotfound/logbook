@@ -168,7 +168,7 @@ void test('0023 Production preflight pins 22→23, Recovery 5 and rejects modifi
 void test('SEC-3 schema gate pins reviewed SQL and every intermediate migration state', () => {
   const manifest = verifySec3MigrationSource();
   assert.throws(() => verifySec3MigrationSource({
-    appNames: [...manifest.app, '0031_unreviewed.sql'], recoveryNames: manifest.recovery,
+    appNames: [...manifest.app, '0032_unreviewed.sql'], recoveryNames: manifest.recovery,
   }));
   function evidence(appCount, recoveryCount) {
     function database(target, names) {
@@ -248,11 +248,16 @@ void test('SEC-3 schema gate pins reviewed SQL and every intermediate migration 
   operator.app.duplicateOwners = [{ duplicateOwners: 0 }];
   operator.app.lostErasureDecisions = [{ lostErasureDecisions: 0 }];
   assert.equal(verifySec3MigrationSnapshot(operator, 'after-operator-erasure').app.migrations, 30);
-  assert.equal(verifySec3MigrationSnapshot(operator, 'release').app.migrations, 30);
+  assert.throws(() => verifySec3MigrationSnapshot(operator, 'release'));
+  assert.equal(verifySec3MigrationSnapshot(operator, 'before-invite-codes').app.migrations, 30);
+  const invites = evidence(31, 6);
+  invites.app.duplicateOwners = [{ duplicateOwners: 0 }];
+  assert.equal(verifySec3MigrationSnapshot(invites, 'after-invite-codes').app.migrations, 31);
+  assert.equal(verifySec3MigrationSnapshot(invites, 'release').app.migrations, 31);
   operator.app.lostErasureDecisions = [{ lostErasureDecisions: 1 }];
   assert.throws(() => verifySec3MigrationSnapshot(operator, 'after-operator-erasure'), /erasure decision/);
   assert.throws(() => verifySec3MigrationSnapshot(online, 'before-online-session'));
-  const badOnline = structuredClone(operator);
+  const badOnline = structuredClone(invites);
   badOnline.app.schema.find(row => row.name === 'online_sync_account_completion_residue_fence').sql += ' -- altered';
   assert.throws(() => verifySec3MigrationSnapshot(badOnline, 'release'));
   assert.throws(() => verifySec3MigrationSnapshot(inactivity, 'before-inactivity-origin'));

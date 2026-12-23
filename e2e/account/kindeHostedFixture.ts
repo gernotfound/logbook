@@ -15,6 +15,7 @@ import {
     CALLBACK, ISSUER, ORIGIN, START, fixture as createKindeHttpFixture,
 } from '../../tests/cloudflare/kinde-http-worker-fixture.mjs';
 import { assertLoopbackE2eUrl } from '../../scripts/e2e-environment.mjs';
+import { invitedDevice } from '../invited-device';
 import { buildClient, proxyPwaAsset, startHttpsFixture } from './kindeReplicaFixture';
 
 const entry = '/kinde-account-app.mjs';
@@ -258,6 +259,7 @@ export async function withKindeHostedPwa<T>(
         if (canonicalOrigins) proxy = await startCanonicalOriginsProxy(listening.origin, issuerListening.origin, fixtureIssuer);
         const createDevice = async () => {
             const context = await browser.newContext({
+                storageState: invitedDevice(canonicalOrigins ? ORIGIN : listening.origin),
                 serviceWorkers: pwaBuilds ? 'allow' : 'block', ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 },
                 ...(proxy && { proxy: { server: proxy.origin } }),
             });

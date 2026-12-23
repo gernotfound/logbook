@@ -6,6 +6,7 @@ import { DELETION_CALLBACK_PATH, DELETION_START_PATH, handleKindeManualDeletion 
 import { DELETION_STATUS_PATH, readKindeDeletionStatus } from './kinde-deletion-status.mjs';
 import { acceptKindeDeletionWebhook, KINDE_DELETION_WEBHOOK_PATH } from './kinde-deletion-webhook.mjs';
 import { privateOAuthRateKey } from './oauth-rate-bucket.mjs';
+import { enterInvite, INVITE_PATH } from './invite-codes.mjs';
 import { readKindeEntryShortcut } from './kinde-entry-navigation.mjs';
 import { fetchPrivateAuthGate } from './private-auth-gate-response.mjs';
 import logoutWorker from '../api/logout-worker.mjs';
@@ -16,6 +17,7 @@ import { createKindeErasureTargetWriter } from '../jobs/kinde-erasure-target-sto
 import { requirePinnedIdentityRecoveryAccess, requirePinnedIdentityRecoveryReady } from '../recovery/account-erasure-denials.mjs';
 
 const ROUTES = new Map([
+  [INVITE_PATH, 'POST'],
   ['/api/auth/kinde/start', 'POST'],
   ['/api/auth/kinde/register', 'POST'],
   ['/api/auth/kinde/callback', 'GET'],
@@ -145,6 +147,21 @@ async function guestTransferStatus(request, env) {
   } catch { return json('unavailable', 503); }
 }
 
+async function openInvite(request, env) {
+  if (!env.AUTH_RATE_LIMITER || typeof env.AUTH_RATE_LIMITER.limit !== 'function'
+    || !env.DB || typeof env.DB.withSession !== 'function') return json('unavailable', 503);
+  try {
+    const rate = await env.AUTH_RATE_LIMITER.limit({ key: privateOAuthRateKey(request) });
+    if (rate?.success !== true) return json('rate-limited', 429);
+    const cookie = await enterInvite(env.DB, request);
+    if (cookie === null) return json('invite-rejected', 403);
+    return new Response(null, { status: 204, headers: {
+      'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
+      'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow', 'Set-Cookie': cookie,
+    } });
+  } catch { return json('unavailable', 503); }
+}
+
 async function logout(request, env) {
   if (!env.AUTH_GATE || typeof env.AUTH_GATE.fetch !== 'function'
     || !env.DB || typeof env.DB.prepare !== 'function'
@@ -218,6 +235,7 @@ export function createKindeHttpHandler({ fetchImpl = fetch, keySet } = {}) {
       } catch { return json('unavailable', 503); }
     }
 
+    if (url.pathname === INVITE_PATH) return openInvite(request, env);
     if (url.pathname === '/api/auth/session') return sessionStatus(request, env);
     if (url.pathname === '/api/auth/kinde/transfer/status') return guestTransferStatus(request, env);
     if (url.pathname === '/api/auth/logout') return logout(request, env);

@@ -238,8 +238,8 @@ void test('disabled identity cannot be resurrected by a valid new code', async (
   try {
     const a = await f.start();
     assert.equal((await f.oauth.complete(f.db, f.callback(a))).status, 303);
-    f.sqlite.exec("UPDATE auth_principals SET status='deleted', auth_epoch=auth_epoch+1");
     const b = await f.start(a.cookie);
+    f.sqlite.exec("UPDATE auth_principals SET status='deleted', auth_epoch=auth_epoch+1");
     assert.equal((await f.oauth.complete(f.db, f.callback(b, 'good-code-2'))).status, 503);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get().n, 1);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_principals').get().n, 1);

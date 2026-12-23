@@ -16,7 +16,7 @@ if (Object.keys(publicFitnessCutover).join(',') !== 'mode' || !['identity', 'fit
 }
 
 const authorizedWorkerFirst = [
-  '/api/auth/kinde/start', '/api/auth/kinde/register', '/api/auth/kinde/callback',
+  '/api/auth/invite', '/api/auth/kinde/start', '/api/auth/kinde/register', '/api/auth/kinde/callback',
     '/api/auth/kinde/transfer/status',
   '/api/auth/kinde/deletion/start', '/api/auth/kinde/deletion/callback',
   '/api/auth/kinde/deletion/status',

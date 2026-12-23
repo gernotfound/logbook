@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { A, principal, verified } from './KindeAccountEntryTestFixture';
 import { KindeAccountEntry } from './KindeAccountEntry';
@@ -6,6 +6,9 @@ import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentit
 import { readKindeCandidateAccess, revokeKindeCandidateSession, submitKindeHostedSignIn } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
 import { prepareKindeCandidateOwner } from '../../lib/sync/kindeCandidateOwnerBootstrap';
+
+// The device already passed the invite page; KindeInviteGate.test.tsx covers it.
+beforeEach(() => localStorage.setItem('logbook_invite_entered', 'true'));
 
 describe('Kinde candidate entry: identity and verified consent', () => {
     it('offers only hosted sign-in after a trusted signed-out read', async () => {

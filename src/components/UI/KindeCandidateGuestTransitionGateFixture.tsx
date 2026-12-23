@@ -58,6 +58,7 @@ export function registerGuestTransitionGateFixture(
 ) {
     beforeEach(() => {
         vi.resetAllMocks();
+        localStorage.setItem('logbook_invite_entered', 'true');
         setReservation({ kind: 'absent' });
         vi.mocked(inspectKindeGuestTransferReservation).mockImplementation(() => readReservation());
         vi.mocked(inspectKindeGuestTransferSource).mockResolvedValue(source);
