@@ -75,8 +75,8 @@ Per le verifiche di dettaglio usare [account guest](../../.agents/rules/account-
 
 La migrazione a Cloudflare/Kinde è conclusa. Restano, senza che l'elenco autorizzi modifiche Production:
 
-1. **Continuità:** procedura d’emergenza definita e provata su dati sintetici ([Recovery](cloudflare-d1-recovery.md#ripristino-demergenza-della-d1-applicativa)); resta da fissare il tempo di ripristino.
-2. **Cancellazione account:** esito terminale reale su app e Recovery ([CF-06](cf06-deletion-receipt-and-reconciliation.md)).
+1. **Continuità:** procedura d’emergenza definita e provata su dati sintetici ([Recovery](cloudflare-d1-recovery.md#ripristino-demergenza-della-d1-applicativa)); obiettivo di ripartenza 48 ore, non garantito (PO 23/12/2026). Mai provata su Cloudflare.
+2. **Cancellazione account:** esito terminale reale verificato il 23/12/2026 su due account di prova già assenti da Kinde; resta da provare con un’identità Kinde ancora presente ([CF-06](cf06-deletion-receipt-and-reconciliation.md)).
 3. **Prima di utenti reali:** DPIA, revisione professionale e [DPA Kinde](../../TODO/dpa-kinde.md); vedi [compliance](../compliance/README.md).
 4. **Non urgente (PO 23/12/2026), prove reali soprattutto iPhone/Safari:** registrazione, verifica e reset password, Google, logout, ospite→account, revoca e nuovo consenso, interruzione di rete in allenamento, aggiornamento PWA.
 5. **Non urgente (PO 23/12/2026), piani gratuiti e abusi:** consumi reali, limiti e avvisi del provider.
