@@ -37,7 +37,7 @@ export function SessionPainPicker({ pains, onTogglePain, onSetPains }: SessionPa
     }, [onTogglePain, onSetPains, activePainsSet, pains]);
 
     return (
-        <div style={{ margin: '20px 0', background: 'var(--surface-light)', borderRadius: '12px', border: '1px solid var(--glass-border)', overflow: 'hidden' }}>
+        <div style={{ margin: '20px 0', background: 'var(--surface-light)', borderRadius: 'var(--radius-control)', border: '1px solid var(--glass-border)', overflow: 'hidden' }}>
             <button
                 type="button"
                 onClick={() => setIsDomsOpen(prev => !prev)}
@@ -52,7 +52,7 @@ export function SessionPainPicker({ pains, onTogglePain, onSetPains }: SessionPa
                         style={{
                             fontSize: 'var(--font-size-micro)',
                             padding: '2px 8px',
-                            borderRadius: '6px',
+                            borderRadius: 'var(--radius-control)',
                             background: pains.length > 0 ? 'var(--danger-soft)' : 'var(--surface-color)',
                             color: pains.length > 0 ? 'var(--danger-color)' : 'var(--text-muted)',
                             border: pains.length > 0 ? '1px solid var(--danger-color)' : 'none'
@@ -114,7 +114,7 @@ export function SessionPainPicker({ pains, onTogglePain, onSetPains }: SessionPa
                             style={{ 
                                 background: 'var(--surface-light)',
                                 border: '1px solid var(--glass-border)',
-                                borderRadius: '8px',
+                                borderRadius: 'var(--radius-control)',
                                 padding: '6px',
                                 marginBottom: '14px',
                                 maxHeight: '180px',
@@ -142,7 +142,7 @@ export function SessionPainPicker({ pains, onTogglePain, onSetPains }: SessionPa
                                                 alignItems: 'center',
                                                 width: '100%',
                                                 padding: '8px 12px',
-                                                borderRadius: '6px',
+                                                borderRadius: 'var(--radius-control)',
                                                 fontSize: 'var(--font-size-meta)',
                                                 cursor: 'pointer',
                                                 textAlign: 'left',
@@ -176,7 +176,7 @@ export function SessionPainPicker({ pains, onTogglePain, onSetPains }: SessionPa
                                         border: '1px solid var(--danger-color)',
                                         color: 'var(--danger-color)',
                                         padding: '4px 10px',
-                                        borderRadius: '8px',
+                                        borderRadius: 'var(--radius-control)',
                                         fontSize: 'var(--font-size-meta)',
                                         fontWeight: 600
                                     }}

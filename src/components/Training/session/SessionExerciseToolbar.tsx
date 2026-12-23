@@ -36,14 +36,14 @@ export default function SessionExerciseToolbar({
                 <button
                     type="button"
                     className="btn-small"
-                    style={{ borderRadius: '8px', minWidth: '44px', minHeight: '44px', fontWeight: 'bold', fontSize: 'var(--font-size-meta)', letterSpacing: '0.03em', color: 'var(--text-main)' }}
+                    style={{ borderRadius: 'var(--radius-control)', minWidth: '44px', minHeight: '44px', fontWeight: 'bold', fontSize: 'var(--font-size-meta)', letterSpacing: '0.03em', color: 'var(--text-main)' }}
                     onClick={() => setShowPositionMenu(v => !v)}
                     disabled={totalExercises !== undefined && totalExercises <= 1}
                     aria-label="Cambia posizione esercizio"
                     title={totalExercises !== undefined && totalExercises <= 1 ? 'Unico esercizio nella sessione' : 'Cambia posizione esercizio'}
                 >#{exIndex + 1}</button>
                 {showPositionMenu && totalExercises !== undefined && totalExercises > 1 && (
-                    <div style={{ position: 'absolute', top: '100%', left: 0, zIndex: 50, background: 'var(--surface-color)', border: '1px solid var(--glass-border)', borderRadius: '8px', padding: '4px', minWidth: '140px', boxShadow: '0 8px 24px rgba(0,0,0,0.5)', marginTop: '4px' }}>
+                    <div style={{ position: 'absolute', top: '100%', left: 0, zIndex: 50, background: 'var(--surface-color)', border: '1px solid var(--glass-border)', borderRadius: 'var(--radius-control)', padding: '4px', minWidth: '140px', marginTop: '4px' }}>
                         {Array.from({ length: totalExercises }, (_, i) => i).map(targetIdx => (
                             <button
                                 key={targetIdx}
@@ -55,7 +55,7 @@ export default function SessionExerciseToolbar({
                                     display: 'block', width: '100%', minHeight: '44px', padding: '8px 12px', textAlign: 'left',
                                     background: targetIdx === exIndex ? 'var(--primary-soft)' : 'transparent',
                                     border: 'none', color: targetIdx === exIndex ? 'var(--primary-color)' : 'var(--text-main)',
-                                    cursor: targetIdx === exIndex ? 'default' : 'pointer', fontSize: 'var(--font-size-meta)', borderRadius: '6px'
+                                    cursor: targetIdx === exIndex ? 'default' : 'pointer', fontSize: 'var(--font-size-meta)', borderRadius: 'var(--radius-control)'
                                 }}
                             >{targetIdx === exIndex ? `✓ ${targetIdx + 1}ª posizione` : `${targetIdx + 1}ª posizione`}</button>
                         ))}
@@ -65,7 +65,7 @@ export default function SessionExerciseToolbar({
             <button
                 type="button"
                 className="btn-small"
-                style={{ background: 'var(--danger-soft)', border: '1px solid var(--danger-color)', color: 'var(--danger-color)', borderRadius: '8px' }}
+                style={{ background: 'var(--danger-soft)', border: '1px solid var(--danger-color)', color: 'var(--danger-color)', borderRadius: 'var(--radius-control)' }}
                 onClick={() => onRemoveExercise(exIndex)}
                 aria-label="Rimuovi esercizio dalla sessione"
             >
