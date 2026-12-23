@@ -50,13 +50,13 @@ I sottofile **non sono caricati automaticamente** in tutti gli ambienti: aprirli
 | Provider, IAM, quote, segreti e dismissioni | [Servizi esterni](.agents/rules/external-services.md) | CI, registro operativo |
 | UI, temi, accessibilità, brand e icone | [Design system](.agents/rules/design-system.md) | Bozze/storage per editor e reload |
 
-Per il completamento funzionale leggere **prima il solo corpo della [#1063](https://github.com/gernotfound/logbook/issues/1063)**, poi la [guida breve](docs/operations/current-guide.md) e i criteri pertinenti. L'[indice docs](docs/README.md) orienta gli approfondimenti; commenti storici solo per prove mirate, mai backlog. Riconfermare il live nel provider.
+Per il completamento funzionale leggere **prima la [guida breve](docs/operations/current-guide.md)** e i suoi [lavori ancora aperti](docs/operations/current-guide.md#lavori-ancora-aperti). La #1063 è chiusa e superata: solo prova storica, mai piano. L'[indice docs](docs/README.md) orienta gli approfondimenti; commenti storici solo per prove mirate, mai backlog. Riconfermare il live nel provider.
 
 ## Perimetro supportato e fresh start
 
 **Kinde (CRITICAL):** email/password (minimo 15 caratteri), Google, verifica/reset. Cutover pubblico autorizzato 12/12/2026 ([#1796](https://github.com/gernotfound/logbook/pull/1796)): guest + account fitness v2. Il rilascio non prova tenant, dispositivi, consenso, sync o lifecycle completi.
 
-**Confine account:** `config/public-fitness-cutover.json` governa bootstrap, gateway e smoke. In `fitness` servono ammissione v2, sessione/consenso trusted, ADK/realm cifrato, isolamento guest e D1/Recovery; `identity` non concede fitness. I nomi storici `candidate` non indicano lo stato del rilascio. Il wiring React non prova il runtime: verificare [guida](docs/operations/current-guide.md), provider e [#1063](https://github.com/gernotfound/logbook/issues/1063).
+**Confine account:** `config/public-fitness-cutover.json` governa bootstrap, gateway e smoke. In `fitness` servono ammissione v2, sessione/consenso trusted, ADK/realm cifrato, isolamento guest e D1/Recovery; `identity` non concede fitness. I nomi storici `candidate` non indicano lo stato del rilascio. Il wiring React non prova il runtime: verificare [guida](docs/operations/current-guide.md) e provider.
 
 **Collaudo Production autorizzato:** unica PWA `thelogbook.me`, D1 **applicativa Production** e D1 **Recovery Production** separata (anti-resurrection, non test). Login e registrazione OAuth first-party distinti, sessione server comune; `/?collaudo-kinde=1` non concede privilegi. Collaudo graduale con owner di prova PO, dati fittizi, senza operazioni distruttive; diagnosticare le anomalie reali. Vietati nuovi ambienti D1 test/staging, stress, reset e restore di prova in Production: usare fixture sintetiche locali/CI. Scritture critiche, cron, cifratura/consenso salute e dismissioni richiedono i gate e i permessi specifici.
 

@@ -6,7 +6,7 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-Per il lavoro corrente consultare i gate della [#1063](https://github.com/gernotfound/logbook/issues/1063). Per il perimetro corrente usare la [guida operativa](../../docs/operations/current-guide.md); i readback datati restano nella cronologia Git.
+Per il lavoro e il perimetro correnti usare la [guida operativa](../../docs/operations/current-guide.md); i readback datati restano nella cronologia Git.
 
 ## Percorsi specialistici (lettura selettiva)
 
@@ -32,7 +32,7 @@ Leggere soltanto il contratto del percorso interessato, inclusi i suoi failure p
 | Cancellazione account e inattività | Nessuna cancellazione account Kinde completa o scheduler CF-06 abilitato dal solo login identity-only. | CF-06 richiede deny/Recovery, job riprendibile, erasure verificata e **Kinde per ultima**; `accepted`, `processing` o un timeout non sono `complete`. La soglia di inattività a 12 mesi è scelta prodotto, non prova del cron live. |
 | Fresh start | Nessuna migrazione di utenti, UID, credenziali, chiavi o dati salute pre-lancio. | Il guest locale corrente e i nuovi formati supportati restano da proteggere; non introdurre bridge/backfill né rimuovere i guard di dati reali ancora presenti. |
 
-Le colonne descrivono contratti distinti, **non** uno stato uniforme di collaudo. L'accettazione fitness, il tenant Kinde e la cancellazione Production richiedono le prove della [#1063](https://github.com/gernotfound/logbook/issues/1063) e verifiche separate dei provider.
+Le colonne descrivono contratti distinti, **non** uno stato uniforme di collaudo. L'accettazione fitness, il tenant Kinde e la cancellazione Production richiedono le prove residue indicate nella [guida operativa](../../docs/operations/current-guide.md#lavori-ancora-aperti) e verifiche separate dei provider.
 
 **Contratto 0027 (ledger e trigger attestati il 14/12):** una sola sessione applicativa non revocata per account. Ogni login riuscito sostituisce atomicamente quella precedente; non modifica epoch, consenso o chiavi. Il dispositivo precedente perde accesso cloud alla revoca e torna al login quando osserva la perdita trusted della sessione; la disconnessione non è prova di revoca. Conservare journal/bozze cifrati per la riautenticazione, senza replay dopo revoca sanitaria.  Il [writer P4 pubblico](account-online-sync.md) non richiede registrazioni replica. Logout di una sessione obsoleta non revoca quella corrente. Se il nuovo login vince fra il gate logout e la write, il readback di sostituzione non vale come ACK di logout. Il logout ordinario non emette cancellazioni Set-Cookie dei nomi condivisi, neppure dopo commit riuscito: una risposta tardiva potrebbe cancellare i cookie di un nuovo login. Le credenziali revocate non autorizzano più il server e scadono normalmente o vengono sostituite. Dopo ACK e 401 identità sul medesimo witness, il client conserva un solo digest locale del CSRF terminato (mai il token) per invalidare le altre schede e consentire soltanto l'ingresso guest esplicito quando non può osservare il server. Il digest non dimostra lo stato remoto, non autorizza fitness e non modifica il consenso. Solo un diniego dell'identità verificato sotto lo stesso witness porta al login, non il solo 401 di una route dati. Più schede con lo stesso cookie restano ammesse. L'account online-only è una decisione separata: [storage e sync](storage-and-sync.md#offline-e-riconnessione).
 
