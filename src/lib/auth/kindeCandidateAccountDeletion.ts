@@ -121,6 +121,12 @@ export async function rememberKindeCandidateDeletion(
     });
 }
 
+/** A deletion was requested from this browser and is not yet known as complete. */
+export function hasRememberedKindeDeletion(): boolean {
+    try { return readBrowserValueStrict(LOCAL_DELETION) !== null; }
+    catch { return false; }
+}
+
 /** Only an exact terminal receipt from the original authenticated attempt
  * permits the signed-out candidate to finish removing the owner archive. */
 export async function recoverKindeCandidateDeletion({
