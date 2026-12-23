@@ -248,3 +248,39 @@ void test('bulk stage cannot publish under a new session, changed revision or Re
   assert.notEqual((await call(db,'online/bulk',replacement.finish,{env:nextEnv})).status,200);
   assert.equal(snapshot(db).docs.length,1);
 }));
+
+const monthPath=index=>'history_months/'+String(1000+Math.floor(index/12))+'-'+String(index%12+1).padStart(2,'0');
+
+void test('ordinary saves stop at the 64 MiB account ceiling without partial writes and can still replace documents',()=>withFixture(async db=>{
+  await activateFixture(db);
+  const large=(revision,from)=>{
+    const batch=input('ceiling-batch-'+String(revision).padStart(6,'0'),revision,witness,
+      Array.from({length:8},(_,index)=>monthPath(from+index)));
+    for(const entry of batch.documents) entry.document._sealed.ciphertext='B'.repeat(900_000);
+    return batch;
+  };
+  for(let revision=1;revision<=9;revision++) {
+    assert.equal((await call(db,'online/commit',large(revision,(revision-1)*8))).status,200);
+  }
+  const before=snapshot(db);
+  const refused=await call(db,'online/commit',large(10,72));
+  assert.equal(refused.status,413);
+  assert.deepEqual(refused.body,{error:'account-capacity'});
+  assert.deepEqual(snapshot(db),before);
+  // Rewriting the same months replaces their bytes instead of adding them.
+  assert.equal((await call(db,'online/commit',large(10,0))).status,200);
+  assert.equal(snapshot(db).docs.length,72);
+}));
+
+void test('ordinary saves stop at 8192 account documents',()=>withFixture(async db=>{
+  await activateFixture(db);
+  // Only the synthetic seed bypasses the per-receipt document fence.
+  db.sqlite.exec('DROP TRIGGER online_sync_document_insert_fence');
+  const seed=db.sqlite.prepare('INSERT INTO sync_documents(uid,path,envelope_json,revision) VALUES (?,?,?,1)');
+  const envelope=JSON.stringify(input('ceiling-seed-0001',0).documents[0].document);
+  for(let index=0;index<8191;index++) seed.run(owner,monthPath(index),envelope);
+  assert.equal((await call(db,'online/commit',input('ceiling-count-0001',1,witness,[monthPath(8191),monthPath(8192)]))).status,413);
+  assert.equal((await call(db,'online/commit',input('ceiling-count-0002',1,witness,[monthPath(8191)]))).status,200);
+  assert.equal((await call(db,'online/commit',input('ceiling-count-0003',2,witness,[monthPath(8192)]))).status,413);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM sync_documents WHERE uid=?').get(owner).n,8192);
+}));

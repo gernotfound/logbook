@@ -323,6 +323,7 @@ export function createDocumentApi(handleRetiredSync) {
         if (error instanceof OnlineCommitConflict) {
           if (error.code === 'access-revoked' || error.code === 'session-replaced') return reply({ error: 'access-revoked' }, 403);
           if (['revision-changed', 'batch-id-conflict', 'recovery-generation-changed'].includes(error.code)) return reply({ error: 'revision-changed' }, 409);
+          if (error.code === 'account-capacity') return reply({ error: 'account-capacity' }, 413);
           return reply({ error: 'cloud-unavailable' }, 503);
         }
         // No exception message, health plaintext, SQL statement or identity in API response.

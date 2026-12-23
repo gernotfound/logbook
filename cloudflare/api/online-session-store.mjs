@@ -52,6 +52,24 @@ async function observe(env, claims, batch, hash, generation) {
     currentRevision: row.current_revision, sameSession, recoveryGeneration: generation };
 }
 
+// Same account ceiling as the bulk receipt trigger (0029). Documents change
+// only together with the revision, and the commit is a CAS on the revision
+// already observed: a later write makes the commit fail, never exceed this.
+const MAX_ACCOUNT_DOCUMENTS = 8192;
+const MAX_ACCOUNT_CIPHERTEXT_BYTES = 64 * 1024 * 1024;
+async function requireAccountCapacity(env, uid, entries) {
+  const kept = await env.DB.withSession('first-primary').prepare(`
+    SELECT count(*) AS documents,COALESCE(sum(length(CAST(envelope_json AS BLOB))),0) AS bytes
+    FROM sync_documents WHERE uid=? AND path NOT IN (SELECT value FROM json_each(?))
+  `).bind(uid,JSON.stringify(entries.map(entry=>entry.path))).first();
+  if (!Number.isSafeInteger(kept?.documents) || !Number.isSafeInteger(kept.bytes)) {
+    throw new OnlineCommitConflict('online-state-unavailable');
+  }
+  const added = entries.reduce((sum,entry)=>sum+new TextEncoder().encode(entry.envelope).byteLength,0);
+  if (kept.documents+entries.length > MAX_ACCOUNT_DOCUMENTS
+    || kept.bytes+added > MAX_ACCOUNT_CIPHERTEXT_BYTES) throw new OnlineCommitConflict('account-capacity');
+}
+
 // A new session may inspect an exact historical receipt, but must never
 // replay the old ciphertext or use that receipt to replace current state.
 export async function inspectOnlineSessionBatch(env, claims, input, expectedGeneration = null) {
@@ -78,6 +96,8 @@ export async function commitOnlineSessionBatch(env, claims, input, expectedGener
   }
   if (before.outcome !== 'retryable') throw new OnlineCommitConflict('revision-changed');
   const next = batch.expectedRevision + 1;
+  const entries = batch.documents.map(({ path,document }) => ({ path,envelope:JSON.stringify(document) }));
+  await requireAccountCapacity(env,claims.uid,entries);
   // CASE+CHECK aborts rather than silently skipping the first statement.
   // The actual session hash comes from AuthGate; matching the public digest
   // is additional binding to the originating browser session.
@@ -94,10 +114,10 @@ export async function commitOnlineSessionBatch(env, claims, input, expectedGener
       claims.sessionHash,batch.sessionWitness,claims.uid,batch.consentRevision,
       env.CONSENT_PRIVACY_VERSION,env.CONSENT_TERMS_VERSION,hash,
       batch.sessionWitness,batch.expectedRevision,next,batch.consentRevision,batch.expectedFenceEpoch,batch.documents.length),
-    ...batch.documents.map(({ path,document }) => env.DB.prepare(`
+    ...entries.map(({ path,envelope }) => env.DB.prepare(`
       INSERT INTO sync_documents(uid,path,envelope_json,revision) VALUES (?,?,?,?)
       ON CONFLICT(uid,path) DO UPDATE SET envelope_json=excluded.envelope_json,revision=excluded.revision
-    `).bind(claims.uid,path,JSON.stringify(document),next)),
+    `).bind(claims.uid,path,envelope,next)),
     env.DB.prepare('UPDATE sync_state SET revision=? WHERE uid=? AND revision=? AND write_protocol=4')
       .bind(next,claims.uid,batch.expectedRevision),
   ];
