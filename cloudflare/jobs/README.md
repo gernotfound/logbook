@@ -127,3 +127,15 @@ lease e recovery cross-D1 su fixture locali/CI, kill-switch non distruttivo,
 limiti CPU e fallimenti di quota, stato e idempotenza della cancellazione
 account Kinde per ultima. Richiedere autorizzazione esplicita per
 l'attivazione reale; nessun cambio di IAM, DB o schedule da questa PR.
+
+## Codici invito
+
+Il Workflow `thelogbook-codici-invito` (`OperatorInviteCodes`, nessun binding,
+`fetch` o schedule) è l'unica gestione dei codici. Dalla dashboard Cloudflare:
+Workflows → `thelogbook-codici-invito` → Trigger, con uno di questi parametri.
+
+- `{"azione":"crea","quanti":3}`: da 1 a 20 codici. L'output li mostra per
+  intero solo qui; in D1 restano digest e ultimi quattro caratteri.
+- `{"azione":"elenco"}`: numero, ultimi caratteri e stato di ogni codice.
+- `{"azione":"revoca","numero":2}`: solo finché nessun account è collegato.
+  Per un codice già collegato si elimina l'account.
