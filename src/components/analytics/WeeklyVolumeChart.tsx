@@ -152,7 +152,7 @@ export default function WeeklyVolumeChart({
           grid: { color: colors.grid },
           ticks: {
             color: colors.muted,
-            font: { size: 11 },
+            font: { size: 12 },
             callback: val => {
               return formatVolumeAxisTick(val);
             }
@@ -160,7 +160,7 @@ export default function WeeklyVolumeChart({
         },
         x: {
           grid: { display: false },
-          ticks: { color: colors.muted, font: { size: 11 } }
+          ticks: { color: colors.muted, font: { size: 12 } }
         }
       }
     };

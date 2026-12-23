@@ -63,7 +63,7 @@ export default function HomeWeightTrendCard({ chartData, weightStats, weightPeri
                         </p>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '8px' }}>
                             {weightStats.recentWeeklyAverages.map(point => (
-                                <div key={point.weekStart} style={{ padding: '10px', borderRadius: '8px', background: 'var(--surface-light)', border: '1px solid var(--glass-border)' }}>
+                                <div key={point.weekStart} style={{ padding: '10px', borderRadius: 'var(--radius-card)', background: 'var(--surface-light)', border: '1px solid var(--glass-border)' }}>
                                     <span className="text-xs home-muted">{point.label}</span>
                                     <strong style={{ display: 'block' }}>{point.averageWeightKg.toFixed(1)} kg</strong>
                                     <span className="text-xs home-muted">{point.recordedDaysCount}/{point.daysConsidered} giorni</span>

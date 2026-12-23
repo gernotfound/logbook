@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
+import { renderHook } from '@testing-library/react';
 
 const key = 'logbook:appearance:v1';
 const bootstrap = readFileSync(resolve('public/appearance.js'), 'utf8');
@@ -138,5 +139,58 @@ describe('chart color roles', () => {
     } finally {
       root.style.cssText = original;
     }
+  });
+
+  it('re-reads chart roles after remount rather than relying on a cached hook value', async () => {
+    const root = document.documentElement;
+    const original = root.style.cssText;
+    try {
+      root.style.setProperty('--primary-color', '#123456');
+      root.style.setProperty('--chart-series', '#abcdef');
+      const { useChartAppearance } = await import('../../../src/hooks/useChartAppearance');
+      const first = renderHook(() => useChartAppearance());
+      const before = first.result.current.colors;
+      first.unmount();
+      root.style.setProperty('--primary-color', '#654321');
+      const second = renderHook(() => useChartAppearance());
+      expect(second.result.current.colors).toEqual(before);
+      second.unmount();
+      root.style.setProperty('--chart-series', '#fedcba');
+      const third = renderHook(() => useChartAppearance());
+      expect(third.result.current.colors.primary).toBe('#fedcba');
+      expect(getComputedStyle(root).getPropertyValue('--primary-color').trim()).toBe('#654321');
+      third.unmount();
+    } finally {
+      root.style.cssText = original;
+    }
+  });
+});
+
+describe('terminal palette contrast', () => {
+  it('keeps informational text, field borders and anatomical states distinguishable', () => {
+    const tokens = extractThemeTokens(readFileSync(resolve('src/styles/tokens.css'), 'utf8'), ':root');
+    const luminance = (hex: string) => {
+      const channels = hex.match(/[0-9a-f]{2}/gi);
+      if (!channels || channels.length !== 3) throw new Error(`Invalid color ${hex}`);
+      const [r, g, b] = channels.map(channel => {
+        const value = Number.parseInt(channel, 16) / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (a: string, b: string) => {
+      const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (high + 0.05) / (low + 0.05);
+    };
+    expect(contrast(tokens['--text-main'], tokens['--surface-color'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(tokens['--text-muted'], tokens['--surface-color'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(tokens['--text-meta'], tokens['--surface-color'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(tokens['--border-strong'], tokens['--surface-color'])).toBeGreaterThanOrEqual(3);
+    expect(contrast(tokens['--chart-mixed-bar'], tokens['--surface-color'])).toBeGreaterThanOrEqual(3);
+    for (const role of ['--muscle-outline', '--muscle-active', '--muscle-secondary', '--muscle-recent', '--muscle-pain']) {
+      expect(contrast(tokens[role], tokens['--muscle-base']), role).toBeGreaterThanOrEqual(3);
+    }
+    expect(contrast(tokens['--muscle-recent'], tokens['--muscle-pain'])).toBeGreaterThanOrEqual(3);
+    expect(contrast(tokens['--muscle-active'], tokens['--muscle-secondary'])).toBeGreaterThanOrEqual(3);
   });
 });

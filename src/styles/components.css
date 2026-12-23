@@ -1,7 +1,7 @@
 .btn {
     background: var(--surface-light);
     color: var(--text-main);
-    border: 1px solid var(--glass-border);
+    border: 1px solid var(--border-strong);
     padding: 0.75rem 1rem;
     border-radius: var(--radius-control);
     font-size: var(--font-size-control);
@@ -20,9 +20,10 @@
     transition: background-color 0.15s, transform 0.15s;
 }
 
-.btn:active:not(:disabled) { transform: scale(0.98); }
-.btn-primary { background: var(--primary-color); color: var(--on-primary); border-color: var(--primary-color); }
-.btn-primary:hover:not(:disabled) { background: var(--primary-dark); }
+.btn:active:not(:disabled) { background: var(--primary-soft); }
+.btn-primary { background: transparent; color: var(--primary-color); border-color: var(--primary-color); }
+.btn-primary:hover:not(:disabled) { background: var(--surface-light); }
+.btn-primary:active:not(:disabled) { background: var(--primary-soft); }
 .btn-secondary { background: var(--surface-light); color: var(--text-main); border-color: var(--glass-border); }
 .btn-danger { background: var(--danger-soft); border-color: var(--danger-color); color: var(--danger-color); }
 .btn-success { background: var(--success-color); color: var(--on-success); border-color: var(--success-color); }
@@ -298,7 +299,7 @@ details[open] > .technique-summary::after {
 
 .guest-banner-text { flex: 1; min-width: 0; font-size: var(--font-size-secondary); line-height: 1.4; text-align: center; }
 .guest-banner-actions { display: flex; gap: 0.5rem; flex-shrink: 0; }
-.guest-banner .btn { background: var(--warning-color); color: var(--on-warning); border-color: var(--warning-color); margin: 0; }
+.guest-banner .btn { background: transparent; color: var(--text-main); border-color: var(--border-strong); margin: 0; }
 
 @media (max-width: 30rem) {
     .guest-banner { flex-wrap: wrap; }
@@ -422,7 +423,7 @@ details[open] > .technique-summary::after {
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-control);
     padding: 0.25rem;
-    box-shadow: 0 0.75rem 2rem color-mix(in srgb, var(--shadow-color) 45%, transparent);
+    box-shadow: none;
 }
 
 .muscle-priority-option {

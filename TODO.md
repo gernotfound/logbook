@@ -54,10 +54,10 @@ I percorsi che iniziano con `Training/` o `Data/` sono relativi a `src/component
 
 ### Fase 0 · Stabilire la base di confronto
 
-- [ ] Leggi `AGENTS.md`, `.agents/rules/design-system.md`, il contratto CI e le ulteriori regole pertinenti. Verifica gli script reali e le versioni richieste di Node e npm. Identifica i test che controllano file, ordine degli import e singoli selettori.
+- [x] Leggi `AGENTS.md`, `.agents/rules/design-system.md`, il contratto CI e le ulteriori regole pertinenti. Verifica gli script reali e le versioni richieste di Node e npm. Identifica i test che controllano file, ordine degli import e singoli selettori.
 - [ ] Mappa tutte le sezioni, sottoviste, finestre, schermate di accesso, blocco, caricamento, errore e recupero. Prepara dati sintetici ripetibili con ora e dimensioni controllate. Conserva fuori dal codice le schermate iniziali più rappresentative.
 - [ ] Rileva sul ramo di partenza test già rossi, CSS e JavaScript compressi all’avvio e dopo tutte le sezioni, stili statici inline, duplicazioni e `!important`. Registra comando, ambiente, versione e metodo per ripetere il confronto. Usa la stessa procedura sul candidato.
-- [ ] Lo studio ha trovato 25 fogli CSS, 714 attributi di stile, 516 oggetti con valori letterali, 207 ripetizioni testuali e 52 `!important`. Riconta sulla revisione effettiva. I 132 stili dinamici dei tracciati SVG vanno preservati. Le quantità dello studio sono riferimenti, non obiettivi da azzerare.
+- [x] Lo studio ha trovato 25 fogli CSS, 714 attributi di stile, 516 oggetti con valori letterali, 207 ripetizioni testuali e 52 `!important`. Riconta sulla revisione effettiva. I 132 stili dinamici dei tracciati SVG vanno preservati. Le quantità dello studio sono riferimenti, non obiettivi da azzerare.
 
 **Uscita** — SHA di partenza identificato, inventario verificato e casi riproducibili. Distingui sempre i difetti già presenti dalle regressioni introdotte.
 

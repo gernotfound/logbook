@@ -37,10 +37,9 @@
 }
 
 .sub-nav-btn.active {
-    background: var(--primary-soft);
-    color: var(--primary-color);
+    background: var(--primary-color);
+    color: var(--on-primary);
     border-color: var(--primary-color);
-    box-shadow: inset 0 -0.1875rem var(--primary-color);
 }
 
 .sub-nav-edge {

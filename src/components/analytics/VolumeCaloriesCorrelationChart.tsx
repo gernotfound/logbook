@@ -161,7 +161,7 @@ export default function VolumeCaloriesCorrelationChart({
           align: 'end' as const,
           labels: {
             color: colors.muted,
-            font: { size: 11 },
+            font: { size: 12 },
             boxWidth: 12,
             boxHeight: 12,
             usePointStyle: true,
@@ -205,8 +205,8 @@ export default function VolumeCaloriesCorrelationChart({
           beginAtZero: true,
           grid: { color: colors.grid },
           ticks: {
-            color: colors.mixedBar,
-            font: { size: 11 },
+            color: colors.muted,
+            font: { size: 12 },
             callback: val => {
               return formatVolumeAxisTick(val);
             }
@@ -218,14 +218,14 @@ export default function VolumeCaloriesCorrelationChart({
           beginAtZero: true,
           grid: { drawOnChartArea: false },
           ticks: {
-            color: colors.mixedLine,
-            font: { size: 11 },
+            color: colors.muted,
+            font: { size: 12 },
             callback: val => `${Number(val)} kcal`
           }
         },
         x: {
           grid: { display: false },
-          ticks: { color: colors.muted, font: { size: 11 } }
+          ticks: { color: colors.muted, font: { size: 12 } }
         }
       }
     };
