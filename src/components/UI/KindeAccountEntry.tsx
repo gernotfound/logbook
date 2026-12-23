@@ -23,8 +23,8 @@ const KindeCandidateWithdrawalPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateWithdrawalPanel')).KindeCandidateWithdrawalPanel }));
 const KindeCandidateAccountDeletionPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateAccountDeletionPanel')).KindeCandidateAccountDeletionPanel }));
-const KindeCandidateRestorePanel = lazy(async () =>
-    ({ default: (await import('./KindeCandidateRestorePanel')).KindeCandidateRestorePanel }));
+const KindeCandidateShareImportPanel = lazy(async () =>
+    ({ default: (await import('./KindeCandidateShareImportPanel')).KindeCandidateShareImportPanel }));
 const KindeCandidateRightsPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateRightsPanel')).KindeCandidateRightsPanel }));
 const KindeCandidateFitnessPanel = lazy(async () =>
@@ -213,8 +213,8 @@ function KindeAccountEntryView({
                 onVerify={session.verifyCandidateAccountDeletion} />
         </Suspense>
     );
-    const restorePanel = <Suspense fallback={<p role="status">Caricamento ripristino backup…</p>}>
-        <KindeCandidateRestorePanel session={session} />
+    const shareImportPanel = <Suspense fallback={<p role="status">Caricamento importazione…</p>}>
+        <KindeCandidateShareImportPanel session={session} />
     </Suspense>;
     const onlineAccount = ACCOUNT_FITNESS_PROTOCOL === 4;
     const onlineRecoveryPanels = onlineAccount ? <>
@@ -222,7 +222,7 @@ function KindeAccountEntryView({
             <KindeCandidateJsonPanel label="Copia di recupero" sessionBusy={busy}
                     prepareFile={session.prepareOnlineRecoveryEvidence} prepareLabel="Prepara copia di recupero"
                     downloadLabel="Scarica copia di recupero" errorMessage="Non è stato possibile verificare tutte le fonti della copia.">
-                    <h2>Copia di recupero</h2><p>Conserva separatamente i dati del server e le copie locali, comprese le modifiche non confermate. Non è un backup ripristinabile.</p>
+                    <h2>Copia di recupero</h2><p>Conserva separatamente i dati del server e le copie locali, comprese le modifiche non confermate. Non può essere ricaricata nel diario.</p>
                 </KindeCandidateJsonPanel>
                 <KindeCandidateJsonPanel label="Copia locale di recupero" sessionBusy={busy}
                     prepareFile={session.prepareOnlineDeviceEvidence} prepareLabel="Prepara copia dal dispositivo"
@@ -241,11 +241,11 @@ function KindeAccountEntryView({
             : <KindeCandidateBackupPanel session={session} />,
         data: <>
             <div className="settings-detail-card"><KindeCandidateBackupPanel session={session} purpose="personal" /></div>
-            <div className="settings-detail-card">{restorePanel}</div>
+            <div className="settings-detail-card">{shareImportPanel}</div>
             {onlineRecoveryPanels}
         </>,
     };
-    const managementPanels = <>{accountDeletion}{management.privacy}{restorePanel}{onlineRecoveryPanels}</>;
+    const managementPanels = <>{accountDeletion}{management.privacy}{shareImportPanel}{onlineRecoveryPanels}</>;
 
     const guestEntry = onLocalGuest && (
         <>

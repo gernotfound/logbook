@@ -75,7 +75,7 @@ export function KindeCandidateSettings({ management, dataExports, shareExport, o
     return (
         <div id="view-settings" className="view-section active settings-view" aria-label="Impostazioni account">
             <SettingsNavigation activeSection={activeSection} onSelect={section => { if (!busy && !updating) setActiveSection(section); }} onBack={back}
-                diaryOpen={!!onCloseArchive || returnToDiary} disabled={busy || updating} accountMode />
+                diaryOpen={!!onCloseArchive || returnToDiary} disabled={busy || updating} />
             {/* Preserve the selected operation during realm suspension, but
                 release prepared files and recovery previews when leaving its section. */}
             {activeSection === 'application' && <div className="settings-detail-stack">

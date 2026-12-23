@@ -51,10 +51,10 @@ describe('Adversarial Import/Export Logic', () => {
         vi.spyOn(useDialogStore.getState(), 'showAlert').mockClear();
     });
 
-    it('blocks cross-user current backup import', async () => {
-        const fakeFileContent = JSON.stringify(createBackup({ history: [{ id: 'h2' }] } as any, 'user:different_user_id'));
+    it('blocks a diary backup, even from its own owner', async () => {
+        const fakeFileContent = JSON.stringify(createBackup({ history: [{ id: 'h2' }] } as any, 'user:my_user_id'));
         const file = new File([fakeFileContent], "test.json", { type: "application/json" });
-        await expect(Exporter.importFromJson(file, { uid: 'my_user_id' }, saveUserDataMock)).rejects.toThrow();
+        await expect(Exporter.importShareJson(file, saveUserDataMock)).rejects.toThrow();
         expect(saveUserDataMock).not.toHaveBeenCalled();
     });
 
@@ -64,7 +64,7 @@ describe('Adversarial Import/Export Logic', () => {
         }));
         const file = new File([fakeFileContent], "test.json", { type: "application/json" });
 
-        await Exporter.importFromJson(file, { uid: 'my_user_id' }, saveUserDataMock);
+        await Exporter.importShareJson(file, saveUserDataMock);
         expect(saveUserDataMock).toHaveBeenCalled();
         expect(saveUserDataMock.mock.calls[0][1]).toEqual({ expectedRevision: 7 });
         const updater = saveUserDataMock.mock.calls[0][0];
@@ -89,21 +89,17 @@ describe('Adversarial Import/Export Logic', () => {
             } as any);
 
         await expect(
-            Exporter.importFromJson(file, { uid: 'my_user_id' }, saveUserDataMock),
+            Exporter.importShareJson(file, saveUserDataMock),
         ).rejects.toThrow('dati sono cambiati durante l’anteprima');
 
         expect(saveUserDataMock).not.toHaveBeenCalled();
     });
 
-    it('keeps schema sanitization behavior inside a current-version backup', async () => {
-        const malformed = createBackup({} as UserData, 'user:my_user_id') as any;
-        malformed.userData = {
-            profile: { dob: 123 },
-            library: [{ id: 123 }]
-        };
+    it('keeps schema sanitization behavior inside a current-version share', async () => {
+        const malformed = sharePayload({ profile: { dob: 123 }, library: [{ id: 123 }] });
         const file = new File([JSON.stringify(malformed)], "test.json", { type: "application/json" });
 
-        await Exporter.importFromJson(file, { uid: 'my_user_id' }, saveUserDataMock);
+        await Exporter.importShareJson(file, saveUserDataMock);
         expect(saveUserDataMock).toHaveBeenCalled();
         const updater = saveUserDataMock.mock.calls[0][0];
         const finalData = typeof updater === 'function' ? updater(mockUserData) : updater;
@@ -122,7 +118,7 @@ describe('Adversarial Import/Export Logic', () => {
         }));
         const file = new File([JSON.stringify(sharePayload({ library: largeLibrary }))], "test.json", { type: "application/json" });
 
-        await Exporter.importFromJson(file, { uid: 'my_user_id' }, saveUserDataMock);
+        await Exporter.importShareJson(file, saveUserDataMock);
 
         const updater = saveUserDataMock.mock.calls[0][0];
         const finalData = typeof updater === 'function' ? updater(mockUserData) : updater;

@@ -6,7 +6,7 @@ import { captureSession, isCurrentSession } from '../lib/sync/session';
 import { readLocal } from '../lib/sync/localRepository';
 import { UserDataSchema } from '../lib/schema';
 import { currentHealthConsentStatus } from '../lib/healthConsent';
-import type { BackupCoverage, ImportMode } from '../lib/backup';
+import type { BackupCoverage } from '../lib/backup';
 
 type ArchiveSnapshot = {
     data: UserData;
@@ -166,7 +166,7 @@ export function useArchiveTransfers({ currentUser, isGuest, collectSnapshot, has
     const handleExportBackup = () => performBackupExport(false);
     const handlePrepareBackup = () => performBackupExport(true);
 
-    const handleImportFile = async (e: ChangeEvent<HTMLInputElement>, mode: ImportMode = 'merge') => {
+    const handleImportFile = async (e: ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file || importBusy.current) return;
         if (!enabled) return;
@@ -177,7 +177,7 @@ export function useArchiveTransfers({ currentUser, isGuest, collectSnapshot, has
         try {
             const { Exporter } = await import('../lib/export');
             if (!isCurrentSession(session)) return;
-            await Exporter.importFromJson(file, currentUser, saveUserData, mode);
+            await Exporter.importShareJson(file, saveUserData);
         } catch (error) {
             console.error("Import error:", error);
         } finally {

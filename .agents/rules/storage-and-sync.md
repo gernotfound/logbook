@@ -77,7 +77,7 @@ Le quattro dimensioni NON devono essere riutilizzate come una sola versione, né
 - `data schema`: shape business persistita nei documenti cifrati;
 - `sync protocol`: shape e semantica di `_sync` / Vector Clock;
 - `local envelope`: shape IndexedDB del journal locale;
-- `backup schema`: formato file JSON esportato/importato.
+- `backup schema`: formato dei file JSON di backup (solo esportati) e di condivisione.
 
 Pipeline obbligatoria per dati persistiti/versionati:
 
@@ -245,7 +245,7 @@ La pipeline V4 mantiene debounce e protocollo causale delle milestone precedenti
 
 Per le sole regressioni P3, i formati Protocol 1/2 sono rifiutati senza riscrittura. Per gli account pubblici non migrare V5/P3.
 
-I boundary bulk — bootstrap/initialize, hydration, guest→account merge, import/restore e recovery — possono continuare a usare il percorso snapshot `saveUserData/commitLocal`. Non costituiscono il percorso normativo per una normale mutazione utente. L'allowlist canonica e il boundary checker sono documentati in `.agents/rules/domain-operations.md`.
+I boundary bulk — bootstrap/initialize, hydration, guest→account merge, import di condivisioni e recovery — possono continuare a usare il percorso snapshot `saveUserData/commitLocal`. Non costituiscono il percorso normativo per una normale mutazione utente. L'allowlist canonica e il boundary checker sono documentati in `.agents/rules/domain-operations.md`.
 
 **MUST:** nuovi consumer business ordinari non possono introdurre bypass snapshot fuori dall'allowlist verificata dal gate M8.
 
@@ -386,7 +386,7 @@ Il componente di ricarica della PWA (`src/lib/sync/reloadBarrier.ts`) regola gli
 
 **MUST:** una differenza tra Zustand e IndexedDB non prova che IndexedDB sia indietro. La tab mantiene in memoria la provenienza causale del proprio snapshot: solo modifiche marcate dirty rispetto a una base osservata possono essere rigiocate, e il replay applica il delta base→desired sopra l'envelope durevole corrente. Una tab clean ma stale si riallinea a IndexedDB senza generare delete/tombstone.
 
-**MUST:** i boundary snapshot bulk (`commitLocal`, import/restore e recovery compatibili) calcolano l'intento rispetto alla base osservata dal chiamante e lo applicano all'envelope corrente. Entità o campi creati concorrentemente e assenti dalla base del chiamante non possono essere interpretati come cancellazioni.
+**MUST:** i boundary snapshot bulk (`commitLocal`, import di condivisioni e recovery compatibili) calcolano l'intento rispetto alla base osservata dal chiamante e lo applicano all'envelope corrente. Entità o campi creati concorrentemente e assenti dalla base del chiamante non possono essere interpretati come cancellazioni.
 
 Gli aggiornamenti PWA sono differibili. Prima del reload: flush delle bozze, attesa dei salvataggi, confronto fra store e copia IndexedDB e snapshot sincrono del workout. Errori locali bloccano il reload. Un errore di caricamento chunk apre lo stesso prompt; non scatena più un reload automatico che può ripetersi.
 
@@ -409,7 +409,7 @@ La policy business di `mergeUserData()` conserva l'unione deduplicata degli arra
 **Decisione PO 14/12/2026 — comportamento richiesto, non attestazione del rilascio.** Sostituisce le precedenti regole di operatività offline del diario account. Verificare HEAD, guida operativa e provider per sapere se è candidato, integrato, distribuito o collaudato. Non riaprire un writer account offline per conformarsi a vecchie istruzioni, test o testi pubblici.
 
 - **Guest:** operatività locale offline completa, owner/generazione e consenso locale indipendenti. Nessuna nuova dipendenza da account o rete.
-- **Account:** connessione e readiness trusted per aprire il diario e creare nuove modifiche, anche bozze ed import/restore. Disconnessione osservata sospende vista/editor e invalida il permesso di editing; riconnessione richiede nuova prova sessione/consenso/owner e archivio. `navigator.onLine` falso è un rifiuto, vero non prova accessibilità del backend, validità di sessione o ACK. Non promettere rilevazione istantanea di guasti di rete non osservati. Se un salvataggio ammesso online non raggiunge il backend, classificare l'esito con le prove del journal/receipt e sospendere nuovi intenti fino a nuova readiness. Non usare il segnale di rete come prova di assenza di commit.
+- **Account:** connessione e readiness trusted per aprire il diario e creare nuove modifiche, anche bozze e import di condivisioni. Disconnessione osservata sospende vista/editor e invalida il permesso di editing; riconnessione richiede nuova prova sessione/consenso/owner e archivio. `navigator.onLine` falso è un rifiuto, vero non prova accessibilità del backend, validità di sessione o ACK. Non promettere rilevazione istantanea di guasti di rete non osservati. Se un salvataggio ammesso online non raggiunge il backend, classificare l'esito con le prove del journal/receipt e sospendere nuovi intenti fino a nuova readiness. Non usare il segnale di rete come prova di assenza di commit.
 - **Durabilità e recovery:** business state e journal cifrato nello stesso commit IndexedDB prima della rete; controllare connessione e fence dentro il commit dei nuovi intenti. Una caduta dopo commit preserva l'intento, le bozze già sigillate, batch immutabile e ricevute. La riconciliazione può essere eseguita solo sotto nuova autorizzazione trusted, usando l'intento esatto; nessuna ripetizione dell'azione utente, ACK fittizio, purge o riscrittura su errore. Restano recuperabili i journal già persistiti dalla baseline precedente, anche quelli creati allora offline. Un eventuale status non-plaintext di salvataggio non concede editing. Revoca locale pending, diritti, erasure, guest handoff e verifica read-only per reload/recovery non sono nuovi intenti fitness.
 - **Regressioni P3:** mantenere l’invariante delle cinque membership e sedici coordinate nelle fixture. Non usarlo per gli account pubblici né ritirare membership nei provider. [Contratto P4](account-online-sync.md).
 - **Account P4, A→B→A:** un nuovo login invalida la sessione precedente; al rientro conservare prove e bozze cifrate, senza reinviare vecchi intenti. Vedi [contratto P4](account-online-sync.md).

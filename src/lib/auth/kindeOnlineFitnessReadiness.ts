@@ -25,8 +25,7 @@ import type { CachedGlobalCatalog } from '../../types';
 import { createOnlineSessionTransport } from '../sync/onlineSessionTransport';
 import { activateFreshOnlineAccount, observeOnlineWriteProtocol } from '../sync/onlineSessionConversion';
 import { userOwner } from '../sync/owner';
-import { prepareImport, type ImportMode } from '../backup';
-import { decodeKindePortableFile, summarizeKindePortableFile } from './kindePortableFile';
+import { decodeShareImport, prepareShareImport } from '../backup';
 import { withKindeOnlineEditConnection } from './kindeBrowserLifecycle';
 
 type Access = Extract<KindeCandidateAccess, { kind: 'consent-confirmed' }>;
@@ -265,31 +264,27 @@ export async function submitKindeOnlineDomainIntent({
 }
 
 
-type PortableOptions = Options & { backup: unknown; confirm: (summary: string) => Promise<boolean> };
-type PortableOutcome = { kind: 'cancelled' | 'already-current' | 'cloud-acknowledged' }
+type ShareImportOptions = Options & { file: unknown; confirm: (summary: string) => Promise<boolean> };
+type ShareImportOutcome = { kind: 'cancelled' | 'already-current' | 'cloud-acknowledged' }
     | { kind: 'local-pending'; pendingCount: number };
 
 /** Preview and confirmation use separate scoped grants. No ADK or DEK grant
  * remains held while the user decides. Revalidate the exact server revision,
  * Recovery generation, session witness and business projection before the
  * one durable snapshot intent; never re-run the merge on a newer baseline. */
-function applyKindeOnlinePortableFile(options: PortableOptions, mode: ImportMode): Promise<PortableOutcome> {
+export function importKindeOnlineShare(options: ShareImportOptions): Promise<ShareImportOutcome> {
     return withKindeOnlineEditConnection(async connected => {
         if (!connected() || typeof options.confirm !== 'function') throw new KindeCandidateBoundaryError();
         const expected = { ...options.expected };
-        const owner = userOwner(expected.uid);
         const fence = captureKindeCandidateSessionFence(options);
         const request = { expected, send: options.send, browserCookies: options.browserCookies,
             stillCurrent: fence.stillCurrent };
-        const decoded = decodeKindePortableFile(options.backup, owner, mode, true);
-        // Guest share stays protocol 3; account share uses protocol 4. Both
-        // remain business-only files. A personal account backup must be P4.
-        if ((!decoded.share && (options.backup as { syncProtocolVersion?: unknown }).syncProtocolVersion !== 4)
-            || decoded.data.pendingConflicts !== undefined) throw new KindeCandidateBoundaryError();
+        const shared = decodeShareImport(options.file);
         const preview = await withKindeOnlineFitnessReadiness(request, async ready => {
-            const prepared = prepareImport(ready.snapshot.data, decoded.data, mode, decoded.coverage);
-            const desired = prepared.data;
-            const summary = summarizeKindePortableFile(mode, desired, prepared.collisions);
+            const { data: desired, collisions } = prepareShareImport(ready.snapshot.data, shared);
+            const summary = 'Dopo l’importazione avrai ' + (desired.library?.length ?? 0) + ' esercizi, '
+                + (desired.routines?.length ?? 0) + ' schede e ' + (desired.trainingCycles?.length ?? 0) + ' pianificazioni.\n'
+                + collisions + ' elementi già presenti con contenuto diverso: saranno conservati i tuoi.\nProcedere?';
             if (ready.access.recoveryGeneration === undefined) throw new KindeCandidateBoundaryError();
             return { base: { revision: ready.snapshot.revision, recoveryGeneration: ready.access.recoveryGeneration,
                 sessionWitness: ready.sessionWitness }, data: ready.snapshot.data, desired, summary };
@@ -315,14 +310,6 @@ function applyKindeOnlinePortableFile(options: PortableOptions, mode: ImportMode
         if (result.value === 'pending') return { kind: 'local-pending', pendingCount: 1 };
         throw new KindeCandidateBoundaryError();
     });
-}
-
-export function restoreKindeOnlineBackup(options: PortableOptions) {
-    return applyKindeOnlinePortableFile(options, 'restore');
-}
-
-export function importKindeOnlineBackup(options: PortableOptions) {
-    return applyKindeOnlinePortableFile(options, 'merge');
 }
 
 /** The chooser sees only the business differences, never keys, session

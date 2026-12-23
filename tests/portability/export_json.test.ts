@@ -1,13 +1,13 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { Exporter, MAX_JSON_IMPORT_BYTES } from '../../src/lib/export';
-import { createBackup, decodeImport } from '../../src/lib/backup';
+import { Exporter } from '../../src/lib/export';
+import { createBackup, decodeShareImport } from '../../src/lib/backup';
 import { useDialogStore } from '../../src/store/useDialogStore';
 import { CURRENT_BACKUP_SCHEMA, CURRENT_DATA_SCHEMA, CURRENT_SYNC_PROTOCOL } from '../../src/lib/schemaEvolution';
 
 afterEach(() => vi.restoreAllMocks());
 
 describe('JSON Export/Import Logic', () => {
-    it('refuses the rights-only cloud access JSON as a restorable Backup Schema 3', () => {
+    it('refuses to import the rights-only cloud access JSON', () => {
         const rights = {
             format: 'thelogbook-cloud-rights-export', version: 1,
             type: 'rights-only', owner: 'user:k_' + 'A'.repeat(43),
@@ -17,17 +17,17 @@ describe('JSON Export/Import Logic', () => {
             documents: [{ path: '', dataSchemaVersion: CURRENT_DATA_SCHEMA,
                 business: { profile: { height: '194' } }, sync: {} }],
         };
-        expect(() => decodeImport(rights, rights.owner)).toThrow();
+        expect(() => decodeShareImport(rights)).toThrow();
         // Even a forged current backup version must not turn rights-only
-        // evidence into a regular restorable userData backup.
-        expect(() => decodeImport({
+        // evidence into an importable file.
+        expect(() => decodeShareImport({
             ...rights, version: CURRENT_BACKUP_SCHEMA,
             dataSchemaVersion: CURRENT_DATA_SCHEMA,
             syncProtocolVersion: CURRENT_SYNC_PROTOCOL,
-        }, rights.owner)).toThrow();
+        })).toThrow();
     });
 
-    it('does not reinterpret pre-withdrawal separate evidence as a restorable backup', () => {
+    it('does not import pre-withdrawal separate evidence', () => {
         const evidence = {
             format: 'thelogbook-prewithdrawal-evidence', version: 1,
             type: 'pre-withdrawal', owner: 'user:k_' + 'A'.repeat(43),
@@ -37,12 +37,12 @@ describe('JSON Export/Import Logic', () => {
             device: { envelope: { pending: [{ seq: 2 }], data: { profile: { height: '193' } } },
                 recovery: { 'draft:measurement:2026-11-19': '{"weight":"79"}' } },
         };
-        expect(() => decodeImport(evidence, evidence.owner)).toThrow();
-        expect(() => decodeImport({
+        expect(() => decodeShareImport(evidence)).toThrow();
+        expect(() => decodeShareImport({
             ...evidence, version: CURRENT_BACKUP_SCHEMA,
             dataSchemaVersion: CURRENT_DATA_SCHEMA,
             syncProtocolVersion: CURRENT_SYNC_PROTOCOL,
-        }, evidence.owner)).toThrow();
+        })).toThrow();
     });
 
     it('keeps the native download blob URL alive past the anchor click', async () => {
@@ -165,15 +165,15 @@ describe('JSON Export/Import Logic', () => {
 
     });
 
-    it('importFromJson blocks importing a current backup from a different user', async () => {
-        const payload = createBackup({ history: [{ id: 'h2' }] } as any, 'user:alien456');
+    it.each(['guest', 'user:alien456', null])('refuses a diary backup of owner %s without saving', async owner => {
+        const payload = createBackup({ history: [{ id: 'h2' }] } as any, owner);
         const file = new File([JSON.stringify(payload)], "test.json", { type: "application/json" });
         const saveUserDataMock = vi.fn();
         const alertSpy = vi.spyOn(useDialogStore.getState(), 'showAlert');
 
-        await expect(Exporter.importFromJson(file, { uid: 'user123' }, saveUserDataMock)).rejects.toThrow();
+        await expect(Exporter.importShareJson(file, saveUserDataMock)).rejects.toThrow();
         expect(saveUserDataMock).not.toHaveBeenCalled();
-        expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('Sicurezza: Non puoi importare il backup di un altro utente'));
+        expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('non può essere importato'));
     });
 
     it('exportShareJson with granular array applies dependency resolution', async () => {
@@ -251,29 +251,20 @@ describe('JSON Export/Import Logic', () => {
         expect(payload.owner).toBeNull();
     });
 
-    it('streams a real >64 MiB file through native slices and blocks a foreign owner without saving', async () => {
-        // The large prefix contains actual bytes, not a forged File.size. Keep the
-        // meaningful owner record at the end so a truncated read cannot pass.
-        const payload = JSON.stringify(createBackup({ history: [] } as any, 'user:other'));
-        const padding = ' '.repeat(1024 * 1024);
-        const file = new File([...Array<string>(65).fill(padding), payload], 'huge.json', { type: 'application/json' });
-        expect(file.size).toBeGreaterThan(MAX_JSON_IMPORT_BYTES);
-        const slices = vi.spyOn(file, 'slice');
+    it('rejects an oversized file before reading it', async () => {
+        const file = new File(['{}'], 'huge.json', { type: 'application/json' });
+        Object.defineProperty(file, 'size', { value: 64 * 1024 * 1024 + 1 });
         const readText = vi.spyOn(FileReader.prototype, 'readAsText');
-        const readChunk = vi.spyOn(Blob.prototype, 'arrayBuffer');
         const save = vi.fn();
-        await expect(Exporter.importFromJson(file, null, save))
-            .rejects.toThrow('Non puoi importare il backup di un altro utente');
-        expect(slices.mock.calls.length).toBeGreaterThan(1);
-        expect(readChunk).toHaveBeenCalled();
+        await expect(Exporter.importShareJson(file, save)).rejects.toThrow('troppo grande');
         expect(readText).not.toHaveBeenCalled();
         expect(save).not.toHaveBeenCalled();
-    }, 30_000);
+    });
 
     it('rejects malformed small JSON without invoking the durable save', async () => {
         const file = new File(['{"broken":'], 'invalid.json', { type: 'application/json' });
         const save = vi.fn();
-        await expect(Exporter.importFromJson(file, null, save)).rejects.toThrow();
+        await expect(Exporter.importShareJson(file, save)).rejects.toThrow();
         expect(save).not.toHaveBeenCalled();
     });
 
@@ -284,7 +275,7 @@ describe('JSON Export/Import Logic', () => {
             queueMicrotask(() => this.dispatchEvent(new Event('abort')));
         });
         try {
-            await expect(Exporter.importFromJson(file, null, save)).rejects.toThrow('Lettura del file annullata.');
+            await expect(Exporter.importShareJson(file, save)).rejects.toThrow('Lettura del file annullata.');
             expect(save).not.toHaveBeenCalled();
         } finally {
             reader.mockRestore();

@@ -40,7 +40,7 @@ export function validateIsolatedWorkers(api, gate) {
     label + ': independent recovery D1 binding missing or incorrect');
     check(cfg.vars?.API_ORIGIN === ORIGIN &&
       cfg.vars?.CONSENT_PRIVACY_VERSION === '2.3.0' &&
-      cfg.vars?.CONSENT_TERMS_VERSION === '2.2.0' &&
+      cfg.vars?.CONSENT_TERMS_VERSION === '2.3.0' &&
       Object.keys(cfg.vars ?? {}).sort().join(',') ===
         'API_ORIGIN,CONSENT_PRIVACY_VERSION,CONSENT_TERMS_VERSION',
       label + ': origin/legal/secret mismatch');

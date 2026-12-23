@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { UserData } from '../../src/types';
 import { DomainParsers, UserDataSchema } from '../../src/lib/schema';
-import { createBackup, decodeImport } from '../../src/lib/backup';
+import { createBackup, verifyBackupBusiness } from '../../src/lib/backup';
 import { applyDomainOperations } from '../../src/lib/sync/domainOperations';
 
 describe('nested business identity integrity outside nutrition', () => {
@@ -62,7 +62,7 @@ describe('nested business identity integrity outside nutrition', () => {
                 exercises: [{ exId: '', setsCount: 3 }],
             }],
         };
-        expect(() => decodeImport(backup, 'guest')).toThrow(/esercizio senza identificativo valido/i);
+        expect(() => verifyBackupBusiness(backup)).toThrow(/esercizio senza identificativo valido/i);
 
         backup.userData = {
             trainingCycles: [{
@@ -72,6 +72,6 @@ describe('nested business identity integrity outside nutrition', () => {
                 routines: [{ routineId: '', frequencyPerWeek: 1 }],
             }],
         };
-        expect(() => decodeImport(backup, 'guest')).toThrow(/routine senza identificativo valido/i);
+        expect(() => verifyBackupBusiness(backup)).toThrow(/routine senza identificativo valido/i);
     });
 });

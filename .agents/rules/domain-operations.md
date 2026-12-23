@@ -50,7 +50,7 @@ Il percorso snapshot `saveUserData` / `commitLocal` resta ammesso solo quando l'
 - bootstrap / inizializzazione envelope;
 - hydration cloud;
 - guest → account merge;
-- import/restore di backup o share;
+- import di una condivisione;
 - recovery dei formati supportati;
 - implementazione interna del sync/store necessaria a questi flussi.
 

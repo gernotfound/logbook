@@ -326,9 +326,9 @@ test('starts and completes a workout from the styled account PWA', async ({ brow
     });
 });
 
-test('downloads and restores a Kinde account backup from Settings across two profiles', async ({ browser }) => {
+test('downloads a readable Kinde account backup that Settings refuses to load back', async ({ browser }) => {
     test.setTimeout(90_000);
-    await withKindeHostedPwa(browser, async ({ first, second, receipts }) => {
+    await withKindeHostedPwa(browser, async ({ first, receipts }) => {
         await signIn(first);
         await acceptHealthConsent(first);
         await openKindeAccountArchive(first, 'data', 'Biometria');
@@ -353,42 +353,14 @@ test('downloads and restores a Kinde account backup from Settings across two pro
         });
         expect(receipts()).toBe(1);
 
-        await signIn(second);
-        await openKindeAccountArchive(second, 'data', 'Biometria');
-        await expect(second.getByLabel(/^Altezza/)).toHaveValue('184');
-        await second.getByLabel(/^Altezza/).fill('181');
-        await second.getByRole('button', { name: 'Salva profilo biometrico' }).click();
-        await expect.poll(receipts).toBe(2);
-
-        // A separate browser login has superseded the first credential.
-        // Restore only after a new OAuth login, with the original backup file.
-        await first.reload();
-        await expect(first.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
-        await signIn(first);
-        await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible();
-        await openKindeAccountArchive(first, 'home');
-        await first.getByRole('button', { name: 'Apri impostazioni' }).click();
-        await first.getByRole('button', { name: /Dati e backup/ }).click();
-        const restore = first.getByRole('button', { name: 'Avvia ripristino' });
-        await first.getByLabel('File backup JSON').setInputFiles({
+        await expect(first.getByRole('button', { name: /ripristin/i })).toHaveCount(0);
+        await first.getByLabel('File di condivisione JSON').setInputFiles({
             name: download.suggestedFilename(), mimeType: 'application/json', buffer: backup,
         });
-        await expect(restore).toBeDisabled();
-        await first.getByRole('checkbox', { name: /Confermo di voler ripristinare/ }).check();
-        await restore.click();
-        const preview = first.getByRole('alertdialog', { name: 'Anteprima ripristino' });
-        await expect(preview).toBeVisible();
-        expect(receipts()).toBe(2);
-        await preview.getByRole('button', { name: 'Conferma', exact: true }).click();
-        await expect(first.getByText('Ripristino confermato dal server e journal locale senza operazioni in attesa.')).toBeVisible();
-        await expect.poll(receipts).toBe(3);
-
-        await second.reload();
-        await expect(second.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
-        await signIn(second);
-        await openKindeAccountArchive(second, 'data', 'Biometria');
-        await expect(second.getByLabel(/^Altezza/)).toHaveValue('184');
-        expect(receipts()).toBe(3);
+        await first.getByRole('button', { name: 'Avvia importazione' }).click();
+        await expect(first.getByText(/Importazione non confermata/)).toBeVisible();
+        await expect(first.getByRole('alertdialog')).toHaveCount(0);
+        expect(receipts()).toBe(1);
     });
 });
 

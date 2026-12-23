@@ -10,13 +10,12 @@ const SECTIONS = [
     { id: 'application', title: 'Aspetto e applicazione', description: 'Tema, installazione, aggiornamenti e diagnostica', icon: SlidersHorizontal },
 ] as const;
 
-export function SettingsNavigation({ activeSection, onSelect, onBack, diaryOpen = true, disabled = false, accountMode = false }: {
+export function SettingsNavigation({ activeSection, onSelect, onBack, diaryOpen = true, disabled = false }: {
     activeSection: SettingsSection | null;
     onSelect: (section: SettingsSection) => void;
     onBack: () => void;
     diaryOpen?: boolean;
     disabled?: boolean;
-    accountMode?: boolean;
 }) {
     const title = SECTIONS.find(section => section.id === activeSection)?.title ?? 'Impostazioni';
     const previousSection = useRef(activeSection);
@@ -48,7 +47,7 @@ export function SettingsNavigation({ activeSection, onSelect, onBack, diaryOpen 
             {SECTIONS.map(({ id, title, description, icon: Icon }) => (
                 <button key={id} type="button" data-settings-section={id} className="settings-menu-row" disabled={disabled} onClick={() => onSelect(id)}>
                     <span className="settings-row-icon"><Icon size={22} aria-hidden="true" /></span>
-                    <span className="settings-row-copy"><strong>{title}</strong><small>{accountMode && id === 'data' ? 'Esporta, ripristina e condividi i dati' : description}</small></span>
+                    <span className="settings-row-copy"><strong>{title}</strong><small>{description}</small></span>
                     <ChevronRight size={20} aria-hidden="true" />
                 </button>
             ))}

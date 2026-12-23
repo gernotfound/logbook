@@ -6,7 +6,7 @@ import type { LegalConsent } from '../types.js';
  */
 export const LEGAL_VERSIONS = {
   privacy: "2.3.0",
-  terms: "2.2.0",
+  terms: "2.3.0",
 } as const;
 
 

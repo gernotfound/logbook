@@ -32,6 +32,6 @@
   "vars": {
     "API_ORIGIN": "https://thelogbook.me",
     "CONSENT_PRIVACY_VERSION": "2.3.0",
-    "CONSENT_TERMS_VERSION": "2.2.0"
+    "CONSENT_TERMS_VERSION": "2.3.0"
   }
 }

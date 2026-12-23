@@ -10,7 +10,7 @@ import {
     SupplementIntakeSchema,
     UserDataSchema,
 } from '../../src/lib/schema';
-import { createBackup, decodeImport } from '../../src/lib/backup';
+import { createBackup, verifyBackupBusiness } from '../../src/lib/backup';
 import { mergeNutrition } from '../../src/lib/merge';
 import { applyDomainOperations } from '../../src/lib/sync/domainOperations';
 import { applyRemoteDocuments, projectDocuments } from '../../src/lib/sync/documentProjection';
@@ -276,13 +276,13 @@ describe('F-003 nutrition identity integrity', () => {
             },
         };
 
-        expect(() => decodeImport(backup, 'guest')).toThrow(/identificativo .*valido/i);
+        expect(() => verifyBackupBusiness(backup)).toThrow(/identificativo .*valido/i);
 
         backup.userData.nutrition['2026-09-29'].meals = [{ ...validMeal, id: 'bad/id' }];
-        expect(() => decodeImport(backup, 'guest')).toThrow(/identificativo non valido/i);
+        expect(() => verifyBackupBusiness(backup)).toThrow(/identificativo non valido/i);
 
         backup.userData.nutrition['2026-09-29'].meals = [validMeal];
         backup.userData.nutrition['2026-09-29'].supplementsIntake = [{ ...validIntake, supplementId: '' }];
-        expect(() => decodeImport(backup, 'guest')).toThrow(/integratore senza identificativo valido/i);
+        expect(() => verifyBackupBusiness(backup)).toThrow(/integratore senza identificativo valido/i);
     });
 });

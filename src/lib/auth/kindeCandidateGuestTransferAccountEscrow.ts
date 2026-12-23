@@ -448,7 +448,6 @@ async function stageAccountBusinessImport({
         }) as UserData;
         // A nonempty causal diff is insufficient: fields outside the journal
         // projection must not disappear behind a durable import witness.
-        // Perform the same lossless rehearsal used for account backup restore.
         await assertDurableProjection(initial.data, data, initial.actorId,
             initial.actorSeq, initial.clock, false);
         // Escrow retirement uses the same cross-tab Web Lock. Its earlier

@@ -206,7 +206,7 @@ export const NutritionConflictDialog: React.FC<Props> = ({
           ) : (
             <p id="conflict-dialog-desc" className="text-sm mb-4">
               <strong>Vuoi eliminare la bozza nutrizionale salvata su questo dispositivo?</strong><br/><br/>
-              Questa operazione <span style={{ color: 'var(--danger-color)' }}>non può essere annullata</span>, a meno che tu non abbia esportato un backup.
+              Questa operazione <span style={{ color: 'var(--danger-color)' }}>non può essere annullata</span>. Se vuoi conservarne una copia da consultare, esporta prima un backup.
             </p>
           )}
         </div>

@@ -1006,7 +1006,7 @@ async function commitOnlineProjectedSnapshot(
 }
 
 
-/** Explicit portable-file replacement, not an ordinary domain operation.
+/** Explicit bulk replacement (share import, selective recovery), not an ordinary domain operation.
  * Prove the complete business projection before creating any new intent.
  * History is keyed by ID in monthly shards; physical traversal order is not
  * a business field. All other arrays retain their order. */
@@ -1038,7 +1038,7 @@ async function submitOnlineSnapshot(
     }));
     const replay = onlineBusiness({ ...archive, documents }, legalConsent, catalog);
     if (!equal(comparablePortableBusiness(replay), comparablePortableBusiness(normalized))) {
-        throw new Error('Backup non rappresentabile senza perdita nell’archivio account. Conserva il file originale.');
+        throw new Error('Dati non rappresentabili senza perdita nell’archivio account.');
     }
     const previousActive = current.activeWorkout?.id;
     const nextActive = normalized.activeWorkout?.id;
@@ -1046,9 +1046,9 @@ async function submitOnlineSnapshot(
     if (nextActive && (historical.has(nextActive) || (nextActive !== previousActive
         && ((archive.closedWorkoutIds ?? []).includes(nextActive)
             || (current.history ?? []).some(workout => workout.id === nextActive))))) {
-        throw new Error('Il backup riaprirebbe un allenamento già chiuso. Conserva il file originale.');
+        throw new Error('L’operazione riaprirebbe un allenamento già chiuso.');
     }
-    // A restore may explicitly remove an active workout or old history.
+    // A recovery may explicitly remove an active workout or old history.
     // Preserve closed identities so an existing device draft cannot revive it.
     const closed = new Set((current.history ?? []).map(workout => requireBusinessId(workout.id, 'Allenamento storico'))
         .filter(id => !historical.has(id)));

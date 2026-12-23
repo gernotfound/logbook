@@ -170,7 +170,6 @@ describe('Kinde/Cloudflare candidate provider boundary', () => {
             'tests/isolated/portability/backupSnapshot_device.test.ts',
             'tests/isolated/portability/backupSnapshot_evidence.test.ts',
             'tests/isolated/sync/kindeOwnerBootstrap_backup.test.ts',
-            'tests/isolated/sync/kindeCandidateRestore.test.ts',
         ]) {
             expect(existsSync(path), path).toBe(true);
         }

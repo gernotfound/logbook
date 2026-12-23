@@ -6,7 +6,7 @@ import { applyDomainOperations, compileDomainOperations, type DomainOperation } 
 import { applySemanticOperations } from '../../../src/lib/sync/semanticProjection';
 import { projectDocuments } from '../../../src/lib/sync/documentProjection';
 import { mergeNutrition } from '../../../src/lib/merge';
-import { createBackup, decodeImport, prepareImport } from '../../../src/lib/backup';
+import { createBackup, verifyBackupBusiness } from '../../../src/lib/backup';
 import { computeWeeklyActivitySeries } from '../../../src/lib/calc/analytics';
 import { cardioDraftKind, localDateTimeToTimestamp } from '../../../src/lib/activity';
 import { Logic } from '../../../src/lib/logic';
@@ -131,10 +131,10 @@ describe('activity semantic merge concurrency', () => {
     it('round-trips activity through the versioned backup/import boundary', () => {
         const data = parse({ nutrition: { '2026-09-24': { date: '2026-09-24', steps: 8421, stepsSource: 'manual', stepsCapturedAt: 123, cardioSessions: [cardio('c1', 35)] } } });
         const payload = JSON.parse(JSON.stringify(createBackup(data, 'user:a')));
-        const restored = prepareImport(parse({}), decodeImport(payload, 'user:a').data, 'restore').data;
+        const restored = verifyBackupBusiness(payload);
         expect(restored.nutrition?.['2026-09-24']).toMatchObject({ steps: 8421, stepsSource: 'manual', stepsCapturedAt: 123, cardioSessions: [cardio('c1', 35)] });
         payload.userData.nutrition['2026-09-24'].cardioSessions = [{ modality: 'bike', durationMinutes: 20 }];
-        expect(() => decodeImport(payload, 'user:a')).toThrow(/identificativo/);
+        expect(() => verifyBackupBusiness(payload)).toThrow(/identificativo/);
     });    it('computes weekly steps from recorded days only and reports week-to-date completeness', () => {
         const nutrition = {
             '2026-09-21': { date: '2026-09-21', steps: 10000 },

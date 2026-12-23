@@ -24,7 +24,7 @@ Le autorizzazioni non si deducono da tipi TypeScript, status HTTP o da un DTO va
 | Data schema | `CURRENT_DATA_SCHEMA = 1` | [`schemaEvolution.ts`](../../src/lib/schemaEvolution.ts), `documentProjection`, codec e Worker | Versioni sconosciute non vengono reinterpretate come dati vuoti |
 | Sync protocol account | P4 (`ACCOUNT_FITNESS_PROTOCOL`) | `accountFitnessProtocol.ts` e contratto online | Nessun fallback P3 sul percorso pubblico |
 | Envelope locale account | V6 | Vault owner-scoped e `onlineSessionLocal.ts` | `logbook:v2:*` non è una versione envelope. Non riscrivere ciphertext illeggibile. |
-| Backup JSON | `CURRENT_BACKUP_SCHEMA = 3` | `logbook-backup`, parser import/export | V1/V2 pre-lancio esclusi; il backup rights-only è un **altro formato**, non un ripristino completo |
+| Backup JSON | `CURRENT_BACKUP_SCHEMA = 3` | `logbook-backup`, export del diario e parser delle sole condivisioni | V1/V2 pre-lancio esclusi; il backup rights-only è un **altro formato**; nessun backup è ricaricabile |
 | Envelope cloud cifrato | `_sealed.version = 1` | XChaCha20-Poly1305 + AAD owner/path/versioni in `cloudDocumentCipher.ts` | La KEK/ADK ha una propria versione di wrapping: non coincide con `_sealed.version` |
 | D1 applicativa / Recovery Production | Ledger 31/6 ([readback 23/12](https://github.com/gernotfound/logbook/actions/runs/51356073210)) | Manifesti SQL e provider, `verify-sec3-d1-migration.mjs release` | Schema provider, non schema business. Non rieseguire migrazioni già applicate. |
 | Testi legali | Identificativi correnti nel codice | `legalVersions.ts` + impostazioni trusted di Auth Gate | Nuovi testi non riattivano vecchi consensi né riscrivono una precedente ricevuta |
@@ -40,7 +40,7 @@ Per gli account pubblici il gateway e il Worker D1 standard rispondono 404 ai pe
 | `POST /v1/sync/online/page` | Sessione e consenso correnti, pagine alla stessa revisione e generazione Recovery, scansione completa e verifica AEAD prima di pubblicare i dati | Un cambio durante la scansione invalida la lettura. Errori di rete o di autorizzazione non equivalgono a un archivio vuoto. |
 | `POST /v1/sync/online/commit`, `bulk` | Intento cifrato durevole prima della rete. Il commit ordinario accetta fino a otto documenti. Oltre otto, il bulk prepara il batch e applica tutti i documenti, la revisione e la ricevuta in una sola transazione. | Gli esiti intermedi del bulk non confermano un salvataggio. Un conflitto di revisione non autorizza la riscrittura su una base nuova. |
 | `POST /v1/sync/online/receipt` | Dopo una risposta persa, verificare la ricevuta per ID e hash esatti dell'intento. Un retry riusa lo stesso intento solo con sessione, revisione, consenso e generazione Recovery ancora validi. | Sessione sostituita o revisione avanzata senza ricevuta: conservare l'intento per il recupero cifrato, senza reinvio automatico. |
-| `POST /v1/rights/scan` | Accesso rights-only, job erasure ancora pendente e deny indipendente; lettura paginata AEAD e guard dopo la scansione | File parziale espressamente etichettato e separato dal backup ripristinabile. |
+| `POST /v1/rights/scan` | Accesso rights-only, job erasure ancora pendente e deny indipendente; lettura paginata AEAD e guard dopo la scansione | File parziale espressamente etichettato e separato dal backup completo. |
 
 La [policy delle route](../../cloudflare/api-route-policy.mjs) definisce ambito e limiti del payload. Il [trasporto P4](../../src/lib/sync/onlineSessionTransport.ts) definisce anche la lettura dello stato e l’attivazione iniziale del protocollo.
 

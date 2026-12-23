@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { CachedGlobalCatalog, UserData, WorkoutSession } from '../../../src/types';
 import { DomainParsers, UserDataSchema, WorkoutSessionSchema } from '../../../src/lib/schema';
-import { createBackup, decodeImport, prepareImport } from '../../../src/lib/backup';
+import { createBackup, verifyBackupBusiness } from '../../../src/lib/backup';
 import { applyDomainOperations } from '../../../src/lib/sync/domainOperations';
 import { applyRemoteDocuments, projectDocuments } from '../../../src/lib/sync/documentProjection';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
@@ -218,7 +218,7 @@ describe('F-006 active workout persisted business identity', () => {
         expect(projectDocuments(validHydrated, catalog).get('')?.activeWorkout).toMatchObject(validWorkout);
     });
 
-    it('rejects malformed activeWorkout during backup restore without changing or sanitizing the source backup', () => {
+    it('rejects malformed activeWorkout during backup export without changing or sanitizing the source backup', () => {
         const current = UserDataSchema.parse({ profile: { height: '180' } }) as unknown as UserData;
         const backup = createBackup(current, 'guest') as any;
         backup.userData = {
@@ -228,15 +228,15 @@ describe('F-006 active workout persisted business identity', () => {
         };
 
         const original = structuredClone(backup);
-        expect(() => decodeImport(backup, 'guest')).toThrow('allenamento attivo non valido');
+        expect(() => verifyBackupBusiness(backup)).toThrow('allenamento attivo non valido');
         expect(backup).toEqual(original);
         expect(current.profile?.height).toBe('180');
 
         backup.userData = { ...current, activeWorkout: null };
-        expect(prepareImport(current, decodeImport(backup, 'guest').data, 'restore').data.activeWorkout).toBeNull();
+        expect(verifyBackupBusiness(backup).activeWorkout).toBeNull();
 
         backup.userData = { ...current, activeWorkout: validWorkout };
-        const validRestored = prepareImport(current, decodeImport(backup, 'guest').data, 'restore').data;
+        const validRestored = verifyBackupBusiness(backup);
         expect(validRestored.activeWorkout).toMatchObject(validWorkout);
     });
 
