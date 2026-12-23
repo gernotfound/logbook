@@ -105,7 +105,7 @@ const requiredSecurityHeaders = [
   ],
   [
     "Content-Security-Policy",
-    "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data: blob:; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://thelogbook.kinde.com; object-src 'none'; worker-src 'self'; upgrade-insecure-requests;"
+    "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data: blob:; frame-src 'self' https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://thelogbook.kinde.com; object-src 'none'; worker-src 'self'; upgrade-insecure-requests;"
   ]
 ];
 const globalHeaders = headers.split(/\r?\n\s*\r?\n/, 1)[0].split(/\r?\n/);

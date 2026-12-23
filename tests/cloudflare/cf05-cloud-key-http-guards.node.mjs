@@ -104,7 +104,7 @@ void test('fitness key provisioning requires an independent active owner and ope
     `);
     f.sqlite.prepare(`INSERT INTO health_consent_acceptances
       (uid,consent_revision,privacy_version,terms_version,accepted_at_ms,over_18_confirmed)
-      VALUES ('owner-a',1,'2.1.0','2.1.0',?,1)`).run(Date.now());
+      VALUES ('owner-a',1,'2.2.0','2.1.0',?,1)`).run(Date.now());
     await f.consent('owner-b');
     assert.equal((await f.call('owner-a', '/v1/consent/status')).response.status, 503);
     assert.equal(f.registry.prepare("SELECT uid FROM recovery_owner_fences WHERE uid='owner-a'").get(), undefined);

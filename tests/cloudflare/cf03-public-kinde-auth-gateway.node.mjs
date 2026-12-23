@@ -341,7 +341,9 @@ void test('OAuth publication is gated by complete private Worker readback before
   const deploy = workflow.indexOf('command: deploy --config cloudflare/wrangler.jsonc');
   assert.ok(gate > 0 && deploy > gate, 'Recovery and OAuth provider gate must precede public deploy');
   assert.match(workflow, /for path in \/api\/auth\/kinde\/start \/api\/auth\/session \/api\/auth\/logout; do/);
-  assert.match(workflow, /for path in \/api\/auth\/kinde\/unapproved; do/);
+  assert.match(workflow, /expect_auth_status 405 "\$\{path\}"/);
+  assert.match(workflow, /expect_auth_status 401 \/api\/auth\/session /);
+  assert.match(workflow, /expect_auth_status 404 \/api\/auth\/kinde\/unapproved/);
   assert.ok(workflow.indexOf('node scripts/verify-cloudflare-fitness-ingress.mjs') > deploy,
     'the complete anonymous fitness denial matrix must run after the real public deploy');
 });
@@ -355,9 +357,9 @@ void test('CSP permits only the Kinde hosted form redirect, never a wildcard des
   assert.ok(csp.includes("base-uri 'self';"));
   assert.doesNotMatch(csp, /form-action [^;]*\*/);
   assert.doesNotMatch(csp, /hosting\.app|account|google|gstatic/i);
-  assert.match(csp, /(?:^|; )script-src 'self';/);
+  assert.match(csp, /(?:^|; )script-src 'self' https:\/\/challenges\.cloudflare\.com;/);
   assert.match(csp, /(?:^|; )connect-src 'self';/);
-  assert.match(csp, /(?:^|; )frame-src 'self';/);
+  assert.match(csp, /(?:^|; )frame-src 'self' https:\/\/challenges\.cloudflare\.com;/);
 });
 
 void test('Static Assets deploy follows exact-SHA completed private Kinde release, not Documenti', () => {

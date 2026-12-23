@@ -11,6 +11,8 @@ const REQUEST_TIMEOUT_MS = 10_000;
 /**
  * A live read-only witness of the exact source-selected ingress mode.
  * Anonymous GET/HEAD must be denied (closed: 404; fitness POST-only: 405).
+ * When the edge bot check is on, it answers instead of the Worker: that is a
+ * denial too, but it leaves the ingress mode unobserved and is counted apart.
  * It does not attest POST authorization, consent, data or operational readiness.
  */
 export async function verifyFitnessIngress({ request = fetch, origin = ORIGIN,
@@ -23,6 +25,7 @@ export async function verifyFitnessIngress({ request = fetch, origin = ORIGIN,
   'fitness route inventory is not safe for anonymous probes');
   assert.equal(typeof request, 'function', 'fetch transport required');
 
+  let challenged = 0;
   for (const path of routes) {
     for (const method of METHODS) {
       // Only GET and HEAD with no cookies, body, CSRF, Authorization or
@@ -34,6 +37,11 @@ export async function verifyFitnessIngress({ request = fetch, origin = ORIGIN,
       });
       const response = await request(probe);
       assert.ok(response instanceof Response, 'invalid fitness smoke response');
+      if (response.status === 403 && response.headers.get('cf-mitigated') === 'challenge') {
+        challenged += 1;
+        await response.body?.cancel();
+        continue;
+      }
       assert.equal(response.status, fitnessEnabled && PUBLIC_D1_ROUTES.includes(path) ? 405 : 404, 'unexpected fitness ingress mode or method response');
       assert.equal(response.headers.has('location'), false,
         'fitness ingress must not redirect');
@@ -46,7 +54,7 @@ export async function verifyFitnessIngress({ request = fetch, origin = ORIGIN,
     }
   }
   return { outcome: fitnessEnabled ? 'anonymous-get-head-method-denied' : 'anonymous-get-head-closed-only',
-    routes: routes.length, methods: [...METHODS],
+    routes: routes.length, methods: [...METHODS], challenged,
     operationalReadiness: 'not-attested' };
 }
 
