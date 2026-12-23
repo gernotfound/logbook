@@ -24,11 +24,11 @@ Prima di continuare, leggi i documenti e conferma separatamente la maggiore età
 ### Informazioni presso l'esportazione
 
 - Account: Con un account, le funzioni del diario richiedono una connessione a Internet. I dati confermati sono conservati in forma cifrata sul server. Non sono necessarie esportazioni periodiche per il normale utilizzo. Le modifiche non ancora confermate possono esistere soltanto sul dispositivo e non sono recuperabili se questo perde tutte le copie prima del salvataggio sul server.
-- Backup JSON: Il Backup JSON è facoltativo e consente di conservare o trasferire una copia personale dei dati disponibili nella modalità in uso. Verifica che il file contenga i dati che desideri conservare.
-- CSV: Crea file tabellari dai dati attualmente caricati su questo dispositivo. Il CSV è pensato per analisi in un foglio di calcolo e non sostituisce un backup JSON ripristinabile.
+- Backup JSON: Il Backup JSON è facoltativo e consente di conservare una copia personale consultabile dei dati disponibili nella modalità in uso; non può essere ricaricato per ripristinare il diario. Verifica che il file contenga i dati che desideri conservare.
+- CSV: Crea file tabellari dai dati attualmente caricati su questo dispositivo. Il CSV è pensato per analisi in un foglio di calcolo e non sostituisce il Backup JSON.
 - Avvertenza: I file JSON/CSV esportati sono leggibili in chiaro e possono contenere dati relativi alla salute. Conservali in un luogo protetto.
 
-**Verifica aperta C-02:** verificare sul prodotto definitivo che questi testi corrispondano alla funzione offerta, distinguendo backup ripristinabile, esportazione per diritti e recupero; non fissare logiche tecniche in questo documento.
+**Verifica aperta C-02:** verificare sul prodotto definitivo che questi testi corrispondano alla funzione offerta, distinguendo backup consultabile, esportazione per diritti e recupero; non fissare logiche tecniche in questo documento.
 
 ## Chiusura redazionale
 

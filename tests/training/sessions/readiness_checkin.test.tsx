@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { update as updateIndexedDb } from 'idb-keyval';
 import { WorkoutSessionSchema } from '../../../src/lib/schema';
 import { Exporter } from '../../../src/lib/export';
-import { createBackup, decodeImport, prepareImport } from '../../../src/lib/backup';
+import { createBackup, verifyBackupBusiness } from '../../../src/lib/backup';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { useAppStore } from '../../../src/store/useAppStore';
 import PreSessionCheckIn from '../../../src/components/Training/PreSessionCheckIn';
@@ -267,7 +267,7 @@ describe('pre-session readiness contract', () => {
     it('round-trips readiness through backup/restore without a schema migration', () => {
         const data = parseUserData({ history: [session({ capturedAt: 123, energy: 5, muscleRecovery: 3 })] });
         const backup = JSON.parse(JSON.stringify(createBackup(data, 'guest')));
-        const restored = prepareImport(parseUserData({}), decodeImport(backup, 'guest').data, 'restore').data;
+        const restored = verifyBackupBusiness(backup);
         expect(restored.history?.[0].readiness).toEqual({ capturedAt: 123, energy: 5, muscleRecovery: 3 });
     });
 

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { CachedGlobalCatalog, UserData, WorkoutSession } from '../../../src/types';
 import { DomainParsers, UserDataSchema } from '../../../src/lib/schema';
-import { createBackup, decodeImport } from '../../../src/lib/backup';
+import { createBackup, verifyBackupBusiness } from '../../../src/lib/backup';
 import { mergeUserData } from '../../../src/lib/merge';
 import { applyDomainOperations } from '../../../src/lib/sync/domainOperations';
 import { applyRemoteDocuments, projectDocuments } from '../../../src/lib/sync/documentProjection';
@@ -159,13 +159,13 @@ describe('F-004 training history identity integrity', () => {
         const backup = createBackup(UserDataSchema.parse({}) as unknown as UserData, 'guest') as any;
 
         backup.userData = { history: [validWorkout, { ...validWorkout, id: '' }] };
-        expect(() => decodeImport(backup, 'guest')).toThrow(/identificativo .*valido/i);
+        expect(() => verifyBackupBusiness(backup)).toThrow(/identificativo .*valido/i);
 
         backup.userData = { history: [validWorkout, { ...validWorkout, id: 'bad/id' }] };
-        expect(() => decodeImport(backup, 'guest')).toThrow(/identificativo .*valido/i);
+        expect(() => verifyBackupBusiness(backup)).toThrow(/identificativo .*valido/i);
 
         backup.userData = { history: [validWorkout, { ...validWorkout, routineName: 'Duplicate' }] };
-        expect(() => decodeImport(backup, 'guest')).toThrow(/identificativo duplicato/i);
+        expect(() => verifyBackupBusiness(backup)).toThrow(/identificativo duplicato/i);
     });
 
     it('keeps history upsert, delete and workout.complete usable after quarantine', () => {

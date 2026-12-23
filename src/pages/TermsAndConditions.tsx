@@ -18,7 +18,7 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
               Termini e condizioni
             </h2>
             <p style={{ margin: '4px 0 0', fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-              Versione 2.2.0 · In vigore dal 23 dicembre 2026
+              Versione 2.3.0 · In vigore dal 23 dicembre 2026
             </p>
           </div>
           <button
@@ -61,7 +61,7 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
 
           <Section title="5. Conservazione dei dati e backup">
             <p>La cancellazione dell'archivio del browser, la perdita del dispositivo o la sua compromissione possono rendere irrecuperabili i dati conservati soltanto localmente. I dati confermati dal server e quelli non ancora confermati non hanno le stesse possibilità di recupero. Non sono richiesti backup manuali per utilizzare normalmente il servizio. È comunque consigliabile conservare copie personali dei dati importanti; tale raccomandazione non limita gli obblighi del gestore previsti dalla legge.</p>
-            <p>Le esportazioni JSON e CSV sono facoltative e producono file leggibili in chiaro, da custodire con attenzione. Non ogni esportazione parziale costituisce un backup completo ripristinabile. Gli archivi fitness sono protetti con cifratura, ma non con <strong>cifratura end-to-end</strong>: componenti autorizzati del servizio possono gestire le chiavi necessarie al funzionamento, al recupero e alla cancellazione.</p>
+            <p>Le esportazioni JSON e CSV sono facoltative e producono file leggibili in chiaro, da custodire con attenzione. Servono per consultare e conservare i dati: non possono essere ricaricate nell'applicazione per ripristinare il diario. Possono essere importati soltanto i file di condivisione di esercizi, schede e pianificazioni. Gli archivi fitness sono protetti con cifratura, ma non con <strong>cifratura end-to-end</strong>: componenti autorizzati del servizio possono gestire le chiavi necessarie al funzionamento, al recupero e alla cancellazione.</p>
           </Section>
 
           <Section title="6. Uso corretto del servizio">

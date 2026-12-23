@@ -200,8 +200,8 @@ secondo il piano del custode ancora da approvare.
 | Caso | Capacità attuale | Condizione di sicurezza |
 | --- | --- | --- |
 | Rollback D1 completo con Time Travel | Cloudflare sovrascrive **in place** tutto il database e interrompe le query in corso; non è un restore selettivo | **SOLO EMERGENZA** (PO 23/12/2026), con la [procedura dedicata](#ripristino-demergenza-della-d1-applicativa); mai per annullare un rilascio o un errore del singolo utente |
-| Ripristino del solo owner A lasciando B intatto | Non è una funzione di Time Travel; non esiste una pipeline infrastrutturale approvata nel repository | **NON SUPPORTATO** come recupero storico server-side. L'import volontario utente resta distinto |
-| Import di backup volontario sul dispositivo | Percorso di portabilità applicativo distinto dal recovery D1 | Parser/versioni, ownership, consenso attuale e commit/journal di quell'import; non ripristina identità, sessioni, consenso o la KEK |
+| Ripristino del solo owner A lasciando B intatto | Non è una funzione di Time Travel; non esiste una pipeline infrastrutturale approvata nel repository | **NON SUPPORTATO** come recupero storico server-side. Nemmeno l'utente può ricaricare un backup da file |
+| Import di backup volontario sul dispositivo | Ritirato (PO 23/12/2026): il backup JSON è solo consultabile | **NON SUPPORTATO** |
 | Perdita del binding KEK | La D1 conserva soltanto ADK *wrappate*; il nome del secret non ne prova il valore | Soltanto copia indipendente verificata della **stessa** KEK può recuperare le ADK ancora valide; secret assente/diverso: bloccare, non rigenerare |
 
 ## SEC-1 — Registro custodia e recuperabilità KEK (senza ripetere prove già accettate)

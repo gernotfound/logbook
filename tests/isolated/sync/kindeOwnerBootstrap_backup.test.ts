@@ -5,8 +5,7 @@ import { prepareKindeCandidateOwner } from '../../../src/lib/sync/kindeCandidate
 import { deliverKindeCandidateJournal } from '../../../src/lib/sync/kindeCandidateJournalBridge';
 import { prepareKindeCandidatePreWithdrawalJson } from '../../../src/lib/auth/kindeCandidatePreWithdrawalExport';
 import { prepareKindeCandidatePortableBackupJson, requestKindeCandidatePortableBackupDownload } from '../../../src/lib/auth/kindeCandidatePortableBackup';
-import { decodeImport, prepareImport } from '../../../src/lib/backup';
-import { UserDataSchema } from '../../../src/lib/schema';
+import { decodeShareImport } from '../../../src/lib/backup';
 import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
 import { sealLocalText } from '../../../src/lib/sync/secureArchiveCipher';
@@ -88,29 +87,8 @@ describe('Kinde synthetic owner: restorable portable backup evidence', () => {
                 device: { 'draft:measurement:2026-11-19': '{"weight":"79"}' },
                 cloudDocuments: { '': { profile: { height: '182' } } },
             });
-            const decoded = decodeImport(JSON.parse(prepared.json), owner);
-            expect(decoded.data).toMatchObject({ profile: { height: '193' } });
-            expect(decoded.deviceDrafts).toEqual([{ name: 'draft:measurement:2026-11-19', value: '{"weight":"79"}' }]);
-            const baseline = UserDataSchema.parse({});
-            const merged = prepareImport(baseline, decoded.data, 'restore', decoded.coverage);
-            expect(merged.data.profile?.height).toBe('193');
-            // Decode success alone is insufficient: the production restore
-            // projection must reconstruct the entire archived business state.
-            const cleanOwner = UserDataSchema.parse({
-                legalConsent: backup.userData.legalConsent,
-            });
-            const restored = prepareImport(cleanOwner, decoded.data, 'restore', decoded.coverage);
-            expect(restored.data).toEqual(backup.userData);
-            // The account's CURRENT legal acceptance cannot be imported from
-            // an old file, even when its owner and business are authentic.
-            const renewedConsent = { ...backup.userData.legalConsent,
-                acceptedAt: '2026-11-20T00:00:00.000Z' };
-            const newOwnerState = UserDataSchema.parse({ legalConsent: renewedConsent });
-            const withNewConsent = prepareImport(newOwnerState, decoded.data, 'restore', decoded.coverage);
-            expect(withNewConsent.data.legalConsent).toEqual(renewedConsent);
-            expect(withNewConsent.data.profile).toEqual(backup.userData.profile);
-            expect(() => decodeImport(JSON.parse(prepared.json), 'user:' + 'k_' + 'B'.repeat(43)))
-                .toThrow();
+            // The file is a readable copy: not even its owner can load it back.
+            expect(() => decodeShareImport(JSON.parse(prepared.json))).toThrow('non può essere importato');
             expect(seen.slice(start)).toContain('/v1/cloud-key/recovery-inspect');
             expect(seen.slice(start)).not.toContain('/v1/cloud-key/sync');
             expect(seen.slice(start)).toContain('/v1/sync/scan');

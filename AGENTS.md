@@ -36,7 +36,7 @@ I sottofile **non sono caricati automaticamente** in tutti gli ambienti: aprirli
 | Workout/timer, editor, bozze e testimoni fra schede | [Bozze e stato device](.agents/rules/device-drafts.md) | Storage, cifratura, modello dati, consenso |
 | Nuovi campi, Zod, root e shard mensili | [Modello dati](.agents/rules/data-model-and-zod.md) | Domain Operations, storage, backup, Rules |
 | Mutazioni business, reducer e compiler | [Domain Operations](.agents/rules/domain-operations.md) | Modello dati, crash consistency |
-| Backup JSON, import/restore, share e CSV | [Portabilità](.agents/rules/backup-and-portability.md) | Storage, cifratura, bozze, consenso |
+| Backup JSON (solo export), import/export di condivisioni e CSV | [Portabilità](.agents/rules/backup-and-portability.md) | Storage, cifratura, bozze, consenso |
 | Auth, guest→account, logout e cancellazione account | [Ciclo account](.agents/rules/account-lifecycle.md) | Storage, consenso, cifratura |
 | Consenso salute, offline, diritti e cancellazione soli dati | [Consenso salute](.agents/rules/health-consent.md) | Account, storage, backup |
 | Rilascio frontend, domini, CSP e sicurezza HTTP | [Servizi esterni](.agents/rules/external-services.md#csp-e-deploy-frontend-cloudflare) | CI, registro operativo |

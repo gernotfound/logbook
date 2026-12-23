@@ -5,7 +5,6 @@ import { getLocalDateString } from './utils/date';
 import { normalizeBusinessId } from './businessIdentity';
 import { requireCanonicalWorkoutDate } from './sync/monthlyIntegrity';
 import { assertWorkoutSessionIdentities } from './sync/domainOperations/validation';
-import { selectBackupDeviceDrafts } from './backupDeviceDraftSelection';
 import { calculateLoggedMealTotals } from './nutrition/calculateLoggedMealTotals';
 import { findLossyNormalization } from './sync/businessNormalizationIntegrity';
 import {
@@ -15,7 +14,6 @@ import {
     normalizeBackupRecord,
 } from './schemaEvolution';
 
-export type ImportMode = 'merge' | 'restore';
 export interface BackupCoverage {
     scope: 'device' | 'cloud-and-device';
     months: string[];
@@ -38,34 +36,10 @@ export interface BackupPayload {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     value !== null && typeof value === 'object' && !Array.isArray(value);
 const arrays = ['library', 'routines', 'history', 'customFoods', 'trainingCycles', 'supplements'] as const;
-const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const SHARED_COLLECTIONS = ['library', 'routines', 'trainingCycles'] as const;
 
-function parseBackupCoverage(value: unknown): BackupCoverage {
-    if (!isRecord(value)) throw new Error('Coverage del backup mancante o non valida.');
-    if (value.scope !== 'device' && value.scope !== 'cloud-and-device') {
-        throw new Error('Coverage del backup non valida: scope sconosciuto.');
-    }
-    if (!Array.isArray(value.months) || value.months.some(month => typeof month !== 'string' || !MONTH_RE.test(month))) {
-        throw new Error('Coverage del backup non valida: mesi non validi.');
-    }
-    const months = value.months as string[];
-    if (new Set(months).size !== months.length) throw new Error('Coverage del backup non valida: mesi duplicati.');
-    if (value.readStartedAt !== undefined && typeof value.readStartedAt !== 'string') {
-        throw new Error('Coverage del backup non valida: inizio lettura non valido.');
-    }
-    if (value.readCompletedAt !== undefined && typeof value.readCompletedAt !== 'string') {
-        throw new Error('Coverage del backup non valida: fine lettura non valida.');
-    }
-    return {
-        scope: value.scope,
-        months: [...months],
-        ...(value.readStartedAt !== undefined ? { readStartedAt: value.readStartedAt } : {}),
-        ...(value.readCompletedAt !== undefined ? { readCompletedAt: value.readCompletedAt } : {}),
-    };
-}
-
-function validateImportData(value: unknown): asserts value is Record<string, unknown> {
-    if (!isRecord(value)) throw new Error('Dati del backup non validi. Il file originale non è stato modificato.');
+function validateBusinessData(value: unknown): asserts value is Record<string, unknown> {
+    if (!isRecord(value)) throw new Error('Dati del file non validi. Il file originale non è stato modificato.');
     const checkIds = (items: unknown, path: string) => {
         if (!Array.isArray(items)) throw new Error(`${path}: atteso un elenco.`);
         const ids = new Set<string>();
@@ -144,10 +118,10 @@ function validateImportData(value: unknown): asserts value is Record<string, unk
     }
 }
 
-function parsePreservingImportBusiness(value: Record<string, unknown>): UserData {
+function parsePreservingBusiness(value: Record<string, unknown>): UserData {
     const parsed = UserDataSchema.parse(value) as unknown as UserData;
     if (findLossyNormalization(value, parsed)) {
-        throw new Error('Il backup contiene dati non conservabili senza perdita: importazione annullata. Conserva il file originale.');
+        throw new Error('Il file contiene dati non conservabili senza perdita: operazione annullata.');
     }
     return parsed;
 }
@@ -188,7 +162,28 @@ export function createShareBackup(
     };
 }
 
-export function decodeImport(payload: unknown, owner: string) {
+/** Proves in memory that an export keeps every business value it claims to
+ * contain. The file is a readable copy: no path loads it back into a diary. */
+export function verifyBackupBusiness(backup: BackupPayload): UserData {
+    const data: unknown = backup.userData;
+    validateBusinessData(data);
+    if (data.activeWorkout !== undefined && data.activeWorkout !== null) {
+        const activeWorkout = DomainParsers.parseActiveWorkout(data.activeWorkout);
+        if (!activeWorkout) throw new Error('Il file contiene un allenamento attivo non valido: operazione annullata.');
+        assertWorkoutSessionIdentities(activeWorkout, 'activeWorkout');
+    }
+    const verified = parsePreservingBusiness(data);
+    // Rejects totals that cannot be represented; the recorded ones are kept.
+    for (const day of Object.values(verified.nutrition ?? {})) {
+        if (day.meals?.length) calculateLoggedMealTotals(day.meals);
+    }
+    return verified;
+}
+
+/** Only files made to share exercises, routines and cycles can be imported.
+ * A diary backup is refused whatever its owner: restoring from a file is not
+ * a supported operation (PO decision, 2026-12-23). */
+export function decodeShareImport(payload: unknown): Record<string, unknown> {
     if (!isRecord(payload)) {
         throw new Error('Formato file non valido o non supportato.');
     }
@@ -197,127 +192,33 @@ export function decodeImport(payload: unknown, owner: string) {
     // Future backup schemas may change format/type while remaining valid containers.
     const normalized = normalizeBackupRecord(payload);
     if (normalized.format !== 'logbook-backup') throw new Error('Formato file non valido o non supportato.');
-    if (normalized.type !== 'backup' && normalized.type !== 'share') throw new Error('Tipo file non valido o non supportato.');
-
-    const share = normalized.type === 'share';
-    const coverage = share ? undefined : parseBackupCoverage(normalized.coverage);
-    const sourceOwner = typeof normalized.owner === 'string' ? normalized.owner : null;
-    if (!share && sourceOwner && sourceOwner !== owner) {
-        throw new Error('Sicurezza: Non puoi importare il backup di un altro utente. Accedi con il proprietario del backup.');
+    if (normalized.type === 'backup') {
+        throw new Error('Questo file è una copia del diario e non può essere importato. Puoi importare solo file di condivisione con esercizi, schede e pianificazioni.');
     }
+    if (normalized.type !== 'share') throw new Error('Tipo file non valido o non supportato.');
 
     const data = normalized.userData;
-    validateImportData(data);
-    const sanitizedData = structuredClone(data);
-    if (!share && sanitizedData.activeWorkout !== undefined && sanitizedData.activeWorkout !== null) {
-        const activeWorkout = DomainParsers.parseActiveWorkout(sanitizedData.activeWorkout);
-        if (!activeWorkout) {
-            throw new Error('Il backup contiene un allenamento attivo non valido: importazione annullata senza modificare i dati.');
-        }
-        try {
-            assertWorkoutSessionIdentities(activeWorkout, 'activeWorkout');
-        } catch (error) {
-            throw new Error('Il backup contiene un allenamento attivo con identificativi non validi: importazione annullata.', { cause: error });
-        }
-    }
-    const selected = share
-        ? Object.fromEntries(arrays.filter(key => ['library', 'routines', 'trainingCycles'].includes(key) && sanitizedData[key] !== undefined).map(key => [key, sanitizedData[key]]))
-        : sanitizedData;
-    // Validate the original selected fields before merge collisions can hide
-    // loss and before active-workout parsing can discard nested attributes.
-    // Legal acceptance is deliberately never imported; share-only exclusions
-    // and optional raw recovery evidence are outside the business selection.
-    const business = { ...selected };
-    delete business.legalConsent;
-    parsePreservingImportBusiness(business);
-
-    const onlineEvidence = normalized.syncProtocolVersion === 4;
-    const device = !share && !onlineEvidence && isRecord(normalized.recovery) && isRecord(normalized.recovery.device)
-        ? normalized.recovery.device : null;
-    // Device-only recovery is optional: an oversized or damaged draft section
-    // must not invalidate otherwise valid business data. Report the omission
-    // explicitly before confirmation and keep the original file untouched.
-    let deviceDrafts: ReturnType<typeof selectBackupDeviceDrafts> = [];
-    let deviceDraftRecoveryWarning: string | null = null;
-    if (!share && onlineEvidence && normalized.recovery !== undefined) {
-        deviceDraftRecoveryWarning = 'Le copie di recupero Protocollo 4 restano nel file originale e non sono bozze portabili.';
-    } else if (!share) {
-        try {
-            deviceDrafts = selectBackupDeviceDrafts(normalized.recovery);
-        } catch (error) {
-            deviceDraftRecoveryWarning = error instanceof Error ? error.message
-                : 'Bozze di recupero non verificabili.';
-        }
-    }
-    return { data: selected, share, ownerUnknown: !share && !sourceOwner, coverage,
-        hasDeviceRecovery: !share && normalized.recovery !== undefined,
-        deviceDrafts, deviceDraftRecoveryWarning,
-        deviceWorkoutRaw: typeof device?.workout === 'string' ? device.workout : null,
-        deviceTimerRaw: typeof device?.timer === 'string' ? device.timer : null,
-        exportedAt: typeof normalized.exportedAt === 'string' ? normalized.exportedAt : '' };
+    validateBusinessData(data);
+    const selected = structuredClone(Object.fromEntries(SHARED_COLLECTIONS
+        .filter(key => data[key] !== undefined).map(key => [key, data[key]])));
+    // Validate the original fields before collisions with local items can hide loss.
+    parsePreservingBusiness(selected);
+    return selected;
 }
 
-function mergeMissing(local: unknown, incoming: unknown): unknown {
-    if (local === undefined || local === null || local === '') return structuredClone(incoming);
-    if (Array.isArray(local) && Array.isArray(incoming)) {
-        if ([...local, ...incoming].every(item => isRecord(item) && item.id !== undefined)) {
-            const merged = new Map(local.map(item => [String(item.id), structuredClone(item)]));
-            for (const item of incoming) if (!merged.has(String(item.id))) merged.set(String(item.id), structuredClone(item));
-            return [...merged.values()];
-        }
-        return [...new Set([...local, ...incoming])];
-    }
-    if (isRecord(local) && isRecord(incoming)) {
-        return Object.fromEntries([...new Set([...Object.keys(local), ...Object.keys(incoming)])].map(key =>
-            [key, Object.hasOwn(incoming, key) ? mergeMissing(local[key], incoming[key]) : structuredClone(local[key])]));
-    }
-    return structuredClone(local);
-}
-
-function restoreWithCoverage(current: UserData, incoming: Record<string, unknown>, coverage?: BackupCoverage): Record<string, unknown> {
-    const restored = { ...structuredClone(current), ...structuredClone(incoming) } as Record<string, unknown>;
-    if (coverage?.scope !== 'cloud-and-device') {
-        if (Array.isArray(incoming.history)) {
-            const historyById = new Map<string, unknown>();
-            for (const item of current.history ?? []) {
-                const id = normalizeBusinessId(item.id);
-                if (id) historyById.set(id, structuredClone(item));
-            }
-            for (const item of incoming.history) {
-                const id = isRecord(item) ? normalizeBusinessId(item.id) : null;
-                if (id) historyById.set(id, structuredClone(item));
-            }
-            restored.history = [...historyById.values()];
-        }
-        if (isRecord(incoming.nutrition)) {
-            restored.nutrition = { ...structuredClone(current.nutrition ?? {}), ...structuredClone(incoming.nutrition) };
-        }
-    }
-    return restored;
-}
-
-export function prepareImport(current: UserData, incoming: Record<string, unknown>, mode: ImportMode, coverage?: BackupCoverage): { data: UserData; collisions: number } {
+/** Adds the missing shared items. Existing items always win. */
+export function prepareShareImport(current: UserData, incoming: Record<string, unknown>): { data: UserData; collisions: number } {
     let collisions = 0;
-    for (const key of arrays) {
+    const merged: Record<string, unknown> = { ...current };
+    for (const key of SHARED_COLLECTIONS) {
         if (!Array.isArray(incoming[key])) continue;
-        const local = new Map((current[key] ?? []).map(item => [String(item.id), item]));
-        for (const item of incoming[key] as Array<{ id: string }>) {
-            if (local.has(String(item.id)) && !equal(local.get(String(item.id)), item)) collisions++;
+        const items = new Map<string, unknown>((current[key] ?? []).map(item => [String(item.id), item]));
+        for (const item of incoming[key] as Array<{ id: unknown }>) {
+            const id = String(item.id);
+            if (!items.has(id)) items.set(id, item);
+            else if (!equal(items.get(id), item)) collisions++;
         }
+        merged[key] = [...items.values()];
     }
-    for (const [date, day] of Object.entries(isRecord(incoming.nutrition) ? incoming.nutrition : {})) {
-        if (current.nutrition?.[date] && !equal(current.nutrition[date], day)) collisions++;
-    }
-    const raw = mode === 'restore' ? restoreWithCoverage(current, incoming, coverage) : mergeMissing(current, incoming);
-    const data = parsePreservingImportBusiness({ ...(raw as Record<string, unknown>), legalConsent: current.legalConsent });
-    for (const [date, day] of Object.entries(data.nutrition ?? {})) {
-        if (!day.meals?.length) continue;
-        // Validate derived arithmetic in both modes; restore still preserves the recorded totals.
-        const totals = calculateLoggedMealTotals(day.meals);
-        if (mode === 'merge' && isRecord(incoming.nutrition) && incoming.nutrition[date]
-            && !equal(day.meals, current.nutrition?.[date]?.meals)) {
-            Object.assign(day, totals);
-        }
-    }
-    return { data, collisions };
+    return { data: parsePreservingBusiness(structuredClone(merged)), collisions };
 }

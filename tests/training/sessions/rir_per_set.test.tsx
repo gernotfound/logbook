@@ -2,7 +2,7 @@ import { captureSession } from '../../../src/lib/sync/session';
 import React from 'react';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createBackup, decodeImport, prepareImport } from '../../../src/lib/backup';
+import { createBackup, verifyBackupBusiness } from '../../../src/lib/backup';
 import { computeWorkoutReport } from '../../../src/lib/calc/workoutReport';
 import { Exporter } from '../../../src/lib/export';
 import { mergeUserData } from '../../../src/lib/merge';
@@ -237,7 +237,7 @@ describe('RIR reale per singola serie', () => {
         ];
         const data = parseUserData({ history: [active, { ...session(), id: 'legacy' }] });
         const backup = JSON.parse(JSON.stringify(createBackup(data, 'guest')));
-        const restored = prepareImport(parseUserData({}), decodeImport(backup, 'guest').data, 'restore').data;
+        const restored = verifyBackupBusiness(backup);
         expect(restored.history?.[0].exercises[0].sets[0].rir).toBe(0);
         expect(restored.history?.[0].exercises[0].sets[0].segments).toEqual(active.exercises[0].sets[0].segments);
         expect(restored.history?.[1].exercises[0].sets[0]).not.toHaveProperty('rir');

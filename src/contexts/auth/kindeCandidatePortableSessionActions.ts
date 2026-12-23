@@ -1,9 +1,6 @@
 import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
 import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
-import type { restoreKindeCandidateBackup } from '../../lib/auth/kindeCandidateRestore';
 import { requireConsentedKindeCandidateAction, type KindeSessionActionContext } from './kindeSessionActionContext';
-
-type CandidateRestoreResult = Awaited<ReturnType<typeof restoreKindeCandidateBackup>>;
 
 export function useKindeCandidatePortableSessionActions(ctx: KindeSessionActionContext) {
     const { runCandidate } = ctx;
@@ -66,35 +63,22 @@ export function useKindeCandidatePortableSessionActions(ctx: KindeSessionActionC
     const prepareOnlineRecoveryEvidence = () => prepareBackup('separate-evidence');
     const prepareOnlineDeviceEvidence = () => prepareBackup('device-evidence');
 
-    /**
-     * Candidate-only explicit restore. The import file is parsed before this
-     * entrypoint; its schema/owner/coverage is checked before provisioning.
-     * Neither a local commit nor an ambiguous D1 response is a cloud ACK.
-     */
-    const applyPortableFile = async (backup: unknown, mode: 'restore' | 'merge',
-        confirm: (summary: string) => Promise<boolean>, selectionCurrent: () => boolean): Promise<CandidateRestoreResult> => {
+    /** Adds shared exercises, routines and cycles from an already parsed file. */
+    const importCandidateShare = async (file: unknown, confirm: (summary: string) => Promise<boolean>, selectionCurrent: () => boolean) => {
         const { expected, current } = requireConsentedKindeCandidateAction(ctx);
         const allowed = () => current() && selectionCurrent();
         return runCandidate(async () => {
-            const apply = ACCOUNT_FITNESS_PROTOCOL === 4
-                ? await import('../../lib/auth/kindeOnlineFitnessReadiness').then(module =>
-                    mode === 'merge' ? module.importKindeOnlineBackup : module.restoreKindeOnlineBackup)
-                : await import('../../lib/auth/kindeCandidateRestore').then(module =>
-                    mode === 'merge' ? module.importKindeCandidateBackup : module.restoreKindeCandidateBackup);
+            if (ACCOUNT_FITNESS_PROTOCOL !== 4) throw new KindeCandidateBoundaryError();
+            const { importKindeOnlineShare } = await import('../../lib/auth/kindeOnlineFitnessReadiness');
             if (!allowed()) throw new KindeCandidateBoundaryError();
-            const result = await apply({ backup, expected, stillCurrent: allowed, confirm });
+            const result = await importKindeOnlineShare({ file, expected, stillCurrent: allowed, confirm });
             if (!allowed()) throw new KindeCandidateBoundaryError();
             return result;
         });
     };
 
-    const restoreCandidateBackup = (backup: unknown, confirm: (summary: string) => Promise<boolean>, selectionCurrent: () => boolean) =>
-        applyPortableFile(backup, 'restore', confirm, selectionCurrent);
-    const importCandidateBackup = (backup: unknown, confirm: (summary: string) => Promise<boolean>, selectionCurrent: () => boolean) =>
-        applyPortableFile(backup, 'merge', confirm, selectionCurrent);
-
     return {
-        prepareCandidateBackup, restoreCandidateBackup, importCandidateBackup,
+        prepareCandidateBackup, importCandidateShare,
         prepareOnlineRecoveryEvidence, prepareOnlineDeviceEvidence,
     };
 }

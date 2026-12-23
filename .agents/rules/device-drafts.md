@@ -57,8 +57,6 @@ Nel bootstrap, nella hydration dopo consenso, nel recupero editor, negli allinea
 
 Il vecchio ciphertext deve rimanere preservato, senza promozione in Zustand o journal e senza sovrascrittura automatica. Il contesto separato dell'editor storico, che può contenere una sessione sospesa, conserva anch'esso la generazione di consenso; per un account la copia senza `consentRevision` non viene ripristinata né sovrascritta automaticamente, neppure alla prima generazione. In assenza del marker corrente il writer account non crea un nuovo contesto; il guest mantiene il contratto senza marker. I byte originali restano disponibili per il recupero esplicito. Il nuovo wrapper device-only non cambia il Local Envelope né il Sync Protocol.
 
-La decodifica di un backup JSON, distinta da qualsiasi replay automatico, resta una scelta esplicita dell'utente.
-
 **MUST (CRITICAL, provenienza intenti workout account):** ogni nuovo `workout-intent:<id>` e snapshot condiviso di intento per un account contiene `consentRevision` positiva della generazione corrente. L'assenza del marker impedisce di creare nuove copie; una copia account senza revisione non viene adottata, riprodotta nel journal, sovrascritta o ripulita automaticamente neppure nella prima generazione. Anche il commit atomico IndexedDB rifiuta un intento senza provenienza o con revisione diversa dall'envelope, e la catena di antenati deve avere lo stesso testimone. Copie originali conservate per export esplicito; l'intento device guest non richiede revisione di account. Non cambiare Web Locks, identificativi indipendenti, ordinamento recovery o deduplicazione del journal.
 
 ## Testimoni e concorrenza degli input bufferizzati
@@ -101,13 +99,13 @@ Non dichiarare risolte quelle gare simultanee dalla sola CI.
 
 Valori nello stesso scope tornano recuperabili dopo il riavvio; ogni cleanup cancella soltanto la chiave del workout originario. Le precedenti chiavi non qualificate `draft:buffered:<kind>:<fieldId>` non sono prova di appartenenza al workout corrente anche se hanno già un marker di consenso corretto: conservarne i bytes originali per recupero esplicito e NON migrarle automaticamente, sovrascriverle o trasformarle in una nuova bozza della sessione. Nessun cambio dei normali `id` HTML né obbligo per altri form non-workout di assumere un'identità sessione inesistente.
 
-Nei backup il segmento workoutId fa parte della chiave di recupero, che resta soggetta a limiti di capienza/nome e al ripristino esplicito senza replay cross-workout.
+Nei backup il segmento workoutId fa parte della chiave di recupero, che resta soggetta a limiti di capienza/nome, senza replay cross-workout.
 
 **MUST (CRITICAL, input bufferizzati workout):** le chiavi sincrone `draft:buffered:input:<workoutId>:<fieldId>` e `draft:buffered:textarea:<workoutId>:<fieldId>` possono contenere serie, note o altre informazioni sanitarie ancora non confermate dal commit business. Nuove copie account devono associare owner, key e `consentRevision` ai valori in un unico record device cifrato; una copia account testuale priva di provenienza non può essere riapplicata automaticamente, nemmeno nell'epoch iniziale.
 
 La lettura al mount, la scrittura di ogni keystroke, il flush verso i callback di business, il tentativo di flush pre-reload e il cleanup dopo conferma devono verificare la revisione d'origine e la sessione catturata; nessuna tab montata può promuovere dati della vecchia generazione o cancellare una copia con provenienza incerta. Un errore di provenienza/storage deve preservare i bytes e bloccare il flush, non essere trattato come normale assenza di bozza. Il guest mantiene un payload interno testuale nel proprio namespace cifrato; nessuna eccezione al vault attivo.
 
-Un backup device-only non costituisce prova di una revisione diversa, né implica recupero automatico dopo l'importazione.
+Un backup device-only non costituisce prova di una revisione diversa e non può essere ricaricato.
 
 ## Bozze catalogo e check-in
 
@@ -168,7 +166,7 @@ Radici indipendenti, diramazioni, revisioni modificate e antenati assenti produc
 
 Se la fonte è stata confermata da un secondo editor ancora mentre l'originale era montato, il suo nuovo edit non può riutilizzare la vecchia chiave ormai consumata: deve acquisire prima una nuova testimonianza con ID casuale, esclusivamente se il precedente slot risulta strettamente assente, senza scambiare modifiche altrui o ciphertext illeggibile per assenza. Il confronto sulla copia canonica rimane obbligatorio e può bloccare il commit obsoleto preservando la nuova testimonianza.
 
-Esame su azione esplicita e export Backup JSON sono letture di recupero, senza risoluzione automatica; l'eventuale import delle copie da Backup è separato, volontario e non equivale a conferma business o aggiornamento del consenso. Il limite di ispezione è 1.024 copie owner-scoped e 64 copie per campo per il preflight; superarlo blocca la promozione e richiede esportazione. Il guest usa lo stesso boundary cifrato con vault attivo; l'assenza del vault blocca le scritture correnti e non abilita fallback plaintext.
+Esame su azione esplicita e export Backup JSON sono letture di recupero, senza risoluzione automatica. Le copie contenute in un Backup non sono importabili. Il limite di ispezione è 1.024 copie owner-scoped e 64 copie per campo per il preflight; superarlo blocca la promozione e richiede esportazione. Il guest usa lo stesso boundary cifrato con vault attivo; l'assenza del vault blocca le scritture correnti e non abilita fallback plaintext.
 
 La persistenza indipendente protegge contro la perdita di una copia nella race condivisa, ma non determina quale delle due versioni sia corretta e non rende atomiche le write `localStorage`. **MUST:** la sola lettura di una bozza già durevole non la rende dirty; una chiamata di flush senza input umano non deve creare una seconda testimonianza o riscrivere la copia canonica.
 
@@ -214,8 +212,8 @@ per la stessa seduta con la stessa ora di avvio. Una seduta chiusa resta
 solo come prova di recupero. Una chiusura conserva lo storico o la prova di
 eliminazione nel commit locale prima della pulizia della bozza.
 Un esito ambiguo preserva la copia e impedisce un secondo invio.
-Il backup esplicito include il record grezzo come prova e il restore
-generico non lo reinstalla come bozza portabile.
+Il backup esplicito include il record grezzo come prova e nessun
+percorso lo reinstalla come bozza.
 
 ## Editor storico e chiusura del workout
 

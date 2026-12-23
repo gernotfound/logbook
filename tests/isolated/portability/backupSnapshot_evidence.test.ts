@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parse, initializeSealedLocal, copyDeviceStorage, stubConcurrentStorage } from './deviceBackupSnapshotFixture';
 import { collectDeviceBackupSnapshot, hasDeviceRecoveryBackupSource } from '../../../src/lib/db/deviceBackupSnapshot';
-import { createBackup, decodeImport } from '../../../src/lib/backup';
+import { createBackup } from '../../../src/lib/backup';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { SEALED_LOCAL_PREFIX } from '../../../src/lib/sync/secureArchiveCipher';
 import { readDeviceValueStrict, writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
@@ -176,7 +176,7 @@ it('rejects duplicate index observations rather than exporting only one of two p
 });
 
 
-it('retains a crash-only private workout witness in an explicit partial backup without replaying it on import', async () => {
+it('retains a crash-only private workout witness in an explicit partial backup without installing it', async () => {
     const source = '{"__logbookWorkoutIntent":1,"sequence":1}';
     const key = 'workout-intent:' + 'f'.repeat(32);
     await createAndMigrateVault('user:a');
@@ -196,10 +196,7 @@ it('retains a crash-only private workout witness in an explicit partial backup w
     expect(backup.recovery.device).toEqual({ [key]: source });
     expect(values.get(witness)).toBe(ciphertext);
     const exported = createBackup(backup.data, 'user:a', backup.coverage, backup.recovery);
-    const decoded = decodeImport(exported, 'user:a');
     expect((exported.recovery as { device: Record<string, string> }).device[key]).toBe(source);
-    expect(decoded.deviceWorkoutRaw).toBeNull();
-    expect(decoded.deviceDrafts).toEqual([]);
     expect(JSON.stringify(exported)).not.toContain('do-not-export');
     expect(JSON.stringify(exported)).not.toContain('foreign');
 });

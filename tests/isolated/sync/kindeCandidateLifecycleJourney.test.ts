@@ -17,7 +17,6 @@ import { acceptKindeCandidateInitialConsent } from '../../../src/lib/auth/kindeC
 import { readKindeCandidateAccess } from '../../../src/lib/auth/kindeCandidateClient';
 import { readKindeCandidateIdentity } from '../../../src/lib/auth/kindeCandidateIdentity';
 import { prepareKindeCandidatePortableBackupJson } from '../../../src/lib/auth/kindeCandidatePortableBackup';
-import { restoreKindeCandidateBackup } from '../../../src/lib/auth/kindeCandidateRestore';
 import { prepareKindeCandidateOwner } from '../../../src/lib/sync/kindeCandidateOwnerBootstrap';
 import { deliverKindeCandidateJournal } from '../../../src/lib/sync/kindeCandidateJournalBridge';
 import { commitDomainOperations } from '../../../src/lib/sync/localDomainCommit';
@@ -86,7 +85,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe('CF-05 synthetic Kinde consent, ciphertext, second device and portable restore', () => {
+describe('CF-05 synthetic Kinde consent, ciphertext, second device and readable export', () => {
     it('preserves cloud, local offline and owner boundaries across the full candidate journey', async () => {
         const fixture = await createCloudKeyHttpFixture([uid, otherUid]);
         try {
@@ -157,20 +156,6 @@ describe('CF-05 synthetic Kinde consent, ciphertext, second device and portable 
             expect(seen).toContain('/v1/cloud-key/sync');
             expect(seen).toContain('/v1/sync/commit');
 
-            const foreignRequests: string[] = [];
-            const foreign = browser(fixture, otherUid, foreignRequests);
-            await expect(readKindeCandidateIdentity(foreign)).resolves.toMatchObject({
-                kind: 'email-verified', principal: { uid: otherUid },
-            });
-            const beforeForeign = foreignRequests.length;
-            await expect(restoreKindeCandidateBackup({
-                ...foreign, expected: { ...expected, uid: otherUid },
-                backup: JSON.parse(file.json) as unknown,
-            })).rejects.toThrow();
-            expect(foreignRequests).toHaveLength(beforeForeign);
-            expect(readVaultControl('user:' + otherUid)).toBeNull();
-            expect(fixture.count('sync_documents', otherUid)).toBe(0);
-
             // Simulate a new browser profile with an independently issued
             // session: neither the first DEK nor its pending journal survives.
             lockAllVaults();
@@ -200,19 +185,6 @@ describe('CF-05 synthetic Kinde consent, ciphertext, second device and portable 
             expect(cloudOnly?.replica?.replicaId).not.toBe(firstReplicaId);
             expect(fixture.count('sync_receipts', uid)).toBe(1);
 
-            // Explicit Schema 3 restore recovers the offline edit and only
-            // reports a cloud success after the verified second D1 receipt.
-            await expect(restoreKindeCandidateBackup({
-                ...second, expected, backup: JSON.parse(file.json) as unknown,
-            })).resolves.toEqual({ kind: 'cloud-acknowledged' });
-            await unlockVaultForOwner(owner);
-            const recovered = await readLocal(owner);
-            expect(recovered?.data.profile?.height).toBe('193');
-            expect(recovered?.baseline.profile?.height).toBe('193');
-            expect(recovered?.data.legalConsent).toEqual(legal);
-            expect(recovered?.pending).toEqual([]);
-            expect(recovered?.cloudflareDelivery).toBeUndefined();
-            expect(fixture.count('sync_receipts', uid)).toBe(2);
             expect(fixture.count('sync_documents', uid)).toBe(1);
             const cloud = fixture.sqlite.prepare(
                 'SELECT envelope_json FROM sync_documents WHERE uid=? AND path=?',

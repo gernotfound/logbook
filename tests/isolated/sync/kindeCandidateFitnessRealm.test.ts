@@ -15,7 +15,6 @@ import { createKindeArchiveContinuity } from '../../../src/lib/sync/kindeArchive
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
 import { requiredUpdateRecoveryRegistry } from '../../../src/lib/sync/requiredUpdateRecovery';
 import { readStableDeviceRecovery } from '../../../src/lib/backupDeviceSnapshot';
-import { selectBackupDeviceDrafts } from '../../../src/lib/backupDeviceDraftSelection';
 import { registerKindeCandidateFitnessRealmTestSetup, uid, owner, expected, browser } from './kindeCandidateFitnessRealmFixture';
 
 let online: boolean;
@@ -131,7 +130,6 @@ describe('Kinde fitness realm: workout and cycle draft recovery (no Account/glob
                 try {
                     const device = readStableDeviceRecovery(owner);
                     expect(device[draftName]).toContain('Nota sintetica della serie');
-                    expect(selectBackupDeviceDrafts({ device })).toEqual([]);
                 } finally { grant.release(); }
             } finally { first.close(); }
 

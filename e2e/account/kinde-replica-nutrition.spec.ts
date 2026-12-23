@@ -12,17 +12,17 @@ test('reconciles nutrition planning from the Kinde form and replicates it to a s
         await first.bringToFront();
         await mountKindePlanning(first);
         const save = first.getByRole('button', { name: 'Salva pianificazione' });
-        const restore = first.getByRole('heading', { name: 'Ripristina backup account' });
+        const shareImport = first.getByRole('heading', { name: 'Importa esercizi e schede' });
         await expect(save).toHaveCount(0);
-        await expect(restore).toHaveCount(0);
+        await expect(shareImport).toHaveCount(0);
         await first.getByRole('button', { name: 'Apri impostazioni' }).click();
         await first.getByRole('button', { name: /Dati e backup/ }).click();
-        await expect(restore).toBeVisible();
+        await expect(shareImport).toBeVisible();
         await first.getByRole('button', { name: 'Torna alle impostazioni' }).click();
         await first.getByRole('button', { name: 'Torna alla gestione account' }).click();
         await openKindeAccountArchive(first, 'nutrition', 'Pianificazione');
         await first.getByLabel(/Giorni ON/).fill('3');
-        await expect(restore).toHaveCount(0);
+        await expect(shareImport).toHaveCount(0);
         await first.getByRole('textbox', { name: /Note/ }).fill('Pianificazione sintetica');
         await save.click();
         const pending = first.getByText('Salvataggio online non confermato');
@@ -46,10 +46,10 @@ test('reconciles nutrition planning from the Kinde form and replicates it to a s
 
         await closeKindeAccountArchive(first);
         await expect(save).toHaveCount(0);
-        await expect(restore).toHaveCount(0);
+        await expect(shareImport).toHaveCount(0);
         await first.getByRole('button', { name: 'Apri impostazioni' }).click();
         await first.getByRole('button', { name: /Dati e backup/ }).click();
-        await expect(restore).toBeVisible();
+        await expect(shareImport).toBeVisible();
     }, { planningUi: true });
 });
 

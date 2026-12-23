@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TrainingCycleSchema, WorkoutSessionSchema } from '../../../src/lib/schema';
-import { createBackup, decodeImport } from '../../../src/lib/backup';
+import { createBackup, verifyBackupBusiness } from '../../../src/lib/backup';
 import { buildShareExportData } from '../../../src/lib/export';
 import { mergeUserData } from '../../../src/lib/merge';
 import type { TrainingCycle, UserData } from '../../../src/types';
@@ -56,8 +56,8 @@ describe('training cycle strategy schema', () => {
         expect(shared.trainingCycles[0].strategy).toEqual(cycle.strategy);
 
         const backup = createBackup(data, 'owner-1');
-        const decoded = decodeImport(JSON.parse(JSON.stringify(backup)), 'owner-1');
-        expect((decoded.data.trainingCycles as TrainingCycle[])[0].strategy).toEqual(cycle.strategy);
+        const verified = verifyBackupBusiness(JSON.parse(JSON.stringify(backup)));
+        expect(verified.trainingCycles?.[0].strategy).toEqual(cycle.strategy);
 
         const merged = mergeUserData({ trainingCycles: [] }, data);
         expect(merged.trainingCycles?.[0]?.strategy).toEqual(cycle.strategy);
@@ -140,8 +140,8 @@ describe('training cycle strategy schema', () => {
         expect(shared.trainingCycles[0].strategy).toEqual(cycle.strategy);
 
         const backup = createBackup(data, 'owner-1');
-        const decoded = decodeImport(JSON.parse(JSON.stringify(backup)), 'owner-1');
-        expect((decoded.data.trainingCycles as TrainingCycle[])[0].strategy).toEqual(cycle.strategy);
+        const verified = verifyBackupBusiness(JSON.parse(JSON.stringify(backup)));
+        expect(verified.trainingCycles?.[0].strategy).toEqual(cycle.strategy);
 
         const merged = mergeUserData({ trainingCycles: [] }, data);
         expect(merged.trainingCycles?.[0]?.strategy).toEqual(cycle.strategy);

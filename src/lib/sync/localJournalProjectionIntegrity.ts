@@ -51,7 +51,7 @@ export async function assertDurableProjection(current: UserData, desired: UserDa
         const missing = findLossyNormalization(normalizedDesired, normalizedReplay);
         const unexpected = findLossyNormalization(normalizedReplay, normalizedDesired);
         const path = (missing ?? unexpected ?? []).join('.') || '<root>';
-        throw new Error(`Backup non rappresentabile dal journal corrente (${path}): ripristino annullato.`);
+        throw new Error(`Dati non rappresentabili dal journal corrente (${path}): importazione annullata.`);
     }
 }
 

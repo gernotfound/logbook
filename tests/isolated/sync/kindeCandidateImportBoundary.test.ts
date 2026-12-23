@@ -10,7 +10,6 @@ import { deliverKindeCandidateJournal } from '../../../src/lib/sync/kindeCandida
 import { stageCloudflareReplicaClaim, resumeCloudflareReplicaClaim } from '../../../src/lib/sync/cloudReplicaClaimRecovery';
 import { openKindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { useKindeCandidateFitnessLifecycle } from '../../../src/contexts/auth/useKindeCandidateFitnessLifecycle';
-import { restoreKindeCandidateBackup } from '../../../src/lib/auth/kindeCandidateRestore';
 import { withdrawKindeCandidateHealthConsent } from '../../../src/lib/auth/kindeCandidateWithdrawal';
 
 describe('Kinde D1 account modules do not import legacy Account', () => {
@@ -22,7 +21,6 @@ describe('Kinde D1 account modules do not import legacy Account', () => {
         expect(typeof resumeCloudflareReplicaClaim).toBe('function');
         expect(typeof openKindeCandidateFitnessRealm).toBe('function');
         expect(typeof useKindeCandidateFitnessLifecycle).toBe('function');
-        expect(typeof restoreKindeCandidateBackup).toBe('function');
         expect(typeof withdrawKindeCandidateHealthConsent).toBe('function');
     });
 });

@@ -7,7 +7,7 @@
   "vars": {
     "API_ORIGIN": "https://candidate.invalid",
     "CONSENT_PRIVACY_VERSION": "2.3.0",
-    "CONSENT_TERMS_VERSION": "2.2.0"
+    "CONSENT_TERMS_VERSION": "2.3.0"
   },
   "d1_databases": [
     {

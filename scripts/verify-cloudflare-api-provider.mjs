@@ -17,7 +17,7 @@ const DATA_WORKER_NAME = 'thelogbook-api-isolated';
 const LEGAL_BINDINGS = [
   ['API_ORIGIN', 'https://thelogbook.me'],
   ['CONSENT_PRIVACY_VERSION', '2.3.0'],
-  ['CONSENT_TERMS_VERSION', '2.2.0'],
+  ['CONSENT_TERMS_VERSION', '2.3.0'],
 ];
 // The pre-deploy gate may also observe AuthGate without RECOVERY_DB while
 // the inert binding rollout is pending. Strict readback requires both D1s.
@@ -26,8 +26,8 @@ const LEGAL_BINDINGS = [
 // Every legal version bump must move the deployed pair here, or the release stops.
 const PRIOR_LEGAL_BINDINGS = [
   ['API_ORIGIN', 'https://thelogbook.me'],
-  ['CONSENT_PRIVACY_VERSION', '2.2.0'],
-  ['CONSENT_TERMS_VERSION', '2.1.0'],
+  ['CONSENT_PRIVACY_VERSION', '2.3.0'],
+  ['CONSENT_TERMS_VERSION', '2.2.0'],
 ];
 
 // The deploy token is scoped to Workers only. D1 schema and jurisdiction

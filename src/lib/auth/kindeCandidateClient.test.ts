@@ -108,7 +108,7 @@ describe('candidate first-party Kinde client boundary', () => {
             legalConsent: {
                 hasAcceptedTerms: true, hasAcceptedHealthData: true,
                 acceptedAt: '2026-11-14T10:00:00.000Z',
-                privacyVersion: '2.3.0', termsVersion: '2.2.0',
+                privacyVersion: '2.3.0', termsVersion: '2.3.0',
             },
         });
         const oldLegal = responses(reply(session(A, 1, 1)), reply({

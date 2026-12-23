@@ -1,9 +1,7 @@
 import equal from 'fast-deep-equal';
-import { createBackup, decodeImport, prepareImport } from '../backup';
+import { createBackup, verifyBackupBusiness } from '../backup';
 import { readStableDeviceRecovery } from '../backupDeviceSnapshot';
 import { getCachedCatalog } from '../catalog/catalogService';
-import { UserDataSchema } from '../schema';
-import type { UserData } from '../../types';
 import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError, readPinnedKindeFitnessAccess } from './kindeCandidateClient';
 import { isKindeSessionDeadlineCurrent } from './kindeCandidateSessionDeadline';
 import { withKindeOnlineEditConnection } from './kindeBrowserLifecycle';
@@ -143,10 +141,7 @@ async function prepareOnlineExport(options: Options, mode: Mode): Promise<Export
                     cloudCheckpoint: { revision: cloud.revision, fenceEpoch: cloud.fenceEpoch,
                         consentRevision: cloud.consentRevision, recoveryGeneration: cloud.recoveryGeneration },
                 }, 4);
-                const decoded = decodeImport(backup, owner);
-                const clean = UserDataSchema.parse({ legalConsent: access.legalConsent }) as unknown as UserData;
-                const rehearsal = prepareImport(clean, decoded.data, 'restore', decoded.coverage);
-                if (!equal(comparablePortableBusiness(rehearsal.data), comparablePortableBusiness(data))) fail();
+                if (!equal(comparablePortableBusiness(verifyBackupBusiness(backup)), comparablePortableBusiness(data))) fail();
                 json = serialize(backup);
             } else {
                 json = serialize({ ...evidence, cloud, coverage: { ...evidence.coverage, cloudCompleteAtObservedRevision: true } });
