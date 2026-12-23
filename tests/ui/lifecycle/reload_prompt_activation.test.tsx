@@ -48,7 +48,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('a chunk failure verifies local data and activates the new worker via the same update path', async () => {
-    await prepareUnlockedTestArchive('user:test-user-id');
+    await prepareUnlockedTestArchive('guest');
     const barrier = vi.spyOn(reloadBarrierModule, 'prepareForReload');
     vi.mocked(useRegisterSW).mockReturnValue({
       needRefresh: [false, mockSetNeedRefresh],
@@ -64,7 +64,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('never activates an update when an existing encrypted archive loses its vault control', async () => {
-    const owner = 'user:test-user-id';
+    const owner = 'guest';
     await prepareUnlockedTestArchive(owner);
     const userData = UserDataSchema.parse({ profile: { height: '181' } }) as unknown as UserData;
     await initializeLocal(owner, userData);
@@ -137,7 +137,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('a dirty buffered field leaves a sealed owner-scoped recovery copy before session invalidation', async () => {
-    const owner = 'user:test-user-id';
+    const owner = 'guest';
     await prepareUnlockedTestArchive(owner);
     localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
     const update = vi.fn();
@@ -180,7 +180,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('R2: Clicking "Aggiorna" uses the explicit SW activation and durable reload path', async () => {
-    await prepareUnlockedTestArchive('user:test-user-id');
+    await prepareUnlockedTestArchive('guest');
     vi.mocked(useRegisterSW).mockReturnValue({
       needRefresh: [true, mockSetNeedRefresh],
       offlineReady: [false, vi.fn()],
@@ -351,7 +351,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('slow worker activation offers cancellation without a false failure', async () => {
-    await prepareUnlockedTestArchive('user:test-user-id');
+    await prepareUnlockedTestArchive('guest');
     vi.mocked(useRegisterSW).mockReturnValue({
       needRefresh: [true, mockSetNeedRefresh],
       offlineReady: [false, vi.fn()],

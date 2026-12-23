@@ -32,8 +32,6 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         expect(vi.mocked(openKindeCandidateFitnessRealm).mock.calls[0][0]).toMatchObject({
             expected: snapshot.principal,
         });
-        expect(authenticatedIdentitySource.hasReader()).toBe(false);
-        expect(authenticatedIdentitySource.readUid()).toBeNull();
     });
 
     it('selects only the P4 realm when the build selects P4, never falls back to P3', async () => {
@@ -104,7 +102,6 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
             await expect(result.current.open()).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
         });
         expect(vi.mocked(openKindeCandidateFitnessRealm)).toHaveBeenCalledTimes(1);
-        expect(authenticatedIdentitySource.readUid()).toBeNull();
     });
 
     it('refuses an old asynchronous open after unmount or a session replacement', async () => {
@@ -126,7 +123,6 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         });
         expect(fake.close).toHaveBeenCalledTimes(1);
         expect(result.current.state.phase).toBe('closed');
-        expect(authenticatedIdentitySource.readUid()).toBeNull();
     });
 
     it('classifies a late refusal after a foreground invalidation as an interrupted observation', async () => {
@@ -163,7 +159,6 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
             await expect(pending).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
         });
         expect(fake.close).toHaveBeenCalledTimes(1);
-        expect(authenticatedIdentitySource.hasReader()).toBe(false);
     });
 
 });

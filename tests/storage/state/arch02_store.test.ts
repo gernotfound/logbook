@@ -13,11 +13,11 @@ describe('ARCH-02: createSyncSlice', () => {
     beforeEach(async () => {
         vi.clearAllMocks();
         // AEAD provisioning uses real asynchronous Web Crypto before timer virtualization.
-        await prepareUnlockedTestArchive('user:test-user-id');
+        await prepareUnlockedTestArchive('guest');
         vi.useFakeTimers();
         
         useAppStore.setState({
-            dataOwner: 'user:test-user-id',
+            dataOwner: 'guest',
             userData: {
                 profile: {},
                 library: [],

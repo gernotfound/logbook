@@ -32,7 +32,7 @@ describe('R3: Zustand saveUserData Error Rejection & Debouncing Suite', () => {
 
     beforeEach(async () => {
         useAppStore.getState().resetStore();
-        await prepareUnlockedTestArchive('user:test-user-id');
+        await prepareUnlockedTestArchive('guest');
         vi.useFakeTimers();
         vi.clearAllMocks();
     });
@@ -83,7 +83,7 @@ describe('R3: Zustand saveUserData Error Rejection & Debouncing Suite', () => {
             expect(useAppStore.getState().saveError).toBe(networkError.message);
             expect(useAppStore.getState().syncing).toBe(false);
             // A failed cloud result must not be mistaken for a failed local commit.
-            expect((await readLocal('user:test-user-id'))?.data.profile?.height).toBe('175');
+            expect((await readLocal('guest'))?.data.profile?.height).toBe('175');
         });
 
         it('fails closed if the DB adapter unexpectedly rejects instead of returning SyncResult', async () => {
@@ -103,12 +103,12 @@ describe('R3: Zustand saveUserData Error Rejection & Debouncing Suite', () => {
             expect(useAppStore.getState().syncHealth).toBe('failed');
             expect(useAppStore.getState().saveError).toBe(unexpectedError.message);
             expect(useAppStore.getState().syncing).toBe(false);
-            expect((await readLocal('user:test-user-id'))?.data.profile?.height).toBe('175');
+            expect((await readLocal('guest'))?.data.profile?.height).toBe('175');
         });
 
         it('supports updater function syntax and resolves with SyncResult on success', async () => {
             vi.spyOn(DB, 'saveUserData').mockResolvedValueOnce({ ok: true, status: 'synced' });
-            useAppStore.setState({ userData: mockUserData1, dataOwner: 'user:test-user-id' });
+            useAppStore.setState({ userData: mockUserData1, dataOwner: 'guest' });
 
             const savePromise = useAppStore.getState().saveUserData((prev) => ({
                 ...(prev as UserData),
@@ -154,7 +154,7 @@ describe('R3: Zustand saveUserData Error Rejection & Debouncing Suite', () => {
             }), expect.any(Number));
             expect(useAppStore.getState().syncing).toBe(false);
             expect(useAppStore.getState().saveError).toBeNull();
-            expect((await readLocal('user:test-user-id'))?.data.profile?.height).toBe('185');
+            expect((await readLocal('guest'))?.data.profile?.height).toBe('185');
         });
 
     });
@@ -196,7 +196,7 @@ describe('R3: Zustand saveUserData Error Rejection & Debouncing Suite', () => {
             expect(result).toEqual({ ok: true, status: 'synced' });
             expect(useAppStore.getState().saveError).toBeNull();
             expect(useAppStore.getState().syncing).toBe(false);
-            expect((await readLocal('user:test-user-id'))?.data.profile?.height).toBe('180');
+            expect((await readLocal('guest'))?.data.profile?.height).toBe('180');
         });
 
     });

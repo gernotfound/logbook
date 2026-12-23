@@ -38,7 +38,6 @@ const catalog: CachedGlobalCatalog = {
 };
 
 beforeEach(async () => {
-    releaseSyntheticOwner = authenticatedIdentitySource.install(readSyntheticOwner);
     lockAllVaults();
     localStorage.clear();
     await clear();

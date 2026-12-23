@@ -7,7 +7,7 @@ import { advanceLocalConsentRevisionIfClean, initializeLocal, commitLocal, readL
 import type { UserData } from '../../src/types';
 
 const initialData = () => UserDataSchema.parse({ profile: { height: '175' } }) as unknown as UserData;
-const owner = 'user:test-user-id';
+const owner = 'guest';
 
 beforeEach(() => {
   lockAllVaults();

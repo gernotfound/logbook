@@ -38,7 +38,6 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
             patch: { height: '191' },
         });
         expect(result.current.profile.height).toBe('191');
-        expect(authenticatedIdentitySource.hasReader()).toBe(false);
     });
 
     it('keeps a locally durable Kinde edit distinct from cloud ACK until trusted reconciliation', async () => {
@@ -85,7 +84,6 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         await act(async () => { await result.current.profile.handleSaveProfile(); });
         expect(fake.submit).not.toHaveBeenCalled();
         expect(fake.close).toHaveBeenCalledTimes(1);
-        expect(authenticatedIdentitySource.readUid()).toBeNull();
     });
 
     it('edits and reconciles nutrition planning through the Kinde realm without a legacy writer', async () => {
@@ -133,7 +131,6 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         await act(async () => { rerender(<Candidate session={confirmed(2)} />); });
         expect(screen.queryByRole('status')).toBeNull();
         expect(screen.queryByRole('textbox', { name: /Note/ })).toBeNull();
-        expect(authenticatedIdentitySource.hasReader()).toBe(false);
     });
 
     it('keeps planning locally pending when D1 has not acknowledged its journal', async () => {
@@ -188,6 +185,5 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         expect(result.current.state.phase).toBe('ready');
         expect(openKindeCandidateFitnessRealm).toHaveBeenCalledTimes(2);
         expect(fake.submit).toHaveBeenCalledTimes(1);
-        expect(authenticatedIdentitySource.hasReader()).toBe(false);
     });
 });

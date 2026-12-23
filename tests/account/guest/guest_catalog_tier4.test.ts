@@ -131,7 +131,7 @@ describe('Integration Suite: Guest Mode & Global Catalog Resolution', () => {
         });
 
         it('T4.2: Persistence isolation: DB.saveUserData serializes ONLY custom deltas, never the global seed items', async () => {
-            await prepareUnlockedTestArchive('user:test-user-id');
+            await prepareUnlockedTestArchive('guest');
             // Local fixture catalog (seed is empty — commit e61a133).
             // We inject 5 global exercises + 5 global foods to make the "stripping" behavior observable.
             const globalExFixture: CatalogExercise[] = Array.from({ length: 5 }, (_, i) => ({
@@ -240,7 +240,7 @@ describe('Integration Suite: Guest Mode & Global Catalog Resolution', () => {
         });
 
         it('T4.3: Merging guest deltas into an empty cloud document avoids seed bloat', async () => {
-            await prepareUnlockedTestArchive('user:test-user-id');
+            await prepareUnlockedTestArchive('guest');
             const seed = getSeedCatalog();
             await saveCatalogToCache(seed);
 

@@ -95,16 +95,6 @@ export function registerGuestTransitionGateFixture(
             setReservation({ kind: 'own-tab', intent, expired: false });
             return intent;
         });
-        vi.mocked(inspectKindeGuestReconciliationCandidate).mockResolvedValue({
-            kind: 'guest-business-comparison-observed', guestCiphertextMatchesEscrow: false,
-            comparison: {
-                kind: 'business-different', rootFieldsChanged: 2,
-                workouts: { additions: 1, edits: 1, removals: 0 },
-                nutritionDays: { additions: 0, edits: 0, removals: 1 },
-                unclassifiedChanges: false,
-            },
-            localAccountComparison: null,
-        });
         vi.mocked(cancelKindeGuestTransferSafely).mockImplementation(async () => {
             setReservation({ kind: 'absent' });
         });

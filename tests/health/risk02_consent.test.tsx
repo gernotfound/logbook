@@ -12,10 +12,10 @@ describe('RISK-02: Legal Consent Lifecycle', () => {
     beforeEach(async () => {
         vi.clearAllMocks();
         vi.restoreAllMocks();
-        await prepareUnlockedTestArchive('user:test-user-id');
+        await prepareUnlockedTestArchive('guest');
         // Reset store con dati fittizi
         useAppStore.setState({
-            dataOwner: 'user:test-user-id',
+            dataOwner: 'guest',
             userData: defaultUserDataFallback,
             localWorkout: null,
             saveError: null,
@@ -85,8 +85,8 @@ describe('RISK-02: Legal Consent Lifecycle', () => {
             const operation = useAppStore.getState().submitLegalConsent(mockConsent)
                 .then(() => undefined, (error: unknown) => error);
             await waitFor(() => expect(DB.saveUserData).toHaveBeenCalledTimes(1));
-            const key = 'logbook:v2:user:test-user-id';
-            const before = await readLocal('user:test-user-id');
+            const key = 'logbook:v2:guest';
+            const before = await readLocal('guest');
             const encrypted = await get(key);
             expect(encrypted).toMatch(/^tlb-sealed:v1:/);
             expect(before?.pending.some(op => op.path[0] === 'legalConsent')).toBe(true);
@@ -103,7 +103,7 @@ describe('RISK-02: Legal Consent Lifecycle', () => {
 
             expect(await operation).toBeInstanceOf(Error);
             expect(await get(key)).toBe(encrypted);
-            expect(await readLocal('user:test-user-id')).toEqual(before);
+            expect(await readLocal('guest')).toEqual(before);
             expect(useAppStore.getState().userData?.legalConsent).toBeUndefined();
         },
     );
@@ -142,10 +142,10 @@ describe('RISK-02: ConsentOverlay UI Behavior', () => {
     beforeEach(async () => {
         vi.clearAllMocks();
         vi.restoreAllMocks();
-        await prepareUnlockedTestArchive('user:test-user-id');
+        await prepareUnlockedTestArchive('guest');
         useDialogStore.setState({ isOpen: false, message: '' });
         useAppStore.setState({
-            dataOwner: 'user:test-user-id',
+            dataOwner: 'guest',
             userData: defaultUserDataFallback,
             localWorkout: null,
             saveError: null,

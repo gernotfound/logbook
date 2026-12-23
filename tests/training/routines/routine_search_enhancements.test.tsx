@@ -226,7 +226,7 @@ describe('Routine exercise search', () => {
             });
 
             it('T2.4.3b: repeated routine exercise identities fail validation without locking the local archive', async () => {
-                await prepareUnlockedTestArchive('user:test-user-id');
+                await prepareUnlockedTestArchive('guest');
                 const owner = captureSession().owner;
                 const initialData = { ...emptyUserData, routines: [] };
                 delete idbStore['logbook:v2:' + owner];

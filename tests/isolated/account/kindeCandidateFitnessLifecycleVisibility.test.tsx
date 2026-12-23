@@ -26,7 +26,6 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
             act(() => { vi.advanceTimersByTime(1000); });
             expect(result.current.state.phase).toBe('closed');
             expect(fake.close).toHaveBeenCalledTimes(1);
-            expect(authenticatedIdentitySource.hasReader()).toBe(false);
         } finally { vi.useRealTimers(); }
     });
 

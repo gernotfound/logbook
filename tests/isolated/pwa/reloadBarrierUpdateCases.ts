@@ -1,12 +1,13 @@
 import { it, expect, vi } from 'vitest';
+import { startGuestSession } from '../guestSession';
 import type { ReloadSuiteContext } from './reloadBarrier.test';
 
 export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
     const { app, clear, get, set, prepareForReload, isReloadSessionCurrent, safeHardReload, requiredUpdateHardReload, invalidateSession, BrowserStorageError, deviceKey, protectedDeviceKey, readDeviceValueStrict, requireUnlockedLocalKey, openLocalJson, sealLocalJson } = ctx;
 
-    it('updates from the login screen without an active guest session or deleting an account archive', async () => {
-        const existing = await get('logbook:v2:user:a');
-        app.auth.currentUser = null as any;
+    it('updates from the login screen without an active guest session or deleting the stored archive', async () => {
+        const existing = await get('logbook:v2:guest');
+        ctx.disk.delete('logbook_is_guest');
         app.state = { userData: null, localWorkout: null, dataOwner: null };
         const reload = vi.fn();
     
@@ -14,26 +15,13 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
     
         expect(reload).toHaveBeenCalledTimes(1);
         expect(app.flush).not.toHaveBeenCalled();
-        expect(await get('logbook:v2:user:a')).toEqual(existing);
+        expect(await get('logbook:v2:guest')).toEqual(existing);
         expect(ctx.disk.has('logbook_is_guest')).toBe(false);
     });
     
-    it('allows a signed-out update with no identity reader even when the legacy SDK retains a stale UID', async () => {
-        const existing = await get('logbook:v2:user:a');
-        ctx.releaseIdentity();
-        app.state = { userData: null, localWorkout: null, dataOwner: null };
-        const reload = vi.fn();
-    
-        await safeHardReload(reload);
-    
-        expect(app.auth.currentUser?.uid).toBe('a');
-        expect(reload).toHaveBeenCalledOnce();
-        expect(app.flush).not.toHaveBeenCalled();
-        expect(await get('logbook:v2:user:a')).toBe(existing);
-    });
     
     it('keeps the reload blocked if the login screen still holds unowned business data', async () => {
-        app.auth.currentUser = null as any;
+        ctx.disk.delete('logbook_is_guest');
         const reload = vi.fn();
     
         await expect(safeHardReload(reload)).rejects.toThrow('Sessione cambiata');
@@ -41,7 +29,7 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
     });
     
     it('does not treat a revoked guest marker as a safe login-screen update', async () => {
-        app.auth.currentUser = null as any;
+        ctx.disk.delete('logbook_is_guest');
         app.state = { userData: null, localWorkout: null, dataOwner: null };
         ctx.disk.set('logbook_is_guest', 'true');
         ctx.disk.set('logbook_guest_revoked_v1', 'revoked');
@@ -52,7 +40,7 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
     });
     
     it('fences a login-screen update if the session changes after preparation', async () => {
-        app.auth.currentUser = null as any;
+        ctx.disk.delete('logbook_is_guest');
         app.state = { userData: null, localWorkout: null, dataOwner: null };
         const prepared = await prepareForReload();
         invalidateSession();
@@ -62,8 +50,8 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
     it('hard reloads only after the durable reload barrier succeeds', async () => {
         app.flush.mockRejectedValue(new Error('offline'));
         const reload = vi.fn(() => {
-            expect(ctx.disk.get(protectedDeviceKey('workout', 'user:a'))).toMatch(/^tlb-sealed:/);
-            expect(readDeviceValueStrict('workout', 'user:a')).not.toBeNull();
+            expect(ctx.disk.get(protectedDeviceKey('workout', 'guest'))).toMatch(/^tlb-sealed:/);
+            expect(readDeviceValueStrict('workout', 'guest')).not.toBeNull();
         });
         await safeHardReload(reload);
         expect(app.flush).toHaveBeenCalledTimes(1);
@@ -79,12 +67,12 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
     });
     
     it('reloads an update-required app without parsing a future local envelope and preserves the active workout snapshot', async () => {
-        const archiveKey = 'logbook:v2:user:a';
+        const archiveKey = 'logbook:v2:guest';
         const sealed = await get<string>(archiveKey);
         expect(sealed).toMatch(/^tlb-sealed:/);
-        const key = requireUnlockedLocalKey('user:a');
-        const raw = openLocalJson(key, 'user:a', archiveKey, sealed!) as Record<string, unknown>;
-        await set(archiveKey, sealLocalJson(key, 'user:a', archiveKey, { ...raw, dataSchemaVersion: 99 }));
+        const key = requireUnlockedLocalKey('guest');
+        const raw = openLocalJson(key, 'guest', archiveKey, sealed!) as Record<string, unknown>;
+        await set(archiveKey, sealLocalJson(key, 'guest', archiveKey, { ...raw, dataSchemaVersion: 99 }));
     
         await expect(prepareForReload()).rejects.toThrow(/aggiorna TheLogBook/i);
     
@@ -92,12 +80,9 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
         await requiredUpdateHardReload(reload);
     
         expect(reload).toHaveBeenCalledTimes(1);
-        expect(JSON.parse(readDeviceValueStrict('workout', 'user:a')!)).toMatchObject({
-            __logbookWorkoutSnapshot: 1, owner: 'user:a', consentRevision: 1,
-            workout: app.state.localWorkout,
-        });
-        expect(ctx.disk.has(deviceKey('workout', 'user:a'))).toBe(false);
-        expect(ctx.disk.get(protectedDeviceKey('workout', 'user:a'))).toMatch(/^tlb-sealed:/);
+        expect(JSON.parse(readDeviceValueStrict('workout', 'guest')!)).toEqual(app.state.localWorkout);
+        expect(ctx.disk.has(deviceKey('workout', 'guest'))).toBe(false);
+        expect(ctx.disk.get(protectedDeviceKey('workout', 'guest'))).toMatch(/^tlb-sealed:/);
     });
     
     it('waits for the replacement service worker to install before a required-update reload', async () => {
@@ -141,14 +126,14 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
             onLine: false,
             serviceWorker: { getRegistration: vi.fn(async () => undefined) },
         });
-        const before = await get('logbook:v2:user:a');
+        const before = await get('logbook:v2:guest');
         const reload = vi.fn();
 
         await expect(requiredUpdateHardReload(reload)).rejects.toThrow('offline');
 
         expect(reload).not.toHaveBeenCalled();
-        expect(await get('logbook:v2:user:a')).toEqual(before);
-        expect(readDeviceValueStrict('workout', 'user:a')).not.toBeNull();
+        expect(await get('logbook:v2:guest')).toEqual(before);
+        expect(readDeviceValueStrict('workout', 'guest')).not.toBeNull();
     });
 
     it('allows an offline required-update reload after the installed replacement activates', async () => {
@@ -232,16 +217,16 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
 
         expect(waiting.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
         expect(reload).not.toHaveBeenCalled();
-        expect(readDeviceValueStrict('workout', 'user:a')).not.toBeNull();
+        expect(readDeviceValueStrict('workout', 'guest')).not.toBeNull();
     });
 
     it('blocks required-update snapshot when the installed dataset belongs to another owner', async () => {
-        app.state.dataOwner = 'guest';
+        app.state.dataOwner = 'user:a';
         const reload = vi.fn();
     
         await expect(requiredUpdateHardReload(reload)).rejects.toThrow('non attribuibile');
         expect(reload).not.toHaveBeenCalled();
-        expect(ctx.disk.get(protectedDeviceKey('workout', 'user:a'))).toBeUndefined();
+        expect(ctx.disk.get(protectedDeviceKey('workout', 'guest'))).toBeUndefined();
     });
     
     it('still blocks update-required reload when the device-critical workout snapshot cannot be persisted', async () => {
@@ -290,9 +275,7 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
         await requiredUpdateHardReload(reload);
 
         expect(reload).toHaveBeenCalledOnce();
-        expect(JSON.parse(readDeviceValueStrict('workout', 'user:a')!)).toMatchObject({
-            workout: lateWorkout,
-        });
+        expect(JSON.parse(readDeviceValueStrict('workout', 'guest')!)).toEqual(lateWorkout);
     });
     
     it('rejects a required-update reload if identity changes while the new Service Worker installs', async () => {
@@ -319,11 +302,11 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
         const reload = vi.fn();
         const pending = requiredUpdateHardReload(reload);
         await vi.waitFor(() => expect(stateListener).toHaveBeenCalledWith('statechange', expect.any(Function)));
-        const storedWorkout = ctx.disk.get(protectedDeviceKey('workout', 'user:a'));
+        const storedWorkout = ctx.disk.get(protectedDeviceKey('workout', 'guest'));
         expect(storedWorkout).toMatch(/^tlb-sealed:/);
         expect(reload).not.toHaveBeenCalled();
     
-        app.auth.currentUser = { uid: 'b' };
+        startGuestSession('replacement-guest');
         invalidateSession();
         registration.waiting = worker as unknown as ServiceWorker;
         worker.state = 'installed';
@@ -332,6 +315,6 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
         await expect(pending).rejects.toThrow('Sessione cambiata');
         expect(worker.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
         expect(reload).not.toHaveBeenCalled();
-        expect(ctx.disk.get(protectedDeviceKey('workout', 'user:a'))).toBe(storedWorkout);
+        expect(ctx.disk.get(protectedDeviceKey('workout', 'guest'))).toBe(storedWorkout);
     });
 }

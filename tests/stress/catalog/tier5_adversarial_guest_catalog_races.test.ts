@@ -19,7 +19,7 @@ vi.mock('../../../src/lib/sync/session', async () => {
         storageOwner: () => {
             let guest = false;
             try { guest = localStorage.getItem('logbook_is_guest') === 'true'; } catch {}
-            return !guest ? 'user:test-user-id' : 'guest';
+            return !guest ? 'guest' : 'guest';
         }
     };
 });

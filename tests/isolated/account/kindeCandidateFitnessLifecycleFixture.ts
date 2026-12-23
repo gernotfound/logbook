@@ -3,7 +3,6 @@ import { cleanup } from '@testing-library/react';
 import type { KindeCandidateFitnessRealm, KindeCandidateFitnessSnapshot } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import type { useKindeAccountSession } from '../../../src/contexts/auth/useKindeAccountSession';
 import { openKindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
-import { releaseLegacyTestIdentityReader } from '../../setup';
 
 const uid = 'k_' + 'U'.repeat(43);
 export const owner = 'user:' + uid;
@@ -69,7 +68,6 @@ export function mockRealm() {
 
 export function registerKindeCandidateFitnessLifecycleFixture() {
     beforeEach(() => {
-    releaseLegacyTestIdentityReader();
     localStorage.clear();
     vi.mocked(openKindeCandidateFitnessRealm).mockReset();
 });

@@ -40,7 +40,7 @@ describe('audit regression: TrainingPlanning persistence failures', () => {
         dispatchDomainOperation.mockRejectedValue(new Error('write failed'));
         useAppStore.setState({
             userData: structuredClone(userData),
-            dataOwner: 'user:test-user-id',
+            dataOwner: 'guest',
             localPersistenceBlocked: false,
             compatibilityStatus: 'ok',
             dispatchDomainOperation
@@ -96,7 +96,7 @@ describe('audit regression: TrainingPlanning persistence failures', () => {
     });
 
     it('fails closed after the actual local archive update rejects before cloud sync', async () => {
-        await prepareUnlockedTestArchive('user:test-user-id');
+        await prepareUnlockedTestArchive('guest');
         const update = vi.mocked(updateIndexedDb);
         update.mockClear();
         update.mockRejectedValueOnce(new Error('IndexedDB quota exceeded'));

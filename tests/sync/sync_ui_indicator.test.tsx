@@ -119,7 +119,7 @@ describe('Sync UI — indicator', () => {
 
       test('T1.10d_R2: restart-style durable workout replay stays quiet while a workout is active', async () => {
         const { container } = await renderSettledApp();
-        const owner = 'user:test-user-id';
+        const owner = 'guest';
         const workout = {
           id: 'workout-replay-quiet',
           routineName: 'Replay quiet',

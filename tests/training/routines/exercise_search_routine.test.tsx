@@ -8,7 +8,7 @@ import { RoutineEditor } from '../../../src/components/Training/routines/Routine
 
     describe('3. RoutineEditor Integration with ExerciseSearchDropdown', () => {
         beforeEach(async () => {
-            await prepareUnlockedTestArchive('user:test-user-id');
+            await prepareUnlockedTestArchive('guest');
         });
 
         it('3.1: RoutineEditor contains ExerciseSearchDropdown instead of legacy select', () => {

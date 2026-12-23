@@ -21,7 +21,7 @@ describe('audit regression: emergency export local date', () => {
         };
         let backupBlob!: Blob;
         const before = useAppStore.getState();
-        useAppStore.setState({ userData, dataOwner: 'user:test-user-id' });
+        useAppStore.setState({ userData, dataOwner: 'guest' });
         vi.useFakeTimers();
         try {
             const date = vi.spyOn(dateUtils, 'getLocalDateString').mockReturnValue('2026-09-18');
@@ -74,7 +74,7 @@ describe('audit regression: emergency export local date', () => {
             dataSchemaVersion: CURRENT_DATA_SCHEMA,
             syncProtocolVersion: CURRENT_SYNC_PROTOCOL,
             type: 'backup',
-            owner: 'user:test-user-id',
+            owner: 'guest',
             coverage: { scope: 'device', months: [] },
             reason: 'logout-with-unsynced-data'
         });
@@ -92,7 +92,7 @@ describe('audit regression: emergency export local date', () => {
             throw new Error('Browser download denied');
         });
         try {
-            useAppStore.setState({ userData, dataOwner: 'user:test-user-id' });
+            useAppStore.setState({ userData, dataOwner: 'guest' });
             expect(() => Exporter.exportEmergencyJSON(userData)).toThrow('Browser download denied');
             expect(create).toHaveBeenCalledOnce();
             expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:blocked-emergency');
@@ -108,7 +108,7 @@ describe('audit regression: emergency export local date', () => {
         const stale = structuredClone(userData);
         const create = vi.spyOn(URL, 'createObjectURL');
         try {
-            useAppStore.setState({ userData, dataOwner: 'user:test-user-id' });
+            useAppStore.setState({ userData, dataOwner: 'guest' });
             expect(() => Exporter.exportEmergencyJSON(stale)).toThrow(/sessione cambiati/);
 
             useAppStore.setState({ dataOwner: 'guest' });

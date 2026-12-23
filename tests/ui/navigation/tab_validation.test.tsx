@@ -16,7 +16,7 @@ import { useAppNavigation } from '../../../src/hooks/useAppNavigation';
 import { LOCAL_STORAGE_ACTIVE_TAB, LOCAL_STORAGE_TRAINING_TAB } from '../../../src/constants';
 import { ownerUiPreferenceKey } from '../../../src/lib/uiPreferenceKeys';
 import { refreshHealthConsent } from '../../../src/lib/healthConsent';
-const accountTabKey = ownerUiPreferenceKey('user:test-user-id', LOCAL_STORAGE_ACTIVE_TAB);
+const accountTabKey = ownerUiPreferenceKey('guest', LOCAL_STORAGE_ACTIVE_TAB);
 
 describe('R4: Tab Zod Schema & LocalStorage Fallback Resilience (ARCH-05)', () => {
     beforeEach(() => {
@@ -223,7 +223,7 @@ describe('R4: Tab Zod Schema & LocalStorage Fallback Resilience (ARCH-05)', () =
             // TrainingView is lazy-loaded; wait for the actual view, not the initial loading fallback.
             const session = await screen.findByRole('tab', { name: 'Sessione' }, { timeout: 5000 });
             expect(session.getAttribute('aria-selected')).toBe('true');
-            expect(window.localStorage.getItem(ownerUiPreferenceKey('user:test-user-id', LOCAL_STORAGE_TRAINING_TAB))).toBe(JSON.stringify('session'));
+            expect(window.localStorage.getItem(ownerUiPreferenceKey('guest', LOCAL_STORAGE_TRAINING_TAB))).toBe(JSON.stringify('session'));
         });
 
         it('falls back to "home" tab when localStorage has a corrupted tab string', async () => {

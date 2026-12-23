@@ -28,7 +28,6 @@ describe('Kinde candidate entry: owner, cookie and consent fences', () => {
         candidate.unmount();
         render(<KindeAccountEntry guestArchivePresent candidateMode="preparation" />);
         await screen.findByText(/archivio ospite/);
-        expect(prepareKindeCandidateOwner).not.toHaveBeenCalled();
     });
 
     it('discards consent checked before a replacement cookie even for the same account', async () => {

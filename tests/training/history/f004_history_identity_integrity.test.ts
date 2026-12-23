@@ -69,7 +69,7 @@ describe('F-004 training history identity integrity', () => {
     });
 
     it('preserves the authenticated ciphertext when malformed history would be discarded on recovery', async () => {
-        const owner = 'user:test-user-id';
+        const owner = 'guest';
         await prepareUnlockedTestArchive(owner);
         const base = UserDataSchema.parse({}) as unknown as UserData;
         await initializeLocal(owner, base);

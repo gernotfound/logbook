@@ -62,7 +62,7 @@ describe('TrainingExercises decomposition parity', () => {
         const first = renderWithProviders(<TrainingExercises />);
         expect(screen.getByRole('button', { name: 'Crea esercizio' })).toBeDefined();
         fireEvent.click(screen.getByRole('button', { name: 'Crea esercizio' }));
-        expect(localStorage.getItem(ownerUiPreferenceKey('user:test-user-id', 'creating-exercise'))).toBe('true');
+        expect(localStorage.getItem(ownerUiPreferenceKey('guest', 'creating-exercise'))).toBe('true');
         first.unmount();
 
         if (!testAccountSession.currentUser) throw new Error('Test authentication fixture missing');

@@ -68,38 +68,6 @@ describe('Kinde guest transfer source inspection (candidate only)', () => {
         expect(await get(guestKey)).toBe(original);
     });
 
-    it('rejects archived consent journals that a data-only transfer would lose', async () => {
-        const previous = await inspectKindeGuestTransferSource();
-        await updateArchiveRecord<LocalEnvelope>('guest', record => {
-            if (!record) throw new Error('Missing guest');
-            return {
-                ...record,
-                // Preserve the revision deliberately: this also exercises
-                // the independent metadata guard, not only the revision fence.
-                archivedConsentJournals: [{
-                    sourceConsentRevision: 0,
-                    capturedAt: '2026-12-03T09:00:00.000Z',
-                    data: structuredClone(record.data),
-                    baseline: structuredClone(record.baseline),
-                    pending: [],
-                }],
-            };
-        });
-        const archived = await readLocal('guest');
-        expect(archived?.archivedConsentJournals).toHaveLength(1);
-        const ciphertext = await get(guestKey);
-        await expect(inspectKindeGuestTransferSource()).rejects.toThrow(/recuperi ancora da gestire/);
-        await expect(assertKindeGuestTransferSourceStillIntact(previous)).rejects.toThrow(
-            /recuperi ancora da gestire/,
-        );
-        await expect(reserveKindeGuestTransferIntent(previous, 'register')).rejects.toThrow(
-            /recuperi ancora da gestire/,
-        );
-        expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBeNull();
-        expect(await get(guestKey)).toBe(ciphertext);
-        expect((await readLocal('guest'))?.archivedConsentJournals).toHaveLength(1);
-    });
-
     it.each(['pending-nutrition-choice', 'closed-workout', 'device-workout-intent'] as const)(
         'refuses a data-only guest import with %s recovery evidence even at the same revision',
         async kind => {

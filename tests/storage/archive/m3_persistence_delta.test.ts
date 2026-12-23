@@ -41,7 +41,7 @@ describe('M3: Storage & Persistence Delta Isolation Suite', () => {
         localStorage.clear();
         for (const k in idbStore) delete idbStore[k];
         await clearCatalogCache();
-        await prepareUnlockedTestArchive('user:test-user-id');
+        await prepareUnlockedTestArchive('guest');
         DB.resetCache();
         capturedUserDocData = null;
         capturedSealedUserDoc = null;
@@ -377,7 +377,7 @@ describe('M3: Storage & Persistence Delta Isolation Suite', () => {
                             };
 
             await saveUserDataToCache(testData);
-            const owner = 'user:test-user-id';
+            const owner = 'guest';
             const storageKey = 'logbook:v2:' + owner;
             const ciphertext = idbStore[storageKey];
             // Short plaintext fragments may occur by chance in randomized base64url ciphertext.

@@ -7,10 +7,8 @@ import TrainingView from '../../../src/components/Training/TrainingView';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';
-import { releaseLegacyTestIdentityReader } from '../../setup';
 
 beforeEach(() => {
-    releaseLegacyTestIdentityReader();
     localStorage.clear();
     localStorage.setItem('logbook_is_guest', 'true');
     localStorage.setItem(GUEST_SESSION_KEY, 'guest-workout-current-generation');
@@ -21,7 +19,6 @@ beforeEach(() => {
 describe('Allenamento guest indipendente da Account', () => {
     it('importa la vista e gli hook senza inizializzare l’SDK di identità legacy', () => {
         expect(typeof TrainingView).toBe('function');
-        expect(authenticatedIdentitySource.hasReader()).toBe(false);
         const { result } = renderHook(() => useWorkoutSession());
         expect(typeof result.current.endWorkout).toBe('function');
         expect(typeof result.current.deleteWorkout).toBe('function');

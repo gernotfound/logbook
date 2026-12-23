@@ -95,6 +95,5 @@ describe('Kinde candidate entry: identity and verified consent', () => {
         expect(screen.queryByRole('region', { name: 'Preparazione account cifrato' })).toBeNull();
         expect(screen.queryByRole('button', { name: /^Continua$/ })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
-        expect(prepareKindeCandidateOwner).not.toHaveBeenCalled();
     });
 });

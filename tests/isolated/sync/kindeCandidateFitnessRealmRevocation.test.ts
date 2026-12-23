@@ -50,7 +50,6 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
             expect(realm.isCurrent()).toBe(true);
             expect(realm.snapshot()).toMatchObject({ owner, principal: expected });
             expect(isVaultUnlocked(owner)).toBe(false);
-            expect(authenticatedIdentitySource.hasReader()).toBe(false);
 
             // Returned data is a copy, not a mutable reference to the
             // realm's authorized snapshot.
@@ -65,7 +64,6 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
             expect(fixture.count('online_sync_receipts', uid)).toBe(1);
             expect(await get<string>('logbook:v2:' + owner)).toMatch(/^tlb-sealed:v1:/);
             expect(isVaultUnlocked(owner)).toBe(false);
-            expect(authenticatedIdentitySource.readUid()).toBeNull();
             realm.close();
             expect(realm.snapshot()).toBeNull();
             await expect(realm.submit({ type: 'profile.patch', patch: { height: '182' } }))
@@ -105,7 +103,6 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
             cancelled.stop();
             await expect(openKindeOnlineFitnessRealm({ ...cancelled, expected }))
                 .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
-            expect(authenticatedIdentitySource.readUid()).toBeNull();
             expect(fixture.count('sync_documents', otherUid)).toBe(0);
         } finally {
             fixture.close();
@@ -124,7 +121,6 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
             expect(await get('logbook:v2:' + owner)).toBeUndefined();
             expect(fixture.count('sync_documents', uid)).toBe(0);
             expect(fixture.count('sync_documents', otherUid)).toBe(0);
-            expect(authenticatedIdentitySource.readUid()).toBeNull();
             expect(isVaultUnlocked(owner)).toBe(false);
         } finally {
             fixture.close();
@@ -244,7 +240,6 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
                 expect(isKindeCandidateReloadCurrent(before)).toBe(true);
                 // The independent Kinde realm must not need a legacy Account
                 // reader or leave a DEK available to pass the reload check.
-                expect(authenticatedIdentitySource.readUid()).toBeNull();
                 expect(isVaultUnlocked(owner)).toBe(false);
 
                 const saving = realm.submit({ type: 'profile.patch', patch: { height: '181' } });

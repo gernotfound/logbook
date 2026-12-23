@@ -35,7 +35,7 @@ describe('Challenger 2: State Persistence and UI Resilience', () => {
         localStorage.clear();
         useAppStore.setState({
             userData: { ...defaultMockUserData, activePains: ['chest', 'back_lats'] },
-            dataOwner: 'user:test-user-id',
+            dataOwner: 'guest',
             localWorkout: null,
             syncing: false,
             saveError: null,
@@ -51,8 +51,8 @@ describe('Challenger 2: State Persistence and UI Resilience', () => {
         beforeEach(async () => {
             // An authenticated workout cannot persist before the device vault
             // has been provisioned, including visibilitychange crash recovery.
-            localStorage.setItem('logbook:v2:user:test-user-id:health-consent-generation', '1');
-            await prepareUnlockedTestArchive('user:test-user-id');
+            localStorage.setItem('logbook:v2:guest:health-consent-generation', '1');
+            await prepareUnlockedTestArchive('guest');
         });
         it('4.2 setUserData shields active localWorkout from remote network overwrites', () => {
             const mockLocalWorkout: any = {
@@ -87,7 +87,7 @@ describe('Challenger 2: State Persistence and UI Resilience', () => {
             try {
                 Object.defineProperty(document, 'visibilityState', { value: 'hidden', writable: true, configurable: true });
                 document.dispatchEvent(new Event('visibilitychange'));
-                const owner = 'user:test-user-id';
+                const owner = 'guest';
                 const ciphertext = localStorage.getItem(protectedDeviceKey('workout', owner));
                 expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
                 expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();

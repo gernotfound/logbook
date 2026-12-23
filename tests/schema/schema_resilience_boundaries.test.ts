@@ -211,7 +211,7 @@ describe('Zod Schema Resilience & Defensive Catches', () => {
         });
 
         it('fails closed on malformed encrypted device workout and preserves original bytes', async () => {
-            const owner = 'user:test-user-id';
+            const owner = 'guest';
             await prepareUnlockedTestArchive(owner);
             const original = '{invalid-workout-json';
             writeDeviceValue('workout', original, owner);

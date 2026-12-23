@@ -39,7 +39,7 @@ describe('LogBook PWA Enhancements Integration Suite (Requirements R1 - R6)', ()
 
         it('T3.1: Ad-Hoc Exercise Addition + Live Reordering + Real-Time Library Sync', async () => {
             // TrainingSession mounts encrypted BufferedInput drafts even when only names are asserted.
-            await prepareUnlockedTestArchive('user:test-user-id');
+            await prepareUnlockedTestArchive('guest');
             const library: Exercise[] = [
                 { id: 'ex_bench', name: 'Panca Piana', setsCount: 3, sets: [] },
                 { id: 'ex_flyes', name: 'Croci Manubri', setsCount: 3, sets: [] }
@@ -180,7 +180,7 @@ describe('LogBook PWA Enhancements Integration Suite (Requirements R1 - R6)', ()
         });
 
         it('T3.4: Routine Builder + Active Session Launch + Ad-Hoc Modification + History Save', async () => {
-            await prepareUnlockedTestArchive('user:test-user-id');
+            await prepareUnlockedTestArchive('guest');
             const library: Exercise[] = [
                 { id: 'ex_squat', name: 'Squat', setsCount: 3, sets: [] },
                 { id: 'ex_calves', name: 'Polpacci in Piedi', setsCount: 3, sets: [] }
@@ -297,7 +297,7 @@ describe('LogBook PWA Enhancements Integration Suite (Requirements R1 - R6)', ()
         });
 
         it('T3.6: Comprehensive Multi-Module Flow: Cycle Planning -> Session Execution -> Ad-Hoc Finisher -> Sleep Log -> Export', async () => {
-            await prepareUnlockedTestArchive('user:test-user-id');
+            await prepareUnlockedTestArchive('guest');
             const downloadFileSpy = vi.spyOn(Exporter, 'downloadFile').mockResolvedValue(true);
 
             // 1. Setup complete UserData with library and routines

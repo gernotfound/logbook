@@ -11,7 +11,7 @@ describe('Collision-safe cycle duplication labels', () => {
         vi.clearAllMocks();
         localStorage.clear();
         useAppStore.setState({
-            dataOwner: 'user:test-user-id',
+            dataOwner: 'guest',
             userData: {
                 profile: { gender: 'M' },
                 library: [{ id: 'ex_1', name: 'Panca piana', setsCount: 3, sets: [] }],

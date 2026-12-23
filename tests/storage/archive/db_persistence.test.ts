@@ -29,7 +29,7 @@ describe('DB Persistence for Training Cycles and Planning', () => {
     beforeEach(async () => {
         vi.clearAllMocks();
         DB.resetCache();
-        await prepareUnlockedTestArchive('user:test-user-id');
+        await prepareUnlockedTestArchive('guest');
 
         mockBatch = {
             set: vi.fn(),

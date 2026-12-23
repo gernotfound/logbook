@@ -78,8 +78,8 @@ describe('Schede redesign', () => {
 
     it('retains the guest routine search when the editor is opened and closed', async () => {
         // The editor may clear a draft only inside a genuinely unlocked vault.
-        await prepareUnlockedTestArchive('user:test-user-id');
-        localStorage.setItem('logbook:v2:user:test-user-id:health-consent-generation', '1');
+        await prepareUnlockedTestArchive('guest');
+        localStorage.setItem('logbook:v2:guest:health-consent-generation', '1');
         renderWithReadyGuest(<TrainingRoutines />, {
             userData: { ...emptyUserData, routines, library },
         });

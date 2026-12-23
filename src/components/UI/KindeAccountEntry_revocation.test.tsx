@@ -10,6 +10,7 @@ import {
     finalizeKindeCandidateHealthLocalErasure,
     withdrawKindeCandidateHealthConsent, reconcileKindeCandidateWithdrawal,
 } from '../../lib/auth/kindeCandidateWithdrawal';
+import { prepareKindeOnlinePortableBackupJson } from '../../lib/auth/kindeOnlineExport';
 import { prepareKindeCandidateRightsJson } from '../../lib/auth/kindeCandidateRightsExport';
 
 
@@ -25,13 +26,13 @@ describe('Kinde candidate entry: backup, revocation and rights', () => {
         });
         render(<KindeAccountEntry candidateMode="preparation" />);
         const prepare = await screen.findByRole('button', { name: 'Prepara backup JSON' });
-        expect(prepareKindeCandidatePortableBackupJson).not.toHaveBeenCalled();
+        expect(prepareKindeOnlinePortableBackupJson).not.toHaveBeenCalled();
         fireEvent.click(prepare);
         const download = await screen.findByRole('link', { name: 'Scarica backup JSON' });
         expect(download.getAttribute('href')).toBe('blob:kinde-candidate-export');
         expect(download.getAttribute('download')).toMatch(/^thelogbook_backup_prima_revoca_/);
         expect(unlockVaultForOwner).toHaveBeenCalledWith('user:' + A, expect.any(Function));
-        expect(prepareKindeCandidatePortableBackupJson).toHaveBeenCalledWith({
+        expect(prepareKindeOnlinePortableBackupJson).toHaveBeenCalledWith({
             expected: { uid: A, fenceEpoch: 1, healthConsentRevision: 1 },
             stillCurrent: expect.any(Function),
         });
@@ -70,12 +71,12 @@ describe('Kinde candidate entry: backup, revocation and rights', () => {
         const button = await screen.findByRole('button', { name: 'Prepara backup JSON' });
         fireEvent.click(button);
         await screen.findByRole('alert');
-        expect(prepareKindeCandidatePortableBackupJson).not.toHaveBeenCalled();
+        expect(prepareKindeOnlinePortableBackupJson).not.toHaveBeenCalled();
         expect(screen.queryByRole('link', { name: 'Scarica backup JSON' })).toBeNull();
         vi.mocked(isKindeAccountLocalFitnessClear).mockReturnValue(false);
         fireEvent.click(button);
         await screen.findByRole('alert');
-        expect(prepareKindeCandidatePortableBackupJson).not.toHaveBeenCalled();
+        expect(prepareKindeOnlinePortableBackupJson).not.toHaveBeenCalled();
     });
 
     it('offers optional backup before destructive confirmation, never silently withdrawing', async () => {

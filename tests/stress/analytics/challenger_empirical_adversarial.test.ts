@@ -77,7 +77,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
         // spies so cache-based reads cannot satisfy the authoritative-read oracle.
         vi.mocked(getDocFromServer).mockImplementation(async ref => vi.mocked(getDoc)(ref));
         // Exercise authenticated persistence only after the real device-vault bootstrap.
-        await prepareUnlockedTestArchive('user:test-user-id');
+        await prepareUnlockedTestArchive('guest');
     });
 
     describe('1. Persistence and Save Amnesia Adversarial Tests', () => {

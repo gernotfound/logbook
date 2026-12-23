@@ -70,11 +70,11 @@ describe('Challenger 2: Zustand Fine-Grained Selectors & Background Render Isola
     };
 
     beforeEach(async () => {
-        localStorage.setItem('logbook:v2:user:test-user-id:health-consent-generation', '1');
+        localStorage.setItem('logbook:v2:guest:health-consent-generation', '1');
         vi.clearAllMocks();
         useAppStore.setState({
             userData: JSON.parse(JSON.stringify(initialTestUserData)),
-            dataOwner: 'user:test-user-id',
+            dataOwner: 'guest',
             localWorkout: null,
             syncing: false,
             saveError: null
@@ -85,7 +85,7 @@ describe('Challenger 2: Zustand Fine-Grained Selectors & Background Render Isola
 
     describe('1. useNutritionMeals Hook Isolation during Live Workout Inputs', () => {
         it('does NOT re-render or re-sort nutrition dates when workout session updates occur', async () => {
-            await prepareUnlockedTestArchive('user:test-user-id');
+            await prepareUnlockedTestArchive('guest');
             let hookRenderCount = 0;
             const sortSpy = vi.spyOn(Array.prototype, 'sort');
 
@@ -186,7 +186,7 @@ describe('Challenger 2: Zustand Fine-Grained Selectors & Background Render Isola
 
     describe('2. useNutritionPlanning Hook Isolation & TDEE Calculation Insulation', () => {
         it('does NOT trigger TDEE recalculation or hook re-renders during active workout keystrokes', async () => {
-            await prepareUnlockedTestArchive('user:test-user-id');
+            await prepareUnlockedTestArchive('guest');
             let hookRenderCount = 0;
             const tdeeSpy = vi.spyOn(nutritionCalc, 'calculateTDEEAndMacros');
 
@@ -286,7 +286,7 @@ describe('Challenger 2: Zustand Fine-Grained Selectors & Background Render Isola
 
     describe('3. Hidden View Render Isolation', () => {
         it('renders training and hidden nutrition views together without crosstalk', async () => {
-            await prepareUnlockedTestArchive('user:test-user-id');
+            await prepareUnlockedTestArchive('guest');
             let nutritionComponentRenders = 0;
 
             const MockNutritionComponent = React.memo(() => {

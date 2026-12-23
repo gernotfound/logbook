@@ -26,7 +26,7 @@ vi.mock('../../../src/lib/sync/session', async () => {
         storageOwner: () => {
             let guest = false;
             try { guest = localStorage.getItem('logbook_is_guest') === 'true'; } catch {}
-            return !guest ? 'user:test-user-id' : 'guest';
+            return !guest ? 'guest' : 'guest';
         }
     };
 });
@@ -44,7 +44,7 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
         await clearCatalogCache();
         DB.resetCache();
         useAppStore.getState().resetStore();
-        await prepareUnlockedTestArchive('user:test-user-id');
+        await prepareUnlockedTestArchive('guest');
     });
 
     afterEach(() => {

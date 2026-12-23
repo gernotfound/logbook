@@ -88,7 +88,6 @@ describe('authenticated online readiness, before runtime integration', () => {
                 expect(ready.snapshot.recoveryCount).toBe(0);
                 expect(ready.snapshot.data.legalConsent).toEqual(ready.access.legalConsent);
                 expect(isVaultUnlocked(owner)).toBe(true);
-                expect(authenticatedIdentitySource.hasReader()).toBe(false);
                 grant = ready.isCurrent;
                 return ready.snapshot.revision;
             });

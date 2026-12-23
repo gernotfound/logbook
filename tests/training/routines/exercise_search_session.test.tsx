@@ -14,7 +14,7 @@ import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepositor
 
     describe('4. TrainingSession Ad-Hoc Extra Exercise Integration', () => {
         beforeEach(async () => {
-            await prepareUnlockedTestArchive('user:test-user-id');
+            await prepareUnlockedTestArchive('guest');
         });
 
         it('4.1: TrainingSession renders ExerciseSearchDropdown for extra exercises', async () => {

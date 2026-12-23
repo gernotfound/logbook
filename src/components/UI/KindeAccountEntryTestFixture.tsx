@@ -11,8 +11,7 @@ import {
     withdrawKindeCandidateHealthConsent, reconcileKindeCandidateWithdrawal,
 } from '../../lib/auth/kindeCandidateWithdrawal';
 import { prepareKindeCandidateRightsJson } from '../../lib/auth/kindeCandidateRightsExport';
-import { createBackup } from '../../lib/backup';
-import { UserDataSchema } from '../../lib/schema';
+import { prepareKindeOnlinePortableBackupJson } from '../../lib/auth/kindeOnlineExport';
 
 vi.mock('../../hooks/usePWAInstall', () => ({
     usePWAInstall: vi.fn(() => ({
@@ -49,6 +48,11 @@ vi.mock(import('../../lib/auth/kindeCandidateWithdrawal'), async importOriginal 
 vi.mock('../../lib/auth/kindeCandidateRightsExport', () => ({
     prepareKindeCandidateRightsJson: vi.fn(),
 }));
+vi.mock('../../lib/auth/kindeOnlineExport', () => ({
+    prepareKindeOnlinePortableBackupJson: vi.fn(),
+    prepareKindeOnlineRecoveryEvidenceJson: vi.fn(),
+    prepareKindeOnlineDeviceEvidenceJson: vi.fn(),
+}));
 vi.mock('../../pages/PrivacyPolicy', () => ({
     PrivacyPolicy: () => <p>Informativa privacy di prova</p>,
 }));
@@ -83,20 +87,13 @@ beforeEach(() => {
     vi.mocked(observePinnedKindeFitnessAccess).mockResolvedValue({ kind: 'changed' });
     vi.mocked(acceptKindeCandidateInitialConsent).mockResolvedValue(confirmed);
     vi.mocked(revokeKindeCandidateSession).mockResolvedValue();
-    vi.mocked(prepareKindeCandidateOwner).mockResolvedValue({
-        kind: 'candidate-observed', checkpointRevision: 1, replicaOutcome: 'already-active',
-        journalOutcome: 'idle', journalDrained: true,
-    });
     vi.mocked(isKindeAccountLocalFitnessClear).mockReturnValue(true);
     vi.mocked(unlockVaultForOwner).mockResolvedValue({
         isCurrent: () => true, release: vi.fn(),
     });
-    const backup = createBackup(UserDataSchema.parse({ profile: { height: '182' } }),
-        'user:' + A, { scope: 'cloud-and-device', months: [] });
-    vi.mocked(prepareKindeCandidatePortableBackupJson).mockResolvedValue({
-        filename: 'thelogbook_backup_prima_revoca_2026-11-19.json',
-        json: JSON.stringify(backup), backup,
-    });
+    vi.mocked(prepareKindeOnlinePortableBackupJson).mockResolvedValue({
+        filename: 'thelogbook_backup_prima_revoca_2026-11-19.json', json: '{"schemaVersion":3}',
+    } as Awaited<ReturnType<typeof prepareKindeOnlinePortableBackupJson>>);
     vi.mocked(withdrawKindeCandidateHealthConsent).mockResolvedValue({
         kind: 'withdrawal-recorded', deletionStatus: 'pending',
     });

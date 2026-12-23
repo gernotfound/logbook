@@ -16,7 +16,6 @@ import type { UserData } from '../../../src/types';
 
 const data = (height: number) => UserDataSchema.parse({ profile: { height: String(height) } }) as unknown as UserData;
 
-beforeEach(() => authenticatedIdentitySource.install(() => sdk.auth.currentUser));
 beforeEach(async () => {
     lockAllVaults();
     const disk = new Map<string, string>();

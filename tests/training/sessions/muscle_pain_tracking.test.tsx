@@ -72,7 +72,7 @@ describe('Muscle pain tracking, UI and persistence', () => {
 
             it('T1.5.5: SessionRatings renders post-workout rating fields (mood, pump, fatigue, water)', async () => {
                 // SessionRatings mounts BufferedInput; keep a genuine unlocked device vault.
-                await prepareUnlockedTestArchive('user:test-user-id');
+                await prepareUnlockedTestArchive('guest');
                 render(
                     <SessionRatings 
                         water="1.5"

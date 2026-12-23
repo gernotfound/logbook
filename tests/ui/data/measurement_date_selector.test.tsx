@@ -69,7 +69,7 @@ describe('Measurement date navigation', () => {
             });
 
             it('T1.3.2: useNutritionMeasurements initializes and exposes measurement state', async () => {
-                await prepareUnlockedTestArchive('user:test-user-id');
+                await prepareUnlockedTestArchive('guest');
                 const { result } = renderHook(() => useNutritionMeasurements());
                 expect(result.current.profile).toBeDefined();
                 expect(result.current.measureTime).toBeDefined();
@@ -78,7 +78,7 @@ describe('Measurement date navigation', () => {
             });
 
             it('T1.3.3: nutrition-day.patch persists the selected-date measurement and preserves meals', async () => {
-                await prepareUnlockedTestArchive('user:test-user-id');
+                await prepareUnlockedTestArchive('guest');
                 const targetDate = '2026-08-10';
                 const owner = captureSession().owner;
                 const initial = UserDataSchema.parse({

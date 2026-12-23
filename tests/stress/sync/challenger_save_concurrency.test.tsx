@@ -25,7 +25,7 @@ describe('Concurrent save rejection and durability', () => {
             // After the Account config tests reset module state, provision
             // through the same module instance the store will use.
             const { prepareUnlockedTestArchive } = await import('../../secureVaultFixture');
-            await prepareUnlockedTestArchive('user:test-user-id');
+            await prepareUnlockedTestArchive('guest');
             vi.useFakeTimers();
             const storeMod = await import('../../../src/store/useAppStore');
             const dbMod = await import('../../fixtures/accountReplica/db');
@@ -76,7 +76,7 @@ describe('Concurrent save rejection and durability', () => {
             }), expect.any(Number));
 
             // These account writes cross the encrypted local journal boundary.
-            expect(idbStore['logbook:v2:user:test-user-id']).toMatch(/^tlb-sealed:v1:/);
+            expect(idbStore['logbook:v2:guest']).toMatch(/^tlb-sealed:v1:/);
 
             // Final store state must be clean
             expect(useAppStore.getState().syncing).toBe(false);
@@ -85,7 +85,7 @@ describe('Concurrent save rejection and durability', () => {
             // This suite resets modules: use the store's current vault instance.
             // Verify the durable archive, not just the optimistic Zustand state.
             const { readLocal } = await import('../../../src/lib/sync/localRepository');
-            const durable = await readLocal('user:test-user-id');
+            const durable = await readLocal('guest');
             expect(durable?.data.profile?.height).toBe('220');
             expect(durable?.data.library?.map(item => item.id)).toEqual(['ex_50']);
         });

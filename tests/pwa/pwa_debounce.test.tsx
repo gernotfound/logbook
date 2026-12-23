@@ -9,7 +9,7 @@ describe('PWA debounced saves', () => {
   afterEach(teardownPwaIndexeddbTest);
 
     test('saveUserData sets syncing to true during debounce and false upon completion', async () => {
-      await prepareUnlockedTestArchive('user:test-user-id');
+      await prepareUnlockedTestArchive('guest');
       vi.useFakeTimers();
 
       const mockData: UserData = makeUserData('175');
@@ -32,7 +32,7 @@ describe('PWA debounced saves', () => {
     });
 
     test('overlapping saveUserData calls maintain syncing=true continuously until all saves finish', async () => {
-      await prepareUnlockedTestArchive('user:test-user-id');
+      await prepareUnlockedTestArchive('guest');
       vi.useFakeTimers();
       const { DB } = await import('../fixtures/accountReplica/db');
 

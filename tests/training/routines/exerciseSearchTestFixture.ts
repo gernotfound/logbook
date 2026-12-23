@@ -69,7 +69,7 @@ export const mockLibrary: ExerciseLibraryItem[] = [
 
 beforeEach(async () => {
     window.localStorage.clear();
-    localStorage.setItem('logbook:v2:user:test-user-id:health-consent-generation', '1');
+    localStorage.setItem('logbook:v2:guest:health-consent-generation', '1');
     useAppStore.getState().resetStore();
     vi.clearAllMocks();
 

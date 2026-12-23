@@ -339,7 +339,6 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
             };
             await expect(openKindeOnlineFitnessRealm({ ...client, expected, send }))
                 .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
-            expect(authenticatedIdentitySource.hasReader()).toBe(false);
             expect(isVaultUnlocked(owner)).toBe(false);
         } finally { fixture.close(); }
     });

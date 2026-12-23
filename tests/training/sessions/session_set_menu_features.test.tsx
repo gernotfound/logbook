@@ -24,7 +24,7 @@ describe('Session set actions and accessibility — feature coverage', () => {
 
         describe('R4: Session Set Dot Vertical Centering', () => {
             beforeEach(async () => {
-                await prepareUnlockedTestArchive('user:test-user-id');
+                await prepareUnlockedTestArchive('guest');
             });
 
             it('T1.4.1: SessionSetRow renders S1 and an accessible options button', () => {

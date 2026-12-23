@@ -9,7 +9,7 @@ export const workout = (kg: string): WorkoutSession => ({
     exercises: [{ id: 'se1', exId: 'bench', sessionNote: '', sets: [{ id: 's1', kg, reps: '8' }] }],
 });
 export const data = (activeWorkout: WorkoutSession | null) => UserDataSchema.parse({ activeWorkout }) as unknown as UserData;
-export const owner = 'user:test-user-id';
+export const owner = 'guest';
 
 export async function prepareAccountWorkoutArchive(account: string): Promise<void> {
     if (account.startsWith('user:') && localStorage.getItem(`logbook:v2:${account}:health-consent-generation`) === null) {

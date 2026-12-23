@@ -49,7 +49,7 @@ async function clearEmptyOrphanedTestControl(owner: string): Promise<void> {
     else await cleanup();
 }
 
-export async function prepareUnlockedTestArchive(owner = 'user:test-user-id'): Promise<void> {
+export async function prepareUnlockedTestArchive(owner = 'guest'): Promise<void> {
     owner = normalizeStorageOwner(owner);
     lockAllVaults();
     await clearEmptyOrphanedTestControl(owner);

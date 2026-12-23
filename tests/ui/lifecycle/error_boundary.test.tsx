@@ -142,8 +142,8 @@ describe('R2: ErrorBoundary & Dialog Hardening Suite', () => {
     it('purges the current owner envelope without clearing unrelated localStorage, then reloads', async () => {
         const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         vi.mocked(useDialogStore.getState().showConfirm).mockResolvedValue(true);
-        idbStore['logbook:v2:user:test-user-id'] = { data: { profile: { name: 'Luigi' } } };
-        localStorage.setItem('logbook:v2:user:test-user-id:workout', '{"id":"w1"}');
+        idbStore['logbook:v2:guest'] = { data: { profile: { name: 'Luigi' } } };
+        localStorage.setItem('logbook:v2:guest:workout', '{"id":"w1"}');
         localStorage.setItem('unrelated-app-key', 'keep-me');
         vi.mocked(localStorageMock.clear).mockClear();
         vi.mocked(window.location.reload).mockClear();
@@ -158,9 +158,9 @@ describe('R2: ErrorBoundary & Dialog Hardening Suite', () => {
             fireEvent.click(screen.getByText(/Azzera dati locali/i));
         });
 
-        expect(DB.purgeAllLocalUserData).toHaveBeenCalledExactlyOnceWith('user:test-user-id');
-        expect(idbStore['logbook:v2:user:test-user-id']).toBeUndefined();
-        expect(localStorage.getItem('logbook:v2:user:test-user-id:workout')).toBeNull();
+        expect(DB.purgeAllLocalUserData).toHaveBeenCalledExactlyOnceWith('guest');
+        expect(idbStore['logbook:v2:guest']).toBeUndefined();
+        expect(localStorage.getItem('logbook:v2:guest:workout')).toBeNull();
         expect(localStorage.getItem('unrelated-app-key')).toBe('keep-me');
         expect(localStorageMock.clear).not.toHaveBeenCalled();
         expect(window.location.reload).toHaveBeenCalledTimes(1);
@@ -212,7 +212,7 @@ describe('R2: ErrorBoundary & Dialog Hardening Suite', () => {
         expect(purge).not.toHaveBeenCalled();
 
         await act(async () => { approve(true); });
-        expect(purge).toHaveBeenCalledExactlyOnceWith('user:test-user-id');
+        expect(purge).toHaveBeenCalledExactlyOnceWith('guest');
         fireEvent.click(reset);
         fireEvent.click(screen.getByRole('button', { name: /Ricarica pagina/i }));
         expect(confirm).toHaveBeenCalledTimes(1);
@@ -243,7 +243,7 @@ describe('R2: ErrorBoundary & Dialog Hardening Suite', () => {
         await act(async () => { finishReload(); });
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Azzera dati locali/i })); });
         expect(confirm).toHaveBeenCalledTimes(1);
-        expect(DB.purgeAllLocalUserData).toHaveBeenCalledExactlyOnceWith('user:test-user-id');
+        expect(DB.purgeAllLocalUserData).toHaveBeenCalledExactlyOnceWith('guest');
         log.mockRestore();
     });
 
@@ -313,7 +313,7 @@ describe('R2: ErrorBoundary & Dialog Hardening Suite', () => {
 
         render(<ErrorBoundary><ProblemChild shouldThrow={true} /></ErrorBoundary>);
         await act(async () => { fireEvent.click(screen.getByText(/Azzera dati locali/i)); });
-        expect(DB.purgeAllLocalUserData).toHaveBeenCalledExactlyOnceWith('user:test-user-id');
+        expect(DB.purgeAllLocalUserData).toHaveBeenCalledExactlyOnceWith('guest');
 
         // The owner label can be identical after A→B→A; the epoch still changed.
         invalidateSession();
@@ -335,7 +335,7 @@ describe('R2: ErrorBoundary & Dialog Hardening Suite', () => {
 
         render(<ErrorBoundary><ProblemChild shouldThrow={true} /></ErrorBoundary>);
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Azzera dati locali/i })); });
-        expect(purge).toHaveBeenCalledExactlyOnceWith('user:test-user-id');
+        expect(purge).toHaveBeenCalledExactlyOnceWith('guest');
 
         // The same account label after two Auth transitions is not the old epoch.
         invalidateSession();

@@ -29,7 +29,7 @@ describe('Live session exercise library updates', () => {
 
         describe('R3: Sincronizzazione in Tempo Reale Esercizi', () => {
             beforeEach(async () => {
-                await prepareUnlockedTestArchive('user:test-user-id');
+                await prepareUnlockedTestArchive('guest');
             });
 
             it('T1.3.1: TrainingSession resolves exercise name dynamically from userData.library via exId', () => {
@@ -197,7 +197,7 @@ describe('Live session exercise library updates', () => {
 
         describe('R3 Boundaries (Library Synchronization Edge Cases)', () => {
             beforeEach(async () => {
-                await prepareUnlockedTestArchive('user:test-user-id');
+                await prepareUnlockedTestArchive('guest');
             });
 
             it('T2.3.1: Library item with special characters and quotes renders safely without DOM break', () => {

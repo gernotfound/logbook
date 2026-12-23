@@ -112,7 +112,7 @@ describe('Ad-hoc workout exercises', () => {
             });
 
             it('T1.6.4: Completing workout (endWorkout) saves ad-hoc exercises into history', async () => {
-                await prepareUnlockedTestArchive('user:test-user-id');
+                await prepareUnlockedTestArchive('guest');
                 const initialRoutines: WorkoutRoutine[] = [
                     { id: 'r1', name: 'Upper Pure', exercises: [{ exId: 'ex_bench', setsCount: 3 }] }
                 ];
@@ -172,7 +172,7 @@ describe('Ad-hoc workout exercises', () => {
             });
 
             it('T1.6.5: Original routine blueprint in userData.routines remains strictly unchanged after session ends with ad-hoc exercises', async () => {
-                await prepareUnlockedTestArchive('user:test-user-id');
+                await prepareUnlockedTestArchive('guest');
                 const originalRoutines: WorkoutRoutine[] = [
                     { id: 'r1', name: 'Upper Pure', exercises: [{ exId: 'ex_bench', setsCount: 3 }] }
                 ];
@@ -316,7 +316,7 @@ describe('Ad-hoc workout exercises', () => {
             });
 
             it('T2.6.4: Cardio input derives speed from stored distance and edited time', async () => {
-                await prepareUnlockedTestArchive('user:test-user-id');
+                await prepareUnlockedTestArchive('guest');
                 localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '3');
                 const libDef = { id: 'ex_bike', name: 'Cyclette', trackingType: 'cardio' as const };
                 const exItem = {
@@ -362,7 +362,7 @@ describe('Ad-hoc workout exercises', () => {
             });
 
             it('T2.6.5: Cancelling history edit (cancelHistoryEdit) discards ad-hoc edits cleanly', async () => {
-                await prepareUnlockedTestArchive('user:test-user-id');
+                await prepareUnlockedTestArchive('guest');
                 const originalHistory: WorkoutSession[] = [
                     {
                         id: 'w_saved',
