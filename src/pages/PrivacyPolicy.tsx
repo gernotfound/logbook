@@ -18,7 +18,7 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               Informativa sulla privacy
             </h2>
             <p style={{ margin: '4px 0 0', fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-              Versione 2.0.0 · In vigore dal [data da stabilire]
+              Versione 2.0.0 · In vigore dal 23 dicembre 2026
             </p>
           </div>
           <button

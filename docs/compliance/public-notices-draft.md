@@ -34,7 +34,5 @@ Prima di continuare, leggi i documenti e conferma separatamente la maggiore età
 
 **Verifica aperta L-01:** revisione giuridica competente: revisore, data, versione, esito motivato, condizioni residue.
 
-**Verifica aperta L-03 (PO 23/12/2026):** la data «In vigore dal» delle due informative è un segnaposto; fissarla prima dell'apertura agli utenti, nelle quattro rappresentazioni HTML/React.
-
 **Verifica aperta L-02:** approvazione del titolare, data, versioni, evidenza di corrispondenza al prodotto definitivo e GO di pubblicazione definitiva secondo la scheda di riconciliazione; non è richiesta una firma separata per il presente documento interno.
 

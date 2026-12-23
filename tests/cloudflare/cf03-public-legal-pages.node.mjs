@@ -64,14 +64,13 @@ void test('public documents are static, correctly labeled and linked for Google 
     assert.ok(normalizedPublic.toLowerCase().includes(phrase.toLowerCase()), 'public terms: ' + phrase);
     assert.ok(normalizedInApp.toLowerCase().includes(phrase.toLowerCase()), 'in-app terms: ' + phrase);
   }
-  // Definitive notices: no draft marker, and both renderings carry the same version and effective date
-  // (the PO keeps the date as a placeholder until the service opens to users).
+  // Definitive notices: no draft marker, and both renderings carry the same dated version.
   const privacyVersion = legalVersions.match(/privacy:\s*"([^"]+)"/)?.[1];
   const termsVersion = legalVersions.match(/terms:\s*"([^"]+)"/)?.[1];
   assert.ok(privacyVersion && termsVersion);
   for (const [html, app, version] of [[privacy, appPrivacy, privacyVersion], [terms, appTerms, termsVersion]]) {
     assert.match(version, /^\d+\.\d+\.\d+$/);
-    const heading = document => document.match(/Versione (\S+) · In vigore dal (\d{1,2} [a-z]+ \d{4}|\[data da stabilire\])/);
+    const heading = document => document.match(/Versione (\S+) · In vigore dal (\d{1,2} [a-z]+ \d{4})/);
     assert.equal(heading(html)?.[1], version);
     assert.equal(heading(html)?.[0], heading(app)?.[0]);
     const body = document => [...document.matchAll(/<(p|li)(?: class="lead")?>(.*?)<\/\1>/g)]
