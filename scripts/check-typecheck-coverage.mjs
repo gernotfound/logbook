@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const projectConfigs = ['tsconfig.m5-tests.json', 'tsconfig.m7-server.json', 'tsconfig.cloudflare.json'];
+const projectConfigs = ['tsconfig.m5-tests.json', 'tsconfig.cloudflare.json'];
 const root = process.cwd();
 const compiler = fileURLToPath(new URL('../node_modules/typescript/bin/tsc', import.meta.url));
 const trackedFiles = execFileSync('git', ['ls-files', '-z'], { cwd: root })

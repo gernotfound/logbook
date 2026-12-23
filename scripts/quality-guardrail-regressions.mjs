@@ -45,7 +45,6 @@ function fixture(t) {
   });
   save(root, 'tsconfig.json', { compilerOptions: { strict: true, noEmit: true } });
   save(root, 'tsconfig.m5-tests.json', { extends: './tsconfig.json', compilerOptions: { noEmit: true } });
-  save(root, 'tsconfig.m7-server.json', { compilerOptions: { strict: true, noEmit: true } });
   save(root, 'src/App.tsx', 'export const safe = true;\n');
   const scripts = {
     build: 'tsc --noEmit && vite build',
@@ -56,7 +55,6 @@ function fixture(t) {
     'test:ci-contract': 'node scripts/check-ci-contract.mjs',
     'test:typecheck-coverage': 'node scripts/check-typecheck-coverage.mjs',
     'test:typecheck:m5': 'tsc --noEmit -p tsconfig.m5-tests.json',
-    'test:typecheck:m7': 'tsc --noEmit -p tsconfig.m7-server.json',
     'test:quality:m5': 'node scripts/check-m5-test-quality.mjs',
     'test:dead-code': 'knip',
     'test:repo-hygiene': 'node scripts/check-repo-hygiene.mjs',
@@ -318,6 +316,53 @@ await test('rejects renaming a mandatory test to a different basename', t => {
 });
 
 
+const serverTest = 'tests/account/deletion/m7_account_deletion_runner.test.ts';
+const keptTest = 'tests/account/deletion/m7_account_deletion_api.test.ts';
+
+function retiredServerFixture(t) {
+  const ctx = fixture(t);
+  for (const path of [serverTest, keptTest]) {
+    save(ctx.root, path, "import { it, expect } from 'vitest';\nit('checks deletion', () => expect(1).toBe(1));\n");
+  }
+  save(ctx.root, 'tsconfig.m7-server.json', { compilerOptions: { strict: true, noEmit: true } });
+  const pkg = read(ctx.root, 'package.json');
+  pkg.scripts['test:typecheck:m7'] = 'tsc --noEmit -p tsconfig.m7-server.json';
+  pkg.scripts['test:m7'] = 'vitest run ' + serverTest + ' ' + keptTest;
+  pkg.scripts['verify:m8'] += ' && npm run test:typecheck:m7 && npm run test:m7';
+  save(ctx.root, 'package.json', pkg);
+  commit(ctx.root);
+  return { ...ctx, base: git(ctx.root, 'rev-parse', 'HEAD') };
+}
+
+function retireServer(ctx, testCommand, removed) {
+  for (const path of removed) rmSync(join(ctx.root, path));
+  const pkg = read(ctx.root, 'package.json');
+  delete pkg.scripts['test:typecheck:m7'];
+  pkg.scripts['test:m7'] = testCommand;
+  pkg.scripts['verify:m8'] = pkg.scripts['verify:m8'].replace(' && npm run test:typecheck:m7', '');
+  save(ctx.root, 'package.json', pkg);
+  commit(ctx.root);
+  return run(ctx);
+}
+
+await test('allows retiring the deleted server fixture tests and their TypeScript project', t => {
+  const result = retireServer(retiredServerFixture(t), 'vitest run ' + keptTest, [serverTest, 'tsconfig.m7-server.json']);
+  assert.equal(result.status, 0, result.stderr);
+});
+
+await test('rejects dropping the server fixture gates while their files still exist', t => {
+  const result = retireServer(retiredServerFixture(t), 'vitest run ' + keptTest, []);
+  mustFail(result, /leaf removed or weakened: vitest run/);
+  mustFail(result, /leaf removed or weakened: tsc --noEmit -p tsconfig\.m7-server\.json/);
+});
+
+await test('rejects dropping a current deletion test together with the retired server', t => {
+  const ctx = retiredServerFixture(t);
+  save(ctx.root, 'tests/other.test.ts', 'export {};\n');
+  mustFail(retireServer(ctx, 'vitest run tests/other.test.ts', [serverTest, keptTest, 'tsconfig.m7-server.json']),
+    /Mandatory verification leaf removed/);
+});
+
 function configuredLeafFixture(t) {
   const ctx = fixture(t);
   save(ctx.root, 'tests/isolated/m8_domain_commit.test.ts', "import { it, expect } from 'vitest';\nit('domain commit', () => expect(1).toBe(1));\n");
@@ -430,8 +475,8 @@ await test('blocks weakening existing rule options without a policy review', t =
 
 await test('blocks noCheck even when strict and noEmit remain true', t => {
   const ctx = fixture(t);
-  save(ctx.root, 'tsconfig.m7-server.json', {
-    compilerOptions: { strict: true, noEmit: true, noCheck: true },
+  save(ctx.root, 'tsconfig.m5-tests.json', {
+    extends: './tsconfig.json', compilerOptions: { noEmit: true, noCheck: true },
   });
   commit(ctx.root);
   mustFail(run(ctx), /full checking disabled by noCheck/);
