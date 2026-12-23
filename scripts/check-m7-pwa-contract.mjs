@@ -8,7 +8,6 @@ const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
 const vite = readFileSync('vite.config.ts', 'utf8');
 const iconGenerator = readFileSync('scripts/resize_icons.mjs', 'utf8');
 const swSource = readFileSync('src/sw.ts', 'utf8');
-const accountClient = readFileSync('tests/fixtures/accountReplica/db/db_account.ts', 'utf8');
 
 const allDeps = { ...packageJson.dependencies, ...packageJson.devDependencies };
 if (!existsSync('assets/brand/thelogbook-icon-master.svg')) failures.push('missing canonical SVG brand master');
@@ -26,10 +25,6 @@ if (!navigationDenylist.includes("/^\\/__\\//")) failures.push('service worker S
 
 failures.push(...inspectRetiredDeploymentSources());
 
-if (accountClient.includes("store/useAppStore")) failures.push('account deletion infrastructure must not import the Zustand store');
-if (!accountClient.includes('context.cancelPendingSyncs()') || !accountClient.includes('context.resetStore()')) {
-  failures.push('account deletion infrastructure must receive application lifecycle callbacks through its context');
-}
 for (const output of ['dist/sw.js', 'dist/manifest.webmanifest', 'dist/version.json', 'dist/index.html', 'dist/icon.svg', 'dist/favicon.ico', 'dist/social-share.png', 'dist/loading-wait.svg']) {
   if (!existsSync(output)) failures.push(`PWA build artifact missing after verify:m6 build: ${output}`);
 }

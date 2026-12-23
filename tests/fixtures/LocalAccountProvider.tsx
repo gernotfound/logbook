@@ -5,12 +5,10 @@ import { DB } from './accountReplica/db';
 import { isAccountDeletionPending } from '../../src/lib/sync/accountGate';
 import { useAppStore } from '../../src/store/useAppStore';
 import { UserData } from '../../src/types';
-import { AuthContext } from '../../src/contexts/AuthContextDef';
+import { AuthContext, defaultAuthContext } from '../../src/contexts/AuthContextDef';
 import { installLegacyJournalWriter } from '../../src/lib/sync/journalTransport';
 
 import { useDialogStore } from '../../src/store/useDialogStore';
-import { useEmailAuthActions } from './accountSession/useEmailAuthActions';
-import { useGoogleAuthActions } from './accountSession/useGoogleAuthActions';
 import { useGuestMigrationRetry } from './accountSession/useGuestMigrationRetry';
 import { GUEST_KEY, useGuestLogin } from '../../src/contexts/auth/useGuestLogin';
 import { logoutActiveGuestSession } from '../../src/contexts/auth/logoutActiveGuestSession';
@@ -21,11 +19,8 @@ import {
     BrowserStorageError,
     readBrowserValueStrict,
 } from '../../src/lib/sync/browserStorage';
-import { attachAuthRedirectRecovery } from './accountSession/attachAuthRedirectRecovery';
-import { AWAITING_REDIRECT_KEY } from './accountSession/authRedirectMarker';
 import { prepareForReload } from '../../src/lib/sync/reloadBarrier';
 import { prepareAuthenticatedLogout } from './accountSession/prepareAuthenticatedLogout';
-import { useUnverifiedLocalContinuation } from './accountSession/useUnverifiedLocalContinuation';
 import { bootstrapAuthenticatedSession } from './accountSession/bootstrapAuthenticatedSession';
 import { clearAuthenticatedOwnerHint } from '../../src/lib/sync/authOwnerHint';
 import { cancelLocalVaultReadiness } from '../../src/lib/sync/secureArchiveUnlockFlow';
@@ -65,7 +60,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const authRunRef = useRef(0);
     const authBootstrapInFlightRef = useRef(false);
     const authUidRef = useRef(auth.currentUser?.uid ?? null);
-    const redirectLaunchFailedRef = useRef(false);
 
     const setUserData = useAppStore(state => state.setUserData);
     const setSyncing = useAppStore(state => state.setSyncing);
@@ -166,11 +160,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     useEffect(() => {
         const authEffectLifetime = new AbortController();
-        const detachRedirectRecovery = attachAuthRedirectRecovery({
-            awaitingRedirectKey: AWAITING_REDIRECT_KEY,
-            redirectLaunchFailedRef, setSaveError,
-        });
-
         const unsubscribe = onAuthStateChanged(auth, async (user: any) => {
             if (authEffectLifetime.signal.aborted) return;
 
@@ -259,7 +248,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             cancelLocalVaultReadiness('guest');
             invalidateSession();
             unsubscribe();
-            detachRedirectRecovery();
             document.removeEventListener('visibilitychange', handleVisibilityChange);
             window.removeEventListener('online', handleVisibilityChange);
             window.removeEventListener('focus', handleVisibilityChange);
@@ -269,24 +257,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         };
     }, [isGuestActiveStrict, loadData, readGuestMigrationRecoveryStrict, setSyncing, setUserData, setSaveError]);
 
-    const { login, linkGoogleAccount } = useGoogleAuthActions({
-        isGuestActiveStrict, setSaveError, migrationDataRef, redirectLaunchFailedRef,
-    });
-
-    const { loginWithEmail, registerWithEmail, resendEmailVerification, refreshEmailVerification } = useEmailAuthActions({
-        isGuestActiveStrict, setSaveError, setEmailVerificationRequired, migrationDataRef,
-    });
-
     const readLegacyAuthIdentity = useCallback(() => auth.currentUser, []);
     const purgeLegacyGuest = useCallback(() => DB.purgeAllLocalUserData('guest'), []);
     const loginAsGuest = useGuestLogin({
         authRunRef, isGuestRef, setIsGuest, setGuestMigrationStatus, setUserData, setSaveError,
         readAuthIdentity: readLegacyAuthIdentity,
         purgeGuest: purgeLegacyGuest,
-    });
-
-    const continueUnverifiedLocally = useUnverifiedLocalContinuation({
-        isGuestActiveStrict, loginAsGuest, authRunRef, authUidRef,
     });
 
     const retryGuestMigration = useGuestMigrationRetry({
@@ -410,23 +386,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
     }, [isGuestActiveStrict, setSyncing]);
 
+    // Sign-in belongs to Kinde: suites change identity through localAccountSession.
     const value = useMemo(() => ({
+        ...defaultAuthContext,
         currentUser,
         loading,
         isGuest,
         guestMigrationStatus,
         emailVerificationRequired,
-        login,
         loginAsGuest,
-        linkGoogleAccount,
         retryGuestMigration,
         logout,
-        loginWithEmail,
-        registerWithEmail,
-        resendEmailVerification,
-        refreshEmailVerification,
-        continueUnverifiedLocally
-    }), [currentUser, loading, isGuest, guestMigrationStatus, emailVerificationRequired, login, loginAsGuest, linkGoogleAccount, retryGuestMigration, logout, loginWithEmail, registerWithEmail, resendEmailVerification, refreshEmailVerification, continueUnverifiedLocally]);
+    }), [currentUser, loading, isGuest, guestMigrationStatus, emailVerificationRequired, loginAsGuest, retryGuestMigration, logout]);
 
     return (
         <AuthContext.Provider value={value}>

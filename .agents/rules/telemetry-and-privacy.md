@@ -31,7 +31,7 @@ I visitatori unici Cloudflare sono stime basate sulle richieste/IP, non persone 
 
 Kinde e Cloudflare possono trattare metadati tecnici per il servizio, da verificare con contratti e impostazioni live. Nessun SDK di Error Monitoring client esterno deve essere aggiunto.
 
-Il client non scrive raccolte diagnostiche e il backend non ha più processi di retention dedicati a diagnostica pre-lancio. Le Security Rules negano per impostazione predefinita gli accessi a raccolte non previste. Cancellazione account, erasure dei dati salute, isolamento owner e verifica fail-closed delle sottoraccolte inattese restano invariati.
+Il client non scrive raccolte diagnostiche e il backend non ha più processi di retention dedicati a diagnostica pre-lancio. Cancellazione account, erasure dei dati salute, isolamento owner e verifica fail-closed dei residui inattesi restano invariati.
 
 ## Verifica e conformità
 

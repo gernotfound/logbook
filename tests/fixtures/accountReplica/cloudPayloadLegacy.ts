@@ -12,7 +12,7 @@ import {
     type QueryConstraint,
     type QueryDocumentSnapshot,
 } from '../localDocumentStore';
-import { sameCloudControlState } from '../../../src/lib/sync/cloudReadConsistency';
+import { sameCloudControlState } from './sync/cloudReadConsistency';
 import type { UserData } from '../../../src/types';
 import { DomainParsers, UserDataSchema } from '../../../src/lib/schema';
 import { rootDocument } from '../../../src/lib/sync/documentProjection';
