@@ -112,7 +112,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
         // Test fixtures and private server modules are rejected in every public build, not
         // merely excluded from the offline cache.
-        globIgnores: ['social-share.png', 'version.json'],
+        globIgnores: ['social-share.png', 'version.json', '404.html'],
       },
       manifest: {
         id: basePath,

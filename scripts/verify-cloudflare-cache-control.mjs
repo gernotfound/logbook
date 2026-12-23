@@ -21,23 +21,23 @@ export function hasNoStoreInFinalResponse(headersText) {
   return finalCacheDirectives(headersText).includes('no-store');
 }
 
-export function hasImmutableCacheInFinalResponse(headersText) {
+export function hasRevalidatedCacheInFinalResponse(headersText) {
   const directives = finalCacheDirectives(headersText);
-  return directives.includes('public') && directives.includes('immutable')
-    && directives.filter(token => /^max-age\s*=/.test(token)).join(',') === 'max-age=31536000'
-    && !directives.some(token => /^(?:no-store|no-cache|private)(?:\s*=|$)/.test(token));
+  return directives.includes('public') && directives.includes('must-revalidate')
+    && directives.filter(token => /^max-age\s*=/.test(token)).join(',') === 'max-age=0'
+    && !directives.some(token => /^(?:no-store|no-cache|private|immutable)(?:\s*=|$)/.test(token));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const immutable = process.argv[3] === '--immutable';
-  if (process.argv.length !== 3 && !(process.argv.length === 4 && immutable)) {
-    console.error('Usage: node scripts/verify-cloudflare-cache-control.mjs HEADER_FILE [--immutable]');
+  const revalidate = process.argv[3] === '--revalidate';
+  if (process.argv.length !== 3 && !(process.argv.length === 4 && revalidate)) {
+    console.error('Usage: node scripts/verify-cloudflare-cache-control.mjs HEADER_FILE [--revalidate]');
     process.exitCode = 2;
   } else {
     try {
       const headers = readFileSync(process.argv[2], 'latin1');
-      if (!(immutable ? hasImmutableCacheInFinalResponse(headers) : hasNoStoreInFinalResponse(headers))) {
-        console.error(immutable ? 'Final Cloudflare response is missing public immutable one-year Cache-Control' :
+      if (!(revalidate ? hasRevalidatedCacheInFinalResponse(headers) : hasNoStoreInFinalResponse(headers))) {
+        console.error(revalidate ? 'Final Cloudflare response is missing public must-revalidate Cache-Control' :
           'Final Cloudflare response is missing Cache-Control: no-store');
         process.exitCode = 1;
       }

@@ -7,7 +7,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { matchesServedCloudflareAsset } from '../../scripts/verify-cloudflare-served-asset.mjs';
-import { hasNoStoreInFinalResponse, hasImmutableCacheInFinalResponse } from '../../scripts/verify-cloudflare-cache-control.mjs';
+import { hasNoStoreInFinalResponse, hasRevalidatedCacheInFinalResponse } from '../../scripts/verify-cloudflare-cache-control.mjs';
 
 const expected = Buffer.from('User-agent: *\nAllow: /\n\nSitemap: https://thelogbook.me/sitemap.xml\n');
 const managed = [
@@ -113,7 +113,7 @@ async function runChunkSmoke(responses, extension = '.js') {
       return;
     }
     const headers = { 'Content-Type': chosen.mime };
-    if (chosen.cacheControl !== null) headers['Cache-Control'] = chosen.cacheControl ?? 'public, max-age=31536000, immutable';
+    if (chosen.cacheControl !== null) headers['Cache-Control'] = chosen.cacheControl ?? 'public, max-age=0, must-revalidate';
     response.writeHead(chosen.status, headers);
     response.end(chosen.body);
   });
@@ -143,21 +143,21 @@ async function runChunkSmoke(responses, extension = '.js') {
   }
 }
 
-void test('chunk smoke requires immutable one-year cache on the same verified response', async () => {
+void test('chunk smoke requires revalidated cache on the same verified response', async () => {
   const result = await runChunkSmoke([
     { status: 200, mime: 'text/javascript', body: 'synthetic-bundle-bytes', cacheControl: 'public, max-age=60' },
-    { status: 200, mime: 'text/javascript', body: 'synthetic-bundle-bytes', cacheControl: 'public, max-age=31536000, immutable' },
+    { status: 200, mime: 'text/javascript', body: 'synthetic-bundle-bytes', cacheControl: 'public, max-age=0, must-revalidate' },
   ]);
   assert.equal(result.code, 0, result.stderr);
   assert.equal(result.urls.length, 2);
   assert.match(result.stdout, /attempt 2\/8/);
   const header = value => 'HTTP/2 200\r\nCache-Control: ' + value + '\r\n\r\n';
-  assert.equal(hasImmutableCacheInFinalResponse(header('public, max-age=31536000, immutable')), true);
-  for (const value of ['public, max-age=31536000', 'public, max-age=31536000, immutable, no-store',
-    'public, max-age=31536000, immutable, max-age=0', 'public, max-age=31536000, immutable-fake']) {
-    assert.equal(hasImmutableCacheInFinalResponse(header(value)), false);
+  assert.equal(hasRevalidatedCacheInFinalResponse(header('public, max-age=0, must-revalidate')), true);
+  for (const value of ['public, max-age=0', 'public, max-age=0, must-revalidate, no-store',
+    'public, max-age=0, must-revalidate, max-age=60', 'public, max-age=31536000, immutable']) {
+    assert.equal(hasRevalidatedCacheInFinalResponse(header(value)), false);
   }
-  assert.equal(hasImmutableCacheInFinalResponse(header('public, max-age=31536000, immutable') + header('no-store')), false);
+  assert.equal(hasRevalidatedCacheInFinalResponse(header('public, max-age=0, must-revalidate') + header('no-store')), false);
 });
 
 void test('chunk smoke tolerates a transient 404 only after checking exact JS bytes and MIME', async () => {

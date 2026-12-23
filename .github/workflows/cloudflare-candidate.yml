@@ -317,6 +317,11 @@ jobs:
               echo "Missing Cloudflare path ${missing_path} must be a real 404; got HTTP ${miss_result}"
               exit 1
             }
+            # The body proves that the static page answered, not the Worker.
+            grep -q '<title>Pagina non trovata' /tmp/cloudflare-missing || {
+              echo "Missing Cloudflare path ${missing_path} must use the static 404 page"
+              exit 1
+            }
           done
 
           helper_status="$(curl --silent --show-error --output /tmp/cloudflare-auth-helper \
