@@ -7,7 +7,6 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const checker = fileURLToPath(new URL('./check-typecheck-coverage.mjs', import.meta.url));
-const serverConfig = fileURLToPath(new URL('../tsconfig.m7-server.json', import.meta.url));
 const nodeTsconfig = fileURLToPath(new URL('../tsconfig.node.json', import.meta.url));
 const compiler = fileURLToPath(new URL('../node_modules/typescript/bin/tsc', import.meta.url));
 
@@ -25,10 +24,6 @@ function fixture(t) {
     compilerOptions: { noEmit: true },
     include: ['src/**/*.ts', 'src/**/*.tsx', 'tests/**/*.ts', 'tests/**/*.tsx', 'e2e/**/*.ts', '*.config.ts'],
   }));
-  writeFixture(root, 'tsconfig.m7-server.json', JSON.stringify({
-    compilerOptions: { noEmit: true },
-    include: ['api/**/*.ts', 'server/**/*.ts'],
-  }));
   writeFixture(root, 'tsconfig.cloudflare.json', JSON.stringify({
     compilerOptions: { noEmit: true, allowJs: true, checkJs: true },
     include: ['cloudflare/**/*.mjs'],
@@ -39,8 +34,6 @@ function fixture(t) {
     'tests/app.test.ts',
     'e2e/smoke.ts',
     'vite.config.ts',
-    'api/handler.ts',
-    'server/job.ts',
     'cloudflare/api/worker.mjs',
   ]) writeFixture(root, path);
 
@@ -54,11 +47,11 @@ function run(root) {
   return spawnSync(process.execPath, [checker], { cwd: root, encoding: 'utf8' });
 }
 
-await test('accepts tracked files covered by either TypeScript project', t => {
+await test('accepts tracked files covered by the TypeScript projects', t => {
   const root = fixture(t);
   const result = run(root);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /all 7 tracked/);
+  assert.match(result.stdout, /all 5 tracked/);
 });
 
 await test('rejects a Cloudflare module not included in the JavaScript typecheck', t => {
@@ -142,44 +135,6 @@ await test('ignores untracked TypeScript scratch files', t => {
 
   const result = run(root);
   assert.equal(result.status, 0, result.stderr);
-});
-
-await test('trusted M7 TypeScript accepts Node web APIs but rejects browser-only globals', t => {
-  // TypeScript must resolve the installed @types/node used by the real backend.
-  // A child configuration changes only the entrypoint; compiler options are inherited.
-  const scratchParent = fileURLToPath(new URL('../node_modules/.tmp/', import.meta.url));
-  mkdirSync(scratchParent, { recursive: true });
-  const cwd = mkdtempSync(join(scratchParent, 'logbook-m7-types-'));
-  t.after(() => rmSync(cwd, { recursive: true, force: true }));
-
-  writeFixture(cwd, 'tsconfig.json', JSON.stringify({
-    extends: serverConfig,
-    include: ['server-fixture.ts'],
-  }));
-  const compile = () => {
-    const result = spawnSync(process.execPath, [compiler, '--project', join(cwd, 'tsconfig.json')], {
-      cwd, encoding: 'utf8',
-    });
-    assert.equal(result.error, undefined, result.error?.message);
-    return { status: result.status, output: result.stdout + result.stderr };
-  };
-
-  // Native Node 24 Request/Response must work without browser DOM declarations.
-  writeFixture(cwd, 'server-fixture.ts', [
-    "const request: Request = new Request('https://example.invalid/api');",
-    "const response: Response = Response.json({ ok: true });",
-    "const bytes = Buffer.from('ok');",
-    'export const result = request.method + response.status + bytes.byteLength;',
-  ].join('\n') + '\n');
-  const supported = compile();
-  assert.equal(supported.status, 0, supported.output);
-
-  writeFixture(cwd, 'server-fixture.ts', 'export const browserOnly = [document, window];\n');
-  const forbidden = compile();
-  assert.notEqual(forbidden.status, 0, 'browser globals must not silently typecheck in Hosting Functions');
-  for (const name of ['document', 'window']) {
-    assert.match(forbidden.output, new RegExp("Cannot find name '" + name + "'"), forbidden.output);
-  }
 });
 
 await test('the referenced Node TypeScript project never emits a competing Vite configuration', t => {

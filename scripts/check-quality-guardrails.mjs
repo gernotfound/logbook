@@ -224,7 +224,7 @@ const typeSafetyFlags = [
   'noFallthroughCasesInSwitch', 'noEmit', 'isolatedModules',
   'alwaysStrict', 'strictNullChecks', 'strictFunctionTypes', 'noUncheckedIndexedAccess',
 ];
-for (const path of ['tsconfig.json', 'tsconfig.m5-tests.json', 'tsconfig.m7-server.json']) {
+for (const path of ['tsconfig.json', 'tsconfig.m5-tests.json']) {
   const before = parseJsonc(readBase(path), 'main ' + path);
   const after = parseJsonc(readCurrent(path), 'candidate ' + path);
   if (!before || !after) continue;
@@ -321,13 +321,27 @@ function retiredMissingScript(leaf, scripts) {
   return !Object.values(scripts).some(command => String(command).includes(match[1]));
 }
 
+// PO decision, 23/12/2026: the fixture copy of the retired deletion server is gone.
+// Only these four files and their TypeScript project may leave verification,
+// and only once they no longer exist. Every other file in the leaf stays mandatory.
+const retiredServerTests = ['job_store', 'fairness', 'retention', 'runner']
+  .map(name => 'tests/account/deletion/m7_account_deletion_' + name + '.test.ts');
+const retiredServerProject = 'tsconfig.m7-server.json';
+
+function withoutRetiredServer(leaf) {
+  if (leaf === 'tsc --noEmit -p ' + retiredServerProject) return existsSync(retiredServerProject) ? leaf : null;
+  const parts = leaf.split(/\s+/);
+  if (parts[0] !== 'vitest' || parts[1] !== 'run') return leaf;
+  return parts.filter(part => !retiredServerTests.includes(part) || existsSync(part)).join(' ');
+}
+
 const oldPackage = parseJson(readBase('package.json'), 'main package.json');
 const newPackage = parseJson(readCurrent('package.json'), 'candidate package.json');
 if (oldPackage && newPackage) {
   const mandatoryScripts = [
     'build', 'lint', 'lint:a11y', 'lint:type-aware', 'lint:baseline',
     'test:ci-contract', 'test:typecheck-coverage', 'test:typecheck:m5',
-    'test:typecheck:m7', 'test:quality:m5', 'test:dead-code',
+    'test:quality:m5', 'test:dead-code',
     'test:repo-hygiene', 'test:no-skips', 'test:security-static',
     'test:e2e', 'test:domain-boundary:m8',
   ];
@@ -348,7 +362,9 @@ if (oldPackage && newPackage) {
     const renames = renamedTestPaths();
     for (const [leaf, minimum] of required) {
       if (retiredMissingScript(leaf, newPackage.scripts ?? {})) continue;
-      const candidateLeaf = remapDedicatedVitestLeaf(leaf, renames);
+      const remaining = withoutRetiredServer(leaf);
+      if (remaining === null) continue;
+      const candidateLeaf = remapDedicatedVitestLeaf(remaining, renames);
       if ((present.get(candidateLeaf) || 0) < minimum) {
         failures.push('Mandatory verification leaf removed or weakened: ' + leaf);
       }
