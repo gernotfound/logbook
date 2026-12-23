@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
 import { PUBLIC_D1_ROUTES, RETIRED_ACCOUNT_SYNC_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 
 const about = readFileSync('public/about.html', 'utf8');
@@ -73,7 +74,7 @@ void test('public documents are static, correctly labeled and linked for Google 
     assert.equal(heading(html)?.[1], version);
     assert.equal(heading(html)?.[0], heading(app)?.[0]);
     const body = document => [...document.matchAll(/<(p|li)(?: class="lead")?>(.*?)<\/\1>/g)]
-      .map(match => match[2].replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').trim());
+      .map(match => JSDOM.fragment(match[2]).textContent.trim());
     assert.ok(body(html).length > 20);
     assert.deepEqual(body(html), body(app));
     for (const document of [html, app]) {
