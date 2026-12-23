@@ -26,6 +26,8 @@ export function erasureProviderReadbackDiagnostic(error) {
   return error instanceof ErasureProviderReadbackError ? error.diagnostic : undefined;
 }
 
+// Off unless the operator deliberately sets it; gates only NEW operator orders.
+const OPERATOR_SWITCH = 'CF06_OPERATOR_ERASURE_ENABLED';
 const RUNNER_SECRETS = ['KINDE_ISSUER', 'KINDE_MANAGEMENT_CLIENT_ID', 'KINDE_MANAGEMENT_CLIENT_SECRET',
   ...ERASURE_KEY_SECRETS];
 
@@ -85,7 +87,10 @@ export async function verifyPrivateErasureWorker({ account, bearer, request = fe
   assert.ok(Array.isArray(schedules?.schedules), 'erasure Worker schedule inventory unavailable');
   assert.deepEqual(schedules.schedules.map(item => item.cron).sort(),
     active ? Object.keys(PRODUCTION_LIFECYCLE_SCHEDULES).sort() : [], 'erasure Worker schedule mismatch');
-  const expected = ['DB', 'RECOVERY_DB', ...(active ? RUNNER_SECRETS : []), ...flags.map(([name]) => name)].sort();
+  const operatorSwitch = active ? bindings.filter(binding => binding.name === OPERATOR_SWITCH) : [];
+  assert.ok(operatorSwitch.every(binding => binding.type === 'plain_text'), 'erasure Worker operator switch type mismatch');
+  const expected = ['DB', 'RECOVERY_DB', ...(active ? RUNNER_SECRETS : []), ...flags.map(([name]) => name),
+    ...(operatorSwitch.length ? [OPERATOR_SWITCH] : [])].sort();
   assert.deepEqual(bindings.map(binding => binding.name).sort(), expected, 'erasure Worker binding mismatch');
   for (const [name, id] of [['DB', APP_DB], ['RECOVERY_DB', RECOVERY_DB]]) {
     const binding = bindings.find(item => item.name === name);

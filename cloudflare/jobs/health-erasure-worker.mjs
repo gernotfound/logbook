@@ -7,6 +7,7 @@ import {
   armIndependentErasureCutoff, reconcileNextIndependentErasure,
 } from '../recovery/terminal-erasure-cutoff.mjs';
 
+import { pinnedRecoveryGeneration } from './erasure-recovery-pin.mjs';
 import { HEALTH_DATA_CLEANUP_TABLES } from './erasure-tables.mjs';
 import { runKindeAccountErasureSweepTick } from './kinde-account-erasure-scheduler.mjs';
 import { createKindeErasureProviderRuntime } from './kinde-erasure-provider-runtime.mjs';
@@ -404,12 +405,8 @@ export default {
     }
     // The generation is an external restore boundary for every scheduled
     // lane. An unpinned tick must not adopt a reopened/restored registry.
-    const pin = env.CF06_RECOVERY_GENERATION;
-    if (typeof pin !== 'string' || pin.length > 16) return { outcome: 'paused' };
-    const generation = Number(pin);
-    if (!Number.isSafeInteger(generation) || generation < 1 || String(generation) !== pin) {
-      return { outcome: 'paused' };
-    }
+    const generation = pinnedRecoveryGeneration(env);
+    if (generation === null) return { outcome: 'paused' };
     if (mode === 'inactivity-dry-run' || mode === 'inactivity-enqueue') {
       // Enqueue freezes an account. A processing flag and valid recovery pin
       // alone must never turn a previously diagnostic configuration destructive.

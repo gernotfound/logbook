@@ -36,7 +36,7 @@ export function registerPrivateDeploymentPathTests() {
       ...importedPrivateSources('cloudflare/api/worker.mjs'),
       ...importedPrivateSources('cloudflare/auth/session-gate.mjs'),
       ...importedPrivateSources('cloudflare/auth/kinde-http-worker.mjs'),
-      ...importedPrivateSources('cloudflare/jobs/health-erasure-worker.mjs'),
+      ...importedPrivateSources('cloudflare/jobs/erasure-worker-entrypoint.mjs'),
     ])].sort();
     const kindeSources = importedPrivateSources('cloudflare/auth/kinde-http-worker.mjs');
     assert.deepEqual(missingPrivateSources(apiPaths, apiSources), []);

@@ -1,9 +1,66 @@
-import { deriveKindeOwnerId, validKindeIssuer } from '../auth/kinde-owner-id.mjs';
+import { deriveKindeOwnerId, validKindeIssuer, validKindeSubject } from '../auth/kinde-owner-id.mjs';
 import { boundedKindeManagementJson } from './kinde-management-json.mjs';
 
 const MANAGEMENT_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.kinde\.com$/;
 const MAX_ACK_BYTES = 2048;
 const MAX_PROFILE_LOOKUP_BYTES = 16 * 1024;
+
+/** @param {unknown} accessToken @returns {accessToken is string} */
+function validAccessToken(accessToken) {
+  return typeof accessToken === 'string' && accessToken.length <= 8192 && /^[A-Za-z0-9._~-]+$/.test(accessToken);
+}
+
+/** @param {URL} url @param {'DELETE' | 'GET'} method @param {string} accessToken */
+function managementRequest(url, method, accessToken) {
+  return new Request(url, {
+    method,
+    headers: { Authorization: 'Bearer ' + accessToken, Accept: 'application/json' },
+    cache: 'no-store',
+    // Workers supports manual redirects. Never forward authorization to
+    // a redirect target, and treat the 3xx response as unconfirmed.
+    redirect: 'manual',
+    signal: AbortSignal.timeout(5000),
+  });
+}
+
+/** @param {string} issuer @param {string} subject */
+function lookupUrl(issuer, subject) {
+  const url = new URL('/api/v1/users', issuer);
+  url.searchParams.set('user_id', subject);
+  url.searchParams.set('page_size', '1');
+  return url;
+}
+
+/**
+ * Only an exhausted, exact-ID filtered result proves lookup absence.
+ * @param {typeof fetch} fetchImpl @param {Request} request @param {string} subject
+ * @returns {Promise<{presence: 'present' | 'absent' | 'unconfirmed', profile: any}>}
+ */
+async function readExactUser(fetchImpl, request, subject) {
+  const unconfirmed = { presence: /** @type {const} */ ('unconfirmed'), profile: null };
+  try {
+    const body = await boundedKindeManagementJson(await fetchImpl(request), MAX_PROFILE_LOOKUP_BYTES, request.signal);
+    if (body?.code !== 'OK' || typeof body.message !== 'string' || !Array.isArray(body.users)) return unconfirmed;
+    if (body.users.length === 1 && body.users[0]?.id === subject) {
+      return { presence: 'present', profile: body.users[0] };
+    }
+    return body.users.length === 0 && (body.next_token == null || body.next_token === '')
+      ? { presence: 'absent', profile: null } : unconfirmed;
+  } catch { return unconfirmed; }
+}
+
+/**
+ * Read-only lookup for the operator Workflow. It cannot send a DELETE: that
+ * request exists only behind the terminal fence of createKindeErasureManagement.
+ * @param {{issuer: string, subject: string, accessToken: string, fetchImpl: typeof fetch}} input
+ */
+export async function lookupKindeUser({ issuer, subject, accessToken, fetchImpl }) {
+  if (!validKindeIssuer(issuer) || !MANAGEMENT_HOST.test(new URL(issuer).hostname)
+    || !validKindeSubject(subject) || !validAccessToken(accessToken)) {
+    throw new Error('kinde-erasure-management-unavailable');
+  }
+  return readExactUser(fetchImpl, managementRequest(lookupUrl(issuer, subject), 'GET', accessToken), subject);
+}
 
 /**
  * Candidate Management API transport. An acknowledgement is evidence about
@@ -29,26 +86,14 @@ export function createKindeErasureManagement({ issuer, fetchImpl, proveTerminalF
   async function authorizedRequest({ uid, subject, accessToken }, method) {
     try {
       if (await deriveKindeOwnerId(issuer, subject) !== uid
-        || typeof accessToken !== 'string' || accessToken.length > 8192
-        || !/^[A-Za-z0-9._~-]+$/.test(accessToken)) return null;
-      const url = new URL(method === 'DELETE' ? '/api/v1/user' : '/api/v1/users', issuer);
+        || !validAccessToken(accessToken)) return null;
+      const url = method === 'DELETE' ? new URL('/api/v1/user', issuer) : lookupUrl(issuer, subject);
       if (method === 'DELETE') {
         url.searchParams.set('id', subject);
         url.searchParams.set('is_delete_profile', 'true');
-      } else {
-        url.searchParams.set('user_id', subject);
-        url.searchParams.set('page_size', '1');
       }
       if (await proveTerminalFence(uid) !== true) return null;
-      return new Request(url, {
-        method,
-        headers: { Authorization: 'Bearer ' + accessToken, Accept: 'application/json' },
-        cache: 'no-store',
-        // Workers supports manual redirects. Never forward authorization to
-        // a redirect target, and treat the 3xx response as unconfirmed.
-        redirect: 'manual',
-        signal: AbortSignal.timeout(5000),
-      });
+      return managementRequest(url, method, accessToken);
     } catch { return null; }
   }
 
@@ -67,16 +112,9 @@ export function createKindeErasureManagement({ issuer, fetchImpl, proveTerminalF
     async readPresence(target) {
       const request = await authorizedRequest(target, 'GET');
       if (!request) return 'withheld';
-      try {
-        const profile = await boundedKindeManagementJson(await fetchImpl(request), MAX_PROFILE_LOOKUP_BYTES, request.signal);
-        if (profile?.code !== 'OK' || typeof profile.message !== 'string'
-          || !Array.isArray(profile.users)) return 'unconfirmed';
-        if (profile.users.length === 1 && profile.users[0]?.id === target.subject) return 'present';
-        // Only an exhausted, exact-ID filtered result proves lookup absence.
-        // The job still needs recorded pre-delete presence and app erasure.
-        return profile.users.length === 0 && (profile.next_token == null || profile.next_token === '')
-          ? 'absent' : 'unconfirmed';
-      } catch { return 'unconfirmed'; }
+      // Absence alone is not terminal: the job still needs app erasure and
+      // either provider evidence of its DELETE or a confirmed operator order.
+      return (await readExactUser(fetchImpl, request, target.subject)).presence;
     },
   };
 }

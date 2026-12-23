@@ -150,8 +150,16 @@
       "erasure-proof",
       "not-applicable",
       "retain-proof",
-      "Immutable manual or inactivity decision and receipt digest; an inactivity decision stores the effective inactivity reference (foreground marker or verified principal creation if no marker, schema 0028), policy generation and calendar deadline without invented activity or reauthentication. The browser receipt cookie lasts up to 45 days from deletion start, but the server intent/hash is immutable without a matching 45-day pruning rule; legal purpose and retention remain open.",
+      "Immutable manual, inactivity or operator decision and receipt digest; an operator decision (schema 0030) references the digest of its started order, without invented reauthentication or activity; an inactivity decision stores the effective inactivity reference (foreground marker or verified principal creation if no marker, schema 0028), policy generation and calendar deadline without invented activity or reauthentication. The browser receipt cookie lasts up to 45 days from deletion start, but the server intent/hash is immutable without a matching 45-day pruning rule; legal purpose and retention remain open.",
       "Exact durable proof, independent deny and no fabricated reauth."
+    ],
+    "kinde_operator_erasure_orders": [
+      "uid",
+      "erasure-proof",
+      "not-applicable",
+      "retain-proof",
+      "Permanent register of erasures ordered by the product owner from the Cloudflare Workflow: pseudonymous owner ID, closed reason, order/cancel/start/absence/completion times. No email, name, Kinde subject or free text. An open order also suspends sign-in; cancellation and completion are immutable. No expiry is implemented; legal purpose and retention remain open.",
+      "A restored open order still suspends the account, but never proves completion. A restore older than a waiting order loses that suspension: compare with the operator log before reopening. A started erasure stays closed through the independent denial."
     ],
     "kinde_account_erasure_requests": [
       "uid",
@@ -478,8 +486,21 @@
         "inactivity_eligible_at_ms",
         "inactivity_generation",
         "inactivity_recorded_at_ms",
+        "operator_order_hash",
         "reauthenticated_at_ms",
         "receipt_hash",
+        "uid"
+      ],
+      "kinde_operator_erasure_orders": [
+        "absent_confirmed_at_ms",
+        "absent_first_at_ms",
+        "cancelled_at_ms",
+        "completed_at_ms",
+        "execute_after_ms",
+        "order_hash",
+        "ordered_at_ms",
+        "reason",
+        "started_at_ms",
         "uid"
       ],
       "kinde_account_erasure_requests": [
@@ -692,6 +713,10 @@
         "RESTRICT"
       ],
       "kinde_account_erasure_intents": [
+        "auth_principals",
+        "RESTRICT"
+      ],
+      "kinde_operator_erasure_orders": [
         "auth_principals",
         "RESTRICT"
       ],

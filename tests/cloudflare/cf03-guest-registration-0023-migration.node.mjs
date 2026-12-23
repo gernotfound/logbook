@@ -168,7 +168,7 @@ void test('0023 Production preflight pins 22→23, Recovery 5 and rejects modifi
 void test('SEC-3 schema gate pins reviewed SQL and every intermediate migration state', () => {
   const manifest = verifySec3MigrationSource();
   assert.throws(() => verifySec3MigrationSource({
-    appNames: [...manifest.app, '0029_unreviewed.sql'], recoveryNames: manifest.recovery,
+    appNames: [...manifest.app, '0031_unreviewed.sql'], recoveryNames: manifest.recovery,
   }));
   function evidence(appCount, recoveryCount) {
     function database(target, names) {
@@ -240,9 +240,19 @@ void test('SEC-3 schema gate pins reviewed SQL and every intermediate migration 
   const online = evidence(29, 6);
   online.app.duplicateOwners = [{ duplicateOwners: 0 }];
   assert.equal(verifySec3MigrationSnapshot(online, 'after-online-session').app.migrations, 29);
-  assert.equal(verifySec3MigrationSnapshot(online, 'release').app.migrations, 29);
+  assert.throws(() => verifySec3MigrationSnapshot(online, 'release'));
+  assert.throws(() => verifySec3MigrationSnapshot(online, 'before-operator-erasure'), /erasure decision/);
+  online.app.lostErasureDecisions = [{ lostErasureDecisions: 0 }];
+  assert.equal(verifySec3MigrationSnapshot(online, 'before-operator-erasure').app.migrations, 29);
+  const operator = evidence(30, 6);
+  operator.app.duplicateOwners = [{ duplicateOwners: 0 }];
+  operator.app.lostErasureDecisions = [{ lostErasureDecisions: 0 }];
+  assert.equal(verifySec3MigrationSnapshot(operator, 'after-operator-erasure').app.migrations, 30);
+  assert.equal(verifySec3MigrationSnapshot(operator, 'release').app.migrations, 30);
+  operator.app.lostErasureDecisions = [{ lostErasureDecisions: 1 }];
+  assert.throws(() => verifySec3MigrationSnapshot(operator, 'after-operator-erasure'), /erasure decision/);
   assert.throws(() => verifySec3MigrationSnapshot(online, 'before-online-session'));
-  const badOnline = structuredClone(online);
+  const badOnline = structuredClone(operator);
   badOnline.app.schema.find(row => row.name === 'online_sync_account_completion_residue_fence').sql += ' -- altered';
   assert.throws(() => verifySec3MigrationSnapshot(badOnline, 'release'));
   assert.throws(() => verifySec3MigrationSnapshot(inactivity, 'before-inactivity-origin'));

@@ -87,11 +87,18 @@ export async function runKindeAccountErasureProviderStep(db, recoveryDb, intent,
   }
   const leaseScope = [uid, lease.lease_epoch, lease.lease_token];
   const row = await primary.prepare(`
-    SELECT uid, format_version AS version, key_id AS keyId, iv, ciphertext
-    FROM kinde_erasure_targets WHERE uid = ?
+    SELECT t.uid, t.format_version AS version, t.key_id AS keyId, t.iv, t.ciphertext, EXISTS (
+      SELECT 1 FROM kinde_operator_erasure_orders o
+      JOIN kinde_account_erasure_provider_progress x ON x.uid = o.uid
+      WHERE o.uid = t.uid AND o.cancelled_at_ms IS NULL AND o.started_at_ms IS NOT NULL
+        AND o.absent_confirmed_at_ms <= ${D1_NOW_MS}
+        AND (x.delete_started_at_ms IS NULL OR o.absent_first_at_ms >= x.delete_started_at_ms)
+    ) AS operator_absence
+    FROM kinde_erasure_targets t WHERE t.uid = ?
   `).bind(uid).first();
   if (row?.uid !== uid) throw new Error('kinde-erasure-provider-unavailable');
-  const subject = await dependencies.codec.open(uid, { ...row, format: KINDE_ERASURE_TARGET_FORMAT });
+  const { operator_absence: operatorAbsence, ...sealed } = row;
+  const subject = await dependencies.codec.open(uid, { ...sealed, format: KINDE_ERASURE_TARGET_FORMAT });
   const management = createKindeErasureManagement({
     issuer: dependencies.issuer,
     fetchImpl: dependencies.fetchImpl,
@@ -122,7 +129,10 @@ export async function runKindeAccountErasureProviderStep(db, recoveryDb, intent,
       SELECT uid FROM kinde_account_erasure_provider_events
       WHERE uid = ? AND event_at_ms >= ?
     `).bind(uid, lease.delete_started_at_ms).first() : null;
-  if (lease.delete_acknowledged_at_ms !== null || witness?.uid === uid) {
+  // A started operator order with two separate absences also closes an identity
+  // that was removed outside this pipeline. A new sighting still gets a DELETE.
+  if (lease.delete_acknowledged_at_ms !== null || witness?.uid === uid
+    || (operatorAbsence === 1 && presence === 'absent')) {
     if (presence !== 'absent') return { outcome: 'provider-pending' };
     let uncertain = false;
     try {

@@ -19,6 +19,22 @@ void test('CF-06 scheduled-only candidate is unscheduled, unexposed and has dist
   assert.equal(Object.hasOwn(candidate, 'triggers'), false);
   assert.equal(Object.hasOwn(candidate, 'routes'), false);
   assert.equal(Object.hasOwn(candidate, 'vars'), false);
+  // The operator Workflow is not reachable through a binding or a schedule,
+  // and new orders stay off until the variable is set outside the repository.
+  const workflow = candidate.exports.OperatorAccountErasure;
+  for (const change of [
+    { exports: undefined }, { workflows: [{ binding: 'X', name: workflow.name, class_name: 'OperatorAccountErasure' }] },
+    { exports: { OperatorAccountErasure: { ...workflow, schedules: '0 0 * * *' } } },
+    { exports: { OperatorAccountErasure: { ...workflow, jurisdiction: 'us' } } },
+    { exports: { ...candidate.exports, Other: { type: 'worker' } } },
+    { vars: { CF06_OPERATOR_ERASURE_ENABLED: 'enabled' } },
+  ]) {
+    const changed = Object.fromEntries(Object.entries({ ...candidate, ...change }).filter(([, value]) => value !== undefined));
+    assert.notDeepEqual(validateErasureCandidate(changed, api), [], JSON.stringify(change));
+  }
+  const entrypoint = readFileSync('cloudflare/jobs/erasure-worker-entrypoint.mjs', 'utf8');
+  assert.match(entrypoint, /^export default scheduledHandler;$/m);
+  assert.doesNotMatch(entrypoint, /\bfetch\s*\(/);
 });
 
 void test('CF-06 scheduler stays inert without an exact, deliberate processing opt-in', async () => {
@@ -363,6 +379,8 @@ void test('dormant provider readback rejects any active binding or schedule', as
   await assert.rejects(call(bindings, ['*/2 * * * *']));
   await assert.rejects(call(bindings, [], true));
   await assert.rejects(call([bindings[0], { ...bindings[1], id: bindings[0].id }]));
+  await assert.rejects(call([...bindings, { name: 'CF06_OPERATOR_ERASURE_ENABLED', type: 'plain_text', text: 'enabled' }]),
+    /binding mismatch/);
 });
 
 void test('erasure provider diagnostics identify endpoint and numeric codes without exposing response text', async () => {
