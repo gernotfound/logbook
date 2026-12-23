@@ -92,7 +92,7 @@ export default function EditMealItemModal({ item, onClose, onSave, onDelete, dev
                     {item.name}
                 </div>
                 {item.brand && (
-                    <div style={{ fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
+                    <div className="text-meta text-muted">
                         {item.brand}
                     </div>
                 )}
@@ -148,19 +148,19 @@ export default function EditMealItemModal({ item, onClose, onSave, onDelete, dev
                 }}
             >
                 <div>
-                    <div style={{ fontSize: 'var(--font-size-micro)', color: 'var(--text-muted)' }}>KCAL</div>
+                    <div className="text-micro text-muted">KCAL</div>
                     <div style={{ fontWeight: 'bold', color: 'var(--text-main)', fontSize: 'var(--font-size-body)' }}>{currentKcal}</div>
                 </div>
                 <div>
-                    <div style={{ fontSize: 'var(--font-size-micro)', color: 'var(--text-muted)' }}>PRO</div>
+                    <div className="text-micro text-muted">PRO</div>
                     <div style={{ fontWeight: 'bold', color: 'var(--text-main)', fontSize: 'var(--font-size-body)' }}>{currentPro}g</div>
                 </div>
                 <div>
-                    <div style={{ fontSize: 'var(--font-size-micro)', color: 'var(--text-muted)' }}>CARBO</div>
+                    <div className="text-micro text-muted">CARBO</div>
                     <div style={{ fontWeight: 'bold', color: 'var(--text-main)', fontSize: 'var(--font-size-body)' }}>{currentCarbs}g</div>
                 </div>
                 <div>
-                    <div style={{ fontSize: 'var(--font-size-micro)', color: 'var(--text-muted)' }}>GRASSI</div>
+                    <div className="text-micro text-muted">GRASSI</div>
                     <div style={{ fontWeight: 'bold', color: 'var(--text-main)', fontSize: 'var(--font-size-body)' }}>{currentFat}g</div>
                 </div>
             </div>

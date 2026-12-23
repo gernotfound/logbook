@@ -73,10 +73,14 @@ describe('Nutrition Section Style & Color Refactoring Suite', () => {
             );
 
             // Labels
-            expect(screen.getByText('KCAL').style.color).toBe('var(--text-muted)');
-            expect(screen.getByText('PRO').style.color).toBe('var(--text-muted)');
-            expect(screen.getByText('CARBO').style.color).toBe('var(--text-muted)');
-            expect(screen.getByText('GRASSI').style.color).toBe('var(--text-muted)');
+            expect(screen.getByText('KCAL').classList.contains('text-micro')).toBe(true);
+            expect(screen.getByText('KCAL').classList.contains('text-muted')).toBe(true);
+            expect(screen.getByText('PRO').classList.contains('text-micro')).toBe(true);
+            expect(screen.getByText('PRO').classList.contains('text-muted')).toBe(true);
+            expect(screen.getByText('CARBO').classList.contains('text-micro')).toBe(true);
+            expect(screen.getByText('CARBO').classList.contains('text-muted')).toBe(true);
+            expect(screen.getByText('GRASSI').classList.contains('text-micro')).toBe(true);
+            expect(screen.getByText('GRASSI').classList.contains('text-muted')).toBe(true);
 
             // Values
             const values = container.querySelectorAll('div[style*="font-weight: bold"]');
@@ -131,10 +135,14 @@ render(
                 />
             );
 
-            expect(screen.getByText('Kcal').style.color).toBe('var(--text-muted)');
-            expect(screen.getByText('Pro').style.color).toBe('var(--text-muted)');
-            expect(screen.getByText('Car').style.color).toBe('var(--text-muted)');
-            expect(screen.getByText('Gra').style.color).toBe('var(--text-muted)');
+            expect(screen.getByText('Kcal').classList.contains('text-micro')).toBe(true);
+            expect(screen.getByText('Kcal').classList.contains('text-muted')).toBe(true);
+            expect(screen.getByText('Pro').classList.contains('text-micro')).toBe(true);
+            expect(screen.getByText('Pro').classList.contains('text-muted')).toBe(true);
+            expect(screen.getByText('Car').classList.contains('text-micro')).toBe(true);
+            expect(screen.getByText('Car').classList.contains('text-muted')).toBe(true);
+            expect(screen.getByText('Gra').classList.contains('text-micro')).toBe(true);
+            expect(screen.getByText('Gra').classList.contains('text-muted')).toBe(true);
 
             const kcalVal = screen.getByText('2200');
             const proVal = screen.getByText('160g');
@@ -231,7 +239,8 @@ renderWithProviders(
             // Italian Sentence Case check for TDEE normo stimato
             const normoLabel = screen.getByText('TDEE (normo stimato)');
             expect(normoLabel).toBeDefined();
-            expect(normoLabel.style.color).toBe('var(--text-muted)');
+            expect(normoLabel.classList.contains('text-micro')).toBe(true);
+            expect(normoLabel.classList.contains('text-muted')).toBe(true);
 
             // Macro input labels (Pro, Carbo, Grassi g/kg and variations)
             const proLabel = screen.getByText('Pro (g/kg)');

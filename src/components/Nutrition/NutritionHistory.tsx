@@ -72,19 +72,19 @@ const NutritionHistory: React.FC<NutritionHistoryProps> = ({ nutritionHistory, o
                                 
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--surface-light)', padding: '10px', borderRadius: '8px' }}>
                                     <div style={{ textAlign: 'center' }}>
-                                        <div style={{ fontSize: 'var(--font-size-micro)', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Kcal</div>
+                                        <div className="text-micro text-muted" style={{ textTransform: 'uppercase' }}>Kcal</div>
                                         <div style={{ fontWeight: 'bold', color: 'var(--text-main)' }}>{Math.round(day.kcal || 0)}</div>
                                     </div>
                                     <div style={{ textAlign: 'center' }}>
-                                        <div style={{ fontSize: 'var(--font-size-micro)', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Pro</div>
+                                        <div className="text-micro text-muted" style={{ textTransform: 'uppercase' }}>Pro</div>
                                         <div style={{ fontWeight: 'bold', color: 'var(--text-main)' }}>{Math.round(day.pro || 0)}g</div>
                                     </div>
                                     <div style={{ textAlign: 'center' }}>
-                                        <div style={{ fontSize: 'var(--font-size-micro)', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Car</div>
+                                        <div className="text-micro text-muted" style={{ textTransform: 'uppercase' }}>Car</div>
                                         <div style={{ fontWeight: 'bold', color: 'var(--text-main)' }}>{Math.round(day.carbs || 0)}g</div>
                                     </div>
                                     <div style={{ textAlign: 'center' }}>
-                                        <div style={{ fontSize: 'var(--font-size-micro)', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Gra</div>
+                                        <div className="text-micro text-muted" style={{ textTransform: 'uppercase' }}>Gra</div>
                                         <div style={{ fontWeight: 'bold', color: 'var(--text-main)' }}>{Math.round(day.fat || 0)}g</div>
                                     </div>
                                 </div>

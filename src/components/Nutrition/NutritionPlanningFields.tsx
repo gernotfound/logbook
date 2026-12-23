@@ -25,18 +25,18 @@ export function NutritionPlanningFields({ planning, avgMacrosCalc, handleUpdateA
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', background: 'var(--surface-color)', padding: '10px', borderRadius: '8px' }}>
                     <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: 'var(--font-size-micro)', color: 'var(--text-muted)' }}>PRO</div>
+                        <div className="text-micro text-muted">PRO</div>
                         <div style={{ fontWeight: 'bold', color: 'var(--text-main)' }}>{Math.round(avgMacrosCalc.proGrams)}g</div>
                     </div>
                     <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: 'var(--font-size-micro)', color: 'var(--text-muted)' }}>CAR</div>
+                        <div className="text-micro text-muted">CAR</div>
                         <div style={{ fontWeight: 'bold', color: 'var(--text-main)' }}>{Math.round(avgMacrosCalc.carbsGrams)}g</div>
                     </div>
                     <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: 'var(--font-size-micro)', color: 'var(--text-muted)' }}>GRA</div>
+                        <div className="text-micro text-muted">GRA</div>
                         <div style={{ fontWeight: 'bold', color: 'var(--text-main)' }}>{Math.round(avgMacrosCalc.fatGrams)}g</div>
                     </div>
-                    <div style={{ fontSize: 'var(--font-size-micro)', color: 'var(--text-muted)' }}>KCAL</div>
+                    <div className="text-micro text-muted">KCAL</div>
                     <div style={{ fontWeight: 'bold', color: 'var(--text-main)' }}>{Math.round(avgMacrosCalc.totalKcal)}</div>
                 </div>
                     
