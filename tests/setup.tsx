@@ -403,7 +403,6 @@ vi.mock('./fixtures/accountReplica/db', () => ({
     }),
     saveUserData: vi.fn().mockResolvedValue({ ok: true, status: 'synced' }),
     secureLogOut: vi.fn().mockResolvedValue(undefined),
-    deleteAccount: vi.fn().mockResolvedValue(undefined),
     purgeAllLocalUserData: vi.fn().mockImplementation(async (owner = 'user:test-user-id') => {
       delete idbStore[`logbook:v2:${owner}`];
       const ownerPrefix = 'logbook:v2:' + owner + ':';

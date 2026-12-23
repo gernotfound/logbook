@@ -12,7 +12,7 @@ export type GuestMigrationSyncWitness = {
     id: string;
 };
 
-export const guestMigrationSyncRecoveryKey = (uid: string): string =>
+const guestMigrationSyncRecoveryKey = (uid: string): string =>
     `logbook:v2:${userOwner(uid)}:guest-migration-sync-recovery`;
 
 export function readGuestMigrationSyncWitness(uid: string): GuestMigrationSyncWitness | null {

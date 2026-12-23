@@ -1,13 +1,5 @@
 import {
     auth,
-    signInWithPopup,
-    signInWithRedirect,
-    signInWithEmailAndPassword,
-    createUserWithEmailAndPassword,
-    reload,
-    sendEmailVerification,
-    validatePassword,
-    getRedirectResult,
     signOut,
     onAuthStateChanged,
 } from '../localAccountSession';
@@ -80,23 +72,8 @@ export const getDb = () => {
     return _db;
 };
 
-const provider = {
-    setCustomParameters(parameters: Record<string, string>) {
-        return parameters;
-    },
-};
-
 export {
     auth,
-    provider,
-    signInWithPopup,
-    signInWithRedirect,
-    signInWithEmailAndPassword,
-    createUserWithEmailAndPassword,
-    reload,
-    sendEmailVerification,
-    validatePassword,
-    getRedirectResult,
     signOut,
     onAuthStateChanged,
     waitForPendingWrites

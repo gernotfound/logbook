@@ -42,7 +42,6 @@ jobs:
           - workout-duration
           - secure-id
           - cycle-limits
-          - password-policy
           - sync-batching
           - journal-retry
           - causal-compaction

@@ -1,6 +1,6 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createUserWithEmailAndPassword, getAuth, initializeAuth, onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup, signOut } from '../../fixtures/localAccountSession';
+import { getAuth, initializeAuth, onAuthStateChanged, signOut } from '../../fixtures/localAccountSession';
 import { auth } from '../../fixtures/accountReplica/accountClient';
 import { testAccountSession, renderWithProviders, releaseLegacyTestIdentityReader } from '../../setup';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
@@ -42,49 +42,6 @@ describe('shared Account Auth UI fixture contract', () => {
     expect(observer).toHaveBeenCalledTimes(2);
   });
 
-
-  it('updates the shared session and auth observers after email sign-in and registration', async () => {
-    testAccountSession.currentUser = null;
-    const observer = vi.fn();
-    const unsubscribe = onAuthStateChanged(auth, observer);
-    expect(observer).toHaveBeenCalledExactlyOnceWith(null);
-
-    const signIn = await signInWithEmailAndPassword(auth, 'synthetic@example.test', 'test-password');
-    expect(auth.currentUser).toBe(signIn.user);
-    expect(signIn.user.email).toBe('synthetic@example.test');
-    expect(signIn.user.emailVerified).toBe(true);
-    expect(signIn.user.providerData[0].providerId).toBe('password');
-    expect(observer).toHaveBeenLastCalledWith(signIn.user);
-
-    await signOut(auth);
-    expect(auth.currentUser).toBeNull();
-    expect(observer).toHaveBeenLastCalledWith(null);
-
-    const registration = await createUserWithEmailAndPassword(auth, 'synthetic@example.test', 'test-password');
-    expect(auth.currentUser).toBe(registration.user);
-    expect(registration.user.email).toBe('synthetic@example.test');
-    expect(registration.user.emailVerified).toBe(false);
-    expect(registration.user.providerData[0].providerId).toBe('password');
-    expect(observer).toHaveBeenLastCalledWith(registration.user);
-    expect(observer).toHaveBeenCalledTimes(4);
-
-    unsubscribe();
-    await signOut(auth);
-    expect(observer).toHaveBeenCalledTimes(4);
-  });
-
-  it('notifies auth observers after a successful Google popup sign-in', async () => {
-    testAccountSession.currentUser = null;
-    const observer = vi.fn();
-    onAuthStateChanged(auth, observer);
-
-    const credential = await signInWithPopup(auth, {} as never);
-    expect(auth.currentUser).toBe(credential.user);
-    expect(credential.user.providerData[0].providerId).toBe('google.com');
-    expect(credential.user.emailVerified).toBe(true);
-    expect(observer).toHaveBeenLastCalledWith(credential.user);
-    expect(observer).toHaveBeenCalledTimes(2);
-  });
 
   it('binds the legacy Account identity only during an actual AuthProvider mount', () => {
     releaseLegacyTestIdentityReader();

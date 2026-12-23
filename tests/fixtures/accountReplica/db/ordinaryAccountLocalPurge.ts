@@ -1,10 +1,10 @@
-import { isLocalPurgePending } from '../sync/localPurgeFence';
-import { purgeOwnerLocalData } from './ownerLocalPurge';
-import { assertPurgeIdentitySafe } from './ownerPurgeIdentityFence';
-import { purgeGuestLocalData } from './guestLocalPurge';
-import { readBrowserValueStrict } from '../sync/browserStorage';
-import { storageOwner } from '../sync/session';
-import { isAccountDeletionPending } from '../sync/accountGate';
+import { isLocalPurgePending } from '../../../../src/lib/sync/localPurgeFence';
+import { purgeOwnerLocalData } from '../../../../src/lib/db/ownerLocalPurge';
+import { assertPurgeIdentitySafe } from '../../../../src/lib/db/ownerPurgeIdentityFence';
+import { purgeGuestLocalData } from '../../../../src/lib/db/guestLocalPurge';
+import { readBrowserValueStrict } from '../../../../src/lib/sync/browserStorage';
+import { storageOwner } from '../../../../src/lib/sync/session';
+import { isAccountDeletionPending } from '../../../../src/lib/sync/accountGate';
 
 class HealthConsentTransitionPendingError extends Error {
     constructor() {
@@ -34,7 +34,7 @@ export async function assertNoOutdatedConsentJournal(owner: string): Promise<voi
     if (generation !== null && (!/^[1-9]\d*$/.test(generation) || !Number.isSafeInteger(Number(generation)))) {
         throw new HealthConsentTransitionPendingError();
     }
-    const { readLocal } = await import('../sync/localRepository');
+    const { readLocal } = await import('../../../../src/lib/sync/localRepository');
     const envelope = await readLocal(owner);
     if (envelope?.pending.length && (withdrawal === 'withdrawn'
         || (generation !== null && (envelope.consentRevision ?? 0) !== Number(generation)))) {
@@ -59,7 +59,7 @@ export async function purgeAllLocalUserData(owner = storageOwner()) {
             assertOrdinaryPurgeAllowed(owner);
             await assertNoOutdatedConsentJournal(owner);
             if (owner.startsWith('user:')) {
-                const { readLocal } = await import('../sync/localRepository');
+                const { readLocal } = await import('../../../../src/lib/sync/localRepository');
                 const envelope = await readLocal(owner);
                 if (envelope?.cloudIntegrityFence) throw new CloudIntegrityBlockedError();
                 if (envelope?.pending.length) throw new UnsyncedLogoutError();

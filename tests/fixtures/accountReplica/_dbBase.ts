@@ -1,6 +1,6 @@
 import { auth } from './accountClient';
 import type { SyncResult } from '../../../src/types';
-import { purgeAllLocalUserData, purgeCompletedAccountLocalData, logoutAndPurgeAccount, deleteAccount, type AccountDeletionContext } from './db/db_account';
+import { purgeAllLocalUserData, purgeCompletedAccountLocalData, logoutAndPurgeAccount } from './db/db_account';
 import { captureSession, isCurrentSession, storageOwner } from '../../../src/lib/sync/session';
 import { isAccountDeletionPending } from '../../../src/lib/sync/accountGate';
 import { classifySyncFailure } from '../../../src/lib/sync/syncFailure';
@@ -43,10 +43,4 @@ export const DB = {
             await auth.signOut();
         }, options?.discardUnsynced === true, options?.verifyCurrentDrafts);
     },
-    async deleteAccount(lifecycle: Pick<AccountDeletionContext, 'cancelPendingSyncs' | 'resetStore'>) {
-        return deleteAccount({
-            purgeAllLocalUserData: owner => purgeCompletedAccountLocalData(owner),
-            ...lifecycle,
-        });
-    }
 };

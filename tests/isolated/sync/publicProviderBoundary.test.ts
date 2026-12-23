@@ -39,7 +39,6 @@ const LEGACY_REPLICA_FILES = [
     '_dbBase.ts',
     'cloudPayloadLegacy.ts',
     'db/db_account.ts',
-    'db/accountDeletionTransport.ts',
     'db/db_training.ts',
     'db/db_nutrition.ts',
     'sync/replicateJournal.ts',
@@ -277,24 +276,12 @@ describe('public guest static import closure', () => {
                             "tests/fixtures/LocalAccountProvider.tsx"
                   ],
                   [
-                            "src/contexts/auth/attachAuthRedirectRecovery.ts",
-                            "tests/fixtures/accountSession/attachAuthRedirectRecovery.ts"
-                  ],
-                  [
                             "src/contexts/auth/bootstrapAuthenticatedSession.ts",
                             "tests/fixtures/accountSession/bootstrapAuthenticatedSession.ts"
                   ],
                   [
                             "src/contexts/auth/consentLifecycle.ts",
                             "tests/fixtures/accountSession/consentLifecycle.ts"
-                  ],
-                  [
-                            "src/contexts/auth/googlePopup.ts",
-                            "tests/fixtures/accountSession/googlePopup.ts"
-                  ],
-                  [
-                            "src/contexts/auth/googlePopup.test.ts",
-                            "tests/fixtures/accountSession/googlePopup.test.ts"
                   ],
                   [
                             "src/contexts/auth/guardAuthenticatedBootstrap.ts",
@@ -325,32 +312,8 @@ describe('public guest static import closure', () => {
                             "tests/fixtures/accountSession/startInitialGuestMigration.ts"
                   ],
                   [
-                            "src/contexts/auth/useEmailAuthActions.ts",
-                            "tests/fixtures/accountSession/useEmailAuthActions.ts"
-                  ],
-                  [
-                            "src/contexts/auth/useGoogleAuthActions.ts",
-                            "tests/fixtures/accountSession/useGoogleAuthActions.ts"
-                  ],
-                  [
                             "src/contexts/auth/useGuestMigrationRetry.ts",
                             "tests/fixtures/accountSession/useGuestMigrationRetry.ts"
-                  ],
-                  [
-                            "src/contexts/auth/useUnverifiedLocalContinuation.ts",
-                            "tests/fixtures/accountSession/useUnverifiedLocalContinuation.ts"
-                  ],
-                  [
-                            "src/lib/auth/authAttemptGuard.ts",
-                            "tests/fixtures/accountSession/authAttemptGuard.ts"
-                  ],
-                  [
-                            "src/lib/auth/authRedirectMarker.ts",
-                            "tests/fixtures/accountSession/authRedirectMarker.ts"
-                  ],
-                  [
-                            "src/lib/auth/emailAuthError.ts",
-                            "tests/fixtures/accountSession/emailAuthError.ts"
                   ],
                   [
                             "src/lib/auth/guestMigrationIntent.ts",
@@ -360,14 +323,6 @@ describe('public guest static import closure', () => {
                             "src/lib/auth/guestMigrationSyncRecovery.ts",
                             "tests/fixtures/accountSession/guestMigrationSyncRecovery.ts"
                   ],
-                  [
-                            "src/lib/auth/passwordPolicy.ts",
-                            "tests/fixtures/accountSession/passwordPolicy.ts"
-                  ],
-                  [
-                            "src/lib/auth/passwordPolicy.test.ts",
-                            "tests/fixtures/accountSession/passwordPolicy.test.ts"
-                  ]
         ] as const;
         for (const [source, fixture] of retired) {
             expect(existsSync(source), source).toBe(false);
@@ -376,6 +331,17 @@ describe('public guest static import closure', () => {
         for (const source of [
             'src/contexts/auth/legacyIdentityReader.ts',
             'src/contexts/auth/legacyJournalWriter.ts',
+            'src/contexts/auth/attachAuthRedirectRecovery.ts',
+            'src/contexts/auth/googlePopup.ts',
+            'src/contexts/auth/googlePopup.test.ts',
+            'src/contexts/auth/useEmailAuthActions.ts',
+            'src/contexts/auth/useGoogleAuthActions.ts',
+            'src/contexts/auth/useUnverifiedLocalContinuation.ts',
+            'src/lib/auth/authAttemptGuard.ts',
+            'src/lib/auth/authRedirectMarker.ts',
+            'src/lib/auth/emailAuthError.ts',
+            'src/lib/auth/passwordPolicy.ts',
+            'src/lib/auth/passwordPolicy.test.ts',
         ]) expect(existsSync(source), source).toBe(false);
         expect(existsSync('tests/fixtures/legacyAuthCallbacks.ts')).toBe(true);
     });
@@ -394,7 +360,7 @@ describe('public guest static import closure', () => {
     it('detects a replica module reached from the account client as outside the public graph', () => {
         expect(inspectStaticGraph([LEGACY_REPLICA_ROOT + 'accountClient.ts']).violations.some(path =>
             path.includes(LEGACY_REPLICA_ROOT + 'appCheck.ts'))).toBe(true);
-        expect(inspectStaticGraph([LEGACY_REPLICA_ROOT + 'db/accountDeletionTransport.ts']).violations.some(path =>
+        expect(inspectStaticGraph([LEGACY_REPLICA_ROOT + 'healthConsentTransport.ts']).violations.some(path =>
             path.includes(LEGACY_REPLICA_ROOT + 'accountClient.ts'))).toBe(true);
     });
 });
