@@ -109,7 +109,7 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@babel/parser": "8.1.8",
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.1",
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
     "@testing-library/dom": "^10.4.2",
