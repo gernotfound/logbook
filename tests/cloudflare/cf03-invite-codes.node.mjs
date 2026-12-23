@@ -26,7 +26,7 @@ async function world(t) {
     const url = new URL(started.headers.get('location'));
     if (url.origin === ORIGIN) return { refused: url.search };
     f.setNonce(url.searchParams.get('nonce'));
-    return { state: url.searchParams.get('state'), cookie: started.headers.getSetCookie()[0].split(';')[0] };
+    return { state: url.searchParams.get('state'), nonce: url.searchParams.get('nonce'), cookie: started.headers.getSetCookie()[0].split(';')[0] };
   };
   const finish = (attempt, invite) => f.rawHandler(new Request(ORIGIN + CALLBACK
     + '?code=synthetic&scope=openid%20email%20profile&state=' + attempt.state,
@@ -131,6 +131,46 @@ void test('one code admits one account, which can come back from another device'
   f.setSubject('kp_somebody_else_12345');
   assert.equal((await login(await cookieFor(other))).headers.get('location'), ORIGIN + '/');
   assert.equal(count('auth_principals'), 2);
+});
+
+void test('knowing the credentials of an account is not enough without a code that may open it', async t => {
+  const { f, count, operator, cookieFor, begin, finish, login } = await world(t);
+  const { codici } = await operator({ azione: 'crea', quanti: 3 });
+  const [mine, theirs, free] = await Promise.all(codici.map(item => cookieFor(item.codice)));
+  const home = ORIGIN + '/';
+  assert.equal((await login(mine)).headers.get('location'), home);
+  f.setSubject('kp_somebody_else_12345');
+  assert.equal((await login(theirs)).headers.get('location'), home);
+  const sessions = count('auth_sessions');
+
+  // The other person authenticates at Kinde as the first account.
+  f.setSubject('kp_synthetic_user_20261114');
+  const refusedWith = async (attempt, invite) => {
+    const refused = await finish(attempt, invite);
+    assert.equal(refused.headers.get('location'), ORIGIN + '/?invito=non-associato');
+    assert.equal(refused.headers.getSetCookie().length, 0);
+    assert.equal(count('auth_sessions'), sessions);
+  };
+  await refusedWith(await begin(theirs, START), theirs);
+  await refusedWith(await begin(mine, START), '');
+  const attempt = await begin(free, START);
+  assert.equal((await operator({ azione: 'revoca', numero: 3 })).esito, 'revocato');
+  await refusedWith(attempt, free);
+  assert.equal((await login(mine, START)).headers.get('location'), home);
+});
+
+void test('two people finishing a registration with the same code get one account', async t => {
+  const { f, count, operator, cookieFor, begin, finish } = await world(t);
+  const [{ codice }] = (await operator({ azione: 'crea' })).codici;
+  const invite = await cookieFor(codice);
+  const [first, second] = [await begin(invite), await begin(invite)];
+  f.setNonce(first.nonce);
+  assert.equal((await finish(first, invite)).headers.get('location'), ORIGIN + '/');
+  f.setNonce(second.nonce);
+  f.setSubject('kp_somebody_else_12345');
+  assert.equal((await finish(second, invite)).headers.get('location'), ORIGIN + '/?invito=non-associato');
+  assert.equal(count('auth_principals'), 1);
+  assert.equal(count('auth_sessions'), 1);
 });
 
 void test('a revocation during the hosted login still prevents the account', async t => {

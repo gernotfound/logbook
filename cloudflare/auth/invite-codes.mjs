@@ -47,7 +47,7 @@ export async function inviteIsOpen(db, hash) {
 
 /**
  * Opens the entry page. A linked code still works, so its owner can enter on
- * another device; only its own account can then sign in with it.
+ * another device; accountAcceptsInvite then admits only that account.
  * @param {any} db @param {Request} request
  * @returns {Promise<string | null>} Set-Cookie value, or null for an unusable code.
  */
@@ -78,8 +78,17 @@ export function linkInviteStatement(session, uid, hash) {
   `).bind(uid, hash, uid, uid);
 }
 
-/** @param {any} session @param {string} uid */
-export async function accountHasInvite(session, uid) {
-  const row = await session.prepare('SELECT 1 AS linked FROM invite_codes WHERE uid = ?').bind(uid).first();
-  return row?.linked === 1;
+/**
+ * Final check on every sign-in, also for an account admitted long ago: the
+ * account has its code, and the code shown by this browser is still valid and
+ * not someone else's. A free code is accepted, without being spent, so that a
+ * person who lost theirs can come back with a new one.
+ * @param {any} session @param {string} uid @param {string | null} hash
+ */
+export async function accountAcceptsInvite(session, uid, hash) {
+  const row = await session.prepare(`
+    SELECT 1 AS accepted FROM invite_codes own JOIN invite_codes shown ON shown.code_hash = ?
+    WHERE own.uid = ? AND shown.revoked_at_ms IS NULL AND (shown.uid IS NULL OR shown.uid = own.uid)
+  `).bind(hash, uid).first();
+  return row?.accepted === 1;
 }

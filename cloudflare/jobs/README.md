@@ -139,3 +139,7 @@ Workflows → `thelogbook-codici-invito` → Trigger, con uno di questi parametr
 - `{"azione":"elenco"}`: numero, ultimi caratteri e stato di ogni codice.
 - `{"azione":"revoca","numero":2}`: solo finché nessun account è collegato.
   Per un codice già collegato si elimina l'account.
+
+Con il proprio account si entra usando il proprio codice, non quello collegato a
+un'altra persona. A chi ha perso il codice se ne crea uno nuovo: lo usa per
+rientrare nel proprio account e nell'elenco resta "inserito, nessun account creato".
