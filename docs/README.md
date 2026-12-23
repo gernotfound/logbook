@@ -12,7 +12,7 @@ L'inventario va ricavato dall'albero GitHub di `main` a ogni audit, includendo i
 | Architettura e operazioni | [ADR](architecture/cloudflare-provider-seams.md), [guida corrente](operations/current-guide.md), [registro dei servizi](operations/external-services-register.md) | Decisioni tecniche vs checkpoint datati; il provider live resta indipendente |
 | Contratti dei Worker e dei prototipi | [API privata](../cloudflare/api/README.md), [job CF-06](../cloudflare/jobs/README.md), [banco CF-00](../cloudflare/cf00/README.md) | Specifiche del candidato e test, non permessi di esercizio |
 | Compliance e testi pubblici | [indice completo del dossier](compliance/README.md), [confronto informative/runtime](compliance/public-notice-runtime-reconciliation.md) | Bozze e decisioni da approvare; pagine pubbliche verificate nel codice e runtime |
-| Test, PR, issue e automazioni | [indice test](../tests/README.md), [template PR](../.github/pull_request_template.md), [template issue](../.github/ISSUE_TEMPLATE/ai-ready.md), [#1063](https://github.com/gernotfound/logbook/issues/1063) | Contratti di prova e stato GitHub, non dimostrazione di deploy |
+| Test, PR, issue e automazioni | [indice test](../tests/README.md), [template PR](../.github/pull_request_template.md), [template issue](../.github/ISSUE_TEMPLATE/ai-ready.md) | Contratti di prova e stato GitHub, non dimostrazione di deploy |
 | Manifesti eseguibili | `package.json`, `package-lock.json`, `.github/workflows/`, `cloudflare/**/wrangler*.jsonc`, [inventario D1](operations/cloudflare-d1-data-inventory.json) | Fonte tecnica di versioni, comandi e configurazione dichiarata; verificare il provider per il live |
 
 ## Gerarchia e uso corretto
@@ -54,16 +54,16 @@ La selezione completa dei contratti resta in [AGENTS](../AGENTS.md). Qui si indi
 |---|---|---|
 | [Registro servizi esterni](operations/external-services-register.md) | Perimetro e controlli stabili, non dashboard live | Dipendenze e fonti di verità dei provider |
 | [Setup Kinde](operations/kinde-auth-setup.md) | Guida di configurazione e verifiche, senza diario dei deploy | OAuth, Google e password; stato live da verificare |
-| [Guida operativa breve](operations/current-guide.md) | Ingresso corrente, fonti di prova e controlli minimi prima di agire | Piano e accettazione unici #1063 |
-| [Inventario dati D1](operations/cloudflare-d1-data-inventory.json) | Classificazione tecnica verificata dallo schema sintetico; retention legale e provider separati | Cancellazione, inventario e Recovery (#1063) |
-| [Continuità e Recovery D1](operations/cloudflare-d1-recovery.md) | Guida di sicurezza e matrice di prove; rollback storico D1 ritirato | Custodia chiavi, continuità e registro Recovery (#1063) |
+| [Guida operativa breve](operations/current-guide.md) | Ingresso corrente, fonti di prova e controlli minimi prima di agire | Lavori ancora aperti |
+| [Inventario dati D1](operations/cloudflare-d1-data-inventory.json) | Classificazione tecnica verificata dallo schema sintetico; retention legale e provider separati | Cancellazione, inventario e Recovery |
+| [Continuità e Recovery D1](operations/cloudflare-d1-recovery.md) | Guida di sicurezza e matrice di prove; rollback storico D1 ritirato | Custodia chiavi, continuità e registro Recovery |
 | [Collaudi E2E e affidabilità](operations/e2e-reliability.md) | Guida con matrice G52–G56: test Chromium con due build dello stesso candidato, WebKit simulato; collaudi Safari/iOS fisici separati | UI pubblica/candidata, PWA update, accessibilità, browser e multi-dispositivo |
 | [Rollout Recovery/identità](operations/cf03-recovery-identity-rollout.md) | Registro già armed; controlli e procedura di incidente, non ripetere apertura | Preflight CF-03/08 e arresto sicuro |
 | [Riconciliazione erasure CF-06](operations/cf06-deletion-receipt-and-reconciliation.md) | Runner e cron configurati, ledger 27/6 attestato; prove reali residue | Ricevute, retry e recupero dopo errori |
 
 ## Privacy, dati salute e accesso di utenti esterni
 
-La tabella seguente evidenzia **solo i principali punti di ingresso**, non è il catalogo completo: il [pacchetto compliance](compliance/README.md#documenti) indicizza anche istruttoria sulle basi giuridiche, valutazione DPIA estesa, due diligence DPA, presidio privacy e confronto informative/runtime. Il pacchetto distingue l'uso personale del progetto dalla prevista apertura gratuita ad altri utenti maggiorenni. **Il cutover tecnico pubblico è avvenuto; il trattamento di dati reali di terzi e l'accettazione finale non sono per questo autorizzati.** La revisione legale è separata dalla #1063 e il dossier non è una lista di lavori di migrazione. Il pacchetto **non certifica conformità GDPR** e richiede revisione professionale.
+La tabella seguente evidenzia **solo i principali punti di ingresso**, non è il catalogo completo: il [pacchetto compliance](compliance/README.md#documenti) indicizza anche istruttoria sulle basi giuridiche, valutazione DPIA estesa, due diligence DPA, presidio privacy e confronto informative/runtime. Il pacchetto distingue l'uso personale del progetto dalla prevista apertura gratuita ad altri utenti maggiorenni. **Il cutover tecnico pubblico è avvenuto; il trattamento di dati reali di terzi e l'accettazione finale non sono per questo autorizzati.** La revisione legale è separata dai lavori tecnici e il dossier non è una lista di lavori di migrazione. Il pacchetto **non certifica conformità GDPR** e richiede revisione professionale.
 
 | Documento | Stato | Per quale attività |
 |---|---|---|

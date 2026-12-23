@@ -91,7 +91,7 @@ Usare la [procedura telematica ufficiale del Garante](https://servizi.gpdp.it/da
 - chiusura accessi non necessari;
 - correzione root cause via branch/PR/CI, senza bypass dei guardrail;
 - verifica post-fix sui provider pertinenti realmente in uso (GitHub, Cloudflare Workers/D1, Kinde/Google OAuth e gli eventuali servizi residui pertinenti; verificare log o copie di fornitori dismessi solo se rilevanti all'incidente), distinguendo codice, configurazione live, log e dati;
-- restore solo se supportato, autorizzato e verificato; il rollback storico D1 non è supportato, nessun restore di prova Production. Prima di ogni ripresa dimostrare la continuità delle prove di cancellazione e dei deny/epoch Recovery, senza reintrodurre dati eliminati;
+- restore solo se supportato, autorizzato e verificato; per la D1 applicativa esiste solo il [ripristino d’emergenza](../operations/cloudflare-d1-recovery.md#ripristino-demergenza-della-d1-applicativa) con GO specifico, nessun restore di prova Production. Prima di ogni ripresa dimostrare la continuità delle prove di cancellazione e dei deny/epoch Recovery, senza reintrodurre dati eliminati;
 - smoke test su isolamento account, sync, deletion e accessi interessati.
 
 ## 7. Chiusura
