@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { assertLoopbackE2eUrl } from './scripts/e2e-environment.mjs';
+import { invitedDevice } from './e2e/invited-device';
 
 const testBaseURL = process.env.LOGBOOK_TEST_URL || 'http://127.0.0.1:4173';
 assertLoopbackE2eUrl(testBaseURL);
@@ -18,8 +19,7 @@ export default defineConfig({
     baseURL: testBaseURL,
     // Journeys start on a device that already passed the invite page;
     // e2e/account/invite-gate.spec.ts starts without this.
-    storageState: { cookies: [], origins: [{ origin: new URL(testBaseURL).origin,
-      localStorage: [{ name: 'logbook_invite_entered', value: 'true' }] }] },
+    storageState: invitedDevice(testBaseURL),
     trace: 'on-first-retry',
     // Capture a browser failure even when a suite intentionally disables retries.
     screenshot: 'only-on-failure',
