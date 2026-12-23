@@ -88,7 +88,7 @@
   min-width: 0;
   padding: .5rem;
   border: 1px solid transparent;
-  border-radius: .75rem;
+  border-radius: var(--radius-control);
   background: var(--surface-light);
   font-size: var(--font-size-meta);
 }
@@ -156,7 +156,7 @@
 :is(#view-data, .kinde-measurement-history) .history-today-button {
   min-width: 2.75rem;
   padding: 0 .5625rem;
-  border-radius: .75rem;
+  border-radius: var(--radius-control);
   background: var(--primary-soft);
   color: var(--primary-color);
   font-size: var(--font-size-micro);
@@ -191,7 +191,7 @@
   width: 100%;
   height: 2.75rem;
   padding: 0;
-  border-radius: .8125rem;
+  border-radius: var(--radius-control);
   background: transparent;
   font-size: var(--font-size-meta);
   font-variant-numeric: tabular-nums;

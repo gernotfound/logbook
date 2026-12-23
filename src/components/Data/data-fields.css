@@ -33,7 +33,6 @@
 
 #view-data .data-panel-editing {
     border-color: var(--primary-color);
-    box-shadow: 0 0 0 1px var(--primary-soft);
 }
 
 #view-data .data-panel-head,
@@ -197,7 +196,7 @@
     box-sizing: border-box;
     margin: 0;
     padding: .65rem .75rem;
-    border: 1px solid var(--glass-border);
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-control);
     background: var(--surface-light);
     color: var(--text-main);
@@ -215,8 +214,8 @@
 :is(#view-data, .kinde-candidate-activity) .activity-detail-fields select:focus,
 :is(#view-data, .kinde-candidate-activity) .activity-detail-fields textarea:focus {
     border-color: var(--primary-color);
-    box-shadow: 0 0 0 2px var(--primary-soft);
-    outline: 0;
+    outline: 2px solid var(--focus-color);
+    outline-offset: 2px;
 }
 
 #view-data .data-input-with-unit,

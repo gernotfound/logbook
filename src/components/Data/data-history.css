@@ -42,7 +42,7 @@
 :is(#view-data, .kinde-measurement-history) .history-month-summary > div {
     min-width: 0;
     padding: .625rem .35rem;
-    border-radius: .875rem;
+    border-radius: var(--radius-control);
     background: var(--surface-light);
     text-align: center;
 }
@@ -114,7 +114,7 @@
 
 :is(#view-data, .kinde-measurement-history) .history-empty-day {
     padding: 1.125rem;
-    border-radius: 1rem;
+    border-radius: var(--radius-control);
     background: var(--surface-color);
     color: var(--text-muted);
     font-size: var(--font-size-meta);
@@ -130,7 +130,7 @@
     position: relative;
     width: 100%;
     min-height: 4.5rem;
-    border-radius: 1rem;
+    border-radius: var(--radius-control);
     background: var(--surface-light);
 }
 
@@ -160,7 +160,7 @@
     height: 2.5rem;
     flex: 0 0 2.5rem;
     place-items: center;
-    border-radius: .8125rem;
+    border-radius: var(--radius-control);
     background: var(--primary-soft);
     color: var(--primary-color);
 }
@@ -233,7 +233,6 @@
     border-bottom: 0;
     border-radius: var(--radius-card) var(--radius-card) 0 0;
     background: var(--surface-color);
-    box-shadow: 0 -1rem 3rem color-mix(in srgb, var(--bg-color) 45%, transparent);
 }
 
 :is(#view-data, .kinde-measurement-history) .data-detail-head {
