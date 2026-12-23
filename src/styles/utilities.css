@@ -3,7 +3,7 @@
 .border-glass { border: 1px solid var(--glass-border); }
 .border-t { border-top: 1px solid var(--glass-border); }
 .border-b { border-bottom: 1px solid var(--glass-border); }
-.rounded-8 { border-radius: 0.5rem; }
+.standard-corners { border-radius: var(--radius-control); }
 .p-4 { padding: 0.25rem; }
 .p-8 { padding: 0.5rem; }
 .p-12 { padding: 0.75rem; }

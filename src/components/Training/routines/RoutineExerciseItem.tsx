@@ -32,7 +32,7 @@ export const RoutineExerciseItem: React.FC<RoutineExerciseItemProps> = ({
     };
 
     return (
-        <div className="flex-col bg-card-inner p-12 rounded-8 gap-10" style={{ border: '1px solid var(--glass-border)' }}>
+        <div className="flex-col bg-card-inner p-12 standard-corners gap-10" style={{ border: '1px solid var(--glass-border)' }}>
             <div className="flex-between gap-10 items-center">
                 <div className="text-md font-semibold flex-1">
                     {index + 1}. {libDef ? libDef.name : 'Esercizio rimosso'}
