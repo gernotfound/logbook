@@ -18,7 +18,7 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
               Termini e condizioni
             </h2>
             <p style={{ margin: '4px 0 0', fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-              Versione di prova 1.2.7-draft.1 · <strong>[DA COMPLETARE — V-02: versione definitiva e data di efficacia, coordinate con approvazione e versionamento]</strong>
+              Versione 2.0.0 · In vigore dal 23 dicembre 2026
             </p>
           </div>
           <button
@@ -34,7 +34,6 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
         </div>
 
         <div className="legal-document-content">
-          <p><strong>BOZZA NON APPROVATA — versioni e informazioni da completare.</strong></p>
           <p>Questi Termini disciplinano l'utilizzo di TheLogBook, applicazione web progressiva per allenamento, alimentazione e misurazioni corporee.</p>
 
           <Section title="1. Il servizio e il suo gestore">
@@ -85,7 +84,6 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
             <p>La cancellazione automatica dell'account può essere avviata dopo <strong>12 mesi senza attività autenticata rilevata online</strong>, senza email preventiva. Se non è mai stato registrato un utilizzo, il termine decorre dalla creazione verificata dell'account; altrimenti dall'ultima attività registrata. Un nuovo utilizzo autenticato del servizio rinnova il termine. Le operazioni automatiche in background e il solo mantenimento della connessione non lo rinnovano. Una sessione applicativa ancora valida impedisce l'avvio della cancellazione. La modalità ospite non è soggetta a questa scadenza.</p>
             <p>Il gestore può disporre la cancellazione di un account, e dei relativi dati, su richiesta dell'utente, per violazione dei Termini o per altri motivi compatibili con i Termini e con la legge. L'accesso è bloccato subito. Salvo che la cancellazione sia stata chiesta dall'utente, l'eliminazione inizia dopo 7 giorni, durante i quali il gestore può annullarla. Per chiedere chiarimenti o contestare la decisione puoi usare i contatti indicati nella sezione 11.</p>
             <p>Le copie già esportate e i dati su dispositivi che non si riconnettono non possono essere cancellati a distanza. Le operazioni di cancellazione e i limiti relativi a registri tecnici e copie dei fornitori sono descritti nell'Informativa sulla privacy.</p>
-            <p><strong>[DA COMPLETARE — T-01: validare la regola di inattività e le garanzie applicabili, in coerenza con P-05 e P-06; non introdurre una policy diversa da quella confermata]</strong></p>
           </Section>
 
           <Section title="10. Responsabilità e diritti inderogabili">
@@ -94,7 +92,6 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
 
           <Section title="11. Legge applicabile e contatti">
             <p>Ai presenti Termini si applica la legge italiana, ferme restando le tutele inderogabili eventualmente applicabili, comprese quelle del paese di residenza abituale dell'utente. Restano ferme le regole inderogabili sulla competenza giurisdizionale e il diritto di rivolgersi alle autorità e al giudice competenti. L'assistenza è disponibile esclusivamente tramite email, senza garanzia di un tempo di risposta per le segnalazioni tecniche ordinarie. Restano fermi i termini di legge, in particolare quelli relativi ai diritti sui dati personali. Per richieste riguardanti il servizio e i dati personali puoi scrivere a <a href="mailto:thelogbook.privacy@gmail.com">thelogbook.privacy@gmail.com</a>.</p>
-            <p><strong>[DA COMPLETARE — T-02: revisione competente dei Termini, inclusi ambito gratuito/persona fisica, tutela inderogabile, disponibilità, cessazione, recapito e legge applicabile; validare le condizioni d'uso senza presumere esenzioni]</strong></p>
           </Section>
 
           <div style={{ marginTop: '32px', paddingTop: '16px', borderTop: '1px solid var(--glass-border)', textAlign: 'center' }}>

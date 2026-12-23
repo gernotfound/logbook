@@ -39,8 +39,6 @@ void test('public documents are static, correctly labeled and linked for Google 
     assert.match(document, /Google/);
     assert.match(document, /Amazon Web Services/);
     assert.match(document, /12 mesi/);
-    assert.match(document, /BOZZA NON APPROVATA/);
-    assert.match(document, /\[DA COMPLETARE — V-01:/);
     assert.doesNotMatch(document, /in sviluppo|lavori in corso|in preparazione|\[VERIFY/i);
   }
   assert.match(privacy, /non vengono venduti/);
@@ -65,24 +63,21 @@ void test('public documents are static, correctly labeled and linked for Google 
     assert.ok(normalizedPublic.toLowerCase().includes(phrase.toLowerCase()), 'public terms: ' + phrase);
     assert.ok(normalizedInApp.toLowerCase().includes(phrase.toLowerCase()), 'in-app terms: ' + phrase);
   }
-  // A draft has its own test-only identifier and is not a definitive notice.
+  // Definitive notices: no draft marker, and both renderings carry the same dated version.
   const privacyVersion = legalVersions.match(/privacy:\s*"([^"]+)"/)?.[1];
   const termsVersion = legalVersions.match(/terms:\s*"([^"]+)"/)?.[1];
   assert.ok(privacyVersion && termsVersion);
-  for (const [html, app, version, prefix, expected] of [
-    [privacy, appPrivacy, privacyVersion, 'V-01', 10],
-    [terms, appTerms, termsVersion, 'V-02', 2],
-  ]) {
-    const placeholders = document => [...document.matchAll(/\[DA COMPLETARE — ([A-Z]-\d+):[^\]]+\]/g)].map(match => match[0]);
-    assert.deepEqual(placeholders(html), placeholders(app));
-    assert.equal(placeholders(html).length, expected + 1);
-    assert.ok(placeholders(html)[0].startsWith('[DA COMPLETARE — ' + prefix + ':'));
+  for (const [html, app, version] of [[privacy, appPrivacy, privacyVersion], [terms, appTerms, termsVersion]]) {
+    assert.match(version, /^\d+\.\d+\.\d+$/);
+    const heading = document => document.match(/Versione (\S+) · In vigore dal (\d{1,2} [a-z]+ \d{4})/);
+    assert.equal(heading(html)?.[1], version);
+    assert.equal(heading(html)?.[0], heading(app)?.[0]);
+    const body = document => [...document.matchAll(/<(p|li)(?: class="lead")?>(.*?)<\/\1>/g)]
+      .map(match => match[2].replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').trim());
+    assert.ok(body(html).length > 20);
+    assert.deepEqual(body(html), body(app));
     for (const document of [html, app]) {
-      assert.match(document, /BOZZA NON APPROVATA/);
-      assert.match(version, /-draft\.\d+$/);
-      assert.ok(document.includes('Versione di prova ' + version));
-      assert.ok(!document.includes('Versione ' + version));
-      assert.doesNotMatch(document, /Versione \{LEGAL_VERSIONS\.|30 novembre 2026/);
+      assert.doesNotMatch(document, /BOZZA|DA COMPLETARE|DA VALIDARE|Versione di prova|draft|\{LEGAL_VERSIONS\./);
     }
   }
   for (const document of [terms, appTerms]) {
