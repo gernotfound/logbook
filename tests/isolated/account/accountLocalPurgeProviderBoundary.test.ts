@@ -7,7 +7,7 @@ const isolated = vi.hoisted(() => ({
 vi.mock('../../fixtures/accountReplica/_dbBase', () => {
     throw new Error('Purge locale non deve caricare il backend Account');
 });
-vi.mock('../../../src/lib/db/ordinaryAccountLocalPurge', () => ({
+vi.mock('../../fixtures/accountReplica/db/ordinaryAccountLocalPurge', () => ({
     purgeAllLocalUserData: isolated.ordinary,
 }));
 vi.mock('../../../src/lib/db/completedAccountLocalPurge', () => ({

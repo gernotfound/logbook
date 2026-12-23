@@ -85,14 +85,6 @@ export const trialCases = {
       "tests/training/cycles/training_cycle_limits_regression.test.ts"
     ]
   },
-  "password-policy": {
-    "mutate": [
-      "tests/fixtures/accountSession/passwordPolicy.ts"
-    ],
-    "testFiles": [
-      "tests/fixtures/accountSession/passwordPolicy.test.ts"
-    ]
-  },
   "sync-batching": {
     "mutate": ["src/lib/sync/syncBatching.ts"],
     "testFiles": ["tests/isolated/sync/syncBatching.test.ts"],

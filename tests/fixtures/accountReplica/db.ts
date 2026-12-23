@@ -28,7 +28,7 @@ export const DB = {
             const { purgeGuestLocalData } = await import('../../../src/lib/db/guestLocalPurge');
             return purgeGuestLocalData();
         }
-        const { purgeAllLocalUserData } = await import('../../../src/lib/db/ordinaryAccountLocalPurge');
+        const { purgeAllLocalUserData } = await import('./db/ordinaryAccountLocalPurge');
         return purgeAllLocalUserData(target);
     },
     async purgeCompletedAccountLocalData(owner: string): Promise<void> {
@@ -38,10 +38,6 @@ export const DB = {
     async secureLogOut(options?: Parameters<typeof LegacyDB.secureLogOut>[0]): Promise<void> {
         const { DB: legacy } = await import('./_dbBase');
         return legacy.secureLogOut(options);
-    },
-    async deleteAccount(lifecycle: Parameters<typeof LegacyDB.deleteAccount>[0]): ReturnType<typeof LegacyDB.deleteAccount> {
-        const { DB: legacy } = await import('./_dbBase');
-        return legacy.deleteAccount(lifecycle);
     },
     async loadCloudPayload(options?: Parameters<typeof loadCloudPayload>[0]): ReturnType<typeof loadCloudPayload> {
         const legacy = await import('./cloudPayloadLegacy');

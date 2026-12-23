@@ -18,7 +18,7 @@ function validatedBackendOrigin(configured: string): string {
   }
 }
 
-export const BACKEND_API_ORIGIN = validatedBackendOrigin(
+const BACKEND_API_ORIGIN = validatedBackendOrigin(
   import.meta.env.VITE_ACCOUNT_DELETION_API_ORIGIN || '',
 );
 

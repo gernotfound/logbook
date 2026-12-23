@@ -4,8 +4,8 @@ import type { LegacyAuthenticatedPrincipal } from '../lib/auth/legacyAuthenticat
 type LogoutOptions = { mode: 'normal' | 'force'; skipConfirm?: boolean };
 type GuestMigrationStatus = 'idle' | 'pending' | 'failed';
 export type GuestMigrationPolicy = 'merge' | 'skip';
-export type EmailVerificationRefreshResult = 'verified' | 'pending' | 'stale';
-export type EmailVerificationSendResult = 'sent' | 'already-verified' | 'stale';
+type EmailVerificationRefreshResult = 'verified' | 'pending' | 'stale';
+type EmailVerificationSendResult = 'sent' | 'already-verified' | 'stale';
 
 export interface AuthContextType {
     currentUser: LegacyAuthenticatedPrincipal | null;
