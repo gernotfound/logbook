@@ -158,8 +158,8 @@
       "identity",
       "not-applicable",
       "retain-proof",
-      "Personal invite codes created and revoked by the product owner from the Cloudflare Workflow: code digest, last four characters, creation/entry/revocation/link times and, once used, the pseudonymous owner ID. No name, email or note about the invited person. A code linked to a deleted account stays spent. No expiry is implemented; legal purpose and retention remain open.",
-      "A restore can reopen a code revoked or linked afterwards: compare with the operator list before reopening. An invite never proves identity, session or consent."
+      "Personal invite codes created and revoked by the product owner from the Cloudflare Workflow: code digest, last four characters, creation/entry/revocation/link times and, once used, the pseudonymous owner ID. No name, email or note about the invited person. A code linked to a deleted account stays spent. No expiry is implemented; the owner reviews the need every year (retention schedule).",
+      "A restore can reopen a code revoked or linked afterwards: the reconciliation SQL of the emergency restore revokes every unused code. An invite never proves identity, session or consent."
     ],
     "kinde_operator_erasure_orders": [
       "uid",
