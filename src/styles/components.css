@@ -469,11 +469,12 @@ details[open] > .technique-summary::after {
 
 .muscle-map-container svg { max-height: none; max-width: 100%; width: 100%; height: auto; }
 
-/* Shown only when Cloudflare needs an action from the person. */
+/* Shown only when Cloudflare needs an action from the person, above the
+   loading screen and every dialog but the vault prompt. */
 .bot-challenge {
     position: fixed;
     inset: auto 0 calc(env(safe-area-inset-bottom, 0px) + 1rem);
-    z-index: 9996;
+    z-index: 200000;
     display: grid;
     justify-items: center;
     gap: 0.75rem;
