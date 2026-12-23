@@ -75,12 +75,13 @@ Per le verifiche di dettaglio usare [account guest](../../.agents/rules/account-
 
 La migrazione a Cloudflare/Kinde è conclusa. Restano, senza che l'elenco autorizzi modifiche Production:
 
-1. **Servizi precedenti:** inventariare il vecchio progetto Google/Firebase e dismetterlo solo con GO specifico.
-2. **Prove reali, soprattutto iPhone/Safari:** registrazione, verifica e reset password, Google, logout, ospite→account, revoca e nuovo consenso, interruzione di rete in allenamento, aggiornamento PWA.
-3. **Cancellazione account:** esito terminale reale su app e Recovery ([CF-06](cf06-deletion-receipt-and-reconciliation.md)).
-4. **Continuità:** recuperabilità effettiva della KEK, obiettivi RPO/RTO e risposta agli incidenti ([Recovery](cloudflare-d1-recovery.md)).
-5. **Piani gratuiti e abusi:** consumi reali, limiti e avvisi del provider.
-6. **Prima di utenti reali:** DPIA, revisione professionale e [DPA Kinde](../../TODO/dpa-kinde.md); vedi [compliance](../compliance/README.md).
+1. **Continuità (priorità):** recuperabilità effettiva della KEK, obiettivi RPO/RTO e risposta agli incidenti ([Recovery](cloudflare-d1-recovery.md)).
+2. **Cancellazione account:** esito terminale reale su app e Recovery ([CF-06](cf06-deletion-receipt-and-reconciliation.md)).
+3. **Prima di utenti reali:** DPIA, revisione professionale e [DPA Kinde](../../TODO/dpa-kinde.md); vedi [compliance](../compliance/README.md).
+4. **Non urgente (PO 23/12/2026), prove reali soprattutto iPhone/Safari:** registrazione, verifica e reset password, Google, logout, ospite→account, revoca e nuovo consenso, interruzione di rete in allenamento, aggiornamento PWA.
+5. **Non urgente (PO 23/12/2026), piani gratuiti e abusi:** consumi reali, limiti e avvisi del provider.
+
+Il vecchio progetto Google/Firebase è già stato cancellato (dichiarato dal PO il 23/12/2026).
 
 Ottimizzazioni (prestazioni, compressione, formati, WASM) solo con un collo di bottiglia misurato.
 
