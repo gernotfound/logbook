@@ -2,7 +2,7 @@ import { IndependentFenceUnavailableError, readOpenRecoveryGeneration, requireIn
 
 import { recordVerifiedRenewedConsent } from './renewed-consent-fence.mjs';
 
-import { INTENT_SCOPE, inactivityReceiptHash, intentScopeArgs, validErasureIntent } from '../jobs/kinde-erasure-intent.mjs';
+import { INTENT_SCOPE, generationBoundReceiptHash, intentScopeArgs, validErasureIntent } from '../jobs/kinde-erasure-intent.mjs';
 
 const UID = /^k_[A-Za-z0-9_-]{43}$/;
 
@@ -86,7 +86,9 @@ export async function requirePinnedIdentityRecoveryAccess(env, uid) {
 async function digestForIntent(intent) {
   const { uid, authEpoch, receiptHash, authenticatedAtMs, confirmedAtMs } = intent;
   if (!validErasureIntent(intent)) throw new IndependentFenceUnavailableError();
-  const fields = intent.inactivity
+  const fields = intent.operatorOrderHash !== undefined
+    ? ['thelogbook:kinde-operator-intent:v1', uid, authEpoch, receiptHash, confirmedAtMs, intent.operatorOrderHash]
+    : intent.inactivity
     ? ['thelogbook:kinde-inactivity-intent:v1', uid, authEpoch, receiptHash, confirmedAtMs,
       intent.inactivity.generation, intent.inactivity.lastRecordedAtMs, intent.inactivity.eligibleAtMs]
     : [INTENT_CONTEXT, uid, authEpoch, receiptHash, authenticatedAtMs, confirmedAtMs];
@@ -123,12 +125,11 @@ export async function armIndependentAccountErasureDenial(recoveryDb, intent, exp
   const generation = await readOpenRecoveryGeneration(recoveryDb, expected);
   const { uid } = intent;
   const digest = await digestForIntent(intent);
-  // A restored automatic intent cannot establish a new denial under a
+  // A restored automatic or operator intent cannot establish a new denial under a
   // different registry generation. A denial already committed independently
   // is irreversible and can still be reconciled using its exact digest.
-  if (intent.inactivity && intent.receiptHash !== await inactivityReceiptHash(
-    uid, intent.authEpoch, intent.inactivity, generation,
-  )) {
+  const boundReceipt = await generationBoundReceiptHash(intent, generation);
+  if (boundReceipt !== null && intent.receiptHash !== boundReceipt) {
     await verifyStoredDenial(recoveryDb, uid, digest, generation);
     return true;
   }

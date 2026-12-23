@@ -99,6 +99,40 @@ Il trigger SQL 0021 ammette questa prova firmata al posto dell'ACK HTTP mancante
 
 **Procedura operativa sicura:** mantenere le lane in pausa prima di intervenire, preservare D1/Recovery e inventariare il solo owner autorizzato senza stampare subject/cookie/credenziali. Verificare slot webhook disponibile, destinazione HTTPS esatta, firma/JWKS del tenant, contatori dei fallimenti e disponibilità delle quote. Dopo aver riverificato sul provider lo schema applicativo effettivo (readback 04/12: `0023`) e i trigger introdotti dalla `0021`, abilitare prima il flag sul Worker privato e **solo con GO separato** registrare su Kinde esclusivamente l'evento `user.deleted`; la semplice route pubblica è priva di effetto senza flag e firma valida. Non usare il vecchio Audit log Kinde Free, che non documenta la cancellazione, come ACK autonomo. Se webhook perso o scaduto, conservare lo stato non terminale e ricorrere all'assistenza con evidenza provider indipendente. [Audit Kinde](https://docs.kinde.com/manage-users/view-activity/view-audit-log/).
 
+## Cancellazione ordinata dal titolare
+
+**Stato 23/12/2026: codice pronto, 0030 non applicata, Workflow non distribuito, interruttore assente.** [Contratto](../../.agents/rules/account-cf06-erasure.md). Serve al PO per eliminare account e dati di altri utenti da Cloudflare, senza pagine nella PWA.
+
+**Non eliminare utenti dalla dashboard Kinde:** Kinde deve essere l'ultima. Un'eliminazione manuale lascia dati cifrati e chiavi in D1 (un "residuo").
+
+### Uso
+
+Cloudflare → Workflows → `thelogbook-elimina-account` → avvio manuale, incollando una richiesta JSON. Il risultato compare nell'output dell'istanza.
+
+| Richiesta | Effetto |
+| --- | --- |
+| `{"azione":"controlla","utente":"kp_…"}` | Sola lettura: stato, email mascherata, numero di documenti cifrati e richiesta già pronta con il codice. `utente` accetta l'ID Kinde o l'ID interno `k_…`, mai l'email. |
+| `{"azione":"residui"}` | Sola lettura: account con dati ma assenti da Kinde, 16 per volta (`dopo` per continuare). |
+| `{"azione":"elimina","utente":"…","codice":"…","motivo":"…"}` | Blocca subito l'accesso e programma l'eliminazione. Motivi: `richiesta-utente` (nessuna attesa), `violazione` e `altro` (7 giorni). Per i residui il motivo è automatico. |
+| `{"azione":"annulla","utente":"…"}` | Prima dell'avvio: riapre l'accesso, nessun dato cancellato. |
+| `{"azione":"riprendi","utente":"…"}` | Segue di nuovo un'eliminazione già ordinata, se l'istanza si è fermata. |
+| `{"azione":"registro"}` | Ultimi 100 ordini: motivo, date, esito. |
+
+- Un account per avvio; una sola eliminazione in esecuzione alla volta. Il codice vale 30 minuti.
+- `eliminato` è l'unico esito che attesta la cancellazione completa: prova terminale SQL, principal `deleted`, nessun documento o target e deny Recovery esatto. `serve-verifica` lascia l'account bloccato: usare `riprendi`, poi diagnosticare.
+- Terminare un'istanza non annulla l'ordine: usare `annulla`. Un ordine già avviato prosegue nelle lane pianificate.
+- Input e output delle istanze restano visibili nella dashboard per la retention Workflows del piano. L'archivio durevole è il registro in D1.
+- Se una D1 applicativa più vecchia venisse ricaricata, un ordine successivo alla copia non sarebbe presente: confrontare il registro prima di riaprire. Un account già avviato resta chiuso dal deny Recovery.
+
+### Attivazione — ogni passo richiede un GO distinto
+
+1. Merge. La catena di rilascio si ferma al controllo dello schema finché la 0030 non è applicata: è previsto.
+2. Migrazione 0030 con `cloudflare-d1-production-migrations.yml`. Ricostruisce sei tabelle CF-06 conservandone le righe; il postflight verifica schema, sessioni e che nessun account chiuso abbia perso decisione o prova. Il codice precedente resta compatibile con il nuovo schema. Preferire un momento senza cancellazioni in corso.
+3. Rilascio ordinario. Verificare che il token di deploy possa creare il Workflow; un rifiuto = STOP, senza ampliare IAM implicitamente. Rileggere Worker, cron, flag e Workflow.
+4. `controlla` e `residui` (sola lettura), poi `CF06_OPERATOR_ERASURE_ENABLED=enabled` sul Worker runner.
+5. Prova completa con un account fittizio del PO (`richiesta-utente`); solo dopo, i residui, uno alla volta con conferma del PO.
+6. Rimuovere l'interruttore quando non serve.
+
 ## Custodia, rotazione e quote
 
 - `KINDE_MANAGEMENT_CLIENT_ID` e `KINDE_MANAGEMENT_CLIENT_SECRET`: esclusivamente secret privati per il Worker scheduled, M2M `TheLogBook Account Lifecycle` separato dall'OAuth ordinario, scope esatti `read:users delete:users`; non mettere i valori in codice, GitHub, frontend, issue o log. La richiesta token avviene solo per un owner già eleggibile dopo cleanup applicativo. L'audience Management è `issuer + /api`; i permessi effettivi vengono verificati nel JWT RS256 (`iss`, `aud` unico, `azp`, `gty`, tempi e `scope` esatto), non inferiti dal parametro inviato o dalla risposta OAuth senza `scope`. Una risposta con scope esplicito divergente è rifiutata. Il JWKS del tenant è richiesto solo nel percorso provider: [contratto Management scopes](https://docs.kinde.com/developer-tools/kinde-api/about-m2m-scopes/) e [claim M2M](https://docs.kinde.com/machine-to-machine-applications/about-m2m/token-structure-and-claims-for-m2m-applications/).

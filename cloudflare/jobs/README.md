@@ -35,6 +35,13 @@ dal runner, senza ritentare il callback OAuth consumato.
   abilitazione richiede revisione e autorizzazione specifica, senza
   modificare implicitamente il manifesto isolato. I test sintetici che
   chiamano `runOneHealthErasureStep` non eludono questo gate di runtime.
+- `erasure-worker-entrypoint.mjs` è l'ingresso distribuito: riesporta lo
+  scheduler e aggiunge il Workflow `OperatorAccountErasure`, dichiarato in
+  `exports` senza binding, `fetch` o schedule. Serve al titolare per ordinare
+  la cancellazione di un account dalla dashboard Cloudflare. Il Workflow
+  registra ordine e intento e legge Kinde; pulizia e DELETE restano alle lane
+  esistenti. Nuovi ordini solo con `CF06_OPERATOR_ERASURE_ENABLED=enabled`,
+  assente dal manifesto. [Uso e attivazione](../../docs/operations/cf06-deletion-receipt-and-reconciliation.md#cancellazione-ordinata-dal-titolare).
 - Con il processore esplicitamente abilitato, `CF06_ERASURE_RUN_MODE` seleziona
   un solo percorso per invocazione: `health` (anche se omesso),
   `account-application`, `alternating-application`, `inactivity-dry-run`

@@ -16,6 +16,7 @@ const APP_NEW = [
   ['0027_single_account_session.sql', '60f467b44972684bc8b0d7379ba462c55e4744f525fa00fcbd21060d8be9b9cd'],
   ['0028_inactivity_verified_origin.sql', 'f8bdce40f92908a931f5093d102b79f1770d0a0f170066efa553271cccbe7476'],
   ['0029_online_session_sync.sql', '566246d53d6ea588155b859bf351d3600884bcdb64e7a2f5a783dbea769cb2f7'],
+  ['0030_operator_account_erasure.sql', '2aad99e7974215566a7ab2d64e68521cea14fdf0ffa29f8b1b47289ba700823d'],
 ];
 const RECOVERY_NEW = [
   ['0006_consent_reacceptance_witness.sql', 'ddbecdf662027f7c9e7ccf92219c141aecf4f7de3ae334d15de437133c98b3da'],
@@ -23,11 +24,19 @@ const RECOVERY_NEW = [
 const PHASES = Object.freeze({ before: [23, 5], recovery: [23, 6], app24: [24, 6],
   after: [25, 6], 'before-withdrawal': [25, 6], 'before-single-session': [26, 6], 'after-single-session': [27, 6],
   'before-inactivity-origin': [27, 6], 'after-inactivity-origin': [28, 6],
-  'before-online-session': [28, 6], 'after-online-session': [29, 6], release: [29, 6] });
+  'before-online-session': [28, 6], 'after-online-session': [29, 6],
+  'before-operator-erasure': [29, 6], 'after-operator-erasure': [30, 6], release: [30, 6] });
+const SINGLE_SESSION_PHASES = ['after-single-session', 'before-inactivity-origin', 'after-inactivity-origin',
+  'before-online-session', 'after-online-session', 'before-operator-erasure', 'after-operator-erasure'];
+// 0030 rebuilds the erasure decision tables. Every closed account must keep
+// its decision, and every deleted account its terminal proof.
+const ERASURE_DECISION_PHASES = ['before-operator-erasure', 'after-operator-erasure'];
+const LOST_ERASURE_DECISIONS_SQL = `SELECT COUNT(*) AS lostErasureDecisions FROM auth_principals p WHERE
+  (p.status != 'active' AND NOT EXISTS (SELECT 1 FROM kinde_account_erasure_intents i WHERE i.uid = p.uid))
+  OR (p.status = 'deleted' AND NOT EXISTS (SELECT 1 FROM kinde_account_erasure_completions c WHERE c.uid = p.uid))`;
 
 function isSec3Transition(phase) {
-  return !['release', 'before-withdrawal', 'before-single-session', 'after-single-session',
-    'before-inactivity-origin', 'after-inactivity-origin', 'before-online-session', 'after-online-session'].includes(phase);
+  return !['release', 'before-withdrawal', 'before-single-session', ...SINGLE_SESSION_PHASES].includes(phase);
 }
 
 function list(target) {
@@ -116,9 +125,13 @@ export function verifySec3MigrationSnapshot(snapshot, phase) {
     assertEmpty(snapshot.app.counts, APP_EMPTY);
     assertEmpty(snapshot.recovery.counts, recoveryTables(phase));
   }
-  if (['after-single-session', 'before-inactivity-origin', 'after-inactivity-origin', 'before-online-session', 'after-online-session'].includes(phase)) {
+  if (SINGLE_SESSION_PHASES.includes(phase)) {
     assert.deepEqual(snapshot.app.duplicateOwners, [{ duplicateOwners: 0 }],
       'more than one unrevoked application session per account');
+  }
+  if (ERASURE_DECISION_PHASES.includes(phase)) {
+    assert.deepEqual(snapshot.app.lostErasureDecisions, [{ lostErasureDecisions: 0 }],
+      'closed account without its erasure decision or terminal proof');
   }
   // The later withdrawal preflight and release do not assume empty data.
   // The separate signed Recovery gate attests live generation and bindings.
@@ -160,9 +173,12 @@ export async function inspectSec3Migration({ phase, account, token, request = fe
   const controlSql = 'SELECT mode, generation FROM recovery_control WHERE singleton = 1';
   const before = isSec3Transition(phase) ? await read(TARGETS.recovery, '/query', controlSql) : null;
   const app = await inventory(TARGETS.app, APP_EMPTY);
-  if (['after-single-session', 'before-inactivity-origin', 'after-inactivity-origin', 'before-online-session', 'after-online-session'].includes(phase)) {
+  if (SINGLE_SESSION_PHASES.includes(phase)) {
     app.duplicateOwners = await read(TARGETS.app, '/query',
       'SELECT COUNT(*) AS duplicateOwners FROM (SELECT uid FROM auth_sessions WHERE revoked_at_ms IS NULL GROUP BY uid HAVING COUNT(*) > 1)');
+  }
+  if (ERASURE_DECISION_PHASES.includes(phase)) {
+    app.lostErasureDecisions = await read(TARGETS.app, '/query', LOST_ERASURE_DECISIONS_SQL);
   }
   const recovery = await inventory(TARGETS.recovery, recoveryTables(phase));
   recovery.control = isSec3Transition(phase) ? await read(TARGETS.recovery, '/query', controlSql) : null;

@@ -282,7 +282,7 @@ function releaseProvider({ control = opened, lastControl = control, gateFlag = t
   kindeLifecycle = apiAdmission.length > 0 && gateAdmission.length > 0,
   omitLifecycleBinding = '', plaintextBinding = '', runnerGeneration = pin,
   runnerDormant = !kindeLifecycle,
-  runnerCrons = runnerDormant ? [] : lifecycleCrons, runnerPublic = false, runnerDb = appDb,
+  runnerCrons = runnerDormant ? [] : lifecycleCrons, runnerPublic = false, runnerDb = appDb, runnerExtra = [],
   inactivity = [{ singleton: 1, mode: 'enabled', generation: 2 }], lastInactivity = inactivity } = {}) {
   const calls = [];
   let queryCount = 0;
@@ -319,7 +319,7 @@ function releaseProvider({ control = opened, lastControl = control, gateFlag = t
         'KINDE_ERASURE_KEY_ID', 'KINDE_ERASURE_KEY_B64'].map(secret),
       text('CF06_RECOVERY_GENERATION', runnerGeneration), text('CF06_ERASURE_RUN_ENABLED', 'enabled'),
       text('CF06_ERASURE_RUN_MODE', 'production-lifecycle'), text('CF06_PROVIDER_ERASURE_ENABLED', 'enabled'),
-      text('CF06_INACTIVITY_ENQUEUE_ENABLED', 'enabled')])],
+      text('CF06_INACTIVITY_ENQUEUE_ENABLED', 'enabled')]), ...runnerExtra],
   };
   for (const worker of [kindeWorker, erasureWorker]) {
     bindings[worker] = bindings[worker].filter(binding => binding.name !== omitLifecycleBinding)
@@ -520,7 +520,16 @@ void test('public admission release requires both active v2 flags, signed armed 
     assert.equal(calls.filter(path => path.endsWith(inactivityUrl)).length, 2);
     assert.ok(calls[1].endsWith(inactivityUrl) && calls.at(-2).endsWith(inactivityUrl));
   }
+  // The operator switch gates only new orders: on or off, it never stops a release.
+  const operatorSwitch = { name: 'CF06_OPERATOR_ERASURE_ENABLED', type: 'plain_text', text: 'enabled' };
+  for (const text of ['enabled', 'disabled']) {
+    const { request } = releaseProvider({ ...both, runnerExtra: [{ ...operatorSwitch, text }] });
+    assert.equal((await verifyReleaseRecovery({ target: 'frontend', env, request })).phase, 'armed');
+  }
   for (const change of [
+    { ...both, runnerExtra: [operatorSwitch, operatorSwitch] },
+    { ...both, runnerExtra: [{ ...operatorSwitch, type: 'secret_text' }] },
+    { ...both, runnerExtra: [{ ...operatorSwitch, name: 'CF06_OPERATOR_ERASURE_ENABLE' }] },
     { ...both, apiActiveAdmission: [] },
     { ...both, apiActiveAdmission: [enabled] },
     { ...both, apiActiveAdmission: [enabled, { ...foreground, text: 'disabled' }] },

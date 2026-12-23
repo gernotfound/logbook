@@ -38,7 +38,7 @@ export async function recordKindeInactivityErasureIntent(db, recoveryDb, candida
     const result = await db.withSession('first-primary').prepare(`
       INSERT INTO kinde_account_erasure_intents (${INTENT_COLUMNS})
       SELECT p.uid, p.auth_epoch, ?, NULL, ${D1_NOW_MS}, c.generation,
-        COALESCE(a.last_recorded_at_ms, p.verified_at_ms), ?
+        COALESCE(a.last_recorded_at_ms, p.verified_at_ms), ?, NULL
       FROM auth_principals p LEFT JOIN kinde_account_activity a ON a.uid = p.uid
       JOIN kinde_erasure_targets target ON target.uid = p.uid
       CROSS JOIN kinde_inactivity_control c

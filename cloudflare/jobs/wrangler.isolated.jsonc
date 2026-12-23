@@ -1,9 +1,16 @@
 {
   "name": "thelogbook-cf06-health-erasure-isolated",
-  "main": "./health-erasure-worker.mjs",
+  "main": "./erasure-worker-entrypoint.mjs",
   "compatibility_date": "2026-11-12",
   "workers_dev": false,
   "preview_urls": false,
+  "exports": {
+    "OperatorAccountErasure": {
+      "type": "workflow",
+      "name": "thelogbook-elimina-account",
+      "jurisdiction": "eu"
+    }
+  },
   "d1_databases": [
     {
       "binding": "DB",

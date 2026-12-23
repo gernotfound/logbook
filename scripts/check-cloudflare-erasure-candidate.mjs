@@ -8,7 +8,7 @@ export function validateErasureCandidate(config, api) {
   const errors = [];
   const check = (ok, message) => { if (!ok) errors.push(message); };
   check(config?.name === 'thelogbook-cf06-health-erasure-isolated'
-    && config?.main === './health-erasure-worker.mjs'
+    && config?.main === './erasure-worker-entrypoint.mjs'
     && config?.compatibility_date === '2026-11-12',
   'erasure: Worker identity or runtime mismatch');
   check(config?.workers_dev === false && config?.preview_urls === false,
@@ -16,8 +16,13 @@ export function validateErasureCandidate(config, api) {
   // A D1 erasure Worker cannot be implicitly activated by merely adding
   // this candidate manifest. Scheduling and production deployment need GO.
   check(Object.keys(config ?? {}).sort().join(',') ===
-    'compatibility_date,d1_databases,main,name,preview_urls,workers_dev',
+    'compatibility_date,d1_databases,exports,main,name,preview_urls,workers_dev',
   'erasure: unapproved route, schedule, binding or capability');
+  // The operator Workflow has no binding, so no other Worker or browser can
+  // create an instance. It must stay unscheduled and inside the EU.
+  check(JSON.stringify(config?.exports) === JSON.stringify({ OperatorAccountErasure: {
+    type: 'workflow', name: 'thelogbook-elimina-account', jurisdiction: 'eu',
+  } }), 'erasure: only the reviewed unscheduled EU operator Workflow may be exported');
   const actual = config?.d1_databases;
   const expected = api?.d1_databases;
   check(Array.isArray(actual) && actual.length === 2

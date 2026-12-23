@@ -14,7 +14,7 @@ void test('retired CF-06 test-owner deploy cannot be recreated from the current 
   }
 
   const manifest = JSON.parse(readFileSync(fromRoot('cloudflare/jobs/wrangler.isolated.jsonc'), 'utf8'));
-  assert.equal(manifest.main, './health-erasure-worker.mjs');
+  assert.equal(manifest.main, './erasure-worker-entrypoint.mjs');
   assert.equal(manifest.workers_dev, false);
   assert.equal(manifest.preview_urls, false);
   assert.equal(Object.hasOwn(manifest, 'triggers'), false);
