@@ -1,9 +1,10 @@
 import { expect, test } from '../fixtures';
 
 // A device that never passed the invite page.
-test.use({ storageState: { cookies: [], origins: [] } });
+// A controlling service worker would bypass the synthetic server answers in WebKit.
+test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
 
-test('a new device needs a valid invite code, then keeps working offline without it', async ({ page, context }) => {
+test('a new device needs a valid invite code for the account, never for guest mode', async ({ page, context }) => {
   const sent: (string | null)[] = [];
   let accept = false;
   await context.route('**/api/auth/session', route => route.fulfill({
@@ -16,7 +17,7 @@ test('a new device needs a valid invite code, then keeps working offline without
 
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Accesso su invito' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Continua senza account' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Continua senza account' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Registrati' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Informativa sulla privacy' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -28,17 +29,12 @@ test('a new device needs a valid invite code, then keeps working offline without
   await expect(page.getByRole('alert')).toContainText('Codice non valido');
   accept = true;
   await page.getByRole('button', { name: 'Continua', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Continua senza account' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Registrati' })).toBeVisible();
   expect(sent).toEqual(['ABCD-EFGH-JKMN', 'ABCD-EFGH-JKMN']);
 
-  await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Registrati' })).toBeVisible();
-  await context.setOffline(true);
-  await page.reload();
-  await expect(page.getByRole('button', { name: 'Continua senza account' })).toBeVisible();
   expect(sent).toHaveLength(2);
-  await context.setOffline(false);
 
   await page.goto('/?invito=richiesto');
   await expect(page.getByRole('alert')).toContainText('Il codice non è più valido');

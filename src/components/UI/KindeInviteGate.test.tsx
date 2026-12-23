@@ -24,12 +24,13 @@ beforeEach(() => {
 });
 
 describe('invite page', () => {
-    it('hides login, registration and guest entry until the server accepts the code', async () => {
+    it('hides login and registration, not guest entry, until the server accepts the code', async () => {
         let status = 403;
         const { inviteCalls } = backend(() => new Response(null, { status }));
         render(<KindeAccountEntry identityOnly onLocalGuest={vi.fn()} />);
         await screen.findByRole('heading', { name: 'Accesso su invito' });
-        for (const name of ['Accedi', 'Registrati', /Continua senza account/]) {
+        expect(screen.getByRole('button', { name: /Continua senza account/ })).toBeTruthy();
+        for (const name of ['Accedi', 'Registrati']) {
             expect(screen.queryByRole('button', { name })).toBeNull();
         }
         expect(screen.getByRole('link', { name: 'Informativa sulla privacy' })).toBeTruthy();
@@ -73,14 +74,9 @@ describe('invite page', () => {
         expect(localStorage.getItem(ENTERED)).toBeNull();
     });
 
-    it('offline: a new device cannot enter as guest, a device already admitted can', async () => {
+    it('offline: a device without a code can still enter as guest', async () => {
         vi.spyOn(document, 'cookie', 'get').mockReturnValue('');
         vi.mocked(readKindeCandidateIdentity).mockRejectedValue(new TypeError('offline'));
-        const first = render(<KindeAccountEntry identityOnly onLocalGuest={vi.fn()} />);
-        await screen.findByText('Serve una connessione per inserire il codice invito.');
-        expect(screen.queryByRole('button', { name: /Continua senza account/ })).toBeNull();
-        first.unmount();
-        localStorage.setItem(ENTERED, 'true');
         render(<KindeAccountEntry identityOnly onLocalGuest={vi.fn()} />);
         await screen.findByRole('button', { name: /Continua senza account/ });
     });

@@ -118,7 +118,7 @@ function KindeAccountEntryView({
     const [inviteRefusal] = useState(readInviteRefusal);
     const [invited, setInvited] = useState(() => inviteRefusal === null && hasEnteredInvite());
     useEffect(() => { if (inviteRefusal !== null) consumeInviteRefusal(); }, [inviteRefusal]);
-    // A verified session needs no code: only the ways in are behind it.
+    // Guest entry and a verified session need no code: only sign-in and registration do.
     const inviteRequired = phase === 'signed-out' && !invited;
     const [continuity] = useState(createKindeArchiveContinuity);
     const [workoutResume] = useState(createKindeWorkoutResumeHint);
@@ -247,6 +247,17 @@ function KindeAccountEntryView({
     };
     const managementPanels = <>{accountDeletion}{management.privacy}{restorePanel}{onlineRecoveryPanels}</>;
 
+    const guestEntry = onLocalGuest && (
+        <>
+            <div className="auth-entry-divider" aria-hidden="true">oppure</div>
+            <button type="button" className="btn auth-guest-action" disabled={busy}
+                onClick={() => { void enterGuest(onLocalGuest); }}>
+                <span>Continua senza account</span>
+                <span className="auth-guest-action__detail">I dati saranno salvati solo sul dispositivo.</span>
+            </button>
+        </>
+    );
+
     // Only direct trusted input, never a scroll/focus event that the
     // application itself can cause. No key, position or content is sent;
     // the existing per-session reporter coalesces frequent input.
@@ -280,6 +291,8 @@ function KindeAccountEntryView({
             )}
             {inviteRequired && (
                 <KindeInviteGate refusal={inviteRefusal} onAccepted={() => setInvited(true)}>
+                    {guestEntry}
+                    <KindeInstallEntry />
                     <KindeEntryLegalLinks />
                 </KindeInviteGate>
             )}
@@ -316,16 +329,7 @@ function KindeAccountEntryView({
                         {authMode === 'login' ? 'Accedi al tuo account' : 'Crea account'}
                     </button>
                     <p className="auth-provider-note">Le credenziali vengono gestite dal fornitore di autenticazione, non da TheLogBook.</p>
-                    {onLocalGuest && (
-                        <>
-                            <div className="auth-entry-divider" aria-hidden="true">oppure</div>
-                            <button type="button" className="btn auth-guest-action" disabled={busy}
-                                onClick={() => { void enterGuest(onLocalGuest); }}>
-                                <span>Continua senza account</span>
-                                <span className="auth-guest-action__detail">I dati saranno salvati solo sul dispositivo.</span>
-                            </button>
-                        </>
-                    )}
+                    {guestEntry}
                     <KindeInstallEntry />
                     <KindeEntryLegalLinks />
                 </>
@@ -408,10 +412,7 @@ function KindeAccountEntryView({
                         onClick={() => { void retry(); }}>Riprova la verifica</button>
                     {identityOnly && <button type="button" className="btn btn-primary" disabled={busy}
                         onClick={() => signIn('login')}>Avvia un nuovo accesso con Kinde</button>}
-                    {onLocalGuest && view.allowLocalGuest && !invited && (
-                        <p>Serve una connessione per inserire il codice invito.</p>
-                    )}
-                    {onLocalGuest && view.allowLocalGuest && invited && (
+                    {onLocalGuest && view.allowLocalGuest && (
                         <>
                             <button type="button" className="btn auth-guest-action" disabled={busy}
                                 onClick={() => { void enterGuest(onLocalGuest); }}>

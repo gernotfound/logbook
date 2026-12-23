@@ -33,7 +33,7 @@ export function KindeInviteGate({ refusal, onAccepted, children }: {
     };
     return (
         <>
-            <p className="auth-entry-intro">Per entrare serve il tuo codice invito personale.</p>
+            <p className="auth-entry-intro">Per accedere o registrarti serve il tuo codice invito personale.</p>
             <form className="auth-invite-form" onSubmit={event => { void submit(event); }}>
                 <label htmlFor={inputId}>Codice invito</label>
                 <input id={inputId} type="text" value={code} maxLength={40} autoComplete="off"
