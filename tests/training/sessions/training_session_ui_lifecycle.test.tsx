@@ -7,7 +7,7 @@ import { useDialogStore } from '../../../src/store/useDialogStore';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { captureSession, invalidateSession } from '../../../src/lib/sync/session';
 import { initializeLocal } from '../../../src/lib/sync/localRepository';
-import { renderWithAuthenticatedTestOwner, emptyUserData } from '../../setup';
+import { renderWithReadyGuest, emptyUserData } from '../../setup';
 import type { WorkoutSession } from '../../../src/types';
 import { setupTrainingSessionUiFixture, mockLibrary } from './trainingSessionUiFixture';
 
@@ -43,7 +43,7 @@ describe('active workout lifecycle', () => {
                 activeWorkout,
             };
             await initializeLocal(owner, initialData);
-            renderWithAuthenticatedTestOwner(<TrainingSession />, {
+            renderWithReadyGuest(<TrainingSession />, {
                 localWorkout: activeWorkout,
                 userData: initialData,
             });
@@ -126,7 +126,7 @@ describe('active workout lifecycle', () => {
             const pendingConfirmation = new Promise<boolean>(resolve => { confirmDeletion = resolve; });
             const showConfirm = vi.spyOn(useDialogStore.getState(), 'showConfirm')
                 .mockReturnValue(pendingConfirmation);
-            renderWithAuthenticatedTestOwner(<TrainingSession />, {
+            renderWithReadyGuest(<TrainingSession />, {
                 localWorkout: activeWorkout,
                 userData: initialData
             });
@@ -177,7 +177,7 @@ describe('active workout lifecycle', () => {
             let accept!: (ok: boolean) => void;
             const confirm = vi.spyOn(useDialogStore.getState(), 'showConfirm')
                 .mockReturnValue(new Promise<boolean>(resolve => { accept = resolve; }));
-            renderWithAuthenticatedTestOwner(<TrainingSession />, {
+            renderWithReadyGuest(<TrainingSession />, {
                 localWorkout: activeWorkout, userData: initialData
             });
             await act(async () => { fireEvent.click(screen.getByLabelText('Rimuovi serie 1')); });
@@ -215,7 +215,7 @@ describe('active workout lifecycle', () => {
             let accept!: (ok: boolean) => void;
             const confirm = vi.spyOn(useDialogStore.getState(), 'showConfirm')
                 .mockReturnValue(new Promise<boolean>(resolve => { accept = resolve; }));
-            renderWithAuthenticatedTestOwner(<TrainingSession />, {
+            renderWithReadyGuest(<TrainingSession />, {
                 localWorkout: activeWorkout, userData: initialData
             });
             await act(async () => { fireEvent.click(screen.getByLabelText('Rimuovi serie 1')); });

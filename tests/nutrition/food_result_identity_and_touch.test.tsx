@@ -6,7 +6,7 @@ import { NutritionFoodSearch } from '../../src/components/Nutrition/meals/Nutrit
 import { emptyCustomFoodDraft } from '../../src/lib/nutrition/customFoodDraft';
 import { useAppStore } from '../../src/store/useAppStore';
 import type { Food } from '../../src/types';
-import { createMockUserData, renderWithAuthenticatedTestOwner } from '../setup';
+import { createMockUserData, renderWithReadyGuest } from '../setup';
 
 const zeroFood: Food = {
     id: 0, name: 'Zero numerico', kcal: 100, carbs: 12, pro: 7, fat: 2, unit: 'g',
@@ -47,7 +47,7 @@ describe('identità e focus degli alimenti nelle liste', () => {
     });
 
     it('mantiene il menu contestuale dell\'alimento con ID zero quando si riordina l\'archivio', () => {
-        renderWithAuthenticatedTestOwner(<NutritionFoodArchive />, {
+        renderWithReadyGuest(<NutritionFoodArchive />, {
             userData: createMockUserData({ customFoods: [namedFood, zeroFood] }),
         });
         const target = screen.getAllByRole('button', { name: 'Opzioni' })[1];
@@ -106,7 +106,7 @@ describe('identità e focus degli alimenti nelle liste', () => {
     });
 
     it('offre un pulsante Cancella ricerca di 44×44 px e restituisce il focus al campo', () => {
-        renderWithAuthenticatedTestOwner(<NutritionFoodArchive />, {
+        renderWithReadyGuest(<NutritionFoodArchive />, {
             userData: createMockUserData({ customFoods: [namedFood] }),
         });
         const searchInput = screen.getByRole('textbox', { name: 'Cerca alimenti per nome o marca' }) as HTMLInputElement;

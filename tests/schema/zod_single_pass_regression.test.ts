@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CachedGlobalCatalog, UserData } from '../../src/types';
 import { DomainParsers, UserDataSchema, WorkoutSessionSchema } from '../../src/lib/schema';
-import { hasUserData } from '../../src/lib/merge';
+import { hasUserData } from '../../src/lib/userDataPresence';
 import { assertCloudBusinessPreserved, CloudDataIntegrityError } from '../../src/lib/sync/cloudBusinessIntegrity';
 import { projectDocuments, projectValidatedDomainDocuments, type DocumentProjectionScope } from '../../src/lib/sync/documentProjection';
 import { applyDomainOperations, compileDomainOperations, type DomainOperation } from '../../src/lib/sync/domainOperations';

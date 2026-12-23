@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBackup, verifyBackupBusiness } from '../../../src/lib/backup';
 import { computeWorkoutReport } from '../../../src/lib/calc/workoutReport';
 import { Exporter } from '../../../src/lib/export';
-import { mergeUserData } from '../../../src/lib/merge';
 import { UserDataSchema, WorkoutSessionSchema } from '../../../src/lib/schema';
 import { SessionExerciseSetSchema } from '../../../src/lib/schemas/schema_training';
 import {
@@ -229,7 +228,7 @@ describe('RIR reale per singola serie', () => {
         expect(saved.exercises[0].sets[0].rir).toBe(1);
     });
 
-    it('round-trip backup/import e merge preservano RIR senza inventarlo negli allenamenti vecchi', () => {
+    it('round-trip backup preserva RIR senza inventarlo negli allenamenti vecchi', () => {
         const active = session(0);
         active.exercises[0].sets[0].segments = [
             { id: 'drop-backup', technique: 'dropset', kg: '80', reps: '5' },
@@ -241,11 +240,6 @@ describe('RIR reale per singola serie', () => {
         expect(restored.history?.[0].exercises[0].sets[0].rir).toBe(0);
         expect(restored.history?.[0].exercises[0].sets[0].segments).toEqual(active.exercises[0].sets[0].segments);
         expect(restored.history?.[1].exercises[0].sets[0]).not.toHaveProperty('rir');
-
-        const merged = mergeUserData(parseUserData({ history: [] }), data);
-        expect(merged.history?.find(w => w.id === 'w-rir')?.exercises[0].sets[0].rir).toBe(0);
-        expect(merged.history?.find(w => w.id === 'w-rir')?.exercises[0].sets[0].segments)
-            .toEqual(active.exercises[0].sets[0].segments);
     });
 
     it('esporta CSV con RIR subito dopo le ripetizioni, vuoto se assente e vuoto per dropset/isometrie', async () => {

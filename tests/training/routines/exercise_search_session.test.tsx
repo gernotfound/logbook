@@ -1,7 +1,7 @@
 import React from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { act, fireEvent } from '@testing-library/react';
-import { renderWithAuthenticatedTestOwner } from '../../setup';
+import { renderWithReadyGuest } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import TrainingSession from '../../../src/components/Training/TrainingSession';
 import { Logic } from '../../../src/lib/logic';
@@ -56,7 +56,7 @@ import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepositor
             const owner = captureSession().owner;
             await initializeLocal(owner, initialUserData);
 
-            const { container } = renderWithAuthenticatedTestOwner(<TrainingSession />, {
+            const { container } = renderWithReadyGuest(<TrainingSession />, {
                 localWorkout: activeWorkout,
                 userData: initialUserData,
                 dataOwner: owner

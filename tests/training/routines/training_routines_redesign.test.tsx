@@ -1,7 +1,7 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
-import { renderWithProviders, renderWithAuthenticatedTestOwner, emptyUserData } from '../../setup';
+import { renderWithProviders, renderWithReadyGuest, emptyUserData } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import TrainingRoutines from '../../../src/components/Training/TrainingRoutines';
 import type { Exercise, WorkoutRoutine } from '../../../src/types';
@@ -80,7 +80,7 @@ describe('Schede redesign', () => {
         // The editor may clear a draft only inside a genuinely unlocked vault.
         await prepareUnlockedTestArchive('user:test-user-id');
         localStorage.setItem('logbook:v2:user:test-user-id:health-consent-generation', '1');
-        renderWithAuthenticatedTestOwner(<TrainingRoutines />, {
+        renderWithReadyGuest(<TrainingRoutines />, {
             userData: { ...emptyUserData, routines, library },
         });
 

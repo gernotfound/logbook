@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup } from '@testing-library/react';
-import { renderWithAuthenticatedTestOwner, emptyUserData } from '../../setup';
+import { renderWithReadyGuest, emptyUserData } from '../../setup';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { captureSession } from '../../../src/lib/sync/session';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
@@ -43,7 +43,7 @@ describe('Live session exercise library updates', () => {
                     exercises: [{ exId: 'ex_bench', sessionNote: '', sets: [{ id: 's1', kg: '80', reps: '8' }] }]
                 };
 
-                const { container } = renderWithAuthenticatedTestOwner(<TrainingSession />, {
+                const { container } = renderWithReadyGuest(<TrainingSession />, {
                     userData: { ...emptyUserData, library: mockLibrary } as any,
                     localWorkout: activeSession
                 });
@@ -62,7 +62,7 @@ describe('Live session exercise library updates', () => {
                     exercises: [{ exId: 'ex_squat', sessionNote: '', sets: [{ id: 's1', kg: '100', reps: '5' }] }]
                 };
 
-                const { container } = renderWithAuthenticatedTestOwner(<TrainingSession />, {
+                const { container } = renderWithReadyGuest(<TrainingSession />, {
                     userData: { ...emptyUserData, library: initialLibrary } as any,
                     localWorkout: activeSession
                 });
@@ -87,7 +87,7 @@ describe('Live session exercise library updates', () => {
                 const libDef = { id: 'ex_lat', name: 'Lat Machine', notes: 'Altezza cuscino 3, presa prona' };
                 const exItem = { exId: 'ex_lat', sessionNote: '', sets: [] };
 
-                const { container } = renderWithAuthenticatedTestOwner(
+                const { container } = renderWithReadyGuest(
                     <SessionExerciseCard
                         exItem={exItem}
                         exIndex={0}
@@ -124,7 +124,7 @@ describe('Live session exercise library updates', () => {
             it('T1.3.4: Deleted or missing library item gracefully falls back to "Esercizio rimosso"', () => {
                 const exItem = { exId: 'non_existent_ex_id', sessionNote: '', sets: [] };
 
-                const { container } = renderWithAuthenticatedTestOwner(
+                const { container } = renderWithReadyGuest(
                     <SessionExerciseCard
                         exItem={exItem}
                         exIndex={0}
@@ -168,7 +168,7 @@ describe('Live session exercise library updates', () => {
                     ]
                 };
 
-                const { container } = renderWithAuthenticatedTestOwner(<TrainingSession />, {
+                const { container } = renderWithReadyGuest(<TrainingSession />, {
                     userData: { ...emptyUserData, library: mockLibrary } as any,
                     localWorkout: activeSession
                 });
@@ -210,7 +210,7 @@ describe('Live session exercise library updates', () => {
                     exercises: [{ exId: 'ex_special', sessionNote: '', sets: [] }]
                 };
 
-                const { container } = renderWithAuthenticatedTestOwner(<TrainingSession />, {
+                const { container } = renderWithReadyGuest(<TrainingSession />, {
                     userData: { ...emptyUserData, library: specialLib } as any,
                     localWorkout: activeSession
                 });
@@ -228,7 +228,7 @@ describe('Live session exercise library updates', () => {
                     exercises: [{ exId: 'ex_sparse', sessionNote: '', sets: [] }]
                 };
 
-                const { container } = renderWithAuthenticatedTestOwner(<TrainingSession />, {
+                const { container } = renderWithReadyGuest(<TrainingSession />, {
                     userData: { ...emptyUserData, library: sparseLib } as any,
                     localWorkout: activeSession
                 });
@@ -250,7 +250,7 @@ describe('Live session exercise library updates', () => {
                     ]
                 };
 
-                const { container } = renderWithAuthenticatedTestOwner(<TrainingSession />, {
+                const { container } = renderWithReadyGuest(<TrainingSession />, {
                     userData: { ...emptyUserData, library: lib1 } as any,
                     localWorkout: activeSession
                 });
@@ -285,7 +285,7 @@ describe('Live session exercise library updates', () => {
                     exercises: [{ exId: 'ex10', sessionNote: '', sets: [] }]
                 };
 
-                const { container } = renderWithAuthenticatedTestOwner(<TrainingSession />, {
+                const { container } = renderWithReadyGuest(<TrainingSession />, {
                     userData: { ...emptyUserData, library: prefixLib } as any,
                     localWorkout: activeSession
                 });

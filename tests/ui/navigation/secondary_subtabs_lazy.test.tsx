@@ -3,7 +3,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import DataView from '../../../src/components/Data/DataView';
 import NutritionView from '../../../src/components/Nutrition/NutritionView';
-import { emptyUserData, renderWithAuthenticatedTestOwner } from '../../setup';
+import { emptyUserData, renderWithReadyGuest } from '../../setup';
 import type { DataSubTab, NutritionSubTab } from '../../../src/types';
 
 describe('secondary tab loading', () => {
@@ -12,7 +12,7 @@ describe('secondary tab loading', () => {
             const [tab, setTab] = useState<DataSubTab>('measurements');
             return <DataView subTab={tab} setSubTab={setTab} />;
         }
-        renderWithAuthenticatedTestOwner(<Harness />, { userData: emptyUserData });
+        renderWithReadyGuest(<Harness />, { userData: emptyUserData });
 
         screen.getByRole('tabpanel', { name: 'Misurazioni' });
         expect(document.getElementById('data-panel-activity')).toBeNull();
@@ -32,7 +32,7 @@ describe('secondary tab loading', () => {
             const [tab, setTab] = useState<NutritionSubTab>('meals');
             return <NutritionView subTab={tab} setSubTab={setTab} />;
         }
-        renderWithAuthenticatedTestOwner(<Harness />, { userData: emptyUserData });
+        renderWithReadyGuest(<Harness />, { userData: emptyUserData });
 
         screen.getByRole('tabpanel', { name: 'Pasti' });
         expect(document.getElementById('nutrition-panel-planning')).toBeNull();
