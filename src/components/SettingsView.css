@@ -59,4 +59,4 @@
 .settings-recovery-group .disclosure-summary { box-sizing:border-box; max-width:100%; color:var(--text-main); overflow-wrap:anywhere; }
 .settings-recovery-group summary:focus-visible { outline:2px solid var(--primary-color); outline-offset:3px; }
 .settings-recovery-entry { min-width:0; margin-top:.75rem; }
-.settings-recovery-entry textarea { display:block; box-sizing:border-box; width:100%; min-width:0; max-width:100%; margin-top:.4rem; padding:.75rem; border:1px solid var(--glass-border); border-radius:var(--radius-control); background:var(--surface-color); color:var(--text-main); resize:vertical; overflow-wrap:anywhere; }
+.settings-recovery-entry textarea { display:block; box-sizing:border-box; width:100%; min-width:0; max-width:100%; margin-top:.4rem; padding:.75rem; border:1px solid var(--border-strong); border-radius:var(--radius-control); background:var(--surface-color); color:var(--text-main); resize:vertical; overflow-wrap:anywhere; }

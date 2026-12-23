@@ -1,11 +1,11 @@
 /* Theme-aware presentation for shared interface components. */
 .ui-consent-overlay-backdrop { background-color: var(--surface-color); backdrop-filter: none; }
-.ui-consent-overlay-panel { background-color: var(--surface-color); border: 1px solid var(--glass-border); border-radius: 1rem; }
+.ui-consent-overlay-panel { background-color: var(--surface-color); border: 1px solid var(--glass-border); border-radius: var(--radius-control); }
 .ui-consent-overlay-title { color: var(--text-main); }
 .ui-consent-overlay-intro { color: var(--text-muted); font-size: var(--font-size-body); }
 .ui-consent-overlay-terms-copy { font-size: var(--font-size-body); color: var(--text-main); }
 .ui-consent-overlay-legal-link { background: none; border: none; color: var(--primary-color); font-size: var(--font-size-body); }
-.ui-consent-overlay-health-choice { border: 0.125rem solid var(--danger-color); border-radius: 0.75rem; background-color: var(--danger-soft); }
+.ui-consent-overlay-health-choice { border: 0.125rem solid var(--danger-color); border-radius: var(--radius-control); background-color: var(--danger-soft); }
 .ui-consent-overlay-health-copy { font-size: var(--font-size-body); color: var(--text-main); }
 .ui-consent-overlay-accept { font-size: var(--font-size-control); }
 .ui-consent-overlay-rights { border-top: 1px solid var(--glass-border); }
@@ -17,7 +17,7 @@
 .ui-error-boundary-description { color: var(--text-muted); }
 .ui-error-boundary-reset { background: transparent; border: 1px solid var(--danger-color); color: var(--danger-color); font-size: var(--font-size-secondary); }
 .ui-global-dialog-backdrop { background-color: var(--bg-color); backdrop-filter: none; }
-.ui-global-dialog-panel { background: var(--surface-color); border: 1px solid var(--glass-border); box-shadow: none; border-radius: 1rem; }
+.ui-global-dialog-panel { background: var(--surface-color); border: 1px solid var(--glass-border); box-shadow: none; border-radius: var(--radius-control); }
 .ui-global-dialog-title { color: var(--text-main); }
 .ui-global-dialog-success-message { color: var(--success-color); }
 .ui-global-dialog-safe-exit { background: var(--success-color); color: var(--on-success); }
@@ -27,7 +27,7 @@
 .ui-global-dialog-danger-action { color: var(--danger-color); border-color: var(--danger-color); }
 .auth-entry { display: flex; flex: 0 0 auto; flex-direction: column; align-items: center; width: 100%; min-width: 0; }
 .auth-entry-title { color: var(--primary-color); font-size: var(--font-size-brand-title); font-weight: 800; text-align: center; margin-bottom: 1.25rem; flex-shrink: 0; }
-.ui-login-box-card { background: var(--surface-color); backdrop-filter: none; border-radius: 1.25rem; border: 1px solid var(--glass-border); box-shadow: none; }
+.ui-login-box-card { background: var(--surface-color); backdrop-filter: none; border-radius: var(--radius-control); border: 1px solid var(--glass-border); box-shadow: none; }
 
 .auth-login-card {
     width: 100%;
@@ -222,7 +222,7 @@
     gap: 0.25rem;
     padding: 0.25rem;
     margin-bottom: 1rem;
-    border-radius: 0.75rem;
+    border-radius: var(--radius-control);
     background: var(--surface-light);
     border: 1px solid var(--glass-border);
 }
@@ -230,7 +230,7 @@
     min-width: 0;
     min-height: 2.75rem;
     border: 1px solid transparent;
-    border-radius: 0.5rem;
+    border-radius: var(--radius-control);
     background: transparent;
     color: var(--text-muted);
     font: inherit;
@@ -334,7 +334,7 @@
     max-width: 35rem;
     background: var(--surface-color);
     border: 1px solid var(--border-strong);
-    border-radius: 1rem;
+    border-radius: var(--radius-control);
     padding: 0.875rem 1rem;
     z-index: 10002;
     display: flex;
