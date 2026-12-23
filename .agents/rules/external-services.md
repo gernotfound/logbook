@@ -81,6 +81,11 @@ Root app shell, `index.html`, manifest, service worker e Workbox devono essere e
 
 Non esistono dipendenze di Error Monitoring nel runtime o nella build frontend. Non reintrodurre SDK, invii client, credenziali dedicate o caricamenti automatici di source map senza nuova decisione di prodotto. I controlli tecnici di integrità, gestione errori e recupero restano locali oppure propri dei servizi infrastrutturali necessari.
 
+### Contatto di sicurezza
+
+- `SECURITY.md` e `public/.well-known/security.txt` usano soltanto l'email già pubblica nella Privacy; se cambia, aggiornarli insieme.
+- `Expires` in `security.txt` va rinnovato prima della scadenza, con una data entro un anno: un file scaduto non è più valido (RFC 9116).
+
 ### Google Search Console
 
 - Search Console è un sistema di verifica/indicizzazione, non una dipendenza runtime dell'app.

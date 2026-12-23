@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUTH_HTTP_NAVIGATION_DENYLIST, RETIRED_DIAGNOSTIC_NAVIGATION_DENYLIST } from '../../src/lib/pwaHttpNavigationBoundary';
+import { AUTH_HTTP_NAVIGATION_DENYLIST, RETIRED_DIAGNOSTIC_NAVIGATION_DENYLIST, WELL_KNOWN_NAVIGATION_DENYLIST } from '../../src/lib/pwaHttpNavigationBoundary';
 
 describe('PWA trusted HTTP navigation boundary', () => {
   it('does not swallow an OAuth callback or API request under a controlled service worker', () => {
@@ -31,6 +31,17 @@ describe('PWA trusted HTTP navigation boundary', () => {
   });
 
 
+});
+
+describe('well-known URI navigation', () => {
+    it('serves security.txt from the network without swallowing app-shell routes', () => {
+        for (const path of ['/.well-known/security.txt', '/.well-known/security.txt?v=1', '/.well-known/unknown', '/.well-known']) {
+            expect(WELL_KNOWN_NAVIGATION_DENYLIST.test(path), path).toBe(true);
+        }
+        for (const path of ['/', '/?tab=training', '/well-known/security.txt', '/.well-known-other', '/?next=/.well-known/security.txt']) {
+            expect(WELL_KNOWN_NAVIGATION_DENYLIST.test(path), path).toBe(false);
+        }
+    });
 });
 
 describe('retired public diagnostic navigation', () => {

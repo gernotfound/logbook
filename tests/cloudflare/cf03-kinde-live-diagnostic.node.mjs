@@ -40,10 +40,12 @@ void test('the built inventory rejects independent public pages, debug scripts, 
       'sw.js', 'manifest.webmanifest', 'version.json', '_headers', '.assetsignore'];
     for (const name of required) writeFileSync(join(root, name), 'fixture');
     mkdirSync(join(root, 'assets'));
+    mkdirSync(join(root, '.well-known'));
+    writeFileSync(join(root, '.well-known', 'security.txt'), 'fixture');
     writeFileSync(join(root, 'assets', 'index-Abcd1234.js'), 'fixture');
     assert.deepEqual(inspectPublicAssetInventory(root).failures, []);
     for (const name of ['verifica-accesso.html', 'verifica-accesso.js', 'bundle-stats.html', 'debug.js',
-      'assets/debug.html', 'assets/index-Abcd1234.js.map', 'assets/source.ts']) {
+      'assets/debug.html', 'assets/index-Abcd1234.js.map', 'assets/source.ts', '.well-known/debug.txt']) {
       writeFileSync(join(root, name), 'unexpected');
       assert.deepEqual(inspectPublicAssetInventory(root).failures, ['Unexpected public artifact: ' + name]);
       rmSync(join(root, name));
@@ -53,5 +55,7 @@ void test('the built inventory rejects independent public pages, debug scripts, 
     rmSync(join(root, 'workbox-deadbeef.js'));
     rmSync(join(root, 'privacy.html'));
     assert.deepEqual(inspectPublicAssetInventory(root).failures, ['Missing public artifact: privacy.html']);
+    rmSync(join(root, '.well-known'), { recursive: true });
+    assert.ok(inspectPublicAssetInventory(root).failures.includes('Missing public artifact: .well-known/security.txt'));
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
