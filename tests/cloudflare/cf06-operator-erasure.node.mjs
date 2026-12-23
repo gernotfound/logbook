@@ -290,6 +290,25 @@ void test('a Kinde outage delays the erasure without losing it or inventing an a
   });
 });
 
+void test('cancelling a residual order never promises access to an account already being erased', async (t) => {
+  const world = await operatorWorld(t);
+  const account = await world.createAccount('already-decided');
+  world.app.prepare(`INSERT INTO kinde_account_erasure_intents
+    (uid,auth_epoch,receipt_hash,reauthenticated_at_ms,confirmed_at_ms) VALUES (?,1,?,?,?)`)
+    .run(account.uid, 'a'.repeat(64), Date.now() - 1000, Date.now());
+  world.kinde.users.delete(account.subject);
+  await world.engine(40);
+  assert.equal(world.principal(account.uid).status, 'disabled');
+  let cancelled;
+  const result = await world.run(await world.request(account.uid), { onSleep: async () => {
+    cancelled ??= await world.run({ azione: 'annulla', utente: account.uid });
+  } });
+  for (const { esito, spiegazione } of [cancelled, result]) {
+    assert.equal(esito, 'annullato');
+    assert.match(spiegazione, /resta bloccato/);
+  }
+});
+
 void test('a paused engine or a changed Recovery generation never starts an irreversible step', async (t) => {
   const world = await operatorWorld(t);
   const account = await world.createAccount('paused');

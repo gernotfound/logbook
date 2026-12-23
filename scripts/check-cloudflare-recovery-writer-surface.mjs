@@ -137,7 +137,7 @@ const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
   'jobs/kinde-inactivity-enqueue-scheduler.mjs': [3608495967, 3668388300, 3748840061, 1066959328, 2921767624],
   'jobs/kinde-inactivity-enqueue.mjs': [2735536022, 41267665, 3181749699, 1867924080, 3355575694],
   'jobs/kinde-operator-erasure-orders.mjs': [2574503731, 2389031483, 3582965697, 3179531973, 4153198864],
-  'jobs/kinde-operator-erasure.mjs': [2125411414, 4173352321, 3814129825, 44746038, 4005053533],
+  'jobs/kinde-operator-erasure.mjs': [2401827478, 3497619295, 589814469, 476311545, 2126179973],
   'recovery/account-erasure-denials.mjs': [2609723004, 2885720246, 1392722934, 616328994, 1214280729],
   'recovery/independent-owner-fence.mjs': [4202721809, 3292987733, 1383741190, 1682734241, 308021875],
   'recovery/runtime-sync-fence.mjs': [2454728386, 4207884582, 1493160001, 187819510, 3665895991],
