@@ -40,11 +40,13 @@ async function readExactUser(fetchImpl, request, subject) {
   const unconfirmed = { presence: /** @type {const} */ ('unconfirmed'), profile: null };
   try {
     const body = await boundedKindeManagementJson(await fetchImpl(request), MAX_PROFILE_LOOKUP_BYTES, request.signal);
-    if (body?.code !== 'OK' || typeof body.message !== 'string' || !Array.isArray(body.users)) return unconfirmed;
-    if (body.users.length === 1 && body.users[0]?.id === subject) {
-      return { presence: 'present', profile: body.users[0] };
+    // Kinde reports an empty result as an explicit null. A missing field stays unconfirmed.
+    const users = body?.users === null ? [] : body?.users;
+    if (body?.code !== 'OK' || typeof body.message !== 'string' || !Array.isArray(users)) return unconfirmed;
+    if (users.length === 1 && users[0]?.id === subject) {
+      return { presence: 'present', profile: users[0] };
     }
-    return body.users.length === 0 && (body.next_token == null || body.next_token === '')
+    return users.length === 0 && (body.next_token == null || body.next_token === '')
       ? { presence: 'absent', profile: null } : unconfirmed;
   } catch { return unconfirmed; }
 }

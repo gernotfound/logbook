@@ -54,7 +54,8 @@ function simulatedKinde() {
     if (request.method === 'GET' && url.pathname === '/api/v1/users') {
       state.lookups += 1;
       const user = state.users.get(url.searchParams.get('user_id'));
-      return Response.json({ code: 'OK', message: 'Success', users: user ? [user] : [], next_token: '' });
+      // The live tenant reports no match as null, not as an empty array.
+      return Response.json({ code: 'OK', message: 'Success', users: user ? [user] : null, next_token: null });
     }
     if (request.method === 'DELETE' && url.pathname === '/api/v1/user') {
       const id = url.searchParams.get('id');
