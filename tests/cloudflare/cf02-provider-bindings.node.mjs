@@ -194,8 +194,8 @@ void test('cutover preflight accepts only a known, correctly paired old D1 witho
 void test('legal revision rollout accepts only the known prior pair at preflight, never at final readback', async () => {
   const prefix = '/client/v4/accounts/0123456789abcdef0123456789abcdef/workers/scripts/';
   const prior = name => settings[name].bindings.map(binding =>
-    binding.name === 'CONSENT_PRIVACY_VERSION' ? { ...binding, text: '2.0.0' }
-      : binding.name === 'CONSENT_TERMS_VERSION' ? { ...binding, text: '2.0.0' } : binding);
+    binding.name === 'CONSENT_PRIVACY_VERSION' ? { ...binding, text: '2.1.0' }
+      : binding.name === 'CONSENT_TERMS_VERSION' ? { ...binding, text: '2.1.0' } : binding);
   const previous = {
     [prefix + gate + '/settings']: { success: true, result: { bindings: prior(gate) } },
     [prefix + dataWorker + '/settings']: { success: true, result: { bindings: prior(dataWorker) } },
