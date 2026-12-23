@@ -1,10 +1,10 @@
 # TheLogBook — consenso e adempimenti redazionali residui
 
-> Bozza non approvata. I testi di Privacy e Termini, con i rispettivi segnaposto, sono direttamente nei file delle informative: [Privacy HTML](../../public/privacy.html) e [Privacy React](../../src/pages/PrivacyPolicy.tsx), [Termini HTML](../../public/terms.html) e [Termini React](../../src/pages/TermsAndConditions.tsx). Non duplicarli qui. Le due rappresentazioni di ciascun documento devono essere equivalenti. La sostituzione con versioni di prova proprie è autorizzata senza sospendere il servizio; i gate del rilascio definitivo restano in [riconciliazione](public-notice-runtime-reconciliation.md). Il presente file conserva soltanto le formule e le verifiche che non appartengono direttamente alle due informative.
+> Documento interno, revisione professionale non attestata. I testi definitivi di Privacy e Termini sono direttamente nei file delle informative: [Privacy HTML](../../public/privacy.html) e [Privacy React](../../src/pages/PrivacyPolicy.tsx), [Termini HTML](../../public/terms.html) e [Termini React](../../src/pages/TermsAndConditions.tsx). Non duplicarli qui. Le due rappresentazioni di ciascun documento devono essere equivalenti. I gate per gli utenti reali restano in [riconciliazione](public-notice-runtime-reconciliation.md). Il presente file conserva soltanto le formule e le verifiche che non appartengono direttamente alle due informative.
 
 ## Formule di consenso e testi collegati
 
-**[DA COMPLETARE — C-01: validare libertà, specificità, informazione e separazione delle dichiarazioni; verificare disponibilità dei percorsi di revoca/diritti e coordinare versioni e accettazioni. Le formule non sono un ordine di modificare il codice]**
+**Verifica aperta C-01:** validare libertà, specificità, informazione e separazione delle dichiarazioni; verificare disponibilità dei percorsi di revoca/diritti e coordinare versioni e accettazioni. Le formule non sono un ordine di modificare il codice.
 
 ### Dichiarazioni e consenso
 
@@ -28,11 +28,13 @@ Prima di continuare, leggi i documenti e conferma separatamente la maggiore età
 - CSV: Crea file tabellari dai dati attualmente caricati su questo dispositivo. Il CSV è pensato per analisi in un foglio di calcolo e non sostituisce un backup JSON ripristinabile.
 - Avvertenza: I file JSON/CSV esportati sono leggibili in chiaro e possono contenere dati relativi alla salute. Conservali in un luogo protetto.
 
-**[DA COMPLETARE — C-02: verificare sul prodotto definitivo che questi testi corrispondano alla funzione offerta, distinguendo backup ripristinabile, esportazione per diritti e recupero; non fissare logiche tecniche in questa bozza]**
+**Verifica aperta C-02:** verificare sul prodotto definitivo che questi testi corrispondano alla funzione offerta, distinguendo backup ripristinabile, esportazione per diritti e recupero; non fissare logiche tecniche in questo documento.
 
 ## Chiusura redazionale
 
-**[DA COMPLETARE — L-01: revisione giuridica competente: revisore, data, versione, esito motivato, condizioni residue]**
+**Verifica aperta L-01:** revisione giuridica competente: revisore, data, versione, esito motivato, condizioni residue.
 
-**[DA COMPLETARE — L-02: approvazione del titolare, data, versioni, evidenza di corrispondenza al prodotto definitivo e GO di pubblicazione definitiva secondo la scheda di riconciliazione; non è richiesta una firma separata per il presente documento interno]**
+**Verifica aperta L-03 (PO 23/12/2026):** la data «In vigore dal» delle due informative è un segnaposto; fissarla prima dell'apertura agli utenti, nelle quattro rappresentazioni HTML/React.
+
+**Verifica aperta L-02:** approvazione del titolare, data, versioni, evidenza di corrispondenza al prodotto definitivo e GO di pubblicazione definitiva secondo la scheda di riconciliazione; non è richiesta una firma separata per il presente documento interno.
 

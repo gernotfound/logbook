@@ -1,12 +1,12 @@
 import type { LegalConsent } from '../types.js';
 
 /**
- * Identificativi correnti della fase di prova, non versioni definitive.
+ * Versioni correnti di Privacy e Termini pubblicati.
  * Le accettazioni di versioni diverse non autorizzano l'accesso fitness.
  */
 export const LEGAL_VERSIONS = {
-  privacy: "1.3.11-draft.1",
-  terms: "1.2.7-draft.1",
+  privacy: "2.0.0",
+  terms: "2.0.0",
 } as const;
 
 
