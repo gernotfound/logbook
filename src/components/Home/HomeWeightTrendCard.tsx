@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Scale } from 'lucide-react';
 import type { HomeViewState } from '../../hooks/useHomeView';
 import HomeChartLoading from './HomeChartLoading';
+import { ChartPeriodControl } from '../UI/ChartPeriodControl';
 
 const WeightChart = lazy(() => import('./WeightChart'));
 
@@ -25,22 +26,8 @@ export default function HomeWeightTrendCard({ chartData, weightStats, weightPeri
                         <h2>Trend peso corporeo</h2>
                     </div>
 
-                    {/* Period Selector Tabs */}
-                    <div className="chart-period-control" role="group" aria-label="Periodo del peso corporeo">
-                        {PERIOD_OPTIONS.map(p => {
-                            const isActive = weightPeriod === p.id;
-                            return (
-                                <button
-                                    key={p.id}
-                                    type="button"
-                                    onClick={() => setWeightPeriod(p.id)}
-                                    aria-pressed={isActive}
-                                >
-                                    {p.label}
-                                </button>
-                            );
-                        })}
-                    </div>
+                    <ChartPeriodControl label="Periodo del peso corporeo" options={PERIOD_OPTIONS}
+                        value={weightPeriod} onChange={setWeightPeriod} />
                 </div>
 
                 <div className="home-chart-canvas">

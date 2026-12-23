@@ -17,6 +17,7 @@ import {
 import { ChartNoAxesCombined } from 'lucide-react';
 import { useChartAppearance } from '../../hooks/useChartAppearance';
 import { useAnalyticsWorker } from '../../hooks/useAnalyticsWorker';
+import { ChartPeriodControl } from '../UI/ChartPeriodControl';
 import { ANALYTICS_WEEK_PERIOD_OPTIONS, formatWeeklyVolumeTooltip, formatWeekIntervalTooltip, formatVolumeAxisTick } from './analyticsChartPresentation';
 import type { WorkoutSession, NutritionDay, Exercise } from '../../types';
 import type { VolumeCaloriesPoint, VolumeCaloriesCorrelationStats } from '../../lib/calc/analytics';
@@ -244,9 +245,8 @@ export default function VolumeCaloriesCorrelationChart({
           )}
           {!isCalculating && !calcError && <p className="analytics-insight">{stats.correlationInsight}</p>}
         </div>
-        <div className="chart-period-control" role="group" aria-label="Periodo della correlazione volume e calorie">
-          {ANALYTICS_WEEK_PERIOD_OPTIONS.map(p => <button key={p.id} type="button" aria-pressed={selectedWeeks === p.id} onClick={() => setSelectedWeeks(p.id)}>{p.label}</button>)}
-        </div>
+        <ChartPeriodControl label="Periodo della correlazione volume e calorie" options={ANALYTICS_WEEK_PERIOD_OPTIONS}
+          value={selectedWeeks} onChange={setSelectedWeeks} />
       </div>
       {isCalculating && <div className="analytics-loading" role="status"><div className="spinner" />Aggiornamento grafico...</div>}
       <div className="home-chart-canvas">
