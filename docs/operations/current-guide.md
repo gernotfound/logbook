@@ -1,6 +1,6 @@
 # Cloudflare/Kinde — guida operativa
 
-**Entrata:** [AGENTS.md](../../AGENTS.md) e il solo corpo della [#1063](https://github.com/gernotfound/logbook/issues/1063). Il registro di accettazione si consulta per ID pertinenti, non integralmente a ogni task. Questa guida conserva decisioni e procedure durevoli; stato, SHA e risultati dei lavori nel tracker. Per prove storiche usare Git/PR su richiesta, non come piano.
+**Entrata:** [AGENTS.md](../../AGENTS.md) e i [lavori ancora aperti](#lavori-ancora-aperti). La #1063 (audit della migrazione, 68 criteri) è chiusa e superata dal 23/12/2026: gli ID citati nei documenti (GO, SEC, SYNC, REST…) restano prove storiche, non un piano. Questa guida conserva decisioni e procedure durevoli; SHA e risultati nelle PR. Per prove storiche usare Git/PR su richiesta, non come piano.
 
 ## Baseline e decisioni da non riaprire
 
@@ -8,7 +8,7 @@
 - Frontend pre-migrazione approvato: conservarne grafica, funzioni e navigazione, riusare presentazione con controller/writer distinti. [Design System](../../.agents/rules/design-system.md), [#1812](https://github.com/gernotfound/logbook/pull/1812). Correggere difformità effettive; niente redesign o UI parallele. Verificare su browser e dispositivi reali.
 - Priorità: funzionalità, sicurezza essenziale e collaudo; approfondimenti E solo dopo, salvo blocker concreto. Nessuna nuova sottoscrizione/R2. Il consumo di altri progetti sullo stesso account va misurato; Piantee escluso dalla proiezione stabile una volta trasferito, non dal consumo reale condiviso.
 - Catalogo globale alimenti/esercizi fuori perimetro anche in E; preservare librerie personali e dati custom, non modificare la predisposizione. Revisione legale separata, dossier e requisiti tecnici preservati. REST-3 ritirato; SYNC-4 escluso.
-- Rollback storico D1, replay post-bookmark, census e barriera dedicata ritirati. Continuità minima Recovery e recuperabilità essenziale, RPO/RTO, pausa fail-closed e riparazione in avanti obbligatori; rollback solo codice compatibile. Copia cifrata locale Recovery differita E (PO 10/12, #1779 chiusa). [CF-08](cloudflare-d1-recovery.md).
+- Rollback storico D1, replay post-bookmark, census e barriera dedicata ritirati; ammesso solo il [ripristino d’emergenza](cloudflare-d1-recovery.md#ripristino-demergenza-della-d1-applicativa) (PO 23/12). Continuità minima Recovery e recuperabilità essenziale, RPO/RTO, pausa fail-closed e riparazione in avanti obbligatori; rollback solo codice compatibile. Copia cifrata locale Recovery differita E (PO 10/12, #1779 chiusa). [CF-08](cloudflare-d1-recovery.md).
 - SEC-1C: corrispondenza della copia KEK verificata personalmente e dichiarata dal custode, accettata (05/12). Non ripetere A/B/C per routine, chiedere token/password o riaprire cerimonie senza fatti invalidanti e specifico GO. Non è prova crittografica live degli agenti né prova di recupero documentale; [registro custodia](cloudflare-d1-recovery.md#primo-campione-e-custodia).
 - Provisioning completati: Recovery open/2, pin firmato indipendente e guard armed Kinde/AuthGate (10/12), CF-06 runner privato, M2M, chiave erasure e copia custode, webhook, enrollment/callback OAuth, writer foreground, cinque flag, tre cron, policy inattività enabled/2, ammissione privata v2 e aspettativa GitHub (11/12). Schema/ledger 28/6 attestato dopo 0028 (14/12, prove in #1063). Non ripetere provisioning, unseal, pin o migrazioni. Rileggere provider prima di operare; la configurazione non prova il lifecycle reale. [Runbook CF-06](cf06-deletion-receipt-and-reconciliation.md#provisioning-minimo-del-runner), [Recovery identity](cf03-recovery-identity-rollout.md), [prova cutover](https://github.com/gernotfound/logbook/issues/1063#issuecomment-7640496315).
 
@@ -57,7 +57,7 @@ Riferimenti tecnici: [Cloudflare DNSSEC](https://developers.cloudflare.com/dns/d
 
 ## Come riprendere un lavoro
 
-1. Individuare nella #1063 la riga pertinente, il residuo, le prove riutilizzabili e il criterio specifico. Leggere HEAD/main, PR e run per ID; verificare delta. Non ripetere checkpoint conclusi.
+1. Individuare fra i [lavori ancora aperti](#lavori-ancora-aperti) il punto pertinente e le prove riutilizzabili. Leggere HEAD/main, PR e run per ID; verificare delta. Non ripetere checkpoint conclusi.
 2. Seguire chiamanti/test pertinenti; per ingresso pubblico partire da `src/main.tsx`, `KindeAccountSessionProvider`, `src/App.tsx`, `cloudflare/auth-proxy.mjs`. Registrare proprietà/SHA/ambiente, non dedurre runtime da codice/CI.
 3. Prima del collaudo completare preflight non interattivo pertinente: Worker/binding/route/versioni, D1 app/Recovery schema/ledger, pin, segreti solo nome/tipo, flag, cron, IAM, quote, Kinde/email/Google. Rileggere il provider competente. Chiedere al PO solo la prova umana indispensabile dopo i controlli disponibili.
 
@@ -67,34 +67,48 @@ Riferimenti tecnici: [Cloudflare DNSSEC](https://developers.cloudflare.com/dns/d
 2. **Migrazione e rilascio sono atti separati:** nuove migrazioni Production richiedono GO puntuale, pin/manifest aggiornati e postflight SQL prima di distribuire codice che le richieda. Il rilascio automatico autorizzato segue [CI/Release Gate](../../.agents/rules/ci-verification.md) con attestazioni API/AuthGate → Kinde privato → frontend e readback; nessun esito di un workflow precedente permette di saltare il preflight live o disattivare la barriera fitness.
 3. **Guest → nuovo account:** il flusso di registrazione `/api/auth/kinde/register` deve legare unicamente il nuovo principal TheLogBook all'intento guest originale tramite prova server D1 immutabile e OIDC verificato. `prompt=create` da solo non prova la novità dell'account. Non importare dati in un principal preesistente, non convertire un login ordinario in trasferimento, non attribuire all'account il consenso guest. Recovery dopo perdita del callback/cookie richiede **lo stesso** UID/digest/intento e nuova prova trusted; rifiutare sessione revocata, owner diverso, stato o epoch divergenti.
 4. **Trasferimento ospite P4:** proteggere copia, bozze, timer ed escrow cifrato prima del cambio di owner; conservare il blocco IndexedDB fra schede. L’eventuale preparazione a blocchi non conferma nulla: completare con la ricevuta dell’intero trasferimento e la rilettura autenticata, oppure con la prova del vuoto se l’ospite è vuoto. Se l’esito è incerto, conservare le copie; nessun reinvio fra sessioni. Dopo receipt e rilettura verificata, ritirare soltanto la copia ospite già trasferita; escrow e prove account restano. Un marker locale non blocca da solo client vecchi o input ancora in memoria. Vedi [P4](../../.agents/rules/account-online-sync.md).
-5. **GO distinto:** l'apertura pubblica fitness è stata autorizzata il 12/12/2026 e integrata dalla #1796. Proseguire con le prove residue A–E della #1063, inclusi continuità Recovery, capacità Free, multi-scheda/multi-device, Safari/iOS, diritti e lifecycle. Non dedurre accettazione completa dal selettore, da CI o da una singola prova. Nessuna cancellazione account, rotazione di chiavi, schedulazione o scrittura di dati salute reali Production è autorizzata da questo paragrafo.
+5. **GO distinto:** l'apertura pubblica fitness è stata autorizzata il 12/12/2026 e integrata dalla #1796. Proseguire con i [lavori ancora aperti](#lavori-ancora-aperti), inclusi continuità Recovery, capacità Free, multi-scheda/multi-device, Safari/iOS, diritti e lifecycle. Non dedurre accettazione completa dal selettore, da CI o da una singola prova. Nessuna cancellazione account, rotazione di chiavi, schedulazione o scrittura di dati salute reali Production è autorizzata da questo paragrafo.
 
-Per le verifiche di dettaglio usare [account guest](../../.agents/rules/account-kinde-candidate.md), [erasure](../../.agents/rules/account-cf06-erasure.md), [consenso salute](../../.agents/rules/health-consent.md), [Recovery](cloudflare-d1-recovery.md) e [#1063](https://github.com/gernotfound/logbook/issues/1063). Le vecchie PR e run CI rimangono in Git, ma non costituiscono una sequenza operativa attuale.
+Per le verifiche di dettaglio usare [account guest](../../.agents/rules/account-kinde-candidate.md), [erasure](../../.agents/rules/account-cf06-erasure.md), [consenso salute](../../.agents/rules/health-consent.md), [Recovery](cloudflare-d1-recovery.md). Le vecchie PR e run CI rimangono in Git, ma non costituiscono una sequenza operativa attuale.
 
-## Completamento della migrazione dopo il cutover
+## Lavori ancora aperti
 
-**Account pubblici:** [P4](../../.agents/rules/account-online-sync.md), una sessione attiva e dato server autorevole. Il gateway e il Worker D1 standard rifiutano i percorsi account P3 ritirati (#1857). Le regressioni P3 restano isolate. L’account P4 si apre senza registrare repliche e senza migrare archivi V5. Ospite offline invariato, bozze protette e nessun reinvio automatico fra sessioni. Stato: #1063. Informative #1843 dopo stabilizzazione; non pubblicare o cambiare versioni legali ora.
+La migrazione a Cloudflare/Kinde è conclusa. Restano, senza che l'elenco autorizzi modifiche Production:
 
-Seguire la tabella vigente della #1063: parità grafico-funzionale GO-1; Auth/trasferimento; sync, guest offline, account online con recovery delle interruzioni e dispositivi; diritti/lifecycle; Recovery e Free essenziali; accettazione tecnica e rilascio. C0–C5 sono categorie di prove residue, non un nuovo gate per ripetere il cutover. GO-5b separato, E dopo priorità funzionale. Nessuna spunta da solo merge/deploy.
+1. **Continuità:** procedura d’emergenza definita e provata su dati sintetici ([Recovery](cloudflare-d1-recovery.md#ripristino-demergenza-della-d1-applicativa)); resta da fissare il tempo di ripristino.
+2. **Cancellazione account:** esito terminale reale su app e Recovery ([CF-06](cf06-deletion-receipt-and-reconciliation.md)).
+3. **Prima di utenti reali:** DPIA, revisione professionale e [DPA Kinde](../../TODO/dpa-kinde.md); vedi [compliance](../compliance/README.md).
+4. **Non urgente (PO 23/12/2026), prove reali soprattutto iPhone/Safari:** registrazione, verifica e reset password, Google, logout, ospite→account, revoca e nuovo consenso, interruzione di rete in allenamento, aggiornamento PWA.
+5. **Non urgente (PO 23/12/2026), piani gratuiti e abusi:** consumi reali, limiti e avvisi del provider.
+
+Il vecchio progetto Google/Firebase è già stato cancellato (dichiarato dal PO il 23/12/2026).
+
+Ottimizzazioni (prestazioni, compressione, formati, WASM) solo con un collo di bottiglia misurato.
+
+## Regole dopo il cutover
+
+**Account pubblici:** [P4](../../.agents/rules/account-online-sync.md), una sessione attiva e dato server autorevole. Il gateway e il Worker D1 standard rifiutano i percorsi account P3 ritirati (#1857). Le regressioni P3 restano isolate. L’account P4 si apre senza registrare repliche e senza migrare archivi V5. Ospite offline invariato, bozze protette e nessun reinvio automatico fra sessioni.
+
+Un punto aperto si chiude con la prova sul percorso reale, non da solo merge/deploy.
 
 ## Entrare nel collaudo
 
-Usare fixture sintetiche fedeli al percorso pubblico v2 e riusare prove valide. Collaudo Production non distruttivo autorizzato per owner di prova e dati fittizi. Due D1 Production, niente staging, stress, reset o restore di prova. Per revoca seguire GO-2 nel [registro](https://github.com/gernotfound/logbook/issues/1063#issuecomment-7353479258): fermarsi prima del POST che accoda erasure se manca specifico GO. Delete account, Recovery/chiavi, DNS, cron, billing e dismissioni richiedono permessi propri. Non ripetere il GO pubblico.
+Usare fixture sintetiche fedeli al percorso pubblico v2 e riusare prove valide. Collaudo Production non distruttivo autorizzato per owner di prova e dati fittizi. Due D1 Production, niente staging, stress, reset o restore di prova. Per la revoca: fermarsi prima del POST che accoda erasure se manca specifico GO. Delete account, Recovery/chiavi, DNS, cron, billing e dismissioni richiedono permessi propri. Non ripetere il GO pubblico.
 
 ## Dove conservare le prove
 
-La PR conserva diff, SHA, CI e prove puntuali; aggiornare in sede il corpo breve della #1063 e il solo criterio interessato quando cambia esito, blocco o decisione. Rileggere prima di scrivere e preservare aggiornamenti concorrenti. Non appendere cronache di versioni sostituite. Nei documenti canonici solo procedure, contratti e decisioni durevoli.
+La PR conserva diff, SHA, CI e prove puntuali; aggiornare i [lavori ancora aperti](#lavori-ancora-aperti) quando cambia esito, blocco o decisione. Rileggere prima di scrivere e preservare aggiornamenti concorrenti. Non appendere cronache di versioni sostituite. Nei documenti canonici solo procedure, contratti e decisioni durevoli.
 
 | Attività | Fonte |
 |---|---|
 | Rilascio, DNS/HSTS e recupero frontend | [Verifica CI](../../.agents/rules/ci-verification.md), [hosting](#dns-hsts-e-recupero-del-frontend-non-sono-rollback-d1), [servizi esterni](../../.agents/rules/external-services.md) |
 | Kinde e posta | [Setup Kinde](kinde-auth-setup.md) |
 | Recovery e cancellazione | [Recovery D1](cloudflare-d1-recovery.md), [guard Recovery](cf03-recovery-identity-rollout.md), [CF-06](cf06-deletion-receipt-and-reconciliation.md) |
-| Quote e capacità | B1–B5 della #1063 e readback provider |
+| Quote e capacità | Readback provider |
 | Provenienza | Git/PR/CI, [registro servizi](external-services-register.md) |
 
 ## SEC-3 — ciclo consenso rinnovato (integrato e distribuito)
 
 **D1 Production:** 0030 (cancellazione ordinata dal titolare) applicata all’app; ledger app/Recovery 30/6 verificato ([readback 23/12](https://github.com/gernotfound/logbook/actions/runs/51309101415)), Recovery invariata. Non rieseguire. Per nuove migrazioni: [Servizi esterni](../../.agents/rules/external-services.md), GO specifico, SHA esatto, credenziale dedicata e preflight/readback. Il [contratto multi-generazione](../../.agents/rules/health-cloudflare-candidate.md#sec-3--transazione-primaria-nuova-generazione-integrata-backend-distribuito) non riusa journal o chiavi della generazione precedente. I test sintetici non attestano un ciclo Production completo.
 
-**Codici invito (PO 23/12/2026, 0031 — da applicare):** finché manca la 0031 il gate schema ferma i deploy; applicarla con `cloudflare-d1-production-migrations.yml` dopo il GO e riprendere i job falliti sullo stesso SHA. Il PO gestisce i codici dal Workflow Cloudflare `thelogbook-codici-invito`: [uso](../../cloudflare/jobs/README.md#codici-invito).
+**Codici invito (PO 23/12/2026):** 0031 applicata il 23/12 all’app; ledger app/Recovery 31/6 ([readback](https://github.com/gernotfound/logbook/actions/runs/51356073210)), Recovery invariata. Non rieseguire. Il PO gestisce i codici dal Workflow Cloudflare `thelogbook-codici-invito`: [uso](../../cloudflare/jobs/README.md#codici-invito).
