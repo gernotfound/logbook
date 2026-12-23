@@ -5,8 +5,7 @@
   margin-bottom: 1.25rem;
   padding: 4px 0;
   border-bottom: 1px solid var(--glass-border);
-  background: color-mix(in srgb, var(--bg-color) 94%, transparent);
-  backdrop-filter: blur(1rem);
+  background: var(--bg-color);
 }
 
 .workout-timer {
@@ -149,7 +148,7 @@
   padding: .75rem;
   overflow-wrap: anywhere;
   border: 1px solid var(--glass-border);
-  border-radius: .75rem;
+  border-radius: var(--radius-control);
   background: var(--surface-light);
   color: var(--text-main);
   text-align: left;
@@ -261,7 +260,7 @@
 .workout-report-metrics strong { color: var(--text-main); }
 
 .pre-session-primary-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
-.post-session-ratings { margin: 20px 0; padding: 15px; background: var(--surface-light); border-radius: 12px; border: 1px solid var(--glass-border); }
+.post-session-ratings { margin: 20px 0; padding: 15px; background: var(--surface-light); border-radius: var(--radius-card); border: 1px solid var(--glass-border); }
 .post-session-ratings h3 { margin: 0 0 12px; }
 .post-session-ratings .readiness-metric + .readiness-metric { margin-top: 16px; }
 

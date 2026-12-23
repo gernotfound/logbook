@@ -49,7 +49,7 @@ export function SessionSetOptionsMenu({ set: s, sIndex, exIndex, trackingType, i
                     height: '44px',
                     minHeight: '44px',
                     border: '1px solid var(--glass-border)',
-                    borderRadius: '12px',
+                    borderRadius: 'var(--radius-control)',
                     background: isOpenMenu ? 'var(--surface-light)' : 'transparent',
                     color: isOpenMenu ? 'var(--primary-color)' : 'var(--text-muted)',
                     flexShrink: 0,
@@ -83,10 +83,9 @@ export function SessionSetOptionsMenu({ set: s, sIndex, exIndex, trackingType, i
                             top: '48px',
                             background: 'var(--surface-color)',
                             padding: '10px',
-                            borderRadius: '10px',
+                            borderRadius: 'var(--radius-control)',
                             zIndex: 50,
                             width: 'min(220px, calc(100vw - 32px))',
-                            boxShadow: '0 8px 24px rgba(0,0,0,0.8)',
                             border: '1px solid var(--glass-border)'
                         }}
                     >

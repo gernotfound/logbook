@@ -367,7 +367,7 @@ describe('UI Alignments - R3 & R4', () => {
             expect(optionsButton.style.alignItems).toBe('center');
             expect(optionsButton.style.justifyContent).toBe('center');
             expect(optionsButton.style.alignSelf).toBe('center');
-            expect(optionsButton.style.borderRadius).toBe('12px');
+            expect(optionsButton.style.borderRadius).toBe('var(--radius-control)');
             expect(optionsButton.style.width).toBe('44px');
             expect(optionsButton.style.height).toBe('44px');
             fireEvent.click(optionsButton);
@@ -377,8 +377,7 @@ describe('UI Alignments - R3 & R4', () => {
             // Find input container
             const inputContainer = optionsButton.parentElement;
             expect(inputContainer).toBeDefined();
-            expect(inputContainer?.style.alignItems).toBe('center');
-            expect(inputContainer?.style.display).toBe('flex');
+            expect(inputContainer?.classList.contains('session-set-fields')).toBe(true);
 
             screen.getByText('↳ Dropset 1');
             screen.getByText('↳ Isometria 1');

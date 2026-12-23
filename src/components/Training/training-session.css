@@ -48,7 +48,7 @@
 
 .session-next-card {
   border-color: var(--primary-color);
-  background: linear-gradient(145deg, var(--primary-soft), var(--surface-color));
+  background: var(--surface-color);
 }
 
 .session-next-top {
@@ -196,7 +196,8 @@
 
 .session-search-field input:focus-visible {
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 2px var(--primary-soft);
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
 }
 
 .session-routine-list {
@@ -226,7 +227,7 @@
   height: 2.375rem;
   flex: 0 0 2.375rem;
   place-items: center;
-  border-radius: .75rem;
+  border-radius: var(--radius-control);
   background: var(--primary-soft);
   color: var(--primary-color);
   font-size: var(--font-size-secondary);
@@ -335,9 +336,8 @@
   border: 0;
   border-bottom: 1px solid var(--glass-border);
   border-radius: 0;
-  background: color-mix(in srgb, var(--bg-color) 94%, transparent);
+  background: var(--bg-color);
   box-shadow: none;
-  backdrop-filter: blur(1rem);
 }
 
 .workout-timer {
@@ -441,7 +441,6 @@
 
 .session-exercise-shell.current {
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 2px var(--primary-soft);
 }
 
 .session-exercise-summary {
@@ -466,7 +465,7 @@
   height: 2.5rem;
   flex: 0 0 2.5rem;
   place-items: center;
-  border-radius: .8125rem;
+  border-radius: var(--radius-control);
   background: var(--primary-soft);
   color: var(--primary-color);
   font-size: var(--font-size-secondary);
