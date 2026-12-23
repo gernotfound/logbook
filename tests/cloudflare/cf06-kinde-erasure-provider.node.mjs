@@ -515,7 +515,8 @@ void test('readback after a lost delete reply uses an exact uncached Kinde profi
       assert.deepEqual([...url.searchParams], [['user_id', subject], ['page_size', '1']]);
       assert.equal(request.cache, 'no-store');
       assert.equal(request.redirect, 'manual');
-      return Response.json({ code: 'OK', message: 'Synthetic exact lookup', users: present ? [{ id: subject }] : [] });
+      return Response.json({ code: 'OK', message: 'Synthetic exact lookup', next_token: null,
+        users: present ? [{ id: subject }] : null });
     },
   });
   assert.equal(await management.readPresence(target), 'present');
@@ -531,7 +532,9 @@ void test('a missing endpoint, foreign result or incomplete exact listing never 
     new Response(null, { status: 404 }),
     new Response(null, { status: 403 }),
     Response.json({ code: 'OK', message: 'Synthetic page', users: [], next_token: 'another-page' }),
-    Response.json({ code: 'OK', message: 'Synthetic invalid', users: null }),
+    Response.json({ code: 'OK', message: 'Synthetic null page', users: null, next_token: 'another-page' }),
+    Response.json({ code: 'OK', message: 'Synthetic missing field' }),
+    Response.json({ code: 'ERROR', message: 'Synthetic error', users: null }),
     Response.json({ code: 'OK', message: 'Synthetic foreign result', users: [{ id: 'kp_foreign' }] }),
     Response.json({ code: 'ERROR', message: 'Synthetic authorization error', users: [] }),
   ]) {
