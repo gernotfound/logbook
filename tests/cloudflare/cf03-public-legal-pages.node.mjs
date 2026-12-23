@@ -106,5 +106,6 @@ void test('PWA navigation fallback excludes public documents and retired diagnos
   assert.ok(denylist.includes("/^\\/__\\//"), 'Account Auth helper exclusion must remain');
   assert.ok(denylist.includes("/^\\/(?:about|privacy|terms)(?:\\/|\\.html|\\?|$)/"), 'public legal page exclusion must remain');
   assert.ok(denylist.includes('RETIRED_DIAGNOSTIC_NAVIGATION_DENYLIST'), 'retired diagnostic must not fall through to the app shell');
+  assert.ok(denylist.includes('WELL_KNOWN_NAVIGATION_DENYLIST'), 'security.txt must not fall through to the app shell');
   assert.match(sw, /createHandlerBoundToURL\('\/index\.html'\)/);
 });

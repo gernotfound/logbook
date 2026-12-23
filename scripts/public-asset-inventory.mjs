@@ -11,6 +11,7 @@ const required = [
   'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'social-share.png',
   'sw.js', 'manifest.webmanifest', 'version.json',
 ];
+const wellKnown = ['security.txt'];
 const uploadMetadata = ['_headers', '.assetsignore'];
 const generatedChunk = /^[\w.-]+-[\w-]{8}\.(?:js|css)$/;
 
@@ -29,6 +30,12 @@ export function inspectPublicAssetInventory(root) {
         if (!chunk.isFile() || !generatedChunk.test(chunk.name)) failures.push('Unexpected public artifact: ' + path);
         else files.push(path);
       }
+    } else if (entry.name === '.well-known' && entry.isDirectory()) {
+      for (const document of readdirSync(join(root, '.well-known'), { withFileTypes: true })) {
+        const path = '.well-known/' + document.name;
+        if (!document.isFile() || !wellKnown.includes(document.name)) failures.push('Unexpected public artifact: ' + path);
+        else files.push(path);
+      }
     } else if (entry.isFile() && (expected.has(entry.name) || uploadMetadata.includes(entry.name)
         || /^workbox-[\w-]+\.js$/.test(entry.name))) {
       files.push(entry.name);
@@ -38,6 +45,9 @@ export function inspectPublicAssetInventory(root) {
     }
   }
   if (!entries.some(entry => entry.name === 'assets' && entry.isDirectory())) failures.push('Missing assets/ directory');
+  for (const name of wellKnown) {
+    if (!files.includes('.well-known/' + name)) failures.push('Missing public artifact: .well-known/' + name);
+  }
   for (const name of expected) failures.push('Missing public artifact: ' + name);
   return { failures, files: files.sort() };
 }
