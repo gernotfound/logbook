@@ -495,7 +495,7 @@ void test('normal release rejects partial rollout, drift and OAuth loss even dur
       target: 'api', beforeWorkerDeploy: true, env: signedReleaseEnv(), request,
     }), expected);
   }
-  const { request } = releaseProvider({ apiLegalVersion: '1.2.7-draft.1', apiPrivacyVersion: '1.3.11-draft.1' });
+  const { request } = releaseProvider({ apiLegalVersion: '2.0.0', apiPrivacyVersion: '2.0.0' });
   await verifyReleaseRecovery({ target: 'api', beforeWorkerDeploy: true,
     env: signedReleaseEnv(), request });
   await assert.rejects(verifyReleaseRecovery({ target: 'api',
