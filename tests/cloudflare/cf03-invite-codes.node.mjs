@@ -81,11 +81,11 @@ void test('a database failure never leaves a valid code that was not shown', asy
   assert.equal(count('invite_codes'), 1);
 });
 
-void test('sign-in and registration are refused without a valid code, before Kinde is involved', async t => {
+void test('registration is refused without a valid code, before Kinde is involved', async t => {
   const { f, count, begin, enter, operator } = await world(t);
   for (const cookie of ['', INVITE_COOKIE + '=ZZZZZZZZZZZZ', INVITE_COOKIE + '=short',
     INVITE_COOKIE + '=ZZZZZZZZZZZZ; ' + INVITE_COOKIE + '=ZZZZZZZZZZZY']) {
-    for (const path of [START, REGISTER]) assert.deepEqual(await begin(cookie, path), { refused: '?invito=richiesto' });
+    assert.deepEqual(await begin(cookie), { refused: '?invito=richiesto' });
   }
   assert.equal(count('auth_oauth_attempts'), 0);
   for (const code of ['', 'ZZZZ-ZZZZ-ZZZZ', 'x'.repeat(41), "' OR 1=1 --"]) {
@@ -108,7 +108,7 @@ void test('one code admits one account, which can come back from another device'
   const opened = await enter(' ' + codice.toLowerCase().replaceAll('-', ' ') + ' ');
   assert.equal(opened.status, 204);
   assert.match(opened.headers.get('set-cookie'),
-    /^__Host-logbook_invite=[0-9A-Z]{12}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=34560000$/);
+    /^__Host-logbook_invite=[0-9A-Z]{12}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=604800$/);
   const invite = await cookieFor(codice);
   assert.equal((await login(invite)).headers.get('location'), ORIGIN + '/');
   const owner = f.sqlite.prepare('SELECT uid FROM invite_codes WHERE invite_id = 1').get().uid;
@@ -133,30 +133,31 @@ void test('one code admits one account, which can come back from another device'
   assert.equal(count('auth_principals'), 2);
 });
 
-void test('knowing the credentials of an account is not enough without a code that may open it', async t => {
-  const { f, count, operator, cookieFor, begin, finish, login } = await world(t);
-  const { codici } = await operator({ azione: 'crea', quanti: 3 });
-  const [mine, theirs, free] = await Promise.all(codici.map(item => cookieFor(item.codice)));
-  const home = ORIGIN + '/';
-  assert.equal((await login(mine)).headers.get('location'), home);
-  f.setSubject('kp_somebody_else_12345');
-  assert.equal((await login(theirs)).headers.get('location'), home);
-  const sessions = count('auth_sessions');
-
-  // The other person authenticates at Kinde as the first account.
-  f.setSubject('kp_synthetic_user_20261114');
-  const refusedWith = async (attempt, invite) => {
-    const refused = await finish(attempt, invite);
-    assert.equal(refused.headers.get('location'), ORIGIN + '/?invito=non-associato');
-    assert.equal(refused.headers.getSetCookie().length, 0);
-    assert.equal(count('auth_sessions'), sessions);
+void test('an account signs in without a code, everyone else is refused after Kinde', async t => {
+  const { f, count, operator, cookieFor, login } = await world(t);
+  const [{ codice }] = (await operator({ azione: 'crea' })).codici;
+  // An identity known only to Kinde: nothing is created in TheLogBook.
+  const refused = async () => {
+    const response = await login('', START);
+    assert.equal(response.headers.get('location'), ORIGIN + '/?invito=non-associato');
+    assert.equal(response.headers.getSetCookie().length, 0);
   };
-  await refusedWith(await begin(theirs, START), theirs);
-  await refusedWith(await begin(mine, START), '');
-  const attempt = await begin(free, START);
-  assert.equal((await operator({ azione: 'revoca', numero: 3 })).esito, 'revocato');
-  await refusedWith(attempt, free);
-  assert.equal((await login(mine, START)).headers.get('location'), home);
+  await refused();
+  assert.equal(count('auth_principals') + count('auth_sessions'), 0);
+
+  assert.equal((await login(await cookieFor(codice), START)).headers.get('location'), ORIGIN + '/',
+    'a login with a free code completes the account');
+  // Another device, or cleared browser data: no invite cookie at all.
+  assert.equal((await login('', START)).headers.get('location'), ORIGIN + '/');
+  assert.equal(count('auth_principals'), 1);
+
+  f.setSubject('kp_somebody_else_12345');
+  await refused();
+  assert.equal(count('auth_principals'), 1);
+
+  f.setSubject('kp_synthetic_user_20261114');
+  f.sqlite.exec("UPDATE auth_principals SET status = 'deleted'");
+  assert.equal((await login('', START)).status, 503, 'a deleted account never comes back');
 });
 
 void test('two people finishing a registration with the same code get one account', async t => {
@@ -183,7 +184,7 @@ void test('a revocation during the hosted login still prevents the account', asy
   assert.equal(refused.headers.get('location'), ORIGIN + '/?invito=non-associato');
   assert.equal(count('auth_principals'), 0);
   assert.equal(count('auth_sessions'), 0);
-  assert.deepEqual(await begin(invite, START), { refused: '?invito=richiesto' });
+  assert.deepEqual(await begin(invite), { refused: '?invito=richiesto' });
 });
 
 void test('the code of a deleted account stays spent', async t => {

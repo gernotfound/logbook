@@ -6,7 +6,8 @@ export const INVITE_COOKIE = '__Host-logbook_invite';
 // Crockford Base32: no I, L, O or U, so a code survives being read aloud.
 export const INVITE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const CODE = /^[0-9A-HJKMNP-TV-Z]{12}$/;
-const COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
+// Only long enough to complete a registration: a later sign-in needs no code.
+const COOKIE_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 
 /** Accept what a person may type: lower case, spaces, dashes, O/I/L.
  * @param {unknown} value */
@@ -46,8 +47,8 @@ export async function inviteIsOpen(db, hash) {
 }
 
 /**
- * Opens the entry page. A linked code still works, so its owner can enter on
- * another device; accountAcceptsInvite then admits only that account.
+ * Opens the registration. A linked code is still accepted here, but it admits
+ * no other account: linkInviteStatement needs a free one.
  * @param {any} db @param {Request} request
  * @returns {Promise<string | null>} Set-Cookie value, or null for an unusable code.
  */
@@ -78,17 +79,8 @@ export function linkInviteStatement(session, uid, hash) {
   `).bind(uid, hash, uid, uid);
 }
 
-/**
- * Final check on every sign-in, also for an account admitted long ago: the
- * account has its code, and the code shown by this browser is still valid and
- * not someone else's. A free code is accepted, without being spent, so that a
- * person who lost theirs can come back with a new one.
- * @param {any} session @param {string} uid @param {string | null} hash
- */
-export async function accountAcceptsInvite(session, uid, hash) {
-  const row = await session.prepare(`
-    SELECT 1 AS accepted FROM invite_codes own JOIN invite_codes shown ON shown.code_hash = ?
-    WHERE own.uid = ? AND shown.revoked_at_ms IS NULL AND (shown.uid IS NULL OR shown.uid = own.uid)
-  `).bind(hash, uid).first();
-  return row?.accepted === 1;
+/** @param {any} session @param {string} uid */
+export async function accountHasInvite(session, uid) {
+  const row = await session.prepare('SELECT 1 AS linked FROM invite_codes WHERE uid = ?').bind(uid).first();
+  return row?.linked === 1;
 }

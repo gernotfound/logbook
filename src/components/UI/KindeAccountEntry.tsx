@@ -118,8 +118,6 @@ function KindeAccountEntryView({
     const [inviteRefusal] = useState(readInviteRefusal);
     const [invited, setInvited] = useState(() => inviteRefusal === null && hasEnteredInvite());
     useEffect(() => { if (inviteRefusal !== null) consumeInviteRefusal(); }, [inviteRefusal]);
-    // Guest entry and a verified session need no code: only sign-in and registration do.
-    const inviteRequired = phase === 'signed-out' && !invited;
     const [continuity] = useState(createKindeArchiveContinuity);
     const [workoutResume] = useState(createKindeWorkoutResumeHint);
     useEffect(() => {
@@ -134,7 +132,9 @@ function KindeAccountEntryView({
             || view.principal.healthConsentRevision !== proof.principal.healthConsentRevision) continuity.clear();
     }, [view, phase, continuity]);
     useEffect(() => () => continuity.clear(), [continuity]);
-    const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+    const [authMode, setAuthMode] = useState<'login' | 'register'>(inviteRefusal === null ? 'login' : 'register');
+    // Only a new account needs a code: login and guest entry never ask for one.
+    const inviteRequired = phase === 'signed-out' && authMode === 'register' && !invited;
     const [startupDestination, setStartupDestination] = useState(startupTab ?? null);
     const consumeStartupDestination = useCallback(() => {
         setStartupDestination(null);
@@ -282,21 +282,14 @@ function KindeAccountEntryView({
             className={`auth-login-card ui-login-box-1${phase === 'signed-out' ? ' auth-login-card--signed-out' : ''}`}
             data-fitness-ready={showFitnessEntry ? 'true' : undefined}
             aria-labelledby={titleId}>
-            <h2 id={titleId}>{inviteRequired ? 'Accesso su invito' : phase === 'signed-out' ? 'Il tuo diario fitness' : 'Il tuo account'}</h2>
+            <h2 id={titleId}>{phase === 'signed-out' ? 'Il tuo diario fitness' : 'Il tuo account'}</h2>
             {phase === 'checking' && (ordinaryDiaryEntry
                 ? <KindeDiaryLoading />
                 : <p role="status">Verifica della sessione…</p>)}
             {phase === 'guest-blocked' && (
                 <p role="alert">È presente un archivio ospite. Il trasferimento verso Kinde non è ancora abilitato: i tuoi dati locali sono conservati. Resta nella modalità locale.</p>
             )}
-            {inviteRequired && (
-                <KindeInviteGate refusal={inviteRefusal} onAccepted={() => setInvited(true)}>
-                    {guestEntry}
-                    <KindeInstallEntry />
-                    <KindeEntryLegalLinks />
-                </KindeInviteGate>
-            )}
-            {phase === 'signed-out' && !inviteRequired && (
+            {phase === 'signed-out' && (
                 <>
                     {view.phase === 'signed-out' && view.sessionEnded && (
                         <p role="status">La sessione è terminata. Accedi nuovamente per continuare.</p>
@@ -308,27 +301,35 @@ function KindeAccountEntryView({
                         <button type="button" aria-pressed={authMode === 'register'} disabled={busy}
                             onClick={() => { setAuthMode('register'); setConfirmedAdultForRegistration(false); }}>Registrati</button>
                     </div>
-                    <p className="auth-method-description">{authMode === 'login'
-                        ? 'Accedi con email e password oppure con Google.'
-                        : 'Crea un account con email e password oppure con Google.'}</p>
-                    {authMode === 'register' && (
-                        <label className="auth-registration-adult">
-                            <input type="checkbox" checked={confirmedAdultForRegistration}
-                                onChange={event => setConfirmedAdultForRegistration(event.target.checked)} />
-                            <span>Dichiaro di avere almeno 18 anni.</span>
-                        </label>
-                    )}
-                    <button type="button" className="btn btn-primary"
-                        disabled={busy || (authMode === 'register' && !confirmedAdultForRegistration)}
-                        onClick={() => {
-                            if (authMode !== 'login' && !confirmedAdultForRegistration) return;
-                            const shortcut = startupDestination === 'training' || startupDestination === 'nutrition'
-                                ? startupDestination : undefined;
-                            void signIn(authMode, shortcut);
-                        }}>
-                        {authMode === 'login' ? 'Accedi al tuo account' : 'Crea account'}
-                    </button>
-                    <p className="auth-provider-note">Le credenziali vengono gestite dal fornitore di autenticazione, non da TheLogBook.</p>
+                    {inviteRequired ? (
+                        <KindeInviteGate refusal={inviteRefusal} onAccepted={() => {
+                            setInvited(true);
+                            // Kinde already knows this person: a login completes the account.
+                            if (inviteRefusal === 'non-associato') setAuthMode('login');
+                        }} />
+                    ) : <>
+                        <p className="auth-method-description">{authMode === 'login'
+                            ? 'Accedi con email e password oppure con Google.'
+                            : 'Crea un account con email e password oppure con Google.'}</p>
+                        {authMode === 'register' && (
+                            <label className="auth-registration-adult">
+                                <input type="checkbox" checked={confirmedAdultForRegistration}
+                                    onChange={event => setConfirmedAdultForRegistration(event.target.checked)} />
+                                <span>Dichiaro di avere almeno 18 anni.</span>
+                            </label>
+                        )}
+                        <button type="button" className="btn btn-primary"
+                            disabled={busy || (authMode === 'register' && !confirmedAdultForRegistration)}
+                            onClick={() => {
+                                if (authMode !== 'login' && !confirmedAdultForRegistration) return;
+                                const shortcut = startupDestination === 'training' || startupDestination === 'nutrition'
+                                    ? startupDestination : undefined;
+                                void signIn(authMode, shortcut);
+                            }}>
+                            {authMode === 'login' ? 'Accedi al tuo account' : 'Crea account'}
+                        </button>
+                        <p className="auth-provider-note">Le credenziali vengono gestite dal fornitore di autenticazione, non da TheLogBook.</p>
+                    </>}
                     {guestEntry}
                     <KindeInstallEntry />
                     <KindeEntryLegalLinks />

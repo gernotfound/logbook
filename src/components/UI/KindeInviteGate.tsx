@@ -1,9 +1,9 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { submitInviteCode, type InviteRefusal, type InviteResult } from '../../lib/auth/inviteAccess';
 
 const REFUSAL: Record<InviteRefusal, string> = {
     richiesto: 'Il codice non è più valido su questo dispositivo. Inseriscilo di nuovo.',
-    'non-associato': 'Il codice inserito non è collegato all’account scelto. Usa il tuo codice personale e il tuo account.',
+    'non-associato': 'Con queste credenziali non esiste ancora un account TheLogBook. Per crearlo inserisci un codice invito non ancora usato, poi riprova.',
 };
 const FAILURE: Record<Exclude<InviteResult, 'accepted'>, string> = {
     rejected: 'Codice non valido. Controlla di averlo scritto correttamente.',
@@ -11,10 +11,9 @@ const FAILURE: Record<Exclude<InviteResult, 'accepted'>, string> = {
     unavailable: 'Impossibile verificare il codice. Controlla la connessione e riprova.',
 };
 
-export function KindeInviteGate({ refusal, onAccepted, children }: {
+export function KindeInviteGate({ refusal, onAccepted }: {
     refusal: InviteRefusal | null;
     onAccepted: () => void;
-    children?: ReactNode;
 }) {
     const inputId = useId();
     const messageId = useId();
@@ -33,7 +32,7 @@ export function KindeInviteGate({ refusal, onAccepted, children }: {
     };
     return (
         <>
-            <p className="auth-entry-intro">Per accedere o registrarti serve il tuo codice invito personale.</p>
+            <p className="auth-entry-intro">Per creare un account serve il tuo codice invito personale. Dopo la registrazione non ti verrà più chiesto.</p>
             <form className="auth-invite-form" onSubmit={event => { void submit(event); }}>
                 <label htmlFor={inputId}>Codice invito</label>
                 <input id={inputId} type="text" value={code} maxLength={40} autoComplete="off"
@@ -45,7 +44,6 @@ export function KindeInviteGate({ refusal, onAccepted, children }: {
                     {busy ? 'Verifica in corso…' : 'Continua'}
                 </button>
             </form>
-            {children}
         </>
     );
 }

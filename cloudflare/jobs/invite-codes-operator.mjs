@@ -108,7 +108,7 @@ export async function runInviteCodes(event, step, env) {
     }
     return { esito: 'revocato', numero: request.numero, finisceCon: row.code_suffix,
       spiegazione: row.first_entered_at_ms === null ? 'Il codice non funziona più.'
-        : 'Il codice non permette più di entrare da altri dispositivi né di creare un account. '
-          + 'Chi lo aveva già inserito può ancora usare l’app come ospite sul proprio dispositivo.' };
+        : 'Il codice non permette più di creare un account. '
+          + 'Chi lo aveva inserito può comunque usare l’app come ospite.' };
   });
 }

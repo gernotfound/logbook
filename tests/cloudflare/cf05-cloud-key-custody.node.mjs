@@ -16,8 +16,8 @@ import {
 
 const ORIGIN = 'https://cf05-synthetic.invalid';
 const KEK = Buffer.alloc(32, 42).toString('base64');
-const VERSION = '2.2.0';
-const TERMS = '2.1.0';
+const VERSION = '2.3.0';
+const TERMS = '2.2.0';
 class Statement {
   constructor(sqlite, sql, args = []) { this.sqlite = sqlite; this.sql = sql; this.args = args; }
   bind(...args) { return new Statement(this.sqlite, this.sql, args); }

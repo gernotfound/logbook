@@ -1,7 +1,7 @@
 import { createKindeLoginProofVerifier, KindeLoginProofError } from './kinde-login-proof.mjs';
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
 import { deriveKindeOwnerId } from './kinde-owner-id.mjs';
-import { accountAcceptsInvite, linkInviteStatement } from './invite-codes.mjs';
+import { accountHasInvite, linkInviteStatement } from './invite-codes.mjs';
 
 export class KindePrincipalProvisionError extends Error {
   constructor(phase = 'principal-storage') {
@@ -30,8 +30,7 @@ export class KindePrincipalProvisionError extends Error {
  * A principal is created only in the transaction that links it to a personal
  * invite code (inviteHash). Without one the login is refused with the phase
  * 'invite' and leaves no principal, even if Kinde accepted the registration.
- * An existing account is refused in the same way when the code shown is
- * missing, revoked or linked to another account.
+ * An account already linked to a code signs in without showing one.
  */
 export function createKindePrincipalProvisioner(
   configuration, keySet, ensureErasureTarget = null, requireAccountAccess = null,
@@ -119,7 +118,7 @@ export function createKindePrincipalProvisioner(
         SELECT uid, status, verified_at_ms, auth_epoch, ${D1_NOW_MS} AS observed_at_ms
         FROM auth_principals WHERE uid = ?
       `).bind(uid).first();
-      if ((!principal || principal.status === 'active') && !await accountAcceptsInvite(session, uid, inviteHash)) {
+      if ((!principal || principal.status === 'active') && !await accountHasInvite(session, uid)) {
         throw new KindePrincipalProvisionError('invite');
       }
       if (principal?.uid !== uid || principal.status !== 'active'

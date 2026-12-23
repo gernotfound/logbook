@@ -331,7 +331,9 @@ export function createKindeOAuthFlow(configuration, {
       || request.headers.get('accept') !== 'application/json')) return denied(400);
     try {
       if (await rateLimit(request) !== true) return denied(429);
-      if (!await inviteIsOpen(db, await requestInviteHash(request))) {
+      // A login may belong to an existing account, known only after Kinde: the
+      // callback refuses an identity without one unless it shows a free code.
+      if (url.pathname === REGISTER_PATH && !await inviteIsOpen(db, await requestInviteHash(request))) {
         return transferId === null ? inviteRedirect(config.appOrigin, 'richiesto') : denied(403);
       }
       // The registry must be usable before sending someone to Kinde. The
