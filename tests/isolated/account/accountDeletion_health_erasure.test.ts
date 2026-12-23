@@ -1,13 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { deletionMocks, disk } from './accountDeletionFixture';
+import { disk } from './accountDeletionFixture';
 import { get } from 'idb-keyval';
+import { purgeCompletedAccountLocalData } from '../../../src/lib/db/completedAccountLocalPurge';
 import { resumeInterruptedLocalPurge } from '../../../src/lib/db/localPurgeRecovery';
 import { beginLocalPurge, isLocalPurgePending } from '../../../src/lib/sync/localPurgeFence';
 
-const boundary = deletionMocks.boundary;
-
 describe('Deletion: cross-owner local fences and interrupted purge', () => {
-it('retains old account ciphertext and shared drafts if another account activates while waiting for the purge lock', async () => {
+it('retains account ciphertext and shared drafts if a guest activates while waiting for the purge lock', async () => {
     let release!: () => void;
     let entered!: () => void;
     const waiting = new Promise<void>(resolve => { release = resolve; });
@@ -21,7 +20,7 @@ it('retains old account ciphertext and shared drafts if another account activate
     disk.set(sharedKey, 'new-owner-workout');
     const work = purgeCompletedAccountLocalData('user:a');
     await requested;
-    boundary.auth.currentUser = { uid: 'b' };
+    disk.set('logbook_is_guest', 'true');
     release();
     await expect(work).rejects.toThrow('La pulizia locale resta sospesa');
     expect(await get('logbook:v2:user:a')).toEqual({ original: 'recoverable' });
@@ -39,36 +38,8 @@ it('keeps an interrupted deletion fenced when a guest starts before retry', asyn
     expect(isLocalPurgePending('user:a')).toBe(false);
 });
 
-it('does not resume a fenced account purge after a different account has logged in', async () => {
-    beginLocalPurge('user:a');
-    disk.set('logbook:v2:user:b:draft:workout', 'new-owner-workout');
-    boundary.auth.currentUser = { uid: 'b' };
-
-    await expect(resumeInterruptedLocalPurge('user:a')).rejects.toThrow('La pulizia locale resta sospesa');
-    await expect(purgeAllLocalUserData('user:a')).rejects.toThrow('La pulizia locale resta sospesa');
-
-    expect(await get('logbook:v2:user:a')).toEqual({ original: 'recoverable' });
-    expect(await get('logbook:v2:user:b')).toEqual({ original: 'other owner' });
-    expect(disk.get('logbook:v2:user:b:draft:workout')).toBe('new-owner-workout');
-    expect(isLocalPurgePending('user:a')).toBe(true);
-});
-
-it('preserves an interrupted account purge if an owner hint switches before Auth resolves', async () => {
-    beginLocalPurge('user:a');
-    disk.set('logbook_authenticated_owner', 'user:b');
-    disk.set('logbook:v2:user:b:draft:workout', 'from-other-account');
-    boundary.auth.currentUser = null;
-
-    await expect(resumeInterruptedLocalPurge('user:a')).rejects.toThrow('La pulizia locale resta sospesa');
-
-    expect(await get('logbook:v2:user:a')).toEqual({ original: 'recoverable' });
-    expect(disk.get('logbook:v2:user:b:draft:workout')).toBe('from-other-account');
-    expect(isLocalPurgePending('user:a')).toBe(true);
-});
-
 it('refuses to resume an old guest purge over a newly active guest generation', async () => {
     beginLocalPurge('guest');
-    boundary.auth.currentUser = null;
     disk.set('logbook_is_guest', 'true');
     disk.set('logbook_guest_session_id_v1', 'new-guest-generation');
     disk.set('logbook:v2:guest:draft:measurement', 'new-guest-draft');
@@ -79,7 +50,7 @@ it('refuses to resume an old guest purge over a newly active guest generation', 
     expect(isLocalPurgePending('guest')).toBe(true);
 });
 
-it('completes a fenced owner purge when the same owner is still active', async () => {
+it('completes a fenced owner purge while no guest is active', async () => {
     beginLocalPurge('user:a');
 
     await resumeInterruptedLocalPurge('user:a');

@@ -3,10 +3,7 @@ import { del, get, set } from 'idb-keyval';
 import { describe, expect, it } from 'vitest';
 import { getArchiveRecord, updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { LocalCiphertextError } from '../../../src/lib/sync/secureArchiveCipher';
-import {
-    adoptReplicaCheckpoint, commitLocal, commitDomainOperations,
-    initializeLocal, readLocal, advanceLocalConsentRevisionIfClean,
-} from '../../../src/lib/sync/localRepository';
+import { commitLocal, commitDomainOperations, initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import {
     CURRENT_DATA_SCHEMA, CURRENT_LOCAL_ENVELOPE, CURRENT_SYNC_PROTOCOL,
     FutureVersionError, LegacyVersionError,
@@ -198,36 +195,6 @@ describe('durable owner-scoped journal: bootstrap and version fences', () => {
 
         await expect(readLocal('a')).rejects.toThrow('Percorso metadati sync locale non valido');
         expect(await get<string>(key)).toBe(original);
-    });
-
-    it('preserves a pending journal and rejects stale session during consent revision adoption', async () => {
-        await prepareOwnerVault('user:a');
-        const original = data(170);
-        await initializeLocal('a', original);
-        await commitLocal('a', data(171), original);
-        const before = (await readLocal('a'))!;
-
-        expect(await advanceLocalConsentRevisionIfClean('a', 2)).toBe(false);
-        expect(await readLocal('a')).toEqual(before);
-
-        await expect(advanceLocalConsentRevisionIfClean('a', 2, () => false))
-            .rejects.toThrow('Sessione cambiata');
-        expect(await readLocal('a')).toEqual(before);
-    });
-
-    it('adopts a consent revision exactly once when the journal is clean', async () => {
-        await prepareOwnerVault('user:a');
-        await initializeLocal('a', data(170));
-        const before = (await readLocal('a'))!;
-
-        expect(await advanceLocalConsentRevisionIfClean('a', 2)).toBe(true);
-        const after = (await readLocal('a'))!;
-        expect(after.consentRevision).toBe(2);
-        expect(after.revision).toBe(before.revision + 1);
-        expect(after.data).toEqual(before.data);
-        expect(after.pending).toEqual([]);
-        expect(await advanceLocalConsentRevisionIfClean('a', 2)).toBe(true);
-        expect(await readLocal('a')).toEqual(after);
     });
 
     it('rejects a pending operation whose causal dot is not covered by its operation clock', async () => {

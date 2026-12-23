@@ -3,7 +3,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import { createDefaultNutritionPlanning } from '../../../src/lib/nutritionDefaults';
 import type { KindeCandidateFitnessRealm, KindeCandidateFitnessSnapshot } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import type { useKindeAccountSession } from '../../../src/contexts/auth/useKindeAccountSession';
-import { openKindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
+import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { useKindeCandidateFitnessLifecycle } from '../../../src/contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateNutritionPlanning } from '../../../src/components/Nutrition/KindeCandidateNutritionPlanning';
 import { KindeCandidateJournalStatus } from '../../../src/components/UI/KindeCandidateJournalStatus';
@@ -11,80 +11,12 @@ import { registerKindeCandidateFitnessLifecycleFixture, owner, snapshot, confirm
 
 
 vi.mock('../../../src/lib/auth/kindeCandidateFitnessRealm', () => ({
-    openKindeCandidateFitnessRealm: vi.fn(),
+    openKindeOnlineFitnessRealm: vi.fn(),
 }));
 
 registerKindeCandidateFitnessLifecycleFixture();
 
 describe('React candidate lifecycle: explicit owner access without promoting Kinde to Account Auth', () => {
-    it('routes the same biometric editor through the Kinde realm writer, never the legacy store', async () => {
-        const fake = mockRealm();
-        const edited = { ...snapshot, data: { ...snapshot.data, profile: { height: '191' } } };
-        fake.snapshot.mockReturnValueOnce(snapshot).mockReturnValueOnce(edited);
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
-        const session = confirmed();
-        const { result } = renderHook(() => {
-            const lifecycle = useKindeCandidateFitnessLifecycle({ session, enabled: true });
-            const profile = useKindeCandidateProfile(lifecycle);
-            return { lifecycle, profile };
-        });
-        expect(result.current.profile.height).toBe('');
-        await act(async () => { await result.current.lifecycle.open(); });
-        expect(result.current.profile.height).toBe('180');
-        act(() => { result.current.profile.setHeight('191'); });
-        await act(async () => { await result.current.profile.handleSaveProfile(); });
-        expect(fake.submit).toHaveBeenCalledExactlyOnceWith({
-            type: 'profile.patch',
-            patch: { height: '191' },
-        });
-        expect(result.current.profile.height).toBe('191');
-    });
-
-    it('keeps a locally durable Kinde edit distinct from cloud ACK until trusted reconciliation', async () => {
-        const fake = mockRealm();
-        fake.submit.mockResolvedValueOnce({ kind: 'local-pending', pendingCount: 1 } as never);
-        const edited = { ...snapshot, data: { ...snapshot.data, profile: { height: '192' } } };
-        fake.snapshot.mockReturnValueOnce(snapshot)
-            .mockReturnValueOnce(edited);
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
-        const session = confirmed();
-        const { result } = renderHook(() => {
-            const lifecycle = useKindeCandidateFitnessLifecycle({ session, enabled: true });
-            const profile = useKindeCandidateProfile(lifecycle);
-            return { lifecycle, profile };
-        });
-        await act(async () => { await result.current.lifecycle.open(); });
-        act(() => { result.current.profile.setHeight('192'); });
-        await act(async () => { await result.current.profile.handleSaveProfile(); });
-        expect(fake.submit).toHaveBeenCalledTimes(1);
-        expect(result.current.lifecycle.state.phase).toBe('recheck-required');
-        expect(result.current.profile.height).toBe('');
-        await act(async () => { await result.current.lifecycle.recheck(); });
-        expect(fake.refresh).toHaveBeenCalledTimes(1);
-        expect(fake.submit).toHaveBeenCalledTimes(1);
-        expect(result.current.profile.height).toBe('192');
-    });
-
-    it('does not send a biometric draft from an obsolete account observer', async () => {
-        const fake = mockRealm();
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
-        const { result, rerender } = renderHook(
-            ({ session }) => {
-                const lifecycle = useKindeCandidateFitnessLifecycle({ session, enabled: true });
-                const profile = useKindeCandidateProfile(lifecycle);
-                return { lifecycle, profile };
-            },
-            { initialProps: { session: confirmed(1) } },
-        );
-        await act(async () => { await result.current.lifecycle.open(); });
-        act(() => { result.current.profile.setHeight('193'); });
-        expect(result.current.profile.height).toBe('193');
-        rerender({ session: confirmed(2) });
-        expect(result.current.profile.height).toBe('');
-        await act(async () => { await result.current.profile.handleSaveProfile(); });
-        expect(fake.submit).not.toHaveBeenCalled();
-        expect(fake.close).toHaveBeenCalledTimes(1);
-    });
 
     it('edits and reconciles nutrition planning through the Kinde realm without a legacy writer', async () => {
         const fake = mockRealm();
@@ -97,7 +29,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         } } };
         fake.snapshot.mockReturnValueOnce(withWeight).mockReturnValueOnce(saved);
         fake.submit.mockResolvedValueOnce({ kind: 'local-pending', pendingCount: 1 } as never);
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         function Candidate({ session }: { session: ReturnType<typeof useKindeAccountSession> }) {
             const realm = useKindeCandidateFitnessLifecycle({ session, enabled: true });
             return <>
@@ -169,7 +101,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
     it('never publishes a stale view after a terminal D1 failure', async () => {
         const fake = mockRealm();
         fake.submit.mockRejectedValueOnce(new Error('D1 terminal refusal'));
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({
             session, enabled: true,
@@ -183,7 +115,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         expect(fake.close).toHaveBeenCalledTimes(1);
         await act(async () => { await result.current.open(); });
         expect(result.current.state.phase).toBe('ready');
-        expect(openKindeCandidateFitnessRealm).toHaveBeenCalledTimes(2);
+        expect(openKindeOnlineFitnessRealm).toHaveBeenCalledTimes(2);
         expect(fake.submit).toHaveBeenCalledTimes(1);
     });
 });

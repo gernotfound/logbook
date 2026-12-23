@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { backup, DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,7 +8,7 @@ import gate from '../../../cloudflare/auth/session-gate.mjs';
 import { createCloudKeyHttpFixture, D1, ORIGIN, renewSessionWithoutEmail } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { acquireCloudflareAccountKeyCandidate } from '../../../src/lib/sync/cloudflareAccountKeyCandidate';
 import { CloudKeyAccessUnavailableError } from '../../../src/lib/sync/cloudAccountKeyMaterial';
-import { CloudCiphertextError, openCloudDocument, sealCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
+import { CloudCiphertextError, openOnlineCloudDocument, sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 
 
 const A = 'k_' + 'a'.repeat(43);
@@ -44,9 +44,6 @@ describe('candidate browser → real Worker/AuthGate/SQLite key boundary', () =>
             const keyA = await requestKey(f, A);
             const keyB = await requestKey(f, B);
             keys.push(keyA, keyB);
-            const metadata = { protocolVersion: 3 as const, clock: { s00: 1 }, fields: {},
-                writer: { slot: 's00' as const, replicaId: 'synthetic-restore-device',
-                    generation: 1, seq: 1, consentRevision: 1 } };
             const documents = [
                 { uid: A, path: '', business: { profile: { height: '177' } }, key: keyA },
                 { uid: A, path: 'history_months/2026-11', business: { history: [{ id: 'synthetic-1' }] }, key: keyA },
@@ -54,7 +51,7 @@ describe('candidate browser → real Worker/AuthGate/SQLite key boundary', () =>
             ];
             for (const { uid, path, business, key } of documents) {
                 f.sqlite.prepare('INSERT INTO sync_documents(uid,path,envelope_json,revision) VALUES (?,?,?,1)')
-                    .run(uid, path, JSON.stringify(sealCloudDocument(key, uid, path, business, metadata)));
+                    .run(uid, path, JSON.stringify(sealOnlineCloudDocument(key, uid, path, business, 1, 1)));
             }
             const rowsBefore = f.sqlite.prepare('SELECT * FROM cloud_account_keys ORDER BY uid').all();
             const issuanceBefore = f.sqlite.prepare('SELECT * FROM cloud_key_issuance ORDER BY uid').all();
@@ -95,13 +92,13 @@ describe('candidate browser → real Worker/AuthGate/SQLite key boundary', () =>
                 const persisted = restoredApp.prepare('SELECT envelope_json FROM sync_documents WHERE uid=? AND path=?')
                     .get(uid, path) as { envelope_json: string };
                 const sealed = JSON.parse(persisted.envelope_json) as unknown;
-                expect(openCloudDocument(uid === A ? recoveredA : recoveredB, uid, path, sealed).business).toEqual(business);
-                expect(() => openCloudDocument(uid === A ? recoveredB : recoveredA, uid, path, sealed))
+                expect(openOnlineCloudDocument(uid === A ? recoveredA : recoveredB, uid, path, sealed, 1, 1)).toEqual(business);
+                expect(() => openOnlineCloudDocument(uid === A ? recoveredB : recoveredA, uid, path, sealed, 1, 1))
                     .toThrow(CloudCiphertextError);
                 const modified = structuredClone(sealed) as { _sealed: { ciphertext: string } };
                 modified._sealed.ciphertext = (modified._sealed.ciphertext[0] === 'A' ? 'B' : 'A')
                     + modified._sealed.ciphertext.slice(1);
-                expect(() => openCloudDocument(uid === A ? recoveredA : recoveredB, uid, path, modified))
+                expect(() => openOnlineCloudDocument(uid === A ? recoveredA : recoveredB, uid, path, modified, 1, 1))
                     .toThrow(CloudCiphertextError);
             }
             expect(restoredApp.prepare('SELECT * FROM cloud_account_keys ORDER BY uid').all()).toEqual(rowsBefore);
@@ -129,14 +126,11 @@ describe('candidate browser → real Worker/AuthGate/SQLite key boundary', () =>
             expect(f.count('cloud_key_issuance', A)).toBe(1);
             const other = await requestKey(f, B); keys.push(other);
             expect(other).not.toEqual(first);
-            const metadata = { protocolVersion: 3 as const, clock: { s00: 1 }, fields: {},
-                writer: { slot: 's00' as const, replicaId: 'synthetic-browser-key-device',
-                    generation: 1, seq: 1, consentRevision: 1 } };
             const business = { profile: { height: '177' } };
-            const sealed = sealCloudDocument(first, A, '', business, metadata);
-            expect(openCloudDocument(raced, A, '', sealed).business).toEqual(business);
-            expect(() => openCloudDocument(other, A, '', sealed)).toThrow(CloudCiphertextError);
-            expect(() => openCloudDocument(first, B, '', sealed)).toThrow(CloudCiphertextError);
+            const sealed = sealOnlineCloudDocument(first, A, '', business, 1, 1);
+            expect(openOnlineCloudDocument(raced, A, '', sealed, 1, 1)).toEqual(business);
+            expect(() => openOnlineCloudDocument(other, A, '', sealed, 1, 1)).toThrow(CloudCiphertextError);
+            expect(() => openOnlineCloudDocument(first, B, '', sealed, 1, 1)).toThrow(CloudCiphertextError);
             const stored = f.sqlite.prepare('SELECT ciphertext FROM cloud_account_keys WHERE uid=?').get(A)!;
             expect(stored.ciphertext).not.toBe(Buffer.from(first).toString('base64'));
             expect(f.count('sync_documents', A)).toBe(0);

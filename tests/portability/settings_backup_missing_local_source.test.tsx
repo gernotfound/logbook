@@ -158,7 +158,7 @@ describe('quarantined workout device backup', () => {
     it('backs up a private intent slot even if the shared workout snapshot is missing', async () => {
         fixture.state.localPersistenceBlocked = true;
         fixture.hasRecoverySource.mockReturnValue(true);
-        const privateWitness = { ['workout-intent:' + 'a'.repeat(32)]: '{"__logbookWorkoutIntent":1}' };
+        const privateWitness = { ['draft:measurement:writer:' + 'a'.repeat(32)]: '{"__draftWriter":1}' };
         fixture.collectSnapshot.mockResolvedValueOnce({
             owner: fixture.owner, data: empty(), coverage: { scope: 'device', months: [] },
             recovery: { device: privateWitness },

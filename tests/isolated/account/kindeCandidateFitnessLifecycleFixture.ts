@@ -2,7 +2,7 @@ import { afterEach, beforeEach, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import type { KindeCandidateFitnessRealm, KindeCandidateFitnessSnapshot } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import type { useKindeAccountSession } from '../../../src/contexts/auth/useKindeAccountSession';
-import { openKindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
+import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 
 const uid = 'k_' + 'U'.repeat(43);
 export const owner = 'user:' + uid;
@@ -69,7 +69,7 @@ export function mockRealm() {
 export function registerKindeCandidateFitnessLifecycleFixture() {
     beforeEach(() => {
     localStorage.clear();
-    vi.mocked(openKindeCandidateFitnessRealm).mockReset();
+    vi.mocked(openKindeOnlineFitnessRealm).mockReset();
 });
     afterEach(() => {
     cleanup();

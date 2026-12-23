@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { del, get, set } from 'idb-keyval';
+import { purgeCompletedAccountLocalData } from '../../../src/lib/db/completedAccountLocalPurge';
 vi.mock('../../../src/lib/healthConsent', () => ({
     requireHealthConsentWritable: vi.fn(), isHealthConsentWritable: vi.fn(() => true),
     getVerifiedHealthConsentRevision: vi.fn(() => 0),

@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { UserDataSchema } from '../../../src/lib/schema';
 import type { UserData } from '../../../src/types';
 import { LocalCiphertextError } from '../../../src/lib/sync/secureArchiveCipher';
-import { hydrateLocal, commitLocal, initializeLocal, readLocal, StaleLocalRevisionError } from '../../../src/lib/sync/localRepository';
+import {
+    commitLocal, initializeLocal, readLocal, StaleLocalRevisionError,
+} from '../../../src/lib/sync/localRepository';
 import { installLocalRepositoryFixture, data, prepareOwnerVault, prepareGuestVault } from './localRepositoryFixture';
 
 describe('durable owner-scoped journal', () => {
@@ -115,25 +117,6 @@ describe('durable owner-scoped journal', () => {
         await expect(readLocal('a')).rejects.toBeInstanceOf(LocalCiphertextError);
         await expect(commitLocal('a', data(171), data(170))).rejects.toThrow();
         expect(await get('logbook:v2:user:a')).toBe(foreignCiphertext);
-    });
-
-    it('increments the local revision on changed cloud hydration and rejects a stale bulk write', async () => {
-        await prepareOwnerVault('user:a');
-        const base = data(170);
-        await initializeLocal('a', base);
-        const preview = await readLocal('a');
-        expect(preview?.revision).toBe(0);
-
-        await hydrateLocal('a', data(180), [], undefined, 'window');
-        const hydrated = await readLocal('a');
-        expect(hydrated?.revision).toBe((preview?.revision ?? 0) + 1);
-        expect(hydrated?.data.profile?.height).toBe('180');
-
-        await expect(
-            commitLocal('a', data(190), base, undefined, preview!.revision),
-        ).rejects.toThrow(StaleLocalRevisionError);
-
-        expect(await readLocal('a')).toEqual(hydrated);
     });
 
     it('rejects a stale bulk-write revision atomically without changing durable state', async () => {

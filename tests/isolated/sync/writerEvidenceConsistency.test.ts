@@ -4,6 +4,8 @@ import { readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
 
 vi.mock('../../../src/lib/sync/deviceStorage', () => ({ readDeviceValueStrict: vi.fn() }));
 
+const readDeviceConsentRevision = vi.fn<(owner: string) => number | undefined>();
+
 const owner = 'user:writer-consistency';
 const names = new Set(['w1', 'w2']);
 const scanned = [{ name: 'w1', raw: 'first' }, { name: 'w2', raw: 'second' }];

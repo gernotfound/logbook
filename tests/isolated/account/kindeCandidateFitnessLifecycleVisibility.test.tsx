@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { KindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
-import { openKindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
+import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { useKindeCandidateFitnessLifecycle } from '../../../src/contexts/auth/useKindeCandidateFitnessLifecycle';
 import { registerKindeCandidateFitnessLifecycleFixture, confirmed, mockRealm } from './kindeCandidateFitnessLifecycleFixture';
 
 
 vi.mock('../../../src/lib/auth/kindeCandidateFitnessRealm', () => ({
-    openKindeCandidateFitnessRealm: vi.fn(),
+    openKindeOnlineFitnessRealm: vi.fn(),
 }));
 
 registerKindeCandidateFitnessLifecycleFixture();
@@ -17,7 +17,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         vi.useFakeTimers();
         try {
             const fake = mockRealm();
-            vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+            vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
             const session = confirmed();
             const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
             await act(async () => { await result.current.open(); });
@@ -31,7 +31,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
 
     it('suspends the account realm immediately on disconnect and invalidates the old edit witness', async () => {
         const fake = mockRealm();
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
         await act(async () => { await result.current.open(); });
@@ -52,7 +52,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
             await new Promise<void>(resolve => { finish = resolve; });
             return draft;
         });
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
         await act(async () => { await result.current.open(); });
@@ -72,7 +72,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
 
     it('ignores a presentation-only storage event but discards a realm on any unclassified change', async () => {
         const fake = mockRealm();
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
         await act(async () => { await result.current.open(); });
@@ -92,7 +92,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
 
     it('does not retain an offline realm on focus even without an offline event', async () => {
         const fake = mockRealm();
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
         await act(async () => { await result.current.open(); });
@@ -107,7 +107,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
 
     it('removes plaintext before the document enters the back-forward cache', async () => {
         const fake = mockRealm();
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
         await act(async () => { await result.current.open(); });
@@ -123,7 +123,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         });
 
         expect(fake.close).toHaveBeenCalledTimes(1);
-        expect(openKindeCandidateFitnessRealm).toHaveBeenCalledTimes(1);
+        expect(openKindeOnlineFitnessRealm).toHaveBeenCalledTimes(1);
     });
 
 });

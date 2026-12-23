@@ -5,16 +5,13 @@ import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidat
 import { KindeDraftConflictError } from '../../../src/lib/auth/kindeCandidateCatalogDraft';
 import type { KindePlanningDraft } from '../../../src/lib/auth/kindeCandidatePlanningDraft';
 import type { KindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
-import { openKindeCandidateFitnessRealm, openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
+import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { useKindeCandidateFitnessLifecycle } from '../../../src/contexts/auth/useKindeCandidateFitnessLifecycle';
 import { registerKindeCandidateFitnessLifecycleFixture, snapshot, confirmed, mockRealm } from './kindeCandidateFitnessLifecycleFixture';
 
 vi.mock('../../../src/lib/auth/kindeCandidateFitnessRealm', () => ({
-    openKindeCandidateFitnessRealm: vi.fn(),
     openKindeOnlineFitnessRealm: vi.fn(),
 }));
-
-const protocol = vi.hoisted(() => ({ value: 3 as 3 | 4 }));
 
 registerKindeCandidateFitnessLifecycleFixture();
 
@@ -23,7 +20,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         const fake = mockRealm();
         fake.submit.mockResolvedValueOnce({ kind: 'local-pending', pendingCount: 1 } as never);
         fake.snapshot.mockReturnValueOnce(snapshot);
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({
             session, enabled: true,
@@ -43,7 +40,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
 
     it('reports the verified local save after losing the offline view and hides it on invalidation', async () => {
         const fake = mockRealm();
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
         await act(async () => { await result.current.open(); });
@@ -77,7 +74,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
 
     it('keeps only the verified cloud status when the post-save view is unavailable', async () => {
         const fake = mockRealm();
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result, rerender } = renderHook(({ observed }) => useKindeCandidateFitnessLifecycle({
             session: observed, enabled: true,
@@ -112,7 +109,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         const fake = mockRealm();
         fake.submit.mockResolvedValueOnce({ kind: 'local-pending', pendingCount: 1 } as never);
         fake.snapshot.mockReturnValueOnce(snapshot);
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
         await act(async () => { await result.current.open(); });
@@ -126,102 +123,93 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         expect(result.current.state.phase).toBe('ready');
         expect(fake.refresh).toHaveBeenCalledTimes(1);
         expect(fake.submit).toHaveBeenCalledTimes(1);
-        expect(openKindeCandidateFitnessRealm).toHaveBeenCalledTimes(1);
+        expect(openKindeOnlineFitnessRealm).toHaveBeenCalledTimes(1);
     });
 
-    it('retires P4 editor witnesses after a pending save even if reconciliation reuses the realm', async () => {
-        protocol.value = 4;
-        try {
-            const fake = mockRealm();
-            fake.submit.mockResolvedValueOnce({ kind: 'local-pending', pendingCount: 1 } as never);
-            vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValueOnce(fake as KindeCandidateFitnessRealm);
-            const confirmedView = confirmed();
-            const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session: confirmedView, enabled: true }));
-            await act(async () => { await result.current.open(); });
-            const witness = result.current.captureEditWitness();
-            expect(witness?.isCurrent()).toBe(true);
-            await act(async () => { await result.current.submit({ type: 'profile.patch', patch: { height: '181' } }); });
-            expect(result.current.state.phase).toBe('recheck-required');
-            expect(witness?.isCurrent()).toBe(false);
-            expect(result.current.captureEditWitness()).toBeNull();
-            await act(async () => { await result.current.recheck(); });
-            expect(result.current.state.phase).toBe('ready');
+    it('retires editor witnesses after a pending save even if reconciliation reuses the realm', async () => {
+        const fake = mockRealm();
+        fake.submit.mockResolvedValueOnce({ kind: 'local-pending', pendingCount: 1 } as never);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValueOnce(fake as KindeCandidateFitnessRealm);
+        const confirmedView = confirmed();
+        const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session: confirmedView, enabled: true }));
+        await act(async () => { await result.current.open(); });
+        const witness = result.current.captureEditWitness();
+        expect(witness?.isCurrent()).toBe(true);
+        await act(async () => { await result.current.submit({ type: 'profile.patch', patch: { height: '181' } }); });
+        expect(result.current.state.phase).toBe('recheck-required');
+        expect(witness?.isCurrent()).toBe(false);
+        expect(result.current.captureEditWitness()).toBeNull();
+        await act(async () => { await result.current.recheck(); });
+        expect(result.current.state.phase).toBe('ready');
+        expect(result.current.captureEditWitness()?.isCurrent()).toBe(true);
+        expect(witness?.isCurrent()).toBe(false);
+        expect(fake.submit).toHaveBeenCalledOnce();
+    });
+
+    it.each([true, false])('only preserves the realm for a pre-stage editor conflict (%s)', async beforeStage => {
+        const fake = mockRealm();
+        const error = new KindeDraftConflictError('Anteprima non più valida');
+        const draft = { close: vi.fn(), discard: vi.fn() } as unknown as KindePlanningDraft;
+        fake.openPlanningDraft.mockResolvedValue(draft);
+        fake.savePlanningDraft.mockImplementationOnce(async () => {
+            if (!beforeStage) fake.snapshot.mockReturnValue(null as never);
+            throw error;
+        });
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValueOnce(fake as KindeCandidateFitnessRealm);
+        const session = confirmed();
+        const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
+        await act(async () => { await result.current.open(); });
+        const witness = result.current.captureEditWitness();
+        await act(async () => { expect(await result.current.openPlanningDraft()).toBe(draft); });
+        await act(async () => { await expect(result.current.savePlanningDraft(draft)).rejects.toBe(error); });
+        expect(result.current.state.phase).toBe(beforeStage ? 'ready' : 'unavailable');
+        expect(fake.close).toHaveBeenCalledTimes(beforeStage ? 0 : 1);
+        expect(witness?.isCurrent()).toBe(false);
+        expect(fake.savePlanningDraft).toHaveBeenCalledOnce();
+        expect(fake.submit).not.toHaveBeenCalled();
+        if (beforeStage) {
             expect(result.current.captureEditWitness()?.isCurrent()).toBe(true);
-            expect(witness?.isCurrent()).toBe(false);
-            expect(fake.submit).toHaveBeenCalledOnce();
-        } finally { protocol.value = 3; }
-    });
-
-    it.each([true, false])('only preserves a P4 realm for a pre-stage editor conflict (%s)', async beforeStage => {
-        protocol.value = 4;
-        try {
-            const fake = mockRealm();
-            const error = new KindeDraftConflictError('Anteprima non più valida');
-            const draft = { close: vi.fn(), discard: vi.fn() } as unknown as KindePlanningDraft;
-            fake.openPlanningDraft.mockResolvedValue(draft);
-            fake.savePlanningDraft.mockImplementationOnce(async () => {
-                if (!beforeStage) fake.snapshot.mockReturnValue(null as never);
-                throw error;
-            });
-            vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValueOnce(fake as KindeCandidateFitnessRealm);
-            const session = confirmed();
-            const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
-            await act(async () => { await result.current.open(); });
-            const witness = result.current.captureEditWitness();
-            await act(async () => { expect(await result.current.openPlanningDraft()).toBe(draft); });
-            await act(async () => { await expect(result.current.savePlanningDraft(draft)).rejects.toBe(error); });
-            expect(result.current.state.phase).toBe(beforeStage ? 'ready' : 'unavailable');
-            expect(fake.close).toHaveBeenCalledTimes(beforeStage ? 0 : 1);
-            expect(witness?.isCurrent()).toBe(false);
-            expect(fake.savePlanningDraft).toHaveBeenCalledOnce();
-            expect(fake.submit).not.toHaveBeenCalled();
-            if (beforeStage) {
-                expect(result.current.captureEditWitness()?.isCurrent()).toBe(true);
-                expect(result.current.state).toMatchObject({ snapshot });
-            }
-        } finally { protocol.value = 3; }
+            expect(result.current.state).toMatchObject({ snapshot });
+        }
     });
 
     it('releases the old editor lease after a deferred rejected save and reopens without a new account', async () => {
-        protocol.value = 4;
-        try {
-            const fake = mockRealm();
-            const first = { close: vi.fn(), discard: vi.fn() } as unknown as KindePlanningDraft;
-            const second = { close: vi.fn(), discard: vi.fn() } as unknown as KindePlanningDraft;
-            fake.openPlanningDraft.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
-            let reject!: (error: Error) => void;
-            fake.savePlanningDraft.mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
-            // The real realm returns a fresh snapshot after a pre-stage conflict.
-            fake.snapshot.mockReturnValueOnce(snapshot).mockReturnValueOnce({ ...snapshot });
-            vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValueOnce(fake as KindeCandidateFitnessRealm);
-            const session = confirmed();
-            const { result } = renderHook(() => {
-                const realm = useKindeCandidateFitnessLifecycle({ session, enabled: true });
-                const editor = useKindeOnlineEditor({ realm, snapshot: realm.state.phase === 'ready' ? realm.state.snapshot : null,
-                    open: active => active.openPlanningDraft(), saveDraft: (active, draft) => active.savePlanningDraft(draft) });
-                return { realm, editor };
-            });
-            await act(async () => { await result.current.realm.open(); });
-            await waitFor(() => expect(result.current.editor.entry?.draft).toBe(first));
-            let rejected!: Promise<unknown>;
-            act(() => { rejected = result.current.editor.save().catch(error => error); });
-            expect(result.current.realm.state.phase).toBe('opening');
-            expect(first.close).not.toHaveBeenCalled();
-            const conflict = new KindeDraftConflictError('Anteprima non più valida');
-            await act(async () => { reject(conflict); expect(await rejected).toBe(conflict); });
-            await waitFor(() => expect(result.current.editor.entry?.draft).toBe(second));
-            expect(first.close).toHaveBeenCalledOnce();
-            expect(second.close).not.toHaveBeenCalled();
-            expect(fake.close).not.toHaveBeenCalled();
-            expect(openKindeOnlineFitnessRealm).toHaveBeenCalledOnce();
-            expect(fake.submit).not.toHaveBeenCalled();
-        } finally { protocol.value = 3; }
+        const fake = mockRealm();
+        const first = { close: vi.fn(), discard: vi.fn() } as unknown as KindePlanningDraft;
+        const second = { close: vi.fn(), discard: vi.fn() } as unknown as KindePlanningDraft;
+        fake.openPlanningDraft.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+        let reject!: (error: Error) => void;
+        fake.savePlanningDraft.mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
+        // The real realm returns a fresh snapshot after a pre-stage conflict.
+        fake.snapshot.mockReturnValueOnce(snapshot).mockReturnValueOnce({ ...snapshot });
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValueOnce(fake as KindeCandidateFitnessRealm);
+        const session = confirmed();
+        const { result } = renderHook(() => {
+            const realm = useKindeCandidateFitnessLifecycle({ session, enabled: true });
+            const editor = useKindeOnlineEditor({ realm, snapshot: realm.state.phase === 'ready' ? realm.state.snapshot : null,
+                open: active => active.openPlanningDraft(), saveDraft: (active, draft) => active.savePlanningDraft(draft) });
+            return { realm, editor };
+        });
+        await act(async () => { await result.current.realm.open(); });
+        await waitFor(() => expect(result.current.editor.entry?.draft).toBe(first));
+        let rejected!: Promise<unknown>;
+        act(() => { rejected = result.current.editor.save().catch(error => error); });
+        expect(result.current.realm.state.phase).toBe('opening');
+        expect(first.close).not.toHaveBeenCalled();
+        const conflict = new KindeDraftConflictError('Anteprima non più valida');
+        await act(async () => { reject(conflict); expect(await rejected).toBe(conflict); });
+        await waitFor(() => expect(result.current.editor.entry?.draft).toBe(second));
+        expect(first.close).toHaveBeenCalledOnce();
+        expect(second.close).not.toHaveBeenCalled();
+        expect(fake.close).not.toHaveBeenCalled();
+        expect(openKindeOnlineFitnessRealm).toHaveBeenCalledOnce();
+        expect(fake.submit).not.toHaveBeenCalled();
     });
 
     it('does not expose an editable snapshot after an interrupted save', async () => {
         const fake = mockRealm();
         fake.submit.mockResolvedValueOnce({ kind: 'local-pending', pendingCount: 1 } as never);
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
         await act(async () => { await result.current.open(); });
@@ -238,7 +226,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         fake.submit.mockResolvedValueOnce({ kind: 'local-pending', pendingCount: 1 } as never);
         fake.snapshot.mockReturnValueOnce(snapshot);
         fake.refresh.mockRejectedValueOnce(new Error('consent no longer trusted'));
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
         await act(async () => { await result.current.open(); });
@@ -253,7 +241,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         expect(fake.submit).toHaveBeenCalledTimes(1);
         await act(async () => { await result.current.open(); });
         expect(result.current.state.phase).toBe('ready');
-        expect(openKindeCandidateFitnessRealm).toHaveBeenCalledTimes(2);
+        expect(openKindeOnlineFitnessRealm).toHaveBeenCalledTimes(2);
     });
 
     it('rejects a late journal recovery after the account session changes', async () => {
@@ -265,7 +253,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
             await new Promise<void>(resolve => { finish = resolve; });
             return snapshot;
         });
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const { result, rerender } = renderHook(
             ({ session }) => useKindeCandidateFitnessLifecycle({ session, enabled: true }),
             { initialProps: { session: confirmed(1) } },

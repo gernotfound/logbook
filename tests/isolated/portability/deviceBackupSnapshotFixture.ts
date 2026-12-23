@@ -5,21 +5,13 @@ import { initializeLocal } from '../../../src/lib/sync/localRepository';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 import { UserDataSchema } from '../../../src/lib/schema';
-import { invalidateSession } from '../../../src/lib/sync/session';
+import { startGuestSession } from '../guestSession';
 import type { UserData } from '../../../src/types';
-// Device snapshot tests exercise persistence and witness integrity with a
-// synthetic, active owner. Consent authorization itself has dedicated tests.
-vi.mock('../../../src/lib/healthConsent', async () => ({
-    ...await vi.importActual<typeof import('../../../src/lib/healthConsent')>('../../../src/lib/healthConsent'),
-    currentHealthConsentStatus: () => 'active',
-    requireHealthConsentWritable: () => undefined,
-    getVerifiedHealthConsentRevision: () => 0,
-}));
 
 export const parse = (value: unknown) => UserDataSchema.parse(value) as unknown as UserData;
 export const initializeSealedLocal = async (data: UserData) => {
-    await createAndMigrateVault('user:a');
-    await initializeLocal('user:a', data);
+    await createAndMigrateVault('guest');
+    await initializeLocal('guest', data);
 };
 
 export function copyDeviceStorage(): Map<string, string> {
@@ -47,13 +39,9 @@ export function stubConcurrentStorage(values: Map<string, string>, overrides: Pa
 }
 
 
-const identity = () => ({ uid: 'a' });
-let releaseIdentity: (() => void) | null = null;
-beforeEach(() => { releaseIdentity = authenticatedIdentitySource.install(identity); });
 beforeEach(async () => {
     lockAllVaults();
     await clear();
-    invalidateSession();
     const storage = new Map<string, string>();
     vi.stubGlobal('localStorage', {
         get length() { return storage.size; },
@@ -66,10 +54,9 @@ beforeEach(async () => {
     vi.stubGlobal('navigator', {
         locks: { request: async (_name: string, _options: unknown, run: () => Promise<unknown>) => run() },
     });
+    startGuestSession();
 });
 afterEach(() => {
     lockAllVaults();
-    releaseIdentity?.();
-    releaseIdentity = null;
     vi.unstubAllGlobals();
 });

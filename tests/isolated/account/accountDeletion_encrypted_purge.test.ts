@@ -1,12 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { deletionMocks, disk, replaceDisk } from './accountDeletionFixture';
+import { disk, replaceDisk } from './accountDeletionFixture';
 import { get, set } from 'idb-keyval';
+import { purgeCompletedAccountLocalData } from '../../../src/lib/db/completedAccountLocalPurge';
 import { createLocalKeyVault, deviceVaultKeyId } from '../../../src/lib/sync/secureArchiveKeys';
 import { isVaultUnlocked } from '../../../src/lib/sync/secureArchiveSession';
 import { assertNoLocalPurge, isLocalPurgePending } from '../../../src/lib/sync/localPurgeFence';
 import { sealLocalText } from '../../../src/lib/sync/secureArchiveCipher';
-
-const boundary = deletionMocks.boundary;
 
 describe('Deletion: encrypted owner purge and interrupted recovery', () => {
 

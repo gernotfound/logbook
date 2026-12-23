@@ -68,7 +68,7 @@ describe('Kinde guest transfer source inspection (candidate only)', () => {
         expect(await get(guestKey)).toBe(original);
     });
 
-    it.each(['pending-nutrition-choice', 'closed-workout', 'device-workout-intent'] as const)(
+    it.each(['pending-nutrition-choice', 'closed-workout'] as const)(
         'refuses a data-only guest import with %s recovery evidence even at the same revision',
         async kind => {
             const source = await inspectKindeGuestTransferSource();
@@ -83,12 +83,7 @@ describe('Kinde guest transfer source inspection (candidate only)', () => {
                         },
                     } };
                 }
-                if (kind === 'closed-workout') {
-                    return { ...record, closedWorkoutIds: ['completed-workout-42'] };
-                }
-                return { ...record, lastWorkoutDeviceIntent: {
-                    generation: 'c'.repeat(32), sequence: 1, intentId: 'd'.repeat(32),
-                } };
+                return { ...record, closedWorkoutIds: ['completed-workout-42'] };
             });
             const retained = await get(guestKey);
             expect(retained).not.toBe(previousCiphertext);

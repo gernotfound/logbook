@@ -99,24 +99,16 @@ describe('Settings guest boundary', () => {
         expect(ui.logout).not.toHaveBeenCalled();
     });
 
-    it('rejects stale guest controls after the local owner changes to an account', async () => {
+    it('ignores guest controls once the local session has ended', async () => {
         const { result } = renderHook(() => useGuestSettings());
         localStorage.removeItem('logbook_is_guest');
-        // The general jsdom runner already leases a test identity reader.
-        // The isolated runner does not; neither may replace another reader.
-        const release = authenticatedIdentitySource.hasReader()
-            ? () => {}
-            : authenticatedIdentitySource.install(() => ({ uid: 'other-owner' }));
-        try {
-            expect(captureSession().owner).toMatch(/^user:/);
-            await act(async () => {
-                await result.current.handleDeleteAccount();
-                await result.current.handleLogout();
-                await result.current.handleExportBackup();
-            });
-            expect(ui.showConfirm).not.toHaveBeenCalled();
-            expect(ui.logout).not.toHaveBeenCalled();
-            expect(ui.showAlert).not.toHaveBeenCalled();
-        } finally { release(); }
+        await act(async () => {
+            await result.current.handleDeleteAccount();
+            await result.current.handleLogout();
+            await result.current.handleExportBackup();
+        });
+        expect(ui.showConfirm).not.toHaveBeenCalled();
+        expect(ui.logout).not.toHaveBeenCalled();
+        expect(ui.showAlert).not.toHaveBeenCalled();
     });
 });

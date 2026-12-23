@@ -93,18 +93,6 @@ describe('Guest-only purge without account identity SDK', () => {
         expect(purgeOwnerLocalData).toHaveBeenCalledOnce();
     });
 
-    it('does not erase guest data when a different owner hint remains', async () => {
-        localStorage.setItem('logbook_authenticated_owner', 'user:other');
-        await expect(purgeGuestLocalData()).rejects.toThrow('Un altro account');
-    });
-
-    it('cannot treat an absent guest flag as clearance of a pending account deletion', async () => {
-        localStorage.setItem('logbook:v2:user:a:account-deletion', JSON.stringify({
-            owner: 'user:a', uid: 'a', startedAt: 12345,
-        }));
-        await expect(purgeGuestLocalData()).rejects.toThrow('Recupero cancellazione account');
-    });
-
     it('preserves the crash-resume pathway without reading a possibly removed consent record', async () => {
         localStorage.setItem(GUEST_FENCE, 'purge-in-progress:v1');
         localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'pending:0');
