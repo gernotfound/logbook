@@ -119,6 +119,8 @@ Cloudflare → Workflows → `thelogbook-elimina-account` → avvio manuale, inc
 | `{"azione":"registro"}` | Ultimi 100 ordini: motivo, date, esito. |
 
 - Un account per avvio; una sola eliminazione in esecuzione alla volta. Il codice vale 30 minuti.
+- **Avviso all'utente (PO 23/12/2026):** per `violazione` e `altro`, subito dopo l'ordine inviare a mano dalla casella privacy un'email con blocco, motivo, data prevista e possibilità di chiedere copia dei dati entro i 7 giorni. Il Workflow non invia email e mostra l'indirizzo solo mascherato: leggere quello completo in Kinde, senza modificare l'utente.
+- **Richiesta di copia:** nessuno strumento del gestore esporta il diario. Usare `annulla` prima della scadenza, far esportare i dati all'utente dall'app, poi ripetere l'ordine: decorrono altri 7 giorni. Per dati non coperti dall'export vedere la [procedura diritti](../compliance/data-subject-rights-procedure.md).
 - `eliminato` è l'unico esito che attesta la cancellazione completa: prova terminale SQL, principal `deleted`, nessun documento o target e deny Recovery esatto. `serve-verifica` lascia l'account bloccato: usare `riprendi`, poi diagnosticare.
 - Terminare un'istanza non annulla l'ordine: usare `annulla`. Un ordine già avviato prosegue nelle lane pianificate.
 - Input e output delle istanze restano visibili nella dashboard per la retention Workflows del piano. L'archivio durevole è il registro in D1.
