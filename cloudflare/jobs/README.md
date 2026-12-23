@@ -139,3 +139,6 @@ Workflows → `thelogbook-codici-invito` → Trigger, con uno di questi parametr
 - `{"azione":"elenco"}`: numero, ultimi caratteri e stato di ogni codice.
 - `{"azione":"revoca","numero":2}`: solo finché nessun account è collegato.
   Per un codice già collegato si elimina l'account.
+
+Il codice serve una volta, per creare l'account: poi si accede senza, anche da
+altri dispositivi. Dopo l'uso non va conservato.

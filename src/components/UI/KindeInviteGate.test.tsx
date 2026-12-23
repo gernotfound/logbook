@@ -14,6 +14,9 @@ function backend(invite: () => Response) {
     return { inviteCalls: () => send.mock.calls.filter(([url]) => String(url) === '/api/auth/invite') };
 }
 const enter = async (code: string) => {
+    if (!screen.queryByLabelText('Codice invito')) {
+        fireEvent.click(await screen.findByRole('button', { name: 'Registrati' }));
+    }
     fireEvent.change(await screen.findByLabelText('Codice invito'), { target: { value: code } });
     fireEvent.click(screen.getByRole('button', { name: 'Continua' }));
 };
@@ -24,15 +27,16 @@ beforeEach(() => {
 });
 
 describe('invite page', () => {
-    it('hides login and registration, not guest entry, until the server accepts the code', async () => {
+    it('asks for the code only to register, never to sign in or use the guest mode', async () => {
         let status = 403;
         const { inviteCalls } = backend(() => new Response(null, { status }));
         render(<KindeAccountEntry identityOnly onLocalGuest={vi.fn()} />);
-        await screen.findByRole('heading', { name: 'Accesso su invito' });
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
+        expect(screen.queryByLabelText('Codice invito')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Registrati' }));
+        expect(screen.getByLabelText('Codice invito')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Crea account' })).toBeNull();
         expect(screen.getByRole('button', { name: /Continua senza account/ })).toBeTruthy();
-        for (const name of ['Accedi', 'Registrati']) {
-            expect(screen.queryByRole('button', { name })).toBeNull();
-        }
         expect(screen.getByRole('link', { name: 'Informativa sulla privacy' })).toBeTruthy();
         expect(screen.getByRole('link', { name: 'Termini e condizioni' })).toBeTruthy();
 
@@ -42,7 +46,7 @@ describe('invite page', () => {
 
         status = 204;
         await enter('ABCD-EFGH-JKMN');
-        await screen.findByRole('button', { name: 'Registrati' });
+        await screen.findByRole('button', { name: 'Crea account' });
         expect(screen.getByRole('button', { name: /Continua senza account/ })).toBeTruthy();
         expect(new Headers(inviteCalls().at(-1)?.[1]?.headers).get('x-logbook-invite-code')).toBe('ABCD-EFGH-JKMN');
         expect(localStorage.getItem(ENTERED)).toBe('true');
@@ -69,9 +73,11 @@ describe('invite page', () => {
         window.history.replaceState(null, '', '/?invito=non-associato&tab=training');
         backend(() => new Response(null, { status: 204 }));
         render(<KindeAccountEntry identityOnly />);
-        expect((await screen.findByRole('alert')).textContent).toContain('non è collegato all’account scelto');
+        expect((await screen.findByRole('alert')).textContent).toContain('non esiste ancora un account TheLogBook');
         await waitFor(() => expect(window.location.search).toBe('?tab=training'));
         expect(localStorage.getItem(ENTERED)).toBeNull();
+        await enter('ABCD-EFGH-JKMN');
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
     });
 
     it('offline: a device without a code can still enter as guest', async () => {
