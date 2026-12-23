@@ -6,7 +6,7 @@
 
 ## 1. Requisito e limiti reali
 
-L’ospite resta offline e isolato. L’account pubblico usa [P4](../../.agents/rules/account-online-sync.md): accesso all’archivio solo con identità, consenso e readiness verificati. La chiave locale resta necessaria per durabilità e recupero; il server è autorevole. Prove di rilascio: #1063.
+L’ospite resta offline e isolato. L’account pubblico usa [P4](../../.agents/rules/account-online-sync.md): accesso all’archivio solo con identità, consenso e readiness verificati. La chiave locale resta necessaria per durabilità e recupero; il server è autorevole.
 
 Non usare UID, ID token, password, API key o informazioni pubbliche dell'account per derivare la chiave. Il provider autorizza l'identità; una chiave **casuale del dispositivo** svolge la cifratura. L'owner ID compare nei metadati autenticati, separa i contenitori e vincola ogni ciphertext, ma non è un segreto crittografico.
 
@@ -26,7 +26,7 @@ Non usare UID, ID token, password, API key o informazioni pubbliche dell'account
 
 ## 3. Persistenza e migrazione
 
-IndexedDB `logbook:v2:${owner}` contiene LocalEnvelope V5, dati, causal state, pending journal, workout ledger e consent epochs. I commit mantengono una sola transazione `idb-keyval.update` con decrypt/mutate/encrypt **sincroni** dentro la callback; non introdurre Promise né `get` → `set` separati. L'ack del journal e i merge rispettano causalità/atomicità esistente.
+IndexedDB `logbook:v2:${owner}` contiene LocalEnvelope (V5 ospite, V6 account), dati, causal state, pending journal, workout ledger e consent epochs. I commit mantengono una sola transazione `idb-keyval.update` con decrypt/mutate/encrypt **sincroni** dentro la callback; non introdurre Promise né `get` → `set` separati. L'ack del journal e i merge rispettano causalità/atomicità esistente.
 
 `deviceStorage` protegge i salvataggi **sincroni** di workout, timer, bozze datate, editor e recovery. Usare namespace `sealed:` per separare i nuovi payload dai writer PWA legacy e riconoscere eventuali dati old-tab riapparsi in chiaro. Marker di cancellazione, consenso, epoche e necessità di update possono rimanere fuori dal ciphertext nella misura strettamente necessaria ai gate pre-bootstrap; nessun payload salute deve restare in chiaro.
 

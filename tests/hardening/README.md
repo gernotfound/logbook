@@ -15,8 +15,8 @@ Questa directory e `vitest.hardening.config.ts` definiscono il gate normativo M5
 
 I test M5 devono attraversare il boundary production che dichiarano di verificare. In particolare:
 
-- guest login/logout della PWA Kinde-first: `GuestOnlyAuthProvider` + `useAuth`; sessione Kinde: `KindeAccountSessionProvider` (in modalità pubblica solo identità); le suite del provider isolato non attestano il runtime corrente;
-- trasferimento guest → account Kinde: non ancora abilitato nella PWA; quando sarà attivato, i test dovranno attraversare il nuovo lifecycle e osservare il journal locale reale, senza dedurre il successo soltanto dallo stato Zustand;
+- guest login/logout della PWA Kinde-first: `GuestOnlyAuthProvider` + `useAuth`; sessione Kinde: `KindeAccountSessionProvider`; le suite con fixture isolate non attestano il runtime corrente;
+- trasferimento guest → account Kinde: montato nella PWA per le sole nuove registrazioni; i test devono attraversare il lifecycle reale e osservare il journal locale reale, senza dedurre il successo soltanto dallo stato Zustand;
 - catalogo: `catalogService` e `deltaResolver` reali;
 - nutrizione: `useNutritionMeals` e il suo indice `createFoodSearcher` da `src/lib/calc/foodSearch.ts`, con identificativi e ordinamento attesi espliciti; il confronto con il motore standalone non è un oracle indipendente. Le suite jsdom possono simulare il boundary esterno `DB` senza sostituire il percorso di mutazione effettivo;
 - totali meal: confronto con `calculateLoggedMealTotals` e valori attesi espliciti.

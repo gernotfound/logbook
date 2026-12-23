@@ -3,7 +3,7 @@
 **Perimetro corrente (PO 06/12/2026, aggiornato 23/12/2026):** il rollback storico D1 ordinario o selettivo è ritirato; unica eccezione il [ripristino d’emergenza](#ripristino-demergenza-della-d1-applicativa) della sola D1 applicativa. Per il resto le diagnostiche rimaste nel codice non costituiscono un piano di implementazione. Il registro Recovery resta una risorsa di sicurezza, non un database di backup. Continuità essenziale, custodia chiavi e valutazione del rischio rimangono obbligatorie.
 
 **Stato: guida operativa di sicurezza.** Il [rollout del guard identità](cf03-recovery-identity-rollout.md) è completato in fase armed; usare i gate e il readback del provider corrente. Il cutover fitness v2 è stato autorizzato e distribuito il 12/12. Le prove a freddo qui sotto riguardano fixture sintetiche, non una nuova apertura da eseguire. Continuità delle decisioni irreversibili e recuperabilità essenziale restano da attestare per l'accettazione funzionale completa e per eventuali nuove operazioni protette.
-Perimetro: backend Workers/D1 candidato, registro di revoca indipendente e
+Perimetro: backend Workers/D1, registro di revoca indipendente e
 chiavi cloud. Fonte degli invarianti: `AGENTS.md`,
 `.agents/rules/backup-and-portability.md`,
 `.agents/rules/secure-storage.md` e [Recovery: lavori aperti](current-guide.md#lavori-ancora-aperti).
