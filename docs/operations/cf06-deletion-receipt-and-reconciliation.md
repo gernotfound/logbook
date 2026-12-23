@@ -6,7 +6,7 @@
 
 Nessuna nuova migrazione di utenti o dati pre-lancio. Recovery è armed; il provisioning CF-06 è concluso. Le verifiche riguardano il percorso corrente e i residui effettivi, non la ripetizione del rollout.
 
-**Lifecycle configurato e percorso pubblico montato; collaudo end-to-end reale non completato.** Questo documento riguarda la cancellazione completa dell'account; revoca dei soli dati salute, esportazione e pulizia del dispositivo sono operazioni distinte. Contratto normativo: [CF-06](../../.agents/rules/account-cf06-erasure.md). Registro servizi: [inventario](external-services-register.md).
+**Lifecycle configurato e percorso pubblico montato; collaudo end-to-end reale parziale.** Questo documento riguarda la cancellazione completa dell'account; revoca dei soli dati salute, esportazione e pulizia del dispositivo sono operazioni distinte. Contratto normativo: [CF-06](../../.agents/rules/account-cf06-erasure.md). Registro servizi: [inventario](external-services-register.md).
 
 ## Ordine di attivazione e collaudo — STOP prima di chiedere login
 
@@ -41,7 +41,7 @@ autorizza per deduzione il successivo step di scrittura.
    autorizzate; disabilitare eventuali trigger/permessi temporanei senza alterare la configurazione ordinaria, verificare le due D1 e
    i Worker, conservare nella PR/issue le prove con SHA, run, readback e data
    secondo la [guida operativa](current-guide.md#dove-conservare-le-prove),
-   quindi aggiornare [cancellazione account (#1063)](https://github.com/gernotfound/logbook/issues/1063).
+   quindi aggiornare [cancellazione account: lavori aperti](current-guide.md#lavori-ancora-aperti).
 
 ## Provisioning minimo del runner
 
@@ -97,11 +97,11 @@ Se la chiamata DELETE restituisce timeout, 429, corpo incompleto o perde la risp
 
 Il trigger SQL 0021 ammette questa prova firmata al posto dell'ACK HTTP mancante, **non** al posto dei vincoli di completamento esistenti. Il job deve rileggere Kinde con GET esatto `absent`, riverificare cancellazione applicativa/ADK, deny indipendente e generazione Recovery, lease ed epoch correnti. Se il webhook manca, è invalido o non è correlabile, resta `provider-reconciliation-required`; non esiste inserimento manuale di un falso ACK. La regressione sintetica attraversa il gateway e il Worker con JWT firmato, altro owner, token alterato, evento vecchio, duplicato, scrittura D1 con risposta persa e finalizzazione senza secondo DELETE. **La prova locale non certifica il comportamento dei webhook reali** né l'ordine o la consegna dei loro eventi: servirà un account sintetico autorizzato e inventariato. [Kinde webhook e firma](https://docs.kinde.com/integrate/webhooks/add-manage-webhooks/) · [Evento, retry e idempotenza](https://docs.kinde.com/integrate/webhooks/about-webhooks/).
 
-**Procedura operativa sicura:** mantenere le lane in pausa prima di intervenire, preservare D1/Recovery e inventariare il solo owner autorizzato senza stampare subject/cookie/credenziali. Verificare slot webhook disponibile, destinazione HTTPS esatta, firma/JWKS del tenant, contatori dei fallimenti e disponibilità delle quote. Dopo aver riverificato sul provider lo schema applicativo effettivo (readback 04/12: `0023`) e i trigger introdotti dalla `0021`, abilitare prima il flag sul Worker privato e **solo con GO separato** registrare su Kinde esclusivamente l'evento `user.deleted`; la semplice route pubblica è priva di effetto senza flag e firma valida. Non usare il vecchio Audit log Kinde Free, che non documenta la cancellazione, come ACK autonomo. Se webhook perso o scaduto, conservare lo stato non terminale e ricorrere all'assistenza con evidenza provider indipendente. [Audit Kinde](https://docs.kinde.com/manage-users/view-activity/view-audit-log/).
+**Procedura operativa sicura:** mantenere le lane in pausa prima di intervenire, preservare D1/Recovery e inventariare il solo owner autorizzato senza stampare subject/cookie/credenziali. Verificare slot webhook disponibile, destinazione HTTPS esatta, firma/JWKS del tenant, contatori dei fallimenti e disponibilità delle quote. Dopo aver riverificato sul provider lo schema applicativo effettivo e i trigger introdotti dalla `0021`, abilitare prima il flag sul Worker privato e **solo con GO separato** registrare su Kinde esclusivamente l'evento `user.deleted`; la semplice route pubblica è priva di effetto senza flag e firma valida. Non usare il vecchio Audit log Kinde Free, che non documenta la cancellazione, come ACK autonomo. Se webhook perso o scaduto, conservare lo stato non terminale e ricorrere all'assistenza con evidenza provider indipendente. [Audit Kinde](https://docs.kinde.com/manage-users/view-activity/view-audit-log/).
 
 ## Cancellazione ordinata dal titolare
 
-**Stato 23/12/2026: 0030 applicata ([readback](https://github.com/gernotfound/logbook/actions/runs/51309101415)), Workflow distribuito, interruttore assente (nessun nuovo ordine possibile). Prova con account fittizio non attestata: ripartire dal passo 4.** [Contratto](../../.agents/rules/account-cf06-erasure.md). Serve al PO per eliminare account e dati di altri utenti da Cloudflare, senza pagine nella PWA.
+**Stato 23/12/2026: 0030 applicata ([readback](https://github.com/gernotfound/logbook/actions/runs/51309101415)), Workflow distribuito, interruttore assente (nessun nuovo ordine possibile). Il 23/12 due residui di prova, già assenti da Kinde, sono stati eliminati con esito terminale verificato. Resta la prova del passo 5 con un’identità ancora presente su Kinde.** [Contratto](../../.agents/rules/account-cf06-erasure.md). Serve al PO per eliminare account e dati di altri utenti da Cloudflare, senza pagine nella PWA.
 
 **Non eliminare utenti dalla dashboard Kinde:** Kinde deve essere l'ultima. Un'eliminazione manuale lascia dati cifrati e chiavi in D1 (un "residuo").
 

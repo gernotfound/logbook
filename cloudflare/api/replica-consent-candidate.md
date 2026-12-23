@@ -340,7 +340,7 @@ complete rights-only archive export, a final erasure receipt or proof that
 the lifecycle has run on Production. Missing migrations, an unavailable D1
 or an ambiguous readback must still fail closed.
 
-**Current acceptance boundary:** public fitness v2 is deployed. Rights-only export, terminal erasure, reacceptance, KEK recoverability, account deletion, actual session/consent lifecycle, multi-device recovery and capacity still require independent evidence under #1063. No pre-launch data transfer, no new cutover, no destructive Production fixtures.
+**Current acceptance boundary:** public fitness v2 is deployed. Rights-only export, terminal erasure, reacceptance, KEK recoverability, account deletion, actual session/consent lifecycle, multi-device recovery and capacity still require independent evidence ([lavori ancora aperti](../../docs/operations/current-guide.md#lavori-ancora-aperti)). No pre-launch data transfer, no new cutover, no destructive Production fixtures.
 
 ## CF-05 — candidate ADK/KEK custody in Workers/D1 (historical implementation baseline)
 

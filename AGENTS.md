@@ -147,7 +147,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 1. **MUST:** branch dedicato da `main` verificato; mai push diretto/bypass su `main`.
 2. **MUST:** aprire una PR draft quando esiste un insieme coerente da verificare; mantenerla draft durante sviluppo, CI e correzioni. Renderla pronta solo dopo la validazione finale e nei limiti del mandato.
-3. **MUST:** prima del candidato finale includere il bump applicativo previsto per lo squash merge: da major 2 a `3.0.0` in questa transizione, poi `MAJOR.MINOR.(PATCH+1)`, con i due campi root di `package-lock.json` coerenti. Calcolarlo dal vero main remoto; non incrementare per ogni commit intermedio.
+3. **MUST:** prima del candidato finale includere il bump applicativo previsto per lo squash merge: `MAJOR.MINOR.(PATCH+1)`, con i due campi root di `package-lock.json` coerenti. Calcolarlo dal vero main remoto; non incrementare per ogni commit intermedio.
 4. **MUST:** un merge concorrente richiede controllo del delta, ricalcolo della versione e rivalidazione del nuovo SHA. Non applicare bump dopo la CI o un'eventuale review né introdurre commit automatici su main.
 5. **MUST:** rivedere il diff completo, risolvere blocker e conversazioni aperte sul candidato esatto. Squash merge autonomo solo quando autorizzato e con i gate effettivamente richiesti soddisfatti; non imporre review indipendenti supplementari per prassi e rispettare le approvazioni richieste dal ruleset o dal mandato esplicito.
 

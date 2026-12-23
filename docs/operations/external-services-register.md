@@ -1,6 +1,6 @@
 # Servizi esterni — perimetro e fonti di verità
 
-**Scopo:** indicare quali fornitori fanno parte del sistema e quali verifiche richiedono. Non è un diario di deploy, una fotografia live né un'autorizzazione a modificare Production. Il processo e i limiti sono in [AGENTS.md](../../AGENTS.md), nelle [regole servizi esterni](../../.agents/rules/external-services.md) e nella [guida operativa](current-guide.md); le attività e i gate nell'[issue #1063](https://github.com/gernotfound/logbook/issues/1063).
+**Scopo:** indicare quali fornitori fanno parte del sistema e quali verifiche richiedono. Non è un diario di deploy, una fotografia live né un'autorizzazione a modificare Production. Il processo e i limiti sono in [AGENTS.md](../../AGENTS.md), nelle [regole servizi esterni](../../.agents/rules/external-services.md) e nella [guida operativa](current-guide.md); le attività e i gate nei [lavori ancora aperti](current-guide.md#lavori-ancora-aperti).
 
 ## Fornitori e responsabilità
 
@@ -16,7 +16,7 @@
 
 ## Vincoli da non perdere
 
-- Pubblico: ospite locale e account Kinde con [sync P4](../../.agents/rules/account-online-sync.md). L’ammissione fitness v2 è un controllo di accesso, non la versione sync. Il binding `D1_API` non autorizza da solo le route sanitarie. Rilascio e verifiche: [guida](current-guide.md) e #1063.
+- Pubblico: ospite locale e account Kinde con [sync P4](../../.agents/rules/account-online-sync.md). L’ammissione fitness v2 è un controllo di accesso, non la versione sync. Il binding `D1_API` non autorizza da solo le route sanitarie. Rilascio e verifiche: [guida](current-guide.md).
 - Dati salute cifrati e chiavi device/cloud indipendenti; niente salute in chiaro su server, nessun ACK presunto, nessuna cancellazione Kinde prima dell'attestazione server. Recovery D1 non è un backup generale né un ambiente di test.
 - Decisione PO 09–10/12/2026: nessuna nuova sottoscrizione, R2 escluso anche con quota gratuita a consumo. Priorità al percorso funzionale; hardening aggiuntivo dopo i gate essenziali.
 - DNS, OAuth/posta Production, IAM, credenziali, segreti, dati live, billing, dismissioni e restore richiedono autorizzazioni specifiche. La documentazione non sostituisce un readback provider.

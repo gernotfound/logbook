@@ -406,7 +406,7 @@ La policy business di `mergeUserData()` conserva l'unione deduplicata degli arra
 
 ## Offline e riconnessione
 
-**Decisione PO 14/12/2026 — comportamento richiesto, non attestazione del rilascio.** Sostituisce le precedenti regole di operatività offline del diario account. Verificare #1063 e HEAD/provider per sapere se è candidato, integrato, distribuito o collaudato. Non riaprire un writer account offline per conformarsi a vecchie istruzioni, test o testi pubblici.
+**Decisione PO 14/12/2026 — comportamento richiesto, non attestazione del rilascio.** Sostituisce le precedenti regole di operatività offline del diario account. Verificare HEAD, guida operativa e provider per sapere se è candidato, integrato, distribuito o collaudato. Non riaprire un writer account offline per conformarsi a vecchie istruzioni, test o testi pubblici.
 
 - **Guest:** operatività locale offline completa, owner/generazione e consenso locale indipendenti. Nessuna nuova dipendenza da account o rete.
 - **Account:** connessione e readiness trusted per aprire il diario e creare nuove modifiche, anche bozze ed import/restore. Disconnessione osservata sospende vista/editor e invalida il permesso di editing; riconnessione richiede nuova prova sessione/consenso/owner e archivio. `navigator.onLine` falso è un rifiuto, vero non prova accessibilità del backend, validità di sessione o ACK. Non promettere rilevazione istantanea di guasti di rete non osservati. Se un salvataggio ammesso online non raggiunge il backend, classificare l'esito con le prove del journal/receipt e sospendere nuovi intenti fino a nuova readiness. Non usare il segnale di rete come prova di assenza di commit.
