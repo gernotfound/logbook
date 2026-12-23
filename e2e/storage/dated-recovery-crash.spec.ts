@@ -11,8 +11,6 @@ const canonicalPrefix = 'logbook:v2:guest:sealed:draft:measurement:';
 
 async function openIsolatedProfile(directory: string): Promise<BrowserContext> {
   const context = await chromium.launchPersistentContext(directory, { headless: true, baseURL: origin });
-  // The device already passed the invite page.
-  await context.addInitScript(() => localStorage.setItem('logbook_invite_entered', 'true'));
   await context.route('**/*', route => {
     try {
       if (new URL(route.request().url()).origin === origin) return route.continue();

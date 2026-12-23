@@ -67,7 +67,7 @@ function renderAccount(isGuest = false) {
     );
 }
 
-// The device already passed the invite page; KindeInviteGate.test.tsx covers it.
+// The device already accepted an invite code; KindeInviteGate.test.tsx covers it.
 beforeEach(() => localStorage.setItem('logbook_invite_entered', 'true'));
 
 describe('shared Kinde session → candidate account entry', () => {

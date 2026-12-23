@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { verified } from './KindeAccountEntryTestFixture';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
+import { submitKindeHostedSignIn } from '../../lib/auth/kindeCandidateClient';
 import { KindeAccountEntry } from './KindeAccountEntry';
 
 const ENTERED = 'logbook_invite_entered';
@@ -26,7 +27,7 @@ beforeEach(() => {
     window.history.replaceState(null, '', '/');
 });
 
-describe('invite page', () => {
+describe('invite code', () => {
     it('asks for the code only to register, never to sign in or use the guest mode', async () => {
         let status = 403;
         const { inviteCalls } = backend(() => new Response(null, { status }));
@@ -77,7 +78,17 @@ describe('invite page', () => {
         await waitFor(() => expect(window.location.search).toBe('?tab=training'));
         expect(localStorage.getItem(ENTERED)).toBeNull();
         await enter('ABCD-EFGH-JKMN');
-        await screen.findByRole('button', { name: 'Accedi al tuo account' });
+        fireEvent.click(await screen.findByRole('button', { name: 'Accedi al tuo account' }));
+        expect(submitKindeHostedSignIn).toHaveBeenLastCalledWith(document, expect.any(Function), 'login');
+    });
+
+    it('lets a person refused with the wrong credentials choose other ones', async () => {
+        window.history.replaceState(null, '', '/?invito=non-associato');
+        render(<KindeAccountEntry identityOnly />);
+        expect((await screen.findByRole('alert')).textContent).toContain('Se hai già un account');
+        fireEvent.click(screen.getByRole('button', { name: 'Accedi' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Accedi al tuo account' }));
+        expect(submitKindeHostedSignIn).toHaveBeenLastCalledWith(document, expect.any(Function), 'other-account');
     });
 
     it('offline: a device without a code can still enter as guest', async () => {
