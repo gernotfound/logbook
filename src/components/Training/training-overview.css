@@ -10,6 +10,7 @@
 }
 
 .workout-timer {
+  --timer-display-size: 1.875rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -26,7 +27,9 @@
 .workout-timer .timer-display {
   display: block;
   color: var(--primary-color);
-  font: 600 1.875rem/1.1 var(--font-family, -apple-system, BlinkMacSystemFont, sans-serif);
+  font-family: var(--font-family, -apple-system, BlinkMacSystemFont, sans-serif);
+  font-weight: 600;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
   letter-spacing: -.04em;
 }
@@ -191,7 +194,7 @@
   .workout-report-page { padding: .75rem; }
   .workout-timer .timer-controls { gap: .25rem; }
   .workout-timer .timer-btn { width: 2.75rem; min-width: 2.75rem; }
-  .workout-timer .timer-display { font-size: var(--font-size-display-md); }
+  .workout-timer { --timer-display-size: var(--font-size-display-md); }
 }
 
 @media (prefers-reduced-motion: reduce) {

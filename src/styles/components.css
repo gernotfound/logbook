@@ -191,7 +191,7 @@ details[open] > .technique-summary::after {
 }
 
 .timer-display {
-    font-size: var(--font-size-timer);
+    font-size: var(--timer-display-size, var(--font-size-timer));
     font-weight: 700;
     font-family: var(--font-system);
     font-variant-numeric: tabular-nums;
