@@ -35,10 +35,10 @@ describe('RISK-02: Legal Consent Lifecycle', () => {
     };
 
     it('richiede un nuovo consenso quando una versione legale precedente non coincide', () => {
-        expect(LEGAL_VERSIONS.privacy).toBe('1.3.11-draft.1');
+        expect(LEGAL_VERSIONS.privacy).toBe('2.0.0');
         expect(needsLegalUpdate({ ...mockConsent, privacyVersion: '1.3.10' })).toBe(true);
         expect(needsLegalUpdate({ ...mockConsent, privacyVersion: '1.3.3' })).toBe(true);
-        expect(LEGAL_VERSIONS.terms).toBe('1.2.7-draft.1');
+        expect(LEGAL_VERSIONS.terms).toBe('2.0.0');
         expect(needsLegalUpdate({ ...mockConsent, termsVersion: '1.2.6' })).toBe(true);
         expect(needsLegalUpdate({ ...mockConsent, termsVersion: '1.2.1' })).toBe(true);
         expect(needsLegalUpdate({
@@ -178,7 +178,7 @@ describe('RISK-02: ConsentOverlay UI Behavior', () => {
     it('presenta eta, informativa e termini senza dichiarare conformita legale', () => {
         render(<ConsentOverlay />);
         expect(screen.getByText(/almeno 18 anni/i)).toBeDefined();
-        expect(screen.getByText(/Privacy e Termini sono bozze con informazioni da completare/)).toBeDefined();
+        expect(screen.queryByText(/bozz|fase di prova/i)).toBeNull();
         expect(screen.getByRole('button', { name: /Informativa sulla Privacy/i })).toBeDefined();
         expect(screen.getByRole('button', { name: /Termini e Condizioni/i })).toBeDefined();
         expect(screen.queryByText(/essere conformi/i)).toBeNull();
@@ -193,12 +193,11 @@ describe('RISK-02: ConsentOverlay UI Behavior', () => {
         expect(policy).toContain('non li utilizziamo per pubblicità personalizzata');
     });
 
-    it('descrive le statistiche native e segnala il versionamento redazionale incompleto', () => {
+    it('descrive le statistiche native e riporta la versione definitiva', () => {
         render(<PrivacyPolicy onClose={vi.fn()} />);
         const policy = screen.getByRole('dialog', { name: 'Informativa sulla privacy' }).textContent ?? '';
-        expect(policy).toContain('BOZZA NON APPROVATA');
-        expect(policy).toContain('[DA COMPLETARE — V-01:');
-        expect(policy).toContain('Versione di prova ' + LEGAL_VERSIONS.privacy);
+        expect(policy).not.toMatch(/BOZZA|DA COMPLETARE|Versione di prova/);
+        expect(policy).toContain('Versione ' + LEGAL_VERSIONS.privacy);
         expect(policy).toContain('statistiche aggregate di base');
         expect(policy).toContain('Non aggiungiamo strumenti di tracciamento delle visite');
         expect(policy).not.toContain('Cloudflare Web Analytics');
@@ -237,9 +236,8 @@ describe('RISK-02: ConsentOverlay UI Behavior', () => {
     it('identifica il gestore e il contatto privacy nei termini aggiornati', () => {
         render(<TermsAndConditions onClose={vi.fn()} />);
         const dialog = screen.getByRole('dialog', { name: 'Termini e condizioni' });
-        expect(dialog.textContent).toContain('BOZZA NON APPROVATA');
-        expect(dialog.textContent).toContain('[DA COMPLETARE — V-02:');
-        expect(dialog.textContent).toContain('Versione di prova ' + LEGAL_VERSIONS.terms);
+        expect(dialog.textContent).not.toMatch(/BOZZA|DA COMPLETARE|Versione di prova/);
+        expect(dialog.textContent).toContain('Versione ' + LEGAL_VERSIONS.terms);
         expect(screen.getByText('Gerardo Califano')).toBeDefined();
         expect(screen.getByRole('link', { name: 'thelogbook.privacy@gmail.com' }).getAttribute('href')).toBe('mailto:thelogbook.privacy@gmail.com');
         expect(screen.getByText(/avvia la cancellazione dei dati fitness e delle relative chiavi cloud/)).toBeDefined();

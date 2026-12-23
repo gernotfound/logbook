@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
 import { PUBLIC_D1_ROUTES, RETIRED_ACCOUNT_SYNC_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 
 const about = readFileSync('public/about.html', 'utf8');
@@ -39,8 +40,6 @@ void test('public documents are static, correctly labeled and linked for Google 
     assert.match(document, /Google/);
     assert.match(document, /Amazon Web Services/);
     assert.match(document, /12 mesi/);
-    assert.match(document, /BOZZA NON APPROVATA/);
-    assert.match(document, /\[DA COMPLETARE — V-01:/);
     assert.doesNotMatch(document, /in sviluppo|lavori in corso|in preparazione|\[VERIFY/i);
   }
   assert.match(privacy, /non vengono venduti/);
@@ -65,24 +64,24 @@ void test('public documents are static, correctly labeled and linked for Google 
     assert.ok(normalizedPublic.toLowerCase().includes(phrase.toLowerCase()), 'public terms: ' + phrase);
     assert.ok(normalizedInApp.toLowerCase().includes(phrase.toLowerCase()), 'in-app terms: ' + phrase);
   }
-  // A draft has its own test-only identifier and is not a definitive notice.
+  // Definitive notices: no draft marker, and both renderings carry the same version and effective date
+  // (the PO keeps the date as a placeholder until the service opens to users).
   const privacyVersion = legalVersions.match(/privacy:\s*"([^"]+)"/)?.[1];
   const termsVersion = legalVersions.match(/terms:\s*"([^"]+)"/)?.[1];
   assert.ok(privacyVersion && termsVersion);
-  for (const [html, app, version, prefix, expected] of [
-    [privacy, appPrivacy, privacyVersion, 'V-01', 11],
-    [terms, appTerms, termsVersion, 'V-02', 2],
-  ]) {
-    const placeholders = document => [...document.matchAll(/\[DA COMPLETARE — ([A-Z]-\d+):[^\]]+\]/g)].map(match => match[0]);
-    assert.deepEqual(placeholders(html), placeholders(app));
-    assert.equal(placeholders(html).length, expected + 1);
-    assert.ok(placeholders(html)[0].startsWith('[DA COMPLETARE — ' + prefix + ':'));
+  for (const [html, app, version] of [[privacy, appPrivacy, privacyVersion], [terms, appTerms, termsVersion]]) {
+    assert.match(version, /^\d+\.\d+\.\d+$/);
+    const heading = document => document.match(/Versione (\S+) · In vigore dal (\d{1,2} [a-z]+ \d{4}|\[data da stabilire\])/);
+    assert.equal(heading(html)?.[1], version);
+    assert.equal(heading(html)?.[0], heading(app)?.[0]);
+    const body = document => [...document.matchAll(/<(p|li)(?: class="lead")?>(.*?)<\/\1>/g)]
+      .map(match => JSDOM.fragment(match[2]).textContent.trim());
+    assert.ok(body(html).length > 20);
+    assert.deepEqual(body(html), body(app));
     for (const document of [html, app]) {
-      assert.match(document, /BOZZA NON APPROVATA/);
-      assert.match(version, /-draft\.\d+$/);
-      assert.ok(document.includes('Versione di prova ' + version));
-      assert.ok(!document.includes('Versione ' + version));
-      assert.doesNotMatch(document, /Versione \{LEGAL_VERSIONS\.|30 novembre 2026/);
+      // PO 23/12/2026: personal project and possible data loss, without waiving legal duties.
+      assert.match(document, /progetto personale e amatoriale[\s\S]*?perdita di dati[\s\S]*?non riduce i tuoi diritti né gli obblighi del (?:gestore|titolare)/);
+      assert.doesNotMatch(document, /BOZZA|DA COMPLETARE|DA VALIDARE|Versione di prova|draft|\{LEGAL_VERSIONS\./);
     }
   }
   for (const document of [terms, appTerms]) {
