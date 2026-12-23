@@ -1,4 +1,3 @@
-import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, fireEvent, renderHook, cleanup } from '@testing-library/react';
 import { renderWithReadyGuest, emptyUserData, idbStore } from '../../setup';
@@ -15,8 +14,6 @@ import { protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync
 describe('Ad-hoc workout exercises', () => {
     describe('Feature coverage', () => {
     beforeEach(async () => {
-        window.localStorage.clear();
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '1');
         useAppStore.getState().resetStore();
         useAppStore.setState({ dataOwner: captureSession().owner });
         vi.clearAllMocks();
@@ -24,7 +21,6 @@ describe('Ad-hoc workout exercises', () => {
 
     afterEach(() => {
         cleanup();
-        window.localStorage.clear();
         useAppStore.getState().resetStore();
         vi.restoreAllMocks();
     });
@@ -224,8 +220,6 @@ describe('Ad-hoc workout exercises', () => {
 
     describe('Boundaries and corner cases', () => {
     beforeEach(async () => {
-        window.localStorage.clear();
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '1');
         useAppStore.getState().resetStore();
         useAppStore.setState({ dataOwner: captureSession().owner });
         vi.clearAllMocks();
@@ -233,7 +227,6 @@ describe('Ad-hoc workout exercises', () => {
 
     afterEach(() => {
         cleanup();
-        window.localStorage.clear();
         useAppStore.getState().resetStore();
         vi.restoreAllMocks();
     });
@@ -317,7 +310,6 @@ describe('Ad-hoc workout exercises', () => {
 
             it('T2.6.4: Cardio input derives speed from stored distance and edited time', async () => {
                 await prepareUnlockedTestArchive('guest');
-                localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '3');
                 const libDef = { id: 'ex_bike', name: 'Cyclette', trackingType: 'cardio' as const };
                 const exItem = {
                     exId: 'ex_bike',
@@ -373,9 +365,6 @@ describe('Ad-hoc workout exercises', () => {
 
                 const owner = captureSession().owner;
                 const initialData = { ...emptyUserData, history: originalHistory, activeWorkout: null };
-                if (owner.startsWith('user:')) {
-                    localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
-                }
                 await initializeLocal(owner, initialData);
                 const persistedHistoryBefore = (await readLocal(owner))?.data.history;
                 useAppStore.setState({ userData: initialData, dataOwner: owner, localWorkout: null });

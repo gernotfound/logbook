@@ -1,4 +1,3 @@
-import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook } from '@testing-library/react';
 import { BufferedWorkoutScope } from '../../../src/components/UI/bufferedWorkoutScope';
@@ -43,7 +42,6 @@ describe('advanced workout segment identity across removal and draft recovery', 
             localPersistenceBlocked: false, syncHealth: 'synced',
             syncPresentation: 'normal', saveError: null,
         });
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '3');
     });
     afterEach(() => {
         useAppStore.setState({ localWorkout: null });
@@ -222,7 +220,6 @@ describe('cardio set identity and buffered draft recovery', () => {
         vi.clearAllMocks();
         useAppStore.setState({ localWorkout: { id: workoutId } as WorkoutSession,
             localPersistenceBlocked: false, syncHealth: 'synced', saveError: null });
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '3');
     });
     afterEach(() => {
         useAppStore.setState({ localWorkout: null });
@@ -306,7 +303,6 @@ describe('F-001 — stable exercise instance recovery with shared catalog editor
             localPersistenceBlocked: false, syncHealth: 'synced',
             syncPresentation: 'normal', saveError: null,
         });
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '3');
     });
     afterEach(() => {
         useAppStore.setState({ localWorkout: null });

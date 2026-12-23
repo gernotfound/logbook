@@ -6,11 +6,11 @@ import { UserDataSchema } from '../../../src/lib/schema';
 import type { WorkoutSession, UserData } from '../../../src/types';
 import { captureSession } from '../../../src/lib/sync/session';
 import TrainingSession from '../../../src/components/Training/TrainingSession';
-import { localStorageMock } from '../../setup';
 import { AuthContext, defaultAuthContext } from '../../../src/contexts/AuthContextDef';
+import { persistWorkoutSnapshot } from '../../../src/lib/sync/workoutDeviceSnapshot';
 
 export const renderOwnedWorkoutSession = () => render(
-    <AuthContext.Provider value={{ ...defaultAuthContext, currentUser: auth.currentUser, isGuest: false }}>
+    <AuthContext.Provider value={{ ...defaultAuthContext, isGuest: true }}>
         <TrainingSession />
     </AuthContext.Provider>,
 );
@@ -27,40 +27,13 @@ export function userData(data: Partial<UserData>): UserData {
     return UserDataSchema.parse(data) as unknown as UserData;
 }
 
-// These recovery cases simulate device copies written by the current account
-// writer, not unsupported account snapshots from the pre-launch PWA.
-export function seedCurrentDeviceWorkout(owner: string, snapshot: WorkoutSession): void {
-    const marker = `logbook:v2:${owner}:health-consent-generation`;
-    if (owner.startsWith('user:') && localStorage.getItem(marker) === null) {
-        localStorage.setItem(marker, '1');
-    }
-    persistPlainWorkoutSnapshot(snapshot, owner);
-}
-
-export function advanceConsentAfterGuardRead(marker: string, next: string) {
-    const prior = localStorageMock.getItem.getMockImplementation();
-    if (!prior) throw new Error('Storage test implementation missing');
-    let advanced = false;
-    localStorageMock.getItem.mockImplementation((key: string) => {
-        const value = prior(key);
-        if (key === marker && !advanced) {
-            advanced = true;
-            // Simulate another tab publishing consent immediately after our guard read.
-            localStorage.setItem(marker, next);
-        }
-        return value;
-    });
-    return {
-        advanced: () => advanced,
-        restore: () => localStorageMock.getItem.mockImplementation(prior),
-    };
-}
+export const seedCurrentDeviceWorkout = (owner: string, snapshot: WorkoutSession): void =>
+    persistWorkoutSnapshot(snapshot, owner);
 
 export let owner: string;
 
 export function installWorkoutLifecycleFixture() {
         beforeEach(() => {
-            localStorage.clear();
             vi.clearAllMocks();
             // A failed case must not leave one-shot dialog outcomes for later tests.
             vi.mocked(useDialogStore.getState().showConfirm).mockReset().mockResolvedValue(true);

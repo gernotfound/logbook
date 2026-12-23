@@ -1,5 +1,5 @@
 import { it, expect, vi } from 'vitest';
-import { startGuestSession } from '../guestSession';
+import { startGuestSession } from '../../guestSession';
 import type { ReloadSuiteContext } from './reloadBarrier.test';
 
 export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {

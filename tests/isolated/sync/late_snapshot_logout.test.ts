@@ -9,7 +9,7 @@ import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepositor
 import { writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { LocalVaultLockedError, lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
-import { startGuestSession } from '../guestSession';
+import { startGuestSession } from '../../guestSession';
 import type { UserData } from '../../../src/types';
 
 const data = (height: number) => UserDataSchema.parse({ profile: { height: String(height) } }) as unknown as UserData;

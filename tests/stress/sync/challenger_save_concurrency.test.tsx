@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { UserData } from '../../../src/types';
 import { idbStore } from '../../setup';
+import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
 
 describe('Concurrent save rejection and durability', () => {
     describe('R3 Adversarial: Zustand saveUserData Concurrency & Promise Rejection Stress', () => {
@@ -43,7 +44,7 @@ describe('Concurrent save rejection and durability', () => {
         });
 
         it('BURST STRESS (50 Concurrent Calls - Success): debounces 50 rapid calls into exactly 1 DB write, resolves ALL 50 caller promises with freshest data', async () => {
-            const saveSpy = vi.spyOn(DB, 'saveUserData').mockResolvedValue({ ok: true, status: 'synced' });
+            const saveSpy = vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: true, status: 'synced' });
             const burstCount = 50;
             const promises: Promise<void>[] = [];
 
@@ -68,7 +69,7 @@ describe('Concurrent save rejection and durability', () => {
                 expect(results[i].status).toBe('fulfilled');
             }
 
-            // DB.saveUserData must have been called EXACTLY ONCE
+            // evaluateGuestJournal must have been called EXACTLY ONCE
             expect(saveSpy).toHaveBeenCalledTimes(1);
             // Must have received the 50th payload (freshest state)
             expect(saveSpy).toHaveBeenCalledWith(expect.objectContaining({
@@ -92,7 +93,7 @@ describe('Concurrent save rejection and durability', () => {
 
         it('BURST STRESS (50 Concurrent Calls - Rejection): when debounced DB write fails, ALL 50 caller promises reject with the identical error', async () => {
             const simulatedError = new Error('Simulated QuotaExceeded or Network Failure');
-            const saveSpy = vi.spyOn(DB, 'saveUserData').mockRejectedValueOnce(simulatedError);
+            const saveSpy = vi.mocked(evaluateGuestJournal).mockRejectedValueOnce(simulatedError);
             const burstCount = 50;
             const promises: Promise<void>[] = [];
 
@@ -125,7 +126,7 @@ describe('Concurrent save rejection and durability', () => {
 
         it('INTERLEAVED STRESS: alternates Fail -> Burst Success -> Burst Fail -> Null -> Success cleanly', async () => {
             // Stage 1: Single Failure
-            vi.spyOn(DB, 'saveUserData').mockRejectedValueOnce(new Error('Stage 1 Error'));
+            vi.mocked(evaluateGuestJournal).mockRejectedValueOnce(new Error('Stage 1 Error'));
             const p1 = useAppStore.getState().saveUserData(createMockUserData(1));
             const a1 = expect(p1).rejects.toThrow('Stage 1 Error');
             await vi.advanceTimersByTimeAsync(1100);
@@ -134,7 +135,7 @@ describe('Concurrent save rejection and durability', () => {
             expect(useAppStore.getState().syncing).toBe(false);
 
             // Stage 2: Burst of 5 Successes (recovers error state)
-            vi.spyOn(DB, 'saveUserData').mockResolvedValueOnce({ ok: true, status: 'synced' });
+            vi.mocked(evaluateGuestJournal).mockResolvedValueOnce({ ok: true, status: 'synced' });
             const p2_burst = Array.from({ length: 5 }, (_, idx) => 
                 useAppStore.getState().saveUserData(createMockUserData(10 + idx))
             );
@@ -151,7 +152,7 @@ describe('Concurrent save rejection and durability', () => {
 
             // Stage 3: Burst of 10 Failures
             const stage3Err = new Error('Stage 3 Documenti Timeout');
-            vi.spyOn(DB, 'saveUserData').mockRejectedValueOnce(stage3Err);
+            vi.mocked(evaluateGuestJournal).mockRejectedValueOnce(stage3Err);
             const p3_burst = Array.from({ length: 10 }, (_, idx) => 
                 useAppStore.getState().saveUserData(createMockUserData(20 + idx))
             );
@@ -176,7 +177,7 @@ describe('Concurrent save rejection and durability', () => {
             expect(useAppStore.getState().syncing).toBe(false);
 
             // Stage 5: Final Single Success
-            vi.spyOn(DB, 'saveUserData').mockResolvedValueOnce({ ok: true, status: 'synced' });
+            vi.mocked(evaluateGuestJournal).mockResolvedValueOnce({ ok: true, status: 'synced' });
             const p5 = useAppStore.getState().saveUserData(createMockUserData(100));
             await vi.advanceTimersByTimeAsync(1100);
             await expect(p5).resolves.toEqual({ ok: true, status: 'synced' });

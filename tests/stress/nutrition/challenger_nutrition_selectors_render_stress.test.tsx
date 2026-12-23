@@ -70,7 +70,6 @@ describe('Challenger 2: Zustand Fine-Grained Selectors & Background Render Isola
     };
 
     beforeEach(async () => {
-        localStorage.setItem('logbook:v2:guest:health-consent-generation', '1');
         vi.clearAllMocks();
         useAppStore.setState({
             userData: JSON.parse(JSON.stringify(initialTestUserData)),

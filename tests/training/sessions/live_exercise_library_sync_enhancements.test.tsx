@@ -1,4 +1,3 @@
-import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup } from '@testing-library/react';
 import { renderWithReadyGuest, emptyUserData } from '../../setup';
@@ -14,7 +13,6 @@ describe('Live session exercise library updates', () => {
     describe('Feature coverage', () => {
     beforeEach(async () => {
         window.localStorage.clear();
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '1');
         useAppStore.getState().resetStore();
         useAppStore.setState({ dataOwner: captureSession().owner });
         vi.clearAllMocks();
@@ -182,7 +180,6 @@ describe('Live session exercise library updates', () => {
     describe('Boundaries and corner cases', () => {
     beforeEach(async () => {
         window.localStorage.clear();
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '1');
         useAppStore.getState().resetStore();
         useAppStore.setState({ dataOwner: captureSession().owner });
         vi.clearAllMocks();

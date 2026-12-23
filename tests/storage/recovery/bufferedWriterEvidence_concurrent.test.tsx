@@ -16,7 +16,6 @@ describe.each(['input', 'textarea'] as const)('Buffered writer evidence: indepen
     it('quarantines unmarked encrypted account writer evidence even in consent epoch 1', async () => {
         const owner = captureSession().owner;
         expect(owner).toMatch(/^user:/);
-        localStorage.setItem(deviceKey('health-consent-generation', owner), '1');
         await prepareUnlockedTestArchive(owner);
         const witness = createBufferedWriterIntentName();
         const raw = JSON.stringify({

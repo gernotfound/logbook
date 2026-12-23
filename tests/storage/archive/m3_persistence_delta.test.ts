@@ -28,6 +28,7 @@ import { readLocal } from '../../../src/lib/sync/localRepository';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 import type { UserData, Exercise, Food, CatalogOverrides } from '../../../src/types';
+import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
 
 
 
@@ -61,7 +62,7 @@ describe('M3: Storage & Persistence Delta Isolation Suite', () => {
 
     afterEach(() => lockAllVaults());
 
-    describe('DB.saveUserData Delta Isolation', () => {
+    describe('evaluateGuestJournal Delta Isolation', () => {
         it('persists only custom exercises and foods even with a populated global catalog', async () => {
             const seed = getSeedCatalog();
             // Bundled launch seeds are intentionally empty. Use realistic
@@ -139,7 +140,7 @@ describe('M3: Storage & Persistence Delta Isolation Suite', () => {
                 activeWorkout: null
             };
 
-            expect(await DB.saveUserData(stateToSave)).toEqual({ ok: true, status: 'synced' });
+            expect(await evaluateGuestJournal(stateToSave)).toEqual({ ok: true, status: 'synced' });
 
             expect(mockBatch.commit).toHaveBeenCalled();
             expect(capturedUserDocData).toBeDefined();
@@ -219,7 +220,7 @@ describe('M3: Storage & Persistence Delta Isolation Suite', () => {
                 activeWorkout: null
             };
 
-            expect(await DB.saveUserData(stateToSave)).toEqual({ ok: true, status: 'synced' });
+            expect(await evaluateGuestJournal(stateToSave)).toEqual({ ok: true, status: 'synced' });
 
             expect(mockBatch.commit).toHaveBeenCalled();
             expect(capturedUserDocData).toBeDefined();
@@ -259,7 +260,7 @@ describe('M3: Storage & Persistence Delta Isolation Suite', () => {
             };
 
             // Should not throw and should still isolate deltas via getSeedCatalog fallback
-            expect(await DB.saveUserData(stateToSave)).toEqual({ ok: true, status: 'synced' });
+            expect(await evaluateGuestJournal(stateToSave)).toEqual({ ok: true, status: 'synced' });
 
             expect(mockBatch.commit).toHaveBeenCalled();
             expect(capturedUserDocData).toBeDefined();

@@ -1,9 +1,7 @@
 import { beforeEach, afterEach, describe, test, expect, vi } from 'vitest';
 import { screen, act } from '@testing-library/react';
-import { defaultMockUserData } from '../setup';
 import { useAppStore } from '../../src/store/useAppStore';
 import { clearSyncTimers } from '../../src/store/slices/createSyncSlice';
-import { commitDomainOperations, initializeLocal } from '../../src/lib/sync/localRepository';
 import { renderSettledApp, querySyncIndicator, setupSyncUiTest, teardownSyncUiTest } from './syncIndicatorUiFixture';
 
 // Each spec hoists its own external-boundary mocks before fixture module initialization.
@@ -117,52 +115,6 @@ describe('Sync UI — indicator', () => {
       });
 
 
-      test('T1.10d_R2: restart-style durable workout replay stays quiet while a workout is active', async () => {
-        const { container } = await renderSettledApp();
-        const owner = 'guest';
-        const workout = {
-          id: 'workout-replay-quiet',
-          routineName: 'Replay quiet',
-          exercises: [],
-        };
-
-        const baseData = { ...defaultMockUserData, activeWorkout: null };
-        await initializeLocal(owner, baseData);
-        await commitDomainOperations(owner, { type: 'active-workout.set', workout }, baseData);
-
-        await act(async () => {
-          useAppStore.setState({
-            userData: { ...defaultMockUserData, activeWorkout: workout },
-            localWorkout: workout,
-            syncing: false,
-            syncHealth: 'local-pending',
-            syncPresentation: 'normal',
-            saveError: null,
-          });
-        });
-
-        let resolveRemote!: (value: { ok: true; status: 'synced' }) => void;
-        vi.mocked(DB.saveUserData).mockImplementationOnce(() => new Promise<any>(resolve => {
-          resolveRemote = value => resolve(value);
-        }));
-
-        let replayPromise!: Promise<void>;
-        await act(async () => {
-          replayPromise = useAppStore.getState().flushPendingSyncs();
-          await Promise.resolve();
-        });
-
-        expect(useAppStore.getState().syncing).toBe(true);
-        expect(useAppStore.getState().syncPresentation).toBe('quiet-workout');
-        expect(querySyncIndicator(container)).toBeNull();
-
-        await act(async () => {
-          resolveRemote({ ok: true, status: 'synced' });
-          await replayPromise;
-        });
-
-        expect(useAppStore.getState().syncing).toBe(false);
-      });
     });
 
 

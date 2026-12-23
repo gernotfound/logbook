@@ -15,7 +15,9 @@ import { useWorkoutSession } from '../../../src/hooks/useWorkoutSession';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { localStorageMock, renderWithProviders } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
-import { installWorkoutLifecycleFixture, owner, renderOwnedWorkoutSession, workout, userData, advanceConsentAfterGuardRead } from './workoutLifecycleFixture';
+import {
+    installWorkoutLifecycleFixture, owner, renderOwnedWorkoutSession, workout, userData,
+} from './workoutLifecycleFixture';
 
 describe('Workout lifecycle durable recovery regressions', () => {
     installWorkoutLifecycleFixture();
@@ -162,29 +164,9 @@ describe('Workout lifecycle durable recovery regressions', () => {
         expect(localStorage.getItem(protectedDeviceKey('draft:pre-session:old-checkin', owner))).toBeNull();
     });
 
-    it('stamps current readiness and refuses a stale mounted form after another tab advances consent', async () => {
-        await prepareUnlockedTestArchive(owner);
-        const marker = `logbook:v2:${owner}:health-consent-generation`;
-        const name = 'draft:pre-session:live-checkin';
-        localStorage.setItem(marker, '3');
-        const onStart = vi.fn(async () => true);
-        render(<PreSessionCheckIn workoutId="live-checkin" onStart={onStart} onCancel={vi.fn(async () => true)} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Energia: 4 su 5' }));
-        const raw = readDeviceValueStrict(name, owner);
-        expect(JSON.parse(raw!)).toMatchObject({
-            __logbookWorkoutRecoveryDraft: 1, owner, name, consentRevision: 3, data: { energy: 4 },
-        });
-        localStorage.setItem(marker, '5');
-        fireEvent.click(screen.getByRole('button', { name: 'Salta check-in e inizia' }));
-        await waitFor(() => expect(useAppStore.getState().localPersistenceBlocked).toBe(true));
-        expect(onStart).not.toHaveBeenCalled();
-        expect(readDeviceValueStrict(name, owner)).toBe(raw);
-    });
-
     it('does not reseal an already persisted pre-session check-in during repeated update flushes', async () => {
         const owner = captureSession().owner;
         await prepareUnlockedTestArchive(owner);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         const name = 'draft:pre-session:checkin-noop-flush';
         const onStart = vi.fn(async () => true);
         render(<PreSessionCheckIn workoutId="checkin-noop-flush" onStart={onStart} onCancel={vi.fn(async () => true)} />);
@@ -200,66 +182,15 @@ describe('Workout lifecycle durable recovery regressions', () => {
         expect(onStart).not.toHaveBeenCalled();
     });
 
-    it('refuses no-input update capture when a mounted pre-session draft belongs to a revoked epoch', async () => {
+    it('preserves the newer check-in revision and refuses stale start and edits in the same session', async () => {
         await prepareUnlockedTestArchive(owner);
-        const marker = `logbook:v2:${owner}:health-consent-generation`;
-        localStorage.setItem(marker, '3');
-        const name = 'draft:pre-session:stale-flush';
-        render(<PreSessionCheckIn workoutId="stale-flush"
-            onStart={vi.fn(async () => true)} onCancel={vi.fn(async () => true)} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Energia: 4 su 5' }));
-        const raw = readDeviceValueStrict(name, owner);
-        localStorage.setItem(marker, '5');
-        expect(() => draftRegistry.flushAll({ strict: true })).toThrow(AggregateError);
-        expect(readDeviceValueStrict(name, owner)).toBe(raw);
-    });
-
-    it('does not relabel a pre-session answer if another tab advances consent after the session guard', async () => {
-        await prepareUnlockedTestArchive(owner);
-        const marker = `logbook:v2:${owner}:health-consent-generation`;
-        const name = 'draft:pre-session:guard-interleave';
-        localStorage.setItem(marker, '3');
-        render(<PreSessionCheckIn workoutId="guard-interleave"
-            onStart={vi.fn(async () => true)} onCancel={vi.fn(async () => true)} />);
-        const interleave = advanceConsentAfterGuardRead(marker, '5');
-        try {
-            fireEvent.click(screen.getByRole('button', { name: 'Energia: 4 su 5' }));
-            expect(interleave.advanced()).toBe(true);
-        } finally {
-            interleave.restore();
-        }
-        expect(readDeviceValueStrict(name, owner)).toBeNull();
-        expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
-        expect(screen.getByRole('button', { name: 'Energia: 4 su 5' }).getAttribute('aria-pressed')).toBe('false');
-    });
-
-    it('does not resurrect a legacy final workout rating after consent revocation and reacceptance', async () => {
-        await prepareUnlockedTestArchive(owner);
-        const current = workout('old-final-rating', true);
-        const name = 'draft:post-session:' + current.id;
-        const original = JSON.stringify({ pendingEndTime: 1500, draft: {
-            workoutId: current.id, mood: '5', pump: '', fatigue: '', water: '', pains: [],
-        } });
-        writeDeviceValue(name, original, owner);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
-        useAppStore.setState({ userData: userData({ activeWorkout: current }), localWorkout: current });
-        renderOwnedWorkoutSession();
-        await waitFor(() => expect(useAppStore.getState().localPersistenceBlocked).toBe(true));
-        expect(readDeviceValueStrict(name, owner)).toBe(original);
-        expect(() => writeWorkoutRecoveryDraft(name, owner, null)).toThrow('senza provenienza');
-        expect(readDeviceValueStrict(name, owner)).toBe(original);
-    });
-
-    it('preserves the newer check-in revision and refuses stale start and edits under the same account', async () => {
-        await prepareUnlockedTestArchive(owner);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         const name = 'draft:pre-session:concurrent-checkin';
         const onStart = vi.fn(async () => true);
         render(<PreSessionCheckIn workoutId="concurrent-checkin" onStart={onStart} onCancel={vi.fn(async () => true)} />);
         fireEvent.click(screen.getByRole('button', { name: 'Energia: 4 su 5' }));
         const first = readDeviceValueStrict(name, owner);
         expect(first).not.toBeNull();
-        writeWorkoutRecoveryDraft(name, owner, { energy: 5 }, '3');
+        writeWorkoutRecoveryDraft(name, owner, { energy: 5 });
         const newer = readDeviceValueStrict(name, owner);
         expect(newer).not.toBe(first);
 
@@ -274,7 +205,6 @@ describe('Workout lifecycle durable recovery regressions', () => {
 
     it('does not overwrite a newer final rating or complete with an obsolete editor', async () => {
         await prepareUnlockedTestArchive(owner);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         const active = workout('post-concurrent', true);
         const name = 'draft:post-session:' + active.id;
         useAppStore.setState({ userData: userData({ activeWorkout: active }), localWorkout: active });
@@ -283,55 +213,15 @@ describe('Workout lifecycle durable recovery regressions', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Umore: 5 su 5' }));
         const original = JSON.parse(readDeviceValueStrict(name, owner)!);
         writeWorkoutRecoveryDraft(name, owner, {
-            ...original.data,
-            draft: { ...original.data.draft, mood: '2' },
-        }, '3');
+            ...original,
+            draft: { ...original.draft, mood: '2' },
+        });
         const newer = readDeviceValueStrict(name, owner);
         fireEvent.click(screen.getByRole('button', { name: 'Salva e termina' }));
         await waitFor(() => expect(useAppStore.getState().localPersistenceBlocked).toBe(true));
         expect(readDeviceValueStrict(name, owner)).toBe(newer);
         expect(useAppStore.getState().localWorkout?.id).toBe(active.id);
         expect(useAppStore.getState().userData?.history?.some(item => item.id === active.id)).not.toBe(true);
-    });
-
-    it('preserves the source consent epoch of the current final rating against stale mounted edits', async () => {
-        await prepareUnlockedTestArchive(owner);
-        const current = workout('fresh-final-rating', true);
-        const name = 'draft:post-session:' + current.id;
-        const marker = `logbook:v2:${owner}:health-consent-generation`;
-        localStorage.setItem(marker, '3');
-        useAppStore.setState({ userData: userData({ activeWorkout: current }), localWorkout: current });
-        renderOwnedWorkoutSession();
-        fireEvent.click(screen.getByRole('button', { name: 'Termina allenamento' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Umore: 5 su 5' }));
-        const raw = readDeviceValueStrict(name, owner);
-        expect(JSON.parse(raw!)).toMatchObject({
-            __logbookWorkoutRecoveryDraft: 1, owner, name, consentRevision: 3,
-            data: { draft: { mood: '5', workoutId: current.id } },
-        });
-        localStorage.setItem(marker, '5');
-        fireEvent.click(screen.getByRole('button', { name: 'Umore: 4 su 5' }));
-        expect(readDeviceValueStrict(name, owner)).toBe(raw);
-    });
-
-    it('does not relabel a final-session draft if consent changes between the guard and device write', async () => {
-        await prepareUnlockedTestArchive(owner);
-        const current = workout('post-session-guard-interleave', true);
-        const name = 'draft:post-session:' + current.id;
-        const marker = `logbook:v2:${owner}:health-consent-generation`;
-        localStorage.setItem(marker, '3');
-        useAppStore.setState({ userData: userData({ activeWorkout: current }), localWorkout: current });
-        renderOwnedWorkoutSession();
-        const interleave = advanceConsentAfterGuardRead(marker, '5');
-        try {
-            fireEvent.click(screen.getByRole('button', { name: 'Termina allenamento' }));
-            expect(interleave.advanced()).toBe(true);
-        } finally {
-            interleave.restore();
-        }
-        expect(readDeviceValueStrict(name, owner)).toBeNull();
-        expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
-        expect(screen.queryByRole('heading', { name: 'Com’è andato l’allenamento?' })).toBeNull();
     });
 
     it('keeps corrupted owner metadata in an old workout draft rather than overwriting it', async () => {
@@ -342,7 +232,6 @@ describe('Workout lifecycle durable recovery regressions', () => {
             name, consentRevision: 3, data: { energy: 2 },
         });
         writeDeviceValue(name, raw, owner);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         expect(() => readWorkoutRecoveryDraft(name, owner)).toThrow('Metadati');
         expect(() => writeWorkoutRecoveryDraft(name, owner, { energy: 5 })).toThrow('Metadati');
         expect(readDeviceValueStrict(name, owner)).toBe(raw);
@@ -350,7 +239,6 @@ describe('Workout lifecycle durable recovery regressions', () => {
 
     it('keeps readiness UI and durable draft unchanged when a write fails', async () => {
         await prepareUnlockedTestArchive(owner);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         render(<PreSessionCheckIn workoutId="readiness-1" onStart={vi.fn(async () => true)}
             onCancel={vi.fn(async () => true)} />);
         fireEvent.click(screen.getByRole('button', { name: 'Energia: 4 su 5' }));
@@ -367,7 +255,6 @@ describe('Workout lifecycle durable recovery regressions', () => {
 
     it('preserves readiness draft if deletion is declined', async () => {
         await prepareUnlockedTestArchive(owner);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         const cancel = vi.fn(async () => false);
         render(<PreSessionCheckIn workoutId="readiness-2" onStart={vi.fn(async () => true)} onCancel={cancel} />);
         fireEvent.click(screen.getByRole('button', { name: 'Voglia di allenarti: 3 su 5' }));

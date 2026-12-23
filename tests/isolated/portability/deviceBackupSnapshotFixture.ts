@@ -5,7 +5,7 @@ import { initializeLocal } from '../../../src/lib/sync/localRepository';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 import { UserDataSchema } from '../../../src/lib/schema';
-import { startGuestSession } from '../guestSession';
+import { startGuestSession } from '../../guestSession';
 import type { UserData } from '../../../src/types';
 
 export const parse = (value: unknown) => UserDataSchema.parse(value) as unknown as UserData;

@@ -1,4 +1,3 @@
-import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, cleanup } from '@testing-library/react';
 import { renderWithReadyGuest, emptyUserData } from '../../setup';
@@ -19,7 +18,6 @@ import type { WorkoutSession, WorkoutRoutine, TrainingCycle, Exercise } from '..
 describe('LogBook PWA Enhancements Integration Suite (Requirements R1 - R6)', () => {
     beforeEach(() => {
         window.localStorage.clear();
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '1');
         useAppStore.getState().resetStore();
         useAppStore.setState({ dataOwner: captureSession().owner });
         vi.clearAllMocks();

@@ -9,7 +9,7 @@ import {
     writeWorkoutTimerSnapshot,
 } from '../../../src/lib/utils/timer';
 
-const OWNER = 'user:timer-test';
+const OWNER = 'guest';
 
 describe('atomic workout timer storage', () => {
     beforeEach(async () => {

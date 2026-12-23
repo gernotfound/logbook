@@ -3,6 +3,7 @@ import { prepareUnlockedTestArchive } from '../secureVaultFixture';
 import { useAppStore } from '../../src/store/useAppStore';
 import type { UserData } from '../../src/types';
 import { setupPwaIndexeddbTest, teardownPwaIndexeddbTest, makeUserData } from './pwaIndexeddbTestFixture';
+import { evaluateGuestJournal } from '../../src/lib/sync/guestJournalStatus';
 
 describe('PWA debounced saves', () => {
   beforeEach(setupPwaIndexeddbTest);
@@ -36,9 +37,9 @@ describe('PWA debounced saves', () => {
       vi.useFakeTimers();
       const { DB } = await import('../fixtures/accountReplica/db');
 
-      const pendingResolvers: Array<(result: Awaited<ReturnType<typeof DB.saveUserData>>) => void> = [];
+      const pendingResolvers: Array<(result: Awaited<ReturnType<typeof evaluateGuestJournal>>) => void> = [];
       let callCount = 0;
-      vi.spyOn(DB, 'saveUserData').mockImplementation(() => new Promise(resolve => {
+      vi.mocked(evaluateGuestJournal).mockImplementation(() => new Promise(resolve => {
         callCount++;
         pendingResolvers.push(resolve);
       }));
@@ -54,7 +55,7 @@ describe('PWA debounced saves', () => {
       const p1 = useAppStore.getState().saveUserData(mockData1);
       expect(useAppStore.getState().syncing).toBe(true);
 
-      // 2. Debounce timer fires (1000ms), first DB.saveUserData is now in-flight
+      // 2. Debounce timer fires (1000ms), first evaluateGuestJournal is now in-flight
       await vi.advanceTimersByTimeAsync(1000);
       expect(callCount).toBe(1);
       expect(useAppStore.getState().syncing).toBe(true);

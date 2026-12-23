@@ -1,4 +1,3 @@
-import React from 'react';
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent, act } from '@testing-library/react';
 import App from '../../../src/App';
@@ -6,6 +5,7 @@ import { renderWithProviders, defaultMockUserData } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { clearSyncTimers } from '../../../src/store/slices/createSyncSlice';
+import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
 
 describe('Empirical Challenger: M1 Background Sync & Error Toast Stress Suite', () => {
 
@@ -13,8 +13,8 @@ describe('Empirical Challenger: M1 Background Sync & Error Toast Stress Suite', 
     await prepareUnlockedTestArchive();
     vi.useFakeTimers();
     clearSyncTimers();
-    vi.mocked(DB.saveUserData).mockReset();
-    vi.mocked(DB.saveUserData).mockResolvedValue({ ok: true, status: 'synced' });
+    vi.mocked(evaluateGuestJournal).mockReset();
+    vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: true, status: 'synced' });
     useAppStore.setState({
       userData: { ...defaultMockUserData },
       localWorkout: null,
@@ -29,8 +29,8 @@ describe('Empirical Challenger: M1 Background Sync & Error Toast Stress Suite', 
       clearSyncTimers();
       useAppStore.getState().resetStore();
     });
-    vi.mocked(DB.saveUserData).mockReset();
-    vi.mocked(DB.saveUserData).mockResolvedValue({ ok: true, status: 'synced' });
+    vi.mocked(evaluateGuestJournal).mockReset();
+    vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: true, status: 'synced' });
     vi.useRealTimers();
     vi.restoreAllMocks();
   });

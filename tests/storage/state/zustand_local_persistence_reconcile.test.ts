@@ -7,6 +7,7 @@ import type { UserData } from '../../../src/types';
 import { emptyUserData, idbStore } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
+import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
 
 const baseData = (): UserData => structuredClone({
     ...emptyUserData,
@@ -51,7 +52,7 @@ describe('optimistic Zustand state vs local IndexedDB durability', () => {
         const owner = await seedDurableState(data);
         const localError = new Error('IndexedDB write failed');
         vi.mocked(idbUpdate).mockRejectedValueOnce(localError);
-        const cloudSpy = vi.spyOn(DB, 'saveUserData');
+        const cloudSpy = vi.mocked(evaluateGuestJournal);
 
         const result = useAppStore.getState().dispatchDomainOperation({
             type: 'profile.patch',
@@ -101,7 +102,7 @@ describe('optimistic Zustand state vs local IndexedDB durability', () => {
 
         const localError = new Error('IndexedDB write failed');
         vi.mocked(idbUpdate).mockRejectedValueOnce(localError);
-        const cloudSpy = vi.spyOn(DB, 'saveUserData');
+        const cloudSpy = vi.mocked(evaluateGuestJournal);
 
         const first = useAppStore.getState().dispatchDomainOperation({
             type: 'profile.patch',

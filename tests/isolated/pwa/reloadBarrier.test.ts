@@ -5,7 +5,7 @@ import { registerReloadArchiveCases } from './reloadBarrierArchiveCases';
 import { registerReloadTabCases } from './reloadBarrierTabCases';
 import { registerReloadUpdateCases } from './reloadBarrierUpdateCases';
 import { registerReloadConsentCases } from './reloadBarrierConsentCases';
-import { startGuestSession } from '../guestSession';
+import { startGuestSession } from '../../guestSession';
 const app = vi.hoisted(() => ({ state: { userData: null as any, localWorkout: null as any, dataOwner: 'guest' as string | null }, flush: vi.fn() }));
 vi.mock('../../../src/store/useAppStore', () => ({ useAppStore: {
     getState: () => ({ ...app.state, flushPendingSyncs: app.flush }),

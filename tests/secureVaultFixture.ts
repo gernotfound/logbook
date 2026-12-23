@@ -5,6 +5,8 @@ import { vaultControlMirrorId } from '../src/lib/sync/secureArchiveControlRecove
 import { isVaultUnlocked, lockAllVaults, readVaultControl, vaultControlKey } from '../src/lib/sync/secureArchiveSession';
 import { removeBrowserValue } from '../src/lib/sync/browserStorage';
 import { withGuestLifecycleLock } from '../src/lib/sync/guestLifecycleLock';
+import { isActiveGuestSession } from '../src/lib/sync/session';
+import { startGuestSession } from './guestSession';
 import { normalizeStorageOwner } from '../src/lib/sync/owner';
 
 /**
@@ -51,6 +53,9 @@ async function clearEmptyOrphanedTestControl(owner: string): Promise<void> {
 
 export async function prepareUnlockedTestArchive(owner = 'guest'): Promise<void> {
     owner = normalizeStorageOwner(owner);
+    // Suites that clear localStorage also drop the guest session, without
+    // which the guest archive must stay locked.
+    if (owner === 'guest' && !isActiveGuestSession()) startGuestSession();
     lockAllVaults();
     await clearEmptyOrphanedTestControl(owner);
     // A callback that was already waiting for the Web Lock can race our first

@@ -33,7 +33,6 @@ describe.each(['input', 'textarea'] as const)('concurrent same-workout %s drafts
             syncPresentation: 'normal', saveError: null,
         });
         const owner = captureSession().owner;
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
     });
     afterEach(() => {
         useAppStore.setState({ localWorkout: null });

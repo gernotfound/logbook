@@ -18,6 +18,7 @@ import type {
 } from '../../../src/types';
 import { idbStore } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
+import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
 
 describe('Integration Suite: Guest Mode & Global Catalog Resolution', () => {
     beforeEach(async () => {
@@ -130,7 +131,7 @@ describe('Integration Suite: Guest Mode & Global Catalog Resolution', () => {
             expect(merged.catalogOverrides?.hiddenFoodIds).toEqual(expect.arrayContaining(['petto-di-tacchino-crudo']));
         });
 
-        it('T4.2: Persistence isolation: DB.saveUserData serializes ONLY custom deltas, never the global seed items', async () => {
+        it('T4.2: Persistence isolation: evaluateGuestJournal serializes ONLY custom deltas, never the global seed items', async () => {
             await prepareUnlockedTestArchive('guest');
             // Local fixture catalog (seed is empty — commit e61a133).
             // We inject 5 global exercises + 5 global foods to make the "stripping" behavior observable.
@@ -217,7 +218,7 @@ describe('Integration Suite: Guest Mode & Global Catalog Resolution', () => {
                 activeWorkout: null
             };
 
-            await DB.saveUserData(stateToSave);
+            await evaluateGuestJournal(stateToSave);
 
             expect(mockBatch.commit).toHaveBeenCalled();
             expect(capturedUserDocWrite).not.toBeNull();
@@ -270,7 +271,7 @@ describe('Integration Suite: Guest Mode & Global Catalog Resolution', () => {
             };
 
             const merged = mergeUserData(null, guestData);
-            await DB.saveUserData(merged);
+            await evaluateGuestJournal(merged);
 
             expect(mockBatch.commit).toHaveBeenCalled();
             expect(capturedUserDocWrite.library).toHaveLength(1);

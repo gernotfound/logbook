@@ -89,7 +89,6 @@ describe('PWA encrypted storage', () => {
     });
 
     test('localWorkout is sealed in owner-scoped localStorage, not IDB or plaintext keys', async () => {
-      localStorage.setItem('logbook:v2:guest:health-consent-generation', '1');
       await prepareUnlockedTestArchive('guest');
       const mockWorkout: WorkoutSession = {
         id: 'session-123',

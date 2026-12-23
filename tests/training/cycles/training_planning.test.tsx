@@ -1,4 +1,3 @@
-import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import TrainingPlanning from '../../../src/components/Training/planning/TrainingPlanning';
@@ -17,7 +16,6 @@ describe('Training Planning & Volume Calculations', () => {
 
     describe('TrainingPlanning UI Component', () => {
         beforeEach(() => {
-            localStorage.setItem('logbook:v2:guest:health-consent-generation', '1');
             const initialUserData: UserData = {
                 library: mockLibrary,
                 routines: mockRoutines,
@@ -263,7 +261,6 @@ describe('Training Planning & Volume Calculations', () => {
         });
 
         it('renders the optional suggested routine in TrainingSession and starts it', async () => {
-            localStorage.setItem('logbook:v2:guest:health-consent-generation', '1');
             await prepareUnlockedTestArchive('guest');
             await initializeLocal('guest', useAppStore.getState().userData!);
             render(<TrainingSession />);
@@ -284,7 +281,6 @@ describe('Training Planning & Volume Calculations', () => {
         });
 
         it('allows selecting another routine from the rotation dropdown and starting it', async () => {
-            localStorage.setItem('logbook:v2:guest:health-consent-generation', '1');
             await prepareUnlockedTestArchive('guest');
             await initializeLocal('guest', useAppStore.getState().userData!);
             render(<TrainingSession />);

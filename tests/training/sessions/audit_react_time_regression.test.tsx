@@ -9,7 +9,6 @@ import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 
 describe('Audit regression: React time boundaries', () => {
     beforeEach(async () => {
-        localStorage.clear();
         await prepareUnlockedTestArchive();
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-09-18T12:00:00'));
@@ -21,15 +20,15 @@ describe('Audit regression: React time boundaries', () => {
     });
 
     test('WorkoutTimer derives elapsed display from timestamps and freezes cleanly when paused', async () => {
-        // The standalone timer must wait for the same authenticated owner that
+        // The standalone timer must wait for the same guest session that
         // unlocks the encrypted device snapshot in the full application.
         vi.useRealTimers();
         function AuthReady() {
-            const { currentUser, loading } = useAuth();
-            return <output data-testid="timer-auth-ready">{!loading ? currentUser?.uid : ''}</output>;
+            const { isGuest, loading } = useAuth();
+            return <output data-testid="timer-auth-ready">{!loading && isGuest ? 'ready' : ''}</output>;
         }
         renderWithProviders(<><AuthReady /><WorkoutTimer /></>);
-        await waitFor(() => expect(screen.getByTestId('timer-auth-ready').textContent).toBe('test-user-id'));
+        await waitFor(() => expect(screen.getByTestId('timer-auth-ready').textContent).toBe('ready'));
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-09-18T12:00:00'));
 
@@ -57,11 +56,11 @@ describe('Audit regression: React time boundaries', () => {
             return <><button onClick={() => setActive(value => !value)}>Cambia sezione</button><WorkoutTimer isActive={active} /></>;
         }
         function AuthReady() {
-            const { currentUser, loading } = useAuth();
-            return <output data-testid="hidden-timer-auth-ready">{!loading ? currentUser?.uid : ''}</output>;
+            const { isGuest, loading } = useAuth();
+            return <output data-testid="hidden-timer-auth-ready">{!loading && isGuest ? 'ready' : ''}</output>;
         }
         renderWithProviders(<><AuthReady /><Host /></>);
-        await waitFor(() => expect(screen.getByTestId('hidden-timer-auth-ready').textContent).toBe('test-user-id'));
+        await waitFor(() => expect(screen.getByTestId('hidden-timer-auth-ready').textContent).toBe('ready'));
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-09-18T12:00:00'));
         fireEvent.click(screen.getByRole('button', { name: 'Avvia recupero' }));

@@ -1,5 +1,4 @@
 import { captureSession } from '../../../src/lib/sync/session';
-import React from 'react';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBackup, verifyBackupBusiness } from '../../../src/lib/backup';
@@ -170,9 +169,6 @@ describe('RIR reale per singola serie', () => {
     it('persiste RIR nel draft locale cifrato e lo recupera senza convertire 0 in assenza', async () => {
         const owner = captureSession().owner;
         await prepareUnlockedTestArchive(owner);
-        if (owner.startsWith('user:')) {
-            localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
-        }
         vi.useFakeTimers();
         useAppStore.getState().setLocalWorkout(session(0));
         await act(async () => { vi.runAllTimers(); });
@@ -181,7 +177,7 @@ describe('RIR reale per singola serie', () => {
         expect(localStorage.getItem(sealedKey)).toMatch(/^tlb-sealed:v1:/);
         expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();
         const deviceRecord = JSON.parse(readDeviceValueStrict('workout', owner)!);
-        const saved = unwrapWorkoutDeviceSnapshot(deviceRecord, owner).workout as WorkoutSession;
+        const saved = deviceRecord as WorkoutSession;
         expect(saved.exercises[0].sets[0].rir).toBe(0);
         expect(getInitialLocalWorkout(owner)?.exercises[0].sets[0].rir).toBe(0);
         expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();

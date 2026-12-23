@@ -1,4 +1,3 @@
-import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, renderHook, act, cleanup } from '@testing-library/react';
 import { emptyUserData, idbStore } from '../../setup';
@@ -11,13 +10,11 @@ import { shiftDateString } from '../../../src/lib/utils/date';
 import { UserDataSchema, NutritionDaySchema } from '../../../src/lib/schema';
 import DataMeasurements from '../../../src/components/Data/DataMeasurements';
 import { useNutritionMeasurements } from '../../../src/hooks/useNutritionMeasurements';
-import { deviceKey } from '../../../src/lib/sync/deviceStorage';
 
 describe('Measurement date navigation', () => {
     describe('Feature coverage', () => {
     beforeEach(async () => {
         window.localStorage.clear();
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '1');
         useAppStore.getState().resetStore();
         useAppStore.setState({ dataOwner: captureSession().owner });
         vi.clearAllMocks();
@@ -262,7 +259,6 @@ describe('Measurement date navigation', () => {
             it('T2.3.4: rejected measurement save leaves the previous meals and durable day unchanged', async () => {
                 const date = '2026-08-10';
                 const owner = captureSession().owner;
-                localStorage.setItem(deviceKey('health-consent-generation', owner), '1');
                 const initial = UserDataSchema.parse({
                     ...emptyUserData,
                     nutrition: {
@@ -303,7 +299,6 @@ describe('Measurement date navigation', () => {
             it('T2.3.5: saving weight without optional circumferences persists a sealed nutrition day', async () => {
                 const date = '2026-08-15';
                 const owner = captureSession().owner;
-                localStorage.setItem(deviceKey('health-consent-generation', owner), '1');
                 const initial = UserDataSchema.parse({
                     ...emptyUserData,
                     nutrition: {

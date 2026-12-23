@@ -1,4 +1,3 @@
-import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent, act } from '@testing-library/react';
 import App from '../../../src/App';
@@ -8,6 +7,7 @@ import { useAppStore } from '../../../src/store/useAppStore';
 import { clearSyncTimers } from '../../../src/store/slices/createSyncSlice';
 import * as fs from 'fs';
 import * as path from 'path';
+import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
 
 const readGlobalStyles = () => {
   const stylesDir = path.resolve(__dirname, '../../../src/styles');
@@ -22,8 +22,8 @@ describe('Empirical Challenger: Layout Geometry, Accessibility, Z-Index & Online
     await prepareUnlockedTestArchive();
     vi.useFakeTimers();
     clearSyncTimers();
-    vi.mocked(DB.saveUserData).mockReset();
-    vi.mocked(DB.saveUserData).mockResolvedValue({ ok: true, status: 'synced' });
+    vi.mocked(evaluateGuestJournal).mockReset();
+    vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: true, status: 'synced' });
     useAppStore.setState({
       userData: { ...defaultMockUserData },
       localWorkout: null,
@@ -38,8 +38,8 @@ describe('Empirical Challenger: Layout Geometry, Accessibility, Z-Index & Online
       clearSyncTimers();
       useAppStore.getState().resetStore();
     });
-    vi.mocked(DB.saveUserData).mockReset();
-    vi.mocked(DB.saveUserData).mockResolvedValue({ ok: true, status: 'synced' });
+    vi.mocked(evaluateGuestJournal).mockReset();
+    vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: true, status: 'synced' });
     vi.useRealTimers();
     vi.restoreAllMocks();
   });

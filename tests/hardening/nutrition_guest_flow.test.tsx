@@ -11,6 +11,7 @@ import { useNutritionMeals } from '../../src/hooks/useNutritionMeals';
 import { useDialogStore } from '../../src/store/useDialogStore';
 import { useAppStore } from '../../src/store/useAppStore';
 import type { UserData } from '../../src/types';
+import { evaluateGuestJournal } from '../../src/lib/sync/guestJournalStatus';
 
 const DATE = '2026-09-14';
 // This Account Auth test double supports a writable currentUser seam;
@@ -52,7 +53,7 @@ beforeEach(async () => {
     useAppStore.getState().resetStore();
     vi.clearAllMocks();
     authFixture.currentUser = { uid: 'nutrition-hardening-user' };
-    vi.mocked(DB.saveUserData).mockResolvedValue({ ok: true, status: 'synced' });
+    vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: true, status: 'synced' });
     useAppStore.setState({
         userData: fixture(),
         dataOwner: 'user:nutrition-hardening-user',
@@ -179,7 +180,7 @@ describe('M5 nutrition account flow through useNutritionMeals', () => {
         expect(day?.meals).toEqual([]);
         expect({ kcal: day?.kcal, carbs: day?.carbs, pro: day?.pro, fat: day?.fat }).toEqual({ kcal: 0, carbs: 0, pro: 0, fat: 0 });
         expect(calculateLoggedMealTotals(day?.meals ?? [])).toEqual({ kcal: 0, carbs: 0, pro: 0, fat: 0 });
-        expect(DB.saveUserData).toHaveBeenCalledTimes(3);
+        expect(evaluateGuestJournal).toHaveBeenCalledTimes(3);
     });
 
     it('keeps an unspecified day type missing until the user explicitly selects ON or OFF', async () => {
@@ -236,7 +237,7 @@ describe('M5 nutrition account flow through useNutritionMeals', () => {
     });
 
     it('reports persistence failure through the dialog boundary instead of resolving it as a silent success', async () => {
-        vi.mocked(DB.saveUserData).mockRejectedValueOnce(new Error('persist failure'));
+        vi.mocked(evaluateGuestJournal).mockRejectedValueOnce(new Error('persist failure'));
         const showAlert = vi.mocked(useDialogStore.getState().showAlert);
         const { result } = renderHook(() => useNutritionMeals(DATE));
 

@@ -1,4 +1,3 @@
-import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render } from '@testing-library/react';
 import { BufferedWorkoutScope } from '../../../src/components/UI/bufferedWorkoutScope';
@@ -47,7 +46,6 @@ describe.each(['input', 'textarea'] as const)('workout-scoped buffered %s recove
             name: `draft:buffered:${kind}:stable-draft`,
             consentRevision: 3, value: 'private value from a previous workout',
         });
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         localStorage.setItem(oldKey, oldRecord);
 
         activate(secondId);
@@ -65,7 +63,6 @@ describe.each(['input', 'textarea'] as const)('workout-scoped buffered %s recove
         await prepareUnlockedTestArchive(owner);
         const firstKey = protectedDeviceKey(name(firstId), owner);
         const secondKey = protectedDeviceKey(name(secondId), owner);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         activate(firstId);
         const firstChange = vi.fn();
         const secondChange = vi.fn();
@@ -114,7 +111,6 @@ describe.each(['input', 'textarea'] as const)('workout-scoped buffered %s recove
         await prepareUnlockedTestArchive(owner);
         const firstKey = protectedDeviceKey(name(firstId), owner);
         const secondKey = protectedDeviceKey(name(secondId), owner);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         activate(firstId);
         const onChange = vi.fn();
         const view = render(scoped(firstId, onChange));

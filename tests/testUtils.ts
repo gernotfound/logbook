@@ -37,7 +37,7 @@ export const TestDB = {
                 baseSeq: 0,
             }, { clock: {}, syncMetaByDocument: {} });
         }
-        const result = await RealDB.saveUserData(state, _rev);
+        const result = await RealevaluateGuestJournal(state, _rev);
         if (uid && result.ok) lastSavedTestStateByOwner.set(owner, JSON.stringify(state));
         return result;
     }
@@ -46,7 +46,7 @@ export const TestDB = {
 /** Explicitly consented account fixture for transport/stress tests, not production behavior. */
 export const ConsentedTestDB = {
     ...TestDB,
-    saveUserData: (state: any, revision?: any) => TestDB.saveUserData({
+    saveUserData: (state: any, revision?: any) => TestevaluateGuestJournal({
         ...state,
         // Tests outside the legal-consent suite exercise transport with a consented account.
         legalConsent: state?.legalConsent !== undefined

@@ -34,7 +34,6 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
         const owner = captureSession().owner;
         const raw = 'Previously deleted health detail';
         localStorage.setItem(key, raw);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         const onChange = vi.fn();
         const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
         const view = render(field(kind, onChange, 'current value'));
@@ -54,7 +53,6 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
         await prepareUnlockedTestArchive(owner);
         const name = `draft:buffered:${kind}:stable-draft`;
         const sealedKey = protectedDeviceKey(name, owner);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
         writeDeviceValue(name, 'old pre-launch draft', owner);
         const original = localStorage.getItem(sealedKey);
         expect(original).toMatch(/^tlb-sealed:v1:/);

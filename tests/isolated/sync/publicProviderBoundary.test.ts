@@ -143,7 +143,7 @@ describe('production module graph', () => {
     });
 
     it('reports a test module reached from a production root', () => {
-        expect(inspectStaticGraph(['tests/isolated/guestSession.ts', 'tests/isolated/sync/late_snapshot_logout.test.ts']).violations)
-            .toContain('tests/isolated/sync/late_snapshot_logout.test.ts -> tests/isolated/guestSession.ts');
+        expect(inspectStaticGraph(['tests/guestSession.ts', 'tests/isolated/sync/late_snapshot_logout.test.ts']).violations)
+            .toContain('tests/isolated/sync/late_snapshot_logout.test.ts -> tests/guestSession.ts');
     });
 });

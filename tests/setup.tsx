@@ -123,6 +123,7 @@ import { render, act } from '@testing-library/react';
 import { GuestOnlyAuthProvider } from '../src/contexts/GuestOnlyAuthProvider';
 import { AuthContext, defaultAuthContext } from '../src/contexts/AuthContextDef';
 import { activateGuestSession, GUEST_SESSION_KEY, storageOwner } from '../src/lib/sync/session';
+import { startGuestSession } from './guestSession';
 import { useAppStore } from '../src/store/useAppStore';
 import type { UserData } from '../src/types';
 
@@ -312,6 +313,12 @@ vi.mock('../src/lib/pwaRelease', async (importOriginal) => {
   };
 });
 
+// The real guest save outcome, observable and replaceable by a single test.
+vi.mock('../src/lib/sync/guestJournalStatus', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/lib/sync/guestJournalStatus')>();
+  return { evaluateGuestJournal: vi.fn(actual.evaluateGuestJournal) };
+});
+
 // Mock the app's PWA registration boundary
 vi.mock('../src/lib/pwaRegistration', () => ({
   useRegisterSW: vi.fn(() => ({
@@ -324,12 +331,7 @@ vi.mock('../src/lib/pwaRegistration', () => ({
 // Shared UI tests start in an active guest session: the archive the shared
 // store and editors serve. The account realm has its own suites. Signed-out
 // tests call endTestGuestSession.
-const TEST_GUEST_SESSION = 'test-guest-session';
-export function startTestGuestSession(): void {
-  localStorageMock.setItem('logbook_is_guest', 'true');
-  localStorageMock.setItem(GUEST_SESSION_KEY, TEST_GUEST_SESSION);
-  activateGuestSession(TEST_GUEST_SESSION);
-}
+export const startTestGuestSession = (): void => startGuestSession('test-guest-session');
 export function endTestGuestSession(): void {
   localStorageMock.removeItem('logbook_is_guest');
   localStorageMock.removeItem(GUEST_SESSION_KEY);

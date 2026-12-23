@@ -143,7 +143,6 @@ describe('Workout lifecycle durable recovery regressions', () => {
 
     it('recovers the same pending post-session answers after the screen is destroyed and remounted', async () => {
         await prepareUnlockedTestArchive(owner);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         const active = workout('post-reopen', true);
         useAppStore.setState({ userData: userData({ activeWorkout: active }), localWorkout: active });
         const key = protectedDeviceKey('draft:post-session:post-reopen', owner);
@@ -154,7 +153,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
         const saved = localStorage.getItem(key);
         expect(saved).not.toBeNull();
         expect(localStorage.getItem(deviceKey('draft:post-session:post-reopen', owner))).toBeNull();
-        expect(JSON.parse(readDeviceValueStrict('draft:post-session:post-reopen', owner)!).data.draft.mood).toBe('5');
+        expect(JSON.parse(readDeviceValueStrict('draft:post-session:post-reopen', owner)!).draft.mood).toBe('5');
 
         first.unmount();
         renderOwnedWorkoutSession();
@@ -180,7 +179,6 @@ describe('Workout lifecycle durable recovery regressions', () => {
 
     it('keeps post-session rating unchanged if its synchronous persistence fails', async () => {
         await prepareUnlockedTestArchive(owner);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         const active = workout('post-write', true);
         useAppStore.setState({ userData: userData({ activeWorkout: active }), localWorkout: active });
         renderOwnedWorkoutSession();
@@ -217,7 +215,6 @@ describe('Workout lifecycle durable recovery regressions', () => {
 
     it('opens the current history version when the view passes an outdated item', async () => {
         await prepareUnlockedTestArchive(owner);
-        if (owner.startsWith('user:')) localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
         const stale = { ...workout('stale-history-record', true), routineName: 'Prima versione' };
         const updated = { ...stale, routineName: 'Versione aggiornata' };
         useAppStore.setState({
@@ -236,7 +233,6 @@ describe('Workout lifecycle durable recovery regressions', () => {
 
     it('refuses to open an editor when the history record changes during confirmation', async () => {
         await prepareUnlockedTestArchive(owner);
-        if (owner.startsWith('user:')) localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
         const live = workout('live-while-history-changes', true);
         const stale = { ...workout('history-updated-during-confirmation', true), routineName: 'Prima versione' };
         useAppStore.setState({
@@ -396,9 +392,6 @@ describe('Workout lifecycle durable recovery regressions', () => {
         const historical = workout('history-to-delete', true);
         const suspended = workout('still-live', true);
         const editor: WorkoutSession & { id: string } = { ...historical, isEditingHistory: true, originalHistoryId: historical.id };
-        if (owner.startsWith('user:')) {
-            localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
-        }
         await initializeLocal(owner, userData({ history: [historical], activeWorkout: suspended }));
         writeDeviceValue('history-editor-context', JSON.stringify({
             version: 1, editorId: historical.id,

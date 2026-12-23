@@ -6,6 +6,7 @@ import { useAppStore } from '../../src/store/useAppStore';
 import { clearSyncTimers } from '../../src/store/slices/createSyncSlice';
 import App from '../../src/App';
 import ReloadPrompt from '../../src/components/UI/ReloadPrompt';
+import { evaluateGuestJournal } from '../../src/lib/sync/guestJournalStatus';
 
 type ReloadBoundaryMocks = { requiredUpdateHardReload: Mock; safeHardReload: Mock };
 
@@ -13,8 +14,8 @@ export async function setupSyncUiTest(reloadMocks: ReloadBoundaryMocks) {
   await prepareUnlockedTestArchive();
   vi.useFakeTimers();
   clearSyncTimers();
-  vi.mocked(DB.saveUserData).mockReset();
-  vi.mocked(DB.saveUserData).mockResolvedValue({ ok: true, status: 'synced' });
+  vi.mocked(evaluateGuestJournal).mockReset();
+  vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: true, status: 'synced' });
   for (const mock of [reloadMocks.requiredUpdateHardReload, reloadMocks.safeHardReload]) {
     mock.mockReset();
     mock.mockResolvedValue(undefined);
@@ -36,8 +37,8 @@ export function teardownSyncUiTest() {
     clearSyncTimers();
     useAppStore.getState().resetStore();
   });
-  vi.mocked(DB.saveUserData).mockReset();
-  vi.mocked(DB.saveUserData).mockResolvedValue({ ok: true, status: 'synced' });
+  vi.mocked(evaluateGuestJournal).mockReset();
+  vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: true, status: 'synced' });
   vi.useRealTimers();
   vi.restoreAllMocks();
 }

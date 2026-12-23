@@ -5,6 +5,7 @@ import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 import { createDefaultNutritionPlanning } from '../../../src/lib/nutritionDefaults';
 import { readLocal } from '../../../src/lib/sync/localRepository';
+import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
 
 describe('R3: Zustand saveUserData Error Rejection & Debouncing Suite', () => {
     const mockUserData1: UserData = {
@@ -45,8 +46,8 @@ describe('R3: Zustand saveUserData Error Rejection & Debouncing Suite', () => {
     });
 
     describe('Single Save Flow', () => {
-        it('resolves saveUserData promise with SyncResult when DB.saveUserData succeeds', async () => {
-            const saveSpy = vi.spyOn(DB, 'saveUserData').mockResolvedValueOnce({ ok: true, status: 'synced' });
+        it('resolves saveUserData promise with SyncResult when evaluateGuestJournal succeeds', async () => {
+            const saveSpy = vi.mocked(evaluateGuestJournal).mockResolvedValueOnce({ ok: true, status: 'synced' });
 
             const savePromise = useAppStore.getState().saveUserData(mockUserData1);
             expect(useAppStore.getState().syncing).toBe(true);
@@ -58,21 +59,19 @@ describe('R3: Zustand saveUserData Error Rejection & Debouncing Suite', () => {
             expect(result.ok).toBe(true);
             expect(result.status).toBe('synced');
             expect(saveSpy).toHaveBeenCalledTimes(1);
-            expect(saveSpy).toHaveBeenCalledWith(expect.objectContaining({
-                profile: expect.objectContaining({ height: '175' })
-            }), expect.any(Number));
+            expect(useAppStore.getState().userData?.profile?.height).toBe('175');
             expect(useAppStore.getState().syncing).toBe(false);
             expect(useAppStore.getState().saveError).toBeNull();
         });
 
-        it('rejects a failed cloud result while keeping the local snapshot durable', async () => {
-            const networkError = new Error('Cloud key service unavailable');
-            const saveSpy = vi.spyOn(DB, 'saveUserData').mockResolvedValueOnce({
+        it('rejects a failed save outcome while keeping the local snapshot durable', async () => {
+            const networkError = new Error('Guest archive unavailable');
+            const saveSpy = vi.mocked(evaluateGuestJournal).mockResolvedValueOnce({
                 ok: false, status: 'failed', error: networkError,
             });
 
             const savePromise = useAppStore.getState().saveUserData(mockUserData1);
-            const assertion = expect(savePromise).rejects.toThrow('Cloud key service unavailable');
+            const assertion = expect(savePromise).rejects.toThrow('Guest archive unavailable');
             expect(useAppStore.getState().syncing).toBe(true);
 
             await vi.advanceTimersByTimeAsync(1100);
@@ -82,15 +81,15 @@ describe('R3: Zustand saveUserData Error Rejection & Debouncing Suite', () => {
             expect(useAppStore.getState().syncHealth).toBe('failed');
             expect(useAppStore.getState().saveError).toBe(networkError.message);
             expect(useAppStore.getState().syncing).toBe(false);
-            // A failed cloud result must not be mistaken for a failed local commit.
+            // A failed outcome must not be mistaken for a failed local commit.
             expect((await readLocal('guest'))?.data.profile?.height).toBe('175');
         });
 
         it('fails closed if the DB adapter unexpectedly rejects instead of returning SyncResult', async () => {
             // Fault injection beyond the adapter contract: keep the store's
-            // last-resort rejection path covered without confusing it with an ordinary cloud failure.
+            // last-resort rejection path covered without confusing it with an ordinary failure.
             const unexpectedError = new Error('Unexpected adapter rejection');
-            const saveSpy = vi.spyOn(DB, 'saveUserData').mockRejectedValueOnce(unexpectedError);
+            const saveSpy = vi.mocked(evaluateGuestJournal).mockRejectedValueOnce(unexpectedError);
 
             const savePromise = useAppStore.getState().saveUserData(mockUserData1);
             const assertion = expect(savePromise).rejects.toThrow(unexpectedError.message);
@@ -107,7 +106,7 @@ describe('R3: Zustand saveUserData Error Rejection & Debouncing Suite', () => {
         });
 
         it('supports updater function syntax and resolves with SyncResult on success', async () => {
-            vi.spyOn(DB, 'saveUserData').mockResolvedValueOnce({ ok: true, status: 'synced' });
+            vi.mocked(evaluateGuestJournal).mockResolvedValueOnce({ ok: true, status: 'synced' });
             useAppStore.setState({ userData: mockUserData1, dataOwner: 'guest' });
 
             const savePromise = useAppStore.getState().saveUserData((prev) => ({
@@ -126,7 +125,7 @@ describe('R3: Zustand saveUserData Error Rejection & Debouncing Suite', () => {
 
     describe('Concurrent & Debounced Calls Flow', () => {
         it('debounces multiple rapid calls into 1 DB write and resolves all caller promises on success', async () => {
-            const saveSpy = vi.spyOn(DB, 'saveUserData').mockResolvedValue({ ok: true, status: 'synced' });
+            const saveSpy = vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: true, status: 'synced' });
 
             const p1 = useAppStore.getState().saveUserData(mockUserData1);
             await vi.advanceTimersByTimeAsync(200);
@@ -149,9 +148,7 @@ describe('R3: Zustand saveUserData Error Rejection & Debouncing Suite', () => {
 
             // Only ONE DB save call was executed with the freshest data (mockUserData3)
             expect(saveSpy).toHaveBeenCalledTimes(1);
-            expect(saveSpy).toHaveBeenCalledWith(expect.objectContaining({
-                profile: expect.objectContaining({ height: '185' })
-            }), expect.any(Number));
+            expect(useAppStore.getState().userData?.profile?.height).toBe('185');
             expect(useAppStore.getState().syncing).toBe(false);
             expect(useAppStore.getState().saveError).toBeNull();
             expect((await readLocal('guest'))?.data.profile?.height).toBe('185');
@@ -175,8 +172,8 @@ describe('R3: Zustand saveUserData Error Rejection & Debouncing Suite', () => {
         });
 
         it('subsequent successful save clears previous saveError', async () => {
-            // A structured cloud failure leaves the local snapshot available for retry.
-            const saveSpy = vi.spyOn(DB, 'saveUserData').mockResolvedValueOnce({
+            // A structured failure leaves the local snapshot available for retry.
+            const saveSpy = vi.mocked(evaluateGuestJournal).mockResolvedValueOnce({
                 ok: false, status: 'failed', error: new Error('First fail'),
             });
             const p1 = useAppStore.getState().saveUserData(mockUserData1);

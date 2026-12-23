@@ -1,4 +1,3 @@
-import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders, renderWithReadyGuest, emptyUserData } from '../../setup';
@@ -79,7 +78,6 @@ describe('Schede redesign', () => {
     it('retains the guest routine search when the editor is opened and closed', async () => {
         // The editor may clear a draft only inside a genuinely unlocked vault.
         await prepareUnlockedTestArchive('guest');
-        localStorage.setItem('logbook:v2:guest:health-consent-generation', '1');
         renderWithReadyGuest(<TrainingRoutines />, {
             userData: { ...emptyUserData, routines, library },
         });

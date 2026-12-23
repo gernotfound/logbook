@@ -1,4 +1,3 @@
-import React from 'react';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { act, screen, within } from '@testing-library/react';

@@ -1,4 +1,3 @@
-import React from 'react';
 import { describe, test, expect, beforeEach } from 'vitest';
 import { screen, act, fireEvent, waitFor } from '@testing-library/react';
 import { renderWithReadyGuest, renderWithProviders, emptyUserData } from '../../setup';
@@ -10,8 +9,8 @@ import { storageOwner } from '../../../src/lib/sync/session';
 import { useAuth } from '../../../src/hooks/useAuth';
 
 const ReadyOwner = () => {
-  const { currentUser, loading } = useAuth();
-  return <output data-testid="authenticated-owner">{!loading && currentUser ? currentUser.uid : 'pending'}</output>;
+  const { isGuest, loading } = useAuth();
+  return <output data-testid="guest-ready">{!loading && isGuest ? 'ready' : 'pending'}</output>;
 };
 
 describe('Workout timer and session fail-safe', () => {
@@ -43,7 +42,7 @@ describe('Workout timer and session fail-safe', () => {
       const owner = storageOwner();
       writeWorkoutTimerSnapshot(stoppedWorkoutTimer(), owner);
       const { container } = renderWithProviders(<><ReadyOwner /><WorkoutTimer /></>);
-      await waitFor(() => expect(screen.getByTestId('authenticated-owner').textContent).toBe('test-user-id'));
+      await waitFor(() => expect(screen.getByTestId('guest-ready').textContent).toBe('ready'));
 
       const playBtn = container.querySelector('.timer-btn.play') as HTMLButtonElement;
       expect(playBtn).not.toBeNull();

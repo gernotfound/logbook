@@ -1,4 +1,3 @@
-import React from 'react';
 import { act, fireEvent, render, renderHook, screen, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDataSchema } from '../../src/lib/schema';
@@ -20,7 +19,6 @@ describe('failed domain result preserves user edits', () => {
     let originalDispatch: ReturnType<typeof useAppStore.getState>['dispatchDomainOperation'];
     beforeEach(async () => {
         localStorage.clear();
-        localStorage.setItem(`logbook:v2:${storageOwner()}:health-consent-generation`, '1');
         await prepareUnlockedTestArchive(storageOwner());
         vi.clearAllMocks();
         originalDispatch = useAppStore.getState().dispatchDomainOperation;

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent, act } from '@testing-library/react';
 import { useAppStore } from '../../../src/store/useAppStore';
@@ -51,7 +51,6 @@ describe('Challenger 2: State Persistence and UI Resilience', () => {
         beforeEach(async () => {
             // An authenticated workout cannot persist before the device vault
             // has been provisioned, including visibilitychange crash recovery.
-            localStorage.setItem('logbook:v2:guest:health-consent-generation', '1');
             await prepareUnlockedTestArchive('guest');
         });
         it('4.2 setUserData shields active localWorkout from remote network overwrites', () => {
@@ -93,7 +92,7 @@ describe('Challenger 2: State Persistence and UI Resilience', () => {
                 expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();
                 const raw = readDeviceValueStrict('workout', owner);
                 expect(raw).not.toBeNull();
-                expect(unwrapWorkoutDeviceSnapshot(JSON.parse(raw!), owner).workout).toEqual(mockWorkout);
+                expect(JSON.parse(raw!)).toEqual(mockWorkout);
             } finally { draftRegistry.unregister(flush); }
         });
     });

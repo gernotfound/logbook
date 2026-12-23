@@ -79,9 +79,6 @@ describe('Historical workout editing flow', () => {
 
     test('history duration input preserves the draft while editing and on invalid blur', async () => {
       const owner = captureSession().owner;
-      if (owner.startsWith('user:')) {
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
-      }
       await prepareUnlockedTestArchive(owner);
       const editingSession = {
         id: 'duration-draft', originalHistoryId: 'duration-draft', isEditingHistory: true,
@@ -144,7 +141,6 @@ describe('Historical workout editing flow', () => {
 
     test('TrainingView full integration: edit from history switches sub-tab to session in edit mode', async () => {
       const owner = captureSession().owner;
-      if (owner.startsWith('user:')) localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
       await prepareUnlockedTestArchive(owner);
       const mockHistory: WorkoutSession[] = [
         {

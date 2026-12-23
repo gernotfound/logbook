@@ -12,9 +12,6 @@ export const data = (activeWorkout: WorkoutSession | null) => UserDataSchema.par
 export const owner = 'guest';
 
 export async function prepareAccountWorkoutArchive(account: string): Promise<void> {
-    if (account.startsWith('user:') && localStorage.getItem(`logbook:v2:${account}:health-consent-generation`) === null) {
-        localStorage.setItem(`logbook:v2:${account}:health-consent-generation`, '1');
-    }
     await prepareUnlockedTestArchive(account);
 }
 

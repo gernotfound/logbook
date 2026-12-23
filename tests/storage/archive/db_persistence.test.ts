@@ -14,6 +14,7 @@ vi.mock('../../../src/lib/catalog/staticCatalogAdapter', () => ({
 import { ConsentedTestDB as DB, openTestCloudBusiness } from '../../testUtils';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { sealCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
+import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
 
 
 describe('DB Persistence for Training Cycles and Planning', () => {
@@ -39,7 +40,7 @@ describe('DB Persistence for Training Cycles and Planning', () => {
         vi.mocked(writeBatch).mockReturnValue(mockBatch);
     });
 
-    it('DB.saveUserData includes trainingCycles and activeCycleId in user document write', async () => {
+    it('evaluateGuestJournal includes trainingCycles and activeCycleId in user document write', async () => {
         const stateToSave = {
             profile: { name: 'Mario' },
             library: [],
@@ -66,7 +67,7 @@ describe('DB Persistence for Training Cycles and Planning', () => {
             nutritionPlanning: null
         };
 
-        expect(await DB.saveUserData(stateToSave)).toEqual({ ok: true, status: 'synced' });
+        expect(await evaluateGuestJournal(stateToSave)).toEqual({ ok: true, status: 'synced' });
 
         expect(mockBatch.set).toHaveBeenCalled();
         const setCalls = mockBatch.set.mock.calls;

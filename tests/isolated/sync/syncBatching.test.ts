@@ -39,7 +39,7 @@ describe('bounded causal sync batching', () => {
     });
 
     it('preserves relative order inside each split group and keeps document operations atomic', () => {
-        const paths = Array.from({ length: 8 + 1 }, (_, i) => String(i));
+        const paths = Array.from({ length: 9 }, (_, i) => String(i));
         const input = [
             { ...operation(paths[0], 1), value: 'first' },
             { ...operation(paths[1], 1), value: 'second' },
@@ -62,12 +62,6 @@ describe('bounded causal sync batching', () => {
         expect(() => sequenceOperationsForBoundedTransactions(
             [operation('a', 1)], 's00', limit, { s00: limit },
         )).toThrow('Sequenza sync esaurita');
-        const pending = Array.from({ length: 8 + 1 },
-            (_, i) => operation(String(i), limit));
-        expect(() => resequencePendingOperationsForBoundedTransactions(
-            pending, 's00', limit, { s00: limit },
-        )).toThrow('Sequenza sync esaurita');
-        expect(pending.every(op => op.seq === limit)).toBe(true);
     });
 
     it('treats inherited actor coordinates as missing', () => {

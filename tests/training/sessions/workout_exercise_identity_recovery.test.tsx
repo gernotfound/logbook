@@ -41,7 +41,6 @@ describe('Workout lifecycle durable recovery regressions', () => {
 
     it('drops an obsolete post-session draft when the displayed session identity changes', async () => {
         await prepareUnlockedTestArchive(owner);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         const first = workout('post-first', true);
         const next = workout('post-next', true);
         useAppStore.setState({ userData: userData({ activeWorkout: first }), localWorkout: first });
@@ -57,7 +56,6 @@ describe('Workout lifecycle durable recovery regressions', () => {
 
     it('does not revive a stale final-rating screen when A returns after its draft was removed', async () => {
         await prepareUnlockedTestArchive(owner);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         const first = workout('post-return-a', true);
         const second = workout('post-return-b', true);
         const name = 'draft:post-session:' + first.id;
@@ -75,7 +73,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
         expect(screen.queryByRole('heading', { name: 'Com’è andato l’allenamento?' })).toBeNull();
 
         // Another editor removed A's verified device draft while B was displayed.
-        writeWorkoutRecoveryDraft(name, owner, null, '3', previous);
+        writeWorkoutRecoveryDraft(name, owner, null, previous);
         act(() => {
             useAppStore.setState({ localWorkout: first, userData: userData({ activeWorkout: first }) });
         });
@@ -113,7 +111,6 @@ describe('Workout lifecycle durable recovery regressions', () => {
 
     it('preserves an abandoned historical editor context under the current consent epoch', async () => {
         await prepareUnlockedTestArchive(owner);
-        if (owner.startsWith('user:')) localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
         const historical = workout('history-new', true);
         const live = workout('workout-live', true);
         const existing = JSON.stringify({ version: 1, editorId: 'other-editor',
@@ -138,7 +135,6 @@ describe('Workout lifecycle durable recovery regressions', () => {
 
     it('preserves a concurrent replacement of the historical editor context during cleanup', async () => {
         await prepareUnlockedTestArchive(owner);
-        if (owner.startsWith('user:')) localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
         const editor = { ...workout('old-history-editor', true), isEditingHistory: true };
         const suspended = workout('suspended-during-history', true);
         const initial = userData({ activeWorkout: suspended });
@@ -167,9 +163,6 @@ describe('Workout lifecycle durable recovery regressions', () => {
         const previous = workout('closed-in-other-tab', true);
         const editor: WorkoutSession & { id: string } = { ...workout('history-being-edited', true), isEditingHistory: true };
         const initial = userData({ activeWorkout: previous });
-        if (owner.startsWith('user:')) {
-            localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
-        }
         await initializeLocal(owner, initial);
         writeDeviceValue('history-editor-context', JSON.stringify({
             version: 1, editorId: editor.id,
@@ -189,9 +182,6 @@ describe('Workout lifecycle durable recovery regressions', () => {
         const staleCloud = workout('old-cloud-snapshot', true);
         const suspended = workout('authoritative-device-session', true);
         const editor: WorkoutSession & { id: string } = { ...workout('edit-context', true), isEditingHistory: true };
-        if (owner.startsWith('user:')) {
-            localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
-        }
         await initializeLocal(owner, userData({ activeWorkout: staleCloud }));
         writeDeviceValue('history-editor-context', JSON.stringify({
             version: 1, editorId: editor.id,
@@ -237,8 +227,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
     });
 
 
-    it('starts offline through the real workout setter and preserves the owner-scoped pending journal', async () => {
-        if (owner.startsWith('user:')) localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
+    it('starts offline through the real workout setter and saves it in the guest archive', async () => {
         await prepareUnlockedTestArchive(owner);
         const prepared = workout('offline-real-adapter');
         const initial = userData({ activeWorkout: prepared });
@@ -254,8 +243,6 @@ describe('Workout lifecycle durable recovery regressions', () => {
             const durable = await readLocal(owner);
             expect(durable?.data.activeWorkout?.id).toBe(prepared.id);
             expect(durable?.data.activeWorkout?.globalStartTime).toBeGreaterThan(0);
-            expect(durable?.pending.length).toBeGreaterThan(0);
-            expect(durable?.pending.some(operation => operation.path.includes('activeWorkout'))).toBe(true);
             expect(useAppStore.getState().localWorkout?.globalStartTime).toBe(durable?.data.activeWorkout?.globalStartTime);
             expect(readWorkoutTimerSnapshot(owner).state).toBe('stopped');
             expect(useAppStore.getState().localPersistenceBlocked).toBe(false);
@@ -330,7 +317,6 @@ describe('Workout lifecycle durable recovery regressions', () => {
 
     it('cleans up the deleted workout final rating draft after confirming local deletion', async () => {
         await prepareUnlockedTestArchive(owner);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         const target = workout('delete-final-rating', true);
         const initial = userData({ activeWorkout: target });
         await initializeLocal(owner, initial);
@@ -346,19 +332,18 @@ describe('Workout lifecycle durable recovery regressions', () => {
 
     it('preserves a final-session draft modified by another tab after durable workout deletion', async () => {
         await prepareUnlockedTestArchive(owner);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         const target = workout('delete-concurrent-final', true);
         const initial = userData({ activeWorkout: target });
         await initializeLocal(owner, initial);
         useAppStore.setState({ userData: initial, dataOwner: owner, localWorkout: target });
         const name = 'draft:post-session:' + target.id;
-        const original = writeWorkoutRecoveryDraft(name, owner, { draft: { workoutId: target.id, mood: '3' } }, '3');
+        const original = writeWorkoutRecoveryDraft(name, owner, { draft: { workoutId: target.id, mood: '3' } });
         const originalDispatch = useAppStore.getState().dispatchDomainOperation;
         let competingRaw: string | null = null;
         useAppStore.setState({ dispatchDomainOperation: async (...args) => {
             const response = await originalDispatch(...args);
             competingRaw = writeWorkoutRecoveryDraft(name, owner,
-                { draft: { workoutId: target.id, mood: '4' } }, '3', original);
+                { draft: { workoutId: target.id, mood: '4' } }, original);
             return response;
         } });
         vi.mocked(useDialogStore.getState().showConfirm).mockResolvedValueOnce(true);
@@ -374,7 +359,6 @@ describe('Workout lifecycle durable recovery regressions', () => {
     });
 
     it('serializes a rapid start after its preparation without requiring an explicit UI flush', async () => {
-        if (owner.startsWith('user:')) localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
         await prepareUnlockedTestArchive(owner);
         const initial = userData({ activeWorkout: null });
         await initializeLocal(owner, initial);

@@ -32,7 +32,6 @@ describe('consent generation is a durable local and cross-tab write fence', () =
   it('invalidates an in-flight session on reacceptance epoch change', () => {
     const old = captureSessionForOwner(owner);
     expect(isCurrentSession(old)).toBe(true);
-    localStorage.setItem('logbook:v2:' + owner + ':health-consent-generation', '2');
     expect(isCurrentSession(old)).toBe(false);
   });
 

@@ -17,6 +17,7 @@ import type {
     NutritionDay,
 } from '../../../src/types';
 import { idbStore } from '../../setup';
+import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
 
 
 vi.mock('../../../src/lib/sync/session', async () => {
@@ -206,7 +207,7 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
                 activeWorkout: null
             };
 
-            const result = await DB.saveUserData(massiveState);
+            const result = await evaluateGuestJournal(massiveState);
 
             expect(result).toMatchObject({ ok: true, status: 'synced' });
             expect(mockBatch.commit).toHaveBeenCalled();
@@ -324,7 +325,7 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
                 activeWorkout: null
             };
 
-            const result = await DB.saveUserData(cleanState);
+            const result = await evaluateGuestJournal(cleanState);
 
             expect(result).toMatchObject({ ok: true, status: 'synced' });
             expect(capturedUserDocWrite).not.toBeNull();

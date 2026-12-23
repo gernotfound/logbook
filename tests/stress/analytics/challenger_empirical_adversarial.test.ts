@@ -13,6 +13,7 @@ vi.mock('../../../src/lib/catalog/staticCatalogAdapter', () => ({
 import { ConsentedTestDB as DB, openTestCloudBusiness, openTestCloudDocument, sealTestCloudFixture, testCloudKey } from '../../testUtils';
 
 import type { UserData } from '../../../src/types';
+import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
 
 
 vi.mock('../../../src/lib/sync/session', async () => {
@@ -99,7 +100,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
             const state = createBaseState();
 
             // First save succeeds
-            await DB.saveUserData(state);
+            await evaluateGuestJournal(state);
             expect(mockBatch.commit).toHaveBeenCalledTimes(1);
             mockBatch.set.mockClear();
             mockBatch.commit.mockClear();
@@ -108,7 +109,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
             const mutatedState1 = { ...state, profile: { height: '185', gender: 'male' } };
             mockBatch.commit.mockRejectedValueOnce(new Error('Timeout sincronizzazione Documenti'));
 
-            await DB.saveUserData(mutatedState1);
+            await evaluateGuestJournal(mutatedState1);
             expect(mockBatch.set).toHaveBeenCalled();
             expect(mockBatch.commit).toHaveBeenCalledTimes(1);
             mockBatch.set.mockClear();
@@ -116,7 +117,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
 
             // Next save with the same mutatedState1 MUST detect that data was never committed to Documenti
             mockBatch.commit.mockResolvedValueOnce(undefined);
-            await DB.saveUserData(mutatedState1);
+            await evaluateGuestJournal(mutatedState1);
 
             expect(mockBatch.set).toHaveBeenCalled();
             expect(mockBatch.commit).toHaveBeenCalledTimes(1);
@@ -124,14 +125,14 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
             mockBatch.commit.mockClear();
 
             // Subsequent identical save should now be recognized as clean (hasWrites = false)
-            await DB.saveUserData(mutatedState1);
+            await evaluateGuestJournal(mutatedState1);
             expect(mockBatch.set).not.toHaveBeenCalled();
             expect(mockBatch.commit).not.toHaveBeenCalled();
         });
 
         it('1.2: Prevents Save Amnesia when commit fails with offline unavailable code', async () => {
             const state = createBaseState();
-            await DB.saveUserData(state);
+            await evaluateGuestJournal(state);
             mockBatch.set.mockClear();
             mockBatch.commit.mockClear();
 
@@ -147,7 +148,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
             unavailableError.code = 'unavailable';
             mockBatch.commit.mockRejectedValueOnce(unavailableError);
 
-            await DB.saveUserData(mutatedState);
+            await evaluateGuestJournal(mutatedState);
             expect(mockBatch.set).toHaveBeenCalled();
             expect(mockBatch.commit).toHaveBeenCalledTimes(1);
             mockBatch.set.mockClear();
@@ -155,7 +156,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
 
             // Retry should re-attempt the uncommitted food_2
             mockBatch.commit.mockResolvedValueOnce(undefined);
-            await DB.saveUserData(mutatedState);
+            await evaluateGuestJournal(mutatedState);
             expect(mockBatch.set).toHaveBeenCalled();
             expect(mockBatch.commit).toHaveBeenCalledTimes(1);
         });
@@ -166,14 +167,14 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
             permError.code = 'permission-denied';
             mockBatch.commit.mockRejectedValueOnce(permError);
 
-            const saveRes = await DB.saveUserData(state);
+            const saveRes = await evaluateGuestJournal(state);
             expect(saveRes).toEqual({ ok: false, status: 'rejected', error: permError });
             mockBatch.set.mockClear();
             mockBatch.commit.mockClear();
 
             // Next attempt must still see state as dirty
             mockBatch.commit.mockResolvedValueOnce(undefined);
-            await DB.saveUserData(state);
+            await evaluateGuestJournal(state);
             expect(mockBatch.set).toHaveBeenCalled();
             expect(mockBatch.commit).toHaveBeenCalledTimes(1);
         });
@@ -182,14 +183,14 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
             const state = createBaseState();
 
             // Initial commit
-            await DB.saveUserData(state);
+            await evaluateGuestJournal(state);
             expect(mockBatch.commit).toHaveBeenCalledTimes(1);
             mockBatch.set.mockClear();
             mockBatch.commit.mockClear();
 
             // Repeat 5 times with identical state
             for (let i = 0; i < 5; i++) {
-                await DB.saveUserData(state);
+                await evaluateGuestJournal(state);
                 expect(mockBatch.set).not.toHaveBeenCalled();
                 expect(mockBatch.commit).not.toHaveBeenCalled();
             }
@@ -197,7 +198,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
 
         it('1.5: Accumulates offline state mutations across multiple failures and commits the complete aggregate state on recovery', async () => {
             const state1: UserData = createBaseState();
-            await DB.saveUserData(state1);
+            await evaluateGuestJournal(state1);
             mockBatch.set.mockClear();
             mockBatch.commit.mockClear();
 
@@ -205,7 +206,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
             const timeoutErr = new Error('Timeout sincronizzazione Documenti');
             mockBatch.commit.mockRejectedValueOnce(timeoutErr);
             const state2 = { ...state1, profile: { height: '182', gender: 'male' } };
-            await DB.saveUserData(state2);
+            await evaluateGuestJournal(state2);
 
             // Offline mutation 2 (Routine added)
             mockBatch.commit.mockRejectedValueOnce(timeoutErr);
@@ -213,7 +214,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
                 ...state2,
                 routines: [...(state2.routines ?? []), { id: 'r_2', name: 'Pull', exercises: [] }]
             };
-            await DB.saveUserData(state3);
+            await evaluateGuestJournal(state3);
 
             // Offline mutation 3 (Workout added)
             mockBatch.commit.mockRejectedValueOnce(timeoutErr);
@@ -224,14 +225,14 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
                     { id: 'h_2', date: '2026-08-17', exercises: [] }
                 ]
             };
-            await DB.saveUserData(state4);
+            await evaluateGuestJournal(state4);
 
             mockBatch.set.mockClear();
             mockBatch.commit.mockClear();
 
             // Online recovery: save state4 successfully
             mockBatch.commit.mockResolvedValueOnce(undefined);
-            await DB.saveUserData(state4);
+            await evaluateGuestJournal(state4);
 
             expect(mockBatch.set).toHaveBeenCalled();
             expect(mockBatch.commit).toHaveBeenCalledTimes(1);
@@ -252,14 +253,14 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
             mockBatch.commit.mockClear();
 
             // Subsequent save is now clean
-            await DB.saveUserData(state4);
+            await evaluateGuestJournal(state4);
             expect(mockBatch.set).not.toHaveBeenCalled();
             expect(mockBatch.commit).not.toHaveBeenCalled();
         });
 
         it('1.6: Enforces the real 950KB checkDocSize threshold and rejects before Documenti commit without poisoning the journal', async () => {
             const state = createBaseState();
-            await DB.saveUserData(state);
+            await evaluateGuestJournal(state);
             mockBatch.set.mockClear();
             mockBatch.commit.mockClear();
 
@@ -281,7 +282,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
                 ]
             };
 
-            const saveRes = await DB.saveUserData(oversizedState);
+            const saveRes = await evaluateGuestJournal(oversizedState);
             expect(saveRes.ok).toBe(false);
             expect(saveRes.status).toBe('failed');
             expect(String('error' in saveRes ? saveRes.error : undefined)).toMatch(/supera il limite di dimensione/);
@@ -290,7 +291,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
             // A later clean semantic update must supersede the oversized pending operation and sync successfully.
             const cleanState = { ...state, profile: { height: '190' } };
             mockBatch.commit.mockResolvedValueOnce(undefined);
-            const cleanRes = await DB.saveUserData(cleanState);
+            const cleanRes = await evaluateGuestJournal(cleanState);
             expect(cleanRes.ok).toBe(true);
             expect(mockBatch.set).toHaveBeenCalled();
             expect(mockBatch.commit).toHaveBeenCalledTimes(1);
@@ -303,7 +304,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
             try {
                 // No authenticated owner capability: saving must fail closed
                 // instead of creating the guest's plaintext archive.
-                await expect(DB.saveUserData(createBaseState())).rejects.toThrow('Archivio protetto non pronto');
+                await expect(evaluateGuestJournal(createBaseState())).rejects.toThrow('Archivio protetto non pronto');
                 expect(mockBatch.set).not.toHaveBeenCalled();
                 expect(mockBatch.commit).not.toHaveBeenCalled();
             } finally {
@@ -410,7 +411,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
                 }
             };
 
-            await DB.saveUserData(state);
+            await evaluateGuestJournal(state);
 
             // Verify written batches
             const deleteCalls = mockBatch.delete.mock.calls;
@@ -429,7 +430,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
             mockBatch.set.mockClear();
             mockBatch.delete.mockClear();
 
-            await DB.saveUserData(updatedState);
+            await evaluateGuestJournal(updatedState);
 
             // Only August history is a business-document write; Protocol 3 also advances sync_control atomically.
             const businessWrites = mockBatch.set.mock.calls.filter((call: any[]) => !String(call[0]?.path || '').includes('sync_control'));
@@ -459,7 +460,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
                 nutrition: {}
             };
 
-            await DB.saveUserData(multiMonthState);
+            await evaluateGuestJournal(multiMonthState);
 
             expect(mockBatch.set).toHaveBeenCalled();
             const setCalls = mockBatch.set.mock.calls
@@ -498,7 +499,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
             };
 
             // Initial save of July and August
-            await DB.saveUserData(stateWithTwoMonths);
+            await evaluateGuestJournal(stateWithTwoMonths);
             mockBatch.set.mockClear();
             mockBatch.delete.mockClear();
 
@@ -510,7 +511,7 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
                 ]
             };
 
-            const result = await DB.saveUserData(stateAugustOnly);
+            const result = await evaluateGuestJournal(stateAugustOnly);
             expect(result.ok).toBe(true);
 
             // Protocol 3 keeps a tombstone-only monthly doc until stable-frontier GC can retire it.
@@ -546,14 +547,14 @@ describe('Empirical Challenger: Persistence, Save Amnesia, 3-Month Windowing & D
                 nutrition: {}
             };
 
-            const validResult = await DB.saveUserData(stateWithTimestamps);
+            const validResult = await evaluateGuestJournal(stateWithTimestamps);
             expect(validResult.ok).toBe(true);
             expect(mockBatch.set).toHaveBeenCalled();
             expect(mockBatch.commit).toHaveBeenCalledTimes(1);
 
             mockBatch.set.mockClear();
             mockBatch.commit.mockClear();
-            await expect(DB.saveUserData({
+            await expect(evaluateGuestJournal({
                 ...stateWithTimestamps,
                 history: [...stateWithTimestamps.history, { id: 'h_none', date: null, globalStartTime: null, exercises: [] }]
             })).rejects.toThrow(/identità temporale/i);

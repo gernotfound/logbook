@@ -1,4 +1,3 @@
-import React from 'react';
 import type { WorkoutSession } from '../../../src/types';
 import { beforeEach, afterEach, describe, test, expect, vi } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';

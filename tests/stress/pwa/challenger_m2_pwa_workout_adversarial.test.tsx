@@ -171,7 +171,6 @@ describe('Milestone 2 Challenger Suite: PWA and Offline Workout Stress Tests', (
   describe('2. Offline Workout Lifecycle with 0 Exercises & Corrupted Structures', () => {
     it('handles starting and saving a workout with 0 exercises without throwing or crashing', async () => {
       const ownerForConsent = captureSession().owner;
-      if (ownerForConsent.startsWith('user:')) localStorage.setItem(`logbook:v2:${ownerForConsent}:health-consent-generation`, '1');
 
       const emptyRoutineUserData: UserData = {
         ...emptyUserData,
@@ -258,7 +257,6 @@ describe('Milestone 2 Challenger Suite: PWA and Offline Workout Stress Tests', (
 
     it('handles workout with invalid ratings and non-numeric water values safely', async () => {
       const ownerForConsent = captureSession().owner;
-      if (ownerForConsent.startsWith('user:')) localStorage.setItem(`logbook:v2:${ownerForConsent}:health-consent-generation`, '1');
       await prepareUnlockedTestArchive(captureSession().owner);
 
       const currentSession = {
@@ -313,7 +311,6 @@ describe('Milestone 2 Challenger Suite: PWA and Offline Workout Stress Tests', (
   describe('3. Historical Workout Editing & Pain Persistence Stress', () => {
     it('handles startEditHistoricalWorkout with missing sets/segments safely', async () => {
       const owner = captureSession().owner;
-      if (owner.startsWith('user:')) localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
       await prepareUnlockedTestArchive(owner);
       const { result } = renderHook(() => useWorkoutSession());
 

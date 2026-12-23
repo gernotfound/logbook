@@ -1,4 +1,3 @@
-import React from 'react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { BufferedWorkoutScope } from '../../../src/components/UI/bufferedWorkoutScope';
@@ -29,7 +28,6 @@ export function setupBufferedWriterEvidence(kind: 'input' | 'textarea') {
             syncPresentation: 'normal', saveError: null,
         });
         const owner = captureSession().owner;
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
     });
     afterEach(() => {
         useAppStore.setState({ localWorkout: null });
