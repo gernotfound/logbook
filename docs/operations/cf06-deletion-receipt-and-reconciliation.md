@@ -101,7 +101,7 @@ Il trigger SQL 0021 ammette questa prova firmata al posto dell'ACK HTTP mancante
 
 ## Cancellazione ordinata dal titolare
 
-**Stato 23/12/2026: codice pronto, 0030 non applicata, Workflow non distribuito, interruttore assente.** [Contratto](../../.agents/rules/account-cf06-erasure.md). Serve al PO per eliminare account e dati di altri utenti da Cloudflare, senza pagine nella PWA.
+**Stato 23/12/2026: 0030 applicata ([readback](https://github.com/gernotfound/logbook/actions/runs/51309101415)), Workflow distribuito, interruttore assente (nessun nuovo ordine possibile). Prova con account fittizio non attestata: ripartire dal passo 4.** [Contratto](../../.agents/rules/account-cf06-erasure.md). Serve al PO per eliminare account e dati di altri utenti da Cloudflare, senza pagine nella PWA.
 
 **Non eliminare utenti dalla dashboard Kinde:** Kinde deve essere l'ultima. Un'eliminazione manuale lascia dati cifrati e chiavi in D1 (un "residuo").
 

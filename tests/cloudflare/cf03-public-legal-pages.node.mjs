@@ -70,7 +70,7 @@ void test('public documents are static, correctly labeled and linked for Google 
   const termsVersion = legalVersions.match(/terms:\s*"([^"]+)"/)?.[1];
   assert.ok(privacyVersion && termsVersion);
   for (const [html, app, version, prefix, expected] of [
-    [privacy, appPrivacy, privacyVersion, 'V-01', 11],
+    [privacy, appPrivacy, privacyVersion, 'V-01', 10],
     [terms, appTerms, termsVersion, 'V-02', 2],
   ]) {
     const placeholders = document => [...document.matchAll(/\[DA COMPLETARE — ([A-Z]-\d+):[^\]]+\]/g)].map(match => match[0]);
