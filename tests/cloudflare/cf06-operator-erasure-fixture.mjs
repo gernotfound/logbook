@@ -20,7 +20,7 @@ const { publicKey, privateKey } = await generateKeyPair('RS256', { extractable: 
 const jwks = { keys: [{ ...await exportJWK(publicKey), kid: 'synthetic', alg: 'RS256', use: 'sig' }] };
 
 /** SQLite reads the same controlled clock as Date, so days can elapse. */
-function followDate(t, sqlite) {
+export function followDate(t, sqlite) {
   const clock = new DatabaseSync(':memory:');
   t.after(() => clock.close());
   const format = clock.prepare('SELECT strftime(?, ?) AS value');

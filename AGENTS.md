@@ -113,7 +113,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 **Cloudflare — prove distinte (CRITICAL):** schema/migrazioni D1, Worker, binding, route, HTTP autenticato, sessioni Kinde, consenso, ADK/KEK, ACK, erasure e continuità richiedono prove distinte. CI o deploy riusciti non dimostrano GO o comportamento pubblico. Usare la [guida di ingresso](docs/operations/current-guide.md) per individuare le fonti e verificare i provider. Istruzioni storiche in Git/PR: non sono runbook o prove live.
 
-**PO 06/12:** no rollback storico D1; [CF-08](.agents/rules/backup-and-portability.md).
+**PO 06/12 e 23/12:** no rollback storico D1, salvo [ripristino d’emergenza](docs/operations/cloudflare-d1-recovery.md#ripristino-demergenza-della-d1-applicativa) con GO specifico; [CF-08](.agents/rules/backup-and-portability.md).
 
 **SEC-1C (PO 05/12/2026):** KEK esterna già verificata dal custode. **Non ripetere** per routine/nuove chat/C3 parziale né chiedere token. Riaprire solo per eventi invalidanti e nuovo GO PO. Dichiarazione ≠ prova live/GO fitness. [Registro](docs/operations/cloudflare-d1-recovery.md#primo-campione-e-custodia).
 

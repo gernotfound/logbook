@@ -1,8 +1,8 @@
 # CF-08 — Continuità, sicurezza e recuperabilità essenziale
 
-**Perimetro corrente (PO 06/12/2026):** consultare la decisione in [AGENTS.md](../../AGENTS.md). Il rollback storico D1 completo/selettivo è ritirato; le diagnostiche rimaste nel codice non costituiscono un piano di implementazione. Il registro Recovery resta una risorsa di sicurezza, non un database di backup. Continuità essenziale, custodia chiavi e valutazione del rischio rimangono obbligatorie.
+**Perimetro corrente (PO 06/12/2026, aggiornato 23/12/2026):** il rollback storico D1 ordinario o selettivo è ritirato; unica eccezione il [ripristino d’emergenza](#ripristino-demergenza-della-d1-applicativa) della sola D1 applicativa. Per il resto le diagnostiche rimaste nel codice non costituiscono un piano di implementazione. Il registro Recovery resta una risorsa di sicurezza, non un database di backup. Continuità essenziale, custodia chiavi e valutazione del rischio rimangono obbligatorie.
 
-**Stato: guida operativa di sicurezza; rollback storico D1 non supportato.** Il [rollout del guard identità](cf03-recovery-identity-rollout.md) è completato in fase armed; usare i gate e il readback del provider corrente. Il cutover fitness v2 è stato autorizzato e distribuito il 12/12. Le prove a freddo qui sotto riguardano fixture sintetiche, non una nuova apertura da eseguire. Continuità delle decisioni irreversibili e recuperabilità essenziale restano da attestare per l'accettazione funzionale completa e per eventuali nuove operazioni protette.
+**Stato: guida operativa di sicurezza.** Il [rollout del guard identità](cf03-recovery-identity-rollout.md) è completato in fase armed; usare i gate e il readback del provider corrente. Il cutover fitness v2 è stato autorizzato e distribuito il 12/12. Le prove a freddo qui sotto riguardano fixture sintetiche, non una nuova apertura da eseguire. Continuità delle decisioni irreversibili e recuperabilità essenziale restano da attestare per l'accettazione funzionale completa e per eventuali nuove operazioni protette.
 Perimetro: backend Workers/D1 candidato, registro di revoca indipendente e
 chiavi cloud. Fonte degli invarianti: `AGENTS.md`,
 `.agents/rules/backup-and-portability.md`,
@@ -13,7 +13,7 @@ indipendente sono entrambe Production, non ambienti di prova. Le esercitazioni
 di perdita, restore, crash e owner concorrenti avvengono in SQLite/Worker
 locali o CI con dati sintetici. Su Cloudflare sono consentiti soltanto
 inventari e verifiche non distruttive; nessuna nuova D1 test/staging.
-Nessun ripristino storico D1 è previsto; le prove locali di immagini obsolete sono regressioni negative, non una procedura da attivare.
+Le prove locali di immagini obsolete mostrano perché un ripristino grezzo non basta; la sola procedura ammessa è quella [d’emergenza](#ripristino-demergenza-della-d1-applicativa).
 
 ## Preflight corrente — registro armed, non baseline sigillata
 
@@ -199,7 +199,7 @@ secondo il piano del custode ancora da approvare.
 
 | Caso | Capacità attuale | Condizione di sicurezza |
 | --- | --- | --- |
-| Rollback D1 completo con Time Travel | Cloudflare sovrascrive **in place** tutto il database e interrompe le query in corso; non è un restore selettivo | **NON SUPPORTATO** per decisione PO; non è una funzione da implementare o collaudare |
+| Rollback D1 completo con Time Travel | Cloudflare sovrascrive **in place** tutto il database e interrompe le query in corso; non è un restore selettivo | **SOLO EMERGENZA** (PO 23/12/2026), con la [procedura dedicata](#ripristino-demergenza-della-d1-applicativa); mai per annullare un rilascio o un errore del singolo utente |
 | Ripristino del solo owner A lasciando B intatto | Non è una funzione di Time Travel; non esiste una pipeline infrastrutturale approvata nel repository | **NON SUPPORTATO** come recupero storico server-side. L'import volontario utente resta distinto |
 | Import di backup volontario sul dispositivo | Percorso di portabilità applicativo distinto dal recovery D1 | Parser/versioni, ownership, consenso attuale e commit/journal di quell'import; non ripristina identità, sessioni, consenso o la KEK |
 | Perdita del binding KEK | La D1 conserva soltanto ADK *wrappate*; il nome del secret non ne prova il valore | Soltanto copia indipendente verificata della **stessa** KEK può recuperare le ADK ancora valide; secret assente/diverso: bloccare, non rigenerare |
@@ -315,7 +315,7 @@ Le fixture `cf08-independent-owner-fence.node.mjs` e `cf08-restore-preflight.nod
 - Identificare target e permessi; app D1 e Recovery sono entrambe Production, non ambienti di prova. Nessun reset, restore storico, nuova risorsa, unseal, modifica IAM/KEK o cancellazione deriva da questa guida.
 - In un incidente: chiudere gli ingressi sensibili e sospendere nuovi job quando le prove non sono disponibili; non confondere pausa/fail-closed con annullamento di effetti in volo. Preservare dati ed evidenze, riconciliare decisioni durevoli e riparare in avanti con il pin e i floor correnti. Nessuna riattivazione di account, consenso o ADK eliminati; nessun ACK o complete inventato.
 - Verificare schema/ledger, integrità, isolamento, disponibilità delle chiavi, diritti, versioni e quote. Guasto, drift, perdita di prova o dati incoerenti bloccano riapertura, non autorizzano inizializzazione vuota.
-- Definire con il PO obiettivi di disponibilità e recuperabilità adeguati al rischio, capacità effettiva del provider, escalation e procedura di incidente; validare con fixture locali/CI e verifiche non distruttive autorizzate. Nessun Time Travel come rollback software. Una futura strategia che richieda immagini storiche necessita di una nuova decisione di prodotto e di un protocollo sicuro prima di qualunque operazione reale.
+- Definire con il PO obiettivi di disponibilità e recuperabilità adeguati al rischio, capacità effettiva del provider, escalation e procedura di incidente; validare con fixture locali/CI e verifiche non distruttive autorizzate. Time Travel non è un rollback software: è ammesso solo con la [procedura d’emergenza](#ripristino-demergenza-della-d1-applicativa) e GO puntuale.
 
 ## Continuità essenziale e accettazione finale
 
@@ -344,7 +344,27 @@ Un solo registro con testimonianza, un cutoff non confermato o una differenza di
 3. I flag riguardano nuove esecuzioni e non certificano la quiescenza. Un'eventuale transizione del registro a sealed per invalidare anche prove già emesse richiede autorizzazione specifica, incremento monotono della generazione, custodia indipendente del pin e readback; nessun restore, reset o ricostruzione automatica. Verificare tutte le versioni attive e i confini coinvolti, non aggirare il gate di rilascio strict durante una configurazione parziale. Preservare journal, ricevute, decisioni irrevocabili e prove dei provider, anche per operazioni già in volo.
 4. Riprendere soltanto dopo aver provato la continuità del dato corrente, riconciliato gli esiti incerti e, se necessario, attestato un nuovo pin monotono indipendente prima di riaprire i percorsi. Nessun semplice reset dei flag costituisce questa prova. I test sintetici dei guard e della propagazione della generazione coprono il comportamento applicativo; non attestano un arresto atomico tra servizi né la continuità contro perdita silenziosa nella stessa generazione. Nessuna prova distruttiva in Production.
 
-**Obiettivi da concordare col PO:** nessuna perdita tollerata delle decisioni irreversibili (obiettivo RPO 0, non attestazione di recuperabilità); nessuna promessa di recupero per dati cloud di cui non esiste prova corrente o copia supportata. Per guasti transitori riprendere appena provata la coerenza, senza un tempo garantito di ripristino in caso di perdita definitiva; fissare il target operativo RTO per l'accettazione finale. Il backup locale Recovery rimane differito in E; non considerare questa strategia una prova di RPO/RTO o una deroga ai gate C3/C5. Nessun nuovo servizio, costo o restore introdotto.
+**Obiettivi (strategia scelta dal PO il 23/12/2026):** nessuna perdita tollerata delle decisioni irreversibili (obiettivo, non attestazione). Per i dati fitness confermati, un guasto scoperto entro 7 giorni si recupera a un minuto precedente il danno: si perde tutto ciò che è stato salvato dopo. Oltre i 7 giorni non c’è recupero. Tempo di ripristino: nessuna garanzia; il target va fissato dal PO prima di utenti reali. [Procedura d’emergenza](#ripristino-demergenza-della-d1-applicativa).
+
+## Ripristino d’emergenza della D1 applicativa
+
+**Decisione PO 23/12/2026.** Time Travel (7 giorni sul piano Free, senza costi) è ammesso soltanto se la D1 applicativa è persa o corrotta e non riparabile in avanti. Ogni ripristino richiede un GO specifico del PO: sovrascrive il database. **Provato solo su SQLite con dati sintetici** (`tests/cloudflare/cf08-emergency-restore.node.mjs`), mai su Cloudflare.
+
+**Non si ripristina mai la D1 Recovery:** è l’unica a ricordare revoche e cancellazioni successive al punto scelto. Se è danneggiata anche Recovery, STOP: le cancellazioni non sono dimostrabili e il servizio resta chiuso.
+
+1. **Fermare** nuovi accessi, scritture e job con i flag di [Pausa e ripresa](#continuità-essenziale-e-accettazione-finale) e attendere la fine di richieste e istanze dei Workflow in corso.
+2. **Annotare prima di sovrascrivere:** bookmark attuale (serve per tornare indietro), ora del danno e, se leggibili, gli ordini di cancellazione in attesa (`thelogbook-elimina-account`, azione `registro`). Aprire il [registro incidente](../compliance/incident-breach-runbook.md).
+3. **Scegliere** l’ultimo minuto sano e ripristinare la sola D1 applicativa: `npx wrangler d1 time-travel info <database> --timestamp=<RFC3339>`, poi `npx wrangler d1 time-travel restore <database> --bookmark=<bookmark>`.
+4. **Schema:** se il punto precede una migrazione, riapplicarla prima di proseguire; il ledger deve tornare quello corrente.
+5. **Confrontare i due registri:** `node scripts/plan-d1-emergency-restore.mjs queries` stampa le due letture. Salvarne le righe, solo in locale, come `{"app":[…],"recovery":[…]}` ed eseguire `node scripts/plan-d1-emergency-restore.mjs plan <file> > riconciliazione.sql`. Il file contiene ID pseudonimi: non va in Git, chat o CI e si elimina a fine incidente.
+6. **Applicare** l’SQL alla sola D1 applicativa con `npx wrangler d1 execute <database> --remote --file riconciliazione.sql`. Chiude tutte le sessioni, revoca i codici invito non usati e ricancella chi, dopo il punto scelto, ha revocato il consenso o eliminato l’account. I trigger di protezione sono tolti e ricreati nello stesso file. Rileggere e ripetere il passo 5: `purge` deve essere 0.
+7. **Kinde:** gli owner `purge` e `unknown` (registrati dopo il punto scelto) restano bloccati da Recovery. Confrontare gli utenti Kinde con l’azione `controlla` ed eliminare dalla dashboard le loro identità residue; chi vuole tornare si registra di nuovo con un nuovo codice. Gli owner `resume` li completa il normale runner.
+8. **Prima di riattivare i job:** reinserire gli ordini di cancellazione in attesa annotati al passo 2 e verificare che nessun account raggiunga la scadenza di inattività nei 7 giorni successivi, perché i marker ripristinati possono essere vecchi.
+9. **Riaprire** dopo verifica di schema, pin e binding, poi entrare con l’account del PO e controllare che il diario si apra. Avvisare gli utenti di ciò che è andato perso.
+
+**Se manca la chiave `CLOUD_ACCOUNT_KEK_V1`** (secret eliminato o Worker ricreato), i dati non vanno ripristinati: il custode reinserisce personalmente la stessa copia esterna nel Worker API, senza passarla ad agenti o CI. Se il diario del PO si apre, la chiave è quella giusta; con una chiave diversa l’app rifiuta e non sovrascrive nulla. Mai generarne una nuova.
+
+**Limiti accettati:** nessuna copia fuori da Cloudflare, quindi la perdita dell’account o l’eliminazione del database non sono coperte. Restano le esportazioni volontarie degli utenti.
 
 ## Matrice di esercitazione locale/CI (REST-2 e REST-4)
 
@@ -360,7 +380,7 @@ Le prove negative su rollback obsoleto rimangono utili per la sicurezza; non esi
 
 ## Capacità Free e obiettivi di recupero (REST-1 e REST-4)
 
-Time Travel è una capacità nativa e una retention del provider: [documentazione D1](https://developers.cloudflare.com/d1/reference/time-travel/), [limiti](https://developers.cloudflare.com/d1/platform/limits/), [prezzi](https://developers.cloudflare.com/d1/platform/pricing/). Non è un servizio di ripristino storico supportato da TheLogBook; la retention applicabile e i rischi per la cancellazione restano da valutare. Per quote e piano effettivo usare i dati **attuali del provider** e i gate B1–B5 della [#1063](https://github.com/gernotfound/logbook/issues/1063), non le stime storiche. Il limite storico di 512 owner del census non è un limite utenti e non richiede più un progetto di paginazione/benchmark per restore. Nessun R2, Workers Paid, nuovo servizio di backup o rotazione KEK approvati.
+Time Travel è una capacità nativa e una retention del provider: [documentazione D1](https://developers.cloudflare.com/d1/reference/time-travel/), [limiti](https://developers.cloudflare.com/d1/platform/limits/), [prezzi](https://developers.cloudflare.com/d1/platform/pricing/). TheLogBook lo usa solo per il [ripristino d’emergenza](#ripristino-demergenza-della-d1-applicativa); la retention applicabile e i rischi per la cancellazione restano da valutare. Per quote e piano effettivo usare i dati **attuali del provider** e i gate B1–B5 della [#1063](https://github.com/gernotfound/logbook/issues/1063), non le stime storiche. Il limite storico di 512 owner del census non è un limite utenti e non richiede più un progetto di paginazione/benchmark per restore. Nessun R2, Workers Paid, nuovo servizio di backup o rotazione KEK approvati.
 
 **Condizione di uscita CF-08:** prova delle protezioni effettivamente utilizzate, custodia e recuperabilità delle chiavi secondo SEC-1, continuità e gestione degli incidenti coerenti con disponibilità/riservatezza/integrità dei dati e art. 32 GDPR. Definire e misurare, quando applicabile, perdita ammissibile e tempo di recupero (RPO/RTO) per la strategia essenziale; nessun valore o accettazione del rischio impliciti. L'assenza del rollback storico non dimostra recuperabilità adeguata. Fitness pubblico aperto dal 12/12; C3/C5 e accettazione della continuità restano parziali.
 
