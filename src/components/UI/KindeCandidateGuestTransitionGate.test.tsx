@@ -89,7 +89,8 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
         expect(await screen.findByText(/Il codice non è più valido/)).toBeTruthy();
         expect(screen.getByLabelText('Codice invito')).toBeTruthy();
-        expect(localStorage.getItem('logbook_invite_entered')).toBeNull();
+        // The hint is cleared by an effect after the message is on screen.
+        await waitFor(() => expect(localStorage.getItem('logbook_invite_entered')).toBeNull());
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
     });
 
