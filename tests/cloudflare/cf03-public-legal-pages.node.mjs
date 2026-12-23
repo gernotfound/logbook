@@ -79,6 +79,8 @@ void test('public documents are static, correctly labeled and linked for Google 
     assert.ok(body(html).length > 20);
     assert.deepEqual(body(html), body(app));
     for (const document of [html, app]) {
+      // PO 23/12/2026: personal project and possible data loss, without waiving legal duties.
+      assert.match(document, /progetto personale e amatoriale[\s\S]*?perdita di dati[\s\S]*?non riduce i tuoi diritti né gli obblighi del (?:gestore|titolare)/);
       assert.doesNotMatch(document, /BOZZA|DA COMPLETARE|DA VALIDARE|Versione di prova|draft|\{LEGAL_VERSIONS\./);
     }
   }

@@ -38,6 +38,7 @@ export const TermsAndConditions: React.FC<{ onClose: () => void }> = ({ onClose 
 
           <Section title="1. Il servizio e il suo gestore">
             <p>TheLogBook è un'applicazione web progressiva gratuita per registrare allenamenti, alimentazione, misurazioni corporee e progressi come diario individuale. È rivolto principalmente a chi vive in Italia, senza escludere l'accesso dall'estero. È utilizzabile da qualsiasi maggiorenne, indipendentemente dalla professione, per finalità lecite compatibili con le funzioni del servizio. È messa a disposizione da <strong>Gerardo Califano</strong>, persona fisica, senza abbonamenti o acquisti nell'app.</p>
+            <p><strong>TheLogBook è un progetto personale e amatoriale</strong>, sviluppato e gestito da una sola persona e non da un'azienda. È in continua evoluzione: le funzioni possono cambiare e possono verificarsi errori, interruzioni o perdita di dati, anche già salvati. Non usarlo come unica copia di informazioni importanti ed esporta periodicamente i dati che vuoi conservare. Questo avviso serve a informarti prima dell'uso: non riduce i tuoi diritti né gli obblighi del gestore previsti dalla legge.</p>
           </Section>
 
           <Section title="2. Accesso, accettazione e maggiore età">
