@@ -17,7 +17,7 @@ export function NutritionMacroDaySummary({ mode, macroRatios, macroTotals }: Nut
                 <div style={{ fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>Car: <span style={{ color: 'var(--text-main)' }}>{Number(macroRatios.carbsPerKg).toFixed(2)} g/kg</span></div>
                 <div style={{ fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>Gra: <span style={{ color: 'var(--text-main)' }}>{Number(macroRatios.fatPerKg).toFixed(2)} g/kg</span></div>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', background: 'var(--surface-color)', padding: '8px', borderRadius: '6px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', background: 'var(--surface-color)', padding: '8px', borderRadius: 'var(--radius-control)' }}>
                 <div style={{ textAlign: 'center', flex: 1 }}><div className="text-micro text-muted">PRO</div><div style={{ fontWeight: 'bold', color: 'var(--text-main)' }}>{Math.round(macroTotals.proGrams)}g</div></div>
                 <div style={{ textAlign: 'center', flex: 1 }}><div className="text-micro text-muted">CAR</div><div style={{ fontWeight: 'bold', color: 'var(--text-main)' }}>{Math.round(macroTotals.carbsGrams)}g</div></div>
                 <div style={{ textAlign: 'center', flex: 1 }}><div className="text-micro text-muted">GRA</div><div style={{ fontWeight: 'bold', color: 'var(--text-main)' }}>{Math.round(macroTotals.fatGrams)}g</div></div>

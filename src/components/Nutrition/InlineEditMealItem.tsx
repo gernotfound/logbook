@@ -62,12 +62,12 @@ export default function EditMealItemModal({ item, onClose, onSave, onDelete, dev
             style={{
                 background: 'var(--surface-color)',
                 border: '1px solid var(--primary-color)',
-                borderRadius: '12px',
+                borderRadius: 'var(--radius-control)',
                 padding: '15px',
                 marginTop: '5px',
                 marginBottom: '15px',
                 animation: 'fadeSlideUp 0.2s ease',
-                boxShadow: '0 4px 12px rgba(0,0,0,0.3)'
+                boxShadow: 'none'
             }}
             onClick={e => e.stopPropagation()}
         >
@@ -138,7 +138,7 @@ export default function EditMealItemModal({ item, onClose, onSave, onDelete, dev
                 style={{
                     background: 'var(--surface-light)',
                     border: '1px solid var(--glass-border)',
-                    borderRadius: '10px',
+                    borderRadius: 'var(--radius-control)',
                     padding: '12px',
                     marginBottom: '20px',
                     display: 'grid',
