@@ -72,6 +72,7 @@ L'art. 122 del [Codice privacy](https://www.normattiva.it/eli/id/2003/07/29/003G
 | Strumento del prodotto definitivo | Finalità e verifica |
 |---|---|
 | Cookie applicativi di sessione, CSRF, OAuth e ricevuta di cancellazione | Autenticazione, protezione delle richieste e consultazione dell'esito richiesto; valutazione di stretta necessità per ciascuna finalità, durata adeguata e trasparenza. |
+| Cloudflare Turnstile e cookie `cf_clearance` | Distinguere le persone dai programmi automatici sulle sole richieste dell'account. Candidato a strumento strettamente necessario alla sicurezza, senza consenso; Cloudflare tratta i segnali anche come titolare per migliorare il rilevamento: punto da includere nella revisione professionale. |
 | IndexedDB, localStorage, sessionStorage e cache PWA | Diario locale, bozze, preferenze richieste, sicurezza e funzionamento; applicare l'esenzione solo alle operazioni effettivamente necessarie alla funzione richiesta, non a qualunque uso della memoria locale. |
 | Statistiche native aggregate | Nessun nuovo accesso al terminale per statistiche, cookie statistico o beacon previsto. Verificare asset, rete browser e provider; gli aggregati non dimostrano assenza di trattamento personale sottostante. |
 | Pagine esterne Kinde e Google | Informative e strumenti propri del fornitore; distinguere da quelli del dominio applicativo, accertare eventuali script/trasferimenti integrati nelle pagine TheLogBook. |

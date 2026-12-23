@@ -23,10 +23,11 @@ const LEGAL_BINDINGS = [
 // the inert binding rollout is pending. Strict readback requires both D1s.
 // Read-only preflight may observe the last deployed legal revision. After the
 // two private Workers are deployed, the strict readback must see only current.
+// Every legal version bump must move the deployed pair here, or the release stops.
 const PRIOR_LEGAL_BINDINGS = [
   ['API_ORIGIN', 'https://thelogbook.me'],
-  ['CONSENT_PRIVACY_VERSION', '2.0.0'],
-  ['CONSENT_TERMS_VERSION', '2.0.0'],
+  ['CONSENT_PRIVACY_VERSION', '2.1.0'],
+  ['CONSENT_TERMS_VERSION', '2.1.0'],
 ];
 
 // The deploy token is scoped to Workers only. D1 schema and jurisdiction
