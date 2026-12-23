@@ -280,6 +280,10 @@ details[open] > .technique-summary::after {
     contain: paint;
 }
 
+@media (max-width: 23.75rem) {
+    .nav-item { letter-spacing: -0.04em; }
+}
+
 .nav-item.active { color: var(--primary-color); }
 .nav-item.active .nav-icon-shell { background-color: var(--primary-soft); }
 .nav-item:not(.active) .nav-icon-shell { background-color: transparent; }
