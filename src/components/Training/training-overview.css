@@ -51,8 +51,8 @@
 .workout-timer .timer-btn.play,
 .workout-timer .timer-btn.pause {
   border-color: var(--primary-color);
-  background: var(--primary-color);
-  color: var(--on-primary, #001316);
+  background: transparent;
+  color: var(--primary-color);
 }
 
 .workout-timer .timer-btn:active { transform: none; box-shadow: none; }
