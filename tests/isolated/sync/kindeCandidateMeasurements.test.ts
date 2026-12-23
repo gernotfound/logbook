@@ -2,22 +2,19 @@ import 'fake-indexeddb/auto';
 import { clear } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../fixtures/accountReplica/accountClient', () => {
-    throw Error('The Kinde measurement editor must never load Account');
-});
 const catalogSource = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('../../../src/lib/catalog/catalogService', () => ({
     getCachedCatalog: catalogSource.read,
 }));
 
-import api from '../../cloudflare/retired-document-api-fixture.mjs';
+import api from '../../../cloudflare/api/worker.mjs';
 import kinde from '../../../cloudflare/auth/kinde-http-worker.mjs';
 import { routeCandidateFirstPartyApi } from '../../../cloudflare/first-party-api-candidate.mjs';
 import { createCloudKeyHttpFixture, ORIGIN } from '../../cloudflare/cloud-key-http-fixture.mjs';
-import { openKindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
+import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
+import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
 import { isVaultUnlocked, lockAllVaults, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
-import { readLocal } from '../../../src/lib/sync/localArchiveBootstrap';
 
 const uid = 'k_' + 'M'.repeat(43);
 const owner = 'user:' + uid;
@@ -27,12 +24,6 @@ const slot = protectedDeviceKey('draft_measurement', owner);
 let online = true;
 
 type Fixture = Awaited<ReturnType<typeof createCloudKeyHttpFixture>>;
-
-async function readVerifiedLocal() {
-    const grant = await unlockVaultForOwner(owner);
-    try { return await readLocal(owner); }
-    finally { grant.release(); }
-}
 
 
 function browser(fixture: Fixture) {
@@ -44,7 +35,7 @@ function browser(fixture: Fixture) {
     const send: typeof fetch = async (input, init) => {
         const path = String(input);
         paths.push(path);
-        if (interruptDelivery && path === '/v1/sync/read') {
+        if (interruptDelivery && path === '/v1/sync/online/commit') {
             interruptDelivery = false;
             throw new TypeError('synthetic interrupted delivery');
         }
@@ -100,7 +91,7 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const first = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const first = await openKindeOnlineFitnessRealm({ ...client, expected });
             const draft = await first.openMeasurementDraft(DATE);
             draft.write({ ...draft.initial.values, weight: '75,5', waist: '90', neck: '40', measureTime: '08:30' });
             const sealed = localStorage.getItem(slot);
@@ -109,7 +100,7 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
             first.close();
             expect(localStorage.getItem(slot)).toBe(sealed);
 
-            const second = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const second = await openKindeOnlineFitnessRealm({ ...client, expected });
             const resumed = await second.openMeasurementDraft('2026-11-21');
             expect(resumed.initial.date).toBe(DATE);
             expect(resumed.initial.values).toMatchObject({ weight: '75,5', measureTime: '08:30' });
@@ -119,7 +110,7 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
             expect(second.snapshot()?.data.nutrition?.[DATE]).toMatchObject({
                 weight: 75.5, waist: 90, neck: 40, measurementTime: '08:30',
             });
-            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(1);
             expect(localStorage.getItem(slot)).toBeNull();
             second.close();
         } finally { fixture.close(); }
@@ -130,7 +121,7 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const first = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const first = await openKindeOnlineFitnessRealm({ ...client, expected });
             const draft = await first.openMeasurementDraft(DATE);
             expect(draft.initial.values.calculateBf).toBe(false);
             draft.write({ ...draft.initial.values, weight: '79', waist: '92', neck: '38', calculateBf: true });
@@ -139,13 +130,13 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
             expect(sealed).not.toContain('calculateBf');
             first.close();
 
-            const second = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const second = await openKindeOnlineFitnessRealm({ ...client, expected });
             const reopened = await second.openMeasurementDraft(DATE);
             expect(reopened.initial.values).toMatchObject({
                 weight: '79', waist: '92', neck: '38', calculateBf: true,
             });
             expect(localStorage.getItem(slot)).toBe(sealed);
-            expect(fixture.count('sync_receipts', uid)).toBe(0);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(0);
             reopened.close();
             second.close();
         } finally { fixture.close(); }
@@ -156,19 +147,19 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const first = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const first = await openKindeOnlineFitnessRealm({ ...client, expected });
             await first.submit({ type: 'nutrition-day.patch', date: DATE, patch: {
                 weight: 72, sleepHours: '07:30', waist: 88,
             } });
-            const second = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const second = await openKindeOnlineFitnessRealm({ ...client, expected });
             const draft = await first.openMeasurementDraft(DATE);
             draft.write({ ...draft.initial.values, weight: '73' });
             const sealed = localStorage.getItem(slot);
             await second.submit({ type: 'nutrition-day.patch', date: DATE, patch: { weight: 76 } });
-            await expect(first.saveMeasurementDraft(draft)).rejects.toThrow('misurazione è cambiata');
+            await expect(first.saveMeasurementDraft(draft)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
             expect(localStorage.getItem(slot)).toBe(sealed);
-            expect(fixture.count('sync_receipts', uid)).toBe(2);
-            expect((await readVerifiedLocal())?.data.nutrition?.[DATE]).toMatchObject({
+            expect(fixture.count('online_sync_receipts', uid)).toBe(2);
+            expect((await first.refresh()).data.nutrition?.[DATE]).toMatchObject({
                 weight: 76, sleepHours: '07:30', waist: 88,
             });
             first.close();
@@ -181,18 +172,19 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected });
             const draft = await realm.openMeasurementDraft(DATE);
             draft.write({ ...draft.initial.values, weight: '82', chest: '100' });
             client.interruptNextDelivery();
             await expect(realm.saveMeasurementDraft(draft)).resolves.toMatchObject({
-                outcome: { kind: 'local-pending' }, draftCleared: true,
+                outcome: { kind: 'local-pending' }, draftCleared: false,
             });
-            expect(fixture.count('sync_receipts', uid)).toBe(0);
-            expect((await readVerifiedLocal())?.data.nutrition?.[DATE]).toMatchObject({
+            expect(fixture.count('online_sync_receipts', uid)).toBe(0);
+            expect((await realm.refresh()).data.nutrition?.[DATE]).toMatchObject({
                 weight: 82, chest: 100,
             });
-            expect(localStorage.getItem(slot)).toBeNull();
+            // The reconciled save has exactly one receipt.
+            expect(fixture.count('online_sync_receipts', uid)).toBe(1);
             expect(isVaultUnlocked(owner)).toBe(false);
             realm.close();
         } finally { fixture.close(); }
@@ -203,12 +195,12 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected });
             await realm.submit({ type: 'profile.patch', patch: { height: '177', gender: 'M' } });
             const draft = await realm.openMeasurementDraft(DATE);
             draft.write({ ...draft.initial.values, weight: '0x41' });
             await expect(realm.saveMeasurementDraft(draft)).rejects.toThrow('valore valido per il peso');
-            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(1);
             draft.write({ ...draft.initial.values, weight: '79', waist: '92', neck: '38', calculateBf: true });
             await expect(realm.saveMeasurementDraft(draft)).resolves.toMatchObject({
                 outcome: { kind: 'cloud-acknowledged' },
@@ -225,17 +217,17 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const first = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const first = await openKindeOnlineFitnessRealm({ ...client, expected });
             await first.submit({ type: 'profile.patch', patch: { height: '165', gender: 'F' } });
-            const second = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const second = await openKindeOnlineFitnessRealm({ ...client, expected });
             const draft = await first.openMeasurementDraft(DATE);
             draft.write({ ...draft.initial.values, weight: '65', hip: '94', calculateBf: false });
             const sealed = localStorage.getItem(slot);
             await second.submit({ type: 'profile.patch', patch: { height: '180', gender: 'M' } });
-            await expect(first.saveMeasurementDraft(draft)).rejects.toThrow('profilo biometrico è cambiato');
+            await expect(first.saveMeasurementDraft(draft)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
             expect(localStorage.getItem(slot)).toBe(sealed);
-            expect(fixture.count('sync_receipts', uid)).toBe(2);
-            expect((await readVerifiedLocal())?.data.nutrition?.[DATE]).toBeUndefined();
+            expect(fixture.count('online_sync_receipts', uid)).toBe(2);
+            expect((await first.refresh()).data.nutrition?.[DATE]).toBeUndefined();
             first.close();
             second.close();
         } finally { fixture.close(); }
@@ -246,8 +238,8 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const first = await openKindeCandidateFitnessRealm({ ...client, expected });
-            const second = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const first = await openKindeOnlineFitnessRealm({ ...client, expected });
+            const second = await openKindeOnlineFitnessRealm({ ...client, expected });
             const draft = await first.openMeasurementDraft(DATE);
             draft.write({ ...draft.initial.values, weight: '84' });
             await expect(second.openMeasurementDraft(DATE)).rejects.toThrow('un’altra scheda');
@@ -266,7 +258,7 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected });
             const draft = await realm.openMeasurementDraft(DATE);
             draft.write({ ...draft.initial.values, weight: '80' });
             const remove = localStorage.removeItem.bind(localStorage);
@@ -279,9 +271,9 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
             });
             failing.mockRestore();
             const recovered = await realm.openMeasurementDraft(DATE);
-            expect(recovered.initial.submitted).toBe(true);
-            await expect(realm.saveMeasurementDraft(recovered)).rejects.toThrow('già tentato');
-            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            // The confirmed attempt is retired; only a fresh editor opens.
+            expect(recovered.initial).toMatchObject({ submitted: false, values: { weight: '80' } });
+            expect(fixture.count('online_sync_receipts', uid)).toBe(1);
             recovered.discard();
             expect(localStorage.getItem(slot)).toBeNull();
             realm.close();

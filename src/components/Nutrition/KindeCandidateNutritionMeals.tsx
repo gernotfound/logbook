@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
 import { useKindeSupplementEditor } from '../../hooks/useKindeSupplementEditor';
 import { useKindeMealPortionEditor } from '../../hooks/useKindeMealPortionEditor';
 import { useKindeCustomFoodEditor } from '../../hooks/useKindeCustomFoodEditor';
@@ -37,14 +36,13 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
     const showAlert = useDialogStore(state => state.showAlert);
     const snapshot = realm.state.phase === 'ready' ? realm.state.snapshot : null;
     const data = snapshot?.data;
-    const online = ACCOUNT_FITNESS_PROTOCOL === 4;
-    const customFood = useKindeCustomFoodEditor(realm, online && isActive && (tab === 'meals' || tab === 'archive') ? snapshot : null,
+    const customFood = useKindeCustomFoodEditor(realm, isActive && (tab === 'meals' || tab === 'archive') ? snapshot : null,
         location => location === 'meals' ? onSelectMeals() : onSelectArchive());
     // The realm serializes asynchronous capability opens. Both slots can
     // retain evidence, but opening the second waits for the first to settle.
-    const portion = useKindeMealPortionEditor(realm, online && isActive && tab === 'meals' && (customFood.ready || customFood.failed)
+    const portion = useKindeMealPortionEditor(realm, isActive && tab === 'meals' && (customFood.ready || customFood.failed)
         ? snapshot : null, date, selectDate);
-    const supplementDraft = useKindeSupplementEditor(realm, online && isActive && tab === 'supplements' ? snapshot : null, date);
+    const supplementDraft = useKindeSupplementEditor(realm, isActive && tab === 'supplements' ? snapshot : null, date);
     const day = data?.nutrition?.[date];
     const supplements = data?.supplements ?? EMPTY_SUPPLEMENTS;
     const historySource = tab === 'history' ? data?.nutrition : undefined;
@@ -76,10 +74,10 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
     });
 
     if (!snapshot) return null;
-    if (online && isActive && (tab === 'meals' || tab === 'archive') && !customFood.ready && !customFood.failed) return <p role="status">Apertura in corso…</p>;
-    if (online && isActive && tab === 'meals' && !portion.ready && !portion.failed) return <p role="status">Apertura in corso…</p>;
-    if (online && isActive && tab === 'supplements' && !supplementDraft.ready && !supplementDraft.failed) return <p role="status">Apertura in corso…</p>;
-    const portionStatus = online && tab === 'meals' && <>
+    if (isActive && (tab === 'meals' || tab === 'archive') && !customFood.ready && !customFood.failed) return <p role="status">Apertura in corso…</p>;
+    if (isActive && tab === 'meals' && !portion.ready && !portion.failed) return <p role="status">Apertura in corso…</p>;
+    if (isActive && tab === 'supplements' && !supplementDraft.ready && !supplementDraft.failed) return <p role="status">Apertura in corso…</p>;
+    const portionStatus = tab === 'meals' && <>
         {portion.failed && <p role="alert">Impossibile aprire la bozza porzione. <button type="button" className="btn" onClick={portion.reopen}>Riprova</button></p>}
         {portion.active && (portion.submitted || !portion.stale) && <div>
             <p role="status">{portion.submitted ? 'Salvataggio porzione da verificare. Bozza conservata.' : 'Bozza porzione cifrata conservata su questo dispositivo.'}</p>
@@ -87,7 +85,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
             {!portion.submitted && <button type="button" className="btn" onClick={() => { void portion.discard(); }}>Elimina bozza porzione</button>}
         </div>}
     </>;
-    const foodStatus = online && (tab === 'meals' || tab === 'archive') && <>
+    const foodStatus = (tab === 'meals' || tab === 'archive') && <>
         {customFood.failed && <p role="alert">Impossibile aprire la bozza alimento. <button type="button" className="btn" onClick={customFood.reopen}>Riprova</button></p>}
         {customFood.active && (customFood.submitted || !customFood.stale) && <div>
             <p role="status">{customFood.submitted ? 'Salvataggio alimento da verificare. Bozza conservata.' : 'Bozza alimento cifrata conservata su questo dispositivo.'}</p>
@@ -101,28 +99,15 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
         <div key={tab} className="nutrition-sub-view active">
                 {foodStatus}
                 {portionStatus}
-                {tab === 'meals' && <NutritionMealsForm hook={online ? {
+                {tab === 'meals' && <NutritionMealsForm hook={{
                     ...editor, showCustomModal: customFood.visibleIn('meals'), editingFoodId: customFood.editingId,
                     cfData: customFood.values, setCfData: customFood.setValues,
                     setShowCustomModal: show => { if (show) customFood.start('meals'); else customFood.close(); },
                     startEditCustomFood: food => customFood.start('meals', food), cancelCustomFood: customFood.close,
                     saveCustomFood: customFood.save,
-                } : {
-                    ...editor,
-                    saveCustomFood: async () => {
-                        const wasEditing = editor.editingFoodId !== null;
-                        const saved = await editor.saveCustomFood();
-                        if (wasEditing && saved) onSelectArchive();
-                        return saved;
-                    },
-                    cancelCustomFood: () => {
-                        const wasEditing = editor.editingFoodId !== null;
-                        editor.cancelCustomFood();
-                        if (wasEditing) onSelectArchive();
-                    },
                 }} dataOwner={snapshot.owner}
                     capture={realm.captureEditWitness} supplementsLibrary={supplements}
-                    removeIntake={supplementActions.removeIntake} setSelectedDate={selectDate} portionEditor={online ? portion : undefined} />}
+                    removeIntake={supplementActions.removeIntake} setSelectedDate={selectDate} portionEditor={portion} />}
                 {tab === 'history' && <NutritionHistory nutritionHistory={history}
                         visibleCount={historyVisibleCount}
                         onShowMore={() => setHistoryVisibleCount(count => count + NUTRITION_HISTORY_PAGE_SIZE)}
@@ -132,34 +117,34 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
                             document.getElementById(`${diaryId}-tab-meals`)?.focus();
                         }} />}
                 {tab === 'supplements' && <>
-                    {online && supplementDraft.failed && <p role="alert">Impossibile aprire le bozze integratori. <button type="button" className="btn" onClick={supplementDraft.reopen}>Riprova</button></p>}
-                    {online && supplementDraft.submitted && <p role="status">Salvataggio integratore da verificare. Bozze conservate.</p>}
-                    {online && supplementDraft.form && !supplementDraft.staleForm && <div>
+                    {supplementDraft.failed && <p role="alert">Impossibile aprire le bozze integratori. <button type="button" className="btn" onClick={supplementDraft.reopen}>Riprova</button></p>}
+                    {supplementDraft.submitted && <p role="status">Salvataggio integratore da verificare. Bozze conservate.</p>}
+                    {supplementDraft.form && !supplementDraft.staleForm && <div>
                         <p role="status">Bozza integratore cifrata conservata su questo dispositivo.</p>
                         {!supplementDraft.formVisible && <button type="button" className="btn" onClick={() => supplementDraft.editor.openForm()}>Riprendi scheda</button>}
                         {!supplementDraft.submitted && <button type="button" className="btn" onClick={() => { void supplementDraft.discardForm(); }}>Elimina bozza scheda</button>}
                     </div>}
-                    {online && supplementDraft.entries.filter(entry => !entry.stale).map(entry => (
+                    {supplementDraft.entries.filter(entry => !entry.stale).map(entry => (
                         <div key={entry.id}>
                             <p role="status">{entry.basis.name} · {entry.date}: {entry.amount || 'quantità incompleta'} {entry.basis.unit} — quantità non registrata</p>
                             {entry.date !== date && <button type="button" className="btn" onClick={() => selectDate(entry.date)}>Apri giornata</button>}
                             {!supplementDraft.submitted && <button type="button" className="btn" onClick={() => { void supplementDraft.discardIntake(entry.id); }}>Elimina bozza quantità</button>}
                         </div>
                     ))}
-                    <NutritionSupplementsForm editor={online ? { ...supplementEditor, ...supplementDraft.editor } : supplementEditor}
+                    <NutritionSupplementsForm editor={{ ...supplementEditor, ...supplementDraft.editor }}
                         date={date} setSelectedDate={selectDate}
-                        closeDisabled={online ? false : undefined}
-                        intakeDisabled={online ? supplementDraft.intakeDisabled : undefined}
-                        intakeInputDisabled={online ? supplementDraft.intakeInputDisabled : undefined} />
+                        closeDisabled={false}
+                        intakeDisabled={supplementDraft.intakeDisabled}
+                        intakeInputDisabled={supplementDraft.intakeInputDisabled} />
                 </>}
-                {tab === 'archive' && <NutritionFoodArchiveForm editor={online ? {
+                {tab === 'archive' && <NutritionFoodArchiveForm editor={{
                     ...foodArchive, showModal: customFood.visibleIn('archive'), editingFoodId: customFood.editingId,
                     cfData: customFood.values, setCfData: customFood.setValues,
                     setShowModal: show => { if (show) customFood.start('archive'); else customFood.close(); },
                     openCreateModal: () => customFood.start('archive'),
                     openEditModal: food => customFood.start('meals', food), closeModal: customFood.close,
                     handleSaveFood: async () => { await customFood.save(); },
-                } : foodArchive} />}
+                }} />}
         </div>
     );
 }

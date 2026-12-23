@@ -26,8 +26,6 @@ export interface SyncSlice {
     syncPresentation: SyncPresentation;
     syncGeneration: number;
     localPersistenceBlocked: boolean;
-    // UI-only projection of the durable IndexedDB cloud-integrity fence.
-    cloudIntegrityBlocked: boolean;
     compatibilityStatus: CompatibilityStatus;
     compatibilityError: string | null;
     setSyncing: (value: boolean) => void;
@@ -236,7 +234,6 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
         syncPresentation: 'normal',
         syncGeneration: 0,
         localPersistenceBlocked: false,
-        cloudIntegrityBlocked: false,
         compatibilityStatus: 'ok',
         compatibilityError: null,
         setSyncing: value => set({ syncing: value }),
@@ -344,18 +341,6 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
             // Its UI status belongs to that newer generation, not this idle replay.
             if (!isCurrentSession(session) || !saved || get().syncGeneration !== observedGeneration
                 || pending.length || running) return;
-            if (saved.cloudIntegrityFence) {
-                // An empty journal is not cloud integrity evidence. Only the
-                // authenticated checkpoint recovery may clear this durable fence.
-                set({
-                    syncing: false,
-                    syncPresentation: 'normal',
-                    cloudIntegrityBlocked: true,
-                    syncHealth: 'failed',
-                    saveError: 'Snapshot cloud non verificato: copia locale preservata. Sincronizzazione sospesa fino al recupero.',
-                });
-                return;
-            }
             if (!saved.pending.length) {
                 // A previous ambiguous cloud outcome can have completed and
                 // acknowledged while the UI was suspended. An empty durable
@@ -409,7 +394,6 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
                 syncHealth: 'synced',
                 syncPresentation: 'normal',
                 localPersistenceBlocked: false,
-                cloudIntegrityBlocked: false,
                 compatibilityStatus: 'ok',
                 compatibilityError: null,
             });

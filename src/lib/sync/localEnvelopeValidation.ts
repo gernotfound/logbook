@@ -7,21 +7,7 @@ import {
 } from '../schemaEvolution';
 import { normalizeStorageOwner } from './owner';
 import { findLossyNormalization } from './businessNormalizationIntegrity';
-import { parseReplicaIdentity, type ReplicaIdentity } from './replicaProtocol';
-import { parseCloudflareDeliveryIntent, type CloudflareDeliveryIntent } from './cloudReplicaDeliveryRecord';
-import { parseCloudflareReplicaClaimIntent, type CloudflareReplicaClaimIntent } from './cloudReplicaClaimRecord';
-import { parseCloudflareReplicaRetirementIntent, type CloudflareReplicaRetirementIntent } from './cloudReplicaRetirementRecord';
-import { parseRetiredReplicaConflictCapsule, type RetiredReplicaConflictCapsule } from './retiredReplicaConflictRecord';
-import { parseRetiredReplicaConflictDecisions, type RetiredReplicaConflictDecision } from './retiredReplicaConflictDecisionRecord';
-import { parseRetiredReplicaTransferDraft, type RetiredReplicaTransferDraft } from './retiredReplicaTransferDraftRecord';
 import { parseGuestKindeHandoffRecord, type GuestKindeHandoffRecord } from './guestKindeHandoffRecord';
-import { parseGuestKindeAccountImportRecord, type GuestKindeAccountImportRecord } from './guestKindeAccountImportRecord';
-import { parseGuestKindeD1Acknowledgement, type GuestKindeD1Acknowledgement } from './guestKindeD1Acknowledgement';
-import { parseGuestKindeReconciliationBatch, type GuestKindeReconciliationBatch } from './guestKindeReconciliationBatch';
-import { guestOriginalRecoveryDeliveryBinds, parseGuestKindeReconciliationProof,
-    type GuestKindeReconciliationProof } from './guestKindeReconciliationProof';
-import { parseGuestKindeAccountCompletion, type GuestKindeAccountCompletion } from './guestKindeAccountCompletionRecord';
-import { parseGuestKindeEmptyRegistrationRecord, type GuestKindeEmptyRegistrationRecord } from './guestKindeEmptyRegistrationRecord';
 import {
     coversVectorClock, parseSemanticOperation, parseSyncMeta, parseVectorClock,
     type SemanticOperation, type SyncMeta, type VectorClock,
@@ -40,48 +26,10 @@ interface LocalEnvelopeV5 {
     completeMonths: string[];
     pending: SemanticOperation[];
     syncMetaByDocument: Record<string, SyncMeta>;
-    replica: ReplicaIdentity | null;
-    // Candidate D1 only: encrypted owner-vault record of exact in-flight ciphertext.
-    cloudflareDelivery?: CloudflareDeliveryIntent;
-    // Candidate only. An immutable membership request, not an acknowledged replica.
-    cloudflareReplicaClaim?: CloudflareReplicaClaimIntent;
-    // Candidate only: immutable replica retirement request (not an ACK).
-    cloudflareReplicaRetirement?: CloudflareReplicaRetirementIntent;
-    // Durable decision to cancel exactly the saved membership mutation; never sent as part of its hash-bound body.
-    cloudflareReplicaCancellation?: string;
-    // Historical, non-ACKed competing versions, sealed within the same owner vault.
-    retiredReplicaConflictCapsule?: RetiredReplicaConflictCapsule;
-    // Explicit owner-local preferences. They cannot authorize a cloud merge or ACK.
-    retiredReplicaConflictDecisions?: RetiredReplicaConflictDecision[];
-    // An owner-vault escrow of both authenticated alternatives; never a new causal actor or receipt.
-    retiredReplicaTransferDraft?: RetiredReplicaTransferDraft;
     // Candidate CF-03: encrypted guest-only pre-cutover witness, never an account grant.
     guestKindeHandoff?: GuestKindeHandoffRecord;
-    // Account-only witness: business and journal committed locally, NOT acknowledged by D1.
-    guestKindeImport?: GuestKindeAccountImportRecord;
-    // Durable D1 hash-bound receipt plus local ACK, never a guest purge grant.
-    guestKindeD1Acknowledgement?: GuestKindeD1Acknowledgement;
-    // Historical readback for a later comparison of the same encrypted copies.
-    guestKindeReconciliationProof?: GuestKindeReconciliationProof;
-    guestKindeReconciliationBatch?: GuestKindeReconciliationBatch;
-    // Account-only proof of a complete D1 readback. The guest remains frozen.
-    guestKindeCompletion?: GuestKindeAccountCompletion;
-    // Distinct from an import receipt: the guest had no business to import.
-    guestKindeEmptyRegistration?: GuestKindeEmptyRegistrationRecord;
     revision: number;
-    // Persistent owner-scoped barrier for unverified cloud snapshots.
-    cloudIntegrityFence?: string;
-    // An older journal must never be replayed under a newly accepted consent.
     consentRevision?: number;
-    // Original local state is retained after an explicit, non-silent replay.
-    // The entire original journal is included in JSON backup/recovery.
-    archivedConsentJournals?: Array<{
-        sourceConsentRevision: number;
-        capturedAt: string;
-        data: UserData;
-        baseline: UserData;
-        pending: SemanticOperation[];
-    }>;
     // Owner-scoped closure evidence committed with the business mutation.
     // Older V5 envelopes legitimately omit this field.
     lastClosedWorkoutId?: string;
@@ -155,10 +103,6 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         throw new Error('Revisione locale non valida');
     }
 
-    if (record.cloudIntegrityFence !== undefined && (typeof record.cloudIntegrityFence !== 'string' || !record.cloudIntegrityFence.trim())) {
-        throw new Error('Barriera integrità cloud locale non valida');
-    }
-
     if (record.lastClosedWorkoutId !== undefined && (
         typeof record.lastClosedWorkoutId !== 'string'
         || normalizeBusinessId(record.lastClosedWorkoutId) !== record.lastClosedWorkoutId
@@ -194,122 +138,9 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         typeof record.consentRevision !== 'number' || !Number.isSafeInteger(record.consentRevision) || record.consentRevision < 0
     )) throw new Error('Generazione consenso dell’archivio locale non valida');
 
-    if (record.archivedConsentJournals !== undefined) {
-        if (!Array.isArray(record.archivedConsentJournals) || record.archivedConsentJournals.length > 32) {
-            throw new Error('Archivio storico dei consensi non valido');
-        }
-        for (const entry of record.archivedConsentJournals) {
-            if (!entry || typeof entry !== 'object'
-                || !Number.isSafeInteger(entry.sourceConsentRevision) || entry.sourceConsentRevision < 0
-                || typeof entry.capturedAt !== 'string' || !Number.isFinite(Date.parse(entry.capturedAt))
-                || !Array.isArray(entry.pending)) throw new Error('Storico di recupero non valido');
-            parsePreservingLocalBusiness(entry.data, 'archivedConsentJournals.data');
-            parsePreservingLocalBusiness(entry.baseline, 'archivedConsentJournals.baseline');
-            entry.pending.forEach(parseSemanticOperation);
-        }
-    }
-
-    const replica = parseReplicaIdentity(record.replica);
-    // A revoked/reaccepted local consent may make a claim stale, not make the
-    // entire owner vault unreadable. Replay/adoption fences the revision again.
-    const cloudflareReplicaClaim = record.cloudflareReplicaClaim === undefined ? undefined
-        : parseCloudflareReplicaClaimIntent(record.cloudflareReplicaClaim);
-    const cloudflareReplicaRetirement = record.cloudflareReplicaRetirement === undefined ? undefined
-        : parseCloudflareReplicaRetirementIntent(record.cloudflareReplicaRetirement);
-    if ([record.cloudflareDelivery, record.cloudflareReplicaClaim, record.cloudflareReplicaRetirement]
-        .filter(value => value !== undefined).length > 1) {
-        throw new Error('Intenti D1 incompatibili: archivio locale preservato.');
-    }
-    const cancellation = record.cloudflareReplicaCancellation;
-    if (cancellation !== undefined && (typeof cancellation !== 'string'
-        || cancellation !== (cloudflareReplicaClaim ?? cloudflareReplicaRetirement)?.mutationId)) {
-        throw new Error('Annullamento replica D1 non valido: archivio locale preservato.');
-    }
-    const cloudflareDelivery = record.cloudflareDelivery === undefined ? undefined
-        : parseCloudflareDeliveryIntent(record.cloudflareDelivery, canonicalOwner, pending, replica,
-            typeof record.consentRevision === 'number' ? record.consentRevision : undefined);
-    const retiredReplicaConflictCapsule = record.retiredReplicaConflictCapsule === undefined ? undefined
-        : parseRetiredReplicaConflictCapsule(record.retiredReplicaConflictCapsule, canonicalOwner);
-    const retiredReplicaConflictDecisions = parseRetiredReplicaConflictDecisions(
-        record.retiredReplicaConflictDecisions, retiredReplicaConflictCapsule,
-    );
-    const retiredReplicaTransferDraft = record.retiredReplicaTransferDraft === undefined ? undefined
-        : parseRetiredReplicaTransferDraft(record.retiredReplicaTransferDraft, canonicalOwner);
     const guestKindeHandoff = record.guestKindeHandoff === undefined ? undefined
         : parseGuestKindeHandoffRecord(record.guestKindeHandoff, canonicalOwner, record.revision as number);
-    const guestKindeImport = record.guestKindeImport === undefined ? undefined
-        : parseGuestKindeAccountImportRecord(record.guestKindeImport, canonicalOwner);
-    const guestKindeD1Acknowledgement = record.guestKindeD1Acknowledgement === undefined
-        ? undefined : parseGuestKindeD1Acknowledgement(
-            record.guestKindeD1Acknowledgement, canonicalOwner, guestKindeImport);
-    const guestKindeReconciliationProof = record.guestKindeReconciliationProof === undefined
-        ? undefined : parseGuestKindeReconciliationProof(record.guestKindeReconciliationProof, canonicalOwner);
-    const guestKindeCompletion = record.guestKindeCompletion === undefined
-        ? undefined : parseGuestKindeAccountCompletion(
-            record.guestKindeCompletion, canonicalOwner,
-            guestKindeImport, guestKindeD1Acknowledgement);
-    const reconciledCompletion = guestKindeCompletion?.reconciliation;
-    const equivalentDigest = guestKindeCompletion?.equivalentGuestCiphertextDigest;
-    if ((reconciledCompletion || equivalentDigest) && (!guestKindeCompletion || !guestKindeReconciliationProof
-        || guestKindeReconciliationProof.coverage !== 'complete'
-        || guestKindeReconciliationProof.uid !== guestKindeCompletion.uid
-        || guestKindeReconciliationProof.intentId !== guestKindeCompletion.intentId
-        || guestKindeReconciliationProof.batchId !== guestKindeCompletion.batchId
-        || guestKindeReconciliationProof.d1Revision !== guestKindeCompletion.d1Revision
-        || guestKindeReconciliationProof.currentCheckpoint?.revision !== (reconciledCompletion
-            ? reconciledCompletion.d1Revision - 1 : guestKindeCompletion.d1Revision)
-        || guestKindeReconciliationProof.currentCheckpoint?.comparison.kind !== 'no-collisions'
-        || guestKindeReconciliationProof.guestCiphertextDigest !== (reconciledCompletion?.guestCiphertextDigest ?? equivalentDigest)
-        || (equivalentDigest && (guestKindeReconciliationProof.currentCheckpoint.originalSuccessor
-            || guestKindeReconciliationProof.currentCheckpoint.comparison.independentGuestChanges !== 0
-            || guestKindeReconciliationProof.currentCheckpoint.comparison.alreadyPresentInCloud !== 0))
-        || record.guestKindeReconciliationBatch !== undefined)) {
-        throw new Error('Finalizzazione riconciliata incompatibile con il testimone originale.');
-    }
-    const guestKindeEmptyRegistration = record.guestKindeEmptyRegistration === undefined
-        ? undefined : parseGuestKindeEmptyRegistrationRecord(
-            record.guestKindeEmptyRegistration, canonicalOwner);
-    if (guestKindeEmptyRegistration && (guestKindeImport || guestKindeD1Acknowledgement
-        || guestKindeReconciliationProof || guestKindeCompletion || guestKindeHandoff)) {
-        throw new Error('Registrazione guest senza importazione incompatibile con un trasferimento.');
-    }
-    const completedSeq = reconciledCompletion?.lastSeq ?? guestKindeD1Acknowledgement?.lastSeq ?? 0;
-    const completedRevision = reconciledCompletion?.readbackRevision
-        ?? reconciledCompletion?.d1Revision ?? guestKindeD1Acknowledgement?.revision ?? 0;
-    const originalGuestReplica = Boolean(guestKindeD1Acknowledgement && replica
-        && replica.slot === guestKindeD1Acknowledgement.replica.slot
-        && replica.replicaId === guestKindeD1Acknowledgement.replica.replicaId
-        && replica.generation === guestKindeD1Acknowledgement.replica.generation);
-    if (guestKindeD1Acknowledgement && (!guestKindeCompletion || originalGuestReplica)
-        && pending.some(op => op.seq <= completedSeq)) {
-        throw new Error('ACK D1 import incompatibile con un journal non concluso.');
-    }
-    // The original import ACK is a historical lower bound after a complete
-    // readback, not the current replica/sequence of subsequent account edits.
-    if (guestKindeD1Acknowledgement && cloudflareDelivery && (
-        cloudflareDelivery.batch.expectedRevision < completedRevision
-        || (originalGuestReplica && (
-            cloudflareDelivery.batch.lastSeq <= completedSeq
-            || cloudflareDelivery.operations[0]?.seq <= completedSeq
-        ))
-        || (!guestKindeCompletion && (
-            (record.guestKindeReconciliationBatch === undefined
-                && cloudflareDelivery.batch.expectedRevision !== guestKindeD1Acknowledgement.revision
-                && !guestOriginalRecoveryDeliveryBinds(guestKindeReconciliationProof,
-                    guestKindeD1Acknowledgement, record.revision as number, cloudflareDelivery.batch.expectedRevision))
-            || cloudflareDelivery.batch.lastSeq <= guestKindeD1Acknowledgement.lastSeq
-            || cloudflareDelivery.operations[0]?.seq <= guestKindeD1Acknowledgement.lastSeq
-            || cloudflareDelivery.batch.expectedFenceEpoch !== guestKindeD1Acknowledgement.fenceEpoch
-            || cloudflareDelivery.batch.consentRevision !== guestKindeD1Acknowledgement.consentRevision
-            || cloudflareDelivery.replica.slot !== guestKindeD1Acknowledgement.replica.slot
-            || cloudflareDelivery.replica.replicaId !== guestKindeD1Acknowledgement.replica.replicaId
-            || cloudflareDelivery.replica.generation !== guestKindeD1Acknowledgement.replica.generation
-        ))
-    )) {
-        throw new Error('ACK D1 import incompatibile con il successivo batch durevole.');
-    }
-
-    const envelope: LocalEnvelope = {
+    return {
         ...(record as unknown as LocalEnvelopeV5),
         actorId: record.actorId,
         actorSeq: record.actorSeq,
@@ -319,24 +150,7 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         completeMonths: [...record.completeMonths] as string[],
         pending,
         syncMetaByDocument,
-        replica,
-        ...(cloudflareDelivery ? { cloudflareDelivery } : {}),
-        ...(cloudflareReplicaClaim ? { cloudflareReplicaClaim } : {}),
-        ...(cloudflareReplicaRetirement ? { cloudflareReplicaRetirement } : {}),
-        ...(retiredReplicaConflictCapsule ? { retiredReplicaConflictCapsule } : {}),
-        ...(retiredReplicaConflictDecisions ? { retiredReplicaConflictDecisions } : {}),
-        ...(retiredReplicaTransferDraft ? { retiredReplicaTransferDraft } : {}),
         ...(guestKindeHandoff ? { guestKindeHandoff } : {}),
-        ...(guestKindeImport ? { guestKindeImport } : {}),
-        ...(guestKindeD1Acknowledgement ? { guestKindeD1Acknowledgement } : {}),
-        ...(guestKindeReconciliationProof ? { guestKindeReconciliationProof } : {}),
-        ...(guestKindeCompletion ? { guestKindeCompletion } : {}),
-        ...(guestKindeEmptyRegistration ? { guestKindeEmptyRegistration } : {}),
         revision: record.revision,
     };
-    if (record.guestKindeReconciliationBatch !== undefined) {
-        envelope.guestKindeReconciliationBatch = parseGuestKindeReconciliationBatch(record.guestKindeReconciliationBatch, envelope);
-    }
-    return envelope;
 }
-

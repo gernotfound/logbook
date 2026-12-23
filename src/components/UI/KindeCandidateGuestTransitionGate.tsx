@@ -1,6 +1,4 @@
-import type { GuestOriginalRecoveryAction } from '../../lib/auth/kindeCandidateGuestOriginalRecovery';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { KindeCandidateGuestReconciliationPanel } from './KindeCandidateGuestReconciliationPanel';
 import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
 import { useDialogStore } from '../../store/useDialogStore';
 import { beginKindeGuestTransferOAuth } from '../../lib/auth/kindeCandidateGuestTransferStart';
@@ -12,8 +10,6 @@ import { inspectStagedKindeGuestHandoff } from '../../lib/auth/kindeCandidateGue
 import { prepareKindeGuestAccountEscrowCandidate } from '../../lib/auth/kindeCandidateGuestTransferEscrowPreparation';
 import { inspectKindeGuestOwnerSwitchPreflight } from '../../lib/auth/kindeCandidateGuestOwnerSwitchPreflight';
 import { selectKindeGuestAccountModeCandidate } from '../../lib/auth/kindeCandidateGuestOwnerModeHandoff';
-import { inspectKindeGuestReconciliationCandidate,
-    type GuestKindeReconciliationObservation } from '../../lib/auth/kindeCandidateGuestReconciliationInspection';
 import { KindeInviteGate } from './KindeInviteGate';
 import { consumeInviteRefusal, hasEnteredInvite, readInviteRefusal } from '../../lib/auth/inviteAccess';
 import { KindeInitialConsentForm, type KindeInitialConsentDecision } from './KindeInitialConsentForm';
@@ -85,7 +81,6 @@ export function KindeCandidateGuestTransitionGate({
     const [recoveryHint, setRecoveryHint] = useState<string | null>(null);
     const [transferStep, setTransferStep] = useState<TransferStep>(null);
     const [phase, setPhase] = useState<TransferPhase>('idle');
-    const [businessComparison, setBusinessComparison] = useState<GuestKindeReconciliationObservation | null>(null);
     const mounted = useRef(false);
     const lifetime = useRef(0);
     const running = useRef(false);
@@ -118,7 +113,6 @@ export function KindeCandidateGuestTransitionGate({
             // navigation as well as an earlier non-authoritative display.
             invalidateLease();
             autoVerified.current = false;
-            setBusinessComparison(null);
             if (modeSelected.current) {
                 setTransferStep({ kind: 'mode-selected-reload-required' });
             } else {
@@ -153,7 +147,6 @@ export function KindeCandidateGuestTransitionGate({
         setError(false);
         setCreationFailed(false);
         setRecoveryHint(null);
-        setBusinessComparison(null);
         const lease = lifetime.current;
         const stillCurrent = () => mounted.current && lifetime.current === lease;
         return action(stillCurrent).catch(cause => {
@@ -324,29 +317,6 @@ export function KindeCandidateGuestTransitionGate({
         }, { creationFailure: true, startsRegistration: true });
     };
 
-    const inspectBusiness = (verifyCurrentD1Checkpoint: boolean, stageForCheckpointDigest?: string,
-        resumeForBatchId?: string, selectAccountAfterReadback = false, selectEquivalentForCheckpointDigest?: string,
-        originalImportAction?: GuestOriginalRecoveryAction) => {
-        void run(async current => {
-            const observation = await inspectKindeGuestReconciliationCandidate({
-                stillCurrent: current, verifyCurrentD1Checkpoint,
-                ...(stageForCheckpointDigest ? { stageForCheckpointDigest } : {}),
-                ...(resumeForBatchId ? { resumeForBatchId } : {}),
-                ...(selectAccountAfterReadback ? { selectAccountAfterReadback } : {}),
-                ...(selectEquivalentForCheckpointDigest ? { selectEquivalentForCheckpointDigest } : {}),
-                ...(originalImportAction ? { originalImportAction } : {}),
-            });
-            if (observation.accountModeSelected) {
-                modeSelected.current = true;
-                if (mounted.current) setTransferStep({ kind: 'mode-selected-reload-required' });
-                try { reloadDocument(); }
-                catch { if (mounted.current) setError(true); }
-            } else if (current()) setBusinessComparison(observation);
-        });
-    };
-    const inspectOriginalBusiness = () => inspectBusiness(false);
-    const inspectCurrentD1Checkpoint = () => inspectBusiness(true);
-
     const cancel = () => {
         void run(async current => {
             const state = inspectKindeGuestTransferReservation();
@@ -455,25 +425,6 @@ export function KindeCandidateGuestTransitionGate({
                         Riprova Kinde con la registrazione originale
                     </button>
                 </>
-            )}
-            {own && !expired && !needsReload && (
-                <details>
-                    <summary className="disclosure-summary">Confronto e recupero delle copie</summary>
-                    <button className="btn" type="button" disabled={busy}
-                        onClick={inspectOriginalBusiness}>
-                        Confronta le copie preparate (sola lettura)
-                    </button>
-                    {businessComparison && (
-                        <KindeCandidateGuestReconciliationPanel
-                            businessComparison={businessComparison} busy={busy}
-                            onVerifyCurrentCheckpoint={inspectCurrentD1Checkpoint}
-                            onStageChanges={digest => inspectBusiness(true, digest)}
-                            onSelectEquivalent={digest => inspectBusiness(true, undefined, undefined, false, digest)}
-                            onResumeBatch={batchId => inspectBusiness(false, undefined, batchId)}
-                            onSelectAfterReadback={batchId => inspectBusiness(false, undefined, batchId, true)}
-                            onRecoverOriginal={action => inspectBusiness(false, undefined, undefined, false, undefined, action)} />
-                    )}
-                </details>
             )}
             {!needsReload && (own || foreign) && (
                 <>

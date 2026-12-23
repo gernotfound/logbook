@@ -61,7 +61,6 @@ export async function purgeAllLocalUserData(owner = storageOwner()) {
             if (owner.startsWith('user:')) {
                 const { readLocal } = await import('../sync/localRepository');
                 const envelope = await readLocal(owner);
-                if (envelope?.cloudIntegrityFence) throw new CloudIntegrityBlockedError();
                 if (envelope?.pending.length) throw new UnsyncedLogoutError();
             }
             assertOrdinaryPurgeAllowed(owner);
@@ -71,7 +70,6 @@ export async function purgeAllLocalUserData(owner = storageOwner()) {
     });
 }
 
-/** A clean-looking UI cannot prove that its durable offline journal is empty. */
 export class CloudIntegrityBlockedError extends Error {
     constructor() {
         super('Logout sospeso: snapshot cloud non verificato. La copia locale è preservata finché non viene completato un checkpoint sicuro.');

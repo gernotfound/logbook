@@ -2,22 +2,18 @@ import 'fake-indexeddb/auto';
 import { clear, get } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../fixtures/accountReplica/accountClient', () => {
-    throw Error('Kinde sleep drafts must never import Account');
-});
 const catalogSource = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('../../../src/lib/catalog/catalogService', () => ({
     getCachedCatalog: catalogSource.read,
 }));
 
-import api from '../../cloudflare/retired-document-api-fixture.mjs';
+import api from '../../../cloudflare/api/worker.mjs';
 import kinde from '../../../cloudflare/auth/kinde-http-worker.mjs';
 import { routeCandidateFirstPartyApi } from '../../../cloudflare/first-party-api-candidate.mjs';
 import { createCloudKeyHttpFixture, ORIGIN } from '../../cloudflare/cloud-key-http-fixture.mjs';
-import { openKindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
+import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
 import { isVaultUnlocked, lockAllVaults, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
-import { readLocal } from '../../../src/lib/sync/localArchiveBootstrap';
 import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
 
 const uid = 'k_' + 'S'.repeat(43);
@@ -29,19 +25,13 @@ let online = true;
 
 type Fixture = Awaited<ReturnType<typeof createCloudKeyHttpFixture>>;
 
-async function readVerifiedLocal() {
-    const grant = await unlockVaultForOwner(owner);
-    try { return await readLocal(owner); }
-    finally { grant.release(); }
-}
-
 function browser(fixture: Fixture) {
     const session = fixture.sessions.get(uid);
     if (!session) throw Error('Synthetic Kinde session missing');
     let current = true;
     let interruptDelivery = false;
     const send: typeof fetch = async (input, init) => {
-        if (interruptDelivery && String(input) === '/v1/sync/read') {
+        if (interruptDelivery && String(input) === '/v1/sync/online/commit') {
             interruptDelivery = false;
             throw new TypeError('synthetic interrupted delivery');
         }
@@ -99,7 +89,7 @@ describe('Kinde sleep: encrypted local draft, owner guards, authenticated domain
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const first = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const first = await openKindeOnlineFitnessRealm({ ...client, expected });
             await first.submit({ type: 'nutrition-day.patch', date, patch: {
                 weight: 81, sleepHours: '07:00', sleepDeep: '02:00',
             } });
@@ -115,7 +105,7 @@ describe('Kinde sleep: encrypted local draft, owner guards, authenticated domain
             first.close();
             expect(localStorage.getItem(slot)).toBe(sealed);
 
-            const second = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const second = await openKindeOnlineFitnessRealm({ ...client, expected });
             const resumed = await second.openSleepDraft('2026-11-21');
             expect(resumed.initial.date).toBe(date);
             expect(resumed.initial.values).toMatchObject({ sleepHours: '08:15', sleepRem: '01:10' });
@@ -127,7 +117,7 @@ describe('Kinde sleep: encrypted local draft, owner guards, authenticated domain
             });
             expect(second.snapshot()?.data.nutrition?.[date]?.sleepDeep).toBeUndefined();
             expect(localStorage.getItem(slot)).toBeNull();
-            expect(fixture.count('sync_receipts', uid)).toBe(3);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(3);
             expect(isVaultUnlocked(owner)).toBe(false);
             second.close();
         } finally { fixture.close(); }
@@ -138,19 +128,19 @@ describe('Kinde sleep: encrypted local draft, owner guards, authenticated domain
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const first = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const first = await openKindeOnlineFitnessRealm({ ...client, expected });
             await first.submit({ type: 'nutrition-day.patch', date, patch: {
                 sleepHours: '07:20', weight: 79, sleepLight: '04:00',
             } });
-            const second = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const second = await openKindeOnlineFitnessRealm({ ...client, expected });
             const draft = await first.openSleepDraft(date);
             draft.write({ ...draft.initial.values, sleepHours: '08:00' });
             const sealed = localStorage.getItem(slot);
             await second.submit({ type: 'nutrition-day.patch', date, patch: { sleepHours: '06:30' } });
-            await expect(first.saveSleepDraft(draft)).rejects.toThrow('sonno è cambiato');
+            await expect(first.saveSleepDraft(draft)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
             expect(localStorage.getItem(slot)).toBe(sealed);
-            expect(fixture.count('sync_receipts', uid)).toBe(2);
-            expect((await readVerifiedLocal())?.data.nutrition?.[date]).toMatchObject({
+            expect(fixture.count('online_sync_receipts', uid)).toBe(2);
+            expect((await first.refresh()).data.nutrition?.[date]).toMatchObject({
                 weight: 79, sleepLight: '04:00', sleepHours: '06:30',
             });
             first.close();
@@ -163,21 +153,20 @@ describe('Kinde sleep: encrypted local draft, owner guards, authenticated domain
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected });
             const draft = await realm.openSleepDraft(date);
             draft.write({ ...draft.initial.values, sleepHours: '08:05', sleepAwake: '00:10' });
             client.interruptNextDelivery();
             await expect(realm.saveSleepDraft(draft)).resolves.toMatchObject({
-                outcome: { kind: 'local-pending' }, draftCleared: true,
+                outcome: { kind: 'local-pending' }, draftCleared: false,
             });
-            expect(fixture.count('sync_receipts', uid)).toBe(0);
-            const stored = await readVerifiedLocal();
-            expect(stored?.pending?.length).toBeGreaterThan(0);
-            expect(stored?.data.nutrition?.[date]).toMatchObject({
+            expect(fixture.count('online_sync_receipts', uid)).toBe(0);
+            expect((await realm.refresh()).data.nutrition?.[date]).toMatchObject({
                 sleepHours: '08:05', sleepAwake: '00:10',
             });
+            // The reconciled save has exactly one receipt.
+            expect(fixture.count('online_sync_receipts', uid)).toBe(1);
             expect(await get<string>('logbook:v2:' + owner)).toMatch(/^tlb-sealed:v1:/);
-            expect(localStorage.getItem(slot)).toBeNull();
             expect(isVaultUnlocked(owner)).toBe(false);
             realm.close();
         } finally { fixture.close(); }
@@ -188,13 +177,13 @@ describe('Kinde sleep: encrypted local draft, owner guards, authenticated domain
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected });
             const draft = await realm.openSleepDraft(date);
             draft.write({ ...draft.initial.values, sleepHours: '24:00' });
             await expect(realm.saveSleepDraft(draft)).rejects.toThrow('ore di sonno');
             draft.write({ ...draft.initial.values, sleepHours: '08:00', sleepDeep: '26:40' });
             await expect(realm.saveSleepDraft(draft)).rejects.toThrow('sonno profondo');
-            expect(fixture.count('sync_receipts', uid)).toBe(0);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(0);
             draft.write({ ...draft.initial.values, sleepHours: '08:00', sleepDeep: '02:15' });
             await expect(realm.saveSleepDraft(draft)).resolves.toMatchObject({
                 outcome: { kind: 'cloud-acknowledged' },
@@ -202,7 +191,7 @@ describe('Kinde sleep: encrypted local draft, owner guards, authenticated domain
             expect(realm.snapshot()?.data.nutrition?.[date]).toMatchObject({
                 sleepHours: '08:00', sleepDeep: '02:15',
             });
-            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(1);
             realm.close();
         } finally { fixture.close(); }
     });
@@ -212,8 +201,8 @@ describe('Kinde sleep: encrypted local draft, owner guards, authenticated domain
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const first = await openKindeCandidateFitnessRealm({ ...client, expected });
-            const second = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const first = await openKindeOnlineFitnessRealm({ ...client, expected });
+            const second = await openKindeOnlineFitnessRealm({ ...client, expected });
             const draft = await first.openSleepDraft(date);
             draft.write({ ...draft.initial.values, sleepHours: '07:45' });
             await expect(second.openSleepDraft(date)).rejects.toThrow('un’altra scheda');
@@ -232,7 +221,7 @@ describe('Kinde sleep: encrypted local draft, owner guards, authenticated domain
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected });
             const draft = await realm.openSleepDraft(date);
             draft.write({ ...draft.initial.values, sleepHours: '07:50' });
             const remove = localStorage.removeItem.bind(localStorage);
@@ -245,9 +234,9 @@ describe('Kinde sleep: encrypted local draft, owner guards, authenticated domain
             });
             failing.mockRestore();
             const recovered = await realm.openSleepDraft(date);
-            expect(recovered.initial.submitted).toBe(true);
-            await expect(realm.saveSleepDraft(recovered)).rejects.toThrow('già tentato');
-            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            // The confirmed attempt is retired; only a fresh editor opens.
+            expect(recovered.initial.submitted).toBe(false);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(1);
             recovered.discard();
             expect(localStorage.getItem(slot)).toBeNull();
             realm.close();
@@ -259,7 +248,7 @@ describe('Kinde sleep: encrypted local draft, owner guards, authenticated domain
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected });
             const draft = await realm.openSleepDraft(date);
             draft.write({ ...draft.initial.values, sleepHours: '07:30' });
             const sealed = localStorage.getItem(slot);
@@ -267,7 +256,7 @@ describe('Kinde sleep: encrypted local draft, owner guards, authenticated domain
             expect(() => draft.write({ ...draft.initial.values, sleepHours: '09:00' })).toThrow();
             await expect(realm.saveSleepDraft(draft)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
             expect(localStorage.getItem(slot)).toBe(sealed);
-            expect(fixture.count('sync_receipts', uid)).toBe(0);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(0);
             realm.close();
         } finally { fixture.close(); }
     });

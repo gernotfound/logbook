@@ -44,13 +44,9 @@ export async function advanceLocalConsentRevisionIfClean(
             ready = 'erased';
             return raw;
         }
-        // The last original or reconciliation ACK can leave an empty journal
-        // before the independent readback and completion. Retain the original
-        // generation for recovery and rights, not as an online consent grant.
-        if (current.pending.length > 0 || current.guestKindeReconciliationBatch
-            || (current.guestKindeImport && !current.guestKindeCompletion)) { ready = false; return raw; }
+        if (current.pending.length > 0) { ready = false; return raw; }
         ready = true;
-        return { ...current, consentRevision: revision, replica: null, revision: current.revision + 1 };
+        return { ...current, consentRevision: revision, revision: current.revision + 1 };
     });
     return ready;
 }
@@ -64,9 +60,6 @@ export async function revertRejectedConsent(owner: string, expected: UserData['l
         if (!guard()) throw new Error('Ripristino consenso invalidato dal cambio sessione');
         const current = validateLocalEnvelope(raw, owner);
         if (!current || !equal(current.data.legalConsent, expected)) return raw!;
-        if (current.cloudflareDelivery) {
-            throw new Error('Intento D1 pendente: rollback del consenso sospeso senza alterare il journal.');
-        }
 
         const legalConsentOps = current.pending.filter(op =>
             op.docPath === ''

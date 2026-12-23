@@ -1,5 +1,4 @@
 import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
-import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
 import { requireConsentedKindeCandidateAction, type KindeSessionActionContext } from './kindeSessionActionContext';
 
 export function useKindeCandidatePortableSessionActions(ctx: KindeSessionActionContext) {
@@ -32,20 +31,12 @@ export function useKindeCandidatePortableSessionActions(ctx: KindeSessionActionC
             try {
                 if (!grant.isCurrent() || !allowed()) throw new KindeCandidateBoundaryError();
                 const options = { expected, stillCurrent: () => allowed() && grant.isCurrent() };
-                let result: { json: string; filename: string };
-                if (ACCOUNT_FITNESS_PROTOCOL === 4) {
-                    const { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenceJson, prepareKindeOnlineDeviceEvidenceJson } =
-                        await import('../../lib/auth/kindeOnlineExport');
-                    if (!options.stillCurrent()) throw new KindeCandidateBoundaryError();
-                    const prepare = mode === 'portable' ? prepareKindeOnlinePortableBackupJson
-                        : mode === 'device-evidence' ? prepareKindeOnlineDeviceEvidenceJson : prepareKindeOnlineRecoveryEvidenceJson;
-                    result = await prepare(options);
-                } else {
-                    if (mode !== 'portable') throw new KindeCandidateBoundaryError();
-                    const { prepareKindeCandidatePortableBackupJson } = await import('../../lib/auth/kindeCandidatePortableBackup');
-                    if (!options.stillCurrent()) throw new KindeCandidateBoundaryError();
-                    result = await prepareKindeCandidatePortableBackupJson(options);
-                }
+                const { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenceJson, prepareKindeOnlineDeviceEvidenceJson } =
+                    await import('../../lib/auth/kindeOnlineExport');
+                if (!options.stillCurrent()) throw new KindeCandidateBoundaryError();
+                const prepare = mode === 'portable' ? prepareKindeOnlinePortableBackupJson
+                    : mode === 'device-evidence' ? prepareKindeOnlineDeviceEvidenceJson : prepareKindeOnlineRecoveryEvidenceJson;
+                const result = await prepare(options);
                 if (!grant.isCurrent() || !allowed()) throw new KindeCandidateBoundaryError();
                 json = result.json;
                 filename = result.filename;
@@ -68,7 +59,6 @@ export function useKindeCandidatePortableSessionActions(ctx: KindeSessionActionC
         const { expected, current } = requireConsentedKindeCandidateAction(ctx);
         const allowed = () => current() && selectionCurrent();
         return runCandidate(async () => {
-            if (ACCOUNT_FITNESS_PROTOCOL !== 4) throw new KindeCandidateBoundaryError();
             const { importKindeOnlineShare } = await import('../../lib/auth/kindeOnlineFitnessReadiness');
             if (!allowed()) throw new KindeCandidateBoundaryError();
             const result = await importKindeOnlineShare({ file, expected, stillCurrent: allowed, confirm });

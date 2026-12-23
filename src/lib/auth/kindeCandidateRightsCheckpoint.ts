@@ -2,12 +2,9 @@ import {
     captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
 } from './kindeCandidateClient';
 import { withKindeCandidateRightsKey } from './kindeCandidateRightsKey';
-import {
-    createCloudflareRightsScanTransport,
-} from '../sync/cloudReplicaTransport';
-import type { AuthenticatedCloudflareCheckpoint } from '../sync/cloudReplicaCheckpoint';
-import { CURRENT_DATA_SCHEMA, type NormalizedCloudDocument } from '../schemaEvolution';
-import { openCloudDocument, openOnlineCloudDocument } from '../sync/cloudDocumentCipher';
+import { createKindeCandidateRightsScan, type KindeCandidateRightsCheckpoint, type KindeCandidateRightsDocument } from './kindeCandidateRightsScan';
+import { CURRENT_DATA_SCHEMA } from '../schemaEvolution';
+import { openOnlineCloudDocument } from '../sync/cloudDocumentCipher';
 
 type Expected = Parameters<typeof withKindeCandidateRightsKey>[0]['expected'];
 
@@ -24,7 +21,7 @@ export async function withKindeCandidateRightsCheckpoint<T>({
 }: {
     expected: Readonly<Expected>;
     stillCurrent: () => boolean;
-    consumeCheckpoint: (snapshot: AuthenticatedCloudflareCheckpoint,
+    consumeCheckpoint: (snapshot: KindeCandidateRightsCheckpoint,
         isCurrent: () => boolean) => Promise<T>;
     send?: typeof fetch;
     browserCookies?: () => string;
@@ -35,34 +32,23 @@ export async function withKindeCandidateRightsCheckpoint<T>({
         expected, stillCurrent: fence.stillCurrent, send, browserCookies,
         consumeKey: async (key, current) => {
             if (!current()) throw new KindeCandidateBoundaryError();
-            const transport = createCloudflareRightsScanTransport(send);
+            const transport = createKindeCandidateRightsScan(send);
             const scanned = await transport.scanAll(fence.csrfToken);
-            if (!current() || scanned.consentRevision !== expected.healthConsentRevision
-                || scanned.recoveryGeneration === undefined
-                || (scanned.writeProtocol !== 3 && scanned.writeProtocol !== 4)) {
+            if (!current() || scanned.consentRevision !== expected.healthConsentRevision) {
                 throw new KindeCandidateBoundaryError();
             }
             // Rights export is not a hydration candidate: a partial erasure
             // can leave shards without a root. Decode each surviving row with
-            // the authoritative protocol and original consent, without
-            // synthesizing causal metadata for Protocol 4.
-            const documents = new Map<string, NormalizedCloudDocument>();
+            // the original consent, without synthesizing causal metadata.
+            const documents = new Map<string, KindeCandidateRightsDocument>();
             for (const item of scanned.documents) {
                 if (!current() || documents.has(item.path)) throw new KindeCandidateBoundaryError();
-                if (scanned.writeProtocol === 4) {
-                    const business = openOnlineCloudDocument(key, expected.uid, item.path,
-                        item.document, item.revision, scanned.consentRevision);
-                    documents.set(item.path, { business, dataSchemaVersion: CURRENT_DATA_SCHEMA,
-                        sync: { protocolVersion: 4, revision: item.revision, consentRevision: scanned.consentRevision } });
-                } else {
-                    const decoded = openCloudDocument(key, expected.uid, item.path, item.document);
-                    if (decoded.sync.writer?.consentRevision !== scanned.consentRevision) {
-                        throw new KindeCandidateBoundaryError();
-                    }
-                    documents.set(item.path, { ...decoded, dataSchemaVersion: CURRENT_DATA_SCHEMA });
-                }
+                const business = openOnlineCloudDocument(key, expected.uid, item.path,
+                    item.document, item.revision, scanned.consentRevision);
+                documents.set(item.path, { business, dataSchemaVersion: CURRENT_DATA_SCHEMA,
+                    sync: { protocolVersion: 4, revision: item.revision, consentRevision: scanned.consentRevision } });
             }
-            const snapshot: AuthenticatedCloudflareCheckpoint = {
+            const snapshot: KindeCandidateRightsCheckpoint = {
                 revision: scanned.revision, fenceEpoch: scanned.fenceEpoch,
                 consentRevision: scanned.consentRevision, recoveryGeneration: scanned.recoveryGeneration, documents,
             };

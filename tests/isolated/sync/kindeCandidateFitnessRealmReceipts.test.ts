@@ -1,15 +1,12 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
-vi.mock('../../fixtures/accountReplica/accountClient', () => {
-    throw Error('Kinde realm must not load Account');
-});
 const catalogSource = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('../../../src/lib/catalog/catalogService', () => ({
     getCachedCatalog: catalogSource.read,
 }));
 import { clear, get } from 'idb-keyval';
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
-import { openKindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
+import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { isVaultUnlocked, lockAllVaults, vaultControlKey } from '../../../src/lib/sync/secureArchiveSession';
@@ -29,7 +26,7 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
             const send: typeof fetch = async (input, init) => {
                 if (!online) throw new TypeError('synthetic offline transport');
                 const response = await client.send(input, init);
-                if (cutOnCommit && String(input) === '/v1/sync/commit') {
+                if (cutOnCommit && String(input) === '/v1/sync/online/commit') {
                     expect(response.ok).toBe(true);
                     cutOnCommit = false;
                     online = false;
@@ -38,12 +35,12 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
                 return response;
             };
             const request = { ...client, send, expected };
-            const realm = await openKindeCandidateFitnessRealm(request);
+            const realm = await openKindeOnlineFitnessRealm(request);
             cutOnCommit = true;
             await expect(realm.submit({ type: 'profile.patch', patch: { height: '186' } }))
                 .resolves.toEqual({ kind: 'local-pending', pendingCount: 1 });
             expect(online).toBe(false);
-            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(1);
             expect(realm.isOfflinePendingCurrent()).toBe(true);
             expect(realm.isCurrent()).toBe(false);
             expect(realm.snapshot()).toBeNull();
@@ -68,11 +65,11 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
             realm.close();
             expect(realm.isOfflinePendingCurrent()).toBe(false);
 
-            const reopened = await openKindeCandidateFitnessRealm(request);
+            const reopened = await openKindeOnlineFitnessRealm(request);
             expect(reopened.snapshot()?.data.profile?.height).toBe('186');
             expect(reopened.snapshot()?.data.profile?.neck).not.toBe('40');
-            expect(fixture.count('sync_receipts', uid)).toBe(1);
-            expect(client.paths.filter(path => path === '/v1/sync/commit')).toHaveLength(1);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(1);
+            expect(client.paths.filter(path => path === '/v1/sync/online/commit')).toHaveLength(1);
             reopened.close();
         } finally { fixture.close(); }
     });
@@ -90,15 +87,15 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
                         throw new TypeError('synthetic readback failure');
                     }
                     const response = await client.send(input, init);
-                    if (String(input) === '/v1/sync/receipt' && response.ok) {
+                    if (String(input) === '/v1/sync/online/commit' && response.ok) {
                         blockReadiness = true;
                         if (failure === 'offline') online = false;
                     }
                     return response;
                 };
-                const realm = await openKindeCandidateFitnessRealm({ ...client, send, expected });
+                const realm = await openKindeOnlineFitnessRealm({ ...client, send, expected });
                 await expect(realm.submit({ type: 'profile.patch', patch: { height: '188' } }))
-                    .resolves.toEqual({ kind: 'cloud-acknowledged', operations: 1 });
+                    .resolves.toEqual({ kind: 'cloud-acknowledged' });
                 expect(blockReadiness).toBe(true);
                 expect(realm.isConfirmedRefreshCurrent()).toBe(true);
                 expect(realm.isOfflinePendingCurrent()).toBe(false);
@@ -118,8 +115,8 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
                 expect(realm.snapshot()?.data.profile?.neck).not.toBe('40');
                 expect(realm.isConfirmedRefreshCurrent()).toBe(false);
                 expect(realm.isCurrent()).toBe(true);
-                expect(client.paths.filter(path => path === '/v1/sync/commit')).toHaveLength(1);
-                expect(fixture.count('sync_receipts', uid)).toBe(1);
+                expect(client.paths.filter(path => path === '/v1/sync/online/commit')).toHaveLength(1);
+                expect(fixture.count('online_sync_receipts', uid)).toBe(1);
                 realm.close();
             } finally { fixture.close(); }
         },
@@ -134,17 +131,17 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
             const send: typeof fetch = async (input, init) => {
                 if (receiptRead && String(input) === '/v1/consent/status') client.rotate();
                 const response = await client.send(input, init);
-                if (String(input) === '/v1/sync/receipt' && response.ok) receiptRead = true;
+                if (String(input) === '/v1/sync/online/receipt' && response.ok) receiptRead = true;
                 return response;
             };
-            const realm = await openKindeCandidateFitnessRealm({ ...client, send, expected });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, send, expected });
             await expect(realm.submit({ type: 'profile.patch', patch: { height: '188' } }))
                 .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
             expect(receiptRead).toBe(true);
             expect(realm.isConfirmedRefreshCurrent()).toBe(false);
             expect(realm.snapshot()).toBeNull();
-            expect(fixture.count('sync_receipts', uid)).toBe(1);
-            expect(client.paths.filter(path => path === '/v1/sync/commit')).toHaveLength(1);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(1);
+            expect(client.paths.filter(path => path === '/v1/sync/online/commit')).toHaveLength(1);
             expect(isVaultUnlocked(owner)).toBe(false);
             realm.close();
         } finally { fixture.close(); }
@@ -157,13 +154,11 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
             const deadline = Date.now() + 60_000;
             fixture.sqlite.prepare('UPDATE auth_sessions SET idle_expires_at_ms=? WHERE uid=?').run(deadline, uid);
             const client = browser(fixture);
-            const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected });
             const before = await get('logbook:v2:' + owner);
-            // The first two catalog reads belong to trusted hydration. The
-            // third is commitDomainOperations, immediately before IndexedDB.
+            // The submission reads the catalog once, before IndexedDB.
             let reachedCommit = false;
-            catalogSource.read.mockResolvedValueOnce(catalog).mockResolvedValueOnce(catalog)
-                .mockImplementationOnce(async () => {
+            catalogSource.read.mockImplementationOnce(async () => {
                     reachedCommit = true;
                     vi.spyOn(Date, 'now').mockReturnValue(deadline + 1_000);
                     return catalog;
@@ -172,7 +167,7 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
             expect(realm.snapshot()).toBeNull();
             expect(await get('logbook:v2:' + owner)).toBe(before);
             expect(reachedCommit).toBe(true);
-            expect(client.paths).not.toContain('/v1/sync/commit');
+            expect(client.paths).not.toContain('/v1/sync/online/commit');
             expect(isVaultUnlocked(owner)).toBe(false);
             realm.close();
         } finally { fixture.close(); }
@@ -183,11 +178,10 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected });
             const before = await get('logbook:v2:' + owner);
             let reachedCommit = false;
-            catalogSource.read.mockResolvedValueOnce(catalog).mockResolvedValueOnce(catalog)
-                .mockImplementationOnce(async () => {
+            catalogSource.read.mockImplementationOnce(async () => {
                     reachedCommit = true;
                     online = false;
                     return catalog;
@@ -196,8 +190,8 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
             expect(reachedCommit).toBe(true);
             expect(realm.snapshot()).toBeNull();
             expect(await get('logbook:v2:' + owner)).toBe(before);
-            expect(client.paths).not.toContain('/v1/sync/commit');
-            expect(fixture.count('sync_receipts', uid)).toBe(0);
+            expect(client.paths).not.toContain('/v1/sync/online/commit');
+            expect(fixture.count('online_sync_receipts', uid)).toBe(0);
             online = true;
             expect(realm.snapshot()).toBeNull();
             expect((await realm.refresh()).data.profile?.height).toBeUndefined();
@@ -210,7 +204,7 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected });
             online = connected;
             expect(realm.isCurrent()).toBe(connected);
             if (connected) expect(realm.snapshot()).toMatchObject({ owner });
@@ -226,7 +220,7 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
                 .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
             expect(await get('logbook:v2:' + owner)).toBe(sealed);
             expect(client.paths).toHaveLength(requests);
-            expect(fixture.count('sync_receipts', uid)).toBe(0);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(0);
             realm.close();
         } finally { fixture.close(); }
     });
@@ -236,7 +230,7 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected });
             try {
                 const key = vaultControlKey(owner);
                 const control = localStorage.getItem(key)!;
@@ -252,7 +246,7 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
                     .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
                 expect(client.paths).toHaveLength(requests);
                 expect(await get('logbook:v2:' + owner)).toBe(bytes);
-                expect(fixture.count('sync_receipts', uid)).toBe(0);
+                expect(fixture.count('online_sync_receipts', uid)).toBe(0);
             } finally { realm.close(); }
         } finally { fixture.close(); }
     });
@@ -267,7 +261,7 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
                 fixture.sqlite.prepare('UPDATE auth_sessions SET idle_expires_at_ms=? WHERE uid=?').run(expiry, uid);
                 const clock = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + offset);
                 const client = browser(fixture);
-                const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
+                const realm = await openKindeOnlineFitnessRealm({ ...client, expected });
                 const sealed = await get('logbook:v2:' + owner);
                 const requests = client.paths.length;
                 expect(realm.snapshot()).toMatchObject({ owner });
@@ -297,7 +291,7 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
             const expiry = Date.now() + 30_000;
             fixture.sqlite.prepare('UPDATE auth_sessions SET idle_expires_at_ms=? WHERE uid=?').run(expiry, uid);
             const client = browser(fixture);
-            const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected });
             const sealed = await get('logbook:v2:' + owner);
             const requests = client.paths.length;
             expect(realm.snapshot()).not.toBeNull();
@@ -308,7 +302,7 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
                 .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
             expect(client.paths).toHaveLength(requests);
             expect(await get('logbook:v2:' + owner)).toBe(sealed);
-            expect(fixture.count('sync_receipts', uid)).toBe(0);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(0);
             realm.close();
         } finally { fixture.close(); }
     });
@@ -320,7 +314,7 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
             const expiry = Date.now() + 30_000;
             fixture.sqlite.prepare('UPDATE auth_sessions SET idle_expires_at_ms=? WHERE uid=?').run(expiry, uid);
             const client = browser(fixture);
-            const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected });
             expect(realm.snapshot()).not.toBeNull();
             vi.spyOn(Date, 'now').mockReturnValue(Date.now());
             const oldPerformance = performance.now();
@@ -344,7 +338,7 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
                 headers.delete('X-Logbook-Session-Expires-At-Ms');
                 return new Response(await response.text(), { status: response.status, headers });
             };
-            await expect(openKindeCandidateFitnessRealm({ ...client, expected, send }))
+            await expect(openKindeOnlineFitnessRealm({ ...client, expected, send }))
                 .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
             expect(authenticatedIdentitySource.hasReader()).toBe(false);
             expect(isVaultUnlocked(owner)).toBe(false);

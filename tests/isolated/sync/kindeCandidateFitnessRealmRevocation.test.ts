@@ -1,19 +1,16 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
-vi.mock('../../fixtures/accountReplica/accountClient', () => {
-    throw Error('Kinde realm must not load Account');
-});
 const catalogSource = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('../../../src/lib/catalog/catalogService', () => ({
     getCachedCatalog: catalogSource.read,
 }));
 import { get } from 'idb-keyval';
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
-import { openKindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
+import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
 import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { isVaultUnlocked, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
-import { readLocal } from '../../../src/lib/sync/localArchiveBootstrap';
+import { getArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { isKindeCandidateReloadCurrent, verifyKindeCandidateReload } from '../../../src/lib/sync/kindeCandidateReloadFence';
 import { registerKindeCandidateFitnessRealmTestSetup, uid, otherUid, owner, expected, browser } from './kindeCandidateFitnessRealmFixture';
 
@@ -26,7 +23,7 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected });
             client.interruptNextDelivery();
             await expect(realm.submit({ type: 'profile.patch', patch: { height: '181' } }))
                 .resolves.toMatchObject({ kind: 'local-pending' });
@@ -38,8 +35,8 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
             await expect(realm.refresh()).rejects.toThrow();
             expect(realm.snapshot()).toBeNull();
             expect(await get('logbook:v2:' + owner)).toBe(sealed);
-            expect(client.paths).not.toContain('/v1/sync/commit');
-            expect(fixture.count('sync_receipts', uid)).toBe(0);
+            expect(client.paths.filter(path => path === '/v1/sync/online/commit')).toHaveLength(1);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(0);
             expect(isVaultUnlocked(owner)).toBe(false);
             realm.close();
         } finally { fixture.close(); }
@@ -50,7 +47,7 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected });
             expect(realm.isCurrent()).toBe(true);
             expect(realm.snapshot()).toMatchObject({ owner, principal: expected });
             expect(isVaultUnlocked(owner)).toBe(false);
@@ -66,7 +63,7 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
                 type: 'profile.patch', patch: { height: '181' },
             })).resolves.toMatchObject({ kind: 'cloud-acknowledged' });
             expect(realm.snapshot()?.data.profile?.height).toBe('181');
-            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(1);
             expect(await get<string>('logbook:v2:' + owner)).toMatch(/^tlb-sealed:v1:/);
             expect(isVaultUnlocked(owner)).toBe(false);
             expect(authenticatedIdentitySource.readUid()).toBeNull();
@@ -74,7 +71,7 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
             expect(realm.snapshot()).toBeNull();
             await expect(realm.submit({ type: 'profile.patch', patch: { height: '182' } }))
                 .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
-            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(1);
         } finally {
             fixture.close();
         }
@@ -85,7 +82,7 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            const realm = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected });
             expect(realm.snapshot()).not.toBeNull();
             client.rotate();
             expect(realm.isCurrent()).toBe(false);
@@ -97,17 +94,17 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
             realm.close();
 
             const second = browser(fixture);
-            const revoked = await openKindeCandidateFitnessRealm({ ...second, expected });
+            const revoked = await openKindeOnlineFitnessRealm({ ...second, expected });
             localStorage.setItem('logbook:v2:' + owner + ':health-consent-withdrawal', 'pending:1');
             expect(revoked.snapshot()).toBeNull();
             await expect(revoked.refresh()).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
-            expect(fixture.count('sync_receipts', uid)).toBe(0);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(0);
             revoked.close();
 
             localStorage.removeItem('logbook:v2:' + owner + ':health-consent-withdrawal');
             const cancelled = browser(fixture);
             cancelled.stop();
-            await expect(openKindeCandidateFitnessRealm({ ...cancelled, expected }))
+            await expect(openKindeOnlineFitnessRealm({ ...cancelled, expected }))
                 .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
             expect(authenticatedIdentitySource.readUid()).toBeNull();
             expect(fixture.count('sync_documents', otherUid)).toBe(0);
@@ -121,7 +118,7 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
         try {
             await fixture.consent(uid);
             const foreign = browser(fixture, otherUid);
-            await expect(openKindeCandidateFitnessRealm({
+            await expect(openKindeOnlineFitnessRealm({
                 ...foreign, expected,
             })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
             expect(foreign.paths).toContain('/v1/consent/status');
@@ -142,7 +139,7 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
             const client = browser(fixture);
             let lost = false;
             const send: typeof fetch = async (input, init) => {
-                if (String(input) === '/v1/sync/commit' && !lost) {
+                if (String(input) === '/v1/sync/online/commit' && !lost) {
                     lost = true;
                     const committed = await client.send(input, init);
                     expect(committed.ok).toBe(true);
@@ -150,27 +147,26 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
                 }
                 return client.send(input, init);
             };
-            const realm = await openKindeCandidateFitnessRealm({ ...client, send, expected });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, send, expected });
             const outcome = await realm.submit({
                 type: 'profile.patch', patch: { height: '193' },
             });
             // The existing receipt bridge may immediately reconcile this
             // already-committed batch. That verified ACK is stronger than
             // artificially forcing a pending state for the UI.
-            expect(outcome).toMatchObject({ kind: 'cloud-acknowledged', operations: 1 });
+            expect(outcome).toMatchObject({ kind: 'cloud-acknowledged' });
             expect(realm.snapshot()?.data.profile?.height).toBe('193');
-            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(1);
             expect(isVaultUnlocked(owner)).toBe(false);
             const reconciled = await realm.refresh();
             expect(reconciled.data.profile?.height).toBe('193');
             expect(realm.snapshot()?.data.profile?.height).toBe('193');
-            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(1);
             const grant = await unlockVaultForOwner(owner);
             try {
-                const local = await readLocal(owner);
-                expect(local?.pending).toHaveLength(0);
-                expect(local?.data.profile?.height).toBe('193');
-                expect(local?.cloudflareDelivery).toBeUndefined();
+                const local = await getArchiveRecord<{ pending?: unknown }>(owner);
+                expect(local).toBeDefined();
+                expect(local?.pending).toBeUndefined();
             } finally {
                 grant.release();
             }
@@ -188,13 +184,13 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
             const client = browser(fixture);
             let lost = false;
             const send: typeof fetch = async (input, init) => {
-                if (String(input) === '/v1/sync/commit' && !lost) {
+                if (String(input) === '/v1/sync/online/commit' && !lost) {
                     lost = true;
                     throw new TypeError('synthetic transport loss');
                 }
                 return client.send(input, init);
             };
-            const realm = await openKindeCandidateFitnessRealm({ ...client, send, expected });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, send, expected });
             const outcome = await realm.submit({
                 type: 'profile.patch', patch: { height: '192' },
             });
@@ -205,24 +201,22 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
 
             const grant = await unlockVaultForOwner(owner);
             try {
-                const local = await readLocal(owner);
-                expect(local?.pending).toHaveLength(1);
-                expect(local?.data.profile?.height).toBe('192');
-                expect(local?.cloudflareDelivery).toBeDefined();
+                const local = await getArchiveRecord<{ pending?: { changes: unknown[] } }>(owner);
+                expect(JSON.stringify(local?.pending?.changes)).toContain('192');
             } finally {
                 grant.release();
             }
-            expect(fixture.count('sync_receipts', uid)).toBe(0);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(0);
             const reconciled = await realm.refresh();
             expect(reconciled.data.profile?.height).toBe('192');
             expect(realm.snapshot()?.data.profile?.height).toBe('192');
-            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(1);
             expect(isVaultUnlocked(owner)).toBe(false);
             realm.close();
 
-            const resumed = await openKindeCandidateFitnessRealm({ ...client, expected });
+            const resumed = await openKindeOnlineFitnessRealm({ ...client, expected });
             expect(resumed.snapshot()?.data.profile?.height).toBe('192');
-            expect(fixture.count('sync_receipts', uid)).toBe(1);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(1);
             expect(isVaultUnlocked(owner)).toBe(false);
             resumed.close();
         } finally {
@@ -239,13 +233,13 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
             const enteredCommit = new Promise<void>(resolve => { entered = resolve; });
             const heldCommit = new Promise<void>(resolve => { releaseCommit = resolve; });
             const send: typeof fetch = async (input, init) => {
-                if (String(input) === '/v1/sync/commit') {
+                if (String(input) === '/v1/sync/online/commit') {
                     entered();
                     await heldCommit;
                 }
                 return client.send(input, init);
             };
-            const realm = await openKindeCandidateFitnessRealm({ ...client, send, expected });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, send, expected });
             try {
                 const before = await verifyKindeCandidateReload();
                 expect(isKindeCandidateReloadCurrent(before)).toBe(true);
@@ -259,8 +253,8 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
                 expect(isKindeCandidateReloadCurrent(before)).toBe(false);
                 await expect(verifyKindeCandidateReload()).rejects.toThrow();
                 releaseCommit();
-                expect(await saving).toMatchObject({ kind: 'cloud-acknowledged', operations: 1 });
-                expect(fixture.count('sync_receipts', uid)).toBe(1);
+                expect(await saving).toMatchObject({ kind: 'cloud-acknowledged' });
+                expect(fixture.count('online_sync_receipts', uid)).toBe(1);
                 expect(isVaultUnlocked(owner)).toBe(false);
 
                 const after = await verifyKindeCandidateReload();
@@ -275,7 +269,7 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
                 const interrupted = await realm.submit({ type: 'profile.patch', patch: { height: '183' } });
                 expect(interrupted).toMatchObject({ kind: 'local-pending', pendingCount: 1 });
                 online = false;
-                expect(fixture.count('sync_receipts', uid)).toBe(1);
+                expect(fixture.count('online_sync_receipts', uid)).toBe(1);
                 const pendingCiphertext = await get<string>('logbook:v2:' + owner);
                 expect(pendingCiphertext).toMatch(/^tlb-sealed:v1:/);
                 expect(pendingCiphertext).not.toBe(ciphertext);
@@ -285,13 +279,13 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
                 online = true;
                 expect(realm.snapshot()).toBeNull();
                 expect((await realm.refresh()).data.profile?.height).toBe('183');
-                expect(fixture.count('sync_receipts', uid)).toBe(2);
+                expect(fixture.count('online_sync_receipts', uid)).toBe(2);
 
                 client.rotate();
                 expect(isKindeCandidateReloadCurrent(after)).toBe(false);
                 await expect(verifyKindeCandidateReload()).rejects.toThrow();
                 expect(await get<string>('logbook:v2:' + owner)).toMatch(/^tlb-sealed:v1:/);
-                expect(fixture.count('sync_receipts', uid)).toBe(2);
+                expect(fixture.count('online_sync_receipts', uid)).toBe(2);
             } finally { realm.close(); }
             expect(isKindeCandidateReloadCurrent(await verifyKindeCandidateReload())).toBe(true);
         } finally { fixture.close(); }

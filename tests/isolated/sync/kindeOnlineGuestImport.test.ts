@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { get, set } from 'idb-keyval';
 import { createHash } from 'node:crypto';
-import { uid, owner, principal, firstPartySession } from './kindeOwnerBootstrapFixture';
+import { uid, owner, principal, firstPartySession } from './kindeOnlineAccountFixture';
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
 import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';

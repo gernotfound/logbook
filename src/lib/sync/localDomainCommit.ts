@@ -94,11 +94,6 @@ export async function commitDomainOperations(owner: string, batch: DomainOperati
     await updateArchiveRecord<any>(owner, raw => {
         const current = validateLocalEnvelope(raw, owner);
         if (guard && !guard(current)) throw new Error('Commit locale invalidato dal cambio sessione');
-        // A transfer-specific journal may be written only by its import path.
-        // A stale account realm cannot append ordinary edits before full D1 readback.
-        if (current?.guestKindeImport && !current.guestKindeCompletion) {
-            throw new Error('Import guest non finalizzato: dati e journal account invariati.');
-        }
         if (workoutIntent) {
             // Revalidate the source epoch IN the same IndexedDB commit which
             // would make this unacknowledged device snapshot a new cloud journal.
@@ -214,7 +209,7 @@ export async function commitDomainOperations(owner: string, batch: DomainOperati
         };
         const closureChanged = (lastClosedWorkoutId !== undefined && lastClosedWorkoutId !== current?.lastClosedWorkoutId)
             || nextClosedIds.length !== previousClosedIds.length;
-        const actorId = current?.replica?.slot ?? current?.actorId ?? generateId('actor');
+        const actorId = current?.actorId ?? generateId('actor');
         const baseSeq = current?.actorSeq ?? 0;
         const provisionalSeq = baseSeq + 1;
         const provisionalClock = { ...(current?.clock ?? {}), [actorId]: provisionalSeq };
@@ -227,10 +222,10 @@ export async function commitDomainOperations(owner: string, batch: DomainOperati
         // operations, and unprojected business changes still require a write.
         if (operations.length === 0 && current && !closureChanged && !workoutIntent
             && equal(current.data, desired)) return raw;
-        if (operations.length === 0) return { ...(current ?? { completeMonths: [], replica: null }), ...currentEnvelopeVersions(), ...closure, ...intentPatch, owner, actorId, actorSeq: current?.actorSeq ?? 0, clock: current?.clock ?? {}, data: desired, baseline: current?.baseline ?? fallback(), completeMonths: current?.completeMonths ?? [], pending: current?.pending ?? [], syncMetaByDocument: current?.syncMetaByDocument ?? {}, replica: current?.replica ?? null, revision: (current?.revision ?? 0) + (closureChanged || workoutIntent ? 1 : 0) };
+        if (operations.length === 0) return { ...(current ?? { completeMonths: [] }), ...currentEnvelopeVersions(), ...closure, ...intentPatch, owner, actorId, actorSeq: current?.actorSeq ?? 0, clock: current?.clock ?? {}, data: desired, baseline: current?.baseline ?? fallback(), completeMonths: current?.completeMonths ?? [], pending: current?.pending ?? [], syncMetaByDocument: current?.syncMetaByDocument ?? {}, revision: (current?.revision ?? 0) + (closureChanged || workoutIntent ? 1 : 0) };
         const sequenced = sequenceOperationsForBoundedTransactions(operations, actorId, baseSeq, current?.clock ?? {});
         operations = sequenced.operations;
-        return { ...(current ?? { completeMonths: [], replica: null }), ...currentEnvelopeVersions(), ...closure, ...intentPatch, owner, actorId, actorSeq: sequenced.actorSeq, clock: sequenced.clock, data: desired, baseline: current?.baseline ?? fallback(), completeMonths: current?.completeMonths ?? [], pending: owner === 'guest' ? [] : [...(current?.pending ?? []), ...operations], syncMetaByDocument: current?.syncMetaByDocument ?? {}, replica: current?.replica ?? null, revision: (current?.revision ?? 0) + 1 };
+        return { ...(current ?? { completeMonths: [] }), ...currentEnvelopeVersions(), ...closure, ...intentPatch, owner, actorId, actorSeq: sequenced.actorSeq, clock: sequenced.clock, data: desired, baseline: current?.baseline ?? fallback(), completeMonths: current?.completeMonths ?? [], pending: owner === 'guest' ? [] : [...(current?.pending ?? []), ...operations], syncMetaByDocument: current?.syncMetaByDocument ?? {}, revision: (current?.revision ?? 0) + 1 };
     });
     return { operations, data: savedData };
 }

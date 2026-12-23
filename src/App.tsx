@@ -132,7 +132,6 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
   const syncHealth = useAppStore(state => state.syncHealth);
   const syncPresentation = useAppStore(state => state.syncPresentation);
   const localPersistenceBlocked = useAppStore(state => state.localPersistenceBlocked);
-  const cloudIntegrityBlocked = useAppStore(state => state.cloudIntegrityBlocked);
   const setSaveError = useAppStore(state => state.setSaveError);
   const submitLegalConsent = useAppStore(state => state.submitLegalConsent);
   const compatibilityStatus = useAppStore(state => state.compatibilityStatus);
@@ -201,12 +200,12 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
   // Transient errors auto-dismiss. A failed sync must remain visible until
   // a subsequent verified recovery; a toast timeout is not cloud evidence.
   useEffect(() => {
-    if (!saveError || syncHealth === 'failed' || syncHealth === 'rejected' || localPersistenceBlocked || cloudIntegrityBlocked) return;
+    if (!saveError || syncHealth === 'failed' || syncHealth === 'rejected' || localPersistenceBlocked) return;
     const timer = setTimeout(() => {
       setSaveError(null);
     }, 5000);
     return () => clearTimeout(timer);
-  }, [saveError, syncHealth, localPersistenceBlocked, cloudIntegrityBlocked, setSaveError]);
+  }, [saveError, syncHealth, localPersistenceBlocked, setSaveError]);
 
   // Warm the remaining primary view modules only after startup/auth/sync settles.
   // Importing code here does not mount hidden views or start their hooks.
@@ -366,7 +365,7 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
         >
           <AlertTriangle className="sync-error-icon" size={20} aria-hidden="true" />
           <span className="sync-error-text">{saveError}</span>
-          {syncHealth !== 'failed' && syncHealth !== 'rejected' && !localPersistenceBlocked && !cloudIntegrityBlocked && (
+          {syncHealth !== 'failed' && syncHealth !== 'rejected' && !localPersistenceBlocked && (
             <button
               type="button"
               className="sync-error-close"

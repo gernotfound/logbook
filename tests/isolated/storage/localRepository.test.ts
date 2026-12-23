@@ -6,51 +6,12 @@ import type { UserData } from '../../../src/types';
 import { validateLocalEnvelope } from '../../../src/lib/sync/localEnvelopeValidation';
 import { getArchiveRecord, updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import {
-    adoptReplicaCheckpoint, hydrateLocal, commitLocal, commitDomainOperations, initializeLocal, readLocal,
+    commitLocal, commitDomainOperations, initializeLocal, readLocal,
 } from '../../../src/lib/sync/localRepository';
 import { installLocalRepositoryFixture, data, prepareOwnerVault } from './localRepositoryFixture';
 
 describe('durable owner-scoped journal: integrity and closure evidence', () => {
     installLocalRepositoryFixture();
-
-    it('aborts stale cloud hydration after an IndexedDB wait without touching the authenticated ciphertext', async () => {
-        const owner = 'user:a';
-        await prepareOwnerVault(owner);
-        await initializeLocal(owner, data(170));
-        await commitLocal(owner, data(171), data(170));
-        const before = await get('logbook:v2:' + owner);
-        const durable = await readLocal(owner);
-        let guardCalls = 0;
-
-        await expect(hydrateLocal(owner, data(199), [], new Map(), 'all', () => {
-            guardCalls++;
-            return false;
-        })).rejects.toThrow('Hydration locale invalidata dal cambio sessione');
-        expect(guardCalls).toBe(1);
-        expect(await get('logbook:v2:' + owner)).toBe(before);
-        expect(await readLocal(owner)).toEqual(durable);
-    });
-
-    it('rejects a stale replica checkpoint without rebasing pending operations', async () => {
-        const owner = 'user:a';
-        await prepareOwnerVault(owner);
-        await initializeLocal(owner, data(170));
-        await commitLocal(owner, data(171), data(170));
-        const before = await get('logbook:v2:' + owner);
-        const durable = await readLocal(owner);
-        const now = Date.now();
-        const identity = {
-            slot: 's00', replicaId: 'stale-checkpoint', generation: 1,
-            checkpointAtMs: now, leaseUntilMs: now + 31_104_000_000,
-        };
-
-        await expect(adoptReplicaCheckpoint(owner, { identity, baseSeq: 0 },
-            { clock: {}, syncMetaByDocument: {} }, () => false))
-            .rejects.toThrow('Checkpoint replica invalidato dal cambio sessione');
-        expect(await get('logbook:v2:' + owner)).toBe(before);
-        expect(await readLocal(owner)).toEqual(durable);
-    });
-
 
     it.each([undefined, '', 'invalid-id'])('rejects an ID-less or malformed workout journal marker (%s) without rewriting ciphertext', async intentId => {
         await prepareOwnerVault('user:a');
@@ -71,7 +32,7 @@ describe('durable owner-scoped journal: integrity and closure evidence', () => {
         expect(await get(key)).toBe(ciphertext);
     });
 
-    it('commits closure evidence even for a no-op cloud clear, and keeps it through hydration', async () => {
+    it('commits closure evidence even for a no-op clear', async () => {
         await prepareOwnerVault('user:a');
         const initial = UserDataSchema.parse({ activeWorkout: null }) as unknown as UserData;
         await initializeLocal('user:a', initial);
@@ -89,10 +50,6 @@ describe('durable owner-scoped journal: integrity and closure evidence', () => {
         expect(after?.closedWorkoutIds).toEqual(['retired-only-local']);
         expect(after?.revision).toBe((before?.revision ?? 0) + 1);
         expect(after?.actorSeq).toBe(before?.actorSeq);
-
-        await hydrateLocal('user:a', initial, [], undefined, 'window');
-        expect((await readLocal('user:a'))?.lastClosedWorkoutId).toBe('retired-only-local');
-        expect((await readLocal('user:a'))?.closedWorkoutIds).toEqual(['retired-only-local']);
     });
 
 
@@ -273,32 +230,6 @@ describe('durable owner-scoped journal: integrity and closure evidence', () => {
         await expect(readLocal('user:a')).rejects.toThrow('non conservabili');
         await expect(commitDomainOperations('user:a', { type: 'profile.patch', patch: { height: '180' } }, initial))
             .rejects.toThrow('non conservabili');
-        await expect(hydrateLocal('user:a', data(175), [], undefined, 'window'))
-            .rejects.toThrow('non conservabili');
         expect(await get(key)).toBe(ciphertext);
     });
-
-    it.each(['data', 'baseline'] as const)('rejects a lossy archived consent %s snapshot while retaining recovery bytes', async section => {
-        await prepareOwnerVault('user:a');
-        await initializeLocal('user:a', data(170));
-        const original = (await readLocal('user:a'))!;
-        const archive = {
-            sourceConsentRevision: 1,
-            capturedAt: '2026-11-03T00:00:00.000Z',
-            data: structuredClone(original.data),
-            baseline: structuredClone(original.baseline),
-            pending: [],
-        };
-        const malformedSnapshot = { ...archive[section], unrecognizedRecoveryField: { count: 1 } };
-        archive[section] = malformedSnapshot;
-        await updateArchiveRecord<unknown>('user:a', () => ({
-            ...original, archivedConsentJournals: [archive],
-        }));
-        const key = 'logbook:v2:user:a';
-        const ciphertext = await get<string>(key);
-        await expect(readLocal('user:a')).rejects.toThrow('non conservabili');
-        await expect(commitLocal('user:a', data(171), original.data)).rejects.toThrow('non conservabili');
-        expect(await get(key)).toBe(ciphertext);
-    });
-
 });

@@ -1,4 +1,4 @@
-import { getArchiveRecord, observeArchiveRecord, updateArchiveRecord } from './secureArchiveRepository';
+import { getArchiveRecord, updateArchiveRecord } from './secureArchiveRepository';
 import { getStorageMarker } from '../storageIntegrity';
 import { ownerConsentRevision } from './localConsentReconciliation';
 import { UserDataSchema } from '../schema';
@@ -21,14 +21,6 @@ export async function readLocal(owner: string): Promise<LocalEnvelope | undefine
     return validateLocalEnvelope(await getArchiveRecord<any>(owner), owner);
 }
 
-export async function observeLocalArchive(owner: string) {
-    owner = normalizeStorageOwner(owner);
-    const observed = await observeArchiveRecord(owner);
-    if (!observed) return undefined;
-    const local = validateLocalEnvelope(observed.value, owner);
-    return local ? { local, ciphertextDigest: observed.ciphertextDigest, vault: observed.vault } : undefined;
-}
-
 export async function initializeLocal(owner: string, data: UserData, completeMonths?: string[], guard?: () => boolean): Promise<void> {
     owner = normalizeStorageOwner(owner);
     const parsed = structuredClone(parse(data));
@@ -42,7 +34,7 @@ export async function initializeLocal(owner: string, data: UserData, completeMon
         if (owner === 'guest' && getStorageMarker(undefined, owner)) {
             throw new Error('Archivio guest precedentemente salvato ma non più disponibile: dati superstiti preservati per il recupero.');
         }
-        return { ...currentEnvelopeVersions(), ...ownerConsentRevision(owner), owner, actorId: generateId('actor'), actorSeq: 0, clock: {}, data: parsed, baseline: parsed, completeMonths: completeMonths ?? [], pending: [], syncMetaByDocument: {}, replica: null, revision: 0 };
+        return { ...currentEnvelopeVersions(), ...ownerConsentRevision(owner), owner, actorId: generateId('actor'), actorSeq: 0, clock: {}, data: parsed, baseline: parsed, completeMonths: completeMonths ?? [], pending: [], syncMetaByDocument: {}, revision: 0 };
     });
 }
 

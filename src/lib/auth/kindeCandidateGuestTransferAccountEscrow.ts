@@ -1,22 +1,10 @@
 import equal from 'fast-deep-equal';
-import { withKindeOnlineEditConnection } from './kindeBrowserLifecycle';
 import { del, get } from 'idb-keyval';
 import type { UserData } from '../../types';
-import { UserDataSchema } from '../schema';
-import { hasUserData } from '../merge';
-import { getCachedCatalog } from '../catalog/catalogService';
-import { applyRemoteDocuments, type DocumentData } from '../sync/documentProjection';
-import { inspectKindeCandidateCloudCheckpoint } from '../sync/kindeCandidateCheckpointBridge';
-import { commitLocal } from '../sync/localSnapshotCommit';
-import { assertDurableProjection } from '../sync/localJournalProjectionIntegrity';
 import {
     readGuestKindeSourceCiphertextDigest, assertGuestKindeSourceCiphertextUnchanged,
     inspectGuestKindeSourceCiphertextStatus,
-    isGuestKindeTransferHealthConsentClear,
 } from '../sync/guestKindeSourceCiphertext';
-import { sanitizeDocumentValues } from '../utils/object';
-import { importRecordForEscrow, sameGuestKindeImport } from '../sync/guestKindeAccountImportRecord';
-import { inspectKindeGuestTransferCollision } from './kindeCandidateGuestTransferCollision';
 import { readBrowserValueStrict } from '../sync/browserStorage';
 import { isAccountDeletionPending } from '../sync/accountGate';
 import { guestKindeAccountEscrowStorageKey, type GuestKindeAccountEscrowRecord } from '../sync/guestKindeAccountEscrowRecord';
@@ -25,9 +13,9 @@ import {
 } from '../sync/guestKindeAccountEscrowRepository';
 import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
 import { readLocal } from '../sync/localArchiveBootstrap';
-import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { userOwner } from '../sync/owner';
+import { getArchiveRecord } from '../sync/secureArchiveRepository';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { captureSession, isActiveGuestSession, isCurrentSession } from '../sync/session';
 import {
@@ -296,16 +284,12 @@ export async function retireKindeGuestAccountEscrowExplicitly({
                 throw new KindeCandidateBoundaryError();
             }
             const escrow = await readGuestKindeAccountEscrow(owner);
-            const account = await readLocal(owner);
+            const account = await getArchiveRecord<unknown>(owner);
             if (!scoped()) throw new KindeCandidateBoundaryError();
-            // Both the staged import and a confirmed empty registration
-            // depend on this immutable encrypted source escrow. Neither may
-            // be represented as an uncommitted attempt during cancellation.
-            if (account?.guestKindeImport) {
-                throw new Error('Dati guest già importati localmente: annullamento escrow vietato.');
-            }
-            if (account?.guestKindeEmptyRegistration) {
-                throw new Error('Registrazione guest già confermata: annullamento escrow vietato.');
+            // An account archive exists only once the transfer has started, and
+            // it depends on this immutable escrow. It is never an uncommitted attempt.
+            if (account !== undefined) {
+                throw new Error('Archivio account già presente: annullamento escrow vietato.');
             }
             if (escrow && (escrow.uid !== marker.targetUid
                 || !equal(escrow.handoff, marker))) {
@@ -325,155 +309,6 @@ export async function retireKindeGuestAccountEscrowExplicitly({
             }
         });
         if (!scoped()) throw new KindeCandidateBoundaryError();
-    } finally {
-        grant.release();
-    }
-}
-
-/**
- * Stage an explicitly requested guest snapshot in the ACCOUNT business and
- * causal journal in ONE IndexedDB transaction. Prerequisite: the existing
- * Kinde bootstrap has hydrated a full authenticated D1 checkpoint and
- * obtained an active replica lease. No cloud send or guest cleanup occurs.
- *
- * The original guest could have changed since escrow staging. Until a
- * separate source-fence and authentic D1 ACK are proven, this is strictly
- * a recoverable LOCAL import of the immutable escrow snapshot, never a
- * complete guest->account cutover.
- */
-export function stageKindeGuestAccountBusinessImport(options: {
-    expected: Readonly<Principal>;
-    stillCurrent: () => boolean;
-    send?: typeof fetch;
-    browserCookies?: () => string;
-}): Promise<'staged-locally' | 'already-staged'> {
-    return withKindeOnlineEditConnection(connected => stageAccountBusinessImport(options, connected));
-}
-
-async function stageAccountBusinessImport({
-    expected, stillCurrent, send = fetch, browserCookies = () => document.cookie,
-}: Parameters<typeof stageKindeGuestAccountBusinessImport>[0], connected: () => boolean): Promise<'staged-locally' | 'already-staged'> {
-    if (!connected()) throw new KindeCandidateBoundaryError();
-    const owner = userOwner(expected.uid);
-    const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
-    const current = () => fence.stillCurrent()
-        && isKindeAccountLocalFitnessClear(owner, expected.healthConsentRevision);
-    if (!current()) throw new KindeCandidateBoundaryError();
-    const request = { stillCurrent: current, send, browserCookies };
-    const first = await readKindeCandidateAccess(request);
-    verifyAccess(first, expected);
-    if (!current()) throw new KindeCandidateBoundaryError();
-    const grant = await createAndMigrateVault(owner, current);
-    const scoped = () => current() && grant.isCurrent();
-    try {
-        if (!scoped()) throw new KindeCandidateBoundaryError();
-        const escrow = await readGuestKindeAccountEscrow(owner);
-        if (!scoped() || !escrow || escrow.uid !== expected.uid
-            || escrow.handoff.fenceEpoch !== expected.fenceEpoch
-            || escrow.handoff.consentRevision !== expected.healthConsentRevision
-            || !hasUserData(escrow.data)) throw new KindeCandidateBoundaryError();
-        await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
-        const record = importRecordForEscrow(escrow);
-        const initial = await readLocal(owner);
-        if (!scoped() || !initial) throw new KindeCandidateBoundaryError();
-        if (initial.guestKindeImport) {
-            if (!sameGuestKindeImport(initial.guestKindeImport, record)) {
-                throw new KindeCandidateBoundaryError();
-            }
-            const confirmed = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
-            verifyAccess(confirmed, expected, first.legalConsent);
-            const latestEscrow = await readGuestKindeAccountEscrow(owner);
-            const latest = await readLocal(owner);
-            await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
-            if (!scoped() || !equal(latestEscrow, escrow) || !latest?.guestKindeImport
-                || !sameGuestKindeImport(latest.guestKindeImport, record)) {
-                throw new KindeCandidateBoundaryError();
-            }
-            return 'already-staged';
-        }
-        const observed = await inspectKindeCandidateCloudCheckpoint({
-            expected, stillCurrent: scoped, send, browserCookies,
-            keyPurpose: 'recovery-inspect',
-        });
-        if (!scoped() || !equal(observed.legalConsent, first.legalConsent)) {
-            throw new KindeCandidateBoundaryError();
-        }
-        const catalog = await getCachedCatalog();
-        const documents = new Map<string, DocumentData>();
-        for (const [path, document] of observed.checkpoint.documents) {
-            documents.set(path, document.business);
-        }
-        const remote = applyRemoteDocuments(
-            UserDataSchema.parse({}) as UserData, documents, catalog,
-        );
-        // A D1 conflict can materialize on another device even while local
-        // ciphertext is empty; never overwrite it with an implicit guest-first
-        // import. The eventual D1 commit still performs its own CAS.
-        // Empty *business* is not an empty causal history: an authenticated
-        // root/month that was subsequently cleared can still carry field stamps
-        // and deletions. The first import is admitted only on a document-free
-        // D1 checkpoint; any other account needs explicit reconciliation.
-        if (observed.checkpoint.documents.size !== 0 || hasUserData(remote)) {
-            throw new Error('Account D1 con documenti o storia causale: scelta esplicita necessaria.');
-        }
-        const baseline = { ...remote, legalConsent: first.legalConsent };
-        const source = {
-            kind: 'source-observed' as const,
-            witness: {
-                guestGeneration: escrow.handoff.guestGeneration,
-                sourceRevision: escrow.handoff.sourceRevision,
-                vaultEpoch: escrow.handoff.vaultEpoch,
-                guestConsentMarker: escrow.handoff.guestConsentMarker,
-            },
-            data: escrow.data,
-        };
-        const importCurrent = () => connected() && scoped() && isGuestKindeTransferHealthConsentClear();
-        const assertDestination = (account: LocalEnvelope) => {
-            if (!importCurrent() || !equal(account.baseline, baseline)
-                || inspectKindeGuestTransferCollision({
-                    source, account, access: first,
-                }).kind !== 'empty-account-observed'
-                || !account.replica || account.actorId !== account.replica.slot
-                || account.replica.leaseUntilMs <= Date.now()) {
-                throw new KindeCandidateBoundaryError();
-            }
-        };
-        const verified = await readKindeCandidateAccess({ ...request, stillCurrent: scoped });
-        verifyAccess(verified, expected, first.legalConsent);
-        if (!scoped()) throw new KindeCandidateBoundaryError();
-        assertDestination(initial);
-        const data = UserDataSchema.parse({
-            ...structuredClone(escrow.data),
-            legalConsent: first.legalConsent,
-        }) as UserData;
-        // A nonempty causal diff is insufficient: fields outside the journal
-        // projection must not disappear behind a durable import witness.
-        await assertDurableProjection(initial.data, data, initial.actorId,
-            initial.actorSeq, initial.clock, false);
-        // Escrow retirement uses the same cross-tab Web Lock. Its earlier
-        // read can become stale during D1 inspection: check the immutable copy
-        // again under the lock and hold it through the account IDB commit.
-        return await withGuestLifecycleLock<'staged-locally'>(async () => {
-            if (!scoped()) throw new KindeCandidateBoundaryError();
-            const currentEscrow = await readGuestKindeAccountEscrow(owner);
-            if (!scoped() || !currentEscrow || !equal(currentEscrow, escrow)) {
-                throw new Error('Escrow Kinde ritirato o sostituito: importazione non salvata.');
-            }
-            await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
-            // The guard is checked inside the actual IndexedDB callback,
-            // including the idempotent no-op path after another tab imported.
-            await commitLocal(owner, data, initial.data, importCurrent, initial.revision,
-                undefined, { record, assertReady: assertDestination });
-            const saved = await readLocal(owner);
-            await assertGuestKindeSourceCiphertextUnchanged(escrow.guestCiphertextDigest, scoped);
-            if (!scoped() || !saved?.guestKindeImport
-                || !sameGuestKindeImport(saved.guestKindeImport, record)
-                || !equal(sanitizeDocumentValues(saved.data),
-                    sanitizeDocumentValues(data))) {
-                throw new KindeCandidateBoundaryError();
-            }
-            return 'staged-locally';
-        });
     } finally {
         grant.release();
     }
