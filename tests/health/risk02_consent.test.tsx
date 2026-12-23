@@ -35,10 +35,10 @@ describe('RISK-02: Legal Consent Lifecycle', () => {
     };
 
     it('richiede un nuovo consenso quando una versione legale precedente non coincide', () => {
-        expect(LEGAL_VERSIONS.privacy).toBe('2.0.0');
+        expect(LEGAL_VERSIONS.privacy).toBe('2.1.0');
         expect(needsLegalUpdate({ ...mockConsent, privacyVersion: '1.3.10' })).toBe(true);
         expect(needsLegalUpdate({ ...mockConsent, privacyVersion: '1.3.3' })).toBe(true);
-        expect(LEGAL_VERSIONS.terms).toBe('2.0.0');
+        expect(LEGAL_VERSIONS.terms).toBe('2.1.0');
         expect(needsLegalUpdate({ ...mockConsent, termsVersion: '1.2.6' })).toBe(true);
         expect(needsLegalUpdate({ ...mockConsent, termsVersion: '1.2.1' })).toBe(true);
         expect(needsLegalUpdate({
