@@ -24,7 +24,9 @@ async function scopedManagementToken({ issuer, clientId, clientSecret, fetchImpl
   try { response = await fetchImpl(request); } catch { throw new Error('kinde-erasure-provider-token-unavailable'); }
   try {
     const token = await boundedKindeManagementJson(response, MAX_TOKEN_RESPONSE_BYTES, request.signal);
-    if (token?.token_type !== 'Bearer' || !Number.isSafeInteger(token.expires_in)
+    // RFC 6749 token types are case-insensitive: Kinde may return "bearer".
+    if (typeof token?.token_type !== 'string' || token.token_type.toLowerCase() !== 'bearer'
+      || !Number.isSafeInteger(token.expires_in)
       || token.expires_in < 60 || typeof token.access_token !== 'string' || token.access_token.length > 8192
       || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token.access_token)) {
       throw new Error('invalid-token');
@@ -44,7 +46,8 @@ async function scopedManagementToken({ issuer, clientId, clientSecret, fetchImpl
     if (payload.azp !== clientId || audiences.length !== 1 || audiences[0] !== audience
       || !Array.isArray(payload.gty) || payload.gty.length !== 1 || payload.gty[0] !== 'client_credentials'
       || payload.org_code !== undefined || !exactManagementScopes(payload.scope)
-      || (Object.hasOwn(token, 'scope') && !exactManagementScopes(token.scope))
+      // Kinde may leave this optional field empty; the signed claim above decides.
+      || (Object.hasOwn(token, 'scope') && token.scope !== '' && !exactManagementScopes(token.scope))
       || !Number.isSafeInteger(payload.iat) || !Number.isSafeInteger(payload.exp)
       || payload.iat > now + 5 || payload.exp <= now || payload.exp <= payload.iat
       || request.signal.aborted) throw new Error('invalid-token');

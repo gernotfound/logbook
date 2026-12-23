@@ -196,11 +196,17 @@ void test('CF-06 scoped M2M token is lazy, constrained and never accepted from a
       scope: 'read:users delete:users' }), keySet);
   assert.equal(await acceptedWithScope.accessToken(), validToken);
   const envelope = { token_type: 'Bearer', expires_in: 3600, access_token: validToken };
+  // Kinde also documents a lowercase type with an empty, unsigned scope field.
+  const lowercase = await createKindeErasureProviderRuntime(config, async () =>
+    Response.json({ ...envelope, token_type: 'bearer', scope: '' }), keySet);
+  assert.equal(await lowercase.accessToken(), validToken);
   for (const body of [
     { ...envelope, scope: 'read:users' },
     { ...envelope, scope: 'read:users delete:users update:users' },
     { ...envelope, expires_in: 30 },
-    { ...envelope, scope: '' },
+    { ...envelope, token_type: 'mac' },
+    { ...envelope, token_type: undefined },
+    { ...envelope, scope: '', access_token: await signToken({ scope: '' }) },
     { ...envelope, access_token: 'header\ninjection' },
     { ...envelope, access_token: await signToken({}, unrelated.privateKey) },
     ...await Promise.all([
