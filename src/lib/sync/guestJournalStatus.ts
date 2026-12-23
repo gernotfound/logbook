@@ -1,7 +1,6 @@
 import type { SyncResult } from '../../types';
 import { isCurrentSession, type SessionSnapshot } from './session';
 import { isGuestHealthConsentWritable } from '../guestHealthConsent';
-import { isAccountDeletionPending } from './accountGate';
 import { readLocal } from './localArchiveBootstrap';
 import { LegalConsentRequiredError } from './legalConsentRequiredError';
 
@@ -17,7 +16,6 @@ export async function evaluateGuestJournal(session: SessionSnapshot, expectedOwn
         // Reject obsolete snapshots before opening encrypted health data;
         // the post-read check still fences changes during IndexedDB I/O.
         if (!isCurrentSession(session)) throw new Error('Sessione guest cambiata prima della lettura');
-        if (isAccountDeletionPending(session.owner)) throw new Error('Cancellazione account in sospeso. Riprendila dalle impostazioni; copia locale conservata.');
         const envelope = await readLocal(session.owner);
         if (!isCurrentSession(session)) throw new Error('Sessione cambiata');
         if (!envelope) throw new Error('Copia locale non disponibile');

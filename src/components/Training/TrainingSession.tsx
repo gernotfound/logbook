@@ -66,7 +66,6 @@ const TrainingSession = ({ onNavigateToHistory, onNavigateToPlanning, isActive =
                 postSessionRecoveryName,
                 session.owner,
                 { pendingEndTime: endTime, draft },
-                session.consentGeneration,
                 postSessionRawRef.current,
             );
         } catch (error) {
@@ -81,7 +80,7 @@ const TrainingSession = ({ onNavigateToHistory, onNavigateToPlanning, isActive =
             if (!isCurrentSession(savedSession)) throw new Error('Sessione cambiata prima della pulizia della valutazione finale.');
             writeWorkoutRecoveryDraft(
                 postSessionRecoveryName, savedSession.owner, null,
-                savedSession.consentGeneration, savedRaw,
+                savedRaw,
             );
             // Completion can unmount this editor before cleanup; do not mutate a newer editor's baseline.
             if (postSessionRawRef.current === savedRaw) postSessionRawRef.current = null;

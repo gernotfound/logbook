@@ -17,16 +17,14 @@ export function readDatedWriterEvidence(owner: string, draftName: string) {
 
 export function writeDatedWriterIntent(
     name: string, owner: string, draftName: string, values: Record<string, string>,
-    expectedRaw: string | null, expectedConsentGeneration?: string | null, parent?: WriterLineageReference,
+    expectedRaw: string | null, parent?: WriterLineageReference,
 ) {
-    return write(name, owner, draftName, values, expectedRaw, expectedConsentGeneration,
+    return write(name, owner, draftName, values, expectedRaw, undefined,
         parent, ordinaryDatedDraftStorage(owner));
 }
 
-export function clearDatedWriterIntent(
-    name: string, owner: string, expectedRaw: string, expectedConsentGeneration?: string | null,
-) {
-    return clear(name, owner, expectedRaw, expectedConsentGeneration, ordinaryDatedDraftStorage(owner));
+export function clearDatedWriterIntent(name: string, owner: string, expectedRaw: string) {
+    return clear(name, owner, expectedRaw, undefined, ordinaryDatedDraftStorage(owner));
 }
 
 export function inspectDatedRecoveryEvidence(owner: string) {

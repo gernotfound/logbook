@@ -21,7 +21,6 @@ import {
     openKindeCandidateWorkoutDraft, type KindeWorkoutClosure, type KindeWorkoutDraft, type KindeWorkoutOrigin,
 } from './kindeCandidateWorkoutDraft';
 import type { KindeCatalogDraftController, KindeDraftScope, KindeDraftWriteGuard } from './kindeCandidateCatalogDraft';
-import { authenticatedIdentitySource } from '../sync/authenticatedIdentitySource';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { assertNoLocalPurge } from '../sync/localPurgeFence';
 import { readVaultControl, unlockVaultForOwner, type PersistedVaultControl } from '../sync/secureArchiveSession';
@@ -155,7 +154,7 @@ export async function openKindeOnlineFitnessRealm({
     const current = () => {
         try {
             return !closed && fence.stillCurrent()
-                && !authenticatedIdentitySource.hasReader()
+               
                 && isKindeAccountLocalFitnessClear(owner, principal.healthConsentRevision);
         } catch { return false; }
     };

@@ -64,7 +64,7 @@ beforeEach(() => {
     } });
 });
 afterEach(() => {
-    useAppStore.getState().resetStore({ force: true });
+    useAppStore.getState().resetStore();
 });
 
 async function session(f: Fixture, admission?: string) {
@@ -325,7 +325,7 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             const receipts = outcome === 'committed' ? 1 : 0;
             expect(f.count('online_sync_receipts', uid)).toBe(receipts);
             await set(guestKey, saved.changed);
-            useAppStore.getState().resetStore({ force: true });
+            useAppStore.getState().resetStore();
             await session(f);
             const deniedCalls: string[] = [];
             await expect(reopenKindeOnlineGuestViewForReconciliation(options(f, (path, _init, response) => {
@@ -397,7 +397,7 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             const receipts = outcome === 'empty' ? 0 : outcome === 'advanced' ? 2 : 1;
             expect(f.count('online_sync_receipts', uid)).toBe(receipts);
             await set(guestKey, saved.changed);
-            useAppStore.getState().resetStore({ force: true });
+            useAppStore.getState().resetStore();
             await session(f, saved.admission);
             const replacementSession = await hashSessionSecret(f.sessions.get(uid).csrf);
             expect(replacementSession).not.toBe(originalSession);

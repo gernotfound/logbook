@@ -88,7 +88,7 @@ describe('guest login overlay presentation only (useAuth mocked; not a Account l
         authState.emailVerificationRequired = false;
         authState.retryGuestMigration.mockClear();
         authState.logout.mockClear();
-        useAppStore.getState().resetStore({ force: true });
+        useAppStore.getState().resetStore();
         useAppStore.getState().setSyncing(false);
     });
 

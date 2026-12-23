@@ -6,7 +6,6 @@ import {
     inspectGuestKindeSourceCiphertextStatus,
 } from '../sync/guestKindeSourceCiphertext';
 import { readBrowserValueStrict } from '../sync/browserStorage';
-import { isAccountDeletionPending } from '../sync/accountGate';
 import { guestKindeAccountEscrowStorageKey, type GuestKindeAccountEscrowRecord } from '../sync/guestKindeAccountEscrowRecord';
 import {
     readGuestKindeAccountEscrow, stageGuestKindeAccountEscrow,
@@ -42,8 +41,7 @@ function verifyAccess(
 /** Pre-cutover account escrow safety: does not treat guest mode as account fitness permission. */
 export function accountLocallySafe(owner: string, revision: number): boolean {
     try {
-        if (isAccountDeletionPending(owner)
-            || readBrowserValueStrict(`logbook:v2:${owner}:health-consent-withdrawal`) !== null) return false;
+        if (readBrowserValueStrict(`logbook:v2:${owner}:health-consent-withdrawal`) !== null) return false;
         const generation = readBrowserValueStrict(`logbook:v2:${owner}:health-consent-generation`);
         return generation === null || generation === String(revision);
     } catch { return false; }

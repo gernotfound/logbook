@@ -13,7 +13,7 @@ import BrandLoadingScreen from './components/UI/BrandLoadingScreen';
 import BottomNav from './components/UI/BottomNav';
 import { GlobalDialog } from './components/UI/GlobalDialog';
 import { ConsentOverlay } from './components/UI/ConsentOverlay';
-import { currentHealthConsentStatus, getGuestHealthConsentStatus, getServerConfirmedLegalConsent, refreshHealthConsent, refreshHealthConsentFromStorage, subscribeHealthConsent } from './lib/healthConsent';
+import { getGuestHealthConsentStatus, refreshHealthConsentFromStorage, subscribeHealthConsent } from './lib/healthConsent';
 import { needsLegalUpdate } from './lib/legalVersions';
 import { KindeAccountEntry } from './components/UI/KindeAccountEntry';
 import { AlertTriangle, X } from 'lucide-react';
@@ -71,11 +71,11 @@ function persistGuestLoginOverlayState(visible: boolean): void {
 
 // Reset every ephemeral view/hook on an identity boundary, not only persisted tabs.
 function App() {
-  const { currentUser, isGuest } = useAuth();
+  const { isGuest } = useAuth();
   // Capture the PWA shortcut once, before the URL is consumed by the child.
   const [startupTab, setStartupTab] = useState(readStartupTabShortcut);
   const consumeStartupTab = useCallback(() => setStartupTab(null), []);
-  const owner = currentUser ? `user:${currentUser.uid}` : isGuest ? 'guest' : 'unbound';
+  const owner = isGuest ? 'guest' : 'unbound';
   useEffect(() => {
     // The owner-keyed navigation has initialized from the shortcut. Its
     // later remounts must not inherit that launch intent from App.
@@ -88,26 +88,10 @@ function App() {
 }
 
 function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: string | null; onStartupTabConsumed: () => void }) {
-  const { currentUser, loading, isGuest, guestMigrationStatus, emailVerificationRequired, loginAsGuest } = useAuth();
+  const { isGuest, loginAsGuest } = useAuth();
   const kindeSession = useSharedKindeAccountSession();
   const kindeFitnessCandidate = kindeSession?.mode === 'fitness';
-  const healthConsentStatus = useSyncExternalStore(subscribeHealthConsent, () => currentUser ? currentHealthConsentStatus(currentUser.uid) : isGuest ? getGuestHealthConsentStatus() : currentHealthConsentStatus(undefined), () => 'checking' as const);
-  useEffect(() => {
-    if (!currentUser || isGuest || emailVerificationRequired) return;
-    const reconcile = () => { void refreshHealthConsent(currentUser); };
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === `logbook:v2:user:${currentUser.uid}:health-consent-withdrawal`) {
-        refreshHealthConsentFromStorage();
-        reconcile();
-      }
-    };
-    // Session providers own focus/online/visibility rechecks. Running a second
-    // check here would supersede the first result and briefly fence the UI.
-    window.addEventListener('storage', onStorage);
-    return () => {
-      window.removeEventListener('storage', onStorage);
-    };
-  }, [currentUser, isGuest, emailVerificationRequired]);
+  const healthConsentStatus = useSyncExternalStore(subscribeHealthConsent, () => isGuest ? getGuestHealthConsentStatus() : 'active');
   useEffect(() => {
     if (!isGuest) return;
     const reconcileGuest = (event: StorageEvent) => {
@@ -133,11 +117,10 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
   const syncPresentation = useAppStore(state => state.syncPresentation);
   const localPersistenceBlocked = useAppStore(state => state.localPersistenceBlocked);
   const setSaveError = useAppStore(state => state.setSaveError);
-  const submitLegalConsent = useAppStore(state => state.submitLegalConsent);
   const compatibilityStatus = useAppStore(state => state.compatibilityStatus);
   const compatibilityError = useAppStore(state => state.compatibilityError);
   // Navigation preferences cannot cross an owner/session boundary.
-  const navigationOwner = isGuest ? 'guest' : currentUser ? `user:${currentUser.uid}` : 'unbound';
+  const navigationOwner = isGuest ? 'guest' : 'unbound';
   const {
     activeTab, trainingSubTab, setTrainingSubTab, nutritionSubTab, setNutritionSubTab,
     dataSubTab, setDataSubTab, settingsOpen, visitedTabs,
@@ -151,29 +134,8 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
   const [showGuestLogin, setShowGuestLogin] = useState(readGuestLoginOverlayState);
 
   const hasUserData = hasStoredUserData && dataOwner === navigationOwner;
-  const [serverConsentSyncFailed, setServerConsentSyncFailed] = useState(false);
-  const serverConsentSyncAttempted = useRef(false);
-  const acceptedOnServer = currentUser && !isGuest && healthConsentStatus === 'active'
-    ? getServerConfirmedLegalConsent(currentUser.uid) : null;
-  const persistTrustedLegal = !!acceptedOnServer && hasUserData
-    && needsLocalLegalUpdate && !serverConsentSyncFailed
-    && guestMigrationStatus === 'idle';
-  useEffect(() => {
-    if (!persistTrustedLegal || !acceptedOnServer || serverConsentSyncAttempted.current) return;
-    serverConsentSyncAttempted.current = true;
-    // The explicit acceptance already exists in the trusted record for this UID
-    // and these exact versions. Persist the matching local legalConsent once,
-    // through the canonical durable Domain Operation rather than a second form.
-    void submitLegalConsent(acceptedOnServer).catch(error => {
-      console.error('Consenso server registrato ma cache locale non aggiornata:', error);
-      setServerConsentSyncFailed(true);
-      setSaveError('Consenso server confermato ma salvataggio locale non riuscito. Riprova dalla schermata dei termini.');
-    });
-  }, [persistTrustedLegal, acceptedOnServer, submitLegalConsent, setSaveError]);
-  const showConsentOverlay = hasUserData && needsLocalLegalUpdate && !persistTrustedLegal;
-  const guestLoginOverlayVisible = showGuestLogin && isGuest && !currentUser && guestMigrationStatus === 'idle';
-  const guestLoginMigrationPending = !!currentUser && guestMigrationStatus === 'pending';
-  const guestLoginMigrationFailed = !!currentUser && guestMigrationStatus === 'failed';
+  const showConsentOverlay = hasUserData && needsLocalLegalUpdate;
+  const guestLoginOverlayVisible = showGuestLogin && isGuest;
   const hideBottomNav = guestLoginOverlayVisible;
   const quietWorkoutSync = syncPresentation === 'quiet-workout';
   const showSyncIndicator = syncing && !quietWorkoutSync;
@@ -189,13 +151,6 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
     setShowGuestLogin(false);
   };
 
-  useEffect(() => {
-    if (showGuestLogin && currentUser && !isGuest && guestMigrationStatus === 'idle' && !syncing) {
-      persistGuestLoginOverlayState(false);
-      setShowGuestLogin(false);
-    }
-  }, [showGuestLogin, currentUser, isGuest, guestMigrationStatus, syncing]);
-
 
   // Transient errors auto-dismiss. A failed sync must remain visible until
   // a subsequent verified recovery; a toast timeout is not cloud evidence.
@@ -210,14 +165,10 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
   // Warm the remaining primary view modules only after startup/auth/sync settles.
   // Importing code here does not mount hidden views or start their hooks.
   useEffect(() => {
-    const appBlocked = loading
-      || emailVerificationRequired
-      || syncing
+    const appBlocked = syncing
       || compatibilityStatus === 'update-required'
       || !hasUserData
-      || (!currentUser && !isGuest)
-      || guestLoginMigrationPending
-      || guestLoginMigrationFailed
+      || !isGuest
       || Boolean(showConsentOverlay)
       || (healthConsentStatus !== 'active')
       || guestLoginOverlayVisible
@@ -233,15 +184,10 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
   }, [
     activeTab,
     compatibilityStatus,
-    currentUser,
-    emailVerificationRequired,
-    guestLoginMigrationFailed,
-    guestLoginMigrationPending,
     guestLoginOverlayVisible,
     hasUserData,
     healthConsentStatus,
     isGuest,
-    loading,
     settingsOpen,
     showConsentOverlay,
     syncing,
@@ -280,21 +226,12 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
     }
   };
 
-  if (loading) {
-    return <BrandLoadingScreen label="Avvio di TheLogBook in corso" />;
-  }
-
   if (compatibilityStatus === 'update-required') {
     return <RequiredUpdateGate compatibilityError={compatibilityError} requiredUpdateReloadError={requiredUpdateReloadError}
       requiredUpdateReloading={requiredUpdateReloading} onReload={() => { void handleRequiredUpdateReload(); }} />;
   }
 
-  if (currentUser && emailVerificationRequired) {
-    // Fail closed for a legacy-shaped Auth state: the public provider never exposes it.
-    return <BrandLoadingScreen label="Account non disponibile: verifica email richiesta" />;
-  }
-
-  if (!currentUser && !isGuest) {
+  if (!isGuest) {
     return (
       <div id="auth-overlay" className="auth-entry-overlay">
         <GlobalDialog />
@@ -308,31 +245,14 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
     );
   }
 
-  if (guestLoginMigrationPending) {
-    return <BrandLoadingScreen label="Preparazione account in corso" />;
-  }
-
-  if (guestLoginMigrationFailed) {
-    // Unexpected Account-shaped migration failure stays fail-closed. The
-    // public guest/Kinde path never offers merge, skip, or retry actions here.
-    return <BrandLoadingScreen label="Account non disponibile: trasferimento locale da verificare" />;
-  }
-
-  if (isGuest && healthConsentStatus !== 'active') {
+  if (healthConsentStatus !== 'active') {
     return <><GlobalDialog /><Suspense fallback={<BrandLoadingScreen label="Caricamento gestione consenso" />}><GuestHealthConsentSuspended key="guest" status={healthConsentStatus} /></Suspense></>;
   }
-  if (currentUser && healthConsentStatus !== 'active') {
-    // Reject an account-shaped state without active consent; the legacy Account
-    // consent screen must not turn it into a fitness grant.
-    return <BrandLoadingScreen label="Account non disponibile: verifica consenso richiesta" />;
-  }
 
-  // Never render an unowned/foreign snapshot in a newly authenticated view.
-  if ((currentUser || isGuest) && (hasStoredUserData || hasLocalWorkout) && dataOwner !== navigationOwner) {
+  // Never render an unowned/foreign snapshot in a newly activated view.
+  if ((hasStoredUserData || hasLocalWorkout) && dataOwner !== navigationOwner) {
     return <BrandLoadingScreen label="Preparazione account in corso" />;
   }
-
-  if (persistTrustedLegal) return <BrandLoadingScreen label="Registrazione del consenso sul dispositivo" />;
 
   return (
     <>
@@ -344,7 +264,7 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
             candidateIssuerOrigin={kindeFitnessCandidate ? kindeSession.guestTransferIssuerOrigin : undefined} />
         </div>
       )}
-      {isGuest && <GuestBanner onLogin={openGuestLogin} />}
+      <GuestBanner onLogin={openGuestLogin} />
       {showSyncIndicator && (
         <div
           className="sync-indicator"
@@ -379,7 +299,7 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
       )}
 
       <main id="app-container">
-        <ErrorBoundary key={isGuest ? 'guest' : currentUser?.uid}>
+        <ErrorBoundary key="guest">
           <Suspense fallback={
             <BrandLoadingScreen variant="content" label="Caricamento sezione in corso" />
           }>

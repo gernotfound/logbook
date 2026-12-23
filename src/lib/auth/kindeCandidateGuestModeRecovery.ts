@@ -1,7 +1,6 @@
 import equal from 'fast-deep-equal';
 import { get, getMany } from 'idb-keyval';
 import { useAppStore } from '../../store/useAppStore';
-import { findPendingAccountDeletion } from '../sync/accountGate';
 import { readBrowserValueStrict, writeBrowserValue } from '../sync/browserStorage';
 import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
 import { isGuestKindeTransferHealthConsentClear } from '../sync/guestKindeSourceCiphertext';
@@ -86,8 +85,7 @@ async function reopenGuestView(
         const accountModeCurrent = () => stillCurrent()
             && readBrowserValueStrict('logbook_is_guest') === 'false'
             && readBrowserValueStrict(GUEST_REVOCATION_KEY) === null
-            && isGuestKindeTransferHealthConsentClear()
-            && findPendingAccountDeletion() === null;
+            && isGuestKindeTransferHealthConsentClear();
         const ramIsEmpty = () => {
             const state = useAppStore.getState();
             return state.userData === null && state.localWorkout === null
@@ -143,7 +141,6 @@ async function reopenGuestView(
                 && session.guestSessionId === generation
                 && isCurrentSession(session) && isActiveGuestSession()
                 && isGuestKindeTransferHealthConsentClear()
-                && findPendingAccountDeletion() === null
                 && equal(readKindeGuestTransferIntentForModeRecovery(), intent);
             if (!current()) throw new Error('Generazione ospite non più attiva.');
             grant = divergent ? await unlockVaultForOwner('guest', current)
@@ -185,7 +182,7 @@ async function reopenGuestView(
                 || !ramIsEmpty()) {
                 throw new Error('Dati ospite cambiati durante il recupero.');
             }
-            useAppStore.getState().resetStore({ force: true });
+            useAppStore.getState().resetStore();
             return {
                 kind: 'original-guest-mode-restored-reload-required',
                 generation,

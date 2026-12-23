@@ -18,7 +18,7 @@ describe('M7 logout isolation with stale deletion receipts', () => {
   beforeEach(() => {
     localStorage.clear();
     (auth as any).currentUser = null;
-    useAppStore.getState().resetStore({ force: true });
+    useAppStore.getState().resetStore();
     showOwnerData(OWNER_B);
   });
 
@@ -70,7 +70,7 @@ describe('M7 logout isolation with stale deletion receipts', () => {
     showOwnerData(OWNER_A);
     markAccountDeletion(OWNER_A, { receiptToken: 'A'.repeat(43) });
 
-    useAppStore.getState().resetStore({ force: true });
+    useAppStore.getState().resetStore();
 
     expect(useAppStore.getState().userData).toBeNull();
     expect(useAppStore.getState().dataOwner).toBeNull();

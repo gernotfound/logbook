@@ -2,14 +2,8 @@ import { lazy, Suspense, useState, type ComponentProps } from 'react';
 import { useNutritionMeals } from '../../hooks/useNutritionMeals';
 import NutritionMeals from './NutritionMeals';
 import NutritionHistory, { NUTRITION_HISTORY_PAGE_SIZE } from './NutritionHistory';
-import { NutritionConflictBanner } from './NutritionConflictBanner';
-import { NutritionConflictDialog } from '../UI/NutritionConflictDialog';
 import { useNutritionHistory } from '../../hooks/useNutritionHistory';
 import { useLocalToday } from '../../hooks/useLocalToday';
-import { getNutritionConflictFingerprint } from '../../lib/utils/object';
-import { useAppStore } from '../../store/useAppStore';
-import { useAuth } from '../../hooks/useAuth';
-import { useDialogStore } from '../../store/useDialogStore';
 import type { Food, NutritionSubTab } from '../../types';
 import './TrackingViews.css';
 import SubNav from '../UI/SubNav';
@@ -36,44 +30,6 @@ const NutritionView = ({ subTab = 'meals', setSubTab }: NutritionViewProps) => {
     const setSelectedDate = (date: string) => setChosenDate(date === today ? null : date);
     const [historyVisibleCount, setHistoryVisibleCount] = useState(NUTRITION_HISTORY_PAGE_SIZE);
     const mealsHook = useNutritionMeals(selectedDate);
-    const pendingConflict = useAppStore(state => state.userData?.pendingConflicts?.nutritionPlanning);
-    const resolveConflict = useAppStore(state => state.resolveNutritionConflict);
-    const { currentUser } = useAuth();
-    const showAlert = useDialogStore(state => state.showAlert);
-    const [isConflictDialogOpen, setConflictDialogOpen] = useState(false);
-    const [isResolving, setIsResolving] = useState(false);
-
-    const handleResolveConflict = async (resolution: 'cloud' | 'local') => {
-        if (!currentUser?.uid || !pendingConflict) return;
-        setIsResolving(true);
-        try {
-            const fingerprint = getNutritionConflictFingerprint(pendingConflict);
-            const result = await resolveConflict({
-                resolution,
-                expectedUid: currentUser.uid,
-                expectedConflictFingerprint: fingerprint
-            });
-
-            if (result.ok) {
-                setConflictDialogOpen(false);
-            } else if (result.status === 'local-pending') {
-                void showAlert('Piano locale salvato, in attesa di connessione per la sincronizzazione cloud.', 'Attenzione');
-                setConflictDialogOpen(false);
-            } else {
-                if (result.error instanceof Error && result.error.message === "conflict-resolved-elsewhere") {
-                    setConflictDialogOpen(false);
-                    return;
-                }
-                void showAlert(`Errore durante il salvataggio: ${result.error}`, 'Errore');
-                // Non chiudiamo il dialog, lasciamo all'utente la possibilità di esportare
-            }
-        } catch (e: any) {
-            void showAlert(`Si è verificato un errore: ${e.message}`, 'Errore');
-        } finally {
-            setIsResolving(false);
-        }
-    };
-
     const handleEditFoodFromArchive = (food: Food) => {
         mealsHook.startEditCustomFood(food);
         if (setSubTab) {
@@ -90,10 +46,6 @@ const NutritionView = ({ subTab = 'meals', setSubTab }: NutritionViewProps) => {
 
     return (
         <div id="view-nutrition" className="view-section active tracking-view">
-            {pendingConflict && (
-                <NutritionConflictBanner onResolveClick={() => setConflictDialogOpen(true)} />
-            )}
-
             <SubNav
                 id="nutrition"
                 label="Sotto-menu Nutrizione"
@@ -154,16 +106,6 @@ const NutritionView = ({ subTab = 'meals', setSubTab }: NutritionViewProps) => {
                     </Suspense>
                 </div>
             )}
-
-            {pendingConflict && (
-                <StoreBoundNutritionConflictDialog
-                    isOpen={isConflictDialogOpen}
-                    onClose={() => setConflictDialogOpen(false)}
-                    onResolve={handleResolveConflict}
-                    localPlan={pendingConflict}
-                    isSyncing={isResolving}
-                />
-            )}
         </div>
     );
 };
@@ -171,11 +113,6 @@ const NutritionView = ({ subTab = 'meals', setSubTab }: NutritionViewProps) => {
 function NutritionHistoryPanel(props: Omit<ComponentProps<typeof NutritionHistory>, 'nutritionHistory'>) {
     const { nutritionHistory } = useNutritionHistory();
     return <NutritionHistory {...props} nutritionHistory={nutritionHistory} />;
-}
-
-function StoreBoundNutritionConflictDialog(props: Omit<ComponentProps<typeof NutritionConflictDialog>, 'cloudPlan'>) {
-    const cloudPlan = useAppStore(state => state.userData?.nutritionPlanning);
-    return <NutritionConflictDialog {...props} cloudPlan={cloudPlan || null} />;
 }
 
 export default NutritionView;

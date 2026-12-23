@@ -11,7 +11,6 @@ import {
 } from './secureArchiveSession';
 import { validateLocalEnvelope } from './localEnvelopeValidation';
 import { withGuestLifecycleLock } from './guestLifecycleLock';
-import { isAccountDeletionPending } from './accountGate';
 import { OWNER_UI_PREFERENCES } from '../uiPreferenceKeys';
 import { assertNoLocalPurge, isLocalPurgeIncomplete, isLocalPurgePending, releaseLocalPurgeFence, LocalPurgePendingError } from './localPurgeFence';
 import { stableStorageKeyInventory } from './stableStorageKeyInventory';
@@ -19,14 +18,14 @@ import { guestKindeAccountEscrowStorageKey, parseGuestKindeAccountEscrowRecord }
 
 const SAFE_PLAINTEXT_NAMES = new Set([
     'health-consent-withdrawal', 'health-consent-generation', 'health-consent-last-active',
-    'account-deletion', 'secure-vault-control',
+    'secure-vault-control',
     'storage_marker',
     ...OWNER_UI_PREFERENCES.map(preference => 'ui:' + preference),
 ]);
 
 /** Reject pre-launch unsealed device copies without adopting or deleting their bytes. */
 function isSensitiveDeviceName(name: string): boolean {
-    return name === 'workout' || /^workout-intent:[a-f0-9]{32}$/.test(name)
+    return name === 'workout'
         || name === 'timer' || name === 'draft_exercise'
         || name === 'draft_routine' || name === 'history-editor-context'
         || (name.startsWith('draft:') && name.length > 'draft:'.length);
@@ -52,9 +51,6 @@ function assertKnownDeviceNames(owner: string): string[] {
 function assertMigrationAvailable(owner: string, control: PersistedVaultControl, key: Uint8Array): void {
     assertNoLocalPurge(owner);
     verifyMigrationCapability(owner, control, key);
-    if (owner.startsWith('user:') && isAccountDeletionPending(owner)) {
-        throw new Error('Cancellazione account in corso: migrazione archivio sospesa.');
-    }
 }
 
 async function migrateIndexedDb(owner: string, control: PersistedVaultControl, key: Uint8Array): Promise<void> {

@@ -47,7 +47,6 @@ export function assertKindeGuestTransferEnvelopeReady(local: LocalEnvelope): voi
         || local.guestKindeHandoff
         || local.lastClosedWorkoutId
         || (local.closedWorkoutIds?.length ?? 0) > 0
-        || local.lastWorkoutDeviceIntent
         || local.data.pendingConflicts?.nutritionPlanning
         || Object.keys(local.syncMetaByDocument).length > 0) {
         throw new Error('Archivio ospite con dati o recuperi ancora da gestire: nessun trasferimento.');

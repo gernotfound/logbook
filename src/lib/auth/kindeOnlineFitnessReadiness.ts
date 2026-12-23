@@ -5,7 +5,6 @@ import {
 } from './kindeCandidateClient';
 import { isKindeSessionDeadlineCurrent, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
 import { getCachedCatalog } from '../catalog/catalogService';
-import { authenticatedIdentitySource } from '../sync/authenticatedIdentitySource';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
@@ -67,7 +66,7 @@ async function withKindeOnlineScope<T>(
     };
     const current = () => {
         try {
-            return !closed && fence.stillCurrent() && !authenticatedIdentitySource.hasReader()
+            return !closed && fence.stillCurrent()
                 && isKindeAccountLocalFitnessClear(owner, principal.healthConsentRevision)
                 && (!deadline || isKindeSessionDeadlineCurrent(deadline));
         } catch { return false; }

@@ -6,7 +6,6 @@ import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError, readPin
 import { isKindeSessionDeadlineCurrent } from './kindeCandidateSessionDeadline';
 import { withKindeOnlineEditConnection } from './kindeBrowserLifecycle';
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
-import { authenticatedIdentitySource } from '../sync/authenticatedIdentitySource';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { userOwner } from '../sync/owner';
 import { requireUnlockedLocalKey } from '../sync/secureArchiveSession';
@@ -72,7 +71,7 @@ async function prepareOnlineExport(options: Options, mode: Mode): Promise<Export
         const key = requireUnlockedLocalKey(owner);
         const current = () => {
             try {
-                return connected() && fence.stillCurrent() && !authenticatedIdentitySource.hasReader()
+                return connected() && fence.stillCurrent()
                     && isKindeAccountLocalFitnessClear(owner, expected.healthConsentRevision)
                     && requireUnlockedLocalKey(owner) === key;
             } catch { return false; }

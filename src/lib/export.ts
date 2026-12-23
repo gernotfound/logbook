@@ -125,13 +125,13 @@ export const Exporter = {
         };
     },
 
-    prepareBackupJsonUrl(userData: UserData, currentUser: { uid: string } | null, coverage?: BackupCoverage, recovery?: unknown): string {
-        const payload = createBackup(userData, currentUser ? 'user:' + currentUser.uid : 'guest', coverage, recovery);
+    prepareBackupJsonUrl(userData: UserData, coverage?: BackupCoverage, recovery?: unknown): string {
+        const payload = createBackup(userData, 'guest', coverage, recovery);
         return URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
     },
 
-    async exportBackupJson(userData: UserData, currentUser: { uid: string } | null, coverage?: BackupCoverage, recovery?: unknown): Promise<boolean> {
-        const payload = createBackup(userData, currentUser ? 'user:' + currentUser.uid : 'guest', coverage, recovery);
+    async exportBackupJson(userData: UserData, coverage?: BackupCoverage, recovery?: unknown): Promise<boolean> {
+        const payload = createBackup(userData, 'guest', coverage, recovery);
         return this.downloadFile("logbook_backup.json", JSON.stringify(payload, null, 2), 'application/json');
     },
 

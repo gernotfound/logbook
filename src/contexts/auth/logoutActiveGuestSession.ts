@@ -11,12 +11,10 @@ import { removeBrowserValue } from '../../lib/sync/browserStorage';
 import { assertNoPendingKindeGuestTransferForLifecycle, GuestKindeTransferFrozenError } from '../../lib/sync/guestKindeTransferMutationFence';
 import { assertNoOrphanedGuestKindeHandoff } from '../../lib/auth/guestKindeLifecycleSafety';
 
-type GuestMigrationStatus = 'idle' | 'pending' | 'failed';
 type GuestLogoutDependencies = {
     skipConfirm?: boolean;
     isGuestRef: RefObject<boolean>;
     setIsGuest: Dispatch<SetStateAction<boolean>>;
-    setGuestMigrationStatus: Dispatch<SetStateAction<GuestMigrationStatus>>;
     purgeGuest: () => Promise<unknown>;
 };
 
@@ -24,10 +22,10 @@ type GuestLogoutDependencies = {
  * Guest logout is independent of the account identity provider. The initial
  * guest generation is captured before confirmation; a cross-tab replacement
  * must fail the same lock-protected check before revocation or deletion.
- * The caller provides the purge operation, not an OAuth/Account session.
+ * The caller provides the purge operation.
  */
 export async function logoutActiveGuestSession({
-    skipConfirm, isGuestRef, setIsGuest, setGuestMigrationStatus, purgeGuest,
+    skipConfirm, isGuestRef, setIsGuest, purgeGuest,
 }: GuestLogoutDependencies): Promise<void> {
     if (!isActiveGuestSession()) return;
     try {
@@ -68,8 +66,7 @@ export async function logoutActiveGuestSession({
         }
         isGuestRef.current = false;
         setIsGuest(false);
-        setGuestMigrationStatus('idle');
-        useAppStore.getState().resetStore({ force: true });
+        useAppStore.getState().resetStore();
         return { purgeError };
     })).then(
         result => ({ ok: true as const, result }),

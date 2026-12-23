@@ -18,7 +18,7 @@ import { KindeCandidateRoutines } from '../Training/KindeCandidateRoutines';
 import { KindeCandidateExercises } from '../Training/KindeCandidateExercises';
 import { KindeCandidateWorkout } from '../Training/KindeCandidateWorkout';
 import type { KindeWorkoutResumeHint } from '../../lib/auth/kindeWorkoutResumeHint';
-import { BottomNavContent } from './BottomNavContent';
+import BottomNav from './BottomNav';
 import type { SettingsSection } from '../Settings/SettingsNavigation';
 import { KindeCandidateSettings, type KindeAccountManagementSections } from './KindeCandidateSettings';
 import { KindeCandidateCsvPanel } from './KindeCandidateCsvPanel';
@@ -339,10 +339,9 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                                 style={{ display: phase === 'ready' && dataTab === 'biometry' ? 'block' : 'none' }}><KindeCandidateBiometry realm={realm} isActive={!settingsOpen && section === 'data' && dataTab === 'biometry'} /></div>
                         </div>
                     </>}
-                    {phase === 'ready' && <BottomNavContent
+                    {phase === 'ready' && <BottomNav
                         activeTab={settingsOpen ? 'home' : section}
-                        setActiveTab={selectMainSection}
-                        hasNutritionConflict={!!realm.state.snapshot.data.pendingConflicts?.nutritionPlanning} />}
+                        setActiveTab={selectMainSection} />}
                 </>
             )}
             {/* Account operations close the fitness realm while they work.

@@ -1,14 +1,12 @@
 import equal from 'fast-deep-equal';
 import { updateArchiveRecord } from './secureArchiveRepository';
 import { assertWorkoutNotClosed } from './localSnapshotCommit';
-import { equivalentWorkoutSnapshot } from './workoutSnapshotEquality';
 import { UserDataSchema } from '../schema';
 import type { UserData } from '../../types';
 import { generateId } from '../utils/date';
 import { type SemanticOperation } from './semanticProjection';
 import { getCachedCatalog } from '../catalog/catalogService';
 import { normalizeStorageOwner } from './owner';
-import { readDeviceValueStrict } from './deviceStorageRead';
 import { requireBusinessId } from '../businessIdentity';
 import {
     applyDomainOperations,
@@ -26,15 +24,6 @@ import { validateLocalEnvelope, type LocalEnvelope } from './localEnvelopeValida
 
 export type LocalWriteGuard = (current: LocalEnvelope | undefined) => boolean;
 
-export class WorkoutIntentConflictError extends Error {
-    readonly code = 'workout-intent-conflict';
-
-    constructor(detail: string) {
-        super(detail);
-        this.name = 'WorkoutIntentConflictError';
-    }
-}
-
 const currentEnvelopeVersions = () => ({
     version: CURRENT_LOCAL_ENVELOPE,
     dataSchemaVersion: CURRENT_DATA_SCHEMA,
@@ -43,46 +32,9 @@ const currentEnvelopeVersions = () => ({
 
 const parse = (value: unknown) => UserDataSchema.parse(value) as unknown as UserData;
 
-/**
- * IndexedDB writes are serialized but the synchronous Web Storage snapshot is
- * not. Verify ancestry INSIDE the same IDB transaction before accepting a
- * higher sequence from a different tab. Missing/corrupt parents are conflicts,
- * not evidence that an edit was superseded.
- */
-function hasCommittedWorkoutAncestor(
-    owner: string,
-    candidate: { generation: string; sequence: number; parentIntentId?: string; consentRevision?: number },
-    applied: { generation: string; sequence: number; intentId: string },
-): boolean {
-    let parent = candidate.parentIntentId;
-    let expectedSeq = candidate.sequence - 1;
-    const seen = new Set<string>();
-    while (parent && expectedSeq >= applied.sequence && !seen.has(parent)) {
-        if (parent === applied.intentId) return expectedSeq === applied.sequence;
-        seen.add(parent);
-        const raw = readDeviceValueStrict('workout-intent:' + parent, owner);
-        if (!raw) return false;
-        let parsed: Record<string, unknown>;
-        try { parsed = JSON.parse(raw) as Record<string, unknown>; }
-        catch { throw new WorkoutIntentConflictError('Catena degli intenti workout non leggibile.'); }
-        if (!parsed || parsed.__logbookWorkoutIntent !== 1 || parsed.owner !== owner
-            || parsed.intentId !== parent || parsed.generation !== candidate.generation
-            || parsed.sequence !== expectedSeq
-            || parsed.consentRevision !== candidate.consentRevision
-            || (parsed.parentIntentId !== undefined
-                && (typeof parsed.parentIntentId !== 'string' || !/^[a-f0-9]{32}$/.test(parsed.parentIntentId)))) {
-            throw new WorkoutIntentConflictError('Catena degli intenti workout non valida.');
-        }
-        parent = parsed.parentIntentId as string | undefined;
-        expectedSeq--;
-    }
-    return false;
-}
-
 export interface DomainCommitResult { operations: SemanticOperation[]; data: UserData; }
 
 export async function commitDomainOperations(owner: string, batch: DomainOperationBatch, initialBase: UserData, guard?: LocalWriteGuard,
-    workoutIntent?: { generation: string; sequence: number; consentRevision?: number; intentId: string; parentIntentId?: string; ancestorIds?: string[]; baseline: import('../../types').WorkoutSession | null },
 ): Promise<DomainCommitResult> {
     owner = normalizeStorageOwner(owner);
     const domainOperations = normalizeDomainOperationBatch(batch);
@@ -94,66 +46,6 @@ export async function commitDomainOperations(owner: string, batch: DomainOperati
     await updateArchiveRecord<any>(owner, raw => {
         const current = validateLocalEnvelope(raw, owner);
         if (guard && !guard(current)) throw new Error('Commit locale invalidato dal cambio sessione');
-        if (workoutIntent) {
-            // Revalidate the source epoch IN the same IndexedDB commit which
-            // would make this unacknowledged device snapshot a new cloud journal.
-            // A revocation/reacceptance in another tab cannot restamp it.
-            const localRevision = current?.consentRevision ?? 0;
-            if (!Number.isSafeInteger(workoutIntent.consentRevision)
-                || (workoutIntent.consentRevision ?? 0) < 1
-                || workoutIntent.consentRevision !== localRevision) {
-                throw new WorkoutIntentConflictError('Workout di un consenso precedente: journal invariato e copia dispositivo preservata.');
-            }
-            if (domainOperations.length !== 1 || domainOperations[0].type !== 'active-workout.set'
-                || !domainOperations[0].workout || !owner.startsWith('user:')
-                || !/^[a-f0-9]{32}$/.test(workoutIntent.generation)
-                || !Number.isSafeInteger(workoutIntent.sequence) || workoutIntent.sequence < 1
-                || typeof workoutIntent.intentId !== 'string' || !/^[a-f0-9]{32}$/.test(workoutIntent.intentId)
-                || (workoutIntent.parentIntentId !== undefined && !/^[a-f0-9]{32}$/.test(workoutIntent.parentIntentId))
-                || (workoutIntent.ancestorIds !== undefined && (!Array.isArray(workoutIntent.ancestorIds)
-                    || workoutIntent.ancestorIds.length > 64
-                    || workoutIntent.ancestorIds.some(id => typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id))
-                    || new Set(workoutIntent.ancestorIds).size !== workoutIntent.ancestorIds.length
-                    || (workoutIntent.parentIntentId !== undefined && workoutIntent.ancestorIds[0] !== workoutIntent.parentIntentId)))) {
-                throw new Error('Intento workout non valido per il journal');
-            }
-            const applied = current?.lastWorkoutDeviceIntent;
-            if (current?.data.activeWorkout && current.data.activeWorkout.id !== domainOperations[0].workout.id) {
-                throw new Error('Workout attivo cambiato: intento device non applicabile.');
-            }
-            if (applied?.generation === workoutIntent.generation && applied.sequence > workoutIntent.sequence
-                && !applied.ancestorIds?.includes(workoutIntent.intentId)) {
-                throw new WorkoutIntentConflictError('Intento workout obsoleto ma non riconosciuto come antenato: dati preservati.');
-            }
-            if (applied?.generation === workoutIntent.generation && applied.sequence >= workoutIntent.sequence) {
-                // A repeated sequence is idempotent only if it represents the
-                // same immutable edit. Different tabs can race on localStorage read/write
-                // and independently allocate the same next sequence.
-                if (applied.sequence === workoutIntent.sequence
-                    && applied.intentId !== workoutIntent.intentId) {
-                    throw new WorkoutIntentConflictError('Conflitto tra modifiche concorrenti del workout: journal preservato. Riapri TheLogBook per recuperare lo stato.');
-                }
-                savedData = current!.data;
-                operations = [];
-                return current;
-            }
-            if (applied?.generation === workoutIntent.generation
-                && applied.sequence < workoutIntent.sequence
-                && !(workoutIntent.ancestorIds?.includes(applied.intentId)
-                    || hasCommittedWorkoutAncestor(owner, workoutIntent, applied))) {
-                throw new WorkoutIntentConflictError('Modifica workout non discendente dallo stato già registrato. Copie preservate.');
-            }
-            if (applied?.generation !== workoutIntent.generation
-                && !equivalentWorkoutSnapshot(current?.data.activeWorkout, workoutIntent.baseline)) {
-                throw new Error('Intento workout non collegato alla versione locale corrente');
-            }
-        }
-        const intentPatch = workoutIntent
-            ? { lastWorkoutDeviceIntent: { generation: workoutIntent.generation, sequence: workoutIntent.sequence,
-                intentId: workoutIntent.intentId,
-                ...(workoutIntent.parentIntentId ? { parentIntentId: workoutIntent.parentIntentId } : {}),
-                ...(workoutIntent.ancestorIds ? { ancestorIds: workoutIntent.ancestorIds } : {}) } }
-            : {};
         const base = current?.data ?? fallback();
         // A retry after a durable local completion can deliver an outstanding
         // journal without completing the same workout twice.
@@ -218,14 +110,14 @@ export async function commitDomainOperations(owner: string, batch: DomainOperati
         // The validated envelope is a newly parsed object. For a genuine
         // no-op return the ORIGINAL record, not the validated copy, so the
         // encrypted IndexedDB gateway can retain the exact ciphertext bytes.
-        // Closure evidence and device intent are durable even with no journal
+        // Closure evidence is durable even with no journal
         // operations, and unprojected business changes still require a write.
-        if (operations.length === 0 && current && !closureChanged && !workoutIntent
+        if (operations.length === 0 && current && !closureChanged
             && equal(current.data, desired)) return raw;
-        if (operations.length === 0) return { ...(current ?? { completeMonths: [] }), ...currentEnvelopeVersions(), ...closure, ...intentPatch, owner, actorId, actorSeq: current?.actorSeq ?? 0, clock: current?.clock ?? {}, data: desired, baseline: current?.baseline ?? fallback(), completeMonths: current?.completeMonths ?? [], pending: current?.pending ?? [], syncMetaByDocument: current?.syncMetaByDocument ?? {}, revision: (current?.revision ?? 0) + (closureChanged || workoutIntent ? 1 : 0) };
+        if (operations.length === 0) return { ...(current ?? { completeMonths: [] }), ...currentEnvelopeVersions(), ...closure, owner, actorId, actorSeq: current?.actorSeq ?? 0, clock: current?.clock ?? {}, data: desired, baseline: current?.baseline ?? fallback(), completeMonths: current?.completeMonths ?? [], pending: current?.pending ?? [], syncMetaByDocument: current?.syncMetaByDocument ?? {}, revision: (current?.revision ?? 0) + (closureChanged ? 1 : 0) };
         const sequenced = sequenceOperationsForBoundedTransactions(operations, actorId, baseSeq, current?.clock ?? {});
         operations = sequenced.operations;
-        return { ...(current ?? { completeMonths: [] }), ...currentEnvelopeVersions(), ...closure, ...intentPatch, owner, actorId, actorSeq: sequenced.actorSeq, clock: sequenced.clock, data: desired, baseline: current?.baseline ?? fallback(), completeMonths: current?.completeMonths ?? [], pending: owner === 'guest' ? [] : [...(current?.pending ?? []), ...operations], syncMetaByDocument: current?.syncMetaByDocument ?? {}, revision: (current?.revision ?? 0) + 1 };
+        return { ...(current ?? { completeMonths: [] }), ...currentEnvelopeVersions(), ...closure, owner, actorId, actorSeq: sequenced.actorSeq, clock: sequenced.clock, data: desired, baseline: current?.baseline ?? fallback(), completeMonths: current?.completeMonths ?? [], pending: owner === 'guest' ? [] : [...(current?.pending ?? []), ...operations], syncMetaByDocument: current?.syncMetaByDocument ?? {}, revision: (current?.revision ?? 0) + 1 };
     });
     return { operations, data: savedData };
 }

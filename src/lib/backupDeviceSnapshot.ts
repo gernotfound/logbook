@@ -4,11 +4,10 @@ import { ACCOUNT_EDITOR_DRAFT_KEYS } from './sync/deviceStorageKeys';
 import { decodeWorkoutRecoveryDraft } from './sync/workoutRecoveryDraftRecord';
 
 const ACCOUNT_DRAFTS = new Set<string>(ACCOUNT_EDITOR_DRAFT_KEYS);
-export const isDeviceDraftEvidenceKey = (name: string) => ACCOUNT_DRAFTS.has(name) || name.startsWith('draft:');
+const isDeviceDraftEvidenceKey = (name: string) => ACCOUNT_DRAFTS.has(name) || name.startsWith('draft:');
 const RECOVERY_DEVICE_KEYS = new Set(['workout', 'timer', 'history-editor-context']);
 const isRecoveryDeviceKey = (name: string) =>
-    RECOVERY_DEVICE_KEYS.has(name) || isDeviceDraftEvidenceKey(name)
-    || /^workout-intent:[a-f0-9]{32}$/.test(name);
+    RECOVERY_DEVICE_KEYS.has(name) || isDeviceDraftEvidenceKey(name);
 
 // Private write-ahead witnesses and suspended editor context are included as
 // raw recovery evidence only. Import never replays them as a causal journal.
@@ -65,10 +64,3 @@ export function readStableDeviceRecovery(owner: string, expectedConsentRevision?
     }
     return device;
 }
-
-export function hasDeviceRecoveryBackupSource(owner: string): boolean {
-    // The existence preflight must be as race-aware as the export itself.
-    // A shifting localStorage index must not hide the only recovery witness.
-    return Object.keys(readStableDeviceRecovery(owner)).length > 0;
-}
-

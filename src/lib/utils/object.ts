@@ -1,5 +1,3 @@
-import type { NutritionPlanning } from '../../types';
-
 /**
  * Object manipulation and sanitization utilities for LogBook.
  */
@@ -71,59 +69,3 @@ export function sanitizeDocumentValues<T>(value: T): T {
     return sanitize(value) as T;
 }
 
-const NUTRITION_CONFLICT_FINGERPRINT_VERSION = 4;
-
-/**
- * Generates a deterministic, versioned fingerprint for a NutritionPlanning object.
- *
- * Included fields:
- * - Scalars: weight, onDaysCount, notes
- * - Nested macro objects: avgMacros, onBoost, onMacros, offMacros, normocalorica
- *
- * Retired derived totals and top-level macro aliases are excluded. Current nested targets
- * are part of the compare-and-swap identity.
- */
-export function getNutritionConflictFingerprint(plan: NutritionPlanning | null | undefined): string {
-    if (!plan) return '';
-
-    // Canonical serialization: explicitly map fields in a guaranteed order.
-    // We use null to normalize undefined or missing values.
-    const canonical = {
-        weight: plan.weight ?? null,
-        onDaysCount: plan.onDaysCount ?? null,
-        notes: plan.notes ?? null,
-
-        avgMacros: plan.avgMacros ? {
-            carbsPerKg: plan.avgMacros.carbsPerKg ?? null,
-            proPerKg: plan.avgMacros.proPerKg ?? null,
-            fatPerKg: plan.avgMacros.fatPerKg ?? null,
-        } : null,
-
-        onBoost: plan.onBoost ? {
-            carbsPercent: plan.onBoost.carbsPercent ?? null,
-            proPercent: plan.onBoost.proPercent ?? null,
-            fatPercent: plan.onBoost.fatPercent ?? null,
-        } : null,
-
-        onMacros: plan.onMacros ? {
-            carbsPerKg: plan.onMacros.carbsPerKg ?? null,
-            proPerKg: plan.onMacros.proPerKg ?? null,
-            fatPerKg: plan.onMacros.fatPerKg ?? null,
-        } : null,
-
-        offMacros: plan.offMacros ? {
-            carbsPerKg: plan.offMacros.carbsPerKg ?? null,
-            proPerKg: plan.offMacros.proPerKg ?? null,
-            fatPerKg: plan.offMacros.fatPerKg ?? null,
-        } : null,
-
-        normocalorica: plan.normocalorica ? {
-            kcal: plan.normocalorica.kcal ?? null,
-            carbs: plan.normocalorica.carbs ?? null,
-            pro: plan.normocalorica.pro ?? null,
-            fat: plan.normocalorica.fat ?? null,
-        } : null,
-    };
-
-    return `v${NUTRITION_CONFLICT_FINGERPRINT_VERSION}:${JSON.stringify(canonical)}`;
-}

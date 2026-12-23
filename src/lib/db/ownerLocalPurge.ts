@@ -8,7 +8,6 @@ import {
 import { deviceVaultKeyId } from '../sync/secureArchiveKeys';
 import { vaultControlMirrorId } from '../sync/secureArchiveControlRecovery';
 import { stableStorageKeyInventory } from '../sync/stableStorageKeyInventory';
-import { readBrowserValueStrict } from '../sync/browserStorage';
 import { GUEST_SESSION_KEY } from '../sync/sessionKeys';
 import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
 
@@ -17,24 +16,18 @@ import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscr
 // this module owns only owner-scoped physical deletion and recovery.
 const LOCAL_PURGE_MAX_PASSES = 6;
 
-// Fresh start: obsolete pre-launch global business/Background Sync keys
-// are neither read nor adopted by an owner purge. Auth retains its own
-// active, separately authorized guest→account handoff.
-const GUEST_AUTH_INTENT = 'guest_migration_intent_v1';
-
 function collectLocalPurgeKeys(owner: string, scope: LocalPurgeScope): Set<string> {
     const keys = new Set<string>();
     // Redirects belong to Auth and are never deleted by owner archive purge.
     if (owner === 'guest') {
         keys.add('logbook_is_guest');
         keys.add(GUEST_SESSION_KEY);
-        keys.add(GUEST_AUTH_INTENT);
     }
 
     const prefix = 'logbook:v2:' + owner + ':';
     const healthWithdrawal = prefix + 'health-consent-withdrawal';
     for (const storageKey of stableStorageKeyInventory('Inventario localStorage modificato durante la pulizia.')) {
-        if (storageKey.startsWith(prefix) && !storageKey.endsWith(':account-deletion')
+        if (storageKey.startsWith(prefix)
             && !storageKey.endsWith(':secure-vault-control')
             && !(scope === 'health' && (storageKey === healthWithdrawal
                 || (/^user:k_[A-Za-z0-9_-]{43}$/.test(owner) && storageKey === prefix + 'health-consent-generation')))) {
@@ -64,7 +57,7 @@ type PurgeGate = {
 };
 
 function purgeOwnerStorageKeys(
-    owner: string, initialGuestIntent: string | null, scope: LocalPurgeScope, gate?: PurgeGate,
+    owner: string, scope: LocalPurgeScope, gate?: PurgeGate,
 ): void {
     const failures: unknown[] = [];
     let remaining = new Set<string>();
@@ -74,11 +67,6 @@ function purgeOwnerStorageKeys(
             const keys = collectLocalPurgeKeys(owner, scope);
             for (const storageKey of keys) {
                 gate?.assertStillSafe?.();
-
-                if (storageKey === GUEST_AUTH_INTENT
-                    && readBrowserValueStrict(GUEST_AUTH_INTENT) !== initialGuestIntent) {
-                    throw new Error('Intento Auth guest cambiato durante la pulizia.');
-                }
                 try {
                     localStorage.removeItem(storageKey);
                 } catch (error) {
@@ -174,7 +162,6 @@ export async function purgeOwnerLocalData(
         }
         gate?.assertStillSafe?.();
         // During a guest reset, preserve an Auth attempt started concurrently.
-        const initialGuestIntent = owner === 'guest' ? readBrowserValueStrict(GUEST_AUTH_INTENT) : null;
         lockVault(owner);
         const failures: unknown[] = [];
         // Only delete the authenticated owner-scoped IndexedDB envelope.
@@ -211,7 +198,7 @@ export async function purgeOwnerLocalData(
         }
         gate?.assertStillSafe?.();
 
-        purgeOwnerStorageKeys(owner, initialGuestIntent, scope, gate);
+        purgeOwnerStorageKeys(owner, scope, gate);
         gate?.assertStillSafe?.();
         await purgeOwnerVaultCredentials(owner, gate);
 

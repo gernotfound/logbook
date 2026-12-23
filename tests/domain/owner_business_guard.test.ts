@@ -7,7 +7,7 @@ describe('unowned business data cannot be relabelled by the next account', () =>
   beforeEach(() => {
     (auth as any).currentUser = { uid: 'account-b' };
     localStorage.clear();
-    useAppStore.getState().resetStore({ force: true });
+    useAppStore.getState().resetStore();
     useAppStore.setState({ userData: structuredClone(defaultMockUserData),
       dataOwner: null, localWorkout: null, localPersistenceBlocked: false });
   });

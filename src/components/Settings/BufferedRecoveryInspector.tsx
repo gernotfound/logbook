@@ -3,28 +3,18 @@ import { FileSearch } from 'lucide-react';
 import { inspectBufferedRecoveryEvidence, type BufferedRecoveryEntry } from '../../lib/sync/bufferedDraftWriterIntent';
 import { inspectDatedRecoveryEvidence } from '../../lib/sync/datedDraftWriterIntent';
 import { captureSession, isActiveGuestSession, isCurrentSession, type SessionSnapshot } from '../../lib/sync/session';
-import { currentHealthConsentStatus, getGuestHealthConsentStatus, subscribeHealthConsent } from '../../lib/healthConsent';
+import { getGuestHealthConsentStatus, subscribeHealthConsent } from '../../lib/healthConsent';
 import { useAppStore } from '../../store/useAppStore';
 
 type Inspection = { session: SessionSnapshot; entries: BufferedRecoveryEntry[] };
 
 function consentAllowed(): boolean {
     try {
-        const session = captureSession();
-        return session.owner === 'guest'
-            ? isActiveGuestSession() && getGuestHealthConsentStatus() === 'active'
-            : currentHealthConsentStatus(session.owner.slice(5)) === 'active';
+        return isActiveGuestSession() && getGuestHealthConsentStatus() === 'active';
     } catch {
         return false;
     }
 }
-
-const provenanceLabel: Record<BufferedRecoveryEntry['provenance'], string> = {
-    current: 'Revisione di consenso corrente',
-    previous: 'Revisione precedente: non riapplicare automaticamente',
-    unknown: 'Revisione non verificabile: non riapplicare automaticamente',
-    guest: 'Copia della sessione ospite',
-};
 
 /** A diagnostics-only view. No storage writes, replay or conflict resolution. */
 export function BufferedRecoveryInspector() {
@@ -112,7 +102,7 @@ export function BufferedRecoveryInspector() {
                                     <summary className="disclosure-summary">{draftName} — {entries.length} {entries.length === 1 ? 'copia' : 'copie'}</summary>
                                     {entries.map((entry, index) => (
                                         <div key={entry.name} className="settings-recovery-entry">
-                                            <p className="settings-help settings-help-last">Copia {index + 1}: {provenanceLabel[entry.provenance]}</p>
+                                            <p className="settings-help settings-help-last">Copia {index + 1}: Copia della sessione ospite</p>
                                             <textarea readOnly rows={3} value={entry.value}
                                                 aria-label={`Testo copia ${index + 1} del campo ${draftName}`} />
                                         </div>

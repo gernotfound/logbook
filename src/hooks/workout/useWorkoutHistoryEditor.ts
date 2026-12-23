@@ -1,12 +1,10 @@
 import { useCallback, useState } from 'react';
-import { readLocal } from '../../lib/sync/localRepository';
 import { readDeviceValueStrict, writeDeviceValue } from '../../lib/sync/deviceStorage';
 import { captureSession, isCurrentSession } from '../../lib/sync/session';
-import { readDeviceConsentRevision, readWorkoutDeviceIntent, recoverWorkoutDeviceIntent } from '../../lib/sync/workoutDeviceIntent';
 import type { WorkoutSession } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useDialogStore } from '../../store/useDialogStore';
-import { assertHistoryEditorContextEpoch, claimHistorySave, HISTORY_EDITOR_CONTEXT, isHistorySavePending, releaseHistorySave, restoreSessionAfterHistoryEdit } from './historyEditorContext';
+import { assertHistoryEditorContext, claimHistorySave, HISTORY_EDITOR_CONTEXT, isHistorySavePending, releaseHistorySave, restoreSessionAfterHistoryEdit } from './historyEditorContext';
 import { prepareHistoricalWorkoutForEditing, prepareHistoricalWorkoutForSave } from './workoutSessionPreparation';
 import { parseManualDuration } from '../../lib/utils/date';
 
@@ -49,42 +47,18 @@ export function useWorkoutHistoryEditor({
         // Only the history record verified against the current store is editable.
         const editingWorkout = prepareHistoricalWorkoutForEditing(selectedHistory);
         try {
-            // The history editor temporarily takes over the same device workout
-            // key. First durably journal any outstanding authenticated intent;
-            // otherwise opening the editor would erase its only recovery proof.
-            if (session.owner.startsWith('user:') && readWorkoutDeviceIntent(session.owner)) {
-                await recoverWorkoutDeviceIntent(session.owner, () => isCurrentSession(session));
-                if (!isCurrentSession(session)) return false;
-                const afterRecovery = await readLocal(session.owner);
-                const latestIntent = readWorkoutDeviceIntent(session.owner);
-                if (!afterRecovery || !latestIntent
-                    || afterRecovery.lastWorkoutDeviceIntent?.generation !== latestIntent.generation
-                    || afterRecovery.lastWorkoutDeviceIntent.sequence < latestIntent.sequence) {
-                    throw new Error('Recupero sessione corrente non ancora durevole.');
-                }
-            }
             // Preserve the device's authoritative session (including unsynced sets)
             // before replacing the visible snapshot with a history editor.
-            const afterRecovery = useAppStore.getState();
-            if (!isCurrentSession(session) || afterRecovery.localWorkout !== currentLocal
-                || afterRecovery.userData?.activeWorkout !== state.userData?.activeWorkout
-                || afterRecovery.userData?.history?.find(item => item.id === workout.id) !== selectedHistory
-                || isHistorySavePending(session.owner)) return false;
             const previousContext = readDeviceValueStrict(HISTORY_EDITOR_CONTEXT, session.owner);
             // A previous editor's suspended workout remains recovery evidence,
-            // even when its owner and consent epoch are still valid.
-            assertHistoryEditorContextEpoch(previousContext, session.owner);
+            // even when its owner is still valid.
+            assertHistoryEditorContext(previousContext);
             if (previousContext !== null) {
                 throw new Error('Contesto di un precedente editor ancora presente: copia preservata.');
-            }
-            const sourceRevision = readDeviceConsentRevision(session.owner);
-            if (session.owner.startsWith('user:') && sourceRevision === undefined) {
-                throw new Error('Generazione consenso editor storico non verificabile: nessun contesto creato.');
             }
             const nextContext = JSON.stringify({
                 version: 1,
                 editorId: editingWorkout.id,
-                ...(sourceRevision !== undefined ? { consentRevision: sourceRevision } : {}),
                 suspended,
             });
             if (readDeviceValueStrict(HISTORY_EDITOR_CONTEXT, session.owner) !== previousContext) {

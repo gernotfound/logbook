@@ -1,8 +1,5 @@
-import { authenticatedIdentitySource } from './authenticatedIdentitySource';
 import { GUEST_SESSION_KEY } from './sessionKeys';
 import { readBrowserValueStrict, writeBrowserValue } from './browserStorage';
-import { userOwner } from './owner';
-import { readAuthenticatedOwnerHint } from './authOwnerHint';
 
 export { userOwner } from './owner';
 
@@ -42,44 +39,25 @@ export function isActiveGuestSession(): boolean {
         return false;
     }
 }
-export function storageOwner(): string {
-    const guest = readBrowserValueStrict('logbook_is_guest') === 'true';
-    const uid = authenticatedIdentitySource.readUid();
-    // Once the authenticated envelope is durable, the recovery marker is the
-    // authoritative owner handoff. This prevents store hydration during crash
-    // recovery from persisting authenticated data back into the guest archive.
-    if (uid && authenticatedIdentitySource.hasRetiredGuestRecovery(uid)) return userOwner(uid);
-    if (guest) return 'guest';
-    if (uid) return userOwner(uid);
-    // During authenticated cold boot the active provider may still be refreshing over the
-    // network. Keep the same locally fenced owner used by main.tsx so early offline
-    // mutations cannot fall through into the guest envelope.
-    const hint = readAuthenticatedOwnerHint(); // Validate even if no provider is mounted.
-    return authenticatedIdentitySource.hasReader() ? hint ?? 'guest' : 'guest';
-}
+/** This store holds the device-local guest only; accounts live in their own realm. */
+export const storageOwner = (): string => 'guest';
 const consentMarkerKey = (owner: string) => `logbook:v2:${owner}:health-consent-withdrawal`;
-const consentGenerationKey = (owner: string) => `logbook:v2:${owner}:health-consent-generation`;
 export type SessionSnapshot = {
     owner: string; epoch: number; guestSessionId?: string | null;
-    consentMarker?: string | null; consentGeneration?: string | null;
+    consentMarker?: string | null;
 };
 
 export const captureSessionForOwner = (owner: string): SessionSnapshot => ({
-    owner, epoch, ...(owner === 'guest'
-        ? { guestSessionId: currentRealmGuestId(), consentMarker: readBrowserValueStrict(consentMarkerKey(owner)) }
-        : { consentMarker: readBrowserValueStrict(consentMarkerKey(owner)),
-            consentGeneration: readBrowserValueStrict(consentGenerationKey(owner)) }),
+    owner, epoch, guestSessionId: currentRealmGuestId(),
+    consentMarker: readBrowserValueStrict(consentMarkerKey(owner)),
 });
 export const captureSession = (): SessionSnapshot => captureSessionForOwner(storageOwner());
 export const isCurrentSession = (session: SessionSnapshot): boolean => {
     try {
         return session.epoch === epoch
             && session.owner === storageOwner()
-            && (session.owner === 'guest'
-                ? (session.guestSessionId === currentRealmGuestId() && isActiveGuestSession()
-                    && session.consentMarker === readBrowserValueStrict(consentMarkerKey(session.owner)))
-                : (session.consentMarker === readBrowserValueStrict(consentMarkerKey(session.owner))
-                    && session.consentGeneration === readBrowserValueStrict(consentGenerationKey(session.owner))));
+            && session.guestSessionId === currentRealmGuestId() && isActiveGuestSession()
+            && session.consentMarker === readBrowserValueStrict(consentMarkerKey(session.owner));
     } catch {
         return false;
     }

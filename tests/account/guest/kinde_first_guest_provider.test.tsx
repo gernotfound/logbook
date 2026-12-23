@@ -29,7 +29,7 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
     beforeEach(() => {
         releaseLegacyTestIdentityReader();
         localStorage.clear();
-        useAppStore.getState().resetStore({ force: true });
+        useAppStore.getState().resetStore();
         vi.clearAllMocks();
     });
     afterEach(() => vi.restoreAllMocks());

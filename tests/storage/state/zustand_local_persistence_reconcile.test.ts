@@ -37,12 +37,12 @@ async function seedDurableState(data: UserData): Promise<string> {
 describe('optimistic Zustand state vs local IndexedDB durability', () => {
     beforeEach(() => {
         vi.useFakeTimers();
-        useAppStore.getState().resetStore({ force: true });
+        useAppStore.getState().resetStore();
         vi.clearAllMocks();
     });
 
     afterEach(() => {
-        useAppStore.getState().resetStore({ force: true });
+        useAppStore.getState().resetStore();
         lockAllVaults();
         vi.useRealTimers();
     });

@@ -30,8 +30,7 @@ export function readExerciseDraftImage(owner = storageOwner()): {
 }
 
 export function persistExerciseDraft(
-    draft: ExerciseDraft, owner = storageOwner(),
-    expectedConsentGeneration?: string | null, expectedRaw?: string | null,
+    draft: ExerciseDraft, owner = storageOwner(), expectedRaw?: string | null,
 ): string | null {
     const hasContent = Boolean(
         draft.name.trim() ||
@@ -43,16 +42,14 @@ export function persistExerciseDraft(
     );
 
     // A malformed existing ciphertext is not an empty draft; a same-owner
-    // writer must not overwrite it simply because consent still matches.
+    // writer must not overwrite it.
     readExerciseDraftImage(owner);
-    return writeWorkoutRecoveryDraft(EXERCISE_DRAFT_KEY, owner, hasContent ? draft : null,
-        expectedConsentGeneration, expectedRaw);
+    return writeWorkoutRecoveryDraft(EXERCISE_DRAFT_KEY, owner, hasContent ? draft : null, expectedRaw);
 }
 
 export function clearExerciseDraft(
-    owner = storageOwner(), expectedConsentGeneration?: string | null,
-    expectedRaw?: string | null,
+    owner = storageOwner(), expectedRaw?: string | null,
 ): string | null {
     readExerciseDraftImage(owner);
-    return writeWorkoutRecoveryDraft(EXERCISE_DRAFT_KEY, owner, null, expectedConsentGeneration, expectedRaw);
+    return writeWorkoutRecoveryDraft(EXERCISE_DRAFT_KEY, owner, null, expectedRaw);
 }

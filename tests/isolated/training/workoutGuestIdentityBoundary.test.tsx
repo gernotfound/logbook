@@ -19,7 +19,7 @@ beforeEach(() => {
     localStorage.setItem('logbook_is_guest', 'true');
     localStorage.setItem(GUEST_SESSION_KEY, 'guest-workout-current-generation');
     activateGuestSession('guest-workout-current-generation');
-    useAppStore.getState().resetStore({ force: true });
+    useAppStore.getState().resetStore();
 });
 
 describe('Allenamento guest indipendente da Account', () => {

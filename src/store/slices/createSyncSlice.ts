@@ -1,14 +1,12 @@
 import type { StateCreator } from 'zustand';
-import { saveOwnerJournal } from '../../lib/sync/journalTransport';
+import { evaluateGuestJournal } from '../../lib/sync/guestJournalStatus';
 import { isHealthConsentWritable, requireHealthConsentWritable } from '../../lib/healthConsent';
 import type { UserData, SyncResult } from '../../types';
 import { DEBOUNCE_DELAY_GLOBAL } from '../../constants';
 import { saveUserDataToCache } from './createDataSlice';
 import type { AppState } from '../useAppStore';
 import { captureSession, invalidateSession, isActiveGuestSession, isCurrentSession } from '../../lib/sync/session';
-import { commitDomainOperations, readLocal, revertRejectedConsent, WorkoutIntentConflictError } from '../../lib/sync/localRepository';
-import { releaseCommittedWorkoutSlot } from '../../lib/sync/workoutDeviceIntent';
-import { relevantDeletionPending, shouldPreserveDeletionRecoveryView } from './syncDeletionGuards';
+import { commitDomainOperations, readLocal } from '../../lib/sync/localRepository';
 import { UserDataSchema } from '../../lib/schema';
 import { isUpdateRequiredError } from '../../lib/schemaEvolution';
 import { applyDomainOperations, type DomainOperationBatch } from '../../lib/sync/domainOperations';
@@ -32,12 +30,12 @@ export interface SyncSlice {
     setSaveError: (value: string | null) => void;
     setUpdateRequired: (error: unknown) => void;
     saveUserData: (data: UserData | null | ((previous: UserData | null) => UserData | null), options?: { expectedRevision?: number }) => Promise<SyncResult>;
-    dispatchDomainOperation: (operation: DomainOperationBatch, options?: { workoutIntent?: { generation: string; sequence: number; consentRevision?: number; intentId: string; parentIntentId?: string; ancestorIds?: string[]; baseline: import('../../types').WorkoutSession | null } }) => Promise<SyncResult>;
+    dispatchDomainOperation: (operation: DomainOperationBatch) => Promise<SyncResult>;
     submitLegalConsent: (consent: NonNullable<UserData['legalConsent']>) => Promise<void>;
     flushPendingSyncs: () => Promise<void>;
     cancelPendingSyncs: () => void;
     settleBlockedSyncJobs: () => void;
-    resetStore: (options?: { force?: boolean }) => void;
+    resetStore: () => void;
 }
 
 type CacheResult = { ok: true } | { ok: false; error: unknown };
@@ -86,7 +84,6 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
             throw new Error('Sessione locale terminata in un’altra scheda. I dati non possono essere modificati.');
         }
         if (get().localPersistenceBlocked) throw new Error(LOCAL_PERSISTENCE_BLOCKED_MESSAGE);
-        if (relevantDeletionPending()) throw new Error('Cancellazione account in corso. Le modifiche sono bloccate finché il server non conferma il completamento.');
     };
 
     const enterUpdateRequired = (error: unknown) => {
@@ -145,20 +142,12 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
         const session = last.session;
         const current = () => isCurrentSession(session);
         running = (async () => {
-            let failureStatus: SyncHealth = 'failed';
             let blockLocalPersistence = false;
-            let blockedReason = LOCAL_PERSISTENCE_BLOCKED_MESSAGE;
             try {
                 const commits = await Promise.all(jobs.map(job => job.cache));
                 if (get().localPersistenceBlocked) throw localPersistenceFailure();
                 const failed = commits.find(result => !result.ok);
                 if (failed && !failed.ok) {
-                    if (failed.error instanceof WorkoutIntentConflictError) {
-                        // A different payload with the same device-intent sequence
-                        // cannot be repaired by adopting the durable envelope alone.
-                        blockLocalPersistence = true;
-                        blockedReason = failed.error.message;
-                    }
                     if (current() && get().syncGeneration === last.generation) {
                         try {
                             const durable = await readLocal(session.owner);
@@ -181,12 +170,11 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
                 if (!current()) throw new Error('Sessione cambiata durante il salvataggio');
                 if (!envelope) throw new Error('Copia locale non disponibile');
                 if (get().localPersistenceBlocked) throw localPersistenceFailure();
-                const result = await saveOwnerJournal(envelope.data, envelope.revision);
+                const result = await evaluateGuestJournal(session);
                 if (get().localPersistenceBlocked) throw localPersistenceFailure();
                 if (!current()) throw new Error('Sessione cambiata durante la sincronizzazione');
                 if (result.ok || result.status === 'local-pending') {
-                    // Reconcile only confirmed local outcomes. Rejected/failed paths
-                    // (notably legal consent) retain their rollback view.
+                    // Reconcile only confirmed local outcomes.
                     const saved = await readLocal(session.owner);
                     if (saved && current() && get().syncGeneration === last.generation) {
                         const aligned = saved.data;
@@ -194,13 +182,10 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
                         markTabSnapshotClean(session, aligned);
                     }
                 } else {
-                    failureStatus = result.status;
-                    throw result.status === 'rejected'
-                        ? new Error("Sincronizzazione rifiutata dal server. Verifica l'accesso e riprova.", { cause: result.error })
-                        : result.error instanceof Error ? result.error : new Error('Salvataggio fallito', { cause: result.error });
+                    throw result.error instanceof Error ? result.error : new Error('Salvataggio fallito', { cause: result.error });
                 }
                 if (current() && get().syncGeneration === last.generation) {
-                    set({ syncHealth: result.status, saveError: result.status === 'local-pending' ? 'Salvato localmente. Sincronizzazione in attesa.' : null });
+                    set({ syncHealth: result.status, saveError: result.status === 'local-pending' ? 'Salvataggio in attesa: verifica il consenso ai dati sulla salute.' : null });
                 }
                 jobs.forEach(job => job.resolve(result));
             } catch (error) {
@@ -209,8 +194,8 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
                 jobs.forEach(job => job.reject(error));
                 if (current() && get().syncGeneration === last.generation && !get().localPersistenceBlocked) {
                     if (isUpdateRequiredError(error)) enterUpdateRequired(error);
-                    else if (blockLocalPersistence) set({ localPersistenceBlocked: true, syncHealth: 'failed', saveError: blockedReason });
-                    else set({ syncHealth: failureStatus, saveError: error instanceof Error ? error.message : 'Impossibile salvare i dati.' });
+                    else if (blockLocalPersistence) set({ localPersistenceBlocked: true, syncHealth: 'failed', saveError: LOCAL_PERSISTENCE_BLOCKED_MESSAGE });
+                    else set({ syncHealth: 'failed', saveError: error instanceof Error ? error.message : 'Impossibile salvare i dati.' });
                 }
             } finally {
                 active = [];
@@ -261,7 +246,7 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
             const generation = get().syncGeneration + 1;
             if (userData) markTabSnapshotDirty(session, userData);
             set({ userData: data, dataOwner: session.owner, syncing: true, syncHealth: 'saving', syncPresentation: 'normal', saveError: null, syncGeneration: generation });
-            // Snapshot writes remain for bulk boundaries (hydration/import/guest merge), not ordinary domain actions.
+            // Snapshot writes remain for bulk boundaries (hydration/import), not ordinary domain actions.
             const cache = saveUserDataToCache(
                 data,
                 userData ?? UserDataSchema.parse({}) as unknown as UserData,
@@ -269,7 +254,7 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
             ).then<CacheResult>(() => ({ ok: true })).catch<CacheResult>(error => ({ ok: false, error }));
             return enqueue(session, generation, cache);
         },
-        dispatchDomainOperation: async (operation, options) => {
+        dispatchDomainOperation: async operation => {
             if (get().compatibilityStatus === 'update-required') {
                 return updateRequiredResult(get().compatibilityError ?? 'Aggiornamento richiesto.');
             }
@@ -295,15 +280,8 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
             set({ userData: data, dataOwner: session.owner, syncing: true, syncHealth: 'saving', syncPresentation, saveError: null, syncGeneration: generation });
 
             // The business state and compiled SemanticOperation batch are committed by one IndexedDB update.
-            const cache = commitDomainOperations(session.owner, operation, userData, () => isCurrentSession(session), options?.workoutIntent)
-                .then<CacheResult>(async () => {
-                    if (options?.workoutIntent?.intentId) {
-                        // A cleanup error must not turn a committed edit into a failed save.
-                        try { await releaseCommittedWorkoutSlot(session.owner, options.workoutIntent); }
-                        catch { /* encrypted recovery witnesses remain available */ }
-                    }
-                    return { ok: true };
-                })
+            const cache = commitDomainOperations(session.owner, operation, userData, () => isCurrentSession(session))
+                .then<CacheResult>(() => ({ ok: true }))
                 .catch<CacheResult>(error => ({ ok: false, error }));
             return enqueue(session, generation, cache);
         },
@@ -319,7 +297,6 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
             await get().flushPendingSyncs();
             const settled = await observed;
             if ('error' in settled) {
-                await revertRejectedConsent(session.owner, consent, previous, () => isCurrentSession(session));
                 throw settled.error;
             }
             if (isCurrentSession(session)) set(state => ({ userData: state.userData ? { ...state.userData, legalConsent: consent } : null }));
@@ -341,26 +318,8 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
             // Its UI status belongs to that newer generation, not this idle replay.
             if (!isCurrentSession(session) || !saved || get().syncGeneration !== observedGeneration
                 || pending.length || running) return;
-            if (!saved.pending.length) {
-                // A previous ambiguous cloud outcome can have completed and
-                // acknowledged while the UI was suspended. An empty durable
-                // journal is the recovery proof; do not retry indefinitely.
-                if (get().syncHealth === 'local-pending') {
-                    set({ syncHealth: 'synced', saveError: null });
-                }
-                return;
-            }
-            const generation = get().syncGeneration + 1;
-            const localWorkout = get().localWorkout;
-            const syncPresentation: SyncPresentation = localWorkout && !localWorkout.isEditingHistory
-                ? 'quiet-workout'
-                : 'normal';
-            set({ syncing: true, syncHealth: 'saving', syncPresentation, syncGeneration: generation });
-            const completion = new Promise<SyncResult>((resolve, reject) => pending.push({ session, generation, cache: Promise.resolve({ ok: true }), resolve, reject }));
-            const observed = completion.then(() => undefined, error => { throw error; });
-            void observed.catch(() => {});
-            await run();
-            await observed;
+            // The archive is readable again: a save left waiting is durable.
+            if (get().syncHealth === 'local-pending') set({ syncHealth: 'synced', saveError: null });
         },
         settleBlockedSyncJobs: () => {
             if (!get().localPersistenceBlocked) return;
@@ -375,15 +334,7 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
             clearSyncTimers();
             set({ syncing: false, syncPresentation: 'normal', syncGeneration: get().syncGeneration + 1 });
         },
-        resetStore: options => {
-            // Preserve the recovery view only for the deletion that belongs to the active
-            // authenticated owner, or for an auth-less post-deletion restart. A stale marker
-            // from account A must not block/reset account B or an explicitly active guest.
-            if (!options?.force && shouldPreserveDeletionRecoveryView(get().dataOwner)) {
-                get().cancelPendingSyncs();
-                set({ syncing: false, saveError: 'Cancellazione account in verifica. Copia locale conservata fino alla conferma del server.' });
-                return;
-            }
+        resetStore: () => {
             get().cancelPendingSyncs();
             set({
                 userData: null,

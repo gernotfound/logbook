@@ -35,8 +35,6 @@ interface LocalEnvelopeV5 {
     lastClosedWorkoutId?: string;
     // Owner-local closure ledger fences snapshots from suspended old tabs.
     closedWorkoutIds?: string[];
-    // Synchronous device-workout write-ahead intent, journaled atomically with its business edit.
-    lastWorkoutDeviceIntent?: { generation: string; sequence: number; intentId: string; parentIntentId?: string; ancestorIds?: string[] };
 }
 
 export type LocalEnvelope = LocalEnvelopeV5;
@@ -113,26 +111,6 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         || record.closedWorkoutIds.some(id => typeof id !== 'string' || normalizeBusinessId(id) !== id)
         || new Set(record.closedWorkoutIds).size !== record.closedWorkoutIds.length
     )) throw new Error('Registro workout chiusi non valido');
-
-    if (record.lastWorkoutDeviceIntent !== undefined && (
-        !record.lastWorkoutDeviceIntent || typeof record.lastWorkoutDeviceIntent !== 'object'
-        || Array.isArray(record.lastWorkoutDeviceIntent)
-        || typeof (record.lastWorkoutDeviceIntent as { generation?: unknown }).generation !== 'string'
-        || !/^[a-f0-9]{32}$/.test((record.lastWorkoutDeviceIntent as { generation: string }).generation)
-        || !Number.isSafeInteger((record.lastWorkoutDeviceIntent as { sequence?: unknown }).sequence)
-        || Number((record.lastWorkoutDeviceIntent as { sequence: number }).sequence) < 1
-        || typeof (record.lastWorkoutDeviceIntent as { intentId: unknown }).intentId !== 'string'
-        || !/^[a-f0-9]{32}$/.test((record.lastWorkoutDeviceIntent as { intentId: string }).intentId)
-        || ((record.lastWorkoutDeviceIntent as { parentIntentId?: unknown }).parentIntentId !== undefined
-            && (typeof (record.lastWorkoutDeviceIntent as { parentIntentId: unknown }).parentIntentId !== 'string'
-                || !/^[a-f0-9]{32}$/.test((record.lastWorkoutDeviceIntent as { parentIntentId: string }).parentIntentId)))
-        || ((record.lastWorkoutDeviceIntent as { ancestorIds?: unknown }).ancestorIds !== undefined
-            && (!Array.isArray((record.lastWorkoutDeviceIntent as { ancestorIds: unknown }).ancestorIds)
-                || (record.lastWorkoutDeviceIntent as { ancestorIds: string[] }).ancestorIds.length > 64
-                || (record.lastWorkoutDeviceIntent as { ancestorIds: string[] }).ancestorIds.some(id => typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id))
-                || new Set((record.lastWorkoutDeviceIntent as { ancestorIds: string[] }).ancestorIds).size
-                    !== (record.lastWorkoutDeviceIntent as { ancestorIds: string[] }).ancestorIds.length))
-    )) throw new Error('Controllo journal workout locale non valido');
 
     if (record.consentRevision !== undefined && (
         typeof record.consentRevision !== 'number' || !Number.isSafeInteger(record.consentRevision) || record.consentRevision < 0
