@@ -42,7 +42,7 @@ describe('Home workout selectors', () => {
         const now = new Date('2026-11-19T12:00:00').getTime();
         const edge = now - 72 * 60 * 60 * 1000;
         const history = [
-            session('2026-11-19', now + 60_000, 'future'),
+            session('2026-11-19', now + 1, 'future'),
             session('2026-11-16', edge - 1, 'curl'),
             session('2026-11-16', edge, 'press'),
             session('2026-11-19', now, 'missing-library-item'),
@@ -50,11 +50,11 @@ describe('Home workout selectors', () => {
         ] satisfies WorkoutSession[];
         const snapshot = structuredClone(history);
         const index = buildHomeMuscleExposureIndex(history, library);
-        expect(index.map(entry => entry.time)).toEqual([edge - 1, edge, now + 60_000]);
+        expect(index.map(entry => entry.time)).toEqual([edge - 1, edge, now + 1]);
         expect(getRecentHomeMuscles(index, now).has('chest_lower')).toBe(true);
         expect(getRecentHomeMuscles(index, now).has('biceps')).toBe(false);
         expect(getRecentHomeMuscles(index, now).has('future_area')).toBe(false);
-        expect(getRecentHomeMuscles(index, now + 60_000).has('future_area')).toBe(true);
+        expect(getRecentHomeMuscles(index, now + 1).has('future_area')).toBe(true);
         expect(history).toEqual(snapshot);
     });
     it('rejects nonrepresentable timestamps instead of inventing a date or muscle exposure', () => {
