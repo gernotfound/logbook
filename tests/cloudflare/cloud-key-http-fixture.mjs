@@ -14,7 +14,7 @@ export const RIGHTS = '/v1/cloud-key/rights-export';
 export const ACCEPT = {
   action: 'accept-initial', expectedRevision: 0,
   acceptance: { acceptedHealthData: true, acceptedTerms: true,
-    confirmsOver18: true, privacyVersion: '1.3.11-draft.1', termsVersion: '1.2.7-draft.1' },
+    confirmsOver18: true, privacyVersion: '2.0.0', termsVersion: '2.0.0' },
 };
 const WITHDRAW = {
   action: 'withdraw', expectedRevision: 1, confirmsErasure: true,
@@ -69,7 +69,7 @@ export async function createCloudKeyHttpFixture(owners = ['owner-a', 'owner-b'])
   const recoveryDb = new D1(registry);
   const gateEnv = {
     DB: db, API_ORIGIN: ORIGIN,
-    CONSENT_PRIVACY_VERSION: '1.3.11-draft.1', CONSENT_TERMS_VERSION: '1.2.7-draft.1',
+    CONSENT_PRIVACY_VERSION: '2.0.0', CONSENT_TERMS_VERSION: '2.0.0',
     API_RATE_LIMITER: { limit: async () => ({ success: true }) },
   };
   const env = {
