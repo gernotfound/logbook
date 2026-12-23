@@ -17,7 +17,7 @@ Il perimetro e le fonti dei provider sono nel [registro servizi](../../docs/oper
 - **MUST (deploy KEK privata):** da quando il secret `CLOUD_ACCOUNT_KEK_V1` è stato provisionato sul Worker `thelogbook-api-isolated`, ogni deploy automatico dell'API privata deve verificarne la presenza come binding `secret_text` **sia prima di qualsiasi scrittura al provider sia dopo il deploy**. La verifica legge solo il nome/tipo da Cloudflare e fallisce chiusa se assente, duplicato, sostituito da plaintext o non interrogabile. Non verifica il valore né prova restore, recuperabilità o autorizzazione del cloud fitness. Non inserire il segreto in CI o nel manifest Wrangler.
 - **MUST (privacy frontend Cloudflare):** il provider non deve iniettare Web Analytics/RUM nel documento HTML. Verificare `rum=manual`, `auto_install=false` e ruleset `enabled=false`. Lo smoke confronta i byte del documento pubblicato con la build originale e deve restare bloccante; la policy di privacy è in [Telemetria](telemetry-and-privacy.md). Non eliminare dati storici del sito Analytics senza mandato dedicato.
 - Conservare i controlli residui obbligatori finché non ne è provata la sostituzione; non riaprire i servizi ritirati.
-- **Isolamento frontend:** la build pubblica ed E2E neutralizzano le configurazioni ereditate dei provider non supportati; la CSP limita script, frame e connessioni allo stesso origin, con `form-action` per il tenant Kinde. Lo smoke confronta la policy effettiva con l'artefatto. Preservare i guardrail e le suite obbligatorie.
+- **Isolamento frontend:** la build pubblica ed E2E neutralizzano le configurazioni ereditate dei provider non supportati; la CSP limita script, frame e connessioni allo stesso origin, salvo `https://challenges.cloudflare.com` per script e frame di Turnstile, con `form-action` per il tenant Kinde. Lo smoke confronta la policy effettiva con l'artefatto. Preservare i guardrail e le suite obbligatorie.
 - Non riattivare i servizi di posta dismessi.
 
 Ogni affermazione live va riletta presso il provider competente. [Registro](../../docs/operations/external-services-register.md).
@@ -56,11 +56,11 @@ La CSP e gli header del frontend pubblico derivano da `cloudflare/_headers`, cop
 
 Prima di modificare gli header della PWA Cloudflare leggere `cloudflare/_headers`, `scripts/build-cloudflare-assets.mjs`, `cloudflare/wrangler.jsonc` e i relativi test di smoke. Restano i seguenti vincoli:
 1. verificare la configurazione effettiva del target;
-2. **MUST:** il frontend Cloudflare limita script, connessioni e frame allo stesso origin; `form-action` ammette inoltre il tenant Kinde esplicito. Non autorizzare host estranei al target;
+2. **MUST:** il frontend Cloudflare limita script, connessioni e frame allo stesso origin; unica eccezione, solo per `script-src` e `frame-src`, `https://challenges.cloudflare.com` (Turnstile, scelta PO 23/12/2026), caricato da `src/lib/botChallenge.ts` soltanto quando Cloudflare chiede la verifica; `form-action` ammette inoltre il tenant Kinde esplicito. Non autorizzare host estranei al target;
 3. **MUST:** non introdurre wildcard `script-src`, `connect-src` Google API o CORS `*`;
 4. verificare OAuth Kinde, guest offline, isolamento del candidato D1 e PWA; conservare le suite isolate obbligatorie. Lo smoke confronta la CSP effettiva con quella dell'artefatto.
 
-Root app shell, `index.html`, manifest, service worker e Workbox devono essere esplicitamente revalidati/no-store; soltanto gli asset fingerprinted sotto `/assets/` sono immutable.
+Root app shell, `index.html`, manifest, service worker e Workbox devono essere esplicitamente revalidati/no-store. Anche gli asset sotto `/assets/` sono revalidati e non `immutable`: le regole di `_headers` valgono pure per le risposte 404.
 
 ## Boundary dei provider
 

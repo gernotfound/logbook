@@ -327,24 +327,29 @@ jobs:
           helper_status="$(curl --silent --show-error --output /tmp/cloudflare-auth-helper \
             --write-out '%{http_code}' "${CLOUDFLARE_APP_ORIGIN}/__/auth")"
           test "${helper_status}" = 404 || { echo 'Unrecognized Auth helper route must fail closed'; exit 1; }
+          # When the edge bot check is on, a client without clearance gets its
+          # challenge before the Worker. That is also a refusal; report it as such.
+          expect_auth_status() {
+            local expected="$1" path="$2" status
+            shift 2
+            status="$(curl --silent --show-error --output /tmp/kinde-probe \
+              --dump-header /tmp/kinde-probe-headers \
+              --write-out '%{http_code}' "$@" "${CLOUDFLARE_APP_ORIGIN}${path}")"
+            if [ "${status}" = 403 ] && grep -qi '^cf-mitigated: challenge' /tmp/kinde-probe-headers; then
+              echo "${path}: stopped by the edge bot check; Worker response not observed"
+              return 0
+            fi
+            test "${status}" = "${expected}" || { echo "Unexpected response ${path}: ${status}, expected ${expected}"; exit 1; }
+          }
           # These are non-mutating probes: wrong methods and absent routes must
           # remain errors even after OAuth is enabled for synthetic tests.
           for path in /api/auth/kinde/start /api/auth/session /api/auth/logout; do
-            status="$(curl --silent --show-error --output /tmp/kinde-method-probe \
-              --write-out '%{http_code}' "${CLOUDFLARE_APP_ORIGIN}${path}")"
-            test "${status}" = 405 || { echo "Unexpected Kinde method response ${path}: ${status}"; exit 1; }
+            expect_auth_status 405 "${path}"
           done
           # A same-origin request without session credentials must reach the
           # normal signed-out path through the active frontend limiter.
-          session_status="$(curl --silent --show-error --output /tmp/kinde-signed-out-probe \
-            --write-out '%{http_code}' --header "Origin: ${CLOUDFLARE_APP_ORIGIN}" \
-            --data '' "${CLOUDFLARE_APP_ORIGIN}/api/auth/session")"
-          test "${session_status}" = 401 || { echo "Unexpected signed-out session response: ${session_status}"; exit 1; }
-          for path in /api/auth/kinde/unapproved; do
-            status="$(curl --silent --show-error --output /tmp/kinde-isolation-probe \
-              --write-out '%{http_code}' "${CLOUDFLARE_APP_ORIGIN}${path}")"
-            test "${status}" = 404 || { echo "Unexpected exposed API route ${path}: ${status}"; exit 1; }
-          done
+          expect_auth_status 401 /api/auth/session --header "Origin: ${CLOUDFLARE_APP_ORIGIN}" --data ''
+          expect_auth_status 404 /api/auth/kinde/unapproved
           # Anonymous GET/HEAD probes of every reviewed D1 route; never issue
           # a live POST, cookie or authenticated health request from CI.
           node scripts/verify-cloudflare-fitness-ingress.mjs

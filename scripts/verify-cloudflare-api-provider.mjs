@@ -16,7 +16,7 @@ const GATE_NAME = 'thelogbook-cf03-auth-gate-isolated';
 const DATA_WORKER_NAME = 'thelogbook-api-isolated';
 const LEGAL_BINDINGS = [
   ['API_ORIGIN', 'https://thelogbook.me'],
-  ['CONSENT_PRIVACY_VERSION', '2.1.0'],
+  ['CONSENT_PRIVACY_VERSION', '2.2.0'],
   ['CONSENT_TERMS_VERSION', '2.1.0'],
 ];
 // The pre-deploy gate may also observe AuthGate without RECOVERY_DB while

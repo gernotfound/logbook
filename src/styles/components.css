@@ -469,3 +469,27 @@ details[open] > .technique-summary::after {
 
 .muscle-map-container svg { max-height: none; max-width: 100%; width: 100%; height: auto; }
 
+/* Shown only when Cloudflare needs an action from the person, above the
+   loading screen and every dialog but the vault prompt. */
+.bot-challenge {
+    position: fixed;
+    inset: auto 0 calc(env(safe-area-inset-bottom, 0px) + 1rem);
+    z-index: 200000;
+    display: grid;
+    justify-items: center;
+    gap: 0.75rem;
+    width: fit-content;
+    max-width: calc(100% - 2rem);
+    margin: 0 auto;
+    color: var(--text-main);
+    font-size: var(--font-size-secondary);
+}
+
+.bot-challenge:has(> p:not([hidden])) {
+    padding: 1rem;
+    background: var(--surface-color);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-card);
+}
+
+.bot-challenge > p { margin: 0; text-align: center; }

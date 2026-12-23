@@ -65,6 +65,13 @@ void test('C0/C4 release smoke cannot be redirected to another domain', async ()
   assert.equal(called, false);
 });
 
+void test('an edge challenge counts as a denial, an ordinary 403 does not', async () => {
+  const answer = headers => async () => new Response(null, { status: 403, headers });
+  const result = await verifyFitnessIngress({ fitnessEnabled: true, request: answer({ 'cf-mitigated': 'challenge' }) });
+  assert.equal(result.challenged, reviewedRoutes.length * 2);
+  await assert.rejects(verifyFitnessIngress({ fitnessEnabled: true, request: answer({ 'cache-control': 'no-store' }) }));
+});
+
 void test('fitness mode checks 405 for available POST endpoints and 404 for retired account routes', async () => {
   const calls = [];
   const denied = () => new Response(null, { status: 405, headers: { 'cache-control': 'no-store' } });
