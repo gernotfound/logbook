@@ -6,6 +6,7 @@ import { presentLoginCallbackFailure } from './auth/kinde-callback-failure.mjs';
 // Only explicitly reviewed paths can reach the appropriate private Worker.
 // No wildcard, asset fallback or legacy Account /__/auth/* proxy is allowed.
 const KINDE_AUTH_ROUTES = new Set([
+  '/api/auth/invite',
   '/api/auth/kinde/start',
   '/api/auth/kinde/register',
   '/api/auth/kinde/callback',

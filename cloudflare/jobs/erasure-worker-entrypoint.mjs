@@ -3,11 +3,18 @@
 // There is still no fetch handler: only the Cloudflare account can start it.
 import { WorkflowEntrypoint } from 'cloudflare:workers';
 import scheduledHandler from './health-erasure-worker.mjs';
+import { runInviteCodes } from './invite-codes-operator.mjs';
 import { runOperatorErasure } from './kinde-operator-erasure.mjs';
 
 export class OperatorAccountErasure extends WorkflowEntrypoint {
   async run(event, step) {
     return runOperatorErasure(event, step, this.env);
+  }
+}
+
+export class OperatorInviteCodes extends WorkflowEntrypoint {
+  async run(event, step) {
+    return runInviteCodes(event, step, this.env);
   }
 }
 

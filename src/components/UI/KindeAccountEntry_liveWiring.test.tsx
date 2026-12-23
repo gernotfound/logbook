@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, defaultAuthContext } from '../../contexts/AuthContextDef';
 import { KindeAccountSessionProvider } from '../../contexts/auth/KindeAccountSessionProvider';
 import { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
@@ -66,6 +66,9 @@ function renderAccount(isGuest = false) {
         </AuthContext.Provider>,
     );
 }
+
+// The device already passed the invite page; KindeInviteGate.test.tsx covers it.
+beforeEach(() => localStorage.setItem('logbook_invite_entered', 'true'));
 
 describe('shared Kinde session → candidate account entry', () => {
     it('keeps the default public provider identity-only without a consent or fitness probe', async () => {

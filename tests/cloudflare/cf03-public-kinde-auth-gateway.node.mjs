@@ -50,7 +50,7 @@ void test('frontend mounts only enumerated Kinde and private D1 routes, never a 
     new URL('../../cloudflare/wrangler.jsonc', import.meta.url), 'utf8',
   ));
   assert.deepEqual(config.assets.run_worker_first, [
-    ...paths, ...PUBLIC_D1_ROUTES, ...RETIRED_ACCOUNT_SYNC_ROUTES,
+    '/api/auth/invite', ...paths, ...PUBLIC_D1_ROUTES, ...RETIRED_ACCOUNT_SYNC_ROUTES,
   ]);
   assert.deepEqual(config.services, [{
     binding: 'KINDE_HTTP', service: 'thelogbook-cf03-kinde-http-isolated',

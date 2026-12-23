@@ -17,6 +17,7 @@ const APP_NEW = [
   ['0028_inactivity_verified_origin.sql', 'f8bdce40f92908a931f5093d102b79f1770d0a0f170066efa553271cccbe7476'],
   ['0029_online_session_sync.sql', '566246d53d6ea588155b859bf351d3600884bcdb64e7a2f5a783dbea769cb2f7'],
   ['0030_operator_account_erasure.sql', '2aad99e7974215566a7ab2d64e68521cea14fdf0ffa29f8b1b47289ba700823d'],
+  ['0031_invite_codes.sql', '9d3b5573367bdf3ae3ed926c7a1469898eec56a582f79a0bfdbcd74c9b852163'],
 ];
 const RECOVERY_NEW = [
   ['0006_consent_reacceptance_witness.sql', 'ddbecdf662027f7c9e7ccf92219c141aecf4f7de3ae334d15de437133c98b3da'],
@@ -25,9 +26,11 @@ const PHASES = Object.freeze({ before: [23, 5], recovery: [23, 6], app24: [24, 6
   after: [25, 6], 'before-withdrawal': [25, 6], 'before-single-session': [26, 6], 'after-single-session': [27, 6],
   'before-inactivity-origin': [27, 6], 'after-inactivity-origin': [28, 6],
   'before-online-session': [28, 6], 'after-online-session': [29, 6],
-  'before-operator-erasure': [29, 6], 'after-operator-erasure': [30, 6], release: [30, 6] });
+  'before-operator-erasure': [29, 6], 'after-operator-erasure': [30, 6],
+  'before-invite-codes': [30, 6], 'after-invite-codes': [31, 6], release: [31, 6] });
 const SINGLE_SESSION_PHASES = ['after-single-session', 'before-inactivity-origin', 'after-inactivity-origin',
-  'before-online-session', 'after-online-session', 'before-operator-erasure', 'after-operator-erasure'];
+  'before-online-session', 'after-online-session', 'before-operator-erasure', 'after-operator-erasure',
+  'before-invite-codes', 'after-invite-codes'];
 // 0030 rebuilds the erasure decision tables. Every closed account must keep
 // its decision, and every deleted account its terminal proof.
 const ERASURE_DECISION_PHASES = ['before-operator-erasure', 'after-operator-erasure'];

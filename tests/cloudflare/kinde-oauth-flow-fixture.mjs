@@ -3,11 +3,13 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { applyCurrentD1Schema } from './current-d1-schema.mjs';
+import { seedInvite, withInvite } from './invite-fixture.mjs';
 import { createKindeDeletionOAuthFlow, createKindeOAuthFlow } from '../../cloudflare/auth/kinde-oauth-flow.mjs';
 
 const issuer = 'https://synthetic-kinde.example';
 export const appOrigin = 'https://candidate.example.invalid';
 const clientId = 'synthetic-client-id-123';
+const INVITE = 'TEST00000000';
 export const apiAudience = 'thelogbook:synthetic-api';
 
 export async function createKindeOAuthFixture() {
@@ -125,7 +127,16 @@ export async function createKindeOAuthFixture() {
     },
     fetchImpl, keySet,
   };
-  const oauth = createKindeOAuthFlow(config, dependencies);
+  await seedInvite(sqlite, INVITE);
+  // The synthetic browser has already entered its personal code.
+  const invitedFlow = overrides => {
+    const flow = createKindeOAuthFlow(config, { ...dependencies, ...overrides });
+    return {
+      start: (database, request) => flow.start(database, withInvite(request, INVITE)),
+      complete: (database, request) => flow.complete(database, withInvite(request, INVITE)),
+    };
+  };
+  const oauth = invitedFlow({});
   const deletion = createKindeDeletionOAuthFlow(config, {
     ...dependencies, requireRecoveryReady: async () => 2,
   });
@@ -169,7 +180,7 @@ export async function createKindeOAuthFixture() {
   }
   return {
     sqlite, db, oauth, deletion, startRequest, start, callback, deletionCallback, config,
-    createOAuth: overrides => createKindeOAuthFlow(config, { ...dependencies, ...overrides }),
+    createOAuth: invitedFlow,
     setRate: value => { rateAllowed = value; },
     setStatus: value => { tokenStatus = value; },
     setTransportFailure: value => { transportFails = value; },

@@ -6,6 +6,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { createKindeHttpHandler } from '../../cloudflare/auth/kinde-http-worker.mjs';
 import gate from '../../cloudflare/auth/session-gate.mjs';
 import apiWorker from './retired-document-api-fixture.mjs';
+import { seedInvite, withInvite } from './invite-fixture.mjs';
 
 export const ORIGIN = 'https://candidate.invalid';
 export const ISSUER = 'https://synthetic-kinde.example';
@@ -146,7 +147,17 @@ export async function fixture({ publicFitness = false, authGateBudget, issuer = 
       },
     },
   };
-  const handler = createKindeHttpHandler({ fetchImpl, keySet });
+  const rawHandler = createKindeHttpHandler({ fetchImpl, keySet });
+  // One personal code per synthetic person, already entered in the browser.
+  const inviteCodes = new Map();
+  const handler = async (request, bindings) => {
+    if (!inviteCodes.has(subject)) {
+      const code = 'TEST' + String(inviteCodes.size).padStart(8, '0');
+      await seedInvite(sqlite, code);
+      inviteCodes.set(subject, code);
+    }
+    return rawHandler(withInvite(request, inviteCodes.get(subject)), bindings);
+  };
   function post(path, cookie = '', csrf = '', opts = {}) {
     return new Request(opts.url ?? ORIGIN + path, {
       method: opts.method ?? 'POST',
@@ -182,7 +193,7 @@ export async function fixture({ publicFitness = false, authGateBudget, issuer = 
     };
   }
   return {
-    sqlite, db, env, handler, post, login,
+    sqlite, db, env, handler, rawHandler, post, login,
     calls: () => callCount,
     setNonce: value => { nonce = value; },
     authorizeBrowser: (url, callbackOrigin) => {

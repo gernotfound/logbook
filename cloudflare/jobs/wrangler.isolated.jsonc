@@ -9,6 +9,11 @@
       "type": "workflow",
       "name": "thelogbook-elimina-account",
       "jurisdiction": "eu"
+    },
+    "OperatorInviteCodes": {
+      "type": "workflow",
+      "name": "thelogbook-codici-invito",
+      "jurisdiction": "eu"
     }
   },
   "d1_databases": [

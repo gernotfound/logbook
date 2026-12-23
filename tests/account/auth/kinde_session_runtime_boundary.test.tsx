@@ -66,6 +66,7 @@ function Observer() {
 beforeEach(() => {
     releaseLegacyTestIdentityReader();
     localStorage.clear();
+    localStorage.setItem('logbook_invite_entered', 'true');
     csrf = 'A'.repeat(43);
     vi.spyOn(document, 'cookie', 'get').mockImplementation(() => '__Host-logbook_csrf=' + csrf);
     vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });

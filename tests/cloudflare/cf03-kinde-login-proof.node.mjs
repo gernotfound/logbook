@@ -7,6 +7,8 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import {
   createKindeDeletionReauthVerifier, createKindeIdentityProofVerifier, createKindeLoginProofVerifier,
 } from '../../cloudflare/auth/kinde-login-proof.mjs';
+import { inviteCodeHash } from '../../cloudflare/auth/invite-codes.mjs';
+import { seedInvite } from './invite-fixture.mjs';
 import { createKindePrincipalProvisioner, KindePrincipalProvisionError } from '../../cloudflare/auth/kinde-principal-provisioner.mjs';
 
 const issuer = 'https://synthetic-kinde.example';
@@ -15,6 +17,8 @@ const apiAudience = 'thelogbook:isolated-api';
 const idTokenAudience = clientId;
 const sub = 'kp_synthetic_user_12345';
 const nonce = Buffer.alloc(32, 13).toString('base64url');
+
+const INVITES = ['TEST00000000', 'TEST00000001'];
 
 async function fixture() {
   const { publicKey, privateKey } = await generateKeyPair('RS256');
@@ -52,7 +56,9 @@ async function fixture() {
     { issuer, clientId, apiAudience }, localKeys,
   );
   // Simulate only a trusted callback: the saved nonce is never read from the token payload.
-  const provision = (db, proof) => rawProvision(db, proof, nonce);
+  // Each synthetic person holds a free personal code; `code` picks another one.
+  const provision = async (db, proof, code = INVITES[0]) =>
+    rawProvision(db, proof, nonce, null, code === null ? null : await inviteCodeHash(code));
   return { verify, verifyIdentity, verifyDeletion, tokens, provision, rawProvision };
 }
 
@@ -250,7 +256,7 @@ void test('identity-only proof rejects expired, future-issued, overlong and over
 
 void test('identity-only proof never provisions a principal or issues a D1 session', async () => {
   const { verifyIdentity, verify, provision, tokens } = await fixture();
-  const { sqlite, db } = principalDb();
+  const { sqlite, db } = await principalDb();
   try {
     const signed = await tokens({ idClaims: { email_verified: false } });
     assert.equal((await verifyIdentity(signed)).emailVerified, false);
@@ -344,14 +350,24 @@ void test('Kinde ID proof rejects invalid OAuth client ID and nonce origin', asy
 });
 
 
-function principalDb() {
+async function principalDb() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON');
   applyCurrentD1Schema(sqlite);
+  for (const code of INVITES) await seedInvite(sqlite, code);
   const db = {
     withSession(mode) {
       assert.equal(mode, 'first-primary');
       return {
+        async batch(statements) {
+          sqlite.exec('BEGIN IMMEDIATE');
+          try {
+            const results = [];
+            for (const statement of statements) results.push(await statement.run());
+            sqlite.exec('COMMIT');
+            return results;
+          } catch (error) { sqlite.exec('ROLLBACK'); throw error; }
+        },
         prepare(sql) {
           return {
             bind(...params) {
@@ -375,7 +391,7 @@ function principalDb() {
 
 void test('Kinde owner: a signed verified identity creates one stable principal, not an email-derived UID', async () => {
   const { provision, tokens } = await fixture();
-  const { sqlite, db } = principalDb();
+  const { sqlite, db } = await principalDb();
   try {
     const signed = await tokens();
     const first = await provision(db, { ...signed, expectedNonce: 'untrusted-client-nonce' });
@@ -393,7 +409,7 @@ void test('Kinde owner: a signed verified identity creates one stable principal,
     const otherSubject = 'kp_another_valid_subject';
     const other = await provision(db, await tokens({
       accessClaims: { sub: otherSubject }, idClaims: { sub: otherSubject },
-    }));
+    }), INVITES[1]);
     assert.notEqual(other.uid, first.uid);
     assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM auth_principals').get().count, 2);
   } finally { sqlite.close(); }
@@ -401,7 +417,7 @@ void test('Kinde owner: a signed verified identity creates one stable principal,
 
 void test('Kinde owner: a fresh login never resurrects a disabled/deleted principal or resets its epoch', async () => {
   const { provision, tokens } = await fixture();
-  const { sqlite, db } = principalDb();
+  const { sqlite, db } = await principalDb();
   try {
     const signed = await tokens();
     const { uid } = await provision(db, signed);
@@ -418,7 +434,7 @@ void test('Kinde owner: a fresh login never resurrects a disabled/deleted princi
 
 void test('Kinde owner: nonce/email/subject/machine-proof failures cause no D1 principal write', async () => {
   const { provision, rawProvision, tokens } = await fixture();
-  const { sqlite, db } = principalDb();
+  const { sqlite, db } = await principalDb();
   try {
     const valid = await tokens();
     await assert.rejects(rawProvision(db, valid, Buffer.alloc(32, 8).toString('base64url')),
@@ -443,7 +459,7 @@ void test('principal failure exposes only a storage checkpoint, never owner or t
     error instanceof KindePrincipalProvisionError
       && error.phase === 'principal-storage'
       && error.message === 'kinde-principal-unavailable');
-  const { db, sqlite } = principalDb();
+  const { db, sqlite } = await principalDb();
   try {
     await assert.rejects(provision(db, await tokens({
       idClaims: { email_verified: false },
@@ -457,7 +473,7 @@ void test('principal failure exposes only a storage checkpoint, never owner or t
 void test('Kinde owner: missing DB, failed or ambiguous D1 write/read cannot produce a principal', async () => {
   const { provision, tokens } = await fixture();
   const proof = await tokens();
-  const { sqlite, db } = principalDb();
+  const { sqlite, db } = await principalDb();
   try {
     await assert.rejects(provision(null, proof), KindePrincipalProvisionError);
     for (const response of [
@@ -467,9 +483,7 @@ void test('Kinde owner: missing DB, failed or ambiguous D1 write/read cannot pro
     ]) {
       const uncertain = {
         withSession() {
-          return { prepare: () => ({ bind: () => ({
-            run: async () => response,
-          }) }) };
+          return { prepare: () => ({ bind: () => ({}) }), batch: async () => [response, response] };
         },
       };
       await assert.rejects(provision(uncertain, proof), KindePrincipalProvisionError);
@@ -478,6 +492,7 @@ void test('Kinde owner: missing DB, failed or ambiguous D1 write/read cannot pro
       withSession(mode) {
         const session = db.withSession(mode);
         return {
+          batch: session.batch,
           prepare(sql) {
             const original = session.prepare(sql);
             return {

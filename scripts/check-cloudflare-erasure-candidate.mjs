@@ -18,11 +18,12 @@ export function validateErasureCandidate(config, api) {
   check(Object.keys(config ?? {}).sort().join(',') ===
     'compatibility_date,d1_databases,exports,main,name,preview_urls,workers_dev',
   'erasure: unapproved route, schedule, binding or capability');
-  // The operator Workflow has no binding, so no other Worker or browser can
-  // create an instance. It must stay unscheduled and inside the EU.
-  check(JSON.stringify(config?.exports) === JSON.stringify({ OperatorAccountErasure: {
-    type: 'workflow', name: 'thelogbook-elimina-account', jurisdiction: 'eu',
-  } }), 'erasure: only the reviewed unscheduled EU operator Workflow may be exported');
+  // The operator Workflows have no binding, so no other Worker or browser can
+  // create an instance. They must stay unscheduled and inside the EU.
+  check(JSON.stringify(config?.exports) === JSON.stringify({
+    OperatorAccountErasure: { type: 'workflow', name: 'thelogbook-elimina-account', jurisdiction: 'eu' },
+    OperatorInviteCodes: { type: 'workflow', name: 'thelogbook-codici-invito', jurisdiction: 'eu' },
+  }), 'erasure: only the reviewed unscheduled EU operator Workflows may be exported');
   const actual = config?.d1_databases;
   const expected = api?.d1_databases;
   check(Array.isArray(actual) && actual.length === 2

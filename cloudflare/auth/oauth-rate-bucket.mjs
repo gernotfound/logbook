@@ -57,6 +57,7 @@ export function privateOAuthRateKey(request) {
   const path = new URL(request.url).pathname;
   const phase = path === '/api/auth/kinde/deletion/event' ? 'signed-webhook:'
     : path === '/api/auth/kinde/deletion/status' ? 'deletion-status:'
+      : path === '/api/auth/invite' ? 'invite:'
       : request.method === 'GET' ? 'callback:' : 'start:';
   return 'oauth:' + phase + bucket;
 }

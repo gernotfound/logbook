@@ -15,6 +15,8 @@ import { KindeInitialConsentForm } from './KindeInitialConsentForm';
 import { readBrowserValueStrict } from '../../lib/sync/browserStorage';
 import type { KindeDiaryEntryFailure, KindeDiaryNavigation } from './KindeCandidateFitnessPanel';
 import KindeDiaryLoading from './KindeDiaryLoading';
+import { KindeInviteGate } from './KindeInviteGate';
+import { consumeInviteRefusal, hasEnteredInvite, readInviteRefusal } from '../../lib/auth/inviteAccess';
 import { createKindeArchiveContinuity } from '../../lib/sync/kindeArchiveContinuity';
 import { createKindeWorkoutResumeHint } from '../../lib/auth/kindeWorkoutResumeHint';
 const KindeCandidateWithdrawalPanel = lazy(async () =>
@@ -113,6 +115,11 @@ function KindeAccountEntryView({
 }: Pick<EntryProps, 'identityOnly' | 'candidateMode' | 'candidateActivityEnabled' | 'candidateLifecycleEnabled' | 'autoOpenDiary' | 'startupTab' | 'onStartupTabConsumed' | 'onLocalGuest'> & { session: Session }) {
     const { view, busy, retry, signIn, enterGuest, acceptConsent, logout } = session;
     const { phase } = view;
+    const [inviteRefusal] = useState(readInviteRefusal);
+    const [invited, setInvited] = useState(() => inviteRefusal === null && hasEnteredInvite());
+    useEffect(() => { if (inviteRefusal !== null) consumeInviteRefusal(); }, [inviteRefusal]);
+    // A verified session needs no code: only the ways in are behind it.
+    const inviteRequired = phase === 'signed-out' && !invited;
     const [continuity] = useState(createKindeArchiveContinuity);
     const [workoutResume] = useState(createKindeWorkoutResumeHint);
     useEffect(() => {
@@ -264,14 +271,19 @@ function KindeAccountEntryView({
             className={`auth-login-card ui-login-box-1${phase === 'signed-out' ? ' auth-login-card--signed-out' : ''}`}
             data-fitness-ready={showFitnessEntry ? 'true' : undefined}
             aria-labelledby={titleId}>
-            <h2 id={titleId}>{phase === 'signed-out' ? 'Il tuo diario fitness' : 'Il tuo account'}</h2>
+            <h2 id={titleId}>{inviteRequired ? 'Accesso su invito' : phase === 'signed-out' ? 'Il tuo diario fitness' : 'Il tuo account'}</h2>
             {phase === 'checking' && (ordinaryDiaryEntry
                 ? <KindeDiaryLoading />
                 : <p role="status">Verifica della sessione…</p>)}
             {phase === 'guest-blocked' && (
                 <p role="alert">È presente un archivio ospite. Il trasferimento verso Kinde non è ancora abilitato: i tuoi dati locali sono conservati. Resta nella modalità locale.</p>
             )}
-            {phase === 'signed-out' && (
+            {inviteRequired && (
+                <KindeInviteGate refusal={inviteRefusal} onAccepted={() => setInvited(true)}>
+                    <KindeEntryLegalLinks />
+                </KindeInviteGate>
+            )}
+            {phase === 'signed-out' && !inviteRequired && (
                 <>
                     {view.phase === 'signed-out' && view.sessionEnded && (
                         <p role="status">La sessione è terminata. Accedi nuovamente per continuare.</p>
@@ -396,7 +408,10 @@ function KindeAccountEntryView({
                         onClick={() => { void retry(); }}>Riprova la verifica</button>
                     {identityOnly && <button type="button" className="btn btn-primary" disabled={busy}
                         onClick={() => signIn('login')}>Avvia un nuovo accesso con Kinde</button>}
-                    {onLocalGuest && view.allowLocalGuest && (
+                    {onLocalGuest && view.allowLocalGuest && !invited && (
+                        <p>Serve una connessione per inserire il codice invito.</p>
+                    )}
+                    {onLocalGuest && view.allowLocalGuest && invited && (
                         <>
                             <button type="button" className="btn auth-guest-action" disabled={busy}
                                 onClick={() => { void enterGuest(onLocalGuest); }}>

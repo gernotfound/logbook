@@ -153,6 +153,14 @@
       "Immutable manual, inactivity or operator decision and receipt digest; an operator decision (schema 0030) references the digest of its started order, without invented reauthentication or activity; an inactivity decision stores the effective inactivity reference (foreground marker or verified principal creation if no marker, schema 0028), policy generation and calendar deadline without invented activity or reauthentication. The browser receipt cookie lasts up to 45 days from deletion start, but the server intent/hash is immutable without a matching 45-day pruning rule; legal purpose and retention remain open.",
       "Exact durable proof, independent deny and no fabricated reauth."
     ],
+    "invite_codes": [
+      "uid",
+      "identity",
+      "not-applicable",
+      "retain-proof",
+      "Personal invite codes created and revoked by the product owner from the Cloudflare Workflow: code digest, last four characters, creation/entry/revocation/link times and, once used, the pseudonymous owner ID. No name, email or note about the invited person. A code linked to a deleted account stays spent. No expiry is implemented; legal purpose and retention remain open.",
+      "A restore can reopen a code revoked or linked afterwards: compare with the operator list before reopening. An invite never proves identity, session or consent."
+    ],
     "kinde_operator_erasure_orders": [
       "uid",
       "erasure-proof",
@@ -491,6 +499,16 @@
         "receipt_hash",
         "uid"
       ],
+      "invite_codes": [
+        "code_hash",
+        "code_suffix",
+        "created_at_ms",
+        "first_entered_at_ms",
+        "invite_id",
+        "linked_at_ms",
+        "revoked_at_ms",
+        "uid"
+      ],
       "kinde_operator_erasure_orders": [
         "absent_confirmed_at_ms",
         "absent_first_at_ms",
@@ -713,6 +731,10 @@
         "RESTRICT"
       ],
       "kinde_account_erasure_intents": [
+        "auth_principals",
+        "RESTRICT"
+      ],
+      "invite_codes": [
         "auth_principals",
         "RESTRICT"
       ],
