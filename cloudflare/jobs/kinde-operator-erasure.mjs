@@ -182,7 +182,7 @@ function pipelineEnabled(env) {
  * @param {typeof createKindeErasureProviderRuntime} createProvider
  * @returns {Promise<{fase: string, attesaMs?: number | null, eliminatoMs?: number}>}
  */
-export async function advanceOperatorOrder(env, orderHash, createProvider = createKindeErasureProviderRuntime) {
+async function advanceOperatorOrder(env, orderHash, createProvider = createKindeErasureProviderRuntime) {
   const { db, recoveryDb, generation, provider } = await openContext(env, createProvider);
   let order = await readOperatorOrder(db, orderHash);
   if (!order) throw new Error('operator-order-unavailable');

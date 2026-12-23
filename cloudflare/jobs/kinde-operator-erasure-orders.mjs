@@ -6,7 +6,7 @@ import { QUALIFIED_INTENT_COLUMNS, intentFromRow, operatorReceiptHash } from './
 const UID = /^k_[A-Za-z0-9_-]{43}$/;
 const HASH = /^[a-f0-9]{64}$/;
 export const ABSENCE_INTERVAL_MS = 3_600_000;
-export const OPERATOR_REASONS = Object.freeze(['user-request', 'terms-violation', 'residual', 'other']);
+const OPERATOR_REASONS = Object.freeze(['user-request', 'terms-violation', 'residual', 'other']);
 
 const ORDER_COLUMNS = `o.order_hash, o.reason, o.ordered_at_ms, o.execute_after_ms, o.cancelled_at_ms,
   o.started_at_ms, o.absent_first_at_ms, o.absent_confirmed_at_ms, o.completed_at_ms AS order_completed_at_ms`;
