@@ -54,9 +54,9 @@ describe('Muscle map SVG width and editor integration', () => {
     expect(svg.querySelectorAll('path[data-muscle-path]').length).toBeGreaterThan(20);
 
     expect(musclePath(svg, 'chest-lower-left').getAttribute('style'))
-      .toContain('fill: var(--primary-color)');
+      .toContain('fill: var(--muscle-active)');
     expect(musclePath(svg, 'biceps-left_1').getAttribute('style'))
-      .toContain('fill: var(--accent-color)');
+      .toContain('fill: var(--muscle-secondary)');
   });
 
   it('mounts the same SVG contract inside the real exercise editor', () => {

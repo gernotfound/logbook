@@ -29,12 +29,14 @@ function theme(themeName: 'dark' | 'light', reducedMotion = false) {
     return {
         reducedMotion,
         colors: {
-            theme: themeName,
+            theme: 'dark' as const,
             text: dark ? '#f6f7f9' : '#161719',
             muted: dark ? '#a4a9b2' : '#5b626b',
             grid: dark ? '#777780' : '#747b86',
             surface: dark ? '#171719' : '#ffffff',
             primary: dark ? '#00e5ff' : '#006978',
+            mixedBar: dark ? '#00e5ff' : '#006978',
+            mixedLine: dark ? '#ffc45b' : '#855200',
             secondary: '#7934bd',
             warning: '#855200',
             success: '#12653e',

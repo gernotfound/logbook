@@ -57,8 +57,8 @@ export function NutritionPlanningForm({ editor }: { editor: ReturnType<typeof us
                         minHeight: '80px',
                         boxSizing: 'border-box',
                         background: 'var(--surface-light)',
-                        border: '1px solid var(--glass-border)',
-                        borderRadius: '8px',
+                        border: '1px solid var(--border-strong)',
+                        borderRadius: 'var(--radius-control)',
                         padding: '10px',
                         color: 'var(--text-main)',
                         fontSize: '16px',
@@ -90,13 +90,13 @@ export function NutritionPlanningForm({ editor }: { editor: ReturnType<typeof us
                     <h2 style={{margin: 0,color: 'var(--text-main)'}}>⚖️ TDEE (normocalorica)</h2>
                 </div>
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '15px', background: 'var(--surface-color)', padding: '10px', borderRadius: '8px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '15px', background: 'var(--surface-color)', padding: '10px', borderRadius: 'var(--radius-control)' }}>
                     <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: 'var(--font-size-micro)', color: 'var(--text-muted)' }}>TDEE (normo stimato)</div>
+                        <div className="text-micro text-muted">TDEE (normo stimato)</div>
                         <div style={{ fontWeight: 'bold', fontSize: 'var(--font-size-display-sm)', color: 'var(--text-main)' }}>{Math.round(tdeeCalc.tdee || 0)}</div>
                     </div>
                     <div style={{ textAlign: 'center' }}>
-                        <div style={{ fontSize: 'var(--font-size-micro)', color: 'var(--text-muted)' }}>MEDIA IMPOSTATA</div>
+                        <div className="text-micro text-muted">MEDIA IMPOSTATA</div>
                         <div style={{ fontWeight: 'bold', fontSize: 'var(--font-size-display-sm)', color: 'var(--text-main)' }}>{Math.round(avgMacrosCalc.totalKcal)}</div>
                     </div>
                 </div>

@@ -23,7 +23,7 @@ function ExerciseSearchBadges({ exercise }: { exercise: ExerciseLibraryItem }) {
                     style={{
                         fontSize: 'var(--font-size-micro)',
                         padding: '2px 6px',
-                        borderRadius: '4px',
+                        borderRadius: 'var(--radius-control)',
                         background: 'var(--primary-soft)',
                         color: 'var(--primary-color)',
                         fontWeight: 500,
@@ -37,7 +37,7 @@ function ExerciseSearchBadges({ exercise }: { exercise: ExerciseLibraryItem }) {
                     style={{
                         fontSize: 'var(--font-size-micro)',
                         padding: '2px 6px',
-                        borderRadius: '4px',
+                        borderRadius: 'var(--radius-control)',
                         background: 'var(--success-soft)',
                         color: 'var(--success-color)',
                         fontWeight: 500,
@@ -51,7 +51,7 @@ function ExerciseSearchBadges({ exercise }: { exercise: ExerciseLibraryItem }) {
                     style={{
                         fontSize: 'var(--font-size-micro)',
                         padding: '2px 6px',
-                        borderRadius: '4px',
+                        borderRadius: 'var(--radius-control)',
                         background: 'var(--warning-soft)',
                         color: 'var(--warning-color)',
                         fontWeight: 500,
@@ -113,7 +113,7 @@ export function ExerciseSearchOption({
                     justifyContent: 'center',
                     width: '28px',
                     height: '28px',
-                    borderRadius: '6px',
+                    borderRadius: 'var(--radius-control)',
                     background: highlighted ? 'var(--primary-color)' : 'var(--surface-light)',
                     color: highlighted ? 'var(--on-primary)' : 'var(--text-main)',
                     flexShrink: 0,

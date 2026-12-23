@@ -13,7 +13,7 @@ async function signedOutKinde(page: Page) {
   }));
 }
 
-test('application brand is the only H1 above the Kinde account card in both themes', async ({ page }) => {
+test('application brand is the only H1 above the Kinde account card with both system color schemes', async ({ page }) => {
   await signedOutKinde(page);
   for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme });
@@ -225,7 +225,7 @@ test('completed workout report has a reachable close control on a narrow viewpor
 });
 
 
-test('Schede stays inside a 320px viewport and keeps the full muscle model in both themes', async ({ page }) => {
+test('Schede stays inside a 320px viewport and keeps the full muscle model with both system color schemes', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await continueAsGuest(page);
   await page.getByRole('button', { name: 'Allenamento', exact: true }).click();
@@ -233,7 +233,7 @@ test('Schede stays inside a 320px viewport and keeps the full muscle model in bo
 
   await expect(page.getByRole('heading', { name: 'Schede', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Crea scheda' })).toBeVisible();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
   await page.getByRole('button', { name: 'Crea scheda' }).click();
   await page.getByPlaceholder('Nome scheda').fill('Scheda mobile');
@@ -309,16 +309,14 @@ test('Schede stays inside a 320px viewport and keeps the full muscle model in bo
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
 });
 
-test('adaptive appearance resolves system light and explicit dark on desktop', async ({ page }) => {
+test('dark appearance ignores and preserves older device preferences', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.emulateMedia({ colorScheme: 'light' });
   await continueAsGuest(page);
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'system');
-
-  await page.evaluate(() => localStorage.setItem('logbook:appearance:v1', 'dark'));
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.evaluate(() => localStorage.setItem('logbook:appearance:v1', 'light'));
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'dark');
+  expect(await page.evaluate(() => localStorage.getItem('logbook:appearance:v1'))).toBe('light');
   await expect(page.getByRole('button', { name: 'Allenamento', exact: true })).toBeVisible();
 });

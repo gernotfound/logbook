@@ -130,7 +130,7 @@ export default function CustomFoodForm({
                 )}
             </div>
 
-            <div style={{ fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)', marginBottom: '8px' }}>
+            <div className="text-meta text-muted" style={{ marginBottom: '8px' }}>
                 Valori per {cfData.baseQty ?? 100} {cfData.unit !== 'pezzo' ? (cfData.unit || 'g') : 'g'}:
             </div>
             

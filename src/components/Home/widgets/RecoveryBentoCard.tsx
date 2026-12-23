@@ -36,7 +36,7 @@ const RecoveryBentoCardContent: React.FC<RecoveryBentoCardProps> = ({ activePain
                         fontSize: 'var(--font-size-micro)',
                         fontWeight: 600,
                         padding: '3px 8px',
-                        borderRadius: '6px',
+                        borderRadius: 'var(--radius-control)',
                         background: activePains.length > 0 ? 'var(--danger-soft)' : 'var(--surface-light)',
                         color: activePains.length > 0 ? 'var(--danger-color)' : 'var(--text-muted)',
                         border: activePains.length > 0 ? '1px solid var(--danger-color)' : '1px solid var(--border-color)',
@@ -60,7 +60,7 @@ const RecoveryBentoCardContent: React.FC<RecoveryBentoCardProps> = ({ activePain
             <RecoveryPainSearch activePains={activePains} onTogglePain={onTogglePain} />
             <RecoveryPainBadges activePains={activePains} expanded={isExpanded} id={painsPanelId} onTogglePain={onTogglePain} />
 
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', background: 'var(--surface-light)', padding: '12px', borderRadius: '12px' }}>
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', background: 'var(--surface-light)', padding: '12px', borderRadius: 'var(--radius-card)' }}>
                 <div style={{ width: '100%', display: 'flex', justifyContent: 'center' }}>
                     <MuscleModel 
                         muscleColors={combinedColors} 

@@ -279,7 +279,7 @@ function KindeAccountEntryView({
             onTouchMoveCapture={candidateEnabled && candidateActivityEnabled ? event => {
                 if (event.isTrusted && event.touches.length > 0) void session.reportInteraction();
             } : undefined}
-            className={`auth-login-card ui-login-box-1${phase === 'signed-out' ? ' auth-login-card--signed-out' : ''}`}
+            className={`auth-login-card ui-login-box-card${phase === 'signed-out' ? ' auth-login-card--signed-out' : ''}`}
             data-fitness-ready={showFitnessEntry ? 'true' : undefined}
             aria-labelledby={titleId}>
             <h2 id={titleId}>{inviteRequired ? 'Accesso su invito' : phase === 'signed-out' ? 'Il tuo diario fitness' : 'Il tuo account'}</h2>

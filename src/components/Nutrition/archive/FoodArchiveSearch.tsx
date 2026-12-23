@@ -29,7 +29,7 @@ export const FoodArchiveSearch: React.FC<FoodArchiveSearchProps> = ({
                     paddingLeft: '14px', 
                     paddingRight: searchQuery ? '56px' : '14px',
                     fontSize: '16px',
-                    borderRadius: '10px'
+                    borderRadius: 'var(--radius-control)'
                 }}
             />
             {searchQuery && (

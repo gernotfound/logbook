@@ -48,12 +48,11 @@ const SessionSetRowInner: React.FC<SessionSetRowProps> = ({
 
     return (
         <React.Fragment>
-            <div className="set-row" style={{ display: 'flex', alignItems: 'center', marginBottom: '8px', gap: '10px', border: '1px solid var(--primary-color)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: '75px' }}>
-                    <span style={{ fontSize: 'var(--font-size-meta)', fontWeight: 600, color: 'var(--text-main)' }}>S{sIndex + 1}</span>
+            <div className="set-row">
+                <div className="session-set-number">
+                    <span className="session-set-label">S{sIndex + 1}</span>
                     <button
-                        className="btn-icon"
-                        style={{ color: 'var(--danger-color)', fontSize: 'var(--font-size-body)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
+                        className="btn-icon session-set-remove"
                         onClick={() => void handleRemoveSetSafely()}
                         aria-label={`Rimuovi serie ${sIndex + 1}`}
                     >
@@ -61,7 +60,7 @@ const SessionSetRowInner: React.FC<SessionSetRowProps> = ({
 
                     </button>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flex: 1, position: 'relative', minWidth: 0 }}>
+                <div className="session-set-fields">
                     <SessionSetPrimaryFields set={s} exIndex={exIndex} trackingType={trackingType}
                         onUpdateSet={onUpdateSet} recoveryPrefix={recoveryPrefix} />
                     <SessionSetOptionsMenu set={s} sIndex={sIndex} exIndex={exIndex}

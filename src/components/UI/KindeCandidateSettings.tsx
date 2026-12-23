@@ -3,7 +3,6 @@ import { SettingsNavigation, type SettingsSection } from '../Settings/SettingsNa
 import { ApplicationSettingsTab } from '../Settings/ApplicationSettingsTab';
 import { PrivacySettingsTab } from '../Settings/PrivacySettingsTab';
 import { CircleUserRound, LogOut, Lock, Trash2 } from 'lucide-react';
-import { useAppearanceStore } from '../../store/useAppearanceStore';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { checkForAvailablePWAUpdate } from '../../lib/pwaUpdate';
 import { useDialogStore } from '../../store/useDialogStore';
@@ -30,11 +29,8 @@ export function KindeCandidateSettings({ management, dataExports, shareExport, o
     onLogout: () => Promise<void>;
     busy: boolean;
 }) {
-    const appearance = useAppearanceStore(state => state.preference);
-    const setAppearance = useAppearanceStore(state => state.setPreference);
     const [isOffline, setIsOffline] = useState(!navigator.onLine);
     const [activeSection, setActiveSection] = useState<SettingsSection | null>(initialSection);
-    const [appearanceNotSaved, setAppearanceNotSaved] = useState(false);
     const [updating, setUpdating] = useState(false);
     const [showPrivacy, setShowPrivacy] = useState(false);
     const [showTerms, setShowTerms] = useState(false);
@@ -79,9 +75,7 @@ export function KindeCandidateSettings({ management, dataExports, shareExport, o
             {/* Preserve the selected operation during realm suspension, but
                 release prepared files and recovery previews when leaving its section. */}
             {activeSection === 'application' && <div className="settings-detail-stack">
-                <ApplicationSettingsTab appearance={appearance}
-                    onAppearanceChange={preference => setAppearanceNotSaved(!setAppearance(preference))}
-                    appearanceNotSaved={appearanceNotSaved} isInstallable={isInstallable}
+                <ApplicationSettingsTab isInstallable={isInstallable}
                     isIOSInstallable={isIOSInstallable} onInstall={promptInstall}
                     isOffline={isOffline} isGuest={false}
                     checkingForUpdate={updating} onCheckUpdate={checkUpdate} />

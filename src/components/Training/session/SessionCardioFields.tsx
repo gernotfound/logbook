@@ -18,7 +18,7 @@ export default function SessionCardioFields({ set, exerciseInstanceId, exIndex, 
     };
 
     return (
-        <div style={{ background: 'var(--surface-light)', padding: '15px', borderRadius: '12px', border: '1px solid var(--glass-border)', marginTop: '10px' }}>
+        <div style={{ background: 'var(--surface-light)', padding: '15px', borderRadius: 'var(--radius-control)', border: '1px solid var(--glass-border)', marginTop: '10px' }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
                 <div>
                     <label className="text-muted text-xs mb-4 block" htmlFor={`cardio-time-${exerciseInstanceId}-${set.id}`}>Durata (min)</label>
@@ -29,7 +29,7 @@ export default function SessionCardioFields({ set, exerciseInstanceId, exIndex, 
                         value={set.time || ''} 
                         onChange={val => handleCardioChange('time', val)}
                         placeholder="es. 30"
-                        className="w-full bg-black-20 border-glass text-white p-8 rounded-8"
+                        className="w-full bg-black-20 border-glass text-white p-8 standard-corners"
                         style={{ fontSize: '16px', boxSizing: 'border-box' }}
                     />
                 </div>
@@ -42,7 +42,7 @@ export default function SessionCardioFields({ set, exerciseInstanceId, exIndex, 
                         value={set.distance || ''} 
                         onChange={val => handleCardioChange('distance', val)}
                         placeholder="es. 5.2"
-                        className="w-full bg-black-20 border-glass text-white p-8 rounded-8"
+                        className="w-full bg-black-20 border-glass text-white p-8 standard-corners"
                         style={{ fontSize: '16px', boxSizing: 'border-box' }}
                     />
                 </div>
@@ -55,7 +55,7 @@ export default function SessionCardioFields({ set, exerciseInstanceId, exIndex, 
                         value={set.speed || ''} 
                         onChange={val => { const id = set.id; if (id) onUpdateSet(exIndex, id, 'speed', val); }}
                         placeholder="es. 10.5"
-                        className="w-full bg-black-20 border-glass text-white p-8 rounded-8"
+                        className="w-full bg-black-20 border-glass text-white p-8 standard-corners"
                         style={{ fontSize: '16px', boxSizing: 'border-box' }}
                     />
                 </div>
@@ -68,7 +68,7 @@ export default function SessionCardioFields({ set, exerciseInstanceId, exIndex, 
                         value={set.incline || ''} 
                         onChange={val => { const id = set.id; if (id) onUpdateSet(exIndex, id, 'incline', val); }}
                         placeholder="es. 2.0"
-                        className="w-full bg-black-20 border-glass text-white p-8 rounded-8"
+                        className="w-full bg-black-20 border-glass text-white p-8 standard-corners"
                         style={{ fontSize: '16px', boxSizing: 'border-box' }}
                     />
                 </div>
@@ -82,7 +82,7 @@ export default function SessionCardioFields({ set, exerciseInstanceId, exIndex, 
                     value={set.kcal || ''} 
                     onChange={val => { const id = set.id; if (id) onUpdateSet(exIndex, id, 'kcal', val); }}
                     placeholder="es. 350"
-                    className="w-full bg-black-20 border-glass text-white p-8 rounded-8"
+                    className="w-full bg-black-20 border-glass text-white p-8 standard-corners"
                     style={{ fontSize: '16px', boxSizing: 'border-box' }}
                 />
             </div>

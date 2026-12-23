@@ -185,7 +185,7 @@ export const NutritionConflictDialog: React.FC<Props> = ({
           background: 'var(--surface-color)',
           color: 'var(--text-main)',
           border: '1px solid var(--glass-border)',
-          borderRadius: '1rem',
+          borderRadius: 'var(--radius-control)',
           boxShadow: 'none'
         }}
       >

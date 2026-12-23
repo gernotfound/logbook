@@ -101,7 +101,8 @@
 .exercise-muscle-search-wrap input:focus-visible,
 .exercise-weight-input input:focus-visible {
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 2px var(--primary-soft);
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
 }
 
 .exercise-search-clear,
@@ -149,7 +150,7 @@
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--glass-border);
-  border-radius: 1.0625rem;
+  border-radius: var(--radius-control);
   background: var(--surface-color);
 }
 
@@ -185,7 +186,7 @@
   width: 2.25rem;
   height: 2.25rem;
   place-items: center;
-  border-radius: .6875rem;
+  border-radius: var(--radius-control);
   background: var(--surface-light);
   color: var(--primary-color);
 }
@@ -228,7 +229,7 @@
 
 .exercise-empty-state {
   padding: 1.25rem .75rem;
-  border-radius: 1.0625rem;
+  border-radius: var(--radius-control);
   background: var(--surface-color);
   color: var(--text-muted);
   font-size: var(--font-size-meta);
@@ -271,7 +272,7 @@
   gap: .625rem;
   padding: .6875rem;
   border: 1px solid var(--glass-border);
-  border-radius: 1.0625rem;
+  border-radius: var(--radius-control);
   background: var(--surface-light);
 }
 
@@ -287,7 +288,7 @@
   place-items: center;
   padding: .75rem .625rem .375rem;
   overflow: hidden;
-  border-radius: .9375rem;
+  border-radius: var(--radius-control);
   background: var(--surface-color);
 }
 
@@ -337,7 +338,7 @@
 .exercise-detail-fact {
   min-width: 0;
   padding: .625rem;
-  border-radius: .75rem;
+  border-radius: var(--radius-control);
   background: var(--surface-light);
 }
 
@@ -365,7 +366,7 @@
 .exercise-detail-notes {
   padding: .75rem;
   border: 1px solid var(--glass-border);
-  border-radius: .875rem;
+  border-radius: var(--radius-control);
   background: var(--surface-color);
 }
 
@@ -406,7 +407,7 @@
 .exercise-editor {
   padding: .8125rem;
   border: 1px solid var(--primary-color);
-  border-radius: 1.25rem;
+  border-radius: var(--radius-control);
   background: var(--surface-color);
 }
 
@@ -489,7 +490,7 @@
   min-height: 2.75rem;
   padding: .375rem;
   border: 1px solid var(--glass-border);
-  border-radius: .75rem;
+  border-radius: var(--radius-control);
   background: var(--surface-light);
   color: var(--text-muted);
   font: inherit;
@@ -624,7 +625,7 @@
   gap: .625rem;
   padding: .6875rem;
   border: 1px solid var(--glass-border);
-  border-radius: 1.0625rem;
+  border-radius: var(--radius-control);
   background: var(--surface-light);
 }
 
@@ -640,7 +641,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: .3125rem;
   padding: .1875rem;
-  border-radius: .75rem;
+  border-radius: var(--radius-control);
   background: var(--surface-color);
 }
 
@@ -649,7 +650,7 @@
   min-height: 2.75rem;
   padding: .375rem .625rem;
   border: 0;
-  border-radius: .5625rem;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-muted);
   font: inherit;
@@ -692,7 +693,7 @@
   gap: .375rem;
   padding: .5rem;
   border: 1px solid var(--glass-border);
-  border-radius: .6875rem;
+  border-radius: var(--radius-control);
   background: var(--surface-color);
   color: var(--text-main);
   font: inherit;
@@ -730,7 +731,7 @@
 .exercise-muscle-empty {
   grid-column: 1 / -1;
   padding: .75rem;
-  border-radius: .6875rem;
+  border-radius: var(--radius-control);
   background: var(--surface-color);
   color: var(--text-muted);
   font-size: var(--font-size-secondary);
@@ -741,7 +742,7 @@
   min-width: 0;
   padding: .5rem .5rem .25rem;
   overflow: hidden;
-  border-radius: .9375rem;
+  border-radius: var(--radius-control);
   background: var(--surface-color);
 }
 

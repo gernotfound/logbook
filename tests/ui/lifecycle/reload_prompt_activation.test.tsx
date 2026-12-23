@@ -411,7 +411,7 @@ describe('PWA reload activation and data barriers', () => {
     await act(async () => fail(new Error('Il browser non ha completato l’aggiornamento.')));
     expect(screen.getByRole('button', { name: 'Riprova aggiornamento' }).textContent).toBe('Riprova');
     expect(screen.getByRole('button', { name: 'Riprova aggiornamento' })).toHaveProperty('disabled', false);
-    expect(screen.getByText('Il browser non ha completato l’aggiornamento.').classList.contains('ui-reload-prompt-2')).toBe(true);
+    expect(screen.getByText('Il browser non ha completato l’aggiornamento.').classList.contains('ui-reload-prompt-error')).toBe(true);
     expect(screen.queryByRole('progressbar')).toBeNull();
   });
 

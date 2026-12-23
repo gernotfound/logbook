@@ -67,20 +67,6 @@
         grid-template-columns: minmax(0, 1fr);
     }
 
-    :is(#view-data, .kinde-measurement-history) .history-period-button {
-        width: 100%;
-    }
-
-    :is(#view-data, .kinde-measurement-history) .history-year-picker,
-    :is(#view-data, .kinde-measurement-history) .history-calendar-panel {
-        padding: .75rem;
-    }
-
-    :is(#view-data, .kinde-measurement-history) .history-month-nav {
-        gap: .25rem;
-    }
-
-    :is(#view-data, .kinde-measurement-history) .history-month-name,
     :is(#view-data, .kinde-measurement-history) .history-month-summary strong {
         font-size: var(--font-size-secondary);
     }

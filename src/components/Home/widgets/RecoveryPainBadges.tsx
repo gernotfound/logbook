@@ -35,7 +35,7 @@ export function RecoveryPainBadges({ activePains, expanded, id, onTogglePain }: 
                                 border: '1px solid var(--danger-color)',
                                 color: 'var(--danger-color)',
                                 padding: '4px 10px',
-                                borderRadius: '8px',
+                                borderRadius: 'var(--radius-control)',
                                 fontSize: 'var(--font-size-meta)',
                                 fontWeight: 600
                             }}

@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Scale } from 'lucide-react';
 import type { HomeViewState } from '../../hooks/useHomeView';
 import HomeChartLoading from './HomeChartLoading';
+import { ChartPeriodControl } from '../UI/ChartPeriodControl';
 
 const WeightChart = lazy(() => import('./WeightChart'));
 
@@ -25,22 +26,8 @@ export default function HomeWeightTrendCard({ chartData, weightStats, weightPeri
                         <h2>Trend peso corporeo</h2>
                     </div>
 
-                    {/* Period Selector Tabs */}
-                    <div className="chart-period-control" role="group" aria-label="Periodo del peso corporeo">
-                        {PERIOD_OPTIONS.map(p => {
-                            const isActive = weightPeriod === p.id;
-                            return (
-                                <button
-                                    key={p.id}
-                                    type="button"
-                                    onClick={() => setWeightPeriod(p.id)}
-                                    aria-pressed={isActive}
-                                >
-                                    {p.label}
-                                </button>
-                            );
-                        })}
-                    </div>
+                    <ChartPeriodControl label="Periodo del peso corporeo" options={PERIOD_OPTIONS}
+                        value={weightPeriod} onChange={setWeightPeriod} />
                 </div>
 
                 <div className="home-chart-canvas">
@@ -63,7 +50,7 @@ export default function HomeWeightTrendCard({ chartData, weightStats, weightPeri
                         </p>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '8px' }}>
                             {weightStats.recentWeeklyAverages.map(point => (
-                                <div key={point.weekStart} style={{ padding: '10px', borderRadius: '8px', background: 'var(--surface-light)', border: '1px solid var(--glass-border)' }}>
+                                <div key={point.weekStart} style={{ padding: '10px', borderRadius: 'var(--radius-card)', background: 'var(--surface-light)', border: '1px solid var(--glass-border)' }}>
                                     <span className="text-xs home-muted">{point.label}</span>
                                     <strong style={{ display: 'block' }}>{point.averageWeightKg.toFixed(1)} kg</strong>
                                     <span className="text-xs home-muted">{point.recordedDaysCount}/{point.daysConsidered} giorni</span>

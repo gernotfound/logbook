@@ -56,12 +56,12 @@ export const ConsentOverlay: React.FC = () => {
     };
 
     return (
-        <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="ui-consent-overlay-1" style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 99999, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "1rem", overflowY: "auto" }}>
-            <div className="ui-consent-overlay-2" style={{ maxWidth: "37.5rem", width: "100%", marginTop: "auto", marginBottom: "auto", padding: "1.5rem", display: "flex", flexDirection: "column", gap: "1.25rem" }}>
-                <h2 id={titleId} className="ui-consent-overlay-3" style={{ margin: 0 }}>
+        <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="ui-consent-overlay-backdrop" style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 99999, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "1rem", overflowY: "auto" }}>
+            <div className="ui-consent-overlay-panel" style={{ maxWidth: "37.5rem", width: "100%", marginTop: "auto", marginBottom: "auto", padding: "1.5rem", display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+                <h2 id={titleId} className="ui-consent-overlay-title" style={{ margin: 0 }}>
                     Aggiornamento Termini e Privacy
                 </h2>
-                <p className="ui-consent-overlay-4" style={{ margin: 0, lineHeight: "1.5" }}>
+                <p className="ui-consent-overlay-intro" style={{ margin: 0, lineHeight: "1.5" }}>
                     Prima di continuare a utilizzare TheLogBook, leggi i documenti legali e indica separatamente le scelte richieste per i trattamenti basati sul consenso.
                 </p>
 
@@ -83,27 +83,27 @@ export const ConsentOverlay: React.FC = () => {
                             onChange={(e) => setAcceptedTerms(e.target.checked)}
                             style={{ width: "1.25rem", height: "1.25rem", accentColor: "var(--primary-color)", marginTop: "0.125rem", flexShrink: 0 }}
                         />
-                        <span className="ui-consent-overlay-5" style={{ lineHeight: "1.4" }}>
-                            Ho letto l'<button className="btn-link ui-consent-overlay-7" style={{ padding: 0, textDecoration: "underline", cursor: "pointer" }} onClick={(e) => { e.preventDefault(); setShowPrivacy(true); }}>Informativa sulla Privacy</button> e accetto i <button className="btn-link ui-consent-overlay-6" style={{ padding: 0, textDecoration: "underline", cursor: "pointer" }} onClick={(e) => { e.preventDefault(); setShowTerms(true); }}>Termini e Condizioni</button>.
+                        <span className="ui-consent-overlay-terms-copy" style={{ lineHeight: "1.4" }}>
+                            Ho letto l'<button className="btn-link ui-consent-overlay-legal-link" style={{ padding: 0, textDecoration: "underline", cursor: "pointer" }} onClick={(e) => { e.preventDefault(); setShowPrivacy(true); }}>Informativa sulla Privacy</button> e accetto i <button className="btn-link ui-consent-overlay-legal-link" style={{ padding: 0, textDecoration: "underline", cursor: "pointer" }} onClick={(e) => { e.preventDefault(); setShowTerms(true); }}>Termini e Condizioni</button>.
                         </span>
                     </label>
 
                     {/* Consenso esplicito per i dati salute */}
-                    <label className="ui-consent-overlay-8" style={{ display: "flex", alignItems: "flex-start", gap: "0.75rem", cursor: "pointer", padding: "1rem" }}>
+                    <label className="ui-consent-overlay-health-choice" style={{ display: "flex", alignItems: "flex-start", gap: "0.75rem", cursor: "pointer", padding: "1rem" }}>
                         <input
                             type="checkbox"
                             checked={acceptedHealth}
                             onChange={(e) => setAcceptedHealth(e.target.checked)}
                             style={{ width: "1.25rem", height: "1.25rem", accentColor: "var(--primary-color)", marginTop: "0.125rem", flexShrink: 0 }}
                         />
-                        <span className="ui-consent-overlay-9" style={{ lineHeight: "1.4" }}>
+                        <span className="ui-consent-overlay-health-copy" style={{ lineHeight: "1.4" }}>
                             <strong>Consenso esplicito dati salute (Art. 9 GDPR):</strong> Acconsento al trattamento dei miei dati relativi alla salute (peso, misure corporee, parametri di allenamento e alimentazione) per le finalità esclusive di tracciamento e fornitura del servizio descritte nell'Informativa sulla Privacy. Questo consenso è essenziale per il funzionamento dell'app.
                         </span>
                     </label>
                 </div>
 
                 <button
-                    className="btn btn-primary ui-consent-overlay-10"
+                    className="btn btn-primary ui-consent-overlay-accept"
                     disabled={!confirmedAdult || !acceptedTerms || !acceptedHealth || isSaving}
                     onClick={handleAccept}
                     style={{ padding: "0.875rem", marginTop: "0.625rem" }}
@@ -111,20 +111,20 @@ export const ConsentOverlay: React.FC = () => {
                     {isSaving ? 'Salvataggio...' : 'Accetta e continua'}
                 </button>
 
-                <div className="ui-consent-overlay-11" style={{ marginTop: "1.25rem", paddingTop: "1.25rem" }}>
-                    <p className="ui-consent-overlay-12" style={{ margin: "0 0 0.75rem 0" }}>
+                <div className="ui-consent-overlay-rights" style={{ marginTop: "1.25rem", paddingTop: "1.25rem" }}>
+                    <p className="ui-consent-overlay-rights-copy" style={{ margin: "0 0 0.75rem 0" }}>
                         Se non desideri accettare, puoi comunque esercitare i tuoi diritti sui dati:
                     </p>
-                    <p className="ui-consent-overlay-12" style={{ margin: "0 0 0.75rem 0" }}>Il file JSON esportato non è cifrato e, se il cloud non è disponibile, può contenere soltanto i dati locali. Conservalo in un luogo protetto.</p>
+                    <p className="ui-consent-overlay-rights-copy" style={{ margin: "0 0 0.75rem 0" }}>Il file JSON esportato non è cifrato e, se il cloud non è disponibile, può contenere soltanto i dati locali. Conservalo in un luogo protetto.</p>
                     <div style={{ display: "flex", flexDirection: "column", gap: "0.625rem" }}>
                         <button
-                            className="btn ui-consent-overlay-13"
+                            className="btn ui-consent-overlay-backup"
                             onClick={() => void handleExportBackup()}
                             disabled={exportingData}
                         >
                             <span aria-hidden="true">📥</span> {exportingData ? 'Preparazione backup…' : (isGuest ? 'Backup JSON dei dati locali' : 'Backup JSON dei tuoi dati')}
                         </button>
-                        <button className="btn ui-consent-overlay-14"  onClick={handleDeleteAccount}>
+                        <button className="btn ui-consent-overlay-delete"  onClick={handleDeleteAccount}>
                             <Trash2 size={16} aria-hidden="true" /> {isGuest ? 'Elimina dati locali' : 'Elimina account permanentemente'}
                         </button>
                     </div>

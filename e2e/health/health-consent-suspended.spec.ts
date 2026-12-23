@@ -118,7 +118,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect.poll(() => guestArchiveEntries(page)).toBe(0);
     // The independently stored vault control must be erased as well as the IDB mirror and device key.
     await expect.poll(() => page.evaluate(() => localStorage.getItem('logbook:v2:guest:secure-vault-control'))).toBeNull();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
 
     await enterGuestMode(page);

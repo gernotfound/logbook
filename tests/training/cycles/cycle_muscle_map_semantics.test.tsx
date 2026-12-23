@@ -38,7 +38,7 @@ describe('CycleMuscleMap anatomical summary', () => {
         expect(svg.getAttribute('aria-describedby')).toBe(legend.id);
         const pathId = GROUP_MAP.chest_upper[0];
         const highlightedPath = container.querySelector<SVGPathElement>(`[data-muscle-path="${pathId}"]`);
-        expect(highlightedPath?.style.fill).toBe('var(--primary-color)');
+        expect(highlightedPath?.style.fill).toBe('var(--muscle-active)');
     });
 
     it('preserves the original primary/secondary legend for other MuscleModel consumers', () => {

@@ -1,37 +1,33 @@
 /* Theme-aware presentation for shared interface components. */
-.ui-consent-overlay-1 { background-color: var(--surface-color); backdrop-filter: none; }
-.ui-consent-overlay-2 { background-color: var(--surface-color); border: 1px solid var(--glass-border); border-radius: 1rem; }
-.ui-consent-overlay-3 { color: var(--text-main); }
-.ui-consent-overlay-4 { color: var(--text-muted); font-size: var(--font-size-body); }
-.ui-consent-overlay-5 { font-size: var(--font-size-body); color: var(--text-main); }
-.ui-consent-overlay-6 { background: none; border: none; color: var(--primary-color); font-size: var(--font-size-body); }
-.ui-consent-overlay-7 { background: none; border: none; color: var(--primary-color); font-size: var(--font-size-body); }
-.ui-consent-overlay-8 { border: 0.125rem solid var(--danger-color); border-radius: 0.75rem; background-color: var(--danger-soft); }
-.ui-consent-overlay-9 { font-size: var(--font-size-body); color: var(--text-main); }
-.ui-consent-overlay-10 { font-size: var(--font-size-control); }
-.ui-consent-overlay-11 { border-top: 1px solid var(--glass-border); }
-.ui-consent-overlay-12 { color: var(--text-muted); font-size: var(--font-size-secondary); }
-.ui-consent-overlay-13 { background: var(--surface-light); color: var(--text-main); border: 1px solid var(--glass-border); }
-.ui-consent-overlay-14 { background: var(--danger-soft); color: var(--danger-color); border: 1px solid var(--danger-color); }
-.ui-error-boundary-1 { background: var(--bg-color); color: var(--text-main); }
-.ui-error-boundary-2 { color: var(--danger-color); }
-.ui-error-boundary-3 { color: var(--text-muted); }
-.ui-error-boundary-4 { background: transparent; border: 1px solid var(--danger-color); color: var(--danger-color); font-size: var(--font-size-secondary); }
-.ui-global-dialog-1 { background-color: var(--bg-color); backdrop-filter: none; }
-.ui-global-dialog-2 { background: var(--surface-color); border: 1px solid var(--glass-border); box-shadow: none; border-radius: 1rem; }
-.ui-global-dialog-3 { color: var(--text-main); }
-.ui-global-dialog-4 { color: var(--success-color); }
-.ui-global-dialog-5 { background: var(--success-color); color: var(--on-success); }
-.ui-global-dialog-6 { background: transparent; color: var(--text-main); }
-.ui-global-dialog-7 { color: var(--text-muted); }
-.ui-global-dialog-8 { background: var(--surface-light); color: var(--text-main); }
-.ui-global-dialog-9 { color: var(--danger-color); border-color: var(--danger-color); }
-.ui-global-dialog-10 { background: transparent; color: var(--text-main); }
-.ui-global-dialog-11 { color: var(--text-muted); }
-.ui-global-dialog-12 { background: var(--surface-light); color: var(--text-main); }
+.ui-consent-overlay-backdrop { background-color: var(--surface-color); backdrop-filter: none; }
+.ui-consent-overlay-panel { background-color: var(--surface-color); border: 1px solid var(--glass-border); border-radius: var(--radius-control); }
+.ui-consent-overlay-title { color: var(--text-main); }
+.ui-consent-overlay-intro { color: var(--text-muted); font-size: var(--font-size-body); }
+.ui-consent-overlay-terms-copy { font-size: var(--font-size-body); color: var(--text-main); }
+.ui-consent-overlay-legal-link { background: none; border: none; color: var(--primary-color); font-size: var(--font-size-body); }
+.ui-consent-overlay-health-choice { border: 0.125rem solid var(--danger-color); border-radius: var(--radius-control); background-color: var(--danger-soft); }
+.ui-consent-overlay-health-copy { font-size: var(--font-size-body); color: var(--text-main); }
+.ui-consent-overlay-accept { font-size: var(--font-size-control); }
+.ui-consent-overlay-rights { border-top: 1px solid var(--glass-border); }
+.ui-consent-overlay-rights-copy { color: var(--text-muted); font-size: var(--font-size-secondary); }
+.ui-consent-overlay-backup { background: var(--surface-light); color: var(--text-main); border: 1px solid var(--glass-border); }
+.ui-consent-overlay-delete { background: var(--danger-soft); color: var(--danger-color); border: 1px solid var(--danger-color); }
+.ui-error-boundary-page { background: var(--bg-color); color: var(--text-main); }
+.ui-error-boundary-title { color: var(--danger-color); }
+.ui-error-boundary-description { color: var(--text-muted); }
+.ui-error-boundary-reset { background: transparent; border: 1px solid var(--danger-color); color: var(--danger-color); font-size: var(--font-size-secondary); }
+.ui-global-dialog-backdrop { background-color: var(--bg-color); backdrop-filter: none; }
+.ui-global-dialog-panel { background: var(--surface-color); border: 1px solid var(--glass-border); box-shadow: none; border-radius: var(--radius-control); }
+.ui-global-dialog-title { color: var(--text-main); }
+.ui-global-dialog-success-message { color: var(--success-color); }
+.ui-global-dialog-safe-exit { background: var(--success-color); color: var(--on-success); }
+.ui-global-dialog-cancel-action { background: transparent; color: var(--text-main); }
+.ui-global-dialog-message { color: var(--text-muted); }
+.ui-global-dialog-secondary-action { background: var(--surface-light); color: var(--text-main); }
+.ui-global-dialog-danger-action { color: var(--danger-color); border-color: var(--danger-color); }
 .auth-entry { display: flex; flex: 0 0 auto; flex-direction: column; align-items: center; width: 100%; min-width: 0; }
 .auth-entry-title { color: var(--primary-color); font-size: var(--font-size-brand-title); font-weight: 800; text-align: center; margin-bottom: 1.25rem; flex-shrink: 0; }
-.ui-login-box-1 { background: var(--surface-color); backdrop-filter: none; border-radius: 1.25rem; border: 1px solid var(--glass-border); box-shadow: none; }
+.ui-login-box-card { background: var(--surface-color); backdrop-filter: none; border-radius: var(--radius-control); border: 1px solid var(--glass-border); box-shadow: none; }
 
 .auth-login-card {
     width: 100%;
@@ -226,7 +222,7 @@
     gap: 0.25rem;
     padding: 0.25rem;
     margin-bottom: 1rem;
-    border-radius: 0.75rem;
+    border-radius: var(--radius-control);
     background: var(--surface-light);
     border: 1px solid var(--glass-border);
 }
@@ -234,7 +230,7 @@
     min-width: 0;
     min-height: 2.75rem;
     border: 1px solid transparent;
-    border-radius: 0.5rem;
+    border-radius: var(--radius-control);
     background: transparent;
     color: var(--text-muted);
     font: inherit;
@@ -303,8 +299,8 @@
     .auth-login-card { padding: 1rem; }
 }
 
-.ui-reload-prompt-1 { font-size: var(--font-size-control); color: var(--text-main); }
-.ui-reload-prompt-2 { color: var(--danger-color); }
+.ui-reload-prompt-title { font-size: var(--font-size-control); color: var(--text-main); }
+.ui-reload-prompt-error { color: var(--danger-color); }
 .reload-prompt-progress {
     position: relative;
     display: grid;
@@ -321,10 +317,37 @@
 @media (prefers-reduced-motion: reduce) {
     .reload-prompt-progress__value { transition: none; }
 }
-.ui-reload-prompt-3 { font-size: var(--font-size-body); }
-.ui-reload-prompt-4 { font-size: var(--font-size-body); }
+.ui-reload-prompt-action { font-size: var(--font-size-body); }
 
 
 .btn-warning { background: var(--warning-color); border-color: var(--warning-color); color: var(--on-warning); }
 .dialog-overlay { padding: max(1rem,env(safe-area-inset-top,0px)) 1rem max(1rem,env(safe-area-inset-bottom,0px)); }
 @media (max-width: 380px) { .nav-item { font-size: var(--font-size-micro); } }
+
+.reload-prompt-toast {
+    position: fixed;
+    bottom: var(--notice-bottom);
+    left: 0;
+    right: 0;
+    margin: 0 auto;
+    width: calc(100% - 1.5rem);
+    max-width: 35rem;
+    background: var(--surface-color);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    padding: 0.875rem 1rem;
+    z-index: 10002;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.reload-prompt-actions { display: flex; gap: 0.5rem; }
+
+@media (max-width: 23.75rem) {
+    .reload-prompt-toast { flex-direction: column; align-items: stretch; }
+    .reload-prompt-actions { justify-content: flex-end; }
+    .reload-prompt-actions .btn { flex: 1; }
+    .nav-item { font-size: var(--font-size-micro); }
+}

@@ -82,7 +82,7 @@ export const FoodItemRow: React.FC<FoodItemRowProps> = ({
 
             {/* Quick Add buttons */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 'var(--font-size-micro)', color: 'var(--text-muted)' }}>+ Aggiungi a:</span>
+                <span className="text-micro text-muted">+ Aggiungi a:</span>
                 {mealTypes.map(mt => (
                     <button 
                         key={mt}

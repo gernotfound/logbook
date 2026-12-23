@@ -1,7 +1,6 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { useEffect } from 'react';
-import { useAppearanceStore } from '../../store/useAppearanceStore';
 import { KindeCandidateSettings } from './KindeCandidateSettings';
 
 vi.mock('../../store/useAppStore', () => ({
@@ -12,8 +11,6 @@ vi.mock('../../hooks/usePWAInstall', () => ({
 }));
 
 describe('Kinde owner Settings', () => {
-    afterEach(() => { act(() => { useAppearanceStore.setState({ preference: 'system', resolvedTheme: 'light' }); }); });
-
     it('uses device-only appearance without guest business state and keeps account management available', () => {
         const onBack = vi.fn();
         const onLogout = vi.fn().mockResolvedValue(undefined);
@@ -26,8 +23,8 @@ describe('Kinde owner Settings', () => {
         expect(onLogout).toHaveBeenCalledOnce();
         fireEvent.click(screen.getByRole('button', { name: 'Torna alle impostazioni' }));
         fireEvent.click(screen.getByRole('button', { name: /Aspetto e applicazione/ }));
-        fireEvent.click(screen.getByRole('radio', { name: 'Scuro' }));
-        expect(useAppearanceStore.getState().preference).toBe('dark');
+        expect(screen.queryByRole('radio', { name: /Sistema|Chiaro|Scuro/ })).toBeNull();
+        expect(screen.getByRole('button', { name: /Cerca aggiornamenti/ })).toBeDefined();
         fireEvent.click(screen.getByRole('button', { name: 'Torna alle impostazioni' }));
         fireEvent.click(screen.getByRole('button', { name: 'Torna alla Home' }));
         expect(onBack).toHaveBeenCalledOnce();

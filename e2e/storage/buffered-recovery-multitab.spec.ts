@@ -164,7 +164,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByRole('region', { name: 'Copie di recupero' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Esamina copie sul dispositivo' }).click();
     await expect(page.getByText('Nessuna testimonianza indipendente disponibile.')).toBeVisible();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
   });
 }

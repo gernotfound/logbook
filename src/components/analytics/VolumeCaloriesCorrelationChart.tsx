@@ -17,6 +17,7 @@ import {
 import { ChartNoAxesCombined } from 'lucide-react';
 import { useChartAppearance } from '../../hooks/useChartAppearance';
 import { useAnalyticsWorker } from '../../hooks/useAnalyticsWorker';
+import { ChartPeriodControl } from '../UI/ChartPeriodControl';
 import { ANALYTICS_WEEK_PERIOD_OPTIONS, formatWeeklyVolumeTooltip, formatWeekIntervalTooltip, formatVolumeAxisTick } from './analyticsChartPresentation';
 import type { WorkoutSession, NutritionDay, Exercise } from '../../types';
 import type { VolumeCaloriesPoint, VolumeCaloriesCorrelationStats } from '../../lib/calc/analytics';
@@ -109,9 +110,9 @@ export default function VolumeCaloriesCorrelationChart({
           label: 'Volume di allenamento (kg)',
           data: points.map(p => p.volumeKg),
           yAxisID: 'yVolume',
-          backgroundColor: colors.primary,
-          hoverBackgroundColor: colors.primary,
-          borderColor: colors.primary,
+          backgroundColor: colors.mixedBar,
+          hoverBackgroundColor: colors.mixedBar,
+          borderColor: colors.mixedBar,
           borderWidth: 1.5,
           borderRadius: 5,
           borderSkipped: false,
@@ -122,16 +123,16 @@ export default function VolumeCaloriesCorrelationChart({
           label: 'Calorie medie giornaliere (kcal)',
           data: points.map(p => (p.avgDailyKcal > 0 ? p.avgDailyKcal : null)),
           yAxisID: 'yCalories',
-          borderColor: colors.warning,
-          backgroundColor: colors.warning,
+          borderColor: colors.mixedLine,
+          backgroundColor: colors.mixedLine,
           borderWidth: 2.5,
           pointRadius: 4,
           pointHoverRadius: 6,
           pointBackgroundColor: colors.surface,
-          pointBorderColor: colors.warning,
+          pointBorderColor: colors.mixedLine,
           pointBorderWidth: 2,
           pointHoverBackgroundColor: colors.surface,
-          pointHoverBorderColor: colors.warning,
+          pointHoverBorderColor: colors.mixedLine,
           pointHoverBorderWidth: 3,
           tension: 0.35,
           spanGaps: true,
@@ -161,7 +162,7 @@ export default function VolumeCaloriesCorrelationChart({
           align: 'end' as const,
           labels: {
             color: colors.muted,
-            font: { size: 11 },
+            font: { size: 12 },
             boxWidth: 12,
             boxHeight: 12,
             usePointStyle: true,
@@ -205,8 +206,8 @@ export default function VolumeCaloriesCorrelationChart({
           beginAtZero: true,
           grid: { color: colors.grid },
           ticks: {
-            color: colors.primary,
-            font: { size: 11 },
+            color: colors.muted,
+            font: { size: 12 },
             callback: val => {
               return formatVolumeAxisTick(val);
             }
@@ -218,14 +219,14 @@ export default function VolumeCaloriesCorrelationChart({
           beginAtZero: true,
           grid: { drawOnChartArea: false },
           ticks: {
-            color: colors.warning,
-            font: { size: 11 },
+            color: colors.muted,
+            font: { size: 12 },
             callback: val => `${Number(val)} kcal`
           }
         },
         x: {
           grid: { display: false },
-          ticks: { color: colors.muted, font: { size: 11 } }
+          ticks: { color: colors.muted, font: { size: 12 } }
         }
       }
     };
@@ -244,9 +245,8 @@ export default function VolumeCaloriesCorrelationChart({
           )}
           {!isCalculating && !calcError && <p className="analytics-insight">{stats.correlationInsight}</p>}
         </div>
-        <div className="chart-period-control" role="group" aria-label="Periodo della correlazione volume e calorie">
-          {ANALYTICS_WEEK_PERIOD_OPTIONS.map(p => <button key={p.id} type="button" aria-pressed={selectedWeeks === p.id} onClick={() => setSelectedWeeks(p.id)}>{p.label}</button>)}
-        </div>
+        <ChartPeriodControl label="Periodo della correlazione volume e calorie" options={ANALYTICS_WEEK_PERIOD_OPTIONS}
+          value={selectedWeeks} onChange={setSelectedWeeks} />
       </div>
       {isCalculating && <div className="analytics-loading" role="status"><div className="spinner" />Aggiornamento grafico...</div>}
       <div className="home-chart-canvas">

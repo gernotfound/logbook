@@ -1,3 +1,4 @@
+import './history-calendar.css';
 import { CalendarRange, ChevronLeft, ChevronRight } from 'lucide-react';
 import { getCalendarMonthGrid } from '../../lib/utils/date';
 import { HISTORY_MONTH_NAMES, dayLabel, historyMonthKey, monthLabel } from '../../lib/utils/historyCalendar';

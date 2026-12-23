@@ -214,17 +214,19 @@ describe('Viewport CSS and source conformance', () => {
         });
 
         it('1.2: the rendered home grid uses shrinkable columns and a mobile single-column breakpoint', () => {
-            const homeGrid = globalCss.match(/\.home-bento-grid\s*\{([^}]+)\}/);
+            const homeCss = fs.readFileSync(path.resolve(__dirname, '../../../src/components/Home/home.css'), 'utf8');
+            const homeGrid = homeCss.match(/\.home-bento-grid\s*\{([^}]+)\}/);
             expect(homeGrid, 'Must define the home-bento-grid used by HomeView').not.toBeNull();
             expect(homeGrid![1]).toMatch(/display:\s*grid/);
             expect(homeGrid![1]).toMatch(/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
 
-            const mobile = globalCss.match(/@media\s*\(max-width:\s*30rem\)\s*\{\s*\.home-bento-grid\s*\{([^}]+)\}/);
+            const mobile = homeCss.match(/@media\s*\(max-width:\s*30rem\)\s*\{\s*\.home-bento-grid\s*\{([^}]+)\}/);
             expect(mobile, 'Must collapse the actual home grid on narrow screens').not.toBeNull();
             expect(mobile![1]).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
 
             const homeDashboard = fs.readFileSync(path.resolve(__dirname, '../../../src/components/Home/HomeDashboard.tsx'), 'utf8');
             expect(homeDashboard).toContain('className="home-bento-grid"');
+            expect(homeDashboard).toContain("import './home.css'");
             for (const adapter of ['HomeView', 'KindeCandidateHome']) {
                 const source = fs.readFileSync(path.resolve(__dirname, `../../../src/components/Home/${adapter}.tsx`), 'utf8');
                 expect(source).toContain('<HomeDashboard');

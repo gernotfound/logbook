@@ -95,9 +95,9 @@ for (const scenario of cases) {
     try {
       await page.goto('/');
       expect(entryBlocked).toBe(true);
-      const theme = scenario.preference === 'system' ? scenario.system : scenario.preference;
+      const theme = 'dark';
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-      await expect(page.locator('html')).toHaveAttribute('data-theme-preference', scenario.preference);
+      expect(await page.evaluate(() => localStorage.getItem('logbook:appearance:v1'))).toBe(scenario.preference);
       const initial = page.locator('#initial-loader');
       await expect(initial).toBeVisible();
       await expect(initial).toHaveCSS('position', 'fixed');
@@ -108,10 +108,10 @@ for (const scenario of cases) {
       )).toBe(true);
       const bootstrap = await sample(page, '#initial-loader');
       expectFits(bootstrap, scenario);
-      const foreground = theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)';
-      expect(bootstrap.background).toBe(theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)');
+      const foreground = 'rgb(255, 255, 255)';
+      expect(bootstrap.background).toBe('rgb(0, 0, 0)');
       expect(bootstrap.color).toBe(foreground);
-      expect(bootstrap.filter).toBe(theme === 'light' ? 'invert(1)' : 'none');
+      expect(bootstrap.filter).toBe('none');
       expect(bootstrap.weight).toBe('800');
       expect(bootstrap.text).toBe('CARICAMENT');
       if (scenario.motion === 'reduce') {
@@ -136,7 +136,7 @@ for (const scenario of cases) {
       await expect(lazy).toBeVisible();
       await expect(lazy).toHaveAttribute('aria-busy', 'true');
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-      await expect(page.locator('html')).toHaveAttribute('data-theme-preference', scenario.preference);
+      expect(await page.evaluate(() => localStorage.getItem('logbook:appearance:v1'))).toBe(scenario.preference);
       await expect.poll(() => lazy.locator('img.brand-loading-screen__mascot').evaluate(image =>
         (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0,
       )).toBe(true);
