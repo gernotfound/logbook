@@ -882,7 +882,7 @@ test('P4 confirms account deletion on the requesting device only after terminal 
         await first.getByRole('link', { name: 'Torna a TheLogBook per verificare la ricevuta' }).click();
 
         const verify = first.getByRole('button', { name: 'Verifica la ricevuta di cancellazione' });
-        await first.getByText('Cancellazione account', { exact: true }).click();
+        await first.getByText('Stato della cancellazione', { exact: true }).click();
         await verify.click();
         await expect(first.getByRole('status').filter({ hasText: /cancellazione dell.account è in corso/ })).toBeVisible();
         expect(await readKindeSealedArchive(first, owner)).toBe(retained);

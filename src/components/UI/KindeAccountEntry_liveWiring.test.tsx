@@ -99,17 +99,25 @@ describe('shared Kinde session → candidate account entry', () => {
         expect(screen.getByRole('heading', { level: 2, name: 'Il tuo diario fitness' })).toBeDefined();
         expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
+        await import('./KindeCandidateAccountDeletionPanel');
+        await act(async () => {});
+        expect(screen.queryByText(/cancellazione/i)).toBeNull();
     });
 
-    it('offers receipt recovery in the signed-out candidate without a session or automatic request', async () => {
+    it('offers receipt recovery only after a deletion requested from this browser, without a session or automatic request', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
         const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
             state: 'processing', receipt: 'ab12ab12ab12ab12',
         }, { headers: { 'cache-control': 'no-store' } }));
         vi.stubGlobal('fetch', send);
         try {
+            vi.spyOn(document, 'cookie', 'get').mockReturnValue('');
+            vi.spyOn(navigator.locks, 'request').mockImplementation((async (_name: string, run: () => unknown) => run()) as never);
+            localStorage.setItem('logbook:kinde-account-deletion:v1', JSON.stringify({
+                uid: 'k_' + 'A'.repeat(43), receiptBinding: 'ab12'.repeat(16),
+            }));
             renderAccount();
-            fireEvent.click(await screen.findByText('Cancellazione account', { exact: true }));
+            fireEvent.click(await screen.findByText('Stato della cancellazione', { exact: true }));
             expect(send).not.toHaveBeenCalled();
             expect(screen.queryByRole('button', { name: /Conferma la tua identità per cancellare/ })).toBeNull();
             fireEvent.click(screen.getByRole('button', { name: 'Verifica la ricevuta di cancellazione' }));

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { KindeDeletionReceipt } from '../../lib/auth/kindeCandidateAccountDeletion';
+import { hasRememberedKindeDeletion, type KindeDeletionReceipt } from '../../lib/auth/kindeCandidateAccountDeletion';
 
 const receiptMessage: Record<KindeDeletionReceipt['state'], string> = {
     'not-found': 'Ricevuta non disponibile in questo browser. Lo stato della richiesta non è confermato.',
@@ -12,6 +12,8 @@ export function KindeCandidateAccountDeletionPanel({ sessionBusy, onStart, onVer
     sessionBusy: boolean; onStart?: (confirmed: boolean) => Promise<void>;
     onVerify: () => Promise<{ receipt: KindeDeletionReceipt; localPurgePerformed: boolean }>;
 }) {
+    // Read once: the final receipt stays visible after it clears the marker.
+    const [requestedHere] = useState(hasRememberedKindeDeletion);
     const [confirmed, setConfirmed] = useState(false);
     const [pending, setPending] = useState(false);
     const [status, setStatus] = useState<Awaited<ReturnType<typeof onVerify>> | null>(null);
@@ -37,9 +39,12 @@ export function KindeCandidateAccountDeletionPanel({ sessionBusy, onStart, onVer
         }
     };
 
+    // Without an account here, only someone who asked for a deletion needs this.
+    if (!onStart && !requestedHere) return null;
+
     return (
         <details>
-            <summary className="disclosure-summary">Cancellazione account</summary>
+            <summary className="disclosure-summary">{onStart ? 'Cancellazione account' : 'Stato della cancellazione'}</summary>
             {onStart && <>
                 <p>La cancellazione riguarda i dati e l’accesso al tuo account. Per inviare la richiesta dovrai confermare nuovamente la tua identità.</p>
                 <label>
