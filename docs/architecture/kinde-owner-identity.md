@@ -1,6 +1,6 @@
 # CF-01 / ADR-1 — identità stabile del proprietario Kinde
 
-**Stato:** ADR-1 adottata per la baseline Workers/D1; [CF-01 #1055](https://github.com/gernotfound/logbook/issues/1055) è **chiusa nel perimetro architetturale**, con ADR-1…4 completate. Non autorizza fitness pubblico né prova Kinde/Workers/D1 live. **Ambito:** mapping dell'identità, namespace e cancellazione account; le prove residue di implementazione, runtime e accettazione restano nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
+**Stato:** ADR-1 adottata per la baseline Workers/D1; [CF-01 #1055](https://github.com/gernotfound/logbook/issues/1055) è **chiusa nel perimetro architetturale**, con ADR-1…4 completate. Non autorizza fitness pubblico né prova Kinde/Workers/D1 live. **Ambito:** mapping dell'identità, namespace e cancellazione account; le prove residue di implementazione, runtime e accettazione restano nei [lavori ancora aperti](../operations/current-guide.md#lavori-ancora-aperti).
 
 **Fonti del contratto:** [AGENTS](../../AGENTS.md), [ciclo account](../../.agents/rules/account-lifecycle.md), [archivio cifrato](../../.agents/rules/secure-storage.md), [consenso salute](../../.agents/rules/health-consent.md). Questo documento descrive una scelta tecnica verificabile nel codice; lo stato di D1, Kinde e del browser va rilevato separatamente al momento dell'uso.
 
@@ -46,7 +46,7 @@ Le chiavi mantengono confini distinti: vault/DEK casuale per dispositivo; ADK ca
 - **UID random creato in un mapping separato:** possibile ma richiederebbe una seconda associazione atomica e una sua ricostruzione durabile per erasure. Nel fresh start corrente non aggiunge un beneficio dimostrato rispetto al digest derivato dopo la verifica della coppia firmata.
 - **Subject Kinde in chiaro come UID:** esporrebbe inutilmente l'identificatore provider nei namespace e nei protocolli applicativi.
 
-La resistenza alle collisioni di SHA-256 non è una prova matematica di impossibilità: l'unicità nel database è imposta dalla chiave primaria, mentre l'identità della coppia rimane affidata alla verifica Kinde. Un soggetto compromesso presso l'identity provider, XSS o accesso alla KEK sono minacce differenti, non mitigate dal solo hash. Il modello di linking, le prove tenant (email/password, Google, reset, cambio email, reauth), l'erasure, KEK/ADK e Recovery richiedono ancora evidenze distinte, raccolte nel [piano unico #1063](https://github.com/gernotfound/logbook/issues/1063).
+La resistenza alle collisioni di SHA-256 non è una prova matematica di impossibilità: l'unicità nel database è imposta dalla chiave primaria, mentre l'identità della coppia rimane affidata alla verifica Kinde. Un soggetto compromesso presso l'identity provider, XSS o accesso alla KEK sono minacce differenti, non mitigate dal solo hash. Il modello di linking, le prove tenant (email/password, Google, reset, cambio email, reauth), l'erasure, KEK/ADK e Recovery richiedono ancora evidenze distinte, raccolte nei [lavori ancora aperti](../operations/current-guide.md#lavori-ancora-aperti).
 
 ## Evidenze riproducibili e limite
 

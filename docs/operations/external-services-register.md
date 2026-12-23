@@ -1,6 +1,6 @@
 # Servizi esterni — perimetro e fonti di verità
 
-**Scopo:** indicare quali fornitori fanno parte del sistema e quali verifiche richiedono. Non è un diario di deploy, una fotografia live né un'autorizzazione a modificare Production. Il processo e i limiti sono in [AGENTS.md](../../AGENTS.md), nelle [regole servizi esterni](../../.agents/rules/external-services.md) e nella [guida operativa](current-guide.md); le attività e i gate nell'[issue #1063](https://github.com/gernotfound/logbook/issues/1063).
+**Scopo:** indicare quali fornitori fanno parte del sistema e quali verifiche richiedono. Non è un diario di deploy, una fotografia live né un'autorizzazione a modificare Production. Il processo e i limiti sono in [AGENTS.md](../../AGENTS.md), nelle [regole servizi esterni](../../.agents/rules/external-services.md) e nella [guida operativa](current-guide.md); le attività e i gate nei [lavori ancora aperti](current-guide.md#lavori-ancora-aperti).
 
 ## Fornitori e responsabilità
 
@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | **Cloudflare Workers** | Frontend Static Assets; API/AuthGate, Kinde HTTP e CF-06 privati; ciclo account e salute, limiti e route server-side | API Cloudflare (deployment, versioni, binding, route, schedule, `workers.dev`, preview), codice `cloudflare/`, workflow GitHub |
 | **Cloudflare D1** | Database applicativo Production e Recovery **separata**, con generazioni/controlli indipendenti | Ledger e schema letti da Cloudflare su ogni database corretto; manifest/migrazioni SQL nel repository |
-| **Cloudflare Turnstile** | Verifica contro i programmi automatici per `/v1/` e `/api/auth/`: una regola WAF chiede la verifica, il widget rilascia `cf_clearance` (pre-clearance). Se il servizio non risponde l'account risulta non raggiungibile e la modalità ospite resta usabile; si torna indietro spegnendo la regola | API Cloudflare (widget, regola WAF, Challenge Passage), `src/lib/botChallenge.ts`, CSP in `cloudflare/_headers` |
+| **Cloudflare Turnstile** | Verifica contro i programmi automatici per `/v1/` e `/api/auth/`: quando è attiva, una regola WAF chiede la verifica e il widget rilascia `cf_clearance` (pre-clearance). Se il servizio non risponde l'account risulta non raggiungibile e la modalità ospite resta usabile; si torna indietro spegnendo la regola | API Cloudflare (widget, regola WAF, Challenge Passage), `src/lib/botChallenge.ts`, CSP in `cloudflare/_headers` |
 | **Kinde** | Identità account email/password e Google; autenticazione e gestione sessioni server-side; M2M separato per cancellazione definitiva e webhook firmato `user.deleted` | Tenant Kinde, impostazioni applicazione e social connection, flussi autenticati e protezioni delle API |
 | **Google Cloud / OAuth** | Client Google dedicato al login tramite Kinde, Search Console e configurazione del progetto | Google Auth Platform e Search Console; non dedurre la pubblicazione OAuth dal solo pulsante nella PWA |
 | **IONOS e DNS Cloudflare** | Registrazione dominio e delega DNS; email/DNSSEC da conservare e validare separatamente | Console di registrar, autorità DNS e Cloudflare DNS; verificare propagazione e proprietà del dominio |
@@ -16,7 +16,7 @@
 
 ## Vincoli da non perdere
 
-- Pubblico: ospite locale e account Kinde con [sync P4](../../.agents/rules/account-online-sync.md). L’ammissione fitness v2 è un controllo di accesso, non la versione sync. Il binding `D1_API` non autorizza da solo le route sanitarie. Rilascio e verifiche: [guida](current-guide.md) e #1063.
+- Pubblico: ospite locale e account Kinde con [sync P4](../../.agents/rules/account-online-sync.md). L’ammissione fitness v2 è un controllo di accesso, non la versione sync. Il binding `D1_API` non autorizza da solo le route sanitarie. Rilascio e verifiche: [guida](current-guide.md).
 - Dati salute cifrati e chiavi device/cloud indipendenti; niente salute in chiaro su server, nessun ACK presunto, nessuna cancellazione Kinde prima dell'attestazione server. Recovery D1 non è un backup generale né un ambiente di test.
 - Decisione PO 09–10/12/2026: nessuna nuova sottoscrizione, R2 escluso anche con quota gratuita a consumo. Priorità al percorso funzionale; hardening aggiuntivo dopo i gate essenziali.
 - DNS, OAuth/posta Production, IAM, credenziali, segreti, dati live, billing, dismissioni e restore richiedono autorizzazioni specifiche. La documentazione non sostituisce un readback provider.

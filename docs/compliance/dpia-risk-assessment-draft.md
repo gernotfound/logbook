@@ -82,7 +82,7 @@ La gravità indicata è una valutazione prudenziale delle conseguenze plausibili
 - [ ] Documentare descrizione sistematica dei dati e dei flussi effettivi, incluse finalità, responsabili, eventuali portatori di interesse e diritto applicabile.
 - [ ] Valutare, ove appropriato ai sensi dell'art. 35(9), il punto di vista degli interessati o dei loro rappresentanti; motivare modalità o non applicabilità. Non inventare consultazioni o utenti né utilizzare dati reali per questo scopo senza mandato.
 - [ ] Approvare con professionista [basi/consenso](legal-basis-assessment.md), [retention](retention-schedule.md), [ruoli](controller-role-decision.md), DPA/trasferimenti e procedura diritti.
-- [ ] Acquisire le prove di ogni misura tecnica dalla campagna unica [CF-09 #1063](https://github.com/gernotfound/logbook/issues/1063), senza prove distruttive su Production non autorizzate.
+- [ ] Acquisire le prove di ogni misura tecnica dai [lavori ancora aperti](../operations/current-guide.md#lavori-ancora-aperti), senza prove distruttive su Production non autorizzate.
 - [ ] Valutare rischi iniziali/residui e misure ulteriori, decidere se la DPIA è obbligatoria sul trattamento concreto, motivare la scelta e valutare art. 36 se resta rischio elevato.
 - [ ] Registrare: titolare `[RESPONSABILE]`, professionista `[NOME/RUOLO]`, data `[UTC]`, SHA/release e provider `[EVIDENZE]`, decisione `[GO/NO-GO]` e successiva data/evento di riesame. **Nessuna approvazione o GO acquisito.**
 

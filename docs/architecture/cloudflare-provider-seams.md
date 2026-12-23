@@ -1,6 +1,6 @@
 # CF-01 / ADR-4 — confini fra dominio, vault e provider
 
-**Autorità:** [AGENTS.md](../../AGENTS.md) e contratti specialistici. Questa decisione architetturale non attesta il runtime o autorizza il fitness pubblico. Per priorità, readiness e GO usare la [guida operativa](../operations/current-guide.md) e la [#1063](https://github.com/gernotfound/logbook/issues/1063).
+**Autorità:** [AGENTS.md](../../AGENTS.md) e contratti specialistici. Questa decisione architetturale non attesta il runtime o autorizza il fitness pubblico. Per priorità, readiness e GO usare la [guida operativa](../operations/current-guide.md) e i [lavori ancora aperti](../operations/current-guide.md#lavori-ancora-aperti).
 
 ## Struttura approvata, minima e incrementale
 

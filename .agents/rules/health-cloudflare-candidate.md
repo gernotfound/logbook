@@ -6,7 +6,7 @@
 
 **Autorità:** [Consenso salute](health-consent.md), [`AGENTS.md`](../../AGENTS.md), [Ciclo account](account-lifecycle.md). Per le prove di revoca ed erasure seguire lo scenario GO-2 nel [registro della #1063](https://github.com/gernotfound/logbook/issues/1063#issuecomment-7353479258).
 
-**Stato:** contratto Kinde/D1 (nomi candidate storici). Dal cutover del 12/12 la baseline seleziona fitness. Le descrizioni di modalità identity-only e di ingressi chiusi sono checkpoint precedenti o riferimenti alla modalità identity; non autorizzano a cancellare dati Production né attestano il collaudo. Le sezioni datate sono checkpoint; la sezione SEC-3 in fondo prevale sulle precedenti descrizioni limitate alle revisioni 1/2 per la revoca e la riaccettazione; per il rilascio consultare la [guida corrente](../../docs/operations/current-guide.md) e per i gate la [#1063](https://github.com/gernotfound/logbook/issues/1063).
+**Stato:** contratto Kinde/D1 (nomi candidate storici). Dal cutover del 12/12 la baseline seleziona fitness. Le descrizioni di modalità identity-only e di ingressi chiusi sono checkpoint precedenti o riferimenti alla modalità identity; non autorizzano a cancellare dati Production né attestano il collaudo. Le sezioni datate sono checkpoint; la sezione SEC-3 in fondo prevale sulle precedenti descrizioni limitate alle revisioni 1/2 per la revoca e la riaccettazione; per il rilascio consultare la [guida corrente](../../docs/operations/current-guide.md) e per i gate i [lavori ancora aperti](../../docs/operations/current-guide.md#lavori-ancora-aperti).
 
 ## CF-05/06/08 — Cancellazione account prevale su diritti post-revoca (T1, candidato 01/12/2026)
 
@@ -30,11 +30,11 @@ withdraw→rights→account deny, altro owner e deny durante unwrap.
 Non è una prova di erasure completa o recuperabilità Production.
 
 
-Il percorso pubblico fitness è montato; nessun URL o flag browser conferisce accesso. Revoca solo dopo decisione esplicita, marker locale prima del POST e prova terminale SQL più registro indipendente. Nessun ambiente D1 di prova remoto; fixture locali/CI e collaudo autorizzato secondo [#1063](https://github.com/gernotfound/logbook/issues/1063).
+Il percorso pubblico fitness è montato; nessun URL o flag browser conferisce accesso. Revoca solo dopo decisione esplicita, marker locale prima del POST e prova terminale SQL più registro indipendente. Nessun ambiente D1 di prova remoto; fixture locali/CI e collaudo autorizzato secondo i [lavori ancora aperti](../../docs/operations/current-guide.md#lavori-ancora-aperti).
 
 ## CF-06 — Confine fra revoca salute e cancellazione account
 
-La finalizzazione sanitaria richiede il lease D1 esatto ancora valido nella scrittura terminale (#1403), non un controllo antecedente; in caso di lease scaduto non distruggere ADK né produrre ricevute. La pipeline account candidata (#1404/#1405) aggiunge deny indipendente e prova Kinde-last; non confondere la ricevuta di revoca o la finalizzazione dei soli dati salute con cancellazione account completa. Il marker attività dell'account non è prova di consenso. Il percorso account, enqueue inattività e cron sono configurati; il collaudo effettivo resta distinto: vedere [Ciclo account](account-lifecycle.md) e [cancellazione account (#1063)](https://github.com/gernotfound/logbook/issues/1063).
+La finalizzazione sanitaria richiede il lease D1 esatto ancora valido nella scrittura terminale (#1403), non un controllo antecedente; in caso di lease scaduto non distruggere ADK né produrre ricevute. La pipeline account candidata (#1404/#1405) aggiunge deny indipendente e prova Kinde-last; non confondere la ricevuta di revoca o la finalizzazione dei soli dati salute con cancellazione account completa. Il marker attività dell'account non è prova di consenso. Il percorso account, enqueue inattività e cron sono configurati; il collaudo effettivo resta distinto: vedere [Ciclo account](account-lifecycle.md) e [cancellazione account: lavori aperti](../../docs/operations/current-guide.md#lavori-ancora-aperti).
 
 ## CF-05 — Ingresso React: revoca e diritti
 

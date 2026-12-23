@@ -6,7 +6,7 @@
 Perimetro: backend Workers/D1 candidato, registro di revoca indipendente e
 chiavi cloud. Fonte degli invarianti: `AGENTS.md`,
 `.agents/rules/backup-and-portability.md`,
-`.agents/rules/secure-storage.md` e [Recovery (#1063)](https://github.com/gernotfound/logbook/issues/1063).
+`.agents/rules/secure-storage.md` e [Recovery: lavori aperti](current-guide.md#lavori-ancora-aperti).
 
 **Programma Production (30/11/2026):** la D1 applicativa e la D1 Recovery
 indipendente sono entrambe Production, non ambienti di prova. Le esercitazioni
@@ -260,7 +260,7 @@ Non ripetere la cerimonia, attivare bundle/entrypoint alternativi o richiedere t
 3. Definire un owner di prova e una ADK **già emessa**, con documenti
    sintetici autenticati (root e shard) e prova della loro provenienza
    dalla medesima generazione. Il collaudo che scrive dati fittizi su
-   Production appartiene all'unica campagna #1063 e necessita del suo GO
+   Production rientra nei [lavori ancora aperti](current-guide.md#lavori-ancora-aperti) e necessita del suo GO
    operativo. Se mancano ciphertext/ADK preesistenti, la prova della copia
    riguarda soltanto i nuovi campioni e non attesta recuperabilità storica.
 4. Approvare esplicitamente operatore, perimetro dei record sintetici,
@@ -380,7 +380,7 @@ Le prove negative su rollback obsoleto rimangono utili per la sicurezza; non esi
 
 ## Capacità Free e obiettivi di recupero (REST-1 e REST-4)
 
-Time Travel è una capacità nativa e una retention del provider: [documentazione D1](https://developers.cloudflare.com/d1/reference/time-travel/), [limiti](https://developers.cloudflare.com/d1/platform/limits/), [prezzi](https://developers.cloudflare.com/d1/platform/pricing/). TheLogBook lo usa solo per il [ripristino d’emergenza](#ripristino-demergenza-della-d1-applicativa); la retention applicabile e i rischi per la cancellazione restano da valutare. Per quote e piano effettivo usare i dati **attuali del provider** e i gate B1–B5 della [#1063](https://github.com/gernotfound/logbook/issues/1063), non le stime storiche. Il limite storico di 512 owner del census non è un limite utenti e non richiede più un progetto di paginazione/benchmark per restore. Nessun R2, Workers Paid, nuovo servizio di backup o rotazione KEK approvati.
+Time Travel è una capacità nativa e una retention del provider: [documentazione D1](https://developers.cloudflare.com/d1/reference/time-travel/), [limiti](https://developers.cloudflare.com/d1/platform/limits/), [prezzi](https://developers.cloudflare.com/d1/platform/pricing/). TheLogBook lo usa solo per il [ripristino d’emergenza](#ripristino-demergenza-della-d1-applicativa); la retention applicabile e i rischi per la cancellazione restano da valutare. Per quote e piano effettivo usare i dati **attuali del provider** e i [lavori ancora aperti](current-guide.md#lavori-ancora-aperti), non le stime storiche. Il limite storico di 512 owner del census non è un limite utenti e non richiede più un progetto di paginazione/benchmark per restore. Nessun R2, Workers Paid, nuovo servizio di backup o rotazione KEK approvati.
 
 **Condizione di uscita CF-08:** prova delle protezioni effettivamente utilizzate, custodia e recuperabilità delle chiavi secondo SEC-1, continuità e gestione degli incidenti coerenti con disponibilità/riservatezza/integrità dei dati e art. 32 GDPR. Definire e misurare, quando applicabile, perdita ammissibile e tempo di recupero (RPO/RTO) per la strategia essenziale; nessun valore o accettazione del rischio impliciti. L'assenza del rollback storico non dimostra recuperabilità adeguata. Fitness pubblico aperto dal 12/12; C3/C5 e accettazione della continuità restano parziali.
 

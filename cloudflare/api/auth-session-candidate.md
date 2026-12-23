@@ -8,7 +8,7 @@
 
 ## Confine pubblico corrente
 
-Il bootstrap monta ospite e Kinde. Il gateway inoltra Kinde a `KINDE_HTTP` e le route D1 ammesse a `D1_API`, con `AUTH_GATE` privato. Il selettore pubblico è `fitness` v2; la modalità `identity` nega fitness. Per il ledger, Recovery e prove correnti usare la [guida operativa](../../docs/operations/current-guide.md) e #1063. Non ripetere provisioning o migrazioni.
+Il bootstrap monta ospite e Kinde. Il gateway inoltra Kinde a `KINDE_HTTP` e le route D1 ammesse a `D1_API`, con `AUTH_GATE` privato. Il selettore pubblico è `fitness` v2; la modalità `identity` nega fitness. Per il ledger, Recovery e prove correnti usare la [guida operativa](../../docs/operations/current-guide.md). Non ripetere provisioning o migrazioni.
 
 ## CF-03 private session gate
 
