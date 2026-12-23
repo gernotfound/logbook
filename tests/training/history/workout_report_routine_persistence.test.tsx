@@ -4,7 +4,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import WorkoutReportModal from '../../../src/components/Training/WorkoutReportModal';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';
-import { classifySyncFailure } from '../../../src/lib/sync/syncFailure';
 import type { SyncResult, WorkoutSession } from '../../../src/types';
 
 const originalDispatch = useAppStore.getState().dispatchDomainOperation;

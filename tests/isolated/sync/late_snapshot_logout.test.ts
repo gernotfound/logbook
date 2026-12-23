@@ -1,12 +1,10 @@
 import 'fake-indexeddb/auto';
 import { clear, get } from 'idb-keyval';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
-import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 
 const sdk = vi.hoisted(() => ({
     auth: { currentUser: null as { uid: string } | null },
 }));
-vi.mock('../../fixtures/accountReplica/accountClient', () => ({ auth: sdk.auth }));
 import { saveUserDataToCache } from '../../../src/store/slices/createDataSlice';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession, revokeGuestSession } from '../../../src/lib/sync/session';

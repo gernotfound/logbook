@@ -10,7 +10,6 @@ import { acquireCloudflareAccountKeyCandidate } from '../../../src/lib/sync/clou
 import { CloudKeyAccessUnavailableError } from '../../../src/lib/sync/cloudAccountKeyMaterial';
 import { CloudCiphertextError, openCloudDocument, sealCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 
-vi.mock('../../fixtures/accountReplica/accountClient', () => { throw new Error('Workers key access must not initialize Account'); });
 
 const A = 'k_' + 'a'.repeat(43);
 const B = 'k_' + 'b'.repeat(43);

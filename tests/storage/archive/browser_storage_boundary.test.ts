@@ -5,15 +5,6 @@ import {
     writeBrowserJson,
     writeBrowserValue,
 } from '../../../src/lib/sync/browserStorage';
-import {
-    AccountDeletionMarkerCorruptError,
-    findPendingAccountDeletion,
-    listPendingAccountDeletions,
-    clearAccountDeletion,
-    isAccountDeletionPending,
-    markAccountDeletion,
-    readAccountDeletionMarker,
-} from '../../../src/lib/sync/accountGate';
 import { readDeviceValueStrict, writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
 import { storageOwner } from '../../../src/lib/sync/session';
 import { localStorageMock } from '../../setup';

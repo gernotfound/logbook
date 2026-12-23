@@ -4,7 +4,6 @@ import { useKindeOnlineEditor } from '../../../src/hooks/useKindeOnlineEditor';
 import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
 import { KindeDraftConflictError } from '../../../src/lib/auth/kindeCandidateCatalogDraft';
 import type { KindePlanningDraft } from '../../../src/lib/auth/kindeCandidatePlanningDraft';
-import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import type { KindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { openKindeCandidateFitnessRealm, openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { useKindeCandidateFitnessLifecycle } from '../../../src/contexts/auth/useKindeCandidateFitnessLifecycle';
@@ -16,7 +15,6 @@ vi.mock('../../../src/lib/auth/kindeCandidateFitnessRealm', () => ({
 }));
 
 const protocol = vi.hoisted(() => ({ value: 3 as 3 | 4 }));
-vi.mock('../../../src/lib/auth/accountFitnessProtocol', () => ({ get ACCOUNT_FITNESS_PROTOCOL() { return protocol.value; } }));
 
 registerKindeCandidateFitnessLifecycleFixture();
 

@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { set as idbSet } from 'idb-keyval';
 
-vi.unmock('../../fixtures/accountReplica/db');
 import { TestDB as DB } from '../../testUtils';
 import {
     getCachedCatalog,

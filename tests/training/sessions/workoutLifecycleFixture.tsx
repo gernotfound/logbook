@@ -5,11 +5,9 @@ import { useDialogStore } from '../../../src/store/useDialogStore';
 import { UserDataSchema } from '../../../src/lib/schema';
 import type { WorkoutSession, UserData } from '../../../src/types';
 import { captureSession } from '../../../src/lib/sync/session';
-import { persistPlainWorkoutSnapshot } from '../../../src/lib/sync/workoutDeviceIntent';
 import TrainingSession from '../../../src/components/Training/TrainingSession';
 import { localStorageMock } from '../../setup';
 import { AuthContext, defaultAuthContext } from '../../../src/contexts/AuthContextDef';
-import { auth } from '../../fixtures/accountReplica/accountClient';
 
 export const renderOwnedWorkoutSession = () => render(
     <AuthContext.Provider value={{ ...defaultAuthContext, currentUser: auth.currentUser, isGuest: false }}>

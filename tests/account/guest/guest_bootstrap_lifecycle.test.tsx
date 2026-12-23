@@ -1,13 +1,9 @@
-import { auth, onAuthStateChanged, signOut } from '../../fixtures/accountReplica/accountClient';
 import React from 'react';
 import { registerLegacyGuestBootstrapCatalogCases } from './legacyGuestBootstrapCatalogCases';
 import { registerLegacyGuestAuthTransitionCases } from './legacyGuestAuthTransitionCases';
 import { registerLegacyGuestPurgeRecoveryCases } from './legacyGuestPurgeRecoveryCases';
 import { describe, expect, beforeEach, afterEach, vi } from 'vitest';
 import { waitFor } from '@testing-library/react';
-import { AuthProvider } from '../../fixtures/LocalAccountProvider';
-import { DB } from '../../fixtures/accountReplica/db';
-import { purgeAllLocalUserData as purgeRealLocalUserData } from '../../fixtures/accountReplica/db/db_account';
 import { useAuth } from '../../../src/hooks/useAuth';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';
@@ -19,7 +15,6 @@ import { isVaultUnlocked } from '../../../src/lib/sync/secureArchiveSession';
 import { withGuestLifecycleLock } from '../../../src/lib/sync/guestLifecycleLock';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { refreshHealthConsent } from '../../../src/lib/healthConsent';
-import { readAuthenticatedOwnerHint } from '../../../src/lib/sync/authOwnerHint';
 
 /** Verify real silent encryption bootstrap rather than simulating a bypass. */
 async function confirmRealGuestVault() {

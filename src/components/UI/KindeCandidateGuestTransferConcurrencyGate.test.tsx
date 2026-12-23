@@ -55,9 +55,6 @@ vi.mock('../../lib/auth/kindeCandidateGuestOwnerModeHandoff', () => ({
 vi.mock('../../lib/auth/kindeCandidateIdentity', () => ({
     readKindeCandidateIdentity: vi.fn(),
 }));
-vi.mock('../../lib/auth/kindeCandidateGuestReconciliationInspection', () => ({
-    inspectKindeGuestReconciliationCandidate: vi.fn(),
-}));
 
 let reservation: KindeGuestTransferReservationState;
 

@@ -4,7 +4,6 @@ import type { UserData, WorkoutSession } from '../../../src/types';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { getInitialLocalWorkout } from '../../../src/store/slices/createWorkoutSlice';
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
-import { unwrapWorkoutDeviceSnapshot } from '../../../src/lib/sync/workoutDeviceIntent';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { storageOwner } from '../../../src/lib/sync/session';
 

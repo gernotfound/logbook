@@ -6,7 +6,6 @@ import type { UserData } from '../../types';
 import { initializeLocal, readLocal } from '../sync/localArchiveBootstrap';
 import { cancelKindeGuestTransferSafely } from './kindeCandidateGuestTransferCancellation';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
-import { importRecordForEscrow } from '../sync/guestKindeAccountImportRecord';
 import { updateArchiveRecord, GuestKindeTransferFrozenError } from '../sync/secureArchiveRepository';
 import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { retireStagedKindeGuestHandoffExplicitly } from './kindeCandidateGuestTransferHandoff';

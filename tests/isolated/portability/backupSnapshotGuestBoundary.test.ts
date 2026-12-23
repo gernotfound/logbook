@@ -2,9 +2,6 @@ import 'fake-indexeddb/auto';
 import { clear } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../fixtures/accountReplica/accountClient', () => {
-    throw new Error('Device-only backup must not initialize Account');
-});
 
 const readGate = vi.hoisted(() => ({
     entered: null as null | (() => void),

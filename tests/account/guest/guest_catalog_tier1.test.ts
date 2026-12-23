@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { get as idbGet } from 'idb-keyval';
 import { createHash } from 'node:crypto';
 
-vi.unmock('../../fixtures/accountReplica/db');
 import { TestDB as DB } from '../../testUtils';
 import {
     getCachedCatalog,

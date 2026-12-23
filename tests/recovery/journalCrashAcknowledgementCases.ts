@@ -2,7 +2,6 @@ import { it, expect } from 'vitest';
 import { get, del } from 'idb-keyval';
 import type { SemanticOperation } from '../../src/lib/sync/semanticProjection';
 import type { LocalEnvelope } from '../../src/lib/sync/localEnvelopeValidation';
-import type { CrashSuiteContext } from './journalCrashConsistency.test';
 
 export function registerCrashAcknowledgementCases(ctx: CrashSuiteContext): void {
     const { owner, data, remote, commitLocal, readLocal, replicateJournal, waitForJournalIdle, installReplaySafeRemote, failNextOwnerEnvelopeWrite, cloudSnapshot, currentCloudData, invalidateSession, updateArchiveRecord, commitRemoteOperations } = ctx;

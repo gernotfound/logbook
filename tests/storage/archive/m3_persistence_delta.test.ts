@@ -1,7 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { getDocFromServer, writeBatch } from '../../fixtures/localDocumentStore';
 
-vi.unmock('../../fixtures/accountReplica/db');
 
 // This legacy hydration fixture has no published static catalog. Read the
 // existing durable catalog through the same provider-independent cache path,

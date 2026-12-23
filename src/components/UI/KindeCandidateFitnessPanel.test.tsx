@@ -5,8 +5,6 @@ import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccount
 import { KindeCandidateFitnessInterruptedError, useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateFitnessPanel } from './KindeCandidateFitnessPanel';
 const protocol = vi.hoisted(() => ({ value: 3 as 3 | 4 }));
-vi.mock('../../lib/auth/accountFitnessProtocol', () => ({ get ACCOUNT_FITNESS_PROTOCOL() { return protocol.value; } }));
-import { CloudReplicaCapacityError } from '../../lib/sync/cloudReplicaTransport';
 
 vi.mock(import('../../contexts/auth/useKindeCandidateFitnessLifecycle'), async importOriginal => ({
     ...await importOriginal(),

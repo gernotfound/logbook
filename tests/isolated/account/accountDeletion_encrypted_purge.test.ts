@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { deletionMocks, disk, replaceDisk } from './accountDeletionFixture';
 import { get, set } from 'idb-keyval';
-import { purgeCompletedAccountLocalData } from '../../fixtures/accountReplica/db/db_account';
 import { createLocalKeyVault, deviceVaultKeyId } from '../../../src/lib/sync/secureArchiveKeys';
 import { isVaultUnlocked } from '../../../src/lib/sync/secureArchiveSession';
 import { assertNoLocalPurge, isLocalPurgePending } from '../../../src/lib/sync/localPurgeFence';

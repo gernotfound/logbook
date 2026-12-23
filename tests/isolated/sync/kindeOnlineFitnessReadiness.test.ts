@@ -10,7 +10,6 @@ import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';
 import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
 import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent, importKindeOnlineShare, recoverKindeOnlineSelection } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
 import { isVaultUnlocked, unlockVaultForOwner, requireUnlockedLocalKey } from '../../../src/lib/sync/secureArchiveSession';
-import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { openKindeCandidateRoutineDraft } from '../../../src/lib/auth/kindeCandidateRoutineDraft';
 import { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenceJson, prepareKindeOnlineDeviceEvidenceJson } from '../../../src/lib/auth/kindeOnlineExport';

@@ -16,8 +16,6 @@ import { LocalVaultLockedError, lockAllVaults, vaultControlKey } from '../../../
 import { updateStorageMarker, getStorageMarker } from '../../../src/lib/storageIntegrity';
 import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { beginLocalPurge, cancelUnstartedLocalPurge, LocalPurgePendingError } from '../../../src/lib/sync/localPurgeFence';
-import { rememberAuthenticatedOwner } from '../../../src/lib/sync/authOwnerHint';
-import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { activateGuestSession, captureSessionForOwner, GUEST_SESSION_KEY, invalidateSession, isCurrentSession } from '../../../src/lib/sync/session';
 
 const owner = 'user:archive-bootstrap';

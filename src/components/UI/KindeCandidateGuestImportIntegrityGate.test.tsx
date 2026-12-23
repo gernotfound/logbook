@@ -2,8 +2,6 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
 import { get, set } from 'idb-keyval';
 import { fireEvent, screen } from '@testing-library/react';
-import { runKindeGuestImportD1Candidate } from '../../lib/auth/kindeCandidateGuestTransferD1Orchestrator';
-import { finalizeKindeGuestImportCandidate } from '../../lib/auth/kindeCandidateGuestTransferCompletion';
 import { reopenKindeGuestViewForReconciliation } from '../../lib/auth/kindeCandidateGuestModeRecovery';
 import { readLocal } from '../../lib/sync/localArchiveBootstrap';
 import { LocalCiphertextError } from '../../lib/sync/secureArchiveCipher';
@@ -12,19 +10,8 @@ import { registerGuestImportProgressFixture, OWNER, ESCROW_KEY, GUEST_KEY, mount
 vi.mock('../../lib/auth/kindeCandidateGuestModeRecovery', () => ({
     reopenKindeGuestViewForReconciliation: vi.fn(),
 }));
-vi.mock('../../lib/auth/kindeCandidateGuestTransferD1Orchestrator', () => ({
-    runKindeGuestImportD1Candidate: vi.fn(),
-}));
-vi.mock('../../lib/auth/kindeCandidateGuestEmptyRegistration', () => ({
-    finalizeKindeGuestEmptyRegistrationCandidate: vi.fn(),
-    inspectKindeGuestEmptyRegistrationLocal: vi.fn(),
-}));
 vi.mock('../../lib/auth/kindeCandidateGuestTransferAccountEscrow', () => ({
     stageKindeGuestAccountBusinessImport: vi.fn(),
-}));
-vi.mock('../../lib/auth/kindeCandidateGuestTransferCompletion', () => ({
-    finalizeKindeGuestImportCandidate: vi.fn(),
-    inspectKindeGuestImportCompletionLocal: vi.fn(),
 }));
 vi.mock('../../lib/sync/secureArchiveSession', () => ({
     unlockVaultForOwner: vi.fn(),
@@ -34,7 +21,6 @@ vi.mock('../../lib/sync/localArchiveBootstrap', () => ({
     readLocal: vi.fn(),
 }));
 
-vi.mock('../../lib/auth/accountFitnessProtocol', () => ({ ACCOUNT_FITNESS_PROTOCOL: 3 }));
 vi.mock('../../lib/sync/guestKindeAccountEscrowRepository', () => ({
     readGuestKindeAccountEscrow: vi.fn(),
 }));

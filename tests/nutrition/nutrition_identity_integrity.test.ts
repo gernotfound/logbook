@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getDocFromServer } from '../fixtures/localDocumentStore';
 
 import type { CachedGlobalCatalog, UserData } from '../../src/types';
 import {
@@ -11,11 +10,9 @@ import {
     UserDataSchema,
 } from '../../src/lib/schema';
 import { createBackup, verifyBackupBusiness } from '../../src/lib/backup';
-import { mergeNutrition } from '../../src/lib/merge';
 import { applyDomainOperations } from '../../src/lib/sync/domainOperations';
 import { applyRemoteDocuments, projectDocuments } from '../../src/lib/sync/documentProjection';
 import { requireCompleteNutritionMonthDocument, IncompleteCloudMonthError } from '../../src/lib/sync/monthlyIntegrity';
-import { loadNutritionMonths } from '../fixtures/accountReplica/db/db_nutrition';
 import { sealCloudDocument } from '../../src/lib/sync/cloudDocumentCipher';
 import type { SyncMeta } from '../../src/lib/sync/semanticProjection/contracts';
 

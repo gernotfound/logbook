@@ -2,9 +2,6 @@ import 'fake-indexeddb/auto';
 import { clear, get } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../fixtures/accountReplica/accountClient', () => {
-    throw new Error('Guest journal must not initialize Account');
-});
 
 const readGate = vi.hoisted(() => ({
     entered: null as null | (() => void),
@@ -24,13 +21,11 @@ vi.mock('../../../src/lib/sync/localArchiveBootstrap', async importOriginal => {
     };
 });
 
-import { DB } from '../../fixtures/accountReplica/db';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 import { activateGuestSession, captureSession, GUEST_SESSION_KEY, invalidateSession, revokeGuestSession } from '../../../src/lib/sync/session';
 import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
-import { saveOwnerJournal } from '../../../src/lib/sync/journalTransport';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localArchiveBootstrap';
 import { getGuestHealthConsentStatus, markGuestHealthConsentWithdrawn } from '../../../src/lib/guestHealthConsent';
 

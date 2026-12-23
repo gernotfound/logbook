@@ -1,5 +1,4 @@
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
-import { persistPlainWorkoutSnapshot } from '../../../src/lib/sync/workoutDeviceIntent';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { BrowserStorageError } from '../../../src/lib/sync/browserStorage';
 import React from 'react';
@@ -9,7 +8,6 @@ import { emptyUserData } from '../../setup';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useWorkoutSession } from '../../../src/hooks/useWorkoutSession';
 import { useNutritionPlanning } from '../../../src/hooks/useNutritionPlanning';
-import { DB } from '../../fixtures/accountReplica/db';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { GlobalDialog } from '../../../src/components/UI/GlobalDialog';
 import { clearSyncTimers } from '../../../src/store/slices/createSyncSlice';

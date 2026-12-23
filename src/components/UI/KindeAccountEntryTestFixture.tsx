@@ -5,10 +5,8 @@ import {
     readKindeCandidateAccess, observePinnedKindeFitnessAccess, revokeKindeCandidateSession,
 } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
-import { prepareKindeCandidateOwner } from '../../lib/sync/kindeCandidateOwnerBootstrap';
 import { unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 import { isKindeAccountLocalFitnessClear } from '../../lib/sync/kindeOwnerLocalFitnessFence';
-import { prepareKindeCandidatePortableBackupJson } from '../../lib/auth/kindeCandidatePortableBackup';
 import {
     withdrawKindeCandidateHealthConsent, reconcileKindeCandidateWithdrawal,
 } from '../../lib/auth/kindeCandidateWithdrawal';
@@ -36,17 +34,11 @@ vi.mock(import('../../lib/auth/kindeCandidateClient'), async importOriginal => (
 vi.mock('../../lib/auth/kindeCandidateConsent', () => ({
     acceptKindeCandidateInitialConsent: vi.fn(),
 }));
-vi.mock('../../lib/sync/kindeCandidateOwnerBootstrap', () => ({
-    prepareKindeCandidateOwner: vi.fn(),
-}));
 vi.mock('../../lib/sync/secureArchiveSession', () => ({
     unlockVaultForOwner: vi.fn(),
 }));
 vi.mock('../../lib/sync/kindeOwnerLocalFitnessFence', () => ({
     isKindeAccountLocalFitnessClear: vi.fn(),
-}));
-vi.mock('../../lib/auth/kindeCandidatePortableBackup', () => ({
-    prepareKindeCandidatePortableBackupJson: vi.fn(),
 }));
 vi.mock(import('../../lib/auth/kindeCandidateWithdrawal'), async importOriginal => ({
     ...await importOriginal(),

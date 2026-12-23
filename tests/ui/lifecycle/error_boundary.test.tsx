@@ -4,11 +4,9 @@ import PublicErrorBoundary from '../../../src/components/UI/ErrorBoundary';
 import type { ComponentProps } from 'react';
 import * as guestPurge from '../../../src/lib/db/guestLocalPurge';
 import * as safeReloadModule from '../../../src/lib/sync/safeReload';
-import { DB } from '../../fixtures/accountReplica/db';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { idbStore, localStorageMock } from '../../setup';
 import { activateGuestSession, GUEST_REVOCATION_KEY, GUEST_SESSION_KEY, storageOwner, isActiveGuestSession, invalidateSession } from '../../../src/lib/sync/session';
-import { markAccountDeletion } from '../../../src/lib/sync/accountGate';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 
 // Legacy account-only fixtures explicitly provide the provider's recovery

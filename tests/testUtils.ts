@@ -1,6 +1,4 @@
 import { LEGAL_VERSIONS } from '../src/lib/legalVersions';
-import { DB as RealDB } from './fixtures/accountReplica/db';
-import { auth as __testAuth } from './fixtures/accountReplica/accountClient';
 import { openCloudDocument, sealCloudDocument } from '../src/lib/sync/cloudDocumentCipher';
 import type { SyncMeta } from '../src/lib/sync/semanticProjection/contracts';
 import {

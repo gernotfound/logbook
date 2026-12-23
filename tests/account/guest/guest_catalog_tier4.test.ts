@@ -1,7 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { writeBatch } from '../../fixtures/localDocumentStore';
 
-vi.unmock('../../fixtures/accountReplica/db');
 import { ConsentedTestDB as DB, openTestCloudBusiness } from '../../testUtils';
 import { getSeedCatalog, saveCatalogToCache, clearCatalogCache } from '../../../src/lib/catalog/catalogService';
 import {
@@ -9,7 +7,6 @@ import {
     resolveEffectiveFoods,
     extractCustomExercisesAndOverrides
 } from '../../../src/lib/catalog/deltaResolver';
-import { mergeUserData, hasUserData } from '../../../src/lib/merge';
 import { useAppStore } from '../../../src/store/useAppStore';
 import type {
     UserData,

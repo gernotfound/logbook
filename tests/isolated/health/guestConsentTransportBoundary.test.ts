@@ -1,20 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../fixtures/accountReplica/accountClient', () => {
-  throw new Error('Guest consent imported Account');
-});
-vi.mock('../../fixtures/accountReplica/healthConsentTransport', () => {
-  throw new Error('Guest consent imported the legacy HTTP transport');
-});
-vi.mock('../../fixtures/accountReplica/db/db_account', () => {
-  throw new Error('Guest consent imported Account account deletion');
-});
 
 import {
   getGuestHealthConsentStatus, isHealthConsentCloudWritable,
   isHealthConsentWritable, withdrawGuestHealthConsent,
 } from '../../../src/lib/healthConsent';
-import { installLegacyHealthConsentIdentity, readLegacyHealthConsentUser } from '../../../src/lib/healthConsentLegacyIdentity';
 import { GuestHealthConsentSuspended } from '../../../src/components/UI/GuestHealthConsentSuspended';
 import { writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
 import { isGuestHealthConsentWritable } from '../../../src/lib/guestHealthConsent';

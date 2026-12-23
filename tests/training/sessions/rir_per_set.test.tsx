@@ -25,7 +25,6 @@ import TrainingHistory from '../../../src/components/Training/TrainingHistory';
 import { getInitialLocalWorkout } from '../../../src/store/slices/createWorkoutSlice';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
-import { unwrapWorkoutDeviceSnapshot } from '../../../src/lib/sync/workoutDeviceIntent';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { applyDomainOperations, compileDomainOperations } from '../../../src/lib/sync/domainOperations';
 import { projectDocuments } from '../../../src/lib/sync/documentProjection';

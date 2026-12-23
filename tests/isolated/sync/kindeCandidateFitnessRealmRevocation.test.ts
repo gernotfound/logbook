@@ -8,7 +8,6 @@ import { get } from 'idb-keyval';
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
-import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { isVaultUnlocked, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
 import { getArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { isKindeCandidateReloadCurrent, verifyKindeCandidateReload } from '../../../src/lib/sync/kindeCandidateReloadFence';

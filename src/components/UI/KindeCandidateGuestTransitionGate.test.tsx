@@ -7,7 +7,6 @@ import { cancelKindeGuestTransferSafely } from '../../lib/auth/kindeCandidateGue
 import { beginKindeGuestTransferOAuth } from '../../lib/auth/kindeCandidateGuestTransferStart';
 import { KindeCandidateBoundaryError, readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
 import { selectKindeGuestAccountModeCandidate } from '../../lib/auth/kindeCandidateGuestOwnerModeHandoff';
-import { inspectKindeGuestReconciliationCandidate } from '../../lib/auth/kindeCandidateGuestReconciliationInspection';
 import { registerGuestTransitionGateFixture, mount, candidateDialog, confirmAdultForRegistration, ISSUER, intent } from './KindeCandidateGuestTransitionGateFixture';
 
 vi.mock('../../lib/auth/kindeCandidateGuestTransferStart', () => ({
@@ -49,9 +48,6 @@ vi.mock('../../lib/auth/kindeCandidateGuestOwnerSwitchPreflight', () => ({
 }));
 vi.mock('../../lib/auth/kindeCandidateGuestOwnerModeHandoff', () => ({
     selectKindeGuestAccountModeCandidate: vi.fn(),
-}));
-vi.mock('../../lib/auth/kindeCandidateGuestReconciliationInspection', () => ({
-    inspectKindeGuestReconciliationCandidate: vi.fn(),
 }));
 vi.mock('../../lib/auth/kindeCandidateIdentity', () => ({
     readKindeCandidateIdentity: vi.fn(),

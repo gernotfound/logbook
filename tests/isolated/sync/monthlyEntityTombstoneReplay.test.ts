@@ -11,7 +11,6 @@ import type { DocumentData } from '../../../src/lib/sync/documentProjection';
 import type { SemanticOperation, VectorClock } from '../../../src/lib/sync/semanticProjection';
 import { projectDocuments, applyRemoteDocuments } from '../../../src/lib/sync/documentProjection';
 import { applySemanticOperations, diffDocuments, parseSemanticOperation } from '../../../src/lib/sync/semanticProjection';
-import { checkpointFromCloudDocuments } from '../../../src/lib/sync/replicaProtocol';
 import { adoptReplicaCheckpoint, commitLocal, initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';

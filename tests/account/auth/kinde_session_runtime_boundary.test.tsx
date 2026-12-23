@@ -13,9 +13,6 @@ vi.mock('../../../src/hooks/usePWAInstall', () => ({
 }));
 
 vi.mock('../../../src/lib/db/guestLocalPurge', () => ({ purgeGuestLocalData: vi.fn(async () => {}) }));
-vi.mock('../../../src/lib/sync/kindeCandidateOwnerBootstrap', () => ({
-    prepareKindeCandidateOwner: vi.fn(),
-}));
 vi.mock('../../../src/lib/auth/kindeCandidateIdentity', () => ({
     readKindeCandidateIdentity: vi.fn(),
 }));
@@ -34,8 +31,6 @@ import { useSharedKindeAccountSession } from '../../../src/contexts/auth/kindeAc
 import { KindeAccountEntry } from '../../../src/components/UI/KindeAccountEntry';
 import { readKindeCandidateIdentity } from '../../../src/lib/auth/kindeCandidateIdentity';
 import { KindeCandidateBoundaryError, observePinnedKindeFitnessAccess, readKindeCandidateAccess, revokeKindeCandidateSession, submitKindeHostedSignIn } from '../../../src/lib/auth/kindeCandidateClient';
-import { prepareKindeCandidateOwner } from '../../../src/lib/sync/kindeCandidateOwnerBootstrap';
-import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { activateGuestSession, GUEST_SESSION_KEY } from '../../../src/lib/sync/session';
 import { useAuth } from '../../../src/hooks/useAuth';
 import { usePWAInstall } from '../../../src/hooks/usePWAInstall';

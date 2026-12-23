@@ -1,15 +1,11 @@
 import 'fake-indexeddb/auto';
 import { clear, set } from 'idb-keyval';
 import { afterEach, beforeEach, vi } from 'vitest';
-import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 
 const boundary = vi.hoisted(() => ({
     auth: { currentUser: null as any, signOut: vi.fn() },
 }));
 
-vi.mock('../../fixtures/accountReplica/accountClient', () => ({
-    auth: boundary.auth,
-}));
 
 import { invalidateSession } from '../../../src/lib/sync/session';
 

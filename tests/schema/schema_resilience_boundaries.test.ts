@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
 import { documentMockStore } from '../setup';
-import { getDocFromServer } from '../fixtures/localDocumentStore';
 import { prepareUnlockedTestArchive } from '../secureVaultFixture';
 import { readDeviceValueStrict, writeDeviceValue } from '../../src/lib/sync/deviceStorage';
 import { DeviceWorkoutCorruptError, getInitialLocalWorkout } from '../../src/store/slices/createWorkoutSlice';
@@ -14,7 +13,6 @@ import {
 } from '../../src/lib/schema';
 import type { UserData } from '../../src/types';
 
-vi.unmock('../fixtures/accountReplica/db');
 // The static catalog is intentionally unpublished in these Account-root
 // fixtures. Keep its missing-asset behavior offline without weakening the
 // authoritative Documenti root/month read oracle.
@@ -24,7 +22,6 @@ vi.mock('../../src/lib/catalog/staticCatalogAdapter', () => ({
         return { catalog: await getCachedCatalog(), updated: false };
     }),
 }));
-import { DB } from '../fixtures/accountReplica/db';
 
 describe('Zod Schema Resilience & Defensive Catches', () => {
     describe('Runtime Gateway in DB.loadCloudPayload', () => {

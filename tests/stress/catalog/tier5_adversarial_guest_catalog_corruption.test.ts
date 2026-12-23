@@ -1,7 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { doc } from '../../fixtures/localDocumentStore';
 
-vi.unmock('../../fixtures/accountReplica/db');
 import { TestDB as DB } from '../../testUtils';
 import { clearCatalogCache } from '../../../src/lib/catalog/catalogService';
 import {
@@ -11,24 +9,11 @@ import {
     extractCustomExercisesAndOverrides,
     extractCustomFoodsAndOverrides
 } from '../../../src/lib/catalog/deltaResolver';
-import { mergeUserData } from '../../../src/lib/merge';
 import { CatalogOverridesSchema } from '../../../src/lib/schema';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { clearSyncTimers } from '../../../src/store/slices/createSyncSlice';
 import { idbStore } from '../../setup';
 
-vi.mock('../../fixtures/accountReplica/accountClient', () => ({
-    auth: {
-        currentUser: { uid: 'test-user-id', email: 'test@example.com' },
-        signOut: vi.fn().mockResolvedValue(undefined),
-    },
-    db: { type: 'document_mock' },
-    getDb: vi.fn().mockReturnValue({}),
-    ensureAppCheck: vi.fn().mockResolvedValue(undefined),
-    waitForPendingWrites: vi.fn().mockResolvedValue(undefined),
-    deleteUser: vi.fn().mockResolvedValue(undefined),
-    isAppCheckFallbackOffline: vi.fn().mockReturnValue(false),
-}));
 
 vi.mock('../../../src/lib/sync/session', async () => {
     const actual = await vi.importActual<typeof import('../../../src/lib/sync/session')>('../../../src/lib/sync/session');

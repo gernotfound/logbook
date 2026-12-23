@@ -1,7 +1,6 @@
 import 'fake-indexeddb/auto';
 import { clear, get, set } from 'idb-keyval';
 import { afterEach, beforeEach, vi } from 'vitest';
-import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { registerReloadArchiveCases } from './reloadBarrierArchiveCases';
 import { registerReloadTabCases } from './reloadBarrierTabCases';
 import { registerReloadUpdateCases } from './reloadBarrierUpdateCases';
@@ -11,7 +10,6 @@ vi.mock('../../../src/store/useAppStore', () => ({ useAppStore: {
     getState: () => ({ ...app.state, flushPendingSyncs: app.flush }),
     setState: (patch: any) => { app.state = { ...app.state, ...(typeof patch === 'function' ? patch(app.state) : patch) }; },
 } }));
-vi.mock('../../fixtures/accountReplica/accountClient', () => ({ auth: app.auth }));
 // Reload tests provision the current consent epoch for an authenticated owner.
 // Consent epoch and revocation fences also have dedicated suites.
 vi.mock('../../../src/lib/healthConsent', async () => {

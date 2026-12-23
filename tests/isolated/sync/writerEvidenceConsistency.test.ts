@@ -1,10 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { assertStableWriterEvidence } from '../../../src/lib/sync/writerEvidenceConsistency';
 import { readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
-import { readDeviceConsentRevision } from '../../../src/lib/sync/workoutDeviceIntent';
 
 vi.mock('../../../src/lib/sync/deviceStorage', () => ({ readDeviceValueStrict: vi.fn() }));
-vi.mock('../../../src/lib/sync/workoutDeviceIntent', () => ({ readDeviceConsentRevision: vi.fn() }));
 
 const owner = 'user:writer-consistency';
 const names = new Set(['w1', 'w2']);

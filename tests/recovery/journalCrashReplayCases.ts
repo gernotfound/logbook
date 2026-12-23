@@ -1,6 +1,5 @@
 import { it, expect } from 'vitest';
 import { get } from 'idb-keyval';
-import type { CrashSuiteContext } from './journalCrashConsistency.test';
 
 export function registerCrashReplayCases(ctx: CrashSuiteContext): void {
     const { owner, data, remote, commitLocal, commitDomainOperations, readLocal, hydrateLocal, replicateJournal, waitForJournalIdle, installReplaySafeRemote, failNextOwnerEnvelopeWrite, cloudSnapshot, currentCloudData, cloudDocumentsWithSync, invalidateSession, CloudDataIntegrityError } = ctx;

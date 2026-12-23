@@ -16,12 +16,9 @@ vi.mock('../../../src/hooks/useAuth', () => ({
 vi.mock('../../../src/store/useDialogStore', () => ({
     useDialogStore: (selector: (state: typeof ui) => unknown) => selector(ui),
 }));
-vi.mock('../../fixtures/accountReplica/accountClient', () => { throw new Error('Guest settings loaded Account'); });
-vi.mock('../../fixtures/accountReplica/db/db_account', () => { throw new Error('Guest settings loaded account purge'); });
 
 
 import { useGuestSettings } from '../../../src/hooks/useGuestSettings';
-import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { AccountCard } from '../../../src/components/UI/AccountCard';
 import { AccountSettingsTab } from '../../../src/components/Settings/AccountSettingsTab';
 import { activateGuestSession, captureSession, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';

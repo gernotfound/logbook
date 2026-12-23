@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { captureSession } from '../../../src/lib/sync/session';
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict, writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
-import { persistPlainWorkoutSnapshot } from '../../../src/lib/sync/workoutDeviceIntent';
 import { renderHook, act } from '@testing-library/react';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useWorkoutSession } from '../../../src/hooks/useWorkoutSession';

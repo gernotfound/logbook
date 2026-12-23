@@ -6,14 +6,12 @@ import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentit
 import { KindeCandidateBoundaryError, readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
 import { unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 import { isKindeAccountLocalFitnessClear } from '../../lib/sync/kindeOwnerLocalFitnessFence';
-import { prepareKindeCandidatePortableBackupJson } from '../../lib/auth/kindeCandidatePortableBackup';
 import {
     finalizeKindeCandidateHealthLocalErasure,
     withdrawKindeCandidateHealthConsent, reconcileKindeCandidateWithdrawal,
 } from '../../lib/auth/kindeCandidateWithdrawal';
 import { prepareKindeCandidateRightsJson } from '../../lib/auth/kindeCandidateRightsExport';
 
-vi.mock('../../lib/auth/accountFitnessProtocol', () => ({ ACCOUNT_FITNESS_PROTOCOL: 3 }));
 
 describe('Kinde candidate entry: backup, revocation and rights', () => {
     it('prepares a voluntary Schema 3 download using only an existing vault in the isolated candidate', async () => {

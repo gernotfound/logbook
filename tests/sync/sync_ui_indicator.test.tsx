@@ -3,7 +3,6 @@ import { screen, act } from '@testing-library/react';
 import { defaultMockUserData } from '../setup';
 import { useAppStore } from '../../src/store/useAppStore';
 import { clearSyncTimers } from '../../src/store/slices/createSyncSlice';
-import { DB } from '../fixtures/accountReplica/db';
 import { commitDomainOperations, initializeLocal } from '../../src/lib/sync/localRepository';
 import { renderSettledApp, querySyncIndicator, setupSyncUiTest, teardownSyncUiTest } from './syncIndicatorUiFixture';
 

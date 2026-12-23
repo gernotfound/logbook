@@ -8,11 +8,9 @@ import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { isVaultUnlocked, readVaultControl } from '../../../src/lib/sync/secureArchiveSession';
 import { purgeGuestLocalData } from '../../../src/lib/db/guestLocalPurge';
-import { auth, onAuthStateChanged } from '../../fixtures/accountReplica/accountClient';
 
 vi.mock('../../../src/lib/db/guestLocalPurge', () => ({ purgeGuestLocalData: vi.fn(async () => {}) }));
 import { releaseLegacyTestIdentityReader } from '../../setup';
-import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { activateGuestSession, captureSession, GUEST_REVOCATION_KEY, GUEST_SESSION_KEY, isActiveGuestSession, storageOwner } from '../../../src/lib/sync/session';
 
 function restoreGuest(id: string) {

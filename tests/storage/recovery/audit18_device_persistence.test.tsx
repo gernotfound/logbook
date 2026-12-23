@@ -5,7 +5,6 @@ import { useAppStore } from '../../../src/store/useAppStore';
 import { UserDataSchema } from '../../../src/lib/schema';
 import type { UserData, WorkoutSession } from '../../../src/types';
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
-import { persistPlainWorkoutSnapshot, unwrapWorkoutDeviceSnapshot } from '../../../src/lib/sync/workoutDeviceIntent';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { writeWorkoutTimerSnapshot } from '../../../src/lib/utils/timer';
 import { getInitialLocalWorkout } from '../../../src/store/slices/createWorkoutSlice';

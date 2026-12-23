@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { assertPurgeIdentitySafe } from '../../../src/lib/db/ownerPurgeIdentityFence';
 
 const A = 'k_' + 'A'.repeat(43);

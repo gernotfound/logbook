@@ -2,32 +2,17 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
 import { get, set } from 'idb-keyval';
 import { fireEvent, screen } from '@testing-library/react';
-import { runKindeGuestImportD1Candidate } from '../../lib/auth/kindeCandidateGuestTransferD1Orchestrator';
 import { stageKindeGuestAccountBusinessImport } from '../../lib/auth/kindeCandidateGuestTransferAccountEscrow';
-import { finalizeKindeGuestEmptyRegistrationCandidate, inspectKindeGuestEmptyRegistrationLocal } from '../../lib/auth/kindeCandidateGuestEmptyRegistration';
-import { finalizeKindeGuestImportCandidate, inspectKindeGuestImportCompletionLocal } from '../../lib/auth/kindeCandidateGuestTransferCompletion';
 import { isVaultUnlocked, unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 import { readLocal } from '../../lib/sync/localArchiveBootstrap';
 const protocol = vi.hoisted(() => ({ value: 3 as 3 | 4 }));
-vi.mock('../../lib/auth/accountFitnessProtocol', () => ({ get ACCOUNT_FITNESS_PROTOCOL() { return protocol.value; } }));
 import { inspectOnlineGuestLocalAdmission } from '../../lib/sync/onlineSessionLocal';
 import { runKindeOnlineGuestImport } from '../../lib/auth/kindeOnlineFitnessReadiness';
 import { reopenKindeGuestViewForReconciliation, reopenKindeOnlineGuestViewForReconciliation } from '../../lib/auth/kindeCandidateGuestModeRecovery';
 import { registerGuestImportProgressFixture, UID, OWNER, ESCROW_KEY, GUEST_KEY, mount } from './KindeCandidateGuestImportProgressFixture';
 
-vi.mock('../../lib/auth/kindeCandidateGuestTransferD1Orchestrator', () => ({
-    runKindeGuestImportD1Candidate: vi.fn(),
-}));
-vi.mock('../../lib/auth/kindeCandidateGuestEmptyRegistration', () => ({
-    finalizeKindeGuestEmptyRegistrationCandidate: vi.fn(),
-    inspectKindeGuestEmptyRegistrationLocal: vi.fn(),
-}));
 vi.mock('../../lib/auth/kindeCandidateGuestTransferAccountEscrow', () => ({
     stageKindeGuestAccountBusinessImport: vi.fn(),
-}));
-vi.mock('../../lib/auth/kindeCandidateGuestTransferCompletion', () => ({
-    finalizeKindeGuestImportCandidate: vi.fn(),
-    inspectKindeGuestImportCompletionLocal: vi.fn(),
 }));
 vi.mock('../../lib/sync/secureArchiveSession', () => ({
     unlockVaultForOwner: vi.fn(),

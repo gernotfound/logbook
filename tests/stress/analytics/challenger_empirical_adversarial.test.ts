@@ -1,8 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
-import { doc, getDoc, getDocFromServer, writeBatch } from '../../fixtures/localDocumentStore';
 
-vi.unmock('../../fixtures/accountReplica/db');
 // The static catalog is intentionally unpublished in these Account-root
 // fixtures. Keep its missing-asset behavior offline without weakening the
 // authoritative Documenti root/month read oracle.
@@ -16,17 +14,6 @@ import { ConsentedTestDB as DB, openTestCloudBusiness, openTestCloudDocument, se
 
 import type { UserData } from '../../../src/types';
 
-vi.mock('../../fixtures/accountReplica/accountClient', () => ({
-    auth: {
-        currentUser: { uid: 'test-user-id' },
-        signOut: vi.fn().mockResolvedValue(undefined),
-    },
-    db: {},
-    getDb: vi.fn().mockReturnValue({}),
-    ensureAppCheck: vi.fn().mockResolvedValue(undefined),
-    waitForPendingWrites: vi.fn().mockResolvedValue(undefined),
-    deleteUser: vi.fn().mockResolvedValue(undefined),
-}));
 
 vi.mock('../../../src/lib/sync/session', async () => {
     const actual = await vi.importActual<typeof import('../../../src/lib/sync/session')>('../../../src/lib/sync/session');

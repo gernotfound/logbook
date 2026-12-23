@@ -10,7 +10,6 @@ import { applyRemoteDocuments, projectDocuments } from '../../../src/lib/sync/do
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict, writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
 import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
-import { persistPlainWorkoutSnapshot, unwrapWorkoutDeviceSnapshot } from '../../../src/lib/sync/workoutDeviceIntent';
 import { captureSession } from '../../../src/lib/sync/session';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { DeviceWorkoutCorruptError, getInitialLocalWorkout } from '../../../src/store/slices/createWorkoutSlice';
