@@ -43,7 +43,7 @@ for attempt in 1 2 3 4 5 6 7 8; do
     --write-out '%{http_code} %{content_type}' "$origin$path")"; then
     case "$file:$last_http" in
       *.js:200\ text/javascript*|*.js:200\ application/javascript*|*.css:200\ text/css*)
-        if cmp -s "$file" "$body" && node "$script_dir/verify-cloudflare-cache-control.mjs" "$headers" --immutable; then
+        if cmp -s "$file" "$body" && node "$script_dir/verify-cloudflare-cache-control.mjs" "$headers" --revalidate; then
           echo "Cloudflare chunk verified on attempt $attempt/8: $path"
           exit 0
         fi

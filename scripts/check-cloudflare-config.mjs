@@ -121,7 +121,10 @@ for (const path of ['/', '/index.html', '/sw.js', '/manifest.webmanifest', '/ver
     failures.push('No-store policy missing for ' + path);
   }
 }
-if (!headers.includes('/assets/*\n  Cache-Control: public, max-age=31536000, immutable')) failures.push('Immutable hashed assets required');
+// Path rules also apply to the static 404 page: a long-lived rule here would let
+// a browser keep a transient "not found" chunk after a release.
+if (!headers.includes('/assets/*\n  Cache-Control: public, max-age=0, must-revalidate')) failures.push('Revalidated hashed assets required');
+if (/immutable|max-age=[1-9]/.test(headers)) failures.push('Long-lived cache rules would also cover the static 404 page');
 if (!headers.includes('X-Robots-Tag: noindex, nofollow')) failures.push('Candidate must not be indexed before authorized cutover');
 if (!readFileSync('cloudflare/.assetsignore', 'utf8').split('\n').includes('_headers')) failures.push('Worker must not publicly expose _headers');
 if (/Access-Control-Allow-Origin:\s*\*/i.test(headers)) failures.push('Wildcard CORS forbidden');
@@ -149,7 +152,8 @@ if (!productionWorkflow.includes('"${CLOUDFLARE_APP_ORIGIN}/?tab=training"') ||
     !productionWorkflow.includes('if [ "${shortcut_verified}" != true ]; then') ||
     !productionWorkflow.includes('dist/index.html /tmp/cloudflare-tab-shortcut /tmp/cloudflare-tab-headers') ||
     !productionWorkflow.includes('for missing_path in /assets/missing-synthetic.js /assets/missing-synthetic.css /training /verifica-accesso /verifica-accesso.html /verifica-accesso.js; do') ||
-    !productionWorkflow.includes('test "${miss_status}" = 404')) {
+    !productionWorkflow.includes('test "${miss_status}" = 404') ||
+    !productionWorkflow.includes("grep -q '<title>Pagina non trovata' /tmp/cloudflare-missing")) {
   failures.push('Cloudflare smoke must cover the real PWA shortcut and strict 404 for absent JS, CSS and pathnames');
 }
 export function privilegedStaticDeploymentUsesSupportedNode(workflow) {
@@ -250,7 +254,7 @@ if (!productionWorkflow.includes('bash scripts/verify-cloudflare-served-chunk.sh
     !verifiedChunk.includes('for attempt in 1 2 3 4 5 6 7 8; do') ||
     !verifiedChunk.includes('if cmp -s "$file" "$body" &&') ||
     !verifiedChunk.includes('cloudflare-asset-mismatch-diagnostics.sh') ||
-    !verifiedChunk.includes('node "$script_dir/verify-cloudflare-cache-control.mjs" "$headers" --immutable') ||
+    !verifiedChunk.includes('node "$script_dir/verify-cloudflare-cache-control.mjs" "$headers" --revalidate') ||
     !verifiedChunk.includes('exit 0')) {
   failures.push('Hashed JS/CSS smoke must use the exercised bounded exact-byte verifier, not a one-shot curl or status-only success');
 }

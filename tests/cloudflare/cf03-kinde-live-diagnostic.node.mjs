@@ -33,7 +33,7 @@ void test('release smoke demands genuine 404s for every retired diagnostic URL a
 void test('the built inventory rejects independent public pages, debug scripts, maps and non-regular files', () => {
   const root = mkdtempSync(join(tmpdir(), 'logbook-public-artifact-'));
   try {
-    const required = ['index.html', 'about.html', 'privacy.html', 'terms.html',
+    const required = ['index.html', '404.html', 'about.html', 'privacy.html', 'terms.html',
       'appearance.css', 'appearance.js', 'legal-pages.css', 'loading-wait.svg', 'robots.txt', 'sitemap.xml',
       'googledf0490eff14159b5.html', 'icon.svg', 'favicon.png', 'favicon.ico', 'apple-touch-icon.png',
       'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'social-share.png',
