@@ -40,6 +40,7 @@ export function searchMuscles(query: string, limit: number = 10): Array<{ id: st
         return original;
     });
 
+    const directIds = new Set(directMatches.map(m => m.id));
     const seen = new Set<string>();
     const merged: Array<{ id: string; name: string }> = [];
     for (const m of [...directMatches, ...fuzzyMatches]) {
@@ -58,10 +59,14 @@ export function searchMuscles(query: string, limit: number = 10): Array<{ id: st
         const bStarts = bName.startsWith(rawQuery);
         if (aStarts && !bStarts) return -1;
         if (!aStarts && bStarts) return 1;
+        // Similar spellings follow the muscles actually named in the query.
+        if (directIds.has(a.id) !== directIds.has(b.id)) return directIds.has(a.id) ? -1 : 1;
         const aIsBase = !a.id.endsWith('_left') && !a.id.endsWith('_right');
         const bIsBase = !b.id.endsWith('_left') && !b.id.endsWith('_right');
         if (aIsBase && !bIsBase) return -1;
         if (!aIsBase && bIsBase) return 1;
+        // Similar spellings keep the search's own order, closest first.
+        if (!directIds.has(a.id)) return 0;
         return a.name.localeCompare(b.name, 'it');
     });
 
