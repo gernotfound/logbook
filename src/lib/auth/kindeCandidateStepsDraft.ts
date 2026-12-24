@@ -52,7 +52,7 @@ export async function openKindeCandidateStepsDraft({
         };
         await recoverOnlineDatedDraft(name, draft, resolveAttempt, afterResolution);
         const stored = draft.current();
-        if (verifyDraftView && stored) {
+        if (stored) {
             const record = draftSchema.parse(stored);
             if (record.submitted === 'no' && !record.onlineAttempt) {
                 const earlier = retainedFrom(record);
@@ -69,8 +69,8 @@ export async function openKindeCandidateStepsDraft({
         }
         const initial = draftSchema.parse(draft.current() ?? observed);
         const diverges = (record: StepsDraftRecord) =>
-            !!resolveAttempt && record.evidenceOnly !== 'yes' && record.basis !== observed.basis;
-        const showCurrent = !!resolveAttempt && initial.submitted === 'no'
+            record.evidenceOnly !== 'yes' && record.basis !== observed.basis;
+        const showCurrent = initial.submitted === 'no'
             && (initial.evidenceOnly === 'yes' || diverges(initial));
         const editable = () => {
             const current = draftSchema.parse(draft.current() ?? initial);
@@ -80,10 +80,9 @@ export async function openKindeCandidateStepsDraft({
         return {
             handle: {
                 initial: { date, steps: showCurrent ? observed.steps : initial.steps, submitted: initial.submitted === 'yes' },
-                hasRetainedInput: !!resolveAttempt && (retainedFrom(initial).length > 0 || showCurrent),
+                hasRetainedInput: retainedFrom(initial).length > 0 || showCurrent,
                 write: steps => {
                     const active = editable();
-                    if (!resolveAttempt) { draft.replace(draftSchema.parse({ ...active, steps })); return; }
                     const retained = retainedFrom(active);
                     draft.replace(draftSchema.parse({ ...observed, steps,
                         ...(retained.length ? { onlineRetained: JSON.stringify(retained) } : {}) }));
@@ -93,7 +92,7 @@ export async function openKindeCandidateStepsDraft({
             },
             prepare: () => {
                 const submitted = editable();
-                if (resolveAttempt && (submitted.evidenceOnly === 'yes' || diverges(submitted))) {
+                if (submitted.evidenceOnly === 'yes' || diverges(submitted)) {
                     throw new KindeDraftConflictError('I passi sono cambiati: bozza cifrata conservata.');
                 }
                 const steps = Number(submitted.steps);
@@ -108,23 +107,19 @@ export async function openKindeCandidateStepsDraft({
                             throw new KindeDraftConflictError('I passi sono cambiati: bozza cifrata conservata.');
                         }
                         if (JSON.stringify(editable()) !== JSON.stringify(submitted)) return false;
-                        if (register) register(name, marker => draft.replace({ ...submitted, submitted: 'yes', onlineAttempt: JSON.stringify(marker) }));
-                        else {
-                            if (resolveAttempt) throw new Error('Tentativo Protocollo 4 privo di prova atomica.');
-                            draft.replace({ ...submitted, submitted: 'yes' });
-                        }
+                        register(name, marker => draft.replace({ ...submitted, submitted: 'yes', onlineAttempt: JSON.stringify(marker) }));
                         return true;
                     },
                     clearAfterCommit: () => {
                         const current = draft.current();
-                        const remaining = resolveAttempt && current ? afterResolution(current) : null;
+                        const remaining = current ? afterResolution(current) : null;
                         if (!remaining) { draft.discard(); return; }
                         draft.replace(remaining);
                         draft.close();
                     },
                     verifyConfirmed: async () => {
                         const marker = draft.current()?.onlineAttempt;
-                        return Boolean(resolveAttempt && marker && await resolveAttempt(name, onlineDraftAttemptSchema.parse(JSON.parse(marker)), true) === 'equivalent');
+                        return Boolean(marker && await resolveAttempt(name, onlineDraftAttemptSchema.parse(JSON.parse(marker)), true) === 'equivalent');
                     },
                 };
             },

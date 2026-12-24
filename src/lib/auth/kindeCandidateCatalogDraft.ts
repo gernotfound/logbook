@@ -16,17 +16,17 @@ export class KindeDraftDiscarded extends Error {}
 
 // Drafts compare business state and owner/consent, not replica metadata.
 type KindeDraftCommitBasis = Readonly<{ owner: string; consentRevision?: number; data: UserData }>;
-export type KindeDraftWriteGuard = (current: KindeDraftCommitBasis | undefined, register?: RegisterOnlineDraftAttempt) => boolean;
+export type KindeDraftWriteGuard = (current: KindeDraftCommitBasis | undefined, register: RegisterOnlineDraftAttempt) => boolean;
 export type KindeDraftScope = { owner: string; revision: number; permitted: () => boolean;
-    resolveAttempt?: ResolveOnlineDraftAttempt; verifyDraftView?: () => Promise<void> };
+    resolveAttempt: ResolveOnlineDraftAttempt; verifyDraftView: () => Promise<void> };
 
 /** A dated record and all its writer witnesses remain under the same editor lock. */
 export async function recoverOnlineDatedDraft(name: string, draft: {
     current: () => Record<string, string> | null; replace: (values: Record<string, string>) => void; clear: () => void;
-}, resolveAttempt?: ResolveOnlineDraftAttempt, afterResolution?: (values: Record<string, string>) => Record<string, string> | null) {
+}, resolveAttempt: ResolveOnlineDraftAttempt, afterResolution?: (values: Record<string, string>) => Record<string, string> | null) {
     const values = draft.current();
     if (!values || !Object.hasOwn(values, 'onlineAttempt')) return;
-    if (!resolveAttempt || values.submitted !== 'yes') throw new Error('Tentativo bozza non verificabile.');
+    if (values.submitted !== 'yes') throw new Error('Tentativo bozza non verificabile.');
     const marker = onlineDraftAttemptSchema.parse(JSON.parse(values.onlineAttempt));
     const status = await resolveAttempt(name, marker);
     if (status === 'equivalent' || status === 'kept-current') {
@@ -91,7 +91,7 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
             if (decoded.revision !== revision) throw new Error('Bozza di un consenso precedente. Copia conservata.');
             draft = parse(decoded.value);
             if (decoded.onlineAttempt) {
-                if (!resolveAttempt || !draft.submitted) throw new Error('Tentativo bozza non verificabile.');
+                if (!draft.submitted) throw new Error('Tentativo bozza non verificabile.');
                 marker = decoded.onlineAttempt;
                 attemptStatus = await resolveAttempt(key, marker);
                 // A continuing workout has device-only timer/check-in state.
@@ -122,11 +122,11 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
         // ciphertext. Like dated editors, a mounted P4 editor must attest
         // its exact observed record before either reload path; do not rewrite it.
         const verify = () => { current(); };
-        if (resolveAttempt) draftRegistry.register(verify);
-        const unregisterRecovery = resolveAttempt ? requiredUpdateRecoveryRegistry.register(verify) : undefined;
+        draftRegistry.register(verify);
+        const unregisterRecovery = requiredUpdateRecoveryRegistry.register(verify);
         const close = () => {
-            if (resolveAttempt) draftRegistry.unregister(verify);
-            unregisterRecovery?.();
+            draftRegistry.unregister(verify);
+            unregisterRecovery();
             device.close();
         };
         const persist = (next: T, onlineAttempt?: OnlineDraftAttempt) => {
@@ -157,7 +157,7 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
         return {
             current, discard, clear, close,
             discardConflict: async (next: T, retainCompatibleInput = false) => {
-                if (!verifyDraftView || draft.submitted || marker || raw === null) return false;
+                if (draft.submitted || marker || raw === null) return false;
                 const validated = parse(next);
                 await verifyDraftView();
                 // replace checks the exact ciphertext, vault and current editor lease after the await.
@@ -165,7 +165,7 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
                 draft = validated;
                 return true;
             },
-            mayReconcileSubmitted: !resolveAttempt || attemptStatus === 'equivalent',
+            mayReconcileSubmitted: attemptStatus === 'equivalent',
             captureRaw: () => { current(); return raw; },
             editable: () => {
                 const value = current();
@@ -176,23 +176,19 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
             prepareCommit: (submitted: T, operation: DomainOperation, verify?: (envelope: KindeDraftCommitBasis) => void,
                 attempt?: Partial<T>) => ({
                 operation,
-                beforeCommit: (envelope: KindeDraftCommitBasis | undefined, register?: RegisterOnlineDraftAttempt) => {
+                beforeCommit: (envelope: KindeDraftCommitBasis | undefined, register: RegisterOnlineDraftAttempt) => {
                     if (current() !== submitted || envelope?.consentRevision !== revision || envelope.owner !== owner) return false;
                     verify?.(envelope);
                     // The exact attempt survives a crash or an ambiguous outcome
                     // without permitting the same user intent to be sent twice.
                     const marked = { ...submitted, ...attempt, submitted: true };
-                    if (register) register(key, marker => persist(marked, marker));
-                    else {
-                        if (resolveAttempt) throw new Error('Tentativo Protocollo 4 privo di prova atomica.');
-                        persist(marked);
-                    }
+                    register(key, marker => persist(marked, marker));
                     return true;
                 },
                 clearAfterCommit: clearConfirmed,
                 verifyConfirmed: async () => {
                     current();
-                    return Boolean(resolveAttempt && marker && await resolveAttempt(key, marker, true) === 'equivalent');
+                    return Boolean(marker && await resolveAttempt(key, marker, true) === 'equivalent');
                 },
             }),
         };

@@ -141,7 +141,7 @@ export const SessionExerciseSetSchema = z.object({
     executionMode: z.enum(['standard', 'stop_reps']).optional().catch(undefined),
     segments: z.unknown().transform(sanitizeSetSegments).optional().catch(undefined),
     target: SetTargetSchema.optional().catch(undefined),
-}).passthrough().transform(({ dropsets: _dropsets, isometrics: _isometrics, ...set }) => {
+}).passthrough().transform(set => {
     if (set.rir !== undefined) return set;
     const { rir: _rir, ...withoutRir } = set;
     return withoutRir;
@@ -197,7 +197,7 @@ export const WorkoutSessionSchema = z.object({
     isEditingHistory: safeOptionalBoolean(),
     originalHistoryId: safeOptionalString(),
     pains: z.array(safeString('')).optional().catch([]).default([]),
-}).passthrough().transform(({ endTime: _retiredEndTime, ...session }) => session).catch(() => {
+}).passthrough().catch(() => {
     return { exercises: [], pains: [] };
 }).default({ exercises: [], pains: [] });
 

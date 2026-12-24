@@ -25,7 +25,7 @@ const cycle: TrainingCycle = {
 
 describe('account training cycles', () => {
     function fixture(initial: Record<string, unknown> = {}) {
-        const draft = deviceDraft({ cycle, values: initialCycleForm(cycle), submitted: false, stale: false, ...initial });
+        const draft = deviceDraft({ cycle, values: initialCycleForm(cycle), submitted: false, ...initial });
         const openCycleDraft = vi.fn(async (_id?: string) => draft);
         const saveCycleDraft = vi.fn(async (_draft: unknown): Promise<unknown> => confirmed);
         const account = accountRealm({ trainingCycles: [cycle], activeCycleId: 'c1', routines: [routine], library: [bench], history: [] },
@@ -55,7 +55,6 @@ describe('account training cycles', () => {
 
     it.each([
         [{ submitted: true }, /Salvataggio già tentato/],
-        [{ stale: true }, /Il ciclo originale è cambiato o è stato eliminato/],
     ])('locks a draft that needs verification: %j', async (initial, message) => {
         const { realm, draft } = fixture(initial);
         await openEditor(realm);

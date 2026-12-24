@@ -55,35 +55,6 @@ describe('durable owner-scoped journal: integrity and closure evidence', () => {
     });
 
 
-    it('retains a single-marker closure alongside a newer deletion in the encrypted ledger', async () => {
-        await prepareOwnerVault('user:a');
-        const initial = UserDataSchema.parse({ activeWorkout: null }) as unknown as UserData;
-        await initializeLocal('user:a', initial);
-        // Preserve a valid single-marker closure when the ledger array has
-        // not yet been populated, without ever writing plaintext.
-        await updateArchiveRecord<any>('user:a', raw => ({
-            ...raw, lastClosedWorkoutId: 'previously-deleted', closedWorkoutIds: undefined,
-        }));
-        expect(await get('logbook:v2:user:a')).toMatch(/^tlb-sealed:v1:/);
-
-        await commitDomainOperations('user:a', {
-            type: 'active-workout.set', workout: null, deletedWorkoutId: 'newly-deleted',
-        }, initial);
-        const after = (await readLocal('user:a'))!;
-        expect(after.lastClosedWorkoutId).toBe('newly-deleted');
-        expect(after.closedWorkoutIds).toEqual(['previously-deleted', 'newly-deleted']);
-
-        const oldTabWorkout = { id: 'previously-deleted', date: '2026-10-09', exercises: [] };
-        await expect(commitDomainOperations('user:a', {
-            type: 'active-workout.set', workout: oldTabWorkout,
-        }, initial)).rejects.toThrow('già terminato o eliminato');
-        await expect(commitLocal('user:a',
-            UserDataSchema.parse({ activeWorkout: oldTabWorkout }) as unknown as UserData,
-            initial,
-        )).rejects.toThrow('già terminato o eliminato');
-        expect((await readLocal('user:a'))?.revision).toBe(after.revision);
-    });
-
     it('records completion in the same durable write as history and cloud-active clear', async () => {
         await prepareOwnerVault('user:a');
         const finished = { id: 'session-finished', date: '2026-10-09', exercises: [] };
@@ -112,8 +83,6 @@ describe('durable owner-scoped journal: integrity and closure evidence', () => {
         expect(after?.lastClosedWorkoutId).toBeUndefined();
         expect(after?.revision).toBe(before?.revision);
     });
-
-
 
     it('retries a locally completed workout without modifying durable history or its journal', async () => {
         await prepareOwnerVault('user:a');

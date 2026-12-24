@@ -7,8 +7,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { releaseCloudAccountDataKey } from '../../cloudflare/api/cloud-key-store.mjs';
 import { wrapCloudAccountDataKey } from '../../cloudflare/api/cloud-key-crypto.mjs';
 import { runOneHealthErasureStep } from '../../cloudflare/jobs/health-erasure-worker.mjs';
-import { writeReplicaMutation } from '../../cloudflare/api/replica-maintenance.mjs';
-import { commitEncryptedBatch } from '../../cloudflare/api/d1-document-store.mjs';
+import { writeReplicaMutation } from './retired-replica-maintenance.mjs';
+import { commitEncryptedBatch } from './retired-document-store.mjs';
 import { applyCurrentD1Schema } from './current-d1-schema.mjs';
 
 const migrationDirectory = new URL('../../cloudflare/api/migrations/', import.meta.url);

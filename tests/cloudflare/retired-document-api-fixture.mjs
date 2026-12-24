@@ -3,18 +3,18 @@ import { z } from 'zod';
 import { RETIRED_ACCOUNT_SYNC_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 import onlineApi, { createDocumentApi } from '../../cloudflare/api/worker.mjs';
 import { PilotAdmissionRateLimitedError } from '../../cloudflare/api/pilot-admission.mjs';
+import { BadInput, pageInput } from '../../cloudflare/api/replica-contracts.mjs';
 import {
-  BadInput, id, claimInput, retireInput, readInput, pageInput, commitInput,
-  commitStatusInput, uniquePaths, validateSealedBatch,
-} from '../../cloudflare/api/replica-contracts.mjs';
+  id, claimInput, retireInput, readInput, commitInput, commitStatusInput, uniquePaths, validateSealedBatch,
+} from './retired-replica-contracts.mjs';
 import {
   commitEncryptedBatch, readAccessState, readCloudKeyPrecondition, readCommitOutcome,
   readDocumentPage, readReceiptState, readReplicaControl, readSnapshot,
-} from '../../cloudflare/api/d1-document-store.mjs';
+} from './retired-document-store.mjs';
 import {
   mutationResponse, prepareReplicaClaim, prepareReplicaRetirement, readPublicCheckpointClock,
   readReplicaMutationReceipt, readReplicaMutationOutcome, fenceUncommittedReplicaMutation, writeReplicaMutation,
-} from '../../cloudflare/api/replica-maintenance.mjs';
+} from './retired-replica-maintenance.mjs';
 
 function canonical(value) {
   if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
