@@ -3,13 +3,9 @@ import { createDataSlice, type DataSlice } from './slices/createDataSlice';
 import { createWorkoutSlice, type WorkoutSlice } from './slices/createWorkoutSlice';
 import { createSyncSlice, type SyncSlice } from './slices/createSyncSlice';
 import { captureSession, isActiveGuestSession } from '../lib/sync/session';
-import { matchesAuthenticatedOwner } from '../lib/sync/authenticatedIdentitySource';
 import { persistOwnerBoundWorkoutSnapshot } from '../lib/sync/deviceCriticalState';
 import { draftRegistry } from '../lib/utils/draftRegistry';
 import { UPDATE_REQUIRED_EVENT } from '../lib/schemaEvolution';
-import { isHealthConsentCloudWritable } from '../lib/healthConsent';
-import { isAccountDeletionPending } from '../lib/sync/accountGate';
-import { createJournalRetry } from '../lib/sync/journalRetry';
 
 export interface AppState extends DataSlice, WorkoutSlice, SyncSlice {}
 
@@ -61,55 +57,18 @@ if (typeof document !== 'undefined') {
     });
 }
 
-// Retry only transient foreground cloud delays. A rejected/fenced journal is
-// never retried on a timer and consent/account-deletion gates remain authoritative.
-const journalRetry = typeof window !== 'undefined' ? createJournalRetry(
-    () => useAppStore.getState(),
-    listener => useAppStore.subscribe(listener),
-    () => {
-        try {
-            const session = captureSession();
-            return session.owner.startsWith('user:')
-            && navigator.onLine !== false
-            && document.visibilityState === 'visible'
-            && isHealthConsentCloudWritable(session.owner)
-                && !isAccountDeletionPending(session.owner);
-        } catch {
-            // Unreadable lifecycle storage is never interpreted as permission
-            // to replay or resume a pending account journal.
-            return false;
-        }
-    },
-    () => useAppStore.getState().flushPendingSyncs(),
-) : null;
-
-// Reopening, reconnection and foreground resume all use the same durable journal.
+// Foreground resume settles saves left open while the app was suspended.
 if (typeof window !== 'undefined') {
-    const replay = () => {
-        journalRetry?.reset();
-        try {
-            const session = captureSession();
-            // The login screen resolves to the guest owner as a storage fallback,
-            // even after logout has retired that archive. Only live sessions replay.
-            const ownerActive = session.owner === 'guest'
-                ? isActiveGuestSession()
-                : matchesAuthenticatedOwner(session.owner);
-            if (!ownerActive) {
-                journalRetry?.refresh();
-                return;
-            }
-        } catch (error) {
-            // Unreadable ownership storage is not permission to resume a journal.
-            console.warn('Ripresa sincronizzazione non completata:', error);
-            journalRetry?.refresh();
-            return;
-        }
+    const resume = () => {
+        // The login screen resolves to the guest owner as a storage fallback,
+        // even after logout has retired that archive.
+        if (!isActiveGuestSession()) return;
         void useAppStore.getState().flushPendingSyncs().catch(error => {
-            console.warn('Ripresa sincronizzazione non completata:', error);
-        }).finally(() => journalRetry?.refresh());
+            console.warn('Ripresa del salvataggio non completata:', error);
+        });
     };
-    window.addEventListener('online', replay);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') replay(); });
+    window.addEventListener('online', resume);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') resume(); });
 }
 
 // PWA FIX: Sync App Badge with active local workout

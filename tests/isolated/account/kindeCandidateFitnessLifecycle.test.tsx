@@ -1,64 +1,54 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
-import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import type { KindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
-import { openKindeCandidateFitnessRealm, openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
+import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { KindeCandidateFitnessInterruptedError, useKindeCandidateFitnessLifecycle } from '../../../src/contexts/auth/useKindeCandidateFitnessLifecycle';
 import { registerKindeCandidateFitnessLifecycleFixture, owner, snapshot, confirmed, signedOut, mockRealm } from './kindeCandidateFitnessLifecycleFixture';
 
 vi.mock('../../../src/lib/auth/kindeCandidateFitnessRealm', () => ({
-    openKindeCandidateFitnessRealm: vi.fn(),
     openKindeOnlineFitnessRealm: vi.fn(),
 }));
-
-const protocol = vi.hoisted(() => ({ value: 3 as 3 | 4 }));
-vi.mock('../../../src/lib/auth/accountFitnessProtocol', () => ({ get ACCOUNT_FITNESS_PROTOCOL() { return protocol.value; } }));
 
 registerKindeCandidateFitnessLifecycleFixture();
 
 describe('React candidate lifecycle: explicit owner access without promoting Kinde to Account Auth', () => {
     it('opens only after explicit verified consent and never installs a global owner reader', async () => {
         const fake = mockRealm();
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({
             session, enabled: true,
         }));
         expect(result.current.state.phase).toBe('closed');
-        expect(openKindeCandidateFitnessRealm).not.toHaveBeenCalled();
+        expect(openKindeOnlineFitnessRealm).not.toHaveBeenCalled();
         await act(async () => { await result.current.open(); });
         expect(result.current.state).toMatchObject({
             phase: 'ready', snapshot: { owner, principal: snapshot.principal },
         });
-        expect(vi.mocked(openKindeCandidateFitnessRealm).mock.calls[0][0]).toMatchObject({
+        expect(vi.mocked(openKindeOnlineFitnessRealm).mock.calls[0][0]).toMatchObject({
             expected: snapshot.principal,
         });
-        expect(authenticatedIdentitySource.hasReader()).toBe(false);
-        expect(authenticatedIdentitySource.readUid()).toBeNull();
     });
 
-    it('selects only the P4 realm when the build selects P4, never falls back to P3', async () => {
-        protocol.value = 4;
-        try {
-            const fake = mockRealm();
-            vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValueOnce(fake as KindeCandidateFitnessRealm);
-            const session = confirmed();
-            const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
-            await act(async () => { await result.current.open(); });
-            expect(result.current.state.phase).toBe('ready');
-            expect(openKindeOnlineFitnessRealm).toHaveBeenCalledWith(expect.objectContaining({ expected: snapshot.principal }));
-            expect(openKindeCandidateFitnessRealm).not.toHaveBeenCalled();
-            act(() => result.current.suspend());
-            vi.mocked(openKindeOnlineFitnessRealm).mockRejectedValueOnce(new KindeCandidateBoundaryError());
-            await act(async () => { await expect(result.current.open()).rejects.toBeInstanceOf(KindeCandidateBoundaryError); });
-            expect(openKindeCandidateFitnessRealm).not.toHaveBeenCalled();
-        } finally { protocol.value = 3; }
+    it('reopens only on request after a refused realm opening', async () => {
+        const fake = mockRealm();
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValueOnce(fake as KindeCandidateFitnessRealm);
+        const session = confirmed();
+        const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
+        await act(async () => { await result.current.open(); });
+        expect(result.current.state.phase).toBe('ready');
+        expect(openKindeOnlineFitnessRealm).toHaveBeenCalledWith(expect.objectContaining({ expected: snapshot.principal }));
+        act(() => result.current.suspend());
+        vi.mocked(openKindeOnlineFitnessRealm).mockRejectedValueOnce(new KindeCandidateBoundaryError());
+        await act(async () => { await expect(result.current.open()).rejects.toBeInstanceOf(KindeCandidateBoundaryError); });
+        expect(openKindeOnlineFitnessRealm).toHaveBeenCalledTimes(2);
+        expect(result.current.state.phase).toBe('unavailable');
     });
 
     it('rechecks identity once after a diary authorization denial, without retrying the operation', async () => {
         const fake = mockRealm();
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
         await act(async () => { await result.current.open(); });
@@ -75,7 +65,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
 
     it('keeps public identity-only callers disabled even with a verified identity', async () => {
         const fake = mockRealm();
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({
             session, enabled: false,
@@ -83,13 +73,13 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         await act(async () => {
             await expect(result.current.open()).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
         });
-        expect(openKindeCandidateFitnessRealm).not.toHaveBeenCalled();
+        expect(openKindeOnlineFitnessRealm).not.toHaveBeenCalled();
         expect(result.current.state.phase).toBe('closed');
     });
 
     it('discards plaintext after a same-UID generation switch or signed-out view', async () => {
         const fake = mockRealm();
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const initialProps = { session: confirmed(1), enabled: true };
         const { result, rerender } = renderHook(
             ({ session, enabled }) => useKindeCandidateFitnessLifecycle({ session, enabled }),
@@ -105,14 +95,13 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         await act(async () => {
             await expect(result.current.open()).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
         });
-        expect(vi.mocked(openKindeCandidateFitnessRealm)).toHaveBeenCalledTimes(1);
-        expect(authenticatedIdentitySource.readUid()).toBeNull();
+        expect(vi.mocked(openKindeOnlineFitnessRealm)).toHaveBeenCalledTimes(1);
     });
 
     it('refuses an old asynchronous open after unmount or a session replacement', async () => {
         const fake = mockRealm();
         let release!: (value: KindeCandidateFitnessRealm) => void;
-        vi.mocked(openKindeCandidateFitnessRealm).mockImplementation(() =>
+        vi.mocked(openKindeOnlineFitnessRealm).mockImplementation(() =>
             new Promise(resolve => { release = resolve; }));
         const { result, rerender } = renderHook(
             ({ session }) => useKindeCandidateFitnessLifecycle({ session, enabled: true }),
@@ -128,12 +117,11 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         });
         expect(fake.close).toHaveBeenCalledTimes(1);
         expect(result.current.state.phase).toBe('closed');
-        expect(authenticatedIdentitySource.readUid()).toBeNull();
     });
 
     it('classifies a late refusal after a foreground invalidation as an interrupted observation', async () => {
         let reject!: (error: Error) => void;
-        vi.mocked(openKindeCandidateFitnessRealm).mockImplementation(() =>
+        vi.mocked(openKindeOnlineFitnessRealm).mockImplementation(() =>
             new Promise((_resolve, fail) => { reject = fail; }));
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
@@ -151,7 +139,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
     it('closes a late successful owner scope after React unmount instead of publishing plaintext', async () => {
         const fake = mockRealm();
         let release!: (value: KindeCandidateFitnessRealm) => void;
-        vi.mocked(openKindeCandidateFitnessRealm).mockImplementation(() =>
+        vi.mocked(openKindeOnlineFitnessRealm).mockImplementation(() =>
             new Promise(resolve => { release = resolve; }));
         const session = confirmed();
         const { result, unmount } = renderHook(() => useKindeCandidateFitnessLifecycle({
@@ -165,7 +153,6 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
             await expect(pending).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
         });
         expect(fake.close).toHaveBeenCalledTimes(1);
-        expect(authenticatedIdentitySource.hasReader()).toBe(false);
     });
 
 });

@@ -1,10 +1,8 @@
-import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import WorkoutReportModal from '../../../src/components/Training/WorkoutReportModal';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';
-import { classifySyncFailure } from '../../../src/lib/sync/syncFailure';
 import type { SyncResult, WorkoutSession } from '../../../src/types';
 
 const originalDispatch = useAppStore.getState().dispatchDomainOperation;
@@ -40,16 +38,8 @@ function openRoutineForm(result: SyncResult) {
 }
 
 describe('workout report routine persistence result', () => {
-    it.each([
-        ['failed', new Error('Unsafe delivery wrapper', {
-            cause: Object.assign(new Error('Auth network'), { code: 'auth/network-request-failed' }),
-        })],
-        ['rejected', Object.assign(new Error('Transport wrapper', {
-            cause: Object.assign(new Error('Denied'), { code: 'permission-denied' }),
-        }), { code: 'deadline-exceeded' })],
-    ] as const)('keeps the form when a %s result contains a network-looking error', async (status, error) => {
-        const result = classifySyncFailure(error);
-        expect(result.status).toBe(status);
+    it('keeps the form when the save fails', async () => {
+        const result: SyncResult = { ok: false, status: 'failed', error: new Error('Archivio locale non disponibile') };
         const dispatch = openRoutineForm(result);
 
         await waitFor(() => expect(useDialogStore.getState().showAlert).toHaveBeenCalledExactlyOnceWith(
@@ -100,7 +90,7 @@ describe('workout report routine persistence result', () => {
         expect(useDialogStore.getState().showAlert).not.toHaveBeenCalled();
     });
 
-    it('releases the synchronous guard after a rejected save so the user can retry', async () => {
+    it('releases the synchronous guard after a failed save so the user can retry', async () => {
         let complete!: (value: SyncResult) => void;
         const pending = new Promise<SyncResult>(resolve => { complete = resolve; });
         const dispatch = vi.fn<typeof originalDispatch>()
@@ -118,7 +108,7 @@ describe('workout report routine persistence result', () => {
         });
         expect(dispatch).toHaveBeenCalledOnce();
 
-        await act(async () => { complete(classifySyncFailure(new Error('Commit locale non confermato'))); });
+        await act(async () => { complete({ ok: false, status: 'failed', error: new Error('Commit locale non confermato') }); });
         await waitFor(() => expect(useDialogStore.getState().showAlert).toHaveBeenCalledOnce());
         expect((screen.getByRole('button', { name: 'Salva' }) as HTMLButtonElement).disabled).toBe(false);
 

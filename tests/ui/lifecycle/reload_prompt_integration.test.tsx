@@ -1,4 +1,3 @@
-import React from 'react';
 import type { WorkoutSession } from '../../../src/types';
 import { beforeEach, afterEach, describe, test, expect, vi } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
@@ -70,7 +69,7 @@ describe('PWA reload integration, accessibility and failures', () => {
   });
 
   test('Edge Case: shows an activation rejection without reloading or hiding the prompt', async () => {
-    await prepareUnlockedTestArchive('user:test-user-id');
+    await prepareUnlockedTestArchive('guest');
     const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     const rejectingUpdate = vi.spyOn(pwaUpdateModule, 'applyPWAUpdate')
       .mockRejectedValue(new Error('Failed to postMessage to SW'));
@@ -265,7 +264,7 @@ describe('PWA reload integration, accessibility and failures', () => {
   });
 
   test('Edge Case: Handles synchronous exception in manual worker activation on click', async () => {
-    await prepareUnlockedTestArchive('user:test-user-id');
+    await prepareUnlockedTestArchive('guest');
     const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     const throwingUpdate = vi.spyOn(pwaUpdateModule, 'applyPWAUpdate').mockImplementation(() => {
       throw new Error('Immediate sync throw');

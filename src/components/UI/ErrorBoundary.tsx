@@ -5,13 +5,9 @@ import { purgeGuestLocalData } from '../../lib/db/guestLocalPurge';
 import { safeHardReload } from '../../lib/sync/safeReload';
 import { captureSession, captureSessionForOwner, isActiveGuestSession, isCurrentSession, revokeGuestSession } from '../../lib/sync/session';
 import { withGuestLifecycleLock } from '../../lib/sync/guestLifecycleLock';
-import { isAccountDeletionPending } from '../../lib/sync/accountGate';
 
 interface Props {
   children?: ReactNode;
-  // Only a mounted legacy account context can supply this destructive adapter.
-  // The Kinde-first public boundary never inherits Account account access.
-  purgeAuthenticatedLocalData?: (owner: string) => Promise<void>;
 }
 
 interface State {
@@ -64,7 +60,7 @@ class ErrorBoundary extends Component<Props, State> {
   private performLocalReset = async () => {
     const dialogs = useDialogStore.getState();
     // Bind user consent to the owner/session that displayed the confirmation.
-    // A concurrent account/guest switch must not redirect a destructive reset.
+    // A concurrent session switch must not redirect a destructive reset.
     let session: ReturnType<typeof captureSession>;
     try { session = captureSession(); }
     catch {
@@ -80,30 +76,15 @@ class ErrorBoundary extends Component<Props, State> {
     let revokedGuestEpoch: number | null = null;
     try {
       if (!isCurrentSession(session)) throw new Error('Sessione cambiata prima della pulizia.');
-      const owner = session.owner;
-      if (isAccountDeletionPending(owner)) {
-        await dialogs.showAlert('Cancellazione account ancora in corso: i dati locali sono necessari per il recupero e non possono essere azzerati.');
-        return;
-      }
-      if (owner === 'guest') {
-        if (!isActiveGuestSession()) throw new Error('Sessione guest non più attiva.');
-        await withGuestLifecycleLock(async () => {
-          if (!isCurrentSession(session)) throw new Error('Sessione guest cambiata durante la conferma.');
-          // Error recovery is also a destructive guest reset: fence every
-          // other tab before removing IndexedDB and never race a new login.
-          revokeGuestSession();
-          revokedGuestEpoch = captureSessionForOwner('guest').epoch;
-          await purgeGuestLocalData();
-        });
-      } else {
-        if (!owner.startsWith('user:') || !this.props.purgeAuthenticatedLocalData) {
-          throw new Error('Pulizia account non disponibile in questa sessione. I dati sono stati conservati.');
-        }
-        await this.props.purgeAuthenticatedLocalData(owner);
-      }
-      // Guest reset intentionally revokes its session; for account recovery,
-      // do not reload a newer session after the awaited owner-scoped purge.
-      if (owner !== 'guest' && !isCurrentSession(session)) return;
+      if (!isActiveGuestSession()) throw new Error('Sessione guest non più attiva.');
+      await withGuestLifecycleLock(async () => {
+        if (!isCurrentSession(session)) throw new Error('Sessione guest cambiata durante la conferma.');
+        // Error recovery is also a destructive guest reset: fence every
+        // other tab before removing IndexedDB and never race a new login.
+        revokeGuestSession();
+        revokedGuestEpoch = captureSessionForOwner('guest').epoch;
+        await purgeGuestLocalData();
+      });
       window.location.reload();
     } catch (error) {
       console.error('Pulizia locale di recovery non completata:', error);
@@ -113,8 +94,7 @@ class ErrorBoundary extends Component<Props, State> {
         if (!isCurrentSession(session)) return;
       } else {
         try {
-          if (captureSessionForOwner('guest').epoch !== revokedGuestEpoch
-              || captureSession().owner !== 'guest') return;
+          if (captureSessionForOwner('guest').epoch !== revokedGuestEpoch) return;
         } catch {
           return;
         }

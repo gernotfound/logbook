@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { useAppStore } from '../../src/store/useAppStore';
 import {
   createMockUserData, defaultMockUserData,
-  renderWithAuthenticatedTestOwner, renderWithProviders,
+  renderWithReadyGuest, renderWithProviders,
 } from '../setup';
 
 describe('shared UserData fixture factory', () => {
@@ -36,7 +36,7 @@ describe('shared UserData fixture factory', () => {
   });
 
   it.each([
-    { label: 'authenticated test context', mount: renderWithAuthenticatedTestOwner },
+    { label: 'authenticated test context', mount: renderWithReadyGuest },
     { label: 'legacy AuthProvider', mount: renderWithProviders },
   ])('gives each $label render independent default business objects', ({ mount }) => {
     const view = mount(createElement('div'));
@@ -54,7 +54,7 @@ describe('shared UserData fixture factory', () => {
 
   it('preserves the explicit snapshot passed to an authenticated render fixture', () => {
     const provided = createMockUserData();
-    const view = renderWithAuthenticatedTestOwner(createElement('div'), { userData: provided });
+    const view = renderWithReadyGuest(createElement('div'), { userData: provided });
     try {
       expect(useAppStore.getState().userData).toBe(provided);
     } finally {

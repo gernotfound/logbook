@@ -93,23 +93,25 @@ describe('E2E runner isolation', () => {
   });
   it('selects the alternate build from actual discovered PWA tests, not historical shard numbers', () => {
     const guest = '  [chromium] › e2e/pwa/pwa-upgrade.spec.ts:22:1 › guest update';
-    const kinde = '  [chromium] › e2e/pwa/kinde-pwa-upgrade.spec.ts:26:1 › Kinde update';
+    const network = '  [chromium] › e2e/pwa/pwa-upgrade.spec.ts:90:1 › network release';
+    const online = '  [chromium] › e2e/pwa/kinde-online-pwa-upgrade.spec.ts:26:1 › account update';
     const unrelated = '  [chromium] › e2e/ui/refactoring-surfaces.spec.ts:38:5 › training';
     const listing = (...lines) => ['Listing tests:', ...lines, 'Total: 1 test in 1 file'].join('\n');
 
     expect(needsAlternatePwaBuild(['--project=chromium', '--shard=1/4'], listing(guest))).toBe(true);
-    expect(needsAlternatePwaBuild(['--project=chromium', '--shard=4/4'], listing(kinde))).toBe(true);
+    expect(needsAlternatePwaBuild(['--project=chromium', '--shard=4/4'], listing(network))).toBe(true);
     expect(needsAlternatePwaBuild(['--project=chromium', '--shard=2/4'], listing(unrelated))).toBe(false);
-    expect(needsAlternatePwaBuild(['--project=chromium'], listing(guest, kinde))).toBe(true);
+    expect(needsAlternatePwaBuild(['--project=chromium', '--shard=2/4'], listing(online))).toBe(false);
+    expect(needsAlternatePwaBuild(['--project=chromium'], listing(online, guest))).toBe(true);
     expect(needsAlternatePwaBuild(['--project=chromium', '--grep', 'layout'], listing(unrelated))).toBe(false);
     expect(needsAlternatePwaBuild(['--project=mobile-safari'], listing(
       '  [mobile-safari] › e2e/pwa/pwa-upgrade.spec.ts:22:1 › not a Chromium journey',
     ))).toBe(false);
     expect(needsAlternatePwaBuild(['--project=chromium'], listing(
-      '  [chromium] › e2e\\pwa\\kinde-pwa-upgrade.spec.ts:26:1 › Windows path',
+      '  [chromium] › e2e\\pwa\\pwa-upgrade.spec.ts:26:1 › Windows path',
     ))).toBe(true);
     expect(needsAlternatePwaBuild([], listing(
-      'Note: e2e/pwa/kinde-pwa-upgrade.spec.ts:26:1 is not an assigned test',
+      'Note: e2e/pwa/pwa-upgrade.spec.ts:26:1 is not an assigned test',
       unrelated,
     ))).toBe(false);
   });

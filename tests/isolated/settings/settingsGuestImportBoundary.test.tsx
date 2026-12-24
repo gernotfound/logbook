@@ -6,29 +6,24 @@ const ui = vi.hoisted(() => ({
     showConfirm: vi.fn(),
     showAlert: vi.fn(),
     showPasswordPrompt: vi.fn(),
-    currentUser: null as { uid: string } | null,
     isGuest: true,
 }));
 
 vi.mock('../../../src/hooks/useAuth', () => ({
-    useAuth: () => ({ currentUser: ui.currentUser, isGuest: ui.isGuest, logout: ui.logout }),
+    useAuth: () => ({ isGuest: ui.isGuest, logout: ui.logout }),
 }));
 vi.mock('../../../src/store/useDialogStore', () => ({
     useDialogStore: (selector: (state: typeof ui) => unknown) => selector(ui),
 }));
-vi.mock('../../fixtures/accountReplica/accountClient', () => { throw new Error('Guest settings loaded Account'); });
-vi.mock('../../fixtures/accountReplica/db/db_account', () => { throw new Error('Guest settings loaded account purge'); });
 
 
 import { useGuestSettings } from '../../../src/hooks/useGuestSettings';
-import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { AccountCard } from '../../../src/components/UI/AccountCard';
 import { AccountSettingsTab } from '../../../src/components/Settings/AccountSettingsTab';
-import { activateGuestSession, captureSession, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
+import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
 
 beforeEach(() => {
     vi.clearAllMocks();
-    ui.currentUser = null;
     ui.isGuest = true;
     localStorage.clear();
     localStorage.setItem('logbook_is_guest', 'true');
@@ -51,14 +46,10 @@ describe('Settings guest boundary', () => {
         view.unmount();
     });
 
-    it('does not expose local deletion to an account-shaped or unbound identity', () => {
+    it('does not expose local deletion outside guest mode', () => {
         const onDeleteAccount = vi.fn();
-        ui.currentUser = { uid: 'legacy-account' };
-        const view = render(<AccountSettingsTab onDeleteAccount={onDeleteAccount} />);
-        expect(screen.queryByRole('button', { name: 'Elimina dati locali' })).toBeNull();
-        ui.currentUser = null;
         ui.isGuest = false;
-        view.rerender(<AccountSettingsTab onDeleteAccount={onDeleteAccount} />);
+        const view = render(<AccountSettingsTab onDeleteAccount={onDeleteAccount} />);
         expect(screen.queryByRole('button', { name: 'Elimina dati locali' })).toBeNull();
         expect(onDeleteAccount).not.toHaveBeenCalled();
         view.unmount();
@@ -102,24 +93,16 @@ describe('Settings guest boundary', () => {
         expect(ui.logout).not.toHaveBeenCalled();
     });
 
-    it('rejects stale guest controls after the local owner changes to an account', async () => {
+    it('ignores guest controls once the local session has ended', async () => {
         const { result } = renderHook(() => useGuestSettings());
         localStorage.removeItem('logbook_is_guest');
-        // The general jsdom runner already leases a test identity reader.
-        // The isolated runner does not; neither may replace another reader.
-        const release = authenticatedIdentitySource.hasReader()
-            ? () => {}
-            : authenticatedIdentitySource.install(() => ({ uid: 'other-owner' }));
-        try {
-            expect(captureSession().owner).toMatch(/^user:/);
-            await act(async () => {
-                await result.current.handleDeleteAccount();
-                await result.current.handleLogout();
-                await result.current.handleExportBackup();
-            });
-            expect(ui.showConfirm).not.toHaveBeenCalled();
-            expect(ui.logout).not.toHaveBeenCalled();
-            expect(ui.showAlert).not.toHaveBeenCalled();
-        } finally { release(); }
+        await act(async () => {
+            await result.current.handleDeleteAccount();
+            await result.current.handleLogout();
+            await result.current.handleExportBackup();
+        });
+        expect(ui.showConfirm).not.toHaveBeenCalled();
+        expect(ui.logout).not.toHaveBeenCalled();
+        expect(ui.showAlert).not.toHaveBeenCalled();
     });
 });

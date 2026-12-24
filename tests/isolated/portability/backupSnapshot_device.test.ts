@@ -11,11 +11,11 @@ describe('Backup: device-only recovery', () => {
 it('persists a backup fixture as AEAD ciphertext and rejects access after vault lock', async () => {
     const data = parse({ profile: { height: '171' } });
     await initializeSealedLocal(data);
-    const raw = await get<unknown>('logbook:v2:user:a');
+    const raw = await get<unknown>('logbook:v2:guest');
     expect(typeof raw).toBe('string');
     expect((raw as string).startsWith(SEALED_LOCAL_PREFIX)).toBe(true);
-    expect((await readLocal('user:a'))?.data.profile?.height).toBe('171');
+    expect((await readLocal('guest'))?.data.profile?.height).toBe('171');
     lockAllVaults();
-    await expect(readLocal('user:a')).rejects.toBeInstanceOf(LocalVaultLockedError);
+    await expect(readLocal('guest')).rejects.toBeInstanceOf(LocalVaultLockedError);
 });
 });

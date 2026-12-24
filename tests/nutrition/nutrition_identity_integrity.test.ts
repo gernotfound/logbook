@@ -1,5 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
-import { getDocFromServer } from '../fixtures/localDocumentStore';
+import { describe, expect, it } from 'vitest';
 
 import type { CachedGlobalCatalog, UserData } from '../../src/types';
 import {
@@ -11,13 +10,8 @@ import {
     UserDataSchema,
 } from '../../src/lib/schema';
 import { createBackup, verifyBackupBusiness } from '../../src/lib/backup';
-import { mergeNutrition } from '../../src/lib/merge';
 import { applyDomainOperations } from '../../src/lib/sync/domainOperations';
 import { applyRemoteDocuments, projectDocuments } from '../../src/lib/sync/documentProjection';
-import { requireCompleteNutritionMonthDocument, IncompleteCloudMonthError } from '../../src/lib/sync/monthlyIntegrity';
-import { loadNutritionMonths } from '../fixtures/accountReplica/db/db_nutrition';
-import { sealCloudDocument } from '../../src/lib/sync/cloudDocumentCipher';
-import type { SyncMeta } from '../../src/lib/sync/semanticProjection/contracts';
 
 const catalog: CachedGlobalCatalog = {
     manifest: {
@@ -98,8 +92,6 @@ describe('F-003 nutrition identity integrity', () => {
         expect(parsed.meals?.map(meal => meal.id)).toEqual(['meal-ok']);
         expect(parsed.supplementsIntake?.map(intake => intake.id)).toEqual(['intake-ok']);
         expect(raw).toEqual(original);
-        expect(() => requireCompleteNutritionMonthDocument('2026-09', { '2026-09-29': raw }))
-            .toThrow(IncompleteCloudMonthError);
     });
 
     it('rejects invalid calendar keys and mismatched day identity at the authoritative parser', () => {
@@ -162,51 +154,6 @@ describe('F-003 nutrition identity integrity', () => {
         expect(projectedDay?.supplementsIntake?.map(item => item.id)).toEqual(['intake-ok']);
     });
 
-    it('rejects an authoritative nutrition shard with quarantined identities before applying or projecting it', () => {
-        const original = { '2026-09-29': malformedDay };
-        const unchanged = structuredClone(original);
-        expect(() => requireCompleteNutritionMonthDocument('2026-09', original))
-            .toThrow(IncompleteCloudMonthError);
-        expect(original).toEqual(unchanged);
-        const good = { '2026-09-29': { date: '2026-09-29', kcal: 350, carbs: 75, pro: 7, fat: 1, meals: [validMeal] } };
-        const cleaned = requireCompleteNutritionMonthDocument('2026-09', good);
-        expect((cleaned['2026-09-29'] as { meals: Array<{ id: string }> }).meals.map(meal => meal.id)).toEqual(['meal-ok']);
-        expect(() => requireCompleteNutritionMonthDocument('2026-09', {
-            ...good, '2026-09-30': { ...malformedDay, date: '2026-09-30' },
-        })).toThrow(IncompleteCloudMonthError);
-    });
-
-
-    it('aborts an entire multi-month Documenti read without publishing partial nutrition or sync metadata', async () => {
-        const sync: SyncMeta = {
-            protocolVersion: 3, clock: {}, fields: {},
-            writer: { slot: 's00', replicaId: 'nutrition-test', generation: 1, seq: 1 },
-        };
-        const accountKey = new Uint8Array(32).fill(18);
-        const monthlyDocument = (month: string, entries: Record<string, unknown>) =>
-            sealCloudDocument(accountKey, 'account-14', 'nutrition_months/' + month, entries, sync);
-        const docs = [
-            monthlyDocument('2026-08', { '2026-08-03': {
-                date: '2026-08-03', kcal: 120, carbs: 10, pro: 15, fat: 2, meals: [validMeal],
-            } }),
-            monthlyDocument('2026-09', { '2026-09-29': malformedDay }),
-        ];
-        const documents = vi.mocked(getDocFromServer);
-        documents.mockClear();
-        for (const doc of docs) {
-            documents.mockResolvedValueOnce({
-                exists: () => true, data: () => doc,
-            } as any);
-        }
-        const state = { nutrition: { '2026-07-01': { date: '2026-07-01', kcal: 0 } as unknown } };
-        const initial = structuredClone(state.nutrition);
-        const cloudDocuments = new Map<string, Record<string, unknown>>();
-        await expect(loadNutritionMonths({ uid: 'account-14' }, ['2026-08', '2026-09'], state, cloudDocuments, accountKey))
-            .rejects.toThrow(IncompleteCloudMonthError);
-        expect(documents).toHaveBeenCalledTimes(2);
-        expect(state.nutrition).toEqual(initial);
-        expect(cloudDocuments.size).toBe(0);
-    });
 
     it('keeps normal ID-based delete and upsert usable after malformed hydration', () => {
         const hydrated = UserDataSchema.parse({
@@ -240,29 +187,6 @@ describe('F-003 nutrition identity integrity', () => {
             intake: { ...validIntake, id: 'intake-new' },
         });
         expect(withNewIntake.nutrition?.['2026-09-29'].supplementsIntake?.map(item => item.id)).toEqual(['intake-new']);
-    });
-
-    it('drops invalid identities during nutrition merge instead of inventing synthetic IDs', () => {
-        const merged = mergeNutrition(
-            { '2026-09-29': malformedDay as any },
-            {
-                '2026-09-29': {
-                    date: '2026-09-29',
-                    meals: [
-                        { ...validMeal, id: 'meal-guest' },
-                        { ...validMeal, id: '' },
-                    ],
-                    supplementsIntake: [
-                        { ...validIntake, id: 'intake-guest' },
-                        { ...validIntake, id: '' },
-                    ],
-                } as any,
-            },
-        );
-
-        expect(merged['2026-09-29'].meals?.map(item => item.id)).toEqual(['meal-ok', 'meal-guest']);
-        expect(merged['2026-09-29'].meals?.some(item => item.id.startsWith('meal_'))).toBe(false);
-        expect(merged['2026-09-29'].supplementsIntake?.map(item => item.id)).toEqual(['intake-ok', 'intake-guest']);
     });
 
     it('continues to reject malformed nested identities at the backup/import boundary', () => {

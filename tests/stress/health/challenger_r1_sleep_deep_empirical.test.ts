@@ -1,9 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { NutritionDaySchema } from '../../../src/lib/schema';
-import { mergeNutrition } from '../../../src/lib/merge';
 import { Exporter } from '../../../src/lib/export';
 
-describe('Sleep schema, merge and CSV boundary regressions', () => {
+describe('Sleep schema and CSV boundary regressions', () => {
 
     describe('NutritionDaySchema & safeOptionalSleepTime boundary inputs', () => {
         it('preserves current HH:MM while rejecting numeric and suffixed fields', () => {
@@ -70,95 +69,6 @@ describe('Sleep schema, merge and CSV boundary regressions', () => {
             expect(parsed.sleepLight).toBeUndefined();
             expect(parsed.sleepRem).toBeUndefined();
             expect(parsed.sleepAwake).toBeUndefined();
-        });
-    });
-
-    describe('mergeNutrition deterministic conflict resolution & sleep preservation', () => {
-        it('preserves non-overlapping dates from cloud and guest', () => {
-            const cloud = {
-                '2026-08-18': { date: '2026-08-18', kcal: 2000, carbs: 200, pro: 150, fat: 50, sleepHours: '08:00' }
-            };
-            const guest = {
-                '2026-08-19': { date: '2026-08-19', kcal: 2100, carbs: 220, pro: 160, fat: 55, sleepHours: '07:30' }
-            };
-
-            const merged = mergeNutrition(cloud, guest);
-            expect(Object.keys(merged)).toHaveLength(2);
-            expect(merged['2026-08-18'].sleepHours).toBe('08:00');
-            expect(merged['2026-08-19'].sleepHours).toBe('07:30');
-        });
-
-        it('merges collision date: guest overrides total sleep but preserves non-colliding cloud phases', () => {
-            const cloud = {
-                '2026-08-20': {
-                    date: '2026-08-20',
-                    kcal: 2000,
-                    carbs: 200,
-                    pro: 150,
-                    fat: 50,
-                    sleepHours: '08:00',
-                    sleepDeep: '02:00',
-                    sleepLight: '04:00',
-                    sleepRem: '01:30',
-                    sleepAwake: '00:30'
-                }
-            };
-            const guest = {
-                '2026-08-20': {
-                    date: '2026-08-20',
-                    kcal: 2200,
-                    carbs: 250,
-                    pro: 160,
-                    fat: 60,
-                    sleepHours: '07:15',
-                    sleepLight: '04:30'
-                }
-            };
-
-            const merged = mergeNutrition(cloud, guest);
-            const day = merged['2026-08-20'];
-            expect(day.sleepHours).toBe('07:15');
-            expect(day.sleepLight).toBe('04:30');
-            expect(day.sleepDeep).toBe('02:00');
-            expect(day.sleepRem).toBe('01:30');
-            expect(day.sleepAwake).toBe('00:30');
-        });
-
-        it('does not allow guest empty string to wipe out cloud sleep phases', () => {
-            const cloud = {
-                '2026-08-20': {
-                    date: '2026-08-20',
-                    kcal: 2000,
-                    carbs: 200,
-                    pro: 150,
-                    fat: 50,
-                    sleepHours: '08:00',
-                    sleepDeep: '02:00'
-                }
-            };
-            const guest = {
-                '2026-08-20': {
-                    date: '2026-08-20',
-                    kcal: 2000,
-                    carbs: 200,
-                    pro: 150,
-                    fat: 50,
-                    sleepHours: '07:45',
-                    sleepDeep: ''
-                }
-            };
-
-            const merged = mergeNutrition(cloud, guest);
-            expect(merged['2026-08-20'].sleepHours).toBe('07:45');
-            expect(merged['2026-08-20'].sleepDeep).toBe('02:00');
-        });
-
-        it('handles null, undefined, and empty objects safely', () => {
-            expect(mergeNutrition(null, null)).toEqual({});
-            expect(mergeNutrition(undefined, undefined)).toEqual({});
-            expect(mergeNutrition({}, {})).toEqual({});
-            expect(mergeNutrition(null, { '2026-08-20': { date: '2026-08-20', kcal: 0, carbs: 0, pro: 0, fat: 0, sleepHours: '08:00' } })).toHaveProperty('2026-08-20');
-            expect(mergeNutrition({ '2026-08-20': { date: '2026-08-20', kcal: 0, carbs: 0, pro: 0, fat: 0, sleepHours: '08:00' } }, null)).toHaveProperty('2026-08-20');
         });
     });
 

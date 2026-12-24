@@ -11,7 +11,7 @@ export function validateMutationSelection(trials, trackedPaths) {
       continue;
     }
     if (!Array.isArray(mutate) || mutate.length === 0) errors.push(area + ': no mutation targets');
-    if (runner !== undefined && !['isolated', 'gc'].includes(runner)) errors.push(area + ': unknown mutation runner ' + runner);
+    if (runner !== undefined && runner !== 'isolated') errors.push(area + ': unknown mutation runner ' + runner);
     const selected = new Set();
     for (const file of testFiles) {
       if (typeof file !== 'string' || !testFile.test(file) || !tracked.has(file)) {
@@ -21,12 +21,9 @@ export function validateMutationSelection(trials, trackedPaths) {
       if (selected.has(file)) errors.push(area + ': duplicate mutation test ' + file);
       selected.add(file);
       const isolated = file.startsWith('tests/isolated/');
-      const gc = file.startsWith('tests/gc/');
       if (runner === 'isolated' && (!isolated || !file.endsWith('.test.ts'))) {
         errors.push(area + ': isolated runner mismatch ' + file);
-      } else if (runner === 'gc' && (!gc || !file.endsWith('.test.ts'))) {
-        errors.push(area + ': gc runner mismatch ' + file);
-      } else if (!runner && (/^tests\/(?:isolated|gc|emulator|fuzz|recovery|hardening|stress)\//.test(file)
+      } else if (!runner && (/^tests\/(?:isolated|emulator|fuzz|hardening|stress)\//.test(file)
         || /(?:challenger_|adversarial|stress).*\.test\./.test(file))) {
         errors.push(area + ': generic runner mismatch ' + file);
       }

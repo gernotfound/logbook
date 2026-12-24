@@ -4,9 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateFitnessInterruptedError, useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateFitnessPanel } from './KindeCandidateFitnessPanel';
-const protocol = vi.hoisted(() => ({ value: 3 as 3 | 4 }));
-vi.mock('../../lib/auth/accountFitnessProtocol', () => ({ get ACCOUNT_FITNESS_PROTOCOL() { return protocol.value; } }));
-import { CloudReplicaCapacityError } from '../../lib/sync/cloudReplicaTransport';
 
 vi.mock(import('../../contexts/auth/useKindeCandidateFitnessLifecycle'), async importOriginal => ({
     ...await importOriginal(),
@@ -79,51 +76,42 @@ describe('Kinde account navigation', () => {
         expect(screen.getByRole('tab', { name: 'Pasti', selected: true })).toBeDefined();
     });
 
-    it('keeps a legacy capacity error on the ordinary P4 recovery route', async () => {
-        protocol.value = 4;
-        try {
-            setRealmState({ phase: 'closed' });
-            open.mockRejectedValueOnce(new CloudReplicaCapacityError());
-            render(<KindeCandidateFitnessPanel session={session}
-                management={{ account: null, privacy: null, data: null }} />);
-            fireEvent.click(screen.getByRole('button', { name: 'Apri archivio account' }));
-            await waitFor(() => expect(screen.getByRole('button', { name: 'Apri impostazioni e recupero' })).toBeDefined());
-            expect(screen.queryByRole('region', { name: 'Registro repliche account' })).toBeNull();
-            expect(screen.queryByText(/limite di cinque/)).toBeNull();
-        } finally { protocol.value = 3; }
+    it('keeps an opening error on the ordinary recovery route', async () => {
+        setRealmState({ phase: 'closed' });
+        open.mockRejectedValueOnce(new Error('Archivio non disponibile'));
+        render(<KindeCandidateFitnessPanel session={session}
+            management={{ account: null, privacy: null, data: null }} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Apri archivio account' }));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Apri impostazioni e recupero' })).toBeDefined());
+        expect(screen.queryByRole('region', { name: 'Registro repliche account' })).toBeNull();
+        expect(screen.queryByText(/limite di cinque/)).toBeNull();
     });
 
     it('does not offer a manual interrupted-save chooser from the P4 Home', () => {
-        protocol.value = 4;
-        try {
-            if (ready.phase !== 'ready') throw Error('Fixture readiness missing');
-            setRealmState({ ...ready, snapshot: { ...ready.snapshot, recoveryCount: 1 } });
-            render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: <div>Recupero verificato</div> }} />);
-            expect(screen.queryByRole('button', { name: 'Recupera modifiche' })).toBeNull();
-            expect(screen.queryByText('Ci sono modifiche precedenti da verificare. I dati attuali sono al sicuro.')).toBeNull();
-            expect(screen.getByText('Riepilogo verificato')).toBeTruthy();
-        } finally { protocol.value = 3; }
+        if (ready.phase !== 'ready') throw Error('Fixture readiness missing');
+        setRealmState({ ...ready, snapshot: { ...ready.snapshot, recoveryCount: 1 } });
+        render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: <div>Recupero verificato</div> }} />);
+        expect(screen.queryByRole('button', { name: 'Recupera modifiche' })).toBeNull();
+        expect(screen.queryByText('Ci sono modifiche precedenti da verificare. I dati attuali sono al sicuro.')).toBeNull();
+        expect(screen.getByText('Riepilogo verificato')).toBeTruthy();
     });
 
     it('keeps the P4 planning instance mounted but hidden during same-realm receipt verification', () => {
-        protocol.value = 4;
-        try {
-            const props = { session, management: { account: null, privacy: null, data: null } };
-            const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
-            fireEvent.click(screen.getByRole('button', { name: 'Nutrizione' }));
-            fireEvent.click(screen.getByRole('tab', { name: 'Pianificazione' }));
-            const planning = screen.getByText('Piano alimentare account');
-            setRealmState({ phase: 'opening', view: trustedView } as typeof ready);
-            rerender(<KindeCandidateFitnessPanel {...props} />);
-            expect(screen.getByText('Piano alimentare account')).toBe(planning);
-            expect(planning.closest('[role="tabpanel"]')).toHaveProperty('style.display', 'none');
-            setRealmState(ready);
-            rerender(<KindeCandidateFitnessPanel {...props} />);
-            expect(screen.getByText('Piano alimentare account')).toBe(planning);
-            setRealmState({ phase: 'closed' });
-            rerender(<KindeCandidateFitnessPanel {...props} />);
-            expect(screen.queryByText('Piano alimentare account')).toBeNull();
-        } finally { protocol.value = 3; }
+        const props = { session, management: { account: null, privacy: null, data: null } };
+        const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Nutrizione' }));
+        fireEvent.click(screen.getByRole('tab', { name: 'Pianificazione' }));
+        const planning = screen.getByText('Piano alimentare account');
+        setRealmState({ phase: 'opening', view: trustedView } as typeof ready);
+        rerender(<KindeCandidateFitnessPanel {...props} />);
+        expect(screen.getByText('Piano alimentare account')).toBe(planning);
+        expect(planning.closest('[role="tabpanel"]')).toHaveProperty('style.display', 'none');
+        setRealmState(ready);
+        rerender(<KindeCandidateFitnessPanel {...props} />);
+        expect(screen.getByText('Piano alimentare account')).toBe(planning);
+        setRealmState({ phase: 'closed' });
+        rerender(<KindeCandidateFitnessPanel {...props} />);
+        expect(screen.queryByText('Piano alimentare account')).toBeNull();
     });
 
     it('remembers only verified fixed navigation, never a destination from an unopened archive', async () => {

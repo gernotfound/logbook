@@ -19,7 +19,7 @@ import { readGuestKindeAccountEscrow } from './guestKindeAccountEscrowRepository
 import { withGuestLifecycleLock } from './guestLifecycleLock';
 import { normalizeBusinessId, requireBusinessId } from '../businessIdentity';
 import { sanitizeDocumentValues } from '../utils/object';
-import { hasUserData } from '../merge';
+import { hasUserData } from '../userDataPresence';
 import type { GuestKindeAccountEscrowRecord } from './guestKindeAccountEscrowRecord';
 import { assertGuestKindeSourceCiphertextUnchanged, assertGuestKindeTransferredSourceSettled, inspectGuestKindeSourceCiphertextStatus, isGuestKindeTransferHealthConsentClear } from './guestKindeSourceCiphertext';
 import { readBrowserValueStrict } from './browserStorage';

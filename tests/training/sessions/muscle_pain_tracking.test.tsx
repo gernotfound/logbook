@@ -1,4 +1,3 @@
-import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { emptyUserData } from '../../setup';
@@ -15,7 +14,6 @@ describe('Muscle pain tracking, UI and persistence', () => {
     describe('Feature coverage', () => {
     beforeEach(async () => {
         window.localStorage.clear();
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '1');
         useAppStore.getState().resetStore();
         useAppStore.setState({ dataOwner: captureSession().owner });
         vi.clearAllMocks();
@@ -72,7 +70,7 @@ describe('Muscle pain tracking, UI and persistence', () => {
 
             it('T1.5.5: SessionRatings renders post-workout rating fields (mood, pump, fatigue, water)', async () => {
                 // SessionRatings mounts BufferedInput; keep a genuine unlocked device vault.
-                await prepareUnlockedTestArchive('user:test-user-id');
+                await prepareUnlockedTestArchive('guest');
                 render(
                     <SessionRatings 
                         water="1.5"

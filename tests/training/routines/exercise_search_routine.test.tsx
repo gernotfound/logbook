@@ -1,19 +1,19 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
-import { renderWithAuthenticatedTestOwner } from '../../setup';
+import { renderWithReadyGuest } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { mockLibrary } from './exerciseSearchTestFixture';
 import { RoutineEditor } from '../../../src/components/Training/routines/RoutineEditor';
 
     describe('3. RoutineEditor Integration with ExerciseSearchDropdown', () => {
         beforeEach(async () => {
-            await prepareUnlockedTestArchive('user:test-user-id');
+            await prepareUnlockedTestArchive('guest');
         });
 
         it('3.1: RoutineEditor contains ExerciseSearchDropdown instead of legacy select', () => {
             const onAddExercise = vi.fn();
-            const { container } = renderWithAuthenticatedTestOwner(
+            const { container } = renderWithReadyGuest(
                 <RoutineEditor
                     routineName="Nuova Scheda"
                     setRoutineName={vi.fn()}
@@ -62,7 +62,7 @@ import { RoutineEditor } from '../../../src/components/Training/routines/Routine
 
         it('3.2: Typing typo query in RoutineEditor dropdown and selecting adds correct exercise', () => {
             const onAddExercise = vi.fn();
-            const { container } = renderWithAuthenticatedTestOwner(
+            const { container } = renderWithReadyGuest(
                 <RoutineEditor
                     routineName="Scheda Gambe"
                     setRoutineName={vi.fn()}

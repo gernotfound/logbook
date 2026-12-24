@@ -1,7 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-vi.unmock('../../fixtures/accountReplica/db');
-import { TestDB as DB } from '../../testUtils';
 import { getSeedCatalog, clearCatalogCache } from '../../../src/lib/catalog/catalogService';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { applyDomainOperations } from '../../../src/lib/sync/domainOperations';
@@ -33,7 +31,6 @@ describe('Integration Suite: Guest Mode & Global Catalog Resolution', () => {
             delete idbStore[key];
         }
         await clearCatalogCache();
-        DB.resetCache();
         useAppStore.getState().resetStore();
     });
 

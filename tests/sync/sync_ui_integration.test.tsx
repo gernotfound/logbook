@@ -3,7 +3,6 @@ import { screen, fireEvent, act, within } from '@testing-library/react';
 import { useAppStore } from '../../src/store/useAppStore';
 import { useRegisterSW } from '../../src/lib/pwaRegistration';
 import { useDialogStore } from '../../src/store/useDialogStore';
-import { onAuthStateChanged } from '../fixtures/localAccountSession';
 import { activateGuestSession, GUEST_SESSION_KEY } from '../../src/lib/sync/session';
 import { renderSettledApp, setupSyncUiTest, teardownSyncUiTest } from './syncIndicatorUiFixture';
 
@@ -95,12 +94,6 @@ describe('Sync UI — integration', () => {
     });
 
     test('T3.4_cross: Guest mode banner, sync indicator, and error toast stack cleanly', async () => {
-      // Mock unauthenticated auth state to keep isGuest active
-      vi.mocked(onAuthStateChanged).mockImplementationOnce((_auth: any, callback: any) => {
-        _auth.currentUser = null;
-        callback(null);
-        return () => {};
-      });
       localStorage.setItem('logbook_is_guest', 'true');
       localStorage.setItem(GUEST_SESSION_KEY, 'sync-indicator-guest-generation');
       activateGuestSession('sync-indicator-guest-generation');

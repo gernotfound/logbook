@@ -1,4 +1,3 @@
-import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render } from '@testing-library/react';
 import { BufferedWorkoutScope } from '../../../src/components/UI/bufferedWorkoutScope';
@@ -47,7 +46,6 @@ describe.each(['input', 'textarea'] as const)('workout-scoped buffered %s recove
             name: `draft:buffered:${kind}:stable-draft`,
             consentRevision: 3, value: 'private value from a previous workout',
         });
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         localStorage.setItem(oldKey, oldRecord);
 
         activate(secondId);
@@ -65,7 +63,6 @@ describe.each(['input', 'textarea'] as const)('workout-scoped buffered %s recove
         await prepareUnlockedTestArchive(owner);
         const firstKey = protectedDeviceKey(name(firstId), owner);
         const secondKey = protectedDeviceKey(name(secondId), owner);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         activate(firstId);
         const firstChange = vi.fn();
         const secondChange = vi.fn();
@@ -74,10 +71,7 @@ describe.each(['input', 'textarea'] as const)('workout-scoped buffered %s recove
         const firstRaw = localStorage.getItem(firstKey);
         expect(firstRaw).toMatch(/^tlb-sealed:v1:/);
         expect(localStorage.getItem(deviceKey(name(firstId), owner))).toBeNull();
-        expect(JSON.parse(readDeviceValueStrict(name(firstId), owner)!)).toMatchObject({
-            __logbookBufferedDraft: 1, owner,
-            name: name(firstId), consentRevision: 3, value: 'first workout secret',
-        });
+        expect(readDeviceValueStrict(name(firstId), owner)).toBe('first workout secret');
 
         // The old dirty field unmounts when a new workout takes over the same
         // React parent. Its cleanup must not mutate the next workout.
@@ -93,9 +87,7 @@ describe.each(['input', 'textarea'] as const)('workout-scoped buffered %s recove
         const secondRaw = localStorage.getItem(secondKey);
         expect(secondRaw).toMatch(/^tlb-sealed:v1:/);
         expect(localStorage.getItem(deviceKey(name(secondId), owner))).toBeNull();
-        expect(JSON.parse(readDeviceValueStrict(name(secondId), owner)!)).toMatchObject({
-            name: name(secondId), value: 'second workout value',
-        });
+        expect(readDeviceValueStrict(name(secondId), owner)).toBe('second workout value');
         expect(localStorage.getItem(firstKey)).toBe(firstRaw);
         view.unmount();
 
@@ -114,7 +106,6 @@ describe.each(['input', 'textarea'] as const)('workout-scoped buffered %s recove
         await prepareUnlockedTestArchive(owner);
         const firstKey = protectedDeviceKey(name(firstId), owner);
         const secondKey = protectedDeviceKey(name(secondId), owner);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         activate(firstId);
         const onChange = vi.fn();
         const view = render(scoped(firstId, onChange));
@@ -122,7 +113,7 @@ describe.each(['input', 'textarea'] as const)('workout-scoped buffered %s recove
         const firstRaw = localStorage.getItem(firstKey);
         expect(firstRaw).toMatch(/^tlb-sealed:v1:/);
         expect(localStorage.getItem(deviceKey(name(firstId), owner))).toBeNull();
-        writeBufferedDraft(name(secondId), owner, 'different workout', '3');
+        writeBufferedDraft(name(secondId), owner, 'different workout');
         const otherValue = localStorage.getItem(secondKey);
         expect(otherValue).toMatch(/^tlb-sealed:v1:/);
         expect(localStorage.getItem(deviceKey(name(secondId), owner))).toBeNull();

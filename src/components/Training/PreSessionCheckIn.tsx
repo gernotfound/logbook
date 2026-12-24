@@ -61,8 +61,7 @@ function blockReadinessPersistence(error: unknown, original?: ReturnType<typeof 
         // block edits; a previous Auth epoch must not fence an unrelated session.
         if (current.owner !== original.owner || current.epoch !== original.epoch
             || current.guestSessionId !== original.guestSessionId
-            || (current.consentMarker === original.consentMarker
-                && current.consentGeneration === original.consentGeneration)) return;
+            || current.consentMarker === original.consentMarker) return;
     }
     console.error('Persistenza check-in pre-sessione non disponibile:', error);
     useAppStore.setState({
@@ -128,7 +127,7 @@ export default function PreSessionCheckIn({ workoutId, routineName, date, onStar
         if (!dirtyRef.current) return;
         recoveryRaw.current = writeWorkoutRecoveryDraft(
             recoveryName.current, activeSession.owner, valuesRef.current,
-            activeSession.consentGeneration, recoveryRaw.current,
+            recoveryRaw.current,
         );
         dirtyRef.current = false;
     }, []);
@@ -138,7 +137,7 @@ export default function PreSessionCheckIn({ workoutId, routineName, date, onStar
         if (!activeSession || !isCurrentSession(activeSession)) throw new Error('Sessione cambiata prima della pulizia del check-in.');
         recoveryRaw.current = writeWorkoutRecoveryDraft(
             recoveryName.current, activeSession.owner, null,
-            activeSession.consentGeneration, recoveryRaw.current,
+            recoveryRaw.current,
         );
         dirtyRef.current = false;
     }, []);
@@ -161,7 +160,7 @@ export default function PreSessionCheckIn({ workoutId, routineName, date, onStar
             if (!activeSession || !isCurrentSession(activeSession)) throw new Error('Sessione cambiata prima del salvataggio del check-in.');
             recoveryRaw.current = writeWorkoutRecoveryDraft(
                 recoveryName.current, activeSession.owner, next,
-                activeSession.consentGeneration, recoveryRaw.current,
+                recoveryRaw.current,
             );
         } catch (error) {
             blockReadinessPersistence(error, session.current);

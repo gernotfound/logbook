@@ -47,13 +47,6 @@ come consenso già provato. Consente la scelta esplicita anche mentre il guest
 ha un archivio da migrare, ma non ne assume mai proprietà e non lo cancella.
 Il componente è montato nella modalità fitness corrente, subordinato alla sessione e ai guard di consenso; non è una prova di collaudo reale.
 
-La nuova composizione candidata `deliverKindeCandidateJournal()` richiede una prova HTTPS
-Kinde di sessione, prima accettazione, revisione e stato attivo, e una
-verifica continua della generazione in memoria e del cookie CSRF casuale per
-impedire A→B→A con lo stesso owner. Blocca una modalità guest ancora marcata
-in storage. **Non** crea account, consenso o vault; la progressione del client
-AuthContext/guest è ancora un gate distinto. Nessun dato pre-lancio da trasferire.
-
 Il candidato browser `revokeKindeCandidateSession()` chiede al backend solo la revoca
 della **sessione D1 corrente** con cookie host-only e token CSRF letto dal cookie
 non-HttpOnly; non effettua logout SSO Kinde, purge IndexedDB, migrazione guest

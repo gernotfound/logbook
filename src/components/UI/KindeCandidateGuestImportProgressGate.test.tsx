@@ -1,47 +1,23 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
 import { get, set } from 'idb-keyval';
-import { fireEvent, screen } from '@testing-library/react';
-import { runKindeGuestImportD1Candidate } from '../../lib/auth/kindeCandidateGuestTransferD1Orchestrator';
-import { stageKindeGuestAccountBusinessImport } from '../../lib/auth/kindeCandidateGuestTransferAccountEscrow';
-import { finalizeKindeGuestEmptyRegistrationCandidate, inspectKindeGuestEmptyRegistrationLocal } from '../../lib/auth/kindeCandidateGuestEmptyRegistration';
-import { finalizeKindeGuestImportCandidate, inspectKindeGuestImportCompletionLocal } from '../../lib/auth/kindeCandidateGuestTransferCompletion';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { isVaultUnlocked, unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
-import { readLocal } from '../../lib/sync/localArchiveBootstrap';
-const protocol = vi.hoisted(() => ({ value: 3 as 3 | 4 }));
-vi.mock('../../lib/auth/accountFitnessProtocol', () => ({ get ACCOUNT_FITNESS_PROTOCOL() { return protocol.value; } }));
+import { LocalCiphertextError } from '../../lib/sync/secureArchiveCipher';
 import { inspectOnlineGuestLocalAdmission } from '../../lib/sync/onlineSessionLocal';
 import { runKindeOnlineGuestImport } from '../../lib/auth/kindeOnlineFitnessReadiness';
-import { reopenKindeGuestViewForReconciliation, reopenKindeOnlineGuestViewForReconciliation } from '../../lib/auth/kindeCandidateGuestModeRecovery';
-import { registerGuestImportProgressFixture, UID, OWNER, ESCROW_KEY, GUEST_KEY, mount } from './KindeCandidateGuestImportProgressFixture';
+import { reopenKindeOnlineGuestViewForReconciliation } from '../../lib/auth/kindeCandidateGuestModeRecovery';
+import { retireTransferredGuestCopyAfterVerifiedImport } from '../../lib/auth/kindeCandidateGuestTransferredCopyRetirement';
+import { registerGuestImportProgressFixture, OWNER, ESCROW_KEY, GUEST_KEY, mount } from './KindeCandidateGuestImportProgressFixture';
 
-vi.mock('../../lib/auth/kindeCandidateGuestTransferD1Orchestrator', () => ({
-    runKindeGuestImportD1Candidate: vi.fn(),
-}));
-vi.mock('../../lib/auth/kindeCandidateGuestEmptyRegistration', () => ({
-    finalizeKindeGuestEmptyRegistrationCandidate: vi.fn(),
-    inspectKindeGuestEmptyRegistrationLocal: vi.fn(),
-}));
-vi.mock('../../lib/auth/kindeCandidateGuestTransferAccountEscrow', () => ({
-    stageKindeGuestAccountBusinessImport: vi.fn(),
-}));
-vi.mock('../../lib/auth/kindeCandidateGuestTransferCompletion', () => ({
-    finalizeKindeGuestImportCandidate: vi.fn(),
-    inspectKindeGuestImportCompletionLocal: vi.fn(),
-}));
 vi.mock('../../lib/sync/secureArchiveSession', () => ({
     unlockVaultForOwner: vi.fn(),
     isVaultUnlocked: vi.fn(),
 }));
-vi.mock('../../lib/sync/localArchiveBootstrap', () => ({
-    readLocal: vi.fn(),
-}));
-
 vi.mock('../../lib/sync/onlineSessionLocal', () => ({ inspectOnlineGuestLocalAdmission: vi.fn() }));
 vi.mock('../../lib/auth/kindeOnlineFitnessReadiness', () => ({ runKindeOnlineGuestImport: vi.fn() }));
 
 vi.mock('../../lib/auth/kindeCandidateGuestModeRecovery', () => ({
-    reopenKindeGuestViewForReconciliation: vi.fn(),
     reopenKindeOnlineGuestViewForReconciliation: vi.fn(),
 }));
 vi.mock('../../lib/sync/guestKindeAccountEscrowRepository', () => ({
@@ -53,147 +29,161 @@ vi.mock('../../lib/auth/kindeCandidateGuestTransferredCopyRetirement', () => ({
 
 registerGuestImportProgressFixture();
 
-describe('Kinde candidate guest D1 progress gate', () => {
-    it('uses only P4 local admission and guest transfer when the build selects P4', async () => {
-        protocol.value = 4;
-        try {
-            await set(GUEST_KEY, 'tlb-sealed:v1:original-guest');
-            await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
-            vi.mocked(inspectOnlineGuestLocalAdmission).mockResolvedValue('escrow-present');
-            vi.mocked(runKindeOnlineGuestImport).mockResolvedValueOnce({ kind: 'receipt-recovery-required' })
-                .mockResolvedValueOnce({ kind: 'account-import-finalized-guest-preserved', documentCount: 2 });
-            mount();
-            expect(await screen.findByText(/È necessaria una riconciliazione/)).toBeTruthy();
-            expect(screen.queryByText('Editor fitness account')).toBeNull();
-            fireEvent.click(screen.getByRole('button', { name: 'Riprendi il trasferimento' }));
-            expect(await screen.findByText('Editor fitness account')).toBeTruthy();
-            expect(runKindeOnlineGuestImport).toHaveBeenCalledTimes(2);
-            expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
-            expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
-            expect(finalizeKindeGuestEmptyRegistrationCandidate).not.toHaveBeenCalled();
-            expect(await get(GUEST_KEY)).toBe('tlb-sealed:v1:original-guest');
-            expect(await get(ESCROW_KEY)).toBe('tlb-sealed:v1:escrow');
-        } finally { protocol.value = 3; }
-    });
-
-    it('offers the read-only P4 guest proof after an unresolved transfer and never repeats upload on recovery', async () => {
-        protocol.value = 4;
-        try {
-            await set(GUEST_KEY, 'tlb-sealed:v1:original-guest');
-            await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
-            vi.mocked(inspectOnlineGuestLocalAdmission).mockResolvedValue('escrow-present');
-            vi.mocked(runKindeOnlineGuestImport).mockResolvedValue({ kind: 'receipt-recovery-required' });
-            vi.mocked(reopenKindeOnlineGuestViewForReconciliation).mockImplementation(async ({ stillCurrent }) => {
-                expect(stillCurrent()).toBe(true);
-                localStorage.setItem('logbook_is_guest', 'true');
-                expect(stillCurrent()).toBe(true);
-                return { kind: 'original-guest-mode-restored-reload-required', generation: 'c'.repeat(32), intentId: 'd'.repeat(32) };
-            });
-            const reload = vi.fn();
-            mount(undefined, reload);
-            expect(screen.queryByRole('button', { name: 'Verifica la copia ospite in sola lettura' })).toBeNull();
-            expect(await screen.findByText(/È necessaria una riconciliazione/)).toBeTruthy();
-            fireEvent.click(await screen.findByRole('button', { name: 'Verifica la copia ospite in sola lettura' }));
-            expect(await screen.findByText('Ricarica la scheda per consultare la copia ospite in sola lettura.')).toBeTruthy();
-            expect(reload).toHaveBeenCalledOnce();
-            expect(runKindeOnlineGuestImport).toHaveBeenCalledOnce();
-            expect(reopenKindeGuestViewForReconciliation).not.toHaveBeenCalled();
-            expect(screen.queryByText('Editor fitness account')).toBeNull();
-        } finally { protocol.value = 3; }
-    });
-
-    it('offers guest read-only access for a changed source after a completed P4 transfer', async () => {
-        protocol.value = 4;
-        try {
-            await set(GUEST_KEY, 'tlb-sealed:v1:changed-guest');
-            await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
-            vi.mocked(inspectOnlineGuestLocalAdmission).mockResolvedValue('guest-source-changed');
-            const receiptFailure = new Error('Unverified receipt');
-            vi.mocked(reopenKindeOnlineGuestViewForReconciliation).mockRejectedValueOnce(receiptFailure)
-                .mockResolvedValueOnce({ kind: 'original-guest-mode-restored-reload-required',
-                    generation: 'c'.repeat(32), intentId: 'd'.repeat(32) });
-            const reload = vi.fn();
-            mount(undefined, reload);
-            const recover = await screen.findByRole('button', { name: 'Verifica la copia ospite in sola lettura' });
-            expect(screen.queryByRole('button', { name: 'Riprendi il trasferimento' })).toBeNull();
-            expect(screen.queryByText('Editor fitness account')).toBeNull();
-            fireEvent.click(recover);
-            expect(await screen.findByText(/Impossibile verificare la copia ospite/)).toBeTruthy();
-            expect(reload).not.toHaveBeenCalled();
-            fireEvent.click(recover);
-            await screen.findByText('Ricarica la scheda per consultare la copia ospite in sola lettura.');
-            expect(reload).toHaveBeenCalledOnce();
-            expect(runKindeOnlineGuestImport).not.toHaveBeenCalled();
-            expect(await get(GUEST_KEY)).toBe('tlb-sealed:v1:changed-guest');
-        } finally { protocol.value = 3; }
-    });
-
-    it('requires a separate explicit confirmation for a replacement P4 guest transfer', async () => {
-        protocol.value = 4;
-        try {
-            await set(GUEST_KEY, 'tlb-sealed:v1:original-guest');
-            await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
-            vi.mocked(inspectOnlineGuestLocalAdmission).mockResolvedValue('escrow-present');
-            const witness = { batchId: 'original-guest-batch-01', requestHash: 'a'.repeat(64),
-                sessionWitness: 'b'.repeat(64), recoveryGeneration: 2 };
-            vi.mocked(runKindeOnlineGuestImport).mockResolvedValueOnce({ kind: 'replacement-confirmation-required', witness })
-                .mockResolvedValueOnce({ kind: 'account-import-finalized-guest-preserved', documentCount: 2 });
-            mount();
-            const confirm = await screen.findByRole('button', { name: 'Conferma nuovo trasferimento' });
-            expect(runKindeOnlineGuestImport).toHaveBeenCalledTimes(1);
-            expect(screen.queryByText('Editor fitness account')).toBeNull();
-            fireEvent.click(confirm);
-            expect(await screen.findByText('Editor fitness account')).toBeTruthy();
-            expect(runKindeOnlineGuestImport).toHaveBeenCalledTimes(2);
-            expect(runKindeOnlineGuestImport).toHaveBeenLastCalledWith(expect.objectContaining({ restart: witness }));
-            expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
-        } finally { protocol.value = 3; }
-    });
-
-    it('finishes a new registration after a data-free guest visit without staging business or inventing D1 receipts', async () => {
-        const guest = 'tlb-sealed:v1:original-guest-unchanged';
-        const escrow = 'tlb-sealed:v1:empty-source-escrow';
-        await set(GUEST_KEY, guest);
-        await set(ESCROW_KEY, escrow);
-        vi.mocked(finalizeKindeGuestEmptyRegistrationCandidate)
-            .mockResolvedValue('empty-guest-registration-verified');
-        mount();
-        expect(await screen.findByText('Editor fitness account')).toBeTruthy();
-        expect(finalizeKindeGuestEmptyRegistrationCandidate).toHaveBeenCalledTimes(1);
-        expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
-        expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
-        expect(finalizeKindeGuestImportCandidate).not.toHaveBeenCalled();
-        expect(await get(GUEST_KEY)).toBe(guest);
-        expect(await get(ESCROW_KEY)).toBe(escrow);
-    });
-
-    it('recovers the separately authenticated no-import marker after a reload', async () => {
+describe('Kinde candidate guest import progress gate', () => {
+    it('keeps the editor closed until an unresolved guest transfer is confirmed', async () => {
         await set(GUEST_KEY, 'tlb-sealed:v1:original-guest');
-        await set(ESCROW_KEY, 'tlb-sealed:v1:original-empty-escrow');
-        await set('logbook:v2:' + OWNER, 'tlb-sealed:v1:account-archive');
-        vi.mocked(inspectKindeGuestEmptyRegistrationLocal).mockResolvedValue({
-            format: 1, uid: UID, intentId: 'a'.repeat(32), sourceDigest: 'b'.repeat(64),
-            guestGeneration: 'c'.repeat(32), guestCiphertextDigest: 'd'.repeat(64),
-            consentRevision: 1, fenceEpoch: 1, verifiedAt: new Date().toISOString(),
+        await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
+        vi.mocked(inspectOnlineGuestLocalAdmission).mockResolvedValue('escrow-present');
+        vi.mocked(runKindeOnlineGuestImport).mockResolvedValueOnce({ kind: 'receipt-recovery-required' })
+            .mockResolvedValueOnce({ kind: 'account-import-finalized-guest-preserved', documentCount: 2 });
+        mount();
+        expect(await screen.findByText(/È necessaria una riconciliazione/)).toBeTruthy();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Riprendi il trasferimento' }));
+        expect(await screen.findByText('Editor fitness account')).toBeTruthy();
+        expect(runKindeOnlineGuestImport).toHaveBeenCalledTimes(2);
+        expect(await get(GUEST_KEY)).toBe('tlb-sealed:v1:original-guest');
+        expect(await get(ESCROW_KEY)).toBe('tlb-sealed:v1:escrow');
+    });
+
+    it('offers the read-only guest proof after an unresolved transfer and never repeats upload on recovery', async () => {
+        await set(GUEST_KEY, 'tlb-sealed:v1:original-guest');
+        await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
+        vi.mocked(inspectOnlineGuestLocalAdmission).mockResolvedValue('escrow-present');
+        vi.mocked(runKindeOnlineGuestImport).mockResolvedValue({ kind: 'receipt-recovery-required' });
+        vi.mocked(reopenKindeOnlineGuestViewForReconciliation).mockImplementation(async ({ stillCurrent }) => {
+            expect(stillCurrent()).toBe(true);
+            localStorage.setItem('logbook_is_guest', 'true');
+            expect(stillCurrent()).toBe(true);
+            return { kind: 'original-guest-mode-restored-reload-required', generation: 'c'.repeat(32), intentId: 'd'.repeat(32) };
         });
-        mount();
-        expect(await screen.findByText('Editor fitness account')).toBeTruthy();
-        expect(inspectKindeGuestEmptyRegistrationLocal).toHaveBeenCalledTimes(1);
-        expect(inspectKindeGuestImportCompletionLocal).not.toHaveBeenCalled();
-        expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
-        expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
+        const reload = vi.fn();
+        mount(undefined, reload);
+        expect(screen.queryByRole('button', { name: 'Verifica la copia ospite in sola lettura' })).toBeNull();
+        expect(await screen.findByText(/È necessaria una riconciliazione/)).toBeTruthy();
+        fireEvent.click(await screen.findByRole('button', { name: 'Verifica la copia ospite in sola lettura' }));
+        expect(await screen.findByText('Ricarica la scheda per consultare la copia ospite in sola lettura.')).toBeTruthy();
+        expect(reload).toHaveBeenCalledOnce();
+        expect(runKindeOnlineGuestImport).toHaveBeenCalledOnce();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
     });
 
-    it('keeps the editor locked when empty guest verification fails', async () => {
+    it('offers guest read-only access for a changed source after a completed transfer', async () => {
+        await set(GUEST_KEY, 'tlb-sealed:v1:changed-guest');
+        await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
+        vi.mocked(inspectOnlineGuestLocalAdmission).mockResolvedValue('guest-source-changed');
+        const receiptFailure = new Error('Unverified receipt');
+        vi.mocked(reopenKindeOnlineGuestViewForReconciliation).mockRejectedValueOnce(receiptFailure)
+            .mockResolvedValueOnce({ kind: 'original-guest-mode-restored-reload-required',
+                generation: 'c'.repeat(32), intentId: 'd'.repeat(32) });
+        const reload = vi.fn();
+        mount(undefined, reload);
+        const recover = await screen.findByRole('button', { name: 'Verifica la copia ospite in sola lettura' });
+        expect(screen.queryByRole('button', { name: 'Riprendi il trasferimento' })).toBeNull();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        fireEvent.click(recover);
+        expect(await screen.findByText(/Impossibile verificare la copia ospite/)).toBeTruthy();
+        expect(reload).not.toHaveBeenCalled();
+        fireEvent.click(recover);
+        await screen.findByText('Ricarica la scheda per consultare la copia ospite in sola lettura.');
+        expect(reload).toHaveBeenCalledOnce();
+        expect(runKindeOnlineGuestImport).not.toHaveBeenCalled();
+        expect(await get(GUEST_KEY)).toBe('tlb-sealed:v1:changed-guest');
+    });
+
+    it('requires a separate explicit confirmation for a replacement guest transfer', async () => {
         await set(GUEST_KEY, 'tlb-sealed:v1:original-guest');
-        await set(ESCROW_KEY, 'tlb-sealed:v1:empty-escrow');
-        vi.mocked(finalizeKindeGuestEmptyRegistrationCandidate).mockRejectedValue(
-            new Error('D1 historical journal is not pristine'));
+        await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
+        vi.mocked(inspectOnlineGuestLocalAdmission).mockResolvedValue('escrow-present');
+        const witness = { batchId: 'original-guest-batch-01', requestHash: 'a'.repeat(64),
+            sessionWitness: 'b'.repeat(64), recoveryGeneration: 2 };
+        vi.mocked(runKindeOnlineGuestImport).mockResolvedValueOnce({ kind: 'replacement-confirmation-required', witness })
+            .mockResolvedValueOnce({ kind: 'account-import-finalized-guest-preserved', documentCount: 2 });
+        mount();
+        const confirm = await screen.findByRole('button', { name: 'Conferma nuovo trasferimento' });
+        expect(runKindeOnlineGuestImport).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        fireEvent.click(confirm);
+        expect(await screen.findByText('Editor fitness account')).toBeTruthy();
+        expect(runKindeOnlineGuestImport).toHaveBeenCalledTimes(2);
+        expect(runKindeOnlineGuestImport).toHaveBeenLastCalledWith(expect.objectContaining({ restart: witness }));
+    });
+
+    it.each(['account-no-import-required', 'account-import-finalized-guest-preserved'] as const)(
+        'opens the editors after %s and only then retires the transferred copy', async kind => {
+            await set(GUEST_KEY, 'tlb-sealed:v1:original-guest');
+            await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
+            let finish!: (result: Awaited<ReturnType<typeof runKindeOnlineGuestImport>>) => void;
+            vi.mocked(runKindeOnlineGuestImport).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+            mount();
+            await waitFor(() => expect(runKindeOnlineGuestImport).toHaveBeenCalledOnce());
+            expect(screen.queryByText('Editor fitness account')).toBeNull();
+            expect(retireTransferredGuestCopyAfterVerifiedImport).not.toHaveBeenCalled();
+            finish(kind === 'account-no-import-required' ? { kind } : { kind, documentCount: 3 });
+            expect(await screen.findByText('Editor fitness account')).toBeTruthy();
+            expect(retireTransferredGuestCopyAfterVerifiedImport).toHaveBeenCalledOnce();
+        });
+
+    it.each(['account-no-import-required', 'account-import-complete'] as const)(
+        'recovers the authenticated %s marker after a reload without another transfer or vault rotation', async state => {
+            await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
+            await set('logbook:v2:' + OWNER, 'tlb-sealed:v1:account-archive');
+            vi.mocked(inspectOnlineGuestLocalAdmission).mockResolvedValue(state);
+            mount();
+            expect(await screen.findByText('Editor fitness account')).toBeTruthy();
+            for (const name of ['focus', 'pageshow', 'storage']) window.dispatchEvent(new Event(name));
+            expect(screen.getByText('Editor fitness account')).toBeTruthy();
+            expect(inspectOnlineGuestLocalAdmission).toHaveBeenCalledOnce();
+            expect(runKindeOnlineGuestImport).not.toHaveBeenCalled();
+        });
+
+    it('keeps the original copies and the editor closed on an ambiguous failure, then retries explicitly', async () => {
+        await set(GUEST_KEY, 'tlb-sealed:v1:original-guest');
+        await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
+        vi.mocked(runKindeOnlineGuestImport).mockRejectedValueOnce(new Error('Lost receipt'));
         mount();
         expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
+        expect(runKindeOnlineGuestImport).toHaveBeenCalledOnce();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
-        expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
-        expect(await get(GUEST_KEY)).toBeDefined();
+        expect(await get(GUEST_KEY)).toBe('tlb-sealed:v1:original-guest');
+        expect(await get(ESCROW_KEY)).toBe('tlb-sealed:v1:escrow');
+        fireEvent.click(screen.getByRole('button', { name: 'Riprendi il trasferimento' }));
+        expect(await screen.findByText('Editor fitness account')).toBeTruthy();
+    });
+
+    it('does not offer another transfer when an encrypted copy is missing or corrupted', async () => {
+        await set(GUEST_KEY, 'tlb-sealed:v1:guest-unreadable');
+        await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
+        vi.mocked(runKindeOnlineGuestImport).mockRejectedValueOnce(new LocalCiphertextError());
+        mount();
+        expect(await screen.findByText(/Non posso verificare lo stato/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Riprendi il trasferimento' })).toBeNull();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(await get(GUEST_KEY)).toBe('tlb-sealed:v1:guest-unreadable');
+        expect(await get(ESCROW_KEY)).toBe('tlb-sealed:v1:escrow');
+    });
+
+    it('fails closed on an invalid account escrow without contacting the server', async () => {
+        await set(ESCROW_KEY, { plaintext: true });
+        mount();
+        expect(await screen.findByText(/Non posso verificare lo stato/)).toBeTruthy();
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(runKindeOnlineGuestImport).not.toHaveBeenCalled();
+    });
+
+    it('discards a result that arrives after the tab lost its foreground lease', async () => {
+        await set(GUEST_KEY, 'tlb-sealed:v1:original-guest');
+        await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
+        let release!: (result: Awaited<ReturnType<typeof runKindeOnlineGuestImport>>) => void;
+        vi.mocked(runKindeOnlineGuestImport).mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+        mount();
+        await waitFor(() => expect(runKindeOnlineGuestImport).toHaveBeenCalledOnce());
+        window.dispatchEvent(new Event('focus'));
+        await act(async () => { release({ kind: 'account-import-finalized-guest-preserved', documentCount: 3 }); });
+        expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(retireTransferredGuestCopyAfterVerifiedImport).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Riprendi il trasferimento' }).hasAttribute('disabled')).toBe(false);
+        expect(runKindeOnlineGuestImport).toHaveBeenCalledOnce();
     });
 
     it('keeps recovery controls available but collapsed when transfer state cannot be verified', async () => {
@@ -220,74 +210,28 @@ describe('Kinde candidate guest D1 progress gate', () => {
         expect(screen.queryByText('Editor fitness account')).toBeNull();
     });
 
-    it('does not contact D1 or block an account with no escrow', async () => {
+    it('does not start a transfer or block an account with no escrow', async () => {
         mount();
         expect(await screen.findByText('Editor fitness account')).toBeTruthy();
-        expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
-        expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
-    });
-
-    it.each(['unfinished import', 'completed import'] as const)(
-        'blocks an orphan %s without guest escrow or ciphertext', async kind => {
-            const ownerBytes = 'tlb-sealed:v1:account-import-preserved';
-            await set('logbook:v2:' + OWNER, ownerBytes);
-            vi.mocked(readLocal).mockResolvedValue({
-                owner: OWNER,
-                guestKindeImport: { intentId: 'original-guest' },
-                ...(kind === 'completed import'
-                    ? { guestKindeCompletion: { intentId: 'original-guest' } } : {}),
-            } as unknown as Awaited<ReturnType<typeof readLocal>>);
-            mount();
-            expect(await screen.findByText(/Non posso verificare lo stato/)).toBeTruthy();
-            expect(screen.queryByText('Editor fitness account')).toBeNull();
-            expect(await get('logbook:v2:' + OWNER)).toBe(ownerBytes);
-            expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
-            expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
-            expect(unlockVaultForOwner).toHaveBeenCalledOnce();
-        },
-    );
-
-    it('does not open a no-import registration if its original sealed escrow is missing', async () => {
-        const ownerBytes = 'tlb-sealed:v1:empty-registration-account';
-        await set('logbook:v2:' + OWNER, ownerBytes);
-        vi.mocked(readLocal).mockResolvedValue({
-            owner: OWNER,
-            guestKindeEmptyRegistration: {
-                format: 1, uid: UID, intentId: 'a'.repeat(32),
-                sourceDigest: 'b'.repeat(64), guestGeneration: 'c'.repeat(32),
-                guestCiphertextDigest: 'd'.repeat(64), consentRevision: 1,
-                fenceEpoch: 1, verifiedAt: new Date().toISOString(),
-            },
-        } as unknown as Awaited<ReturnType<typeof readLocal>>);
-        mount();
-        expect(await screen.findByText(/Non posso verificare lo stato/)).toBeTruthy();
-        expect(screen.queryByText('Editor fitness account')).toBeNull();
-        expect(await get('logbook:v2:' + OWNER)).toBe(ownerBytes);
-        expect(inspectKindeGuestEmptyRegistrationLocal).not.toHaveBeenCalled();
-        expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
-        expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
     });
 
     it('accepts a verified ordinary account without escrow and does not rotate its unlocked vault', async () => {
         await set('logbook:v2:' + OWNER, 'tlb-sealed:v1:ordinary-account');
-        vi.mocked(readLocal).mockResolvedValue({
-            owner: OWNER,
-        } as unknown as Awaited<ReturnType<typeof readLocal>>);
+        vi.mocked(inspectOnlineGuestLocalAdmission).mockResolvedValue('absent');
         vi.mocked(isVaultUnlocked).mockReturnValue(true);
         mount();
         expect(await screen.findByText('Editor fitness account')).toBeTruthy();
         expect(unlockVaultForOwner).not.toHaveBeenCalled();
-        expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
         window.dispatchEvent(new Event('focus'));
         expect(screen.getByText('Editor fitness account')).toBeTruthy();
-        expect(readLocal).toHaveBeenCalledTimes(1);
+        expect(inspectOnlineGuestLocalAdmission).toHaveBeenCalledTimes(1);
         expect(unlockVaultForOwner).not.toHaveBeenCalled();
     });
 
     it('fails closed on unreadable owner bytes without creating a fresh account', async () => {
         const original = 'tlb-sealed:v1:unreadable-owner';
         await set('logbook:v2:' + OWNER, original);
-        vi.mocked(readLocal).mockRejectedValueOnce(new Error('Corrupt authenticated envelope'));
+        vi.mocked(inspectOnlineGuestLocalAdmission).mockRejectedValueOnce(new Error('Corrupt authenticated envelope'));
         mount();
         expect(await screen.findByText(/Non posso verificare lo stato/)).toBeTruthy();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
@@ -300,8 +244,6 @@ describe('Kinde candidate guest D1 progress gate', () => {
         mount();
         expect(await screen.findByText(/Sul dispositivo esiste ancora un archivio ospite/)).toBeTruthy();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
-        expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
-        expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
         expect(await get(GUEST_KEY)).toBe('tlb-sealed:v1:orphan-guest-no-intent');
     });
 
@@ -310,8 +252,6 @@ describe('Kinde candidate guest D1 progress gate', () => {
         mount();
         expect(await screen.findByText(/La preparazione ospite è ancora in sospeso/)).toBeTruthy();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
-        expect(runKindeGuestImportD1Candidate).not.toHaveBeenCalled();
-        expect(stageKindeGuestAccountBusinessImport).not.toHaveBeenCalled();
     });
 
 });

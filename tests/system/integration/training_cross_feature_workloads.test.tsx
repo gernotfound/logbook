@@ -1,7 +1,6 @@
-import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { screen, act, fireEvent, renderHook, cleanup } from '@testing-library/react';
-import { renderWithAuthenticatedTestOwner, emptyUserData } from '../../setup';
+import { renderWithReadyGuest, emptyUserData } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { captureSession } from '../../../src/lib/sync/session';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
@@ -14,8 +13,6 @@ import type { WorkoutRoutine, TrainingCycle, Exercise } from '../../../src/types
 describe('LogBook PWA Enhancements Integration Suite (Requirements R1 - R6)', () => {
     beforeEach(() => {
         window.localStorage.clear();
-        const owner = captureSession().owner;
-        if (owner.startsWith('user:')) localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
         useAppStore.getState().resetStore();
         vi.clearAllMocks();
     });
@@ -184,7 +181,7 @@ describe('LogBook PWA Enhancements Integration Suite (Requirements R1 - R6)', ()
 
             const onSaveCycle = vi.fn();
 
-            const { container } = renderWithAuthenticatedTestOwner(
+            const { container } = renderWithReadyGuest(
                 <CycleEditor
                     routines={routines}
                     onSave={onSaveCycle}

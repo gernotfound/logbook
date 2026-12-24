@@ -9,7 +9,6 @@ import { useSharedKindeAccountSession } from '../../contexts/auth/kindeAccountSe
 import { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateBackupPanel } from './KindeCandidateBackupPanel';
 import { KindeCandidateJsonPanel } from './KindeCandidateJsonPanel';
-import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { KindeInitialConsentForm } from './KindeInitialConsentForm';
 import { readBrowserValueStrict } from '../../lib/sync/browserStorage';
@@ -17,7 +16,6 @@ import type { KindeDiaryEntryFailure, KindeDiaryNavigation } from './KindeCandid
 import KindeDiaryLoading from './KindeDiaryLoading';
 import { KindeInviteGate } from './KindeInviteGate';
 import { consumeInviteRefusal, hasEnteredInvite, readInviteRefusal } from '../../lib/auth/inviteAccess';
-import { createKindeArchiveContinuity } from '../../lib/sync/kindeArchiveContinuity';
 import { createKindeWorkoutResumeHint } from '../../lib/auth/kindeWorkoutResumeHint';
 const KindeCandidateWithdrawalPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateWithdrawalPanel')).KindeCandidateWithdrawalPanel }));
@@ -118,20 +116,11 @@ function KindeAccountEntryView({
     const [inviteRefusal] = useState(readInviteRefusal);
     const [invited, setInvited] = useState(() => inviteRefusal === null && hasEnteredInvite());
     useEffect(() => { if (inviteRefusal !== null) consumeInviteRefusal(); }, [inviteRefusal]);
-    const [continuity] = useState(createKindeArchiveContinuity);
     const [workoutResume] = useState(createKindeWorkoutResumeHint);
     useEffect(() => {
         if (phase !== 'checking') workoutResume.keepScope(view.phase === 'consent-confirmed' ? view.principal : null);
     }, [phase, view, workoutResume]);
     useEffect(() => () => workoutResume.clear(), [workoutResume]);
-    useEffect(() => {
-        const proof = continuity.peek();
-        if (!proof || phase === 'checking') return;
-        if (view.phase !== 'consent-confirmed' || view.principal.uid !== proof.principal.uid
-            || view.principal.fenceEpoch !== proof.principal.fenceEpoch
-            || view.principal.healthConsentRevision !== proof.principal.healthConsentRevision) continuity.clear();
-    }, [view, phase, continuity]);
-    useEffect(() => () => continuity.clear(), [continuity]);
     const [authMode, setAuthMode] = useState<'login' | 'register'>(inviteRefusal === null ? 'login' : 'register');
     // Only a new account needs a code: login and guest entry never ask for one.
     const inviteRequired = phase === 'signed-out' && authMode === 'register' && !invited;
@@ -216,8 +205,7 @@ function KindeAccountEntryView({
     const shareImportPanel = <Suspense fallback={<p role="status">Caricamento importazione…</p>}>
         <KindeCandidateShareImportPanel session={session} />
     </Suspense>;
-    const onlineAccount = ACCOUNT_FITNESS_PROTOCOL === 4;
-    const onlineRecoveryPanels = onlineAccount ? <>
+    const onlineRecoveryPanels = <>
         <div className="settings-detail-card">
             <KindeCandidateJsonPanel label="Copia di recupero" sessionBusy={busy}
                     prepareFile={session.prepareOnlineRecoveryEvidence} prepareLabel="Prepara copia di recupero"
@@ -230,7 +218,7 @@ function KindeAccountEntryView({
                     <p>Se non puoi leggere l’archivio cloud, puoi salvare le sole copie locali verificabili. Il file è parziale e contiene dati sanitari in chiaro.</p>
                 </KindeCandidateJsonPanel>
             </div>
-    </> : null;
+    </>;
     const management = {
         account: null,
         accountDeletion,
@@ -356,7 +344,7 @@ function KindeAccountEntryView({
                     {showFitnessEntry ? (
                         <Suspense fallback={ordinaryDiaryEntry ? <KindeDiaryLoading /> : <p role="status">Controllo trasferimento ospite…</p>}>
                             <KindeCandidateGuestImportProgressGate session={session} management={managementPanels} ordinaryEntry={ordinaryDiaryEntry}>
-                                <KindeCandidateFitnessPanel session={session} management={management} continuity={continuity}
+                                <KindeCandidateFitnessPanel session={session} management={management}
                                     workoutResume={ordinaryDiaryEntry ? workoutResume : undefined}
                                     startupTab={startupDestination}
                                     initialNavigation={diaryRoute?.scope === diaryScope ? diaryRoute?.navigation : undefined}

@@ -192,6 +192,6 @@ describe('routine editor durable failures', () => {
         expect(mocks.writeDraft).toHaveBeenCalledWith('draft_routine', 'guest', {
             name: 'Scheda da salvare',
             exercises: [],
-        }, undefined, null);
+        }, null);
     });
 });

@@ -9,7 +9,6 @@ describe('Workout exercise reordering', () => {
     describe('Feature coverage', () => {
     beforeEach(async () => {
         window.localStorage.clear();
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '1');
         useAppStore.getState().resetStore();
         useAppStore.setState({ dataOwner: captureSession().owner });
         vi.clearAllMocks();
@@ -169,7 +168,6 @@ describe('Workout exercise reordering', () => {
     describe('Boundaries and corner cases', () => {
     beforeEach(async () => {
         window.localStorage.clear();
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '1');
         useAppStore.getState().resetStore();
         useAppStore.setState({ dataOwner: captureSession().owner });
         vi.clearAllMocks();

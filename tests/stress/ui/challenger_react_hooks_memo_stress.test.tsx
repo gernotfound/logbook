@@ -1,4 +1,3 @@
-import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { useAppStore } from '../../../src/store/useAppStore';
@@ -9,21 +8,21 @@ import SessionExerciseCard from '../../../src/components/Training/session/Sessio
 import SessionSetRow from '../../../src/components/Training/session/SessionSetRow';
 
 import * as nutritionCalc from '../../../src/lib/calc/nutrition';
-import { DB } from '../../fixtures/accountReplica/db';
 import type { UserData, WorkoutSession } from '../../../src/types';
 import { captureSession } from '../../../src/lib/sync/session';
 import { markTabSnapshotClean } from '../../../src/lib/sync/tabSnapshotCausality';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { idbStore } from '../../setup';
+import { startGuestSession } from '../../guestSession';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { AuthContext, defaultAuthContext } from '../../../src/contexts/AuthContextDef';
-import { auth } from '../../fixtures/accountReplica/accountClient';
+import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
 
 // Mounted sessions in production always have a current-owner AuthProvider.
 // This small account context avoids triggering an unrelated auth hydration in memoization tests.
 const renderOwnedSession = () => render(
-    <AuthContext.Provider value={{ ...defaultAuthContext, currentUser: auth.currentUser, isGuest: false }}>
+    <AuthContext.Provider value={{ ...defaultAuthContext, isGuest: true }}>
         <TrainingSession />
     </AuthContext.Provider>,
 );
@@ -112,9 +111,10 @@ describe('Empirical Challenger: React Hooks, Memoization & Re-render Loop Stress
     beforeEach(() => {
         vi.clearAllMocks();
         localStorage.clear();
+        startGuestSession();
         useAppStore.setState({
             userData: JSON.parse(JSON.stringify(baseUserData)),
-            dataOwner: 'user:test-user-id',
+            dataOwner: 'guest',
             localWorkout: null,
             syncing: false,
             saveError: null,
@@ -232,8 +232,8 @@ describe('Empirical Challenger: React Hooks, Memoization & Re-render Loop Stress
 
         it('1.5 handleSave Sanitization and Error Rejection Handling', async () => {
             await prepareUnlockedTestArchive(captureSession().owner);
-            // Mock DB.saveUserData to resolve immediately (bypasses the 1000ms global debouncer)
-            const dbSaveMock = vi.spyOn(DB, 'saveUserData').mockResolvedValue({ ok: true, status: 'synced' } as any);
+            // Mock evaluateGuestJournal to resolve immediately (bypasses the 1000ms global debouncer)
+            const dbSaveMock = vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: true, status: 'synced' } as any);
             const showAlertSpy = vi.spyOn(useDialogStore.getState(), 'showAlert').mockResolvedValue();
             const { result } = renderHook(() => useNutritionPlanning());
 
@@ -259,7 +259,7 @@ describe('Empirical Challenger: React Hooks, Memoization & Re-render Loop Stress
             expect(updatedInStore?.normocalorica?.kcal).toBe(2600);
             expect(updatedInStore?.normocalorica?.carbs).toBe(320);
 
-            // Verify error handling: make DB.saveUserData reject
+            // Verify error handling: make evaluateGuestJournal reject
             dbSaveMock.mockRejectedValue(new Error('Network offline'));
 
             await act(async () => {
@@ -422,7 +422,6 @@ describe('Empirical Challenger: React Hooks, Memoization & Re-render Loop Stress
             // owner-scoped IndexedDB repository that production uses.
             const owner = captureSession().owner;
             await prepareUnlockedTestArchive(owner);
-            localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
             const initial = UserDataSchema.parse(baseUserData) as UserData;
             await initializeLocal(owner, initial);
             const archiveKey = 'logbook:v2:' + owner;
@@ -435,7 +434,7 @@ describe('Empirical Challenger: React Hooks, Memoization & Re-render Loop Stress
             markTabSnapshotClean(captureSession(), initial);
             // Keep the real owner-scoped IndexedDB commit. Only the cloud
             // transport is offline; undefined is not a valid SyncResult.
-            const cloudSave = vi.spyOn(DB, 'saveUserData').mockResolvedValue({
+            const cloudSave = vi.mocked(evaluateGuestJournal).mockResolvedValue({
                 ok: false, status: 'local-pending', error: new Error('Cloud offline'),
             } as any);
             renderOwnedSession();

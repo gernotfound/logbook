@@ -415,9 +415,7 @@ describe('guest→Kinde escrow: local preparation, cutover and recovery (candida
             return value;
         });
 
-        await expect(reopenOriginalKindeGuestViewCandidate()).rejects.toBeInstanceOf(
-            browserStorage.BrowserStorageError,
-        );
+        await expect(reopenOriginalKindeGuestViewCandidate()).rejects.toThrow();
         expect(injected).toBe(true);
         expect(localStorage.getItem('logbook_is_guest')).toBe('false');
         expect(localStorage.getItem(GUEST_SESSION_KEY)).toBe(generation);

@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ExerciseArchive } from '../../src/components/Training/exercises/ExerciseArchive';
 import NutritionFoodArchive from '../../src/components/Nutrition/NutritionFoodArchive';
-import { createMockUserData, renderWithAuthenticatedTestOwner } from '../setup';
+import { createMockUserData, renderWithReadyGuest } from '../setup';
 
 describe('catalog archive progressive rendering', () => {
     it('limits exercise rows while preserving search, selection and new library snapshots', () => {
@@ -49,7 +49,7 @@ describe('catalog archive progressive rendering', () => {
             name: index === 124 ? 'Alimento parolaultraunica' : `Alimento ${index}`,
             unit: 'g', baseQty: 100, kcal: 100, carbs: 10, pro: 8, fat: 3,
         }));
-        const view = renderWithAuthenticatedTestOwner(<NutritionFoodArchive />, {
+        const view = renderWithReadyGuest(<NutritionFoodArchive />, {
             userData: createMockUserData({ customFoods }),
         });
         expect(screen.getAllByRole('button', { name: 'Opzioni' })).toHaveLength(50);

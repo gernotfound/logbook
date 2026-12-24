@@ -43,18 +43,10 @@ export function assertKindeGuestTransferEnvelopeReady(local: LocalEnvelope): voi
     }
     assertNoGuestDeviceRecoveryCopies();
     if (readDeviceValueStrict('workout', 'guest') !== null || local.data.activeWorkout
-        || local.pending.length > 0 || local.replica !== null
-        || local.cloudflareDelivery || local.cloudflareReplicaClaim
-        || local.cloudflareReplicaRetirement || local.cloudflareReplicaCancellation
-        || local.cloudIntegrityFence
-        || (local.archivedConsentJournals?.length ?? 0) > 0
-        || local.retiredReplicaConflictCapsule
-        || (local.retiredReplicaConflictDecisions?.length ?? 0) > 0
-        || local.retiredReplicaTransferDraft
+        || local.pending.length > 0
         || local.guestKindeHandoff
         || local.lastClosedWorkoutId
         || (local.closedWorkoutIds?.length ?? 0) > 0
-        || local.lastWorkoutDeviceIntent
         || local.data.pendingConflicts?.nutritionPlanning
         || Object.keys(local.syncMetaByDocument).length > 0) {
         throw new Error('Archivio ospite con dati o recuperi ancora da gestire: nessun trasferimento.');

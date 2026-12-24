@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useAppStore } from '../../../src/store/useAppStore';
-import { DB } from '../../fixtures/accountReplica/db';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { clearSyncTimers } from '../../../src/store/slices/createSyncSlice';
+import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
 
 describe('ARCH-02: createSyncSlice', () => {
     afterEach(() => {
@@ -14,11 +14,11 @@ describe('ARCH-02: createSyncSlice', () => {
     beforeEach(async () => {
         vi.clearAllMocks();
         // AEAD provisioning uses real asynchronous Web Crypto before timer virtualization.
-        await prepareUnlockedTestArchive('user:test-user-id');
+        await prepareUnlockedTestArchive('guest');
         vi.useFakeTimers();
         
         useAppStore.setState({
-            dataOwner: 'user:test-user-id',
+            dataOwner: 'guest',
             userData: {
                 profile: {},
                 library: [],
@@ -39,22 +39,9 @@ describe('ARCH-02: createSyncSlice', () => {
         });
     });
 
-    it('should reject with Error when DB returns rejected', async () => {
-        vi.mocked(DB.saveUserData).mockResolvedValueOnce({ ok: false, status: 'rejected', error: { code: 'permission-denied' } });
-        
-        const promise = useAppStore.getState().saveUserData((prev) => ({ ...prev!, profile: { ...prev!.profile, height: '180' } }));
-        
-        // Attach rejection handler BEFORE running timers to avoid PromiseRejectionHandledWarning
-        const expectation = expect(promise).rejects.toThrow("Sincronizzazione rifiutata dal server");
-        await vi.advanceTimersByTimeAsync(1_100);
-        await expectation;
-        
-        const state = useAppStore.getState();
-        expect(state.saveError).toBe("Sincronizzazione rifiutata dal server. Verifica l'accesso e riprova.");
-    });
     
-    it('should resolve with local-pending SyncResult when DB returns local-pending', async () => {
-        vi.mocked(DB.saveUserData).mockResolvedValueOnce({ ok: false, status: 'local-pending', error: { code: 'unavailable' } });
+    it('should resolve with local-pending SyncResult while the consent is withdrawn', async () => {
+        vi.mocked(evaluateGuestJournal).mockResolvedValueOnce({ ok: false, status: 'local-pending', error: { code: 'unavailable' } });
         
         const promise = useAppStore.getState().saveUserData((prev) => ({ ...prev!, profile: { ...prev!.profile, height: '180' } }));
         
@@ -67,7 +54,7 @@ describe('ARCH-02: createSyncSlice', () => {
         expect(result.status).toBe('local-pending');
         
         const state = useAppStore.getState();
-        expect(state.saveError).toBe('Salvato localmente. Sincronizzazione in attesa.');
+        expect(state.saveError).toBe('Salvataggio in attesa: verifica il consenso ai dati sulla salute.');
     });
     
 });

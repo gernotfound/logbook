@@ -157,7 +157,7 @@ export async function selectKindeGuestAccountModeCandidate({
             writeBrowserValue('logbook_is_guest', 'false');
             invalidateSession();
             lockVault('guest');
-            useAppStore.getState().resetStore({ force: true });
+            useAppStore.getState().resetStore();
             return {
                 kind: 'account-mode-selected-guest-preserved',
                 reloadRequired: true,

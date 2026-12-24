@@ -1,4 +1,3 @@
-import React from 'react';
 import { beforeEach, afterEach, describe, test, expect, vi } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import ReloadPrompt from '../../../src/components/UI/ReloadPrompt';

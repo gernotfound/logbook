@@ -1,20 +1,19 @@
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
-import { persistPlainWorkoutSnapshot } from '../../../src/lib/sync/workoutDeviceIntent';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { BrowserStorageError } from '../../../src/lib/sync/browserStorage';
-import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { emptyUserData } from '../../setup';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useWorkoutSession } from '../../../src/hooks/useWorkoutSession';
 import { useNutritionPlanning } from '../../../src/hooks/useNutritionPlanning';
-import { DB } from '../../fixtures/accountReplica/db';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { GlobalDialog } from '../../../src/components/UI/GlobalDialog';
 import { clearSyncTimers } from '../../../src/store/slices/createSyncSlice';
 import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
 import { captureSession } from '../../../src/lib/sync/session';
+import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
+import { persistWorkoutSnapshot } from '../../../src/lib/sync/workoutDeviceSnapshot';
 
 // Exercise the actual dialog store; Account remains mocked at the network boundary.
 vi.unmock('../../../src/store/useDialogStore');
@@ -23,9 +22,6 @@ const workout = { id: 'w-audit', date: '2026-09-10', routineName: 'Test', exerci
 beforeEach(async () => {
     localStorage.clear();
     const owner = captureSession().owner;
-    if (owner.startsWith('user:')) {
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
-    }
     await prepareUnlockedTestArchive(owner);
     vi.useFakeTimers();
     useAppStore.setState({
@@ -40,7 +36,7 @@ beforeEach(async () => {
         compatibilityError: null,
         saveError: null,
     });
-    vi.mocked(DB.saveUserData).mockResolvedValue({ ok: true, status: 'synced' });
+    vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: true, status: 'synced' });
 });
 afterEach(() => {
     cleanup();
@@ -71,36 +67,9 @@ describe('audit interaction regressions', () => {
         expect(container.inert).not.toBe(true);
     });
 
-    it('does not reuse a password typed into a cancelled owner-bound prompt', async () => {
-        render(<GlobalDialog />);
-        let first!: Promise<string | null>;
-        act(() => { first = useDialogStore.getState().showPasswordPrompt('Prima identità'); });
-        const password = screen.getByLabelText('Password attuale') as HTMLInputElement;
-        fireEvent.change(password, { target: { value: 'secret-from-first-account' } });
-        expect(password.value).toBe('secret-from-first-account');
-
-        act(() => { useDialogStore.getState().cancelAll(); });
-        expect(await first).toBeNull();
-
-        let second!: Promise<string | null>;
-        act(() => { second = useDialogStore.getState().showPasswordPrompt('Nuova identità'); });
-        expect((screen.getByLabelText('Password attuale') as HTMLInputElement).value).toBe('');
-        expect((screen.getByRole('button', { name: 'Conferma' }) as HTMLButtonElement).disabled).toBe(true);
-
-        act(() => { useDialogStore.getState().cancelAll(); });
-        expect(await second).toBeNull();
-    });
-
-    it('does not offer safe exit while a save is still running', () => {
-        useAppStore.setState({ syncing: true, syncHealth: 'synced' });
-        render(<GlobalDialog />);
-        act(() => { void useDialogStore.getState().showUnsyncedDataLogout('offline'); });
-        expect(screen.queryByText('Esci in sicurezza')).toBeNull();
-    });
-
     it('removes a completed local workout immediately, before a timer or background event', async () => {
         const owner = captureSession().owner;
-        persistPlainWorkoutSnapshot(workout, owner);
+        persistWorkoutSnapshot(workout, owner);
         expect(localStorage.getItem(protectedDeviceKey('workout', owner))).toMatch(/^tlb-sealed:v1:/);
         expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();
 
@@ -114,7 +83,7 @@ describe('audit interaction regressions', () => {
 
     it('does not confirm completion when synchronous storage removal fails', () => {
         const owner = captureSession().owner;
-        persistPlainWorkoutSnapshot(workout, owner);
+        persistWorkoutSnapshot(workout, owner);
         const sealedKey = protectedDeviceKey('workout', owner);
         const originalCiphertext = localStorage.getItem(sealedKey);
         expect(originalCiphertext).toMatch(/^tlb-sealed:v1:/);
@@ -125,15 +94,13 @@ describe('audit interaction regressions', () => {
         expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
         expect(localStorage.getItem(sealedKey)).toBe(originalCiphertext);
         expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();
-        expect(JSON.parse(readDeviceValueStrict('workout', owner)!)).toMatchObject({
-            __logbookWorkoutSnapshot: 1, owner, consentRevision: 1, workout,
-        });
+        expect(JSON.parse(readDeviceValueStrict('workout', owner)!)).toEqual(workout);
     });
 
-    it('ends a workout once even after double submission and a rejected first save', async () => {
+    it('ends a workout once even after double submission and a failed first save', async () => {
         vi.spyOn(useDialogStore.getState(), 'showConfirm').mockResolvedValue(true);
         vi.spyOn(useDialogStore.getState(), 'showAlert').mockResolvedValue();
-        vi.mocked(DB.saveUserData).mockResolvedValueOnce({ ok: false, status: 'rejected', error: { code: 'permission-denied' } });
+        vi.mocked(evaluateGuestJournal).mockResolvedValueOnce({ ok: false, status: 'failed', error: new Error('Copia locale non disponibile') });
         const { result } = renderHook(() => useWorkoutSession());
         let first!: Promise<unknown>;
         let duplicate!: Promise<unknown>;

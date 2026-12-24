@@ -1,7 +1,7 @@
 import React from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { act, fireEvent } from '@testing-library/react';
-import { renderWithAuthenticatedTestOwner } from '../../setup';
+import { renderWithReadyGuest } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import TrainingSession from '../../../src/components/Training/TrainingSession';
 import { Logic } from '../../../src/lib/logic';
@@ -14,7 +14,7 @@ import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepositor
 
     describe('4. TrainingSession Ad-Hoc Extra Exercise Integration', () => {
         beforeEach(async () => {
-            await prepareUnlockedTestArchive('user:test-user-id');
+            await prepareUnlockedTestArchive('guest');
         });
 
         it('4.1: TrainingSession renders ExerciseSearchDropdown for extra exercises', async () => {
@@ -56,7 +56,7 @@ import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepositor
             const owner = captureSession().owner;
             await initializeLocal(owner, initialUserData);
 
-            const { container } = renderWithAuthenticatedTestOwner(<TrainingSession />, {
+            const { container } = renderWithReadyGuest(<TrainingSession />, {
                 localWorkout: activeWorkout,
                 userData: initialUserData,
                 dataOwner: owner

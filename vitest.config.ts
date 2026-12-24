@@ -17,9 +17,6 @@ const appVersion = process.env.npm_package_version || '0.0.0-test';
 // Dedicated M5/M7/M8 suites run these files under their own verification commands.
 // Exclude them only from npm's canonical general runner, not from focused vitest invocations.
 const dedicatedSuiteExclusions = process.env.npm_lifecycle_event === 'test' ? [
-  'tests/account/auth/logout_protection.test.ts',
-  'tests/account/guest/guest_bootstrap_lifecycle.test.tsx',
-  'tests/account/guest/guest_account_migration_v3.test.tsx',
   'tests/catalog/catalog_resolution_pipeline.test.ts',
   'tests/hardening/**/*.test.{ts,tsx}',
   'tests/account/deletion/m7_account_deletion_api.test.ts',
@@ -61,8 +58,6 @@ export default defineConfig({
       // .test.tsx suites in the same directory must run here under jsdom.
       '**/tests/isolated/**/*.test.ts',
       '**/tests/fuzz/**',
-      '**/tests/recovery/**',
-      '**/tests/gc/**',
       ...stressPatterns,
       ...dedicatedSuiteExclusions,
       ...pureNodeSuiteExclusions,

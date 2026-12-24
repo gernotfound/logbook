@@ -4,7 +4,7 @@ import { captureSession } from '../../../src/lib/sync/session';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import React from 'react';
 import { screen, act, fireEvent } from '@testing-library/react';
-import { renderWithAuthenticatedTestOwner } from '../../setup';
+import { renderWithReadyGuest } from '../../setup';
 import { Logic } from '../../../src/lib/logic';
 import WorkoutTimer from '../../../src/components/Training/WorkoutTimer';
 import { readWorkoutTimerSnapshot, resetGlobalWorkoutTimer, writeWorkoutTimerSnapshot } from '../../../src/lib/workoutTimerStorage';
@@ -83,7 +83,7 @@ describe('Workout rating validation and owner-scoped timer actions', () => {
         startTime: Date.now() - 70000, accumulated: 0,
       };
       writeWorkoutTimerSnapshot(running, owner);
-      const { container } = renderWithAuthenticatedTestOwner(<WorkoutTimer />, { dataOwner: owner });
+      const { container } = renderWithReadyGuest(<WorkoutTimer />, { dataOwner: owner });
       expect(container.textContent).toContain('01:10');
 
       act(() => {
@@ -99,7 +99,7 @@ describe('Workout rating validation and owner-scoped timer actions', () => {
       const owner = captureSession().owner;
       await prepareUnlockedTestArchive(owner);
       writeWorkoutTimerSnapshot({ version: 1, state: 'stopped', startTime: 0, accumulated: 0 }, owner);
-      renderWithAuthenticatedTestOwner(<WorkoutTimer />, { dataOwner: owner });
+      renderWithReadyGuest(<WorkoutTimer />, { dataOwner: owner });
       expect(screen.getByRole('button', { name: 'Avvia recupero' })).toBeDefined();
 
       // Another tab wrote this state without notifying the mounted React component.
@@ -131,7 +131,7 @@ describe('Workout rating validation and owner-scoped timer actions', () => {
       expect(before).toMatch(/^tlb-sealed:v1:/);
       expect(localStorage.getItem(deviceKey('timer', owner))).toBeNull();
 
-      const { container } = renderWithAuthenticatedTestOwner(<WorkoutTimer />);
+      const { container } = renderWithReadyGuest(<WorkoutTimer />);
       expect(readWorkoutTimerSnapshot(owner)).toEqual(running);
 
       act(() => {

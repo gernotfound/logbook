@@ -35,8 +35,6 @@ type DatedRecoveryEntry = {
     name: string;
     draftName: string;
     value: string;
-    consentRevision: number | null;
-    provenance: 'current' | 'previous' | 'unknown' | 'guest';
 };
 
 export function createDatedWriterIntentName(): string {
@@ -218,12 +216,7 @@ export function inspectDatedRecoveryEvidence(owner: string, storage: DatedDraftS
         const value = JSON.stringify(parsed.values, null, 2);
         total += value.length;
         if (total > 1_000_000) throw new Error('Anteprima copie datate troppo grande: conserva Backup JSON.');
-        const provenance: DatedRecoveryEntry['provenance'] =
-            owner === 'guest' ? 'guest'
-            : revision === undefined || parsed.consentRevision === undefined ? 'unknown'
-                : revision === parsed.consentRevision ? 'current' : 'previous';
-        scanned.push({ name, raw, draftName: parsed.draftName, value,
-            consentRevision: parsed.consentRevision ?? null, provenance });
+        scanned.push({ name, raw, draftName: parsed.draftName, value });
     }
     assertStableWriterEvidence(names, revision, scanned, () => ownerNames(owner), {
         inventory: 'Copie o consenso cambiati durante la verifica.',

@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { CachedGlobalCatalog, UserData, WorkoutSession } from '../../../src/types';
 import { DomainParsers, UserDataSchema } from '../../../src/lib/schema';
 import { createBackup, verifyBackupBusiness } from '../../../src/lib/backup';
-import { mergeUserData } from '../../../src/lib/merge';
 import { applyDomainOperations } from '../../../src/lib/sync/domainOperations';
 import { applyRemoteDocuments, projectDocuments } from '../../../src/lib/sync/documentProjection';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
@@ -70,7 +69,7 @@ describe('F-004 training history identity integrity', () => {
     });
 
     it('preserves the authenticated ciphertext when malformed history would be discarded on recovery', async () => {
-        const owner = 'user:test-user-id';
+        const owner = 'guest';
         await prepareUnlockedTestArchive(owner);
         const base = UserDataSchema.parse({}) as unknown as UserData;
         await initializeLocal(owner, base);
@@ -135,24 +134,6 @@ describe('F-004 training history identity integrity', () => {
         const historyMonth = projected.get('history_months/2026-09') ?? {};
         expect(Object.keys(historyMonth).sort()).toEqual([...expectedIds].sort());
         expect(Object.values(historyMonth).some((item: any) => !item.id)).toBe(false);
-    });
-
-    it('keeps deterministic merge free from ghost and duplicate history records', () => {
-        const cloud = { history: malformedHistory } as unknown as UserData;
-        const guest = {
-            history: [
-                { ...validWorkout, id: 'guest-workout', routineName: 'Guest' },
-                { ...validWorkout, id: '' },
-            ],
-        } as unknown as UserData;
-
-        const merged = mergeUserData(cloud, guest);
-        expect(merged.history?.map(item => item.id)).toEqual([
-            'workout-ok',
-            '42',
-            'recoverable',
-            'guest-workout',
-        ]);
     });
 
     it('rejects invalid and duplicate history identities at the backup import boundary', () => {

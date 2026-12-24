@@ -80,7 +80,7 @@ function normalize(items) {
 function verifyTypeAwareCoverage() {
   const stem = '__logbook_typeaware_canary_' + process.pid;
   const source = 'src/' + stem + '.ts';
-  const folders = ['tests/fixtures', 'tests', 'e2e'];
+  const folders = ['tests/isolated', 'tests', 'e2e'];
   const paths = [source, stem + '.ts', 'src/' + stem + '_jsx.tsx',
     ...folders.map(folder => folder + '/' + stem + '.ts'),
     'tests/' + stem + '_jsx.tsx'];

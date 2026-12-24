@@ -3,14 +3,13 @@ import { get, set } from 'idb-keyval';
 import { createBackup, createShareBackup, decodeShareImport, verifyBackupBusiness } from '../../../src/lib/backup';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { createDefaultNutritionPlanning } from '../../../src/lib/nutritionDefaults';
-import { uid, owner, principal, firstPartySession, bootstrapMocks } from './kindeOwnerBootstrapFixture';
+import { uid, owner, principal, firstPartySession } from './kindeOnlineAccountFixture';
 import { ACCEPT, createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import erasureWorker from '../../../cloudflare/jobs/health-erasure-worker.mjs';
 import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';
 import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
 import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent, importKindeOnlineShare, recoverKindeOnlineSelection } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
 import { isVaultUnlocked, unlockVaultForOwner, requireUnlockedLocalKey } from '../../../src/lib/sync/secureArchiveSession';
-import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { openKindeCandidateRoutineDraft } from '../../../src/lib/auth/kindeCandidateRoutineDraft';
 import { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenceJson, prepareKindeOnlineDeviceEvidenceJson } from '../../../src/lib/auth/kindeOnlineExport';
@@ -89,7 +88,6 @@ describe('authenticated online readiness, before runtime integration', () => {
                 expect(ready.snapshot.recoveryCount).toBe(0);
                 expect(ready.snapshot.data.legalConsent).toEqual(ready.access.legalConsent);
                 expect(isVaultUnlocked(owner)).toBe(true);
-                expect(authenticatedIdentitySource.hasReader()).toBe(false);
                 grant = ready.isCurrent;
                 return ready.snapshot.revision;
             });
@@ -100,7 +98,6 @@ describe('authenticated online readiness, before runtime integration', () => {
             expect(f.count('online_sync_receipts', uid)).toBe(0);
             expect(paths).toContain('/v1/sync/online/page');
             expect(paths.some(path => path.includes('/replica/'))).toBe(false);
-            expect(bootstrapMocks.claimSource.claim).not.toHaveBeenCalled();
         } finally { f.close(); }
     });
 

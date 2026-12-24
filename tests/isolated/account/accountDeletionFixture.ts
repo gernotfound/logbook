@@ -1,19 +1,8 @@
 import 'fake-indexeddb/auto';
 import { clear, set } from 'idb-keyval';
 import { afterEach, beforeEach, vi } from 'vitest';
-import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
-
-const boundary = vi.hoisted(() => ({
-    auth: { currentUser: null as any, signOut: vi.fn() },
-}));
-
-vi.mock('../../fixtures/accountReplica/accountClient', () => ({
-    auth: boundary.auth,
-}));
 
 import { invalidateSession } from '../../../src/lib/sync/session';
-
-export const deletionMocks = { boundary };
 
 export let disk: Map<string, string>;
 
@@ -21,7 +10,6 @@ export function replaceDisk(next: Map<string, string>): void {
     disk = next;
 }
 
-beforeEach(() => authenticatedIdentitySource.install(() => boundary.auth.currentUser));
 beforeEach(async () => {
     vi.resetAllMocks();
     await clear();
@@ -35,8 +23,6 @@ beforeEach(async () => {
         removeItem: (key: string) => disk.delete(key),
     });
     vi.stubGlobal('navigator', { locks: { request: async (_name: string, _options: unknown, action: () => Promise<unknown>) => action() } });
-    boundary.auth.signOut.mockResolvedValue(undefined);
-    boundary.auth.currentUser = { uid: 'a' };
     await set('logbook:v2:user:a', { original: 'recoverable' });
     await set('logbook:v2:user:b', { original: 'other owner' });
 });

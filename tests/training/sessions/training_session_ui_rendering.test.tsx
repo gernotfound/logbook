@@ -5,7 +5,7 @@ import SessionExerciseCard from '../../../src/components/Training/session/Sessio
 import SessionExerciseAccordion from '../../../src/components/Training/session/SessionExerciseAccordion';
 import SessionSetRow from '../../../src/components/Training/session/SessionSetRow';
 import TrainingSession from '../../../src/components/Training/TrainingSession';
-import { renderWithAuthenticatedTestOwner, emptyUserData } from '../../setup';
+import { renderWithReadyGuest, emptyUserData } from '../../setup';
 import type { WorkoutSession } from '../../../src/types';
 import { setupTrainingSessionUiFixture, mockLibrary } from './trainingSessionUiFixture';
 
@@ -29,7 +29,7 @@ describe('exercise rendering and controls', () => {
                 ]
             };
 
-            renderWithAuthenticatedTestOwner(<TrainingSession />, {
+            renderWithReadyGuest(<TrainingSession />, {
                 localWorkout: activeWorkout,
                 userData: {
                     ...emptyUserData,

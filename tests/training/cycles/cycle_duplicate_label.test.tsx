@@ -1,4 +1,3 @@
-import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import TrainingPlanning from '../../../src/components/Training/planning/TrainingPlanning';
@@ -9,9 +8,8 @@ import { createDefaultNutritionPlanning } from '../../../src/lib/nutritionDefaul
 describe('Collision-safe cycle duplication labels', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        localStorage.clear();
         useAppStore.setState({
-            dataOwner: 'user:test-user-id',
+            dataOwner: 'guest',
             userData: {
                 profile: { gender: 'M' },
                 library: [{ id: 'ex_1', name: 'Panca piana', setsCount: 3, sets: [] }],

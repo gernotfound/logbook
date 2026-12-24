@@ -11,36 +11,6 @@ import { useAppStore } from '../../../src/store/useAppStore';
 describe.each(['input', 'textarea'] as const)('Buffered writer evidence: provenance, limits and corrupted witnesses (%s)', kind => {
     const { workoutId, draftName, mount, edited } = setupBufferedWriterEvidence(kind);
 
-    it('does not block an unrelated field because an older-consent witness still exists', async () => {
-        const owner = captureSession().owner;
-        await prepareUnlockedTestArchive(owner);
-        const marker = `logbook:v2:${owner}:health-consent-generation`;
-        const oldField = `draft:buffered:${kind}:${workoutId}:historical-field`;
-        const historicalName = createBufferedWriterIntentName();
-        localStorage.setItem(marker, '2');
-        const historicalRaw = writeBufferedWriterIntent(
-            historicalName, owner, oldField, 'private historical value', null, '2',
-        );
-        const oldCiphertext = localStorage.getItem(protectedDeviceKey(historicalName, owner));
-        expect(oldCiphertext).toMatch(/^tlb-sealed:v1:/);
-        localStorage.setItem(marker, '3');
-
-        expect(readBufferedWriterEvidence(owner, draftName)).toEqual([]);
-        const update = vi.fn();
-        const view = mount(update);
-        expect(useAppStore.getState().localPersistenceBlocked).toBe(false);
-        fireEvent.change(edited(view), { target: { value: 'Current field' } });
-        fireEvent.blur(edited(view));
-        expect(update).toHaveBeenCalledWith('Current field');
-        expect(useAppStore.getState().localPersistenceBlocked).toBe(false);
-        expect(localStorage.getItem(protectedDeviceKey(historicalName, owner))).toBe(oldCiphertext);
-        expect(localStorage.getItem(deviceKey(historicalName, owner))).toBeNull();
-        expect(JSON.parse(historicalRaw)).toMatchObject({ value: 'private historical value', consentRevision: 2 });
-        expect(localStorage.getItem(protectedDeviceKey(draftName, owner))).toMatch(/^tlb-sealed:v1:/);
-        expect(localStorage.getItem(deviceKey(draftName, owner))).toBeNull();
-        view.unmount();
-    });
-
     it('counts the 64-witness guard per field, not across unrelated fields', async () => {
         const owner = captureSession().owner;
         await prepareUnlockedTestArchive(owner);
@@ -51,7 +21,7 @@ describe.each(['input', 'textarea'] as const)('Buffered writer evidence: provena
             writeBufferedWriterIntent(
                 name, owner,
                 `draft:buffered:${kind}:${workoutId}:other-${index}`,
-                `Historical note ${index}`, null, '3',
+                `Historical note ${index}`, null,
             );
         }
         expect(readBufferedWriterEvidence(owner, draftName)).toEqual([]);
@@ -85,8 +55,8 @@ describe.each(['input', 'textarea'] as const)('Buffered writer evidence: provena
         await prepareUnlockedTestArchive(owner);
         const nameA = createBufferedWriterIntentName();
         const nameB = createBufferedWriterIntentName();
-        const a = writeBufferedWriterIntent(nameA, owner, draftName, 'Private value A', null, '3');
-        const b = writeBufferedWriterIntent(nameB, owner, draftName, 'Private value B', null, '3');
+        const a = writeBufferedWriterIntent(nameA, owner, draftName, 'Private value A', null);
+        const b = writeBufferedWriterIntent(nameB, owner, draftName, 'Private value B', null);
         const cipherA = localStorage.getItem(protectedDeviceKey(nameA, owner));
         const cipherB = localStorage.getItem(protectedDeviceKey(nameB, owner));
         expect(cipherA).toMatch(/^tlb-sealed:v1:/);
@@ -102,33 +72,6 @@ describe.each(['input', 'textarea'] as const)('Buffered writer evidence: provena
         expect(JSON.parse(b)).toMatchObject({ value: 'Private value B' });
         expect(localStorage.getItem(protectedDeviceKey(draftName, owner))).toBeNull();
         expect(readBufferedWriterEvidence(owner, draftName)).toHaveLength(2);
-    });
-
-    it('keeps historical revisions visible but never re-labels them as current', async () => {
-        const owner = captureSession().owner;
-        await prepareUnlockedTestArchive(owner);
-        const marker = `logbook:v2:${owner}:health-consent-generation`;
-        const previous = createBufferedWriterIntentName();
-        localStorage.setItem(marker, '2');
-        const before = writeBufferedWriterIntent(previous, owner, draftName, 'Historical note', null, '2');
-        localStorage.setItem(marker, '3');
-        const previousCiphertext = localStorage.getItem(protectedDeviceKey(previous, owner));
-        expect(previousCiphertext).toMatch(/^tlb-sealed:v1:/);
-        const current = createBufferedWriterIntentName();
-        writeBufferedWriterIntent(current, owner, draftName, 'Current note', null, '3');
-        const result = inspectBufferedRecoveryEvidence(owner);
-        expect(result).toHaveLength(2);
-        if (owner.startsWith('user:')) {
-            expect(result.map(x => x.provenance).sort()).toEqual(['current', 'previous']);
-        } else {
-            expect(result.map(x => x.provenance)).toEqual(['guest', 'guest']);
-        }
-        expect(result.find(x => x.name === previous)?.value).toBe('Historical note');
-        expect(localStorage.getItem(protectedDeviceKey(previous, owner))).toBe(previousCiphertext);
-        expect(localStorage.getItem(protectedDeviceKey(current, owner))).toMatch(/^tlb-sealed:v1:/);
-        expect(localStorage.getItem(deviceKey(previous, owner))).toBeNull();
-        expect(localStorage.getItem(deviceKey(current, owner))).toBeNull();
-        expect(JSON.parse(before)).toMatchObject({ value: 'Historical note', consentRevision: 2 });
     });
 
     it('rejects malformed independent witness identities without selecting or deleting the copy', async () => {
@@ -159,9 +102,9 @@ describe.each(['input', 'textarea'] as const)('Buffered writer evidence: provena
         });
         localStorage.setItem(key, raw);
         expect(() => writeBufferedWriterIntent(
-            invalidName, owner, draftName, 'New value', raw, '3',
+            invalidName, owner, draftName, 'New value', raw,
         )).toThrow('Identità intenzione bozza non valida');
-        expect(() => clearBufferedWriterIntent(invalidName, owner, raw, '3'))
+        expect(() => clearBufferedWriterIntent(invalidName, owner, raw))
             .toThrow('Identità intenzione bozza non valida');
         expect(localStorage.getItem(key)).toBe(raw);
     });
@@ -171,7 +114,7 @@ describe.each(['input', 'textarea'] as const)('Buffered writer evidence: provena
         const owner = captureSession().owner;
         const valid = createBufferedWriterIntentName();
         const broken = createBufferedWriterIntentName();
-        const raw = writeBufferedWriterIntent(valid, owner, draftName, 'Kept intact', null, '3');
+        const raw = writeBufferedWriterIntent(valid, owner, draftName, 'Kept intact', null);
         writeDeviceValue(broken, 'not-json', owner);
         const brokenKey = protectedDeviceKey(broken, owner);
         const brokenCiphertext = localStorage.getItem(brokenKey);
@@ -186,9 +129,9 @@ describe.each(['input', 'textarea'] as const)('Buffered writer evidence: provena
         await prepareUnlockedTestArchive(captureSession().owner);
         const owner = captureSession().owner;
         const name = createBufferedWriterIntentName();
-        const raw = writeBufferedWriterIntent(name, owner, draftName, 'version 1', null, '3');
-        const newer = writeBufferedWriterIntent(name, owner, draftName, 'version 2', raw, '3');
-        expect(() => clearBufferedWriterIntent(name, owner, raw, '3')).toThrow();
+        const raw = writeBufferedWriterIntent(name, owner, draftName, 'version 1', null);
+        const newer = writeBufferedWriterIntent(name, owner, draftName, 'version 2', raw);
+        expect(() => clearBufferedWriterIntent(name, owner, raw)).toThrow();
         expect(readBufferedWriterEvidence(owner, draftName)).toMatchObject([
             { name, raw: newer, value: 'version 2' },
         ]);

@@ -1,13 +1,12 @@
-import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import TrainingPlanning from '../../../src/components/Training/planning/TrainingPlanning';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { update as updateIndexedDb } from 'idb-keyval';
-import { DB } from '../../fixtures/accountReplica/db';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import type { UserData } from '../../../src/types';
+import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
 
 const originalDispatch = useAppStore.getState().dispatchDomainOperation;
 
@@ -41,7 +40,7 @@ describe('audit regression: TrainingPlanning persistence failures', () => {
         dispatchDomainOperation.mockRejectedValue(new Error('write failed'));
         useAppStore.setState({
             userData: structuredClone(userData),
-            dataOwner: 'user:test-user-id',
+            dataOwner: 'guest',
             localPersistenceBlocked: false,
             compatibilityStatus: 'ok',
             dispatchDomainOperation
@@ -97,11 +96,11 @@ describe('audit regression: TrainingPlanning persistence failures', () => {
     });
 
     it('fails closed after the actual local archive update rejects before cloud sync', async () => {
-        await prepareUnlockedTestArchive('user:test-user-id');
+        await prepareUnlockedTestArchive('guest');
         const update = vi.mocked(updateIndexedDb);
         update.mockClear();
         update.mockRejectedValueOnce(new Error('IndexedDB quota exceeded'));
-        vi.mocked(DB.saveUserData).mockClear();
+        vi.mocked(evaluateGuestJournal).mockClear();
         useAppStore.setState({ dispatchDomainOperation: originalDispatch });
 
         render(<TrainingPlanning />);
@@ -119,7 +118,7 @@ describe('audit regression: TrainingPlanning persistence failures', () => {
             'Salvataggio del ciclo non riuscito. Le modifiche sono ancora nel form: riprova.'
         ));
         expect(update).toHaveBeenCalled();
-        expect(DB.saveUserData).not.toHaveBeenCalled();
+        expect(evaluateGuestJournal).not.toHaveBeenCalled();
         expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
         expect(screen.getByDisplayValue('Modifica da salvare')).toBeDefined();
         await expect(useAppStore.getState().dispatchDomainOperation({

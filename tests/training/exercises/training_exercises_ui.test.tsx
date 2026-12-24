@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { screen, fireEvent, cleanup } from '@testing-library/react';
-import { renderWithAuthenticatedTestOwner, emptyUserData } from '../../setup';
+import { renderWithReadyGuest, emptyUserData } from '../../setup';
 import { useAppStore } from '../../../src/store/useAppStore';
 import TrainingExercises from '../../../src/components/Training/TrainingExercises';
 import type { Exercise } from '../../../src/types';
@@ -21,7 +21,7 @@ describe('Exercise library editor and detail UI', () => {
     });
     describe('TrainingExercises Component UI', () => {
         it('renders isBodyweight checkbox and equipmentWeight input when trackingType is weight_reps', () => {
-            renderWithAuthenticatedTestOwner(<TrainingExercises />, { userData: emptyUserData });
+            renderWithReadyGuest(<TrainingExercises />, { userData: emptyUserData });
 
             const createBtn = screen.getByRole('button', { name: /Crea esercizio/i });
             fireEvent.click(createBtn);
@@ -60,7 +60,7 @@ describe('Exercise library editor and detail UI', () => {
                 }
             ];
 
-            renderWithAuthenticatedTestOwner(<TrainingExercises />, {
+            renderWithReadyGuest(<TrainingExercises />, {
                 userData: {
                     ...emptyUserData,
                     library: initialLibrary
@@ -90,7 +90,7 @@ describe('Exercise library editor and detail UI', () => {
                 }
             ];
 
-            const { container } = renderWithAuthenticatedTestOwner(<TrainingExercises />, {
+            const { container } = renderWithReadyGuest(<TrainingExercises />, {
                 userData: {
                     ...emptyUserData,
                     library: initialLibrary

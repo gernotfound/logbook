@@ -5,8 +5,8 @@ import { useAuth } from '../../hooks/useAuth';
 export function AccountSettingsTab({ onDeleteAccount, onGuestAccount }: {
     onDeleteAccount: () => void | Promise<void>; onGuestAccount?: () => void;
 }) {
-    const { isGuest, currentUser } = useAuth();
-    if (!isGuest || currentUser) return null;
+    const { isGuest } = useAuth();
+    if (!isGuest) return null;
     return (
         <section className="settings-detail-stack" aria-label="Account e accesso">
             <AccountCard onGuestAccount={onGuestAccount} />

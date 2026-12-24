@@ -1,7 +1,6 @@
-import React from 'react';
 import { describe, test, expect, beforeEach } from 'vitest';
 import { screen, act, fireEvent, waitFor } from '@testing-library/react';
-import { renderWithAuthenticatedTestOwner, renderWithProviders, emptyUserData } from '../../setup';
+import { renderWithReadyGuest, renderWithProviders, emptyUserData } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import TrainingSession from '../../../src/components/Training/TrainingSession';
 import WorkoutTimer from '../../../src/components/Training/WorkoutTimer';
@@ -10,8 +9,8 @@ import { storageOwner } from '../../../src/lib/sync/session';
 import { useAuth } from '../../../src/hooks/useAuth';
 
 const ReadyOwner = () => {
-  const { currentUser, loading } = useAuth();
-  return <output data-testid="authenticated-owner">{!loading && currentUser ? currentUser.uid : 'pending'}</output>;
+  const { isGuest } = useAuth();
+  return <output data-testid="guest-ready">{isGuest ? 'ready' : 'pending'}</output>;
 };
 
 describe('Workout timer and session fail-safe', () => {
@@ -19,12 +18,12 @@ describe('Workout timer and session fail-safe', () => {
 
     test('WorkoutTimer handles absent, stopped and future device-timer snapshots', () => {
       const owner = storageOwner();
-      const { container: c1, unmount: unmount1 } = renderWithAuthenticatedTestOwner(<WorkoutTimer />);
+      const { container: c1, unmount: unmount1 } = renderWithReadyGuest(<WorkoutTimer />);
       expect(c1.textContent).toContain('00:00');
       unmount1();
 
       writeWorkoutTimerSnapshot(stoppedWorkoutTimer(), owner);
-      const { container: c2, unmount: unmount2 } = renderWithAuthenticatedTestOwner(<WorkoutTimer />);
+      const { container: c2, unmount: unmount2 } = renderWithReadyGuest(<WorkoutTimer />);
       expect(c2.textContent).toContain('00:00');
       unmount2();
 
@@ -33,7 +32,7 @@ describe('Workout timer and session fail-safe', () => {
         version: 1, state: 'running',
         startTime: Date.now() + 10000, accumulated: 0,
       }, owner);
-      const { container: c3 } = renderWithAuthenticatedTestOwner(<WorkoutTimer />);
+      const { container: c3 } = renderWithReadyGuest(<WorkoutTimer />);
       expect(c3.textContent).toContain('00:00');
     });
 
@@ -43,7 +42,7 @@ describe('Workout timer and session fail-safe', () => {
       const owner = storageOwner();
       writeWorkoutTimerSnapshot(stoppedWorkoutTimer(), owner);
       const { container } = renderWithProviders(<><ReadyOwner /><WorkoutTimer /></>);
-      await waitFor(() => expect(screen.getByTestId('authenticated-owner').textContent).toBe('test-user-id'));
+      await waitFor(() => expect(screen.getByTestId('guest-ready').textContent).toBe('ready'));
 
       const playBtn = container.querySelector('.timer-btn.play') as HTMLButtonElement;
       expect(playBtn).not.toBeNull();
@@ -98,7 +97,7 @@ describe('Workout timer and session fail-safe', () => {
         ]
       };
 
-      const { container } = renderWithAuthenticatedTestOwner(<TrainingSession />, { 
+      const { container } = renderWithReadyGuest(<TrainingSession />, { 
         localWorkout: emptySetWorkout,
         userData: { ...emptyUserData, activeWorkout: emptySetWorkout } as any
       });

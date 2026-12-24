@@ -1,6 +1,5 @@
 import { useDialogStore } from '../store/useDialogStore';
 import { useAppStore } from '../store/useAppStore';
-import { getLocalDateString } from './utils/date';
 import { createBackup, createShareBackup, decodeShareImport, prepareShareImport, type BackupCoverage } from './backup';
 import { captureSession, isCurrentSession } from './sync/session';
 import { readLocal } from './sync/localRepository';
@@ -13,7 +12,6 @@ import { buildCsvFiles } from './csvExport';
 const MAX_SHARE_FILE_BYTES = 64 * 1024 * 1024;
 
 // A browser can consume the blob URL after the click handler has returned.
-// Both the regular and emergency download paths must share the same cleanup.
 function triggerAnchorDownload(blob: Blob, filename: string): void {
     const url = URL.createObjectURL(blob);
     try {
@@ -35,23 +33,6 @@ function triggerAnchorDownload(blob: Blob, filename: string): void {
 }
 
 export const Exporter = {
-    exportEmergencyJSON(userData: UserData): void {
-        const session = captureSession();
-        const state = useAppStore.getState();
-        // An asynchronous dialog caller may hold an old owner's snapshot.
-        // Never label those bytes with the newly active owner's identity.
-        if (!isCurrentSession(session) || state.dataOwner !== session.owner || state.userData !== userData) {
-            throw new Error('Proprietario o sessione cambiati: esportazione annullata.');
-        }
-        const payload = {
-            ...createBackup(userData, session.owner, { scope: 'device', months: [] }),
-            reason: 'logout-with-unsynced-data',
-        };
-
-        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-        triggerAnchorDownload(blob, `logbook_emergency_backup_${getLocalDateString()}.json`);
-    },
-
     async exportToCSV(
         history: WorkoutSession[],
         nutrition: Record<string, NutritionDay>,
@@ -125,13 +106,13 @@ export const Exporter = {
         };
     },
 
-    prepareBackupJsonUrl(userData: UserData, currentUser: { uid: string } | null, coverage?: BackupCoverage, recovery?: unknown): string {
-        const payload = createBackup(userData, currentUser ? 'user:' + currentUser.uid : 'guest', coverage, recovery);
+    prepareBackupJsonUrl(userData: UserData, coverage?: BackupCoverage, recovery?: unknown): string {
+        const payload = createBackup(userData, 'guest', coverage, recovery);
         return URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
     },
 
-    async exportBackupJson(userData: UserData, currentUser: { uid: string } | null, coverage?: BackupCoverage, recovery?: unknown): Promise<boolean> {
-        const payload = createBackup(userData, currentUser ? 'user:' + currentUser.uid : 'guest', coverage, recovery);
+    async exportBackupJson(userData: UserData, coverage?: BackupCoverage, recovery?: unknown): Promise<boolean> {
+        const payload = createBackup(userData, 'guest', coverage, recovery);
         return this.downloadFile("logbook_backup.json", JSON.stringify(payload, null, 2), 'application/json');
     },
 

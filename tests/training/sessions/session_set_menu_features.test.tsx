@@ -1,4 +1,3 @@
-import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
@@ -10,7 +9,6 @@ describe('Session set actions and accessibility — feature coverage', () => {
     describe('Feature coverage', () => {
     beforeEach(async () => {
         window.localStorage.clear();
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '1');
         useAppStore.getState().resetStore();
         useAppStore.setState({ dataOwner: captureSession().owner });
         vi.clearAllMocks();
@@ -24,7 +22,7 @@ describe('Session set actions and accessibility — feature coverage', () => {
 
         describe('R4: Session Set Dot Vertical Centering', () => {
             beforeEach(async () => {
-                await prepareUnlockedTestArchive('user:test-user-id');
+                await prepareUnlockedTestArchive('guest');
             });
 
             it('T1.4.1: SessionSetRow renders S1 and an accessible options button', () => {
@@ -212,7 +210,6 @@ describe('Session set actions and accessibility — feature coverage', () => {
             });
 
             it('T1.4.7: typing into weight input invokes onUpdateSet with "kg" field and value', () => {
-                localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '3');
                 const mockUpdate = vi.fn();
                 render(
                     <SessionSetRow 

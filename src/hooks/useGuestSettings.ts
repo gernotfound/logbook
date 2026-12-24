@@ -3,23 +3,15 @@ import { useAuth } from './useAuth';
 import { useArchiveTransfers } from './useArchiveTransfers';
 import { useDialogStore } from '../store/useDialogStore';
 import { captureSession, isCurrentSession } from '../lib/sync/session';
-import { collectDeviceBackupSnapshot, hasDeviceRecoveryBackupSource } from '../lib/db/deviceBackupSnapshot';
-import type { UserData } from '../types';
-
-async function collectGuestSnapshot(fallback: UserData, includeCloud: boolean) {
-    if (includeCloud || captureSession().owner !== 'guest') {
-        throw new Error('Il backup della modalità locale non può accedere a un account.');
-    }
-    return collectDeviceBackupSnapshot(fallback);
-}
+import { collectDeviceBackupSnapshot } from '../lib/db/deviceBackupSnapshot';
 
 export function useGuestAccountActions() {
-    const { isGuest, currentUser, logout } = useAuth();
+    const { isGuest, logout } = useAuth();
     const showConfirm = useDialogStore(state => state.showConfirm);
     const showAlert = useDialogStore(state => state.showAlert);
     const deleting = useRef(false);
     const handleLogout = async () => {
-        if (!isGuest || currentUser) return;
+        if (!isGuest) return;
         let session: ReturnType<typeof captureSession> | undefined;
         try {
             session = captureSession();
@@ -29,7 +21,7 @@ export function useGuestAccountActions() {
         }
     };
     const handleDeleteAccount = async () => {
-        if (!isGuest || currentUser || deleting.current) return;
+        if (!isGuest || deleting.current) return;
         let session: ReturnType<typeof captureSession> | undefined;
         deleting.current = true;
         try {
@@ -47,11 +39,10 @@ export function useGuestAccountActions() {
 }
 
 export function useGuestSettings() {
-    const { isGuest, currentUser } = useAuth();
+    const { isGuest } = useAuth();
     const account = useGuestAccountActions();
     const transfers = useArchiveTransfers({
-        currentUser: null, isGuest: true, enabled: isGuest && !currentUser,
-        collectSnapshot: collectGuestSnapshot, hasDeviceRecoveryBackupSource,
+        enabled: isGuest, collectSnapshot: collectDeviceBackupSnapshot,
     });
     return { ...account, ...transfers };
 }

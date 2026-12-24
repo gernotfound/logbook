@@ -14,8 +14,7 @@ const sameSession = (a: SessionSnapshot, b: SessionSnapshot): boolean =>
     a.owner === b.owner
     && a.epoch === b.epoch
     && a.guestSessionId === b.guestSessionId
-    && a.consentMarker === b.consentMarker
-    && a.consentGeneration === b.consentGeneration;
+    && a.consentMarker === b.consentMarker;
 
 const clone = (data: UserData) => structuredClone(UserDataSchema.parse(data) as unknown as UserData);
 

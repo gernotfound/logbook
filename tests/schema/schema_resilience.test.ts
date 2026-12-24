@@ -1,11 +1,10 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import {
     UserDataSchema, UserProfileSchema, NutritionPlanningSchema,
     WorkoutSessionSchema, NutritionDaySchema,
 } from '../../src/lib/schema';
 import type { UserData } from '../../src/types';
 
-vi.unmock('../fixtures/accountReplica/db');
 
 describe('Zod Schema Resilience & Defensive Catches', () => {
     describe('Completely Malformed Root Payloads', () => {

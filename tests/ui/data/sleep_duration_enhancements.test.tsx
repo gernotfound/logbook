@@ -1,4 +1,3 @@
-import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { screen, act, fireEvent, renderHook, cleanup } from '@testing-library/react';
 import { renderWithProviders, emptyUserData, idbStore } from '../../setup';
@@ -17,7 +16,6 @@ describe('Sleep duration and phases', () => {
     describe('Feature coverage', () => {
     beforeEach(async () => {
         window.localStorage.clear();
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '1');
         useAppStore.getState().resetStore();
         useAppStore.setState({ dataOwner: captureSession().owner });
         vi.clearAllMocks();
@@ -32,7 +30,7 @@ describe('Sleep duration and phases', () => {
 
         describe('R1: Formato Sonno in HH:MM', () => {
             it('T1.1.1: useSleepMeasurements sets and persists sleep duration into userData.nutrition[date] in canonical HH:MM format', async () => {
-                await prepareUnlockedTestArchive('user:test-user-id');
+                await prepareUnlockedTestArchive('guest');
                 const today = Logic.getLocalDateString();
                 const owner = captureSession().owner;
                 const initialData = { ...emptyUserData, nutrition: {} };
@@ -172,7 +170,6 @@ describe('Sleep duration and phases', () => {
     describe('Boundaries and corner cases', () => {
     beforeEach(async () => {
         window.localStorage.clear();
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '1');
         useAppStore.getState().resetStore();
         useAppStore.setState({ dataOwner: captureSession().owner });
         vi.clearAllMocks();
@@ -187,7 +184,7 @@ describe('Sleep duration and phases', () => {
 
         describe('R1 Boundaries (Sleep Formats & Edge Values)', () => {
             it('T2.1.1: Zero and empty sleep strings handle cleanly without throwing NaN', async () => {
-                await prepareUnlockedTestArchive('user:test-user-id');
+                await prepareUnlockedTestArchive('guest');
                 const owner = captureSession().owner;
                 const initialData = { ...emptyUserData, nutrition: {} };
                 await initializeLocal(owner, initialData);
@@ -211,7 +208,7 @@ describe('Sleep duration and phases', () => {
 
 
             it('T2.1.4: Incomplete sleep phase inputs (only total sleep provided, phases empty) save cleanly', async () => {
-                await prepareUnlockedTestArchive('user:test-user-id');
+                await prepareUnlockedTestArchive('guest');
                 const today = Logic.getLocalDateString();
                 const owner = captureSession().owner;
                 const initialData = { ...emptyUserData, nutrition: {} };

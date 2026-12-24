@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useAppStore } from '../../src/store/useAppStore';
-import { DB } from '../fixtures/accountReplica/db';
 import { get } from 'idb-keyval';
 import { readLocal } from '../../src/lib/sync/localRepository';
 import { invalidateSession } from '../../src/lib/sync/session';
@@ -13,10 +12,10 @@ describe('RISK-02: Legal Consent Lifecycle', () => {
     beforeEach(async () => {
         vi.clearAllMocks();
         vi.restoreAllMocks();
-        await prepareUnlockedTestArchive('user:test-user-id');
+        await prepareUnlockedTestArchive('guest');
         // Reset store con dati fittizi
         useAppStore.setState({
-            dataOwner: 'user:test-user-id',
+            dataOwner: 'guest',
             userData: defaultUserDataFallback,
             localWorkout: null,
             saveError: null,
@@ -53,12 +52,12 @@ describe('RISK-02: Legal Consent Lifecycle', () => {
     });
 
     it('Scenario 1: Successo Remoto - Il consenso aggiorna IndexedDB e lo store', async () => {
-        vi.spyOn(DB, 'saveUserData').mockResolvedValue({ ok: true, status: 'synced' });
+        vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: true, status: 'synced' });
 
         await useAppStore.getState().submitLegalConsent(mockConsent);
 
         // Verifica che DB sia stato chiamato prima dell'aggiornamento
-        expect(DB.saveUserData).toHaveBeenCalledTimes(1);
+        expect(evaluateGuestJournal).toHaveBeenCalledTimes(1);
         
         // Verifica che lo store sia stato aggiornato DOPO il successo
         const state = useAppStore.getState();
@@ -67,7 +66,7 @@ describe('RISK-02: Legal Consent Lifecycle', () => {
     });
 
     it('Scenario 2: local-pending persists the legalConsent domain operation, not trusted server health authorization', async () => {
-        vi.spyOn(DB, 'saveUserData').mockResolvedValue({ ok: false, status: 'local-pending', error: { code: 'unavailable' } });
+        vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: false, status: 'local-pending', error: { code: 'unavailable' } });
 
         await useAppStore.getState().submitLegalConsent(mockConsent);
 
@@ -78,56 +77,54 @@ describe('RISK-02: Legal Consent Lifecycle', () => {
     });
 
 
-    it.each(['auth epoch', 'consent generation', 'consent withdrawal'] as const)(
-        'preserves the encrypted journal when a late consent failure belongs to a stale %s',
+    it.each(['session epoch', 'consent withdrawal'] as const)(
+        'preserves the encrypted archive when a late consent failure belongs to a stale %s',
         async boundary => {
             let complete!: (value: SyncResult) => void;
-            vi.spyOn(DB, 'saveUserData').mockReturnValue(new Promise<SyncResult>(resolve => { complete = resolve; }));
+            vi.mocked(evaluateGuestJournal).mockReturnValue(new Promise<SyncResult>(resolve => { complete = resolve; }));
             const operation = useAppStore.getState().submitLegalConsent(mockConsent)
                 .then(() => undefined, (error: unknown) => error);
-            await waitFor(() => expect(DB.saveUserData).toHaveBeenCalledTimes(1));
-            const key = 'logbook:v2:user:test-user-id';
-            const before = await readLocal('user:test-user-id');
+            await waitFor(() => expect(evaluateGuestJournal).toHaveBeenCalledTimes(1));
+            const key = 'logbook:v2:guest';
+            const before = await readLocal('guest');
             const encrypted = await get(key);
             expect(encrypted).toMatch(/^tlb-sealed:v1:/);
-            expect(before?.pending.some(op => op.path[0] === 'legalConsent')).toBe(true);
+            expect(before?.data.legalConsent).toEqual(mockConsent);
 
-            if (boundary === 'auth epoch') {
-                // The same UID and unlocked vault do not prove continuity after A→B→A.
-                invalidateSession();
+            if (boundary === 'session epoch') {
+                // An unlocked vault does not prove the session is still the same one.
                 invalidateSession();
             } else {
-                const suffix = boundary === 'consent generation' ? 'generation' : 'withdrawal';
-                localStorage.setItem(key + ':health-consent-' + suffix, '2');
+                localStorage.setItem(key + ':health-consent-withdrawal', 'withdrawn');
             }
-            complete({ ok: false, status: 'rejected', error: { code: 'permission-denied' } });
+            complete({ ok: false, status: 'failed', error: new Error('Archivio non leggibile') });
 
             expect(await operation).toBeInstanceOf(Error);
             expect(await get(key)).toBe(encrypted);
-            expect(await readLocal('user:test-user-id')).toEqual(before);
+            expect(await readLocal('guest')).toEqual(before);
             expect(useAppStore.getState().userData?.legalConsent).toBeUndefined();
         },
     );
 
-    it('Scenario 3: Errore Remoto (rejected) - Nessun dato sporcato', async () => {
-        vi.spyOn(DB, 'saveUserData').mockResolvedValue({ ok: false, status: 'rejected', error: { code: 'permission-denied' } });
+    it('Scenario 3: Verifica del salvataggio fallita - Nessun dato sporcato', async () => {
+        vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: false, status: 'failed', error: new Error('Archivio non leggibile') });
 
         const promise = useAppStore.getState().submitLegalConsent(mockConsent);
-        await expect(promise).rejects.toThrow("Sincronizzazione rifiutata dal server");
+        await expect(promise).rejects.toThrow('Archivio non leggibile');
 
         const state = useAppStore.getState();
         // Il campo legalConsent DEVE rimanere undefined/null per lasciare l'overlay aperto
         expect(state.userData?.legalConsent).toBeUndefined();
-        expect(state.syncHealth).toBe('rejected');
+        expect(state.syncHealth).toBe('failed');
     });
 });
 
-import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ConsentOverlay } from '../../src/components/UI/ConsentOverlay';
 import { PrivacyPolicy } from '../../src/pages/PrivacyPolicy';
 import { TermsAndConditions } from '../../src/pages/TermsAndConditions';
 import { useDialogStore } from '../../src/store/useDialogStore';
+import { evaluateGuestJournal } from '../../src/lib/sync/guestJournalStatus';
 
 vi.mock('../../src/hooks/useAuth', () => ({
     useAuth: () => ({ isGuest: false })
@@ -143,10 +140,10 @@ describe('RISK-02: ConsentOverlay UI Behavior', () => {
     beforeEach(async () => {
         vi.clearAllMocks();
         vi.restoreAllMocks();
-        await prepareUnlockedTestArchive('user:test-user-id');
+        await prepareUnlockedTestArchive('guest');
         useDialogStore.setState({ isOpen: false, message: '' });
         useAppStore.setState({
-            dataOwner: 'user:test-user-id',
+            dataOwner: 'guest',
             userData: defaultUserDataFallback,
             localWorkout: null,
             saveError: null,
@@ -267,7 +264,7 @@ describe('RISK-02: ConsentOverlay UI Behavior', () => {
     it('Doppio click bloccato e pulsante in stato Salvataggio', async () => {
         let resolveSave: any;
         const savePromise = new Promise<SyncResult>(res => { resolveSave = res; });
-        vi.spyOn(DB, 'saveUserData').mockReturnValue(savePromise);
+        vi.mocked(evaluateGuestJournal).mockReturnValue(savePromise);
 
         render(<ConsentOverlay />);
         const checkboxes = screen.getAllByRole('checkbox');
@@ -284,14 +281,14 @@ describe('RISK-02: ConsentOverlay UI Behavior', () => {
         
         // Secondo click (simulato per sicurezza, ma disabilitato dal DOM)
         fireEvent.click(button);
-        await waitFor(() => expect(DB.saveUserData).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(evaluateGuestJournal).toHaveBeenCalledTimes(1));
 
         resolveSave({ ok: true, status: 'synced' });
         await waitFor(() => expect(useAppStore.getState().userData?.legalConsent).toBeDefined());
     });
 
-    it('Rejection mantiene overlay visibile e mostra alert', async () => {
-        vi.spyOn(DB, 'saveUserData').mockResolvedValue({ ok: false, status: 'rejected', error: { code: 'permission-denied' } });
+    it('Un errore di salvataggio mantiene overlay visibile e mostra alert', async () => {
+        vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: false, status: 'failed', error: new Error('Archivio non leggibile') });
         vi.spyOn(useDialogStore.getState(), 'showAlert');
 
         render(<ConsentOverlay />);
@@ -316,11 +313,11 @@ describe('RISK-02: ConsentOverlay UI Behavior', () => {
         // Lo stato non è stato sporcato
         expect(useAppStore.getState().userData?.legalConsent).toBeUndefined();
         // Lo stato globale riflette l'errore
-        expect(useAppStore.getState().syncHealth).toBe('rejected');
+        expect(useAppStore.getState().syncHealth).toBe('failed');
     });
 
     it('Failed (errore inatteso) mantiene overlay visibile e aggiorna syncHealth', async () => {
-        vi.spyOn(DB, 'saveUserData').mockResolvedValue({ ok: false, status: 'failed', error: { code: 'internal' } });
+        vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: false, status: 'failed', error: { code: 'internal' } });
         vi.spyOn(useDialogStore.getState(), 'showAlert');
 
         render(<ConsentOverlay />);

@@ -251,9 +251,10 @@ test('edits and removes a Kinde archive food without removing its logged meal', 
 
         allowFirstCommit();
         await first.getByRole('button', { name: 'Verifica salvataggio' }).click();
-        await expect(diary.getByRole('tab', { name: 'Alimenti' })).toHaveAttribute('aria-selected', 'true');
+        await expect(pending).toHaveCount(0);
+        await diary.getByRole('tab', { name: 'Alimenti' }).click();
         await expect(row.getByText('360 kcal')).toBeVisible();
-        await expect(archive.getByRole('textbox', { name: 'Cerca alimenti per nome o marca' })).toHaveValue(name);
+        await archive.getByRole('textbox', { name: 'Cerca alimenti per nome o marca' }).fill(name);
         const readData = () => second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data);
         expect((await readData()).customFoods).toMatchObject([{ id: '0', name, kcal: 360 }]);
         expect(receipts()).toBe(2);

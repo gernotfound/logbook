@@ -1,5 +1,4 @@
 import { deviceKey, readDeviceValueStrict, writeDeviceValue } from './deviceStorage';
-import { readDeviceConsentRevision, assertWorkoutSnapshotEpoch } from './workoutDeviceIntent';
 import { stableStorageKeyInventory } from './stableStorageKeyInventory';
 import { newWriterRevisionId, type WriterLineageReference } from './writerLineage';
 import { assertStableWriterEvidence } from './writerEvidenceConsistency';
@@ -16,7 +15,6 @@ type BufferedWriterIntent = {
     owner: string;
     draftName: string;
     value: string;
-    consentRevision?: number;
     revisionId?: string;
     parent?: WriterLineageReference;
 };
@@ -26,8 +24,6 @@ export type BufferedRecoveryEntry = {
     name: string;
     draftName: string;
     value: string;
-    consentRevision: number | null;
-    provenance: 'current' | 'previous' | 'unknown' | 'guest';
 };
 
 /** Each editor gets a distinct synchronous device key; no shared CAS is needed to protect its own latest input. */
@@ -36,18 +32,7 @@ export function createBufferedWriterIntentName(): string {
     return INTENT_PREFIX + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
 }
 
-function assertCurrentBufferedWitnessEpoch(owner: string, revision?: number): void {
-    // A sealed account witness without an epoch cannot prove its consent origin.
-    // Preserve it for explicit inspection, never for automatic recovery or cleanup.
-    if (owner.startsWith('user:') && revision === undefined) {
-        throw new Error('Testimonianza bufferizzata account senza revisione consenso: originale conservato.');
-    }
-    assertWorkoutSnapshotEpoch(owner, revision);
-}
-
-function parseWriterEvidence(
-    name: string, owner: string, raw: string, validateEpoch = true,
-): BufferedWriterEvidence & { revision?: number } {
+function parseWriterEvidence(name: string, owner: string, raw: string): BufferedWriterEvidence {
     let value: unknown;
     try { value = JSON.parse(raw); } catch { throw new Error('Intenzione bozza non valida: originale conservato.'); }
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -68,13 +53,10 @@ function parseWriterEvidence(
                     && INTENT_ID_PATTERN.test(record.parent.revisionId)
                     && record.parent.raw === undefined)
                     || (typeof record.parent.raw === 'string'
-                        && record.parent.revisionId === undefined))))
-        || (record.consentRevision !== undefined
-            && (!Number.isSafeInteger(record.consentRevision) || record.consentRevision < 1))) {
+                        && record.parent.revisionId === undefined))))) {
         throw new Error('Metadati intenzione bozza non validi: originale conservato.');
     }
-    if (validateEpoch) assertCurrentBufferedWitnessEpoch(owner, record.consentRevision);
-    return { name, raw, value: record.value, revision: record.consentRevision, revisionId: record.revisionId, parent: record.parent };
+    return { name, raw, value: record.value, revisionId: record.revisionId, parent: record.parent };
 }
 
 /** 
@@ -98,69 +80,48 @@ function ownerWriterNames(owner: string): Set<string> {
 export function inspectBufferedRecoveryEvidence(owner: string): BufferedRecoveryEntry[] {
     const names = ownerWriterNames(owner);
     if (names.size > 1024) throw new Error('Troppe copie per l’anteprima: conserva il Backup JSON.');
-    const revision = readDeviceConsentRevision(owner);
     const scanned: (BufferedRecoveryEntry & { raw: string })[] = [];
     let total = 0;
     for (const name of names) {
         const raw = readDeviceValueStrict(name, owner);
         if (raw === null) throw new Error('Copia scomparsa durante la verifica.');
-        const parsed = parseWriterEvidence(name, owner, raw, false);
+        const parsed = parseWriterEvidence(name, owner, raw);
         const draftName = (JSON.parse(raw) as BufferedWriterIntent).draftName;
         total += parsed.value.length;
         if (parsed.value.length > 100_000 || total > 1_000_000) {
             throw new Error('Copie troppo grandi per l’anteprima: conserva il Backup JSON.');
         }
-        const provenance: BufferedRecoveryEntry['provenance'] = owner === 'guest' ? 'guest'
-            : parsed.revision === undefined || revision === undefined ? 'unknown'
-                : parsed.revision === revision ? 'current' : 'previous';
-        scanned.push({ name, draftName, value: parsed.value,
-            consentRevision: parsed.revision ?? null, provenance, raw });
+        scanned.push({ name, draftName, value: parsed.value, raw });
     }
-    assertStableWriterEvidence(names, revision, scanned, () => ownerWriterNames(owner), {
+    assertStableWriterEvidence(names, undefined, scanned, () => ownerWriterNames(owner), {
         inventory: 'Copie o consenso cambiati durante la verifica. Riprova.',
         value: 'Copia modificata durante la verifica. Riprova.',
-    }, name => readDeviceValueStrict(name, owner), () => readDeviceConsentRevision(owner));
+    }, name => readDeviceValueStrict(name, owner), () => undefined);
     return scanned.map(({ raw: _raw, ...entry }) => entry)
         .sort((a, b) => a.draftName.localeCompare(b.draftName) || a.name.localeCompare(b.name));
 }
 
 export function readBufferedWriterEvidence(owner: string, draftName: string): BufferedWriterEvidence[] {
     const names = ownerWriterNames(owner);
-    const revision = readDeviceConsentRevision(owner);
     const matches: BufferedWriterEvidence[] = [];
     const scanned: BufferedWriterEvidence[] = [];
     for (const name of names) {
         const raw = readDeviceValueStrict(name, owner);
         if (raw === null) throw new Error('Intenzione bozza scomparsa durante la lettura.');
-        // Check provenance only for this field. A valid older-epoch witness
-        // for an unrelated field must remain exportable without blocking edits here.
-        // Malformed/unknown-owner records still fail closed before filtering.
-        const evidence = parseWriterEvidence(name, owner, raw, false);
+        // Malformed/unknown-owner records fail closed before filtering.
+        const evidence = parseWriterEvidence(name, owner, raw);
         scanned.push(evidence);
         const record = JSON.parse(raw) as BufferedWriterIntent;
         if (record.draftName === draftName) {
-            assertCurrentBufferedWitnessEpoch(owner, evidence.revision);
             matches.push(evidence);
             if (matches.length > 64) throw new Error('Troppe bozze concorrenti: esportazione di recupero necessaria.');
         }
     }
-    assertStableWriterEvidence(names, revision, scanned, () => ownerWriterNames(owner), {
+    assertStableWriterEvidence(names, undefined, scanned, () => ownerWriterNames(owner), {
         inventory: 'Copie bufferizzate o consenso cambiati durante la lettura.',
         value: 'Copia bufferizzata modificata durante la verifica.',
-    }, name => readDeviceValueStrict(name, owner), () => readDeviceConsentRevision(owner));
+    }, name => readDeviceValueStrict(name, owner), () => undefined);
     return matches;
-}
-
-function checkConsent(owner: string, expectedConsentGeneration?: string | null): number | undefined {
-    const revision = readDeviceConsentRevision(owner);
-    if (owner.startsWith('user:') && revision === undefined) {
-        throw new Error('Generazione consenso testimonianza bufferizzata non verificabile: originale conservato.');
-    }
-    if (owner.startsWith('user:') && expectedConsentGeneration !== undefined
-        && expectedConsentGeneration !== (revision === undefined ? null : String(revision))) {
-        throw new Error('Generazione di consenso cambiata: intenzione bozza conservata.');
-    }
-    return revision;
 }
 
 /**
@@ -177,7 +138,7 @@ export class BufferedWriterConsumedError extends Error {
 
 export function writeBufferedWriterIntent(
     name: string, owner: string, draftName: string, value: string,
-    expectedRaw: string | null, expectedConsentGeneration?: string | null,
+    expectedRaw: string | null,
     parent?: WriterLineageReference,
 ): string {
     if (!validIntentName(name) || !draftName.startsWith('draft:buffered:')) {
@@ -193,25 +154,20 @@ export function writeBufferedWriterIntent(
         if (parsed.draftName !== draftName) throw new Error('Intenzione bozza associata a un altro campo.');
         previousParent = evidence.parent;
     }
-    const revision = checkConsent(owner, expectedConsentGeneration);
     const raw = JSON.stringify({
         __logbookBufferedWriterIntent: 1, owner, draftName, value,
         revisionId: newWriterRevisionId(),
         ...((previousParent ?? (current === null ? parent : undefined))
             ? { parent: previousParent ?? parent } : {}),
-        ...(owner.startsWith('user:') && revision !== undefined ? { consentRevision: revision } : {}),
     } satisfies BufferedWriterIntent);
     writeDeviceValue(name, raw, owner);
     return raw;
 }
 
-export function clearBufferedWriterIntent(
-    name: string, owner: string, expectedRaw: string, expectedConsentGeneration?: string | null,
-): void {
+export function clearBufferedWriterIntent(name: string, owner: string, expectedRaw: string): void {
     if (!validIntentName(name)) throw new Error('Identità intenzione bozza non valida.');
     const current = readDeviceValueStrict(name, owner);
     if (current !== expectedRaw) throw new Error('Intenzione bozza diversa: originale conservato.');
     parseWriterEvidence(name, owner, current);
-    checkConsent(owner, expectedConsentGeneration);
     writeDeviceValue(name, null, owner);
 }

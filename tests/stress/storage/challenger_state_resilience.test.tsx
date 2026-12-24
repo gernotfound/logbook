@@ -1,9 +1,8 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent, act } from '@testing-library/react';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
-import { unwrapWorkoutDeviceSnapshot } from '../../../src/lib/sync/workoutDeviceIntent';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
 import { renderWithProviders, defaultMockUserData } from '../../setup';
@@ -36,7 +35,7 @@ describe('Challenger 2: State Persistence and UI Resilience', () => {
         localStorage.clear();
         useAppStore.setState({
             userData: { ...defaultMockUserData, activePains: ['chest', 'back_lats'] },
-            dataOwner: 'user:test-user-id',
+            dataOwner: 'guest',
             localWorkout: null,
             syncing: false,
             saveError: null,
@@ -52,8 +51,7 @@ describe('Challenger 2: State Persistence and UI Resilience', () => {
         beforeEach(async () => {
             // An authenticated workout cannot persist before the device vault
             // has been provisioned, including visibilitychange crash recovery.
-            localStorage.setItem('logbook:v2:user:test-user-id:health-consent-generation', '1');
-            await prepareUnlockedTestArchive('user:test-user-id');
+            await prepareUnlockedTestArchive('guest');
         });
         it('4.2 setUserData shields active localWorkout from remote network overwrites', () => {
             const mockLocalWorkout: any = {
@@ -88,13 +86,13 @@ describe('Challenger 2: State Persistence and UI Resilience', () => {
             try {
                 Object.defineProperty(document, 'visibilityState', { value: 'hidden', writable: true, configurable: true });
                 document.dispatchEvent(new Event('visibilitychange'));
-                const owner = 'user:test-user-id';
+                const owner = 'guest';
                 const ciphertext = localStorage.getItem(protectedDeviceKey('workout', owner));
                 expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
                 expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();
                 const raw = readDeviceValueStrict('workout', owner);
                 expect(raw).not.toBeNull();
-                expect(unwrapWorkoutDeviceSnapshot(JSON.parse(raw!), owner).workout).toEqual(mockWorkout);
+                expect(JSON.parse(raw!)).toEqual(mockWorkout);
             } finally { draftRegistry.unregister(flush); }
         });
     });

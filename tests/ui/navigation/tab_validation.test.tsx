@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { screen, renderHook, fireEvent, act, waitFor } from '@testing-library/react';
 import App from '../../../src/App';
 import HeaderDashboard from '../../../src/components/Home/widgets/HeaderDashboard';
-import { defaultMockUserData, renderWithAuthenticatedTestOwner, renderWithProviders } from '../../setup';
+import { defaultMockUserData, renderWithReadyGuest, renderWithProviders } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { LEGAL_VERSIONS } from '../../../src/lib/legalVersions';
 import { 
@@ -15,8 +15,8 @@ import { useLocalStorage } from '../../../src/hooks/useLocalStorage';
 import { useAppNavigation } from '../../../src/hooks/useAppNavigation';
 import { LOCAL_STORAGE_ACTIVE_TAB, LOCAL_STORAGE_TRAINING_TAB } from '../../../src/constants';
 import { ownerUiPreferenceKey } from '../../../src/lib/uiPreferenceKeys';
-import { refreshHealthConsent } from '../../../src/lib/healthConsent';
-const accountTabKey = ownerUiPreferenceKey('user:test-user-id', LOCAL_STORAGE_ACTIVE_TAB);
+import { subscribeHealthConsent } from '../../../src/lib/healthConsent';
+const accountTabKey = ownerUiPreferenceKey('guest', LOCAL_STORAGE_ACTIVE_TAB);
 
 describe('R4: Tab Zod Schema & LocalStorage Fallback Resilience (ARCH-05)', () => {
     beforeEach(() => {
@@ -194,9 +194,11 @@ describe('R4: Tab Zod Schema & LocalStorage Fallback Resilience (ARCH-05)', () =
         it('issues only one consent check when focus returns to a mounted App', async () => {
             renderWithProviders(<App />);
             await screen.findByRole('button', { name: /^home$/i });
-            const beforeFocus = vi.mocked(refreshHealthConsent).mock.calls.length;
+            const refreshed = vi.fn();
+            const unsubscribe = subscribeHealthConsent(refreshed);
             await act(async () => { window.dispatchEvent(new Event('focus')); });
-            await waitFor(() => expect(vi.mocked(refreshHealthConsent).mock.calls.length).toBe(beforeFocus + 1));
+            await waitFor(() => expect(refreshed).toHaveBeenCalledOnce());
+            unsubscribe();
         });
 
         it('never adopts legacy or another account navigation preferences', async () => {
@@ -223,7 +225,7 @@ describe('R4: Tab Zod Schema & LocalStorage Fallback Resilience (ARCH-05)', () =
             // TrainingView is lazy-loaded; wait for the actual view, not the initial loading fallback.
             const session = await screen.findByRole('tab', { name: 'Sessione' }, { timeout: 5000 });
             expect(session.getAttribute('aria-selected')).toBe('true');
-            expect(window.localStorage.getItem(ownerUiPreferenceKey('user:test-user-id', LOCAL_STORAGE_TRAINING_TAB))).toBe(JSON.stringify('session'));
+            expect(window.localStorage.getItem(ownerUiPreferenceKey('guest', LOCAL_STORAGE_TRAINING_TAB))).toBe(JSON.stringify('session'));
         });
 
         it('falls back to "home" tab when localStorage has a corrupted tab string', async () => {
@@ -331,7 +333,7 @@ describe('R4: Tab Zod Schema & LocalStorage Fallback Resilience (ARCH-05)', () =
 
         it('exposes the settings control in the Home header', () => {
             const onOpenSettings = vi.fn();
-            renderWithAuthenticatedTestOwner(<HeaderDashboard streak={3} totalWorkouts={12} onOpenSettings={onOpenSettings} />);
+            renderWithReadyGuest(<HeaderDashboard streak={3} totalWorkouts={12} onOpenSettings={onOpenSettings} />);
 
             fireEvent.click(screen.getByRole('button', { name: 'Apri impostazioni' }));
             expect(onOpenSettings).toHaveBeenCalledTimes(1);

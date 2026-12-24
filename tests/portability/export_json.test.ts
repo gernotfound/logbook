@@ -130,10 +130,9 @@ describe('JSON Export/Import Logic', () => {
             profile: { dob: '2000-01-01' },
             history: [{ id: 'h1', date: '2023-01-01', routineName: 'A', exercises: [] }]
         };
-        const mockUser = { uid: 'user123' };
 
         const downloadSpy = vi.spyOn(Exporter, 'downloadFile').mockResolvedValue(true);
-        await Exporter.exportBackupJson(mockUserData, mockUser);
+        await Exporter.exportBackupJson(mockUserData, { scope: 'device', months: [] });
 
         const [, content] = downloadSpy.mock.calls[0];
         const parsed = JSON.parse(content);
@@ -142,7 +141,7 @@ describe('JSON Export/Import Logic', () => {
         expect(parsed.version).toBe(CURRENT_BACKUP_SCHEMA);
         expect(parsed.dataSchemaVersion).toBe(CURRENT_DATA_SCHEMA);
         expect(parsed.syncProtocolVersion).toBe(CURRENT_SYNC_PROTOCOL);
-        expect(parsed.owner).toBe('user:user123');
+        expect(parsed.owner).toBe('guest');
         expect(parsed.coverage.scope).toBe('device');
         expect(parsed.userData.history.length).toBe(1);
         expect(parsed.userData.profile.dob).toBe('2000-01-01');
@@ -153,7 +152,7 @@ describe('JSON Export/Import Logic', () => {
         const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue(blobUrl);
         const downloadSpy = vi.spyOn(Exporter, 'downloadFile');
         const data: any = { profile: { dob: '2000-01-01' }, history: [] };
-        const url = Exporter.prepareBackupJsonUrl(data, { uid: 'user123' },
+        const url = Exporter.prepareBackupJsonUrl(data,
             { scope: 'cloud-and-device', months: ['2026-09'] }, { envelope: { revision: 2 } });
 
         expect(url).toBe(blobUrl);

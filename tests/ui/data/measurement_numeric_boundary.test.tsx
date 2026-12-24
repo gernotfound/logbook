@@ -56,7 +56,6 @@ describe('measurement inputs and Navy provenance', () => {
         beforeEach(async () => {
             localStorage.clear();
             owner = captureSession().owner;
-            localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
             useAppStore.getState().resetStore();
             await prepareUnlockedTestArchive(owner);
             const initial = UserDataSchema.parse({

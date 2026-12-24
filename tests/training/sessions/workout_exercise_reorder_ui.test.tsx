@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { captureSession } from '../../../src/lib/sync/session';
 import { act, render, screen, fireEvent } from '@testing-library/react';
-import { renderWithAuthenticatedTestOwner } from '../../setup';
+import { renderWithReadyGuest } from '../../setup';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { SessionExerciseCard } from '../../../src/components/Training/session/SessionExerciseCard';
 import SessionExerciseAccordion from '../../../src/components/Training/session/SessionExerciseAccordion';
@@ -183,7 +183,7 @@ describe('Workout reorder UI, accordion and muscle summary', () => {
             });
             await initializeLocal(owner, initialData);
             expect((await readLocal(owner))?.data.activeWorkout?.id).toBe(activeWorkout.id);
-            const { container } = renderWithAuthenticatedTestOwner(<TrainingSession />, {
+            const { container } = renderWithReadyGuest(<TrainingSession />, {
                 localWorkout: activeWorkout,
                 userData: initialData,
                 dataOwner: owner,
@@ -234,7 +234,7 @@ describe('Workout reorder UI, accordion and muscle summary', () => {
             });
             await initializeLocal(owner, initialData);
             expect((await readLocal(owner))?.data.activeWorkout?.id).toBe(activeWorkout.id);
-            const { container } = renderWithAuthenticatedTestOwner(<TrainingSession />, {
+            const { container } = renderWithReadyGuest(<TrainingSession />, {
                 localWorkout: activeWorkout,
                 userData: initialData,
                 dataOwner: owner,

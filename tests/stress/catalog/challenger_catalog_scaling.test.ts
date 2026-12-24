@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearCatalogCache } from '../../../src/lib/catalog/catalogService';
-import { resolveEffectiveExercises, resolveEffectiveFoods, mergeCatalogOverrides } from '../../../src/lib/catalog/deltaResolver';
+import { resolveEffectiveExercises, resolveEffectiveFoods } from '../../../src/lib/catalog/deltaResolver';
 import type { CatalogExercise, CatalogFood, CatalogOverrides, Exercise, Food } from '../../../src/types';
 
 describe('Catalog adversarial: large-scale delta resolution', () => {
@@ -141,35 +141,6 @@ describe('Catalog adversarial: large-scale delta resolution', () => {
             }
         });
 
-        it('merges two large CatalogOverrides structures without losing IDs', () => {
-            const a: CatalogOverrides = {
-                exercises: Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`ex_${i}`, { notes: `A_${i}` }])),
-                foods: Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`food_${i}`, { brand: `A_${i}` }])),
-                hiddenExerciseIds: Array.from({ length: 500 }, (_, i) => `hidden_ex_a_${i}`),
-                hiddenFoodIds: Array.from({ length: 500 }, (_, i) => `hidden_food_a_${i}`)
-            };
-
-            const b: CatalogOverrides = {
-                exercises: Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`ex_${i + 250}`, { notes: `B_${i}` }])),
-                foods: Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`food_${i + 250}`, { brand: `B_${i}` }])),
-                hiddenExerciseIds: Array.from({ length: 500 }, (_, i) => `hidden_ex_b_${i}`),
-                hiddenFoodIds: Array.from({ length: 500 }, (_, i) => `hidden_food_b_${i}`)
-            };
-
-            const merged = mergeCatalogOverrides(a, b);
-            expect(Object.keys(merged.exercises || {}).length).toBe(750);
-            expect(Object.keys(merged.foods || {}).length).toBe(750);
-            expect(merged.hiddenExerciseIds?.length).toBe(1000);
-            expect(merged.hiddenFoodIds?.length).toBe(1000);
-            expect(new Set(merged.hiddenExerciseIds).size).toBe(1000);
-            expect(new Set(merged.hiddenFoodIds).size).toBe(1000);
-            for (let i = 0; i < 750; i++) {
-                expect(merged.exercises?.[`ex_${i}`]?.notes)
-                    .toBe(i < 250 ? `A_${i}` : `B_${i - 250}`);
-                expect(merged.foods?.[`food_${i}`]?.brand)
-                    .toBe(i < 250 ? `A_${i}` : `B_${i - 250}`);
-            }
-        });
     });
 
     // -------------------------------------------------------------------------

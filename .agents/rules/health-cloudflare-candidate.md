@@ -179,11 +179,10 @@ validazione si applica alla risposta del primo consenso e alla verifica
 prima della revoca. La prova legale persistita conserva la data di accettazione.
 Il checkpoint completo confronta anche la prova legale prima e dopo la scansione AEAD.
 
-`hydrateKindeCandidateArchive()` installa questa prova nel baseline cifrato
-device anche quando non esiste un root business. Non crea pending/ACK,
-non registra replica né trasferisce il consenso guest. Gli edit locali
-journalizzati restano preservati. La prova locale **non autorizza fitness o
-sync D1**: sessione, revoca, vault, replica e runtime restano gate distinti.
+L'archivio locale P4 conserva questa prova anche quando non esiste un root
+business, senza trasferire il consenso guest. La prova locale **non autorizza
+fitness o sync D1**: sessione, revoca, vault e runtime restano gate distinti.
+
 ## Primo consenso Kinde → D1: chiamante browser candidato (15/11/2026)
 
 Il client `src/lib/auth/kindeCandidateConsent.ts` genera il corpo esatto

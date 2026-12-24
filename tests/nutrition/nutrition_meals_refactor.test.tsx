@@ -8,7 +8,7 @@ import { useDialogStore } from '../../src/store/useDialogStore';
 import type { NutritionSubTab } from '../../src/types';
 import * as workoutVolume from '../../src/lib/calc/workoutVolume';
 import { invalidateSession } from '../../src/lib/sync/session';
-import { emptyUserData, renderWithAuthenticatedTestOwner } from '../setup';
+import { emptyUserData, renderWithReadyGuest } from '../setup';
 
 describe('NutritionMeals navigation, day type and archive editing', () => {
     it('does not apply a confirmed day-type change after its Auth session was replaced', async () => {
@@ -96,7 +96,7 @@ describe('NutritionMeals navigation, day type and archive editing', () => {
         };
 
         const weightLookup = vi.spyOn(workoutVolume, 'getLatestUserWeight');
-        renderWithAuthenticatedTestOwner(
+        renderWithReadyGuest(
             <NutritionMeals mealsHook={mockHook} selectedDate="2026-08-16" setSelectedDate={setSelectedDate} />
         );
         // The supplied parent hook owns nutrition data: do not mount an unused second hook.
@@ -140,7 +140,7 @@ describe('NutritionMeals navigation, day type and archive editing', () => {
                     <NutritionMeals mealsHook={hook} selectedDate={date} setSelectedDate={setDate} />
                 </>;
             }
-            renderWithAuthenticatedTestOwner(<Harness />);
+            renderWithReadyGuest(<Harness />);
             fireEvent.click(screen.getByTitle('Torna a oggi'));
             expect(screen.getByTestId('chosen-day').textContent).toBe('2026-10-20');
             fireEvent.click(screen.getByRole('button', { name: 'Prec. Giorno precedente' }));
@@ -168,7 +168,7 @@ describe('NutritionMeals navigation, day type and archive editing', () => {
             </>;
         }
         try {
-            renderWithAuthenticatedTestOwner(<Harness />, {
+            renderWithReadyGuest(<Harness />, {
                 userData: { ...emptyUserData, nutrition: {}, customFoods: [{
                     id: 'meal-edit-food', name: 'Pollo test', brand: 'Produttore',
                     unit: 'g', baseQty: 100, kcal: 200, carbs: 10, pro: 40, fat: 1,

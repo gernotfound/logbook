@@ -4,13 +4,10 @@ import { readFile } from 'node:fs/promises';
 import { createConnection, type Socket } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import api from '../../cloudflare/api/worker.mjs';
-import retiredApi from '../../tests/cloudflare/retired-document-api-fixture.mjs';
 import healthErasureWorker from '../../cloudflare/jobs/health-erasure-worker.mjs';
 import { runOneKindeAccountErasureStep } from '../../cloudflare/jobs/kinde-account-erasure-runner.mjs';
 import { createKindeErasureKeyring } from '../../cloudflare/jobs/kinde-erasure-keyring.mjs';
 import { createPublicAuthProxy } from '../../cloudflare/auth-proxy.mjs';
-import { routePublicFitnessFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
-import { RETIRED_ACCOUNT_SYNC_ROUTES } from '../../cloudflare/public-d1-route-list.mjs';
 import {
     CALLBACK, ISSUER, ORIGIN, START, fixture as createKindeHttpFixture,
 } from '../../tests/cloudflare/kinde-http-worker-fixture.mjs';
@@ -76,7 +73,6 @@ export async function withKindeHostedPwa<T>(
         tokenExchanges: () => number; receipts: () => number; oauthStatuses: readonly OAuthStatus[];
         setSubject: (subject: string) => void;
         additionalDevice: () => Promise<Page>;
-        activeReplicaCount: () => number;
         onlineActivationReceipts: () => number;
         switchPwaBuild: () => void;
         loseOnlineCommitReply: () => void;
@@ -88,13 +84,13 @@ export async function withKindeHostedPwa<T>(
         holdNextForegroundAccess: () => { observed: () => boolean; release: () => void };
         holdNextLogoutReply: () => { observed: () => boolean; release: () => void };
     }) => Promise<T>,
-    { guestTransfer = false, authGateBudget, onlineAccount = false, accountDeletion = false, pwaBuilds }: {
-        guestTransfer?: boolean; authGateBudget?: number; onlineAccount?: boolean; accountDeletion?: boolean;
+    { guestTransfer = false, authGateBudget, accountDeletion = false, pwaBuilds }: {
+        guestTransfer?: boolean; authGateBudget?: number; accountDeletion?: boolean;
         pwaBuilds?: { previous: string; next: string };
     } = {},
 ): Promise<T> {
-    if (pwaBuilds && (!onlineAccount || guestTransfer)) throw new Error('Real P4 upgrade fixture requires the ordinary account origin');
-    const client = pwaBuilds ? null : await buildClient(onlineAccount ? 'online-account-app' : 'account-app');
+    if (pwaBuilds && guestTransfer) throw new Error('Real P4 upgrade fixture requires the ordinary account origin');
+    const client = pwaBuilds ? null : await buildClient('account-app');
     let pwaPreview = pwaBuilds ? assertLoopbackE2eUrl(pwaBuilds.previous) : null;
     const nextPwaPreview = pwaBuilds ? assertLoopbackE2eUrl(pwaBuilds.next) : null;
     let loseCommitReply = false;
@@ -218,11 +214,7 @@ export async function withKindeHostedPwa<T>(
                 KINDE_HTTP: { fetch: (request: Request) => provider.handler(request, provider.env) },
                 D1_API: { fetch: (request: Request) => api.fetch(request, apiEnv) },
             };
-            const response = !onlineAccount && RETIRED_ACCOUNT_SYNC_ROUTES.includes(url.pathname)
-                ? await routePublicFitnessFirstPartyApi(request, {
-                    ...bindings, D1_API: { fetch: (input: Request) => retiredApi.fetch(input, apiEnv) },
-                }, { enforcePublicSessionLimit: true })
-                : await frontend.fetch(request, bindings);
+            const response = await frontend.fetch(request, bindings);
             if (commit && loseCommitReply && response.status === 200) {
                 // D1 really committed. Hide only the response and subsequent
                 // receipt readback, not the authorization or write itself.
@@ -284,7 +276,7 @@ export async function withKindeHostedPwa<T>(
         };
         const first = await createDevice();
         const second = await createDevice();
-        const countRows = (table: 'auth_sessions' | 'sync_receipts' | 'online_sync_receipts' | 'online_conversion_receipts' | 'kinde_account_activity') => {
+        const countRows = (table: 'auth_sessions' | 'online_sync_receipts' | 'online_conversion_receipts' | 'kinde_account_activity') => {
             const count = provider.sqlite.prepare('SELECT COUNT(*) AS count FROM ' + table).get()?.count;
             if (typeof count !== 'number') throw new Error('D1 count unavailable for ' + table);
             return count;
@@ -320,7 +312,7 @@ export async function withKindeHostedPwa<T>(
                 pwaPreview = nextPwaPreview;
             },
             loseOnlineCommitReply: () => {
-                if (!onlineAccount || loseCommitReply || blockReceipt) throw new Error('Cannot arm commit fault');
+                if (loseCommitReply || blockReceipt) throw new Error('Cannot arm commit fault');
                 loseCommitReply = true;
             },
             restoreOnlineReceiptReadback: () => { blockReceipt = false; },
@@ -350,13 +342,8 @@ export async function withKindeHostedPwa<T>(
                 logoutReply = probe;
                 return { observed: () => probe.entered, release: probe.release };
             },
-            activeReplicaCount: () => {
-                const row = provider.sqlite.prepare("SELECT COUNT(*) AS count FROM sync_replicas WHERE status='active'").get();
-                if (typeof row?.count !== 'number') throw new Error('D1 active replica count unavailable');
-                return row.count;
-            },
             sessions: () => countRows('auth_sessions'),
-            receipts: () => countRows(onlineAccount ? 'online_sync_receipts' : 'sync_receipts'),
+            receipts: () => countRows('online_sync_receipts'),
             onlineActivationReceipts: () => countRows('online_conversion_receipts'),
             activityMarkers: () => countRows('kinde_account_activity'),
             setSubject: provider.setSubject,

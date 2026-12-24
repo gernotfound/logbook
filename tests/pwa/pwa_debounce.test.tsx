@@ -3,13 +3,14 @@ import { prepareUnlockedTestArchive } from '../secureVaultFixture';
 import { useAppStore } from '../../src/store/useAppStore';
 import type { UserData } from '../../src/types';
 import { setupPwaIndexeddbTest, teardownPwaIndexeddbTest, makeUserData } from './pwaIndexeddbTestFixture';
+import { evaluateGuestJournal } from '../../src/lib/sync/guestJournalStatus';
 
 describe('PWA debounced saves', () => {
   beforeEach(setupPwaIndexeddbTest);
   afterEach(teardownPwaIndexeddbTest);
 
     test('saveUserData sets syncing to true during debounce and false upon completion', async () => {
-      await prepareUnlockedTestArchive('user:test-user-id');
+      await prepareUnlockedTestArchive('guest');
       vi.useFakeTimers();
 
       const mockData: UserData = makeUserData('175');
@@ -32,13 +33,12 @@ describe('PWA debounced saves', () => {
     });
 
     test('overlapping saveUserData calls maintain syncing=true continuously until all saves finish', async () => {
-      await prepareUnlockedTestArchive('user:test-user-id');
+      await prepareUnlockedTestArchive('guest');
       vi.useFakeTimers();
-      const { DB } = await import('../fixtures/accountReplica/db');
 
-      const pendingResolvers: Array<(result: Awaited<ReturnType<typeof DB.saveUserData>>) => void> = [];
+      const pendingResolvers: Array<(result: Awaited<ReturnType<typeof evaluateGuestJournal>>) => void> = [];
       let callCount = 0;
-      vi.spyOn(DB, 'saveUserData').mockImplementation(() => new Promise(resolve => {
+      vi.mocked(evaluateGuestJournal).mockImplementation(() => new Promise(resolve => {
         callCount++;
         pendingResolvers.push(resolve);
       }));
@@ -54,7 +54,7 @@ describe('PWA debounced saves', () => {
       const p1 = useAppStore.getState().saveUserData(mockData1);
       expect(useAppStore.getState().syncing).toBe(true);
 
-      // 2. Debounce timer fires (1000ms), first DB.saveUserData is now in-flight
+      // 2. Debounce timer fires (1000ms), first evaluateGuestJournal is now in-flight
       await vi.advanceTimersByTimeAsync(1000);
       expect(callCount).toBe(1);
       expect(useAppStore.getState().syncing).toBe(true);
@@ -87,6 +87,7 @@ describe('PWA debounced saves', () => {
     });
 
     test('resetStore cancels pending debounce timers and clears syncing state', async () => {
+      await prepareUnlockedTestArchive('guest');
       vi.useFakeTimers();
 
       const mockData: UserData = makeUserData('178');

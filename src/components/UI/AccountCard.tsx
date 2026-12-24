@@ -24,6 +24,6 @@ function GuestAccountCard({ onGuestAccount }: { onGuestAccount?: () => void }) {
 }
 
 export function AccountCard({ onGuestAccount }: { onGuestAccount?: () => void }) {
-    const { currentUser, isGuest } = useAuth();
-    return isGuest && !currentUser ? <GuestAccountCard onGuestAccount={onGuestAccount} /> : null;
+    const { isGuest } = useAuth();
+    return isGuest ? <GuestAccountCard onGuestAccount={onGuestAccount} /> : null;
 }
