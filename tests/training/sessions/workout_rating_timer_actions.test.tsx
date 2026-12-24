@@ -12,7 +12,7 @@ import { readWorkoutTimerSnapshot, resetGlobalWorkoutTimer, writeWorkoutTimerSna
 describe('Workout rating validation and owner-scoped timer actions', () => {
   beforeEach(() => { localStorage.clear(); });
 
-  describe('1. Optional Session Rating Validation', () => {
+  describe('Optional Session Rating Validation', () => {
     test('validateWorkoutRatings rejects the retired object-shaped rating aliases', () => {
       const result = validateWorkoutRatings({ moodRating: 4, pumpRating: 5, fatigueRating: 3 });
       expect(result.isValid).toBe(false);
@@ -74,7 +74,7 @@ describe('Workout rating validation and owner-scoped timer actions', () => {
     });
   });
 
-  describe('2. Top Timer Reset on Session Actions', () => {
+  describe('Top Timer Reset on Session Actions', () => {
     test('ignores a reset event for another owner without falsifying the displayed timer', async () => {
       const owner = captureSession().owner;
       await prepareUnlockedTestArchive(owner);

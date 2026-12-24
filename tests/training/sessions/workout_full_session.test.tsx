@@ -1,8 +1,10 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { useWorkoutSession } from '../../../src/hooks/useWorkoutSession';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { captureSession } from '../../../src/lib/sync/session';
+import { protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
 import { markTabSnapshotClean } from '../../../src/lib/sync/tabSnapshotCausality';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';
@@ -76,4 +78,67 @@ it('a planned workout is started, extended, finished and stored encrypted on the
     expect(stored()).toMatch(/^tlb-sealed:v1:/);
     expect(stored()).not.toBe(beforeWorkout);
     expect(stored()).not.toContain('Push Day');
+});
+
+it('exercises swapped during the session are saved in history, and the routine stays as planned', async () => {
+    startGuestSession();
+    const owner = captureSession().owner;
+    await prepareUnlockedTestArchive(owner);
+    const initial = UserDataSchema.parse({
+        library: [{ id: 'squat', name: 'Squat' }, { id: 'press', name: 'Leg press' }, { id: 'treadmill', name: 'Tapis roulant', trackingType: 'cardio' }],
+        routines: [{ id: 'legs', name: 'Gambe', exercises: [{ exId: 'squat', setsCount: 1 }, { exId: 'press', setsCount: 1 }] }],
+    }) as UserData;
+    await initializeLocal(owner, initial);
+    markTabSnapshotClean(captureSession(), initial);
+    useAppStore.setState({ userData: initial, dataOwner: owner, localWorkout: null, localPersistenceBlocked: false });
+    vi.spyOn(useDialogStore.getState(), 'showConfirm').mockResolvedValue(true);
+    const { result } = renderHook(() => useWorkoutSession());
+    const exercises = () => useAppStore.getState().localWorkout!.exercises;
+
+    await act(async () => { await result.current.startWorkout('legs'); });
+    await act(async () => { expect(await result.current.confirmWorkoutStart()).toBe(true); });
+    await act(async () => { await result.current.removeActiveExercise(1); });
+    act(() => { result.current.addExtraExercise('treadmill'); });
+    act(() => { result.current.reorderExercises(1, 0); });
+    const [cardio, squat] = exercises().map(exercise => exercise.sets[0].id);
+    act(() => {
+        for (const [field, value] of [['time', '20'], ['distance', '3.5'], ['speed', '10.5'], ['incline', '2.0'], ['kcal', '210']]) result.current.updateSet(0, cardio, field, value);
+        result.current.updateSet(1, squat, 'kg', '100');
+        result.current.updateSet(1, squat, 'reps', '8');
+        result.current.addSpecialSet(1, squat, 'dropset');
+    });
+    act(() => { result.current.updateSpecialSet(1, squat, 'segments', exercises()[1].sets[0].segments![0].id, 'kg', '70'); });
+    await act(async () => { await result.current.endWorkout(); });
+
+    expect(useAppStore.getState().localWorkout).toBeNull();
+    const saved = (await readLocal(owner))?.data;
+    expect(saved?.history).toHaveLength(1);
+    expect(saved?.history?.[0].exercises).toMatchObject([
+        { exId: 'treadmill', sets: [{ time: '20', distance: '3.5', speed: '10.5', incline: '2.0', kcal: '210' }] },
+        { exId: 'squat', sets: [{ kg: '100', reps: '8', segments: [{ kg: '70', technique: 'dropset' }] }] },
+    ]);
+    expect(saved?.routines).toEqual(initial.routines);
+});
+
+it('cancelling the edit of a past session leaves history as it was', async () => {
+    startGuestSession();
+    const owner = captureSession().owner;
+    await prepareUnlockedTestArchive(owner);
+    const initial = UserDataSchema.parse({ history: [{ id: 'past', date: '2026-08-20', exercises: [{ exId: 'squat', sets: [] }] }] }) as UserData;
+    await initializeLocal(owner, initial);
+    markTabSnapshotClean(captureSession(), initial);
+    useAppStore.setState({ userData: initial, dataOwner: owner, localWorkout: null, localPersistenceBlocked: false });
+    const { result } = renderHook(() => useWorkoutSession());
+
+    await act(async () => { expect(await result.current.startEditHistoricalWorkout(initial.history![0])).toBe(true); });
+    expect(readDeviceValueStrict('history-editor-context', owner)).not.toBeNull();
+    expect(localStorage.getItem(protectedDeviceKey('history-editor-context', owner))).toMatch(/^tlb-sealed:v1:/);
+    act(() => { result.current.addExtraExercise('press'); });
+    expect(useAppStore.getState().localWorkout).toMatchObject({ isEditingHistory: true, exercises: [{ exId: 'squat' }, { exId: 'press' }] });
+    await act(async () => { expect(await result.current.cancelHistoryEdit()).toBe(true); });
+
+    expect(useAppStore.getState().localWorkout).toBeNull();
+    expect(useAppStore.getState().userData?.history).toEqual(initial.history);
+    expect((await readLocal(owner))?.data.history).toEqual(initial.history);
+    expect(localStorage.getItem(protectedDeviceKey('history-editor-context', owner))).toBeNull();
 });

@@ -12,7 +12,7 @@ import { setupTrainingSessionUiFixture, mockLibrary } from './trainingSessionUiF
 describe('exercise rendering and controls', () => {
     beforeEach(setupTrainingSessionUiFixture);
 
-    describe('R1: Graphic Restyling of Exercises and Sets', () => {
+    describe('Graphic Restyling of Exercises and Sets', () => {
         it('R1.1: Exercises container in TrainingSession does NOT have .card gray background class', () => {
             const activeWorkout: WorkoutSession = {
                 id: 'sess_1',

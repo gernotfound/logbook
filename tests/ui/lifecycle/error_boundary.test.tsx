@@ -15,7 +15,7 @@ const ProblemChild = ({ shouldThrow, message = 'Test error boundary explosion' }
     return <div>Normal Content</div>;
 };
 
-describe('R2: ErrorBoundary & Dialog Hardening Suite', () => {
+describe('ErrorBoundary & Dialog Hardening Suite', () => {
     const originalLocation = window.location;
 
     beforeEach(() => {

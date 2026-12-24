@@ -8,7 +8,7 @@ import { setupTrainingSessionUiFixture } from './trainingSessionUiFixture';
 describe('set deletion safety', () => {
     beforeEach(setupTrainingSessionUiFixture);
 
-    describe('R3: Protection Against Accidental Deletion', () => {
+    describe('Protection Against Accidental Deletion', () => {
         it('R3.1: Does NOT prompt confirmation if last set is unedited (empty/zero fields)', async () => {
             const showConfirmSpy = vi.spyOn(useDialogStore.getState(), 'showConfirm');
             const onRemoveSetSpy = vi.fn();

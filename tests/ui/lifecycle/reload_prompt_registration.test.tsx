@@ -9,7 +9,7 @@ describe('service worker registration and visibility checks', () => {
   beforeEach(setupReloadPromptTest);
   afterEach(teardownReloadPromptTest);
 
-  test('R1: Checks for service worker update when tab visibility changes to visible', async () => {
+  test('Checks for service worker update when tab visibility changes to visible', async () => {
     const mockUpdate = vi.fn().mockResolvedValue(undefined);
     const mockGetRegistration = vi.fn().mockResolvedValue({
       active: { state: 'activated' },
@@ -44,7 +44,7 @@ describe('service worker registration and visibility checks', () => {
     unmount();
   });
 
-  test('R1: a waiting worker on foreground restores the update prompt', async () => {
+  test('a waiting worker on foreground restores the update prompt', async () => {
     const mockUpdate = vi.fn().mockResolvedValue(undefined);
     const mockGetRegistration = vi.fn().mockResolvedValue({
       active: { state: 'activated' },
@@ -104,7 +104,7 @@ describe('service worker registration and visibility checks', () => {
     } finally { view.unmount(); vi.useRealTimers(); }
   });
 
-  test('R1: manual update waiting event restores the update prompt', () => {
+  test('manual update waiting event restores the update prompt', () => {
     vi.mocked(useRegisterSW).mockReturnValue({
       needRefresh: [false, mockSetNeedRefresh],
       offlineReady: [false, vi.fn()],
@@ -382,7 +382,7 @@ describe('service worker registration and visibility checks', () => {
     }
   });
 
-  test('R1: onRegistered checks immediately, keeps the periodic timer and handles errors gracefully', async () => {
+  test('onRegistered checks immediately, keeps the periodic timer and handles errors gracefully', async () => {
     vi.useFakeTimers();
     let registeredCallback: ((scriptUrl: string, r: any) => void) | undefined;
     let registerErrorCallback: ((error: any) => void) | undefined;

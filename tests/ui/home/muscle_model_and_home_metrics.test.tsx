@@ -10,7 +10,7 @@ import { useHomeView } from '../../../src/hooks/useHomeView';
 describe('Muscle presentation and home metrics', () => {
   beforeEach(() => { localStorage.clear(); });
 
-  describe('3. MuscleModel & Compact Reps in TrainingRoutines', () => {
+  describe('MuscleModel & Compact Reps in TrainingRoutines', () => {
     test('MuscleModel is always visible in routine creation even with zero exercises', () => {
       const { container } = renderWithProviders(<TrainingRoutines />, {
         userData: { ...emptyUserData, routines: [] }
@@ -31,7 +31,7 @@ describe('Muscle presentation and home metrics', () => {
     });
   });
 
-  describe('6. MuscleModel Custom Colors & useHomeView Volume/Dropset/Fatigue', () => {
+  describe('MuscleModel Custom Colors & useHomeView Volume/Dropset/Fatigue', () => {
     test('MuscleModel applies custom colors from both atomic SVG path IDs and logical muscle IDs', () => {
       const customColors: Record<string, string> = {
         'chest-upper-left': '#ef4444',
