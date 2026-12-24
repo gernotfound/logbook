@@ -5,7 +5,7 @@ import { render, cleanup } from '@testing-library/react';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateGuestImportProgressGate } from './KindeCandidateGuestImportProgressGate';
 import { isVaultUnlocked, unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
-import { inspectOnlineGuestLocalAdmission } from '../../lib/sync/onlineSessionLocal';
+import { inspectOnlineGuestLocalAdmission } from '../../lib/sync/onlineGuestImport';
 import { runKindeOnlineGuestImport } from '../../lib/auth/kindeOnlineFitnessReadiness';
 import { guestKindeAccountEscrowStorageKey } from '../../lib/sync/guestKindeAccountEscrowRecord';
 import { readGuestKindeAccountEscrow } from '../../lib/sync/guestKindeAccountEscrowRepository';

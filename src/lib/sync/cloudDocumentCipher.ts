@@ -1,6 +1,7 @@
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
 import { CURRENT_DATA_SCHEMA } from '../schemaEvolution';
 import { calculateDocSizeBytes, checkDocSize, DOC_SIZE_LIMIT_BYTES } from '../checkDocSize';
+import { decodeBase64url, encodeBase64url } from './base64url';
 import type { DocumentData } from './documentProjection';
 
 /**
@@ -19,7 +20,6 @@ const NONCE_SIZE = 24;
 const AUTH_TAG_SIZE = 16;
 const MAX_CIPHERTEXT_SIZE = 1024 * 1024;
 const MONTH_PATH = /^(history_months|nutrition_months)\/\d{4}-(0[1-9]|1[0-2])$/;
-const BASE64URL = /^[A-Za-z0-9_-]+$/;
 
 export class CloudCiphertextError extends Error {
     readonly code = 'invalid-cloud-ciphertext';
@@ -52,28 +52,11 @@ function assertIdentity(uid: string, path: string): void {
     }
 }
 
-function base64url(value: Uint8Array): string {
-    let binary = '';
-    for (let index = 0; index < value.length; index += 16384) {
-        binary += String.fromCharCode(...value.subarray(index, index + 16384));
-    }
-    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
 function unbase64url(value: unknown, maxSize: number): Uint8Array {
-    if (typeof value !== 'string' || !value || !BASE64URL.test(value)
-        || value.length % 4 === 1 || value.length > Math.ceil(maxSize / 3) * 4 + 4) {
-        throw new CloudCiphertextError();
-    }
-    try {
-        const encoded = value.replace(/-/g, '+').replace(/_/g, '/');
-        const decoded = atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '='));
-        const bytes = Uint8Array.from(decoded, char => char.charCodeAt(0));
-        if (bytes.length > maxSize || base64url(bytes) !== value) throw new CloudCiphertextError();
-        return bytes;
-    } catch {
-        throw new CloudCiphertextError();
-    }
+    if (typeof value !== 'string' || value.length > Math.ceil(maxSize / 3) * 4 + 4) throw new CloudCiphertextError();
+    const bytes = decodeBase64url(value);
+    if (!bytes || bytes.length > maxSize) throw new CloudCiphertextError();
+    return bytes;
 }
 
 function checkKey(key: Uint8Array): void {
@@ -140,13 +123,13 @@ export function sealOnlineCloudDocument(
     const nonce = crypto.getRandomValues(new Uint8Array(NONCE_SIZE));
     const document: SealedOnlineCloudDocument = {
         _schemaVersion: CURRENT_DATA_SCHEMA, _sync: metadata,
-        _sealed: { format: CLOUD_CIPHER_FORMAT, version: ONLINE_CIPHER_VERSION, nonce: base64url(nonce), ciphertext: '' },
+        _sealed: { format: CLOUD_CIPHER_FORMAT, version: ONLINE_CIPHER_VERSION, nonce: encodeBase64url(nonce), ciphertext: '' },
     };
     // Base64url has no padding. Count the tag and wire envelope before
     // starting encryption or creating any durable attempt.
     const encodedBytes = Math.ceil((payload.length + AUTH_TAG_SIZE) * 4 / 3);
     if (calculateDocSizeBytes(document) + encodedBytes > DOC_SIZE_LIMIT_BYTES) throw new OnlineDocumentCapacityError();
-    document._sealed.ciphertext = base64url(xchacha20poly1305(key, nonce, onlineAssociatedData(uid, path, metadata)).encrypt(payload));
+    document._sealed.ciphertext = encodeBase64url(xchacha20poly1305(key, nonce, onlineAssociatedData(uid, path, metadata)).encrypt(payload));
     return document;
 }
 

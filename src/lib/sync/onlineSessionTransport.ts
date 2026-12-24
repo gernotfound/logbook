@@ -1,5 +1,7 @@
 import { KindeCandidateBoundaryError, KindeCandidateIncompleteBodyError, readKindeCandidateJson } from '../auth/kindeCandidateClient';
-import { OnlineDeliveryUnavailableError, type OnlineSessionTransport, type OnlineSessionRefreshTransport } from './onlineSessionLocal';
+import {
+    OnlineDeliveryUnavailableError, type OnlineSessionTransport, type OnlineSessionRefreshTransport,
+} from './onlineSessionLocal';
 import type { OnlineActivationTransport } from './onlineSessionConversion';
 
 // The response reader is shared with the existing authenticated boundary.

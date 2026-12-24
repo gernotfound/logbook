@@ -14,10 +14,17 @@ import { getArchiveRecord } from '../sync/secureArchiveRepository';
 import { assertGuestKindeSourceCiphertextUnchanged, assertGuestKindeTransferredSourceSettled, inspectGuestKindeSourceCiphertextStatus } from '../sync/guestKindeSourceCiphertext';
 import { createGuestKindeD1ReadFence } from './kindeCandidateGuestTransferD1ReadFence';
 import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransferPreflight';
-import { captureOnlineLocalSession, prepareOnlineFitnessArchive, readOnlineFitnessSnapshot,
-    submitOnlineDomainOperations, submitOnlinePortableSnapshot, runOnlineGuestImport, inspectOnlineDraftAttempt,
-    previewOnlineRecovery, submitOnlineRecoverySelection, parseOnlineRecoveryArchive, inspectOnlineGuestTransferReadback,
-    type OnlineGuestImportOutcome, type OnlineGuestRestartWitness, type OnlineFitnessWriteGuard, type OnlineSessionScope } from '../sync/onlineSessionLocal';
+import {
+    captureOnlineLocalSession, parseOnlineRecoveryArchive, type OnlineSessionScope,
+} from '../sync/onlineSessionLocal';
+import { prepareOnlineFitnessArchive, readOnlineFitnessSnapshot } from '../sync/onlineSessionRefresh';
+import {
+    submitOnlineDomainOperations, submitOnlinePortableSnapshot, submitOnlineRecoverySelection, type OnlineFitnessWriteGuard,
+} from '../sync/onlineSessionSave';
+import {
+    runOnlineGuestImport, inspectOnlineGuestTransferReadback, type OnlineGuestImportOutcome, type OnlineGuestRestartWitness,
+} from '../sync/onlineGuestImport';
+import { inspectOnlineDraftAttempt, previewOnlineRecovery } from '../sync/onlineSessionRecovery';
 import type { DomainOperationBatch } from '../sync/domainOperations';
 import type { OnlineDraftAttempt, OnlineDraftAttemptState } from '../sync/onlineDraftAttempt';
 import type { CachedGlobalCatalog } from '../../types';
