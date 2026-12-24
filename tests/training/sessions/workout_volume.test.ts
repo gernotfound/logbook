@@ -52,6 +52,11 @@ describe('workout volume', () => {
         ] }, library, 70)).toBe(1500 + 800 + 300);
     });
 
+    it.each(['time', 'cardio'] as const)('does not count %s exercises', trackingType => {
+        const exercises = ['timed', 'plain'].map(exId => ({ exId, sets: [{ kg: '30', reps: '10' }] }));
+        expect(calculateWorkoutVolume({ exercises }, [...library, { id: 'timed', trackingType }])).toBe(300);
+    });
+
     it('skips damaged entries and treats an unknown exercise as plain', () => {
         const damaged = { exercises: [null, { exId: 'unknown', sets: [{ kg: '50', reps: 10 }] }] };
         expect(calculateWorkoutVolume(damaged as unknown as Parameters<typeof calculateWorkoutVolume>[0], library, 80)).toBe(500);
