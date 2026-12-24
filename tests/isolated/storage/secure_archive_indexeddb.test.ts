@@ -144,7 +144,7 @@ describe('production encrypted localRepository gateway', () => {
         vi.restoreAllMocks();
     });
 
-    it('commits business state and pending journal in one authenticated ciphertext across lock/unlock', async () => {
+    it('commits business state in one authenticated ciphertext across lock/unlock', async () => {
         await createAndMigrateVault(owner);
         const deviceKey = await get<CryptoKey>(deviceVaultKeyId(owner));
         expect(deviceKey?.extractable).toBe(false);
@@ -162,7 +162,7 @@ describe('production encrypted localRepository gateway', () => {
         expect(ciphertext).not.toContain('"height":"171"');
         const committed = await readLocal(owner);
         expect(committed?.data.profile?.height).toBe('171');
-        expect(committed?.pending.length).toBeGreaterThan(0);
+        expect(committed?.revision).toBeGreaterThan(0);
         lockVault(owner);
         await expect(readLocal(owner)).rejects.toBeInstanceOf(LocalVaultLockedError);
         await unlockVaultForOwner(owner);
@@ -179,7 +179,7 @@ describe('production encrypted localRepository gateway', () => {
         await commitLocal(owner, profile('171'), initial);
         const sealedBefore = await get<string>(archive);
         const durableBefore = await readLocal(owner);
-        expect(durableBefore?.pending.length).toBeGreaterThan(0);
+        expect(durableBefore?.revision).toBeGreaterThan(0);
 
         await initializeLocal(owner, profile('199'), ['2026-10']);
         expect(await get<string>(archive)).toBe(sealedBefore);
@@ -193,21 +193,21 @@ describe('production encrypted localRepository gateway', () => {
         await commitLocal(owner, profile('171'), initial);
         const ciphertext = await get<string>(archive);
         const durable = await readLocal(owner);
-        expect(durable?.pending.length).toBeGreaterThan(0);
+        expect(durable?.revision).toBeGreaterThan(0);
 
         expect(await commitLocal(owner, durable!.data, durable!.data)).toEqual([]);
         expect(await get<string>(archive)).toBe(ciphertext);
         expect(await readLocal(owner)).toEqual(durable);
     });
 
-    it('does not reseal or alter the pending journal for a domain edit with no business change', async () => {
+    it('does not reseal or alter the archive for a domain edit with no business change', async () => {
         await createAndMigrateVault(owner);
         const initial = profile('170');
         await initializeLocal(owner, initial);
         await commitDomainOperations(owner, { type: 'profile.patch', patch: { height: '171' } }, initial);
         const before = await readLocal(owner);
         const sealedBefore = await get<string>(archive);
-        expect(before?.pending.length).toBeGreaterThan(0);
+        expect(before?.revision).toBeGreaterThan(0);
 
         const result = await commitDomainOperations(owner, { type: 'profile.patch', patch: { height: '171' } }, initial);
         expect(result.operations).toEqual([]);
@@ -253,7 +253,7 @@ describe('production encrypted localRepository gateway', () => {
         expect(await readLocal(owner)).toEqual(durable);
     });
 
-    it('serializes concurrent production commits without dropping independent fields or pending operations', async () => {
+    it('serializes concurrent production commits without dropping independent fields', async () => {
         await createAndMigrateVault(owner);
         const initial = profile('170');
         await initializeLocal(owner, initial);
@@ -263,7 +263,7 @@ describe('production encrypted localRepository gateway', () => {
         ]);
         const state = await readLocal(owner);
         expect(state?.data.profile).toMatchObject({ height: '171', gender: 'M' });
-        expect(state?.pending.length).toBeGreaterThanOrEqual(2);
+        expect(state?.revision).toBe(2);
         expect(await get<string>(archive)).toMatch(/^tlb-sealed:v1:/);
     });
 

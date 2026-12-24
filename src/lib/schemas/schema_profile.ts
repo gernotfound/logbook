@@ -19,7 +19,7 @@ export const UserProfileSchema = z.object({
     biceps: safeOptionalString(PROFILE_STRING_MAX_LENGTH),
     thighs: safeOptionalString(PROFILE_STRING_MAX_LENGTH),
     calves: safeOptionalString(PROFILE_STRING_MAX_LENGTH),
-}).passthrough().transform(({ hips: _unsupportedHips, manualBf: _unsupportedManualBf, ...profile }) => profile).catch(() => {
+}).passthrough().catch(() => {
     return {};
 }).default({});
 

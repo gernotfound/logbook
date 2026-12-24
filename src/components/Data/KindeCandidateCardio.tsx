@@ -29,7 +29,6 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
 
     let status: string | null = null;
     if (editor?.draft.initial.submitted) status = 'Salvataggio già tentato. Verifica l’archivio prima di eliminare la bozza.';
-    else if (editor?.draft.initial.stale) status = 'La sessione originale è cambiata o è stata eliminata. La bozza resta disponibile per la verifica.';
     else if (blocked) status = 'Bozza da verificare. Chiudi e riapri il giorno per rileggere la copia cifrata.';
 
     const open = async (id: string | null) => {

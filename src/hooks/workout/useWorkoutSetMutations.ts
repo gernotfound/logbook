@@ -14,12 +14,12 @@ interface UseWorkoutSetMutationsProps {
     };
 }
 
-const legacyScope = {
+const guestScope = {
     read: () => useAppStore.getState().localWorkout,
     capture: captureCurrentSessionCheck,
 };
 
-export function useWorkoutSetMutations({ setLocalWorkout, showConfirm, scope = legacyScope }: UseWorkoutSetMutationsProps) {
+export function useWorkoutSetMutations({ setLocalWorkout, showConfirm, scope = guestScope }: UseWorkoutSetMutationsProps) {
     const addExtraExercise = useCallback((exInput: string | { exId: string }) => {
         const exId = typeof exInput === 'string' ? exInput : exInput?.exId;
         if (!exId) return;

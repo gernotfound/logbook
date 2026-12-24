@@ -167,12 +167,12 @@ describe('diagnostic encrypted archive bootstrap', () => {
         expect(await snapshot()).toEqual(first);
     });
 
-    it('retains the exact ciphertext, pending journal and metadata when a stale seed arrives', async () => {
+    it('retains the exact ciphertext, committed data and metadata when a stale seed arrives', async () => {
         const initial = state('170');
         await initializeLocal(owner, initial, ['2026-11']);
         await commitDomainOperations(owner, { type: 'profile.patch', patch: { height: '180' } }, initial);
         const before = await snapshot();
-        expect(before.pending.length).toBeGreaterThan(0);
+        expect(before.revision).toBeGreaterThan(0);
         const ciphertext = await get(key);
         await initializeLocal(owner, state('199'), ['2026-10'], () => true);
         expect(await get(key)).toBe(ciphertext);

@@ -45,7 +45,7 @@ export class KindeCandidateFitnessInterruptedError extends KindeCandidateBoundar
  * A verified same-document foreground can keep its bounded view; a changed
  * generation, cookie, page cache or cross-tab invalidation still discards it.
  * The hook itself never starts
- * an operation from an effect or installs the guest/legacy identity reader.
+ * an operation from an effect or installs the guest identity reader.
  */
 export function useKindeCandidateFitnessLifecycle({
     session, enabled = false,

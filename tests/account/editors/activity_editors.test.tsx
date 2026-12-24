@@ -190,7 +190,7 @@ const run: CardioSession = { id: 'run', modality: 'run', durationMinutes: 20, in
 const validCardio = { ...EMPTY_CARDIO_DRAFT, modality: 'walk', durationMinutes: '30', intensity: 'low' };
 
 function cardioFixture(initial: Record<string, unknown> = {}) {
-    const draft = deviceDraft({ sessionId: null, values: validCardio, submitted: false, stale: false, ...initial });
+    const draft = deviceDraft({ sessionId: null, values: validCardio, submitted: false, ...initial });
     const openCardioDraft = vi.fn(async (_date: string, _id: string | null) => draft);
     const saveCardioDraft = vi.fn(async (_draft: unknown): Promise<unknown> => confirmed);
     const account = accountRealm({ nutrition: { [today]: dayOf(today, { cardioSessions: [walk, run] }) } }, { openCardioDraft, saveCardioDraft });
@@ -236,7 +236,6 @@ describe('account cardio editor', () => {
 
     it.each([
         [{ submitted: true }, 'Salvataggio già tentato'],
-        [{ stale: true, sessionId: 'walk' }, 'La sessione originale è cambiata o è stata eliminata'],
     ])('locks a draft that needs verification: %j', async (initial, message) => {
         const { realm, draft } = cardioFixture(initial);
         await openCardio(realm);
