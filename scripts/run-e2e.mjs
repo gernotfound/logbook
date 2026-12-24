@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { generateIcons } from './resize_icons.mjs';
 import { createIsolatedE2eEnvironment } from './e2e-environment.mjs';
-import { withSafariCIWorkers, needsAlternatePwaBuild, needsOnlinePwaBuild } from './e2e-safari-workers.mjs';
+import { e2eShardEnvironment, withSafariCIWorkers, needsAlternatePwaBuild, needsOnlinePwaBuild } from './e2e-safari-workers.mjs';
 
 const require = createRequire(import.meta.url);
 // Suppress inherited VITE_*, secrets and deployment flags before Vite runs.
@@ -21,6 +21,7 @@ const servers = [];
 let onlineDirectory;
 const nextVersion = `${require('../package.json').version}-e2e-next`;
 const playwrightArgs = process.argv.slice(2);
+Object.assign(process.env, e2eShardEnvironment(playwrightArgs));
 // Build only the real-SW journeys selected in this exact Playwright shard.
 // Inferring shard membership from filenames or a historical count is unsafe.
 const playwrightList = execFileSync(process.execPath, [

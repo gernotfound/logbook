@@ -73,10 +73,13 @@ export function KindeCandidateGuestImportProgressGate({
         active.current = true;
         let alive = true;
         let probe = 0;
+        // No guest copy was found, so the diary is already mounted below.
+        let admitted = false;
+        const settle = (state: Presence) => { admitted = state === 'absent'; setPresence(state); };
         const inspect = async () => {
             const ticket = ++probe;
             if (!owner) {
-                if (alive) setPresence('unreadable');
+                if (alive) settle('unreadable');
                 return;
             }
             try {
@@ -89,16 +92,18 @@ export function KindeCandidateGuestImportProgressGate({
                     const guest = await get<unknown>('logbook:v2:guest');
                     if (!alive || ticket !== probe) return;
                     if (readBrowserValueStrict('logbook:v2:guest:kinde-transfer-intent') !== null) {
-                        completed.current = false; setPresence('guest-handoff-unresolved'); return;
+                        completed.current = false; settle('guest-handoff-unresolved'); return;
                     }
                     if (guest !== undefined) {
-                        completed.current = false; setPresence('guest-archive-unresolved'); return;
+                        completed.current = false; settle('guest-archive-unresolved'); return;
                     }
                 } else if (typeof value !== 'string' || !value.startsWith('tlb-sealed:v1:')) {
                     throw new LocalCiphertextError();
                 }
-                if (rawAccount === undefined && value === undefined) {
-                    completed.current = false; setPresence('absent'); return;
+                // An archive that appears after admission was created by this
+                // same diary: with no guest copy there is still nothing to import.
+                if (value === undefined && (rawAccount === undefined || admitted)) {
+                    completed.current = false; settle('absent'); return;
                 }
                 const observed = latestSession.current.view;
                 if (observed.phase !== 'consent-confirmed' || userOwner(observed.principal.uid) !== owner) throw new Error('Sessione cambiata.');
@@ -126,12 +131,12 @@ export function KindeCandidateGuestImportProgressGate({
                         if (!current()) throw new Error('Sessione cambiata.');
                     }
                     completed.current = state !== 'escrow-present' && state !== 'guest-source-changed' && rawAccount !== undefined;
-                    setPresence(state);
+                    settle(state);
                 } finally { grant?.release(); }
             } catch {
                 if (alive && ticket === probe) {
                     completed.current = false;
-                    setPresence('unreadable');
+                    settle('unreadable');
                 }
             }
         };
@@ -151,7 +156,9 @@ export function KindeCandidateGuestImportProgressGate({
             setTransferCompleted(false);
             setFailed(running.current);
             if (running.current) return;
-            setPresence('checking');
+            // Repeat the check behind the open diary: hiding it would close
+            // the editor in use every time the user comes back to the app.
+            if (!admitted) setPresence('checking');
             void inspect();
         };
         const onStorage = (event: StorageEvent) => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KindeHistoryWorkoutDraft, KindeHistoryWorkoutEdit } from '../../lib/auth/kindeCandidateHistoryWorkoutDraft';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { useWorkoutSetMutations } from '../../hooks/workout/useWorkoutSetMutations';
@@ -26,7 +26,8 @@ export function KindeHistoryWorkoutEditor({ draft, isCurrent, realm, onClose }: 
     const [error, setError] = useState<string | null>(null);
     const showConfirm = useDialogStore(state => state.showConfirm);
 
-    useEffect(() => {
+    // Ready before the fields are painted: a value entered in between would be lost.
+    useLayoutEffect(() => {
         mounted.current = true;
         return () => { mounted.current = false; };
     }, []);

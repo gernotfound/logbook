@@ -1,3 +1,4 @@
+import { useLayoutEffect, type JSXElementConstructor, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KindeCandidateTrainingCycles } from '../../../src/components/Training/KindeCandidateTrainingCycles';
@@ -306,14 +307,14 @@ describe('account history workout editor', () => {
         ratings: { mood: '', pump: '', fatigue: '', water: '' },
     } as unknown as KindeHistoryWorkoutEdit;
 
-    function setup(initial: Record<string, unknown> = {}) {
+    function setup(initial: Record<string, unknown> = {}, wrapper?: JSXElementConstructor<{ children: ReactNode }>) {
         const draft = deviceDraft({ ...edit, stale: false, submitted: false, ...initial });
         const saveHistoryWorkoutDraft = vi.fn(async (_draft: unknown): Promise<unknown> => confirmed);
         const account = accountRealm({ library: [bench], history: [] }, { saveHistoryWorkoutDraft });
         const isCurrent = () => account.realm.captureEditWitness()!.isCurrent();
         const onClose = vi.fn();
         render(<KindeHistoryWorkoutEditor draft={draft as unknown as Parameters<typeof KindeHistoryWorkoutEditor>[0]['draft']}
-            isCurrent={isCurrent} realm={account.realm} onClose={onClose} />);
+            isCurrent={isCurrent} realm={account.realm} onClose={onClose} />, { wrapper });
         return { ...account, draft, saveHistoryWorkoutDraft, onClose };
     }
     const save = () => act(async () => { fireEvent.click(button('Salva modifiche')); });
@@ -328,6 +329,21 @@ describe('account history workout editor', () => {
         expect(draft.discard).not.toHaveBeenCalled();
         await save();
         expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it('keeps a value entered as soon as the fields appear', () => {
+        // Runs in the commit that shows the editor, before any deferred effect.
+        function TypeAtFirstPaint({ children }: { children: ReactNode }) {
+            useLayoutEffect(() => {
+                fireEvent.change(screen.getByLabelText('Acqua bevuta (litri)'), { target: { value: '1.5' } });
+            }, []);
+            return children;
+        }
+        const { draft } = setup({}, TypeAtFirstPaint);
+        expect(screen.getByLabelText<HTMLInputElement>('Acqua bevuta (litri)').value).toBe('1.5');
+        expect(draft.write).toHaveBeenLastCalledWith(expect.objectContaining({
+            ratings: expect.objectContaining({ water: '1.5' }),
+        }));
     });
 
     it('rejects an invalid duration', async () => {

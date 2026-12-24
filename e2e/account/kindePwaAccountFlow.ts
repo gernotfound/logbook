@@ -5,6 +5,8 @@ type ConsentRoot = Page | Locator;
 
 export async function signIn(page: Page, prepareRenewedDevice = false) {
     await page.getByRole('button', { name: 'Accedi al tuo account' }).click();
+    // The whole hosted journey and the first verified archive opening, not a
+    // single assertion: same bound as openKindeAccountArchive.
     await expect.poll(async () =>
         await page.getByText('Identità e consenso verificati.', { exact: true }).isVisible()
         || await page.getByRole('button', { name: 'Conferma consenso' }).isVisible()
@@ -13,7 +15,7 @@ export async function signIn(page: Page, prepareRenewedDevice = false) {
         || await page.getByRole('button', { name: 'Ridai il consenso sanitario' }).isVisible()
         || await page.getByRole('navigation', { name: 'Navigazione principale' }).isVisible()
         || (prepareRenewedDevice && await page.getByRole('region', { name: 'Preparazione nuovo archivio' }).isVisible())
-    ).toBe(true);
+    , { timeout: 30_000 }).toBe(true);
     const cookies = await page.context().cookies(page.url());
     expect(cookies.find(cookie => cookie.name === '__Host-logbook_session')).toMatchObject({
         httpOnly: true, secure: true, sameSite: 'Lax',

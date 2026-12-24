@@ -6,7 +6,7 @@ import { loadConfigFromFile } from 'vite';
 import { compareAssignments, collectDiscoveryResults, normalizePlaywrightLocation, normalizePlaywrightTestIdentity, playwrightDiscoveryArgs, validateUpgradeShardAssignment, validateReleaseNoticeCoverage, validateKindeReplicaSafariCoverage, validatePureNodeOwnership, ungroupedTestFiles, ungroupedMajorSuiteTests, validateStressAssignment, discoverNativeNodeTests } from './check-test-discovery.mjs';
 import { isCriticalTest } from './critical-test-selection.mjs';
 import { validateMutationSelection } from './check-mutation-selection.mjs';
-import { withSafariCIWorkers, needsOnlinePwaBuild, needsAlternatePwaBuild } from './e2e-safari-workers.mjs';
+import { e2eShardEnvironment, withSafariCIWorkers, needsOnlinePwaBuild, needsAlternatePwaBuild } from './e2e-safari-workers.mjs';
 
 await test('rejects test files at tests/ root without rejecting shared fixtures or nested suites', () => {
   assert.deepEqual(ungroupedTestFiles([
@@ -172,6 +172,19 @@ await test('Safari CI worker allocation preserves browser and shard selection', 
     ['--project', 'mobile-safari', '--shard=1/4', '--workers=3']);
   assert.deepEqual(withSafariCIWorkers([...safari, '--workers=2'], true),
     [...safari, '--workers=2']);
+});
+
+await test('weighted shards apply to discovery and execution alike, never to a complete run', () => {
+  for (const project of ['chromium', 'mobile-safari']) {
+    const weights = e2eShardEnvironment(['--project=' + project, '--shard=1/4']).PWTEST_SHARD_WEIGHTS;
+    assert.match(weights, /^[1-9]\d*(?::[1-9]\d*){3}$/);
+    for (const shard of [1, 2, 3, 4]) {
+      assert.deepEqual(e2eShardEnvironment(playwrightDiscoveryArgs(project, shard)), { PWTEST_SHARD_WEIGHTS: weights });
+    }
+    assert.deepEqual(e2eShardEnvironment(playwrightDiscoveryArgs(project)), {});
+    // Playwright rejects weights whose number differs from the shard total.
+    assert.deepEqual(e2eShardEnvironment(['--project=' + project, '--shard=1/5']), {});
+  }
 });
 
 await test('parallel Playwright discovery overrides the shared HTML reporter', () => {
