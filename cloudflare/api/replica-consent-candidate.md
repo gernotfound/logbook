@@ -109,7 +109,7 @@ This API is private; only allowlisted routes are reachable through the first-par
   status 409 or missing receipt is not success. No Kinde identity deletion or
   user-data migration is performed by this SQL.
 - The database contains ciphertext envelopes and public causal metadata only.
-  Root and monthly paths retain the existing cloud cipher v1 / Sync Protocol 3.
+  Root and monthly paths use cloud cipher v1 with P4 metadata.
 - Account identity, consent and epoch remain provisioned only by a separate
   trusted service.
 - AUTH_GATE must be a **private service binding** that verifies an actual

@@ -1,7 +1,7 @@
 # Backup, importazione e portabilità — TheLogBook
 
 **Quando leggere:** Backup JSON, condivisione di esercizi/schede/cicli, recupero device e CSV.
-**Non inferire:** replica cloud, file JSON/CSV, prove grezze e journal riprodotto sono copie e autorizzazioni differenti.
+**Non inferire:** copia cloud, file JSON/CSV, prove grezze e journal riprodotto sono copie e autorizzazioni differenti.
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
@@ -37,11 +37,11 @@ Un'immagine obsoleta può perdere sessioni, documenti e ricevute di un altro own
 | Import di una condivisione | Validazione lossless e commit con esito `SyncResult` | `local-pending` non è ACK cloud; i backup del diario sono rifiutati |
 | CSV | Campi esplicitamente mappati e output salvati | Non equivale a un backup JSON completo |
 
-La replica cloud automatica non costituisce un backup indipendente dalla custodia delle chiavi. Perdita del profilo con dati solo offline o della KEK cloud senza copia ripristinabile può rendere irrecuperabili i dati: vedere [Archivio e cifratura](secure-storage.md).
+La copia cloud automatica non costituisce un backup indipendente dalla custodia delle chiavi. Perdita del profilo con dati solo offline o della KEK cloud senza copia ripristinabile può rendere irrecuperabili i dati: vedere [Archivio e cifratura](secure-storage.md).
 
 ## Backup JSON
 
-**MUST (CRITICAL, backup di recupero con UI bloccata):** quando il consenso è attivo ma una copia device-local di workout non è attribuibile con certezza alla revisione corrente e impedisce la hydration, l'esportazione esplicita dei dati locali deve rimanere accessibile. Il backup è solo device-only, marcato parziale e deve richiedere conferma informata, senza tentare flush, reimport o abilitazione della replica. Deve includere anche i testimoni `draft:*-intent:<id>` e `history-editor-context` validi per nome nello spazio owner-scoped, come prove originali grezze non automaticamente riproducibili. Nessun backup locale sintetico se mancano sia envelope sia record di recupero; se un record esiste ma scompare durante la lettura, rifiutare la copia vuota. La revoca del consenso conserva il boundary separato di esportazione diritti via backend trusted **solo negli stati in cui il job di cancellazione lo consente**: la revoca trusted accoda automaticamente l'erasure e l'export completo non è garantito dopo la conferma. Il backup facoltativo è quindi proposto prima della revoca, senza impedire di revocare. I file JSON di backup sono in chiaro: l'utente deve custodirli in modo riservato.
+**MUST (CRITICAL, backup di recupero con UI bloccata):** quando il consenso è attivo ma una copia device-local di workout non è attribuibile con certezza alla revisione corrente e impedisce la hydration, l'esportazione esplicita dei dati locali deve rimanere accessibile. Il backup è solo device-only, marcato parziale e deve richiedere conferma informata, senza tentare flush, reimport o abilitazione dell'invio cloud. Deve includere anche i testimoni `draft:*-intent:<id>` e `history-editor-context` validi per nome nello spazio owner-scoped, come prove originali grezze non automaticamente riproducibili. Nessun backup locale sintetico se mancano sia envelope sia record di recupero; se un record esiste ma scompare durante la lettura, rifiutare la copia vuota. La revoca del consenso conserva il boundary separato di esportazione diritti via backend trusted **solo negli stati in cui il job di cancellazione lo consente**: la revoca trusted accoda automaticamente l'erasure e l'export completo non è garantito dopo la conferma. Il backup facoltativo è quindi proposto prima della revoca, senza impedire di revocare. I file JSON di backup sono in chiaro: l'utente deve custodirli in modo riservato.
 
 
 `src/lib/backup.ts` usa il formato corrente `logbook-backup` **Backup Schema 3**, con owner, data di esportazione, copertura, `UserData`, versioni data/sync e recovery locale. `src/lib/db/deviceBackupSnapshot.ts` gestisce l'esportazione **device-only**. Per gli account pubblici, backup ed esportazione seguono il [contratto P4](account-online-sync.md). L’esportazione dopo la revoca è separata e non è un backup completo. Nessuna richiesta cloud per l’ospite né fallback in assenza di consenso o autorizzazione.
@@ -64,7 +64,7 @@ Una copia JSON esplicita non è un'attività periodica obbligatoria e non può e
 
 - **MUST (CRITICAL, senza perdita):** verificare che i campi selezionati sopravvivano al gateway Zod prima che le collisioni nascondano i valori originali, e di nuovo sul risultato. In caso di perdita interrompere senza salvare.
 - L'anteprima/commit deve invalidarsi se cambia sessione o baseline rilevante durante l'operazione.
-- **MUST:** l'importazione controlla l'esito tipizzato `SyncResult` di `saveUserData`: il solo completamento della Promise non è prova di commit; `failed`/`rejected` arrestano il flusso, `local-pending` si dichiara solo come salvato localmente. Usare l'esito della specifica importazione, non uno stato di sync globale.
+- **MUST:** l'importazione controlla l'esito tipizzato `SyncResult` di `saveUserData`: il solo completamento della Promise non è prova di commit; ogni esito non riuscito arresta il flusso, `local-pending` si dichiara solo come salvato localmente. Usare l'esito della specifica importazione, non uno stato di sync globale.
 - **Account P4:** `importKindeOnlineShare`; anteprima e conferma con grant rilasciati, poi nuova verifica di sessione, revisione, Recovery e business prima di un singolo intento. Il file resta nel browser.
 - Nel trasferimento ospite → account il consenso legale ospite non è trasferibile: `legalConsent` resta quello già associato all'account; per un account nuovo serve una nuova accettazione esplicita.
 

@@ -16,7 +16,7 @@ La **responsabilità funzionale** determina la cartella, mentre il **runner** de
 | Portabilità | `portability/` | Backup, esportazione JSON/CSV e importazione |
 | Schema | `schema/` | Validazione, compatibilità e sanitizzazione |
 | Persistenza | `storage/` | IndexedDB, vault, bozze e recupero |
-| Sincronizzazione | `sync/` | Merge, replica, conflitti e chiavi cloud |
+| Sincronizzazione | `sync/` | Merge fra schede ospite, conflitti e chiavi cloud |
 | Integrazione trasversale | `system/` | Scenari che attraversano più aree funzionali |
 | Ambiente test | `tooling/` | Isolamento e configurazione degli strumenti E2E |
 | Nutrizione | `nutrition/` | Alimenti, pasti, pianificazione e UI |

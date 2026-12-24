@@ -26,7 +26,7 @@
 | Envelope in IndexedDB | Commit locale atomico autenticato | Commit remoto o ricevuta cloud |
 | `local-pending` | Per errori di consegna/trasporto serve la prova del batch durevole e riproducibile secondo [Crash consistency](crash-consistency.md); un blocco preliminare del consenso può invece restituire lo stesso status prima di leggere l'envelope | Lo status da solo non prova l'esistenza di pending né l'assenza di una write cloud: il timeout può seguire un commit |
 | Intento cloud confermato | Ricevuta esatta vincolata a ID e hash dell’intento P4 | Integrità di mesi non compresi nella scansione |
-| `replica-fenced` / `update-required` | Integrità o versione non provata | Permesso di reinizializzare o cancellare archivi |
+| `update-required` o errore di integrità | Integrità o versione non provata | Permesso di reinizializzare o cancellare archivi |
 
 **MUST:** non avanzare fra questi stati sulla base di tempo trascorso, segnali UI o sola rete. La prova di commit/ACK e i failure path restano nel contratto specialistico [Crash consistency](crash-consistency.md).
 
@@ -103,7 +103,7 @@ RAW STORAGE
 
 ### Formati supportati e future evoluzioni
 
-Applicare il fresh start di AGENTS. **La replica D1 non deve leggere, tradurre o backfillare dati pre-lancio né adottare vecchi UID, sessioni, KEK/ADK, revisioni di consenso o journal come dati iniziali.** Le fixture di regressione non sono sorgenti dati. Tutti i nuovi writer usano namespace owner-scoped e formati correnti; chiavi globali pre-lancio non sono sorgenti di recupero né target di purge. Non importare backup V1/V2 o migrare Protocol 1/2 ed Envelope 4: il rifiuto conserva gli originali. Recovery dopo crash, consenso e concorrenza della baseline corrente restano obbligatori.
+Applicare il fresh start di AGENTS. **Il server D1 non deve leggere, tradurre o backfillare dati pre-lancio né adottare vecchi UID, sessioni, KEK/ADK, revisioni di consenso o journal come dati iniziali.** Le fixture di regressione non sono sorgenti dati. Tutti i nuovi writer usano namespace owner-scoped e formati correnti; chiavi globali pre-lancio non sono sorgenti di recupero né target di purge. Non importare backup V1/V2 o migrare Protocol 1/2 ed Envelope 4: il rifiuto conserva gli originali. Recovery dopo crash, consenso e concorrenza della baseline corrente restano obbligatori.
 
 Un documento remoto presente senza marker data/sync correnti è incompatibile; non inventare causalità. Ogni documento effettivamente toccato da semantic write porta i marker correnti, senza una scansione dedicata al solo aggiornamento dei marker.
 
@@ -248,22 +248,19 @@ I boundary bulk — bootstrap, trasferimento ospite, import di condivisioni e re
 
 Per lo stato degli intenti e delle ricevute dell'account consultare il [contratto P4](account-online-sync.md).
 
+Lo store dell'ospite e gli editor restituiscono un `SyncResult` (`src/types.ts`):
+
 | Status | Significato |
 |---|---|
-| `synced` | Tentativo concluso senza pending da consegnare; per un batch account consegnato include conferma remota e ACK locale |
-| `rejected` | `permission-denied`: write rifiutata (autorizzazione, sessione, policy del backend); il client registra il rigetto |
-| `local-pending` | Salvataggio online interrotto o esito ambiguo con operazione completa provata durevole nel journal; oppure blocco preliminare del consenso, senza attestazione implicita di pending. Non concede nuove scritture offline. |
-| `failed` | Errore critico/non sicuro o stato locale incompatibile con un retry affidabile |
+| `synced` | Ospite: archivio cifrato riletto e generazione ancora valida. Non prova una scrittura remota |
+| `local-pending` | Verifica sospesa, per esempio per consenso ospite non scrivibile (`legal-consent-required`). Non è una conferma cloud e non concede scritture offline all'account |
+| `failed` | Errore o stato locale non affidabile |
 
-La classificazione ispeziona solo proprietà proprie degli errori e una catena `cause` limitata. Se restano cause non ispezionate, un codice di rete esterno non basta a classificare l'esito come `local-pending`: serve la prova indipendente del batch ancora durevole, altrimenti l'esito è `failed`. Un `permission-denied` già osservato resta `rejected`, salvo il recupero di un ACK perso con prova indipendente; un rigetto diretto resta sempre `rejected`.
+`update-required` è separato da questi status: indica una versione incompatibile e porta l'intera sessione in fail-closed.
 
-`synced` viene restituito anche per il guest e per un journal già vuoto: da solo non prova una nuova scrittura remota della specifica operazione.
+**MUST:** un salvataggio non confermato non deve mai essere esposto all'utente come riuscito.
 
-`update-required` è intenzionalmente separato da questi status di trasporto: rappresenta incompatibilità di versione e porta l'intera sessione in fail-closed.
-
-**MUST:** una write rifiutata (`rejected`) non deve mai essere esposta all'utente come confermata.
-
-**MUST:** un journal account con dati business non può replicarsi prima di un consenso account valido (`needsLegalUpdate` falso). La sospensione della replica è `local-pending` con motivo `legal-consent-required`, distinto dalla mancanza di rete; eventuali pending già committate restano durevoli; la riapertura segue la riconciliazione trusted e, per pending di una revisione precedente, il recupero separato esplicito previsto da [Consenso salute](health-consent.md). Il consenso della sessione ospite non costituisce consenso dell'account. L'enforcement trusted Worker/D1/Recovery e la revoca server-autorevole richiedono un gate separato e non si considerano risolte da questo controllo client.
+**MUST:** nessun dato business dell'account viene inviato prima di un consenso account valido. Gli intenti già durevoli restano conservati; un cambio di revisione segue la riconciliazione trusted prevista da [Consenso salute](health-consent.md). Il consenso della sessione ospite non costituisce consenso dell'account.
 
 **MUST:** le funzioni di salvataggio devono rigettare se l'accodamento della transazione locale fallisce in maniera critica. Vietato risolvere silenziosamente nel catch.
 
