@@ -25,4 +25,4 @@ Le suite stress `tests/stress/catalog/tier5_adversarial_guest_catalog_*.test.ts`
 
 ## Confini della suite
 
-Questa è integrazione Vitest/jsdom, non Playwright E2E. La persistenza browser/process boundary resta coperta dal gate Playwright già incluso in `verify:m5`; recovery, fuzz e GC restano nelle rispettive suite M2–M4.
+Questa è integrazione Vitest/jsdom, non Playwright E2E. La persistenza browser/process boundary resta coperta dal gate Playwright già incluso in `verify:m5`; fuzz e recovery restano nelle rispettive suite.

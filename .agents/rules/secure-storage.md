@@ -28,7 +28,7 @@ I moduli client della tabella sono in `src/lib/sync/`. Nessuna passphrase, PIN o
 
 | Scenario | Copia eventualmente disponibile | Comportamento richiesto |
 |---|---|---|
-| Rete o backend chiavi indisponibili, vault device già attivo | Envelope e journal cifrati dello stesso profilo | Lavoro locale senza ACK cloud o downgrade plaintext |
+| Rete o backend chiavi indisponibili, vault device già attivo | Envelope e journal cifrati dello stesso profilo | Diario account sospeso fino a nuova verifica online; dati già sigillati conservati, nessun ACK o downgrade plaintext. Ospite invariato |
 | Profilo browser perso, cloud integro e ADK recuperabile dal backend trusted | Solo dati business già sincronizzati | Nuovo accesso con i gate account; bozze e pending esclusivamente locali non recuperabili |
 | KEK globale `CLOUD_ACCOUNT_KEK_V1` persa o cambiata | Ciphertext cloud presente, ADK non recuperabile | Fail-closed; soltanto una copia indipendente verificata della **stessa** KEK può ripristinare la decifratura |
 | Vault device illeggibile o ciphertext alterato | Byte locali esistenti, recuperabilità incerta | Preservare originali; bloccare provisioning, letture e purge non autorizzati |
@@ -64,7 +64,7 @@ Il [trasferimento P4](account-online-sync.md) protegge l'escrow guest, verifica 
 
 ## Recuperabilità nel passaggio ospite→account
 
-Per [P4](account-online-sync.md), proteggere prima del cambio di modalità il vault ospite e l’escrow con DEK indipendente. Il flag locale non attesta trasferimento, consenso o ACK e non autorizza purge. Un’eventuale riapertura riguarda solo la generazione ospite originale, verificata sotto lock, in sola lettura. Client vecchi, crash, input in memoria e Safari/iOS richiedono prove distinte..
+Per [P4](account-online-sync.md), proteggere prima del cambio di modalità il vault ospite e l’escrow con DEK indipendente. Il flag locale non attesta trasferimento, consenso o ACK e non autorizza purge. Un’eventuale riapertura riguarda solo la generazione ospite originale, verificata sotto lock, in sola lettura. Client vecchi, crash, input in memoria e Safari/iOS richiedono prove distinte.
 
 ## Vault locale e provisioning
 
@@ -80,7 +80,7 @@ La seconda copia del wrapped control NON è backup indipendente da IndexedDB/KEK
 
 **MUST:** `localRepository` conserva la singola transazione `idb-keyval.update`, con cifratura e decifratura **sincrone**; `deviceStorage` conserva salvataggi sincroni e namespace `sealed:` separato dai vecchi writer. Ogni ciphertext usa AAD owner/key/version e nonce distinto.
 
-**MUST:** il fresh start non converte più le copie **device-critical plaintext pre-lancio** (`workout`, `timer`, `draft:*`, `workout-intent:*`, ecc.) durante il provisioning: una copia non cifrata sospende l'attivazione senza cancellarla o creare una nuova DEK. Le copie `sealed:` autentiche, il mirror della DEK e lo stato `migrating` rimangono protetti e riprendibili dopo crash. Il provisioning non converte più envelope IndexedDB plaintext pre-lancio: se trova un record senza vault, non lo adotta, non lo modifica e non crea una nuova chiave.
+**MUST:** il fresh start non converte più le copie **device-critical plaintext pre-lancio** (`workout`, `timer`, `draft:*`, ecc.) durante il provisioning: una copia non cifrata sospende l'attivazione senza cancellarla o creare una nuova DEK. Le copie `sealed:` autentiche, il mirror della DEK e lo stato `migrating` rimangono protetti e riprendibili dopo crash. Il provisioning non converte più envelope IndexedDB plaintext pre-lancio: se trova un record senza vault, non lo adotta, non lo modifica e non crea una nuova chiave.
 
 Il gateway IndexedDB ordinario `secureArchiveRepository` richiede il controllo vault `active` e la DEK sbloccata per leggere o aggiornare un envelope: senza vault non restituisce plaintext né avvia scritture, preservando gli eventuali byte preesistenti. Il gateway sincrono `deviceStorage` richiede anch'esso un controllo vault `active` e la DEK sbloccata, sia per letture sia per scritture/cancellazioni; il controllo mancante non autorizza mai una scrittura o lettura plaintext. Una copia preesistente non autenticata o cifrata orfana resta invariata e blocca la lettura/scrittura ordinaria.
 

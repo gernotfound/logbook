@@ -316,13 +316,11 @@ Gli aggiornamenti PWA sono differibili. Prima del reload: flush delle bozze, att
 
 **MUST (CRITICAL, controllo del reload PWA):** il callback `onNeedReload` di Workbox non deve avviare autonomamente una navigazione quando il nuovo service worker prende il controllo. Soltanto il percorso esplicito dell'utente può ricaricare, dopo attivazione verificata e seconda barriera di persistenza immediatamente prima della navigazione. Un'attivazione lenta non equivale a fallimento; chiudere l'avviso durante l'attesa deve annullare il reload differito, anche se il worker si attiva successivamente. La presa di controllo in altre schede non autorizza a ricaricarle senza i rispettivi controlli di durabilità.
 
-## Merge deterministico (Guest → Cloud)
+## Trasferimento ospite → account
 
-Per il [trasferimento ospite P4](account-online-sync.md) proteggere sorgente ed escrow, confermare l’intero trasferimento e rileggerlo. Un merge locale non prova il completamento né autorizza il fitness.
+Per il [trasferimento ospite P4](account-online-sync.md) proteggere sorgente ed escrow, confermare l’intero trasferimento e rileggerlo. Non esiste un merge fra i due archivi: la destinazione deve essere un account nuovo e vuoto, e una destinazione con dati blocca il trasferimento. Il consenso ospite non autorizza il trattamento account.
 
-La policy business di `mergeUserData()` conserva l'unione deduplicata degli array con ID con priorità guest in collisione, il merge per data/ID dei record giornalieri e i valori scalari guest valorizzati. **Eccezione di sicurezza:** `legalConsent` resta quello dell'account; il guest non autorizza il trattamento account. “Guest wins” non dimostra maggiore recenza: verificare implementazione e test prima di cambiarlo. La pianificazione nutrizionale mantiene il proprio conflitto e le regole di origine in [Modello dati](data-model-and-zod.md).
-
-`pendingConflicts.nutritionPlanning` resta un conflitto di prodotto separato dal generic causal merge e non è cloud-root. Il merge guest adotta questi metadati locali attraverso l'opzione esplicita di `commitLocal`, con la revisione dell'envelope osservato e il guard di sessione verificati nello stesso update IndexedDB. Anche un merge dei soli metadati deve diventare durevole e avanzare la revisione locale, senza inventare sequence, clock o operation cloud. Uno snapshot ordinario conserva invece i conflitti della copia durevole corrente: non può cancellare un'alternativa concorrente o ripristinarne una già risolta.
+`pendingConflicts.nutritionPlanning` è un campo solo locale: se è presente nell'archivio ospite il trasferimento si ferma, e un salvataggio account che lo contiene viene rifiutato. La pianificazione nutrizionale segue le regole di origine in [Modello dati](data-model-and-zod.md).
 
 ## Offline e riconnessione
 
