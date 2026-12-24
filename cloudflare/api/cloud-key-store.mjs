@@ -1,3 +1,4 @@
+import { acceptedLegalVersionsSql } from '../sql/accepted-legal-versions.mjs';
 import {
   CloudKeyUnavailableError, wrapCloudAccountDataKey, unwrapCloudAccountDataKey,
 } from './cloud-key-crypto.mjs';
@@ -38,7 +39,7 @@ const ACTIVE_SQL = `
   AND s.status = 'active' AND s.fence_epoch = p.auth_epoch
   AND s.consent_revision >= 1 AND s.consent_revision % 2 = 1
     AND s.erased_before_revision = s.consent_revision - 1
-  AND c.privacy_version = ? AND c.terms_version = ?
+  AND ${acceptedLegalVersionsSql('c')}
   AND NOT EXISTS (SELECT 1 FROM health_erasure_jobs j
     WHERE j.uid = s.uid AND j.status != 'complete')
 `;
@@ -141,7 +142,7 @@ const provisionSql = renewed => `
     AND t.absolute_expires_at_ms > ${NOW}
     AND c.consent_revision = s.consent_revision AND c.over_18_confirmed = 1
     AND c.accepted_at_ms > 0 AND c.accepted_at_ms <= ${NOW}
-    AND c.privacy_version = ? AND c.terms_version = ?
+    AND ${acceptedLegalVersionsSql('c')}
     AND NOT EXISTS (SELECT 1 FROM health_erasure_jobs j
       WHERE j.uid = s.uid AND j.status != 'complete')
     AND NOT EXISTS (SELECT 1 FROM sync_documents d WHERE d.uid = s.uid)

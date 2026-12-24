@@ -11,7 +11,7 @@ const REVIEWED = Object.freeze({
   'api/cloud-key-store.mjs': ['cloud_account_keys'],
   'api/consent-reacceptance.mjs': ['health_consent_acceptances'],
   'api/consent-worker.mjs': [
-    'health_consent_acceptances', 'health_erasure_jobs', 'sync_state', 'sync_subjects',
+    'health_consent_acceptances', 'health_erasure_jobs', 'health_legal_renewals', 'sync_state', 'sync_subjects',
   ],
   'api/logout-worker.mjs': ['auth_sessions'],
   'api/online-session-store.mjs': ['online_sync_receipts', 'sync_documents', 'sync_state', 'online_bulk_documents'],
@@ -56,7 +56,7 @@ const REVIEWED = Object.freeze({
 const REVIEWED_D1_CALLS = Object.freeze({
   'api/cloud-key-store.mjs': [2, 0, 0, 2],
   'api/consent-reacceptance.mjs': [3, 0, 0, 3],
-  'api/consent-worker.mjs': [7, 0, 1, 3],
+  'api/consent-worker.mjs': [8, 0, 1, 3],
   'api/d1-document-store.mjs': [3, 0, 1, 2],
   'api/logout-worker.mjs': [2, 0, 0, 1],
   'api/online-session-store.mjs': [11, 0, 3, 4],
@@ -100,13 +100,13 @@ const REVIEWED_D1_CALLS = Object.freeze({
 // These IDs are change detectors, not proof of runtime authorization.
 // Each Git object ID is stored as five 32-bit words, not as a credential-like hex token.
 const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
-  'api/cloud-key-store.mjs': [2182002996, 48946739, 2758124624, 3788858442, 3382292728],
+  'api/cloud-key-store.mjs': [2078570766, 1780171804, 2344010642, 3958914053, 2594178107],
   'api/consent-reacceptance.mjs': [739399109, 2629074739, 3719289507, 3276545602, 2125467168],
-  'api/consent-worker.mjs': [1010394592, 1785423653, 990979875, 2673170579, 588954903],
+  'api/consent-worker.mjs': [908928816, 2307636156, 3465084433, 310453323, 2538417281],
   'api/d1-document-store.mjs': [2187375936, 681055070, 1482030413, 685575571, 3808472507],
   'api/logout-worker.mjs': [2644622262, 1539395304, 3177572882, 3610191862, 3753433357],
-  'api/online-session-store.mjs': [4040001058, 2758346936, 1619549302, 940529690, 2148069046],
-  'api/online-conversion-store.mjs': [2155523601, 3545626473, 2500410416, 1663871740, 46578537],
+  'api/online-session-store.mjs': [4174284549, 320395604, 1315102614, 3143633246, 651252731],
+  'api/online-conversion-store.mjs': [3116040004, 3210658529, 3783417656, 2584799898, 2406065605],
   'auth/invite-codes.mjs': [2451050660, 674094440, 2275179848, 3158764, 1409406847],
   'auth/kinde-deletion-attempts.mjs': [3032207612, 3134535475, 152552805, 3907871211, 2918721715],
   'auth/kinde-deletion-status.mjs': [580029849, 1923168384, 3712605040, 1485134076, 446452176],
@@ -116,7 +116,7 @@ const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
   'auth/kinde-manual-deletion-http.mjs': [3603719502, 2920723532, 4241785067, 4269797168, 2927508637],
   'auth/kinde-oauth-flow.mjs': [3846449679, 3512487057, 1355025388, 1548475986, 3153023021],
   'auth/kinde-principal-provisioner.mjs': [1629562771, 4103668493, 1533239871, 525606720, 2699238818],
-  'auth/session-gate.mjs': [1426224501, 1220062525, 3578740796, 1044232798, 1015673611],
+  'auth/session-gate.mjs': [2704530891, 3068081404, 885303763, 2450149274, 1237951081],
   'auth/session-issuer.mjs': [2093458276, 3876154855, 2339938293, 4143927697, 624196898],
   'jobs/health-erasure-worker.mjs': [2187876042, 2521567539, 4042684681, 1641721557, 378394439],
   'jobs/invite-codes-operator.mjs': [2371920260, 1370418957, 3554149858, 729006040, 1094243567],
@@ -136,7 +136,7 @@ const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
   'jobs/kinde-operator-erasure.mjs': [2401827478, 3497619295, 589814469, 476311545, 2126179973],
   'recovery/account-erasure-denials.mjs': [2609723004, 2885720246, 1392722934, 616328994, 1214280729],
   'recovery/independent-owner-fence.mjs': [4202721809, 3292987733, 1383741190, 1682734241, 308021875],
-  'recovery/runtime-sync-fence.mjs': [2454728386, 4207884582, 1493160001, 187819510, 3665895991],
+  'recovery/runtime-sync-fence.mjs': [830375472, 1664365672, 2702169958, 2110084567, 4142342175],
   'recovery/renewed-consent-fence.mjs': [921507095, 3595750332, 2498142089, 1868522992, 1519862069],
   'recovery/terminal-erasure-cutoff.mjs': [896059329, 2293893703, 30828955, 3685355061, 3097573905],
 });

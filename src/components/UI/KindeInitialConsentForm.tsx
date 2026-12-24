@@ -11,9 +11,11 @@ export type KindeInitialConsentDecision = {
 /** One form for candidate account sign-up and guest-to-account, with three
  * independent, unprefilled decisions. Guest approval is never inherited. */
 export function KindeInitialConsentForm({
-    busy, onAccept,
+    busy, legalUpdate = false, onAccept,
 }: {
     busy: boolean;
+    /** The same screen again, for an account that accepted earlier texts. */
+    legalUpdate?: boolean;
     onAccept: (decision: KindeInitialConsentDecision) => Promise<void>;
 }) {
     const [over18, setOver18] = useState(false);
@@ -23,8 +25,11 @@ export function KindeInitialConsentForm({
     const termsDetails = useRef<HTMLDetailsElement>(null);
 
     return (
-        <section aria-label="Consenso iniziale">
-            <p>Prima di utilizzare le funzioni fitness, conferma separatamente i seguenti requisiti.</p>
+        <section aria-label={legalUpdate ? 'Nuovi testi legali' : 'Consenso iniziale'}>
+            {legalUpdate ? <>
+                <h2>Privacy e Termini sono cambiati</h2>
+                <p>Leggi i nuovi testi e conferma per continuare. Il diario e tutti i tuoi dati restano come sono.</p>
+            </> : <p>Prima di utilizzare le funzioni fitness, conferma separatamente i seguenti requisiti.</p>}
             <label><input type="checkbox" checked={over18} disabled={busy}
                 onChange={event => setOver18(event.target.checked)} /> Confermo di avere almeno 18 anni.</label>
             <label><input type="checkbox" checked={terms} disabled={busy}

@@ -20,7 +20,7 @@ export const HEALTH_DATA_CLEANUP_TABLES = Object.freeze([
 // Proof and tombstone records are NOT a deletion allowlist.
 export const HEALTH_CHILD_TABLES = Object.freeze([
   'sync_state', 'sync_documents', 'sync_receipts', 'sync_replicas', 'sync_replica_mutations',
-  'health_consent_acceptances', 'health_erasure_jobs', 'health_erasure_finalizations',
+  'health_consent_acceptances', 'health_legal_renewals', 'health_erasure_jobs', 'health_erasure_finalizations',
   'cloud_account_keys', 'cloud_key_issuance',
   'online_sync_receipts', 'online_conversion_receipts', 'online_bulk_documents',
 ]);

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { LegalConsent } from '../../types';
-import { needsLegalUpdate } from '../legalVersions';
+import { LEGAL_VERSIONS } from '../legalVersions';
 import { readBrowserValueStrict, removeBrowserValue, writeBrowserValue } from '../sync/browserStorage';
 import { deviceKey, WORKOUT_GRANT_NAME } from '../sync/deviceStorageKeys';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
@@ -15,12 +15,14 @@ import { captureKindeCandidateSessionFence } from './kindeCandidateClient';
  * renews it; it stops with the session cookie, its deadline, a sign-out, a
  * withdrawn consent, new legal texts or a deleted local archive. */
 const grantSchema = z.strictObject({
-    version: z.literal(1),
+    version: z.literal(2),
     uid: z.string().regex(/^k_[A-Za-z0-9_-]{43}$/),
     fenceEpoch: positive, healthConsentRevision: generation, recoveryGeneration: positive,
     sessionWitness: hash,
     deadline: z.strictObject({ observedAtMs: positive, expiresAtMs: positive, requestWallMs: positive }),
     legalConsent: z.record(z.string(), z.unknown()),
+    // The texts accepted last: `legalConsent` keeps the first ones, as the archive does.
+    acceptedLegal: z.strictObject({ privacy: z.string(), terms: z.string() }),
 });
 type Stored = z.infer<typeof grantSchema>;
 
@@ -45,10 +47,10 @@ function read(owner: string): Stored | null {
 }
 
 export function rememberKindeWorkoutGrant({ uid, fenceEpoch, healthConsentRevision, recoveryGeneration, sessionWitness, deadline, legalConsent }:
-Omit<Stored, 'version' | 'legalConsent'> & { legalConsent: LegalConsent }) {
+Omit<Stored, 'version' | 'legalConsent' | 'acceptedLegal'> & { legalConsent: LegalConsent }) {
     const { observedAtMs, expiresAtMs, requestWallMs } = deadline;
-    const grant = grantSchema.parse({ version: 1, uid, fenceEpoch, healthConsentRevision, recoveryGeneration, sessionWitness,
-        deadline: { observedAtMs, expiresAtMs, requestWallMs }, legalConsent });
+    const grant = grantSchema.parse({ version: 2, uid, fenceEpoch, healthConsentRevision, recoveryGeneration, sessionWitness,
+        deadline: { observedAtMs, expiresAtMs, requestWallMs }, legalConsent, acceptedLegal: LEGAL_VERSIONS });
     writeBrowserValue(deviceKey(WORKOUT_GRANT_NAME, userOwner(uid)), JSON.stringify(grant));
 }
 
@@ -76,7 +78,7 @@ export async function findKindeWorkoutGrant(browserCookies?: () => string): Prom
                 const latest = read(owner);
                 if (!fence.stillCurrent() || latest?.sessionWitness !== sessionWitness || latest.fenceEpoch !== fenceEpoch
                     || latest.healthConsentRevision !== healthConsentRevision || latest.recoveryGeneration !== recoveryGeneration
-                    || needsLegalUpdate(latest.legalConsent as unknown as LegalConsent)) return false;
+                    || latest.acceptedLegal.privacy !== LEGAL_VERSIONS.privacy || latest.acceptedLegal.terms !== LEGAL_VERSIONS.terms) return false;
                 assertNoLocalPurge(owner);
                 const { observedAtMs, expiresAtMs, requestWallMs } = latest.deadline;
                 const elapsed = Date.now() - requestWallMs;

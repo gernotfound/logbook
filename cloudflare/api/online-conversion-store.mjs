@@ -1,3 +1,4 @@
+import { acceptedLegalVersionsSql } from '../sql/accepted-legal-versions.mjs';
 import { parseOnlineConversionFinish, parseOnlineProtocolQuery } from './online-session-contract.mjs';
 import { OnlineCommitConflict } from './online-session-store.mjs';
 import { activeSessionPredicateSql, activeSessionArgs } from '../auth/session-write-fence.mjs';
@@ -17,7 +18,7 @@ const CURRENT = `FROM sync_state h JOIN sync_subjects s ON s.uid=h.uid
   JOIN sync_writable_cloud_key k ON k.uid=s.uid AND k.consent_revision=s.consent_revision
   JOIN auth_sessions t ON t.uid=h.uid AND t.token_hash=?
   WHERE h.uid=? AND s.consent_revision=? AND s.fence_epoch=?
-    AND c.privacy_version=? AND c.terms_version=? AND ${activeSessionPredicateSql}`;
+    AND ${acceptedLegalVersionsSql('c')} AND ${activeSessionPredicateSql}`;
 
 function currentArgs(env, claims) {
   return [claims.sessionHash, claims.uid, claims.healthConsentRevision, claims.fenceEpoch,
@@ -87,7 +88,7 @@ export async function finishOnlineConversion(env,claims,raw,beforeWrite=async()=
         VALUES (?,CASE WHEN ${activeSessionPredicateSql}
           AND EXISTS (SELECT 1 FROM auth_sessions t WHERE t.token_hash=? AND t.csrf_hash=?)
           AND EXISTS (SELECT 1 FROM health_consent_acceptances c WHERE c.uid=? AND c.consent_revision=?
-            AND c.privacy_version=? AND c.terms_version=?)
+            AND ${acceptedLegalVersionsSql('c')})
           THEN ? ELSE '' END,?,?,?,?,?,?,?)
       `).bind(claims.uid,...args,claims.sessionHash,input.sessionWitness,claims.uid,input.consentRevision,
         env.CONSENT_PRIVACY_VERSION,env.CONSENT_TERMS_VERSION,input.conversionId,input.expectedRevision,

@@ -1,6 +1,7 @@
 // Private, read-only Auth service binding for the candidate D1 replica API.
 // Only a future trusted Auth issuer may create/revoke these sessions.
 // This Worker has no public route and cannot mint an identity on request.
+import { acceptedLegalVersionsSql } from '../sql/accepted-legal-versions.mjs';
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
 import { CANDIDATE_PILOT_ATTESTATION_PATH, PUBLIC_FITNESS_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_VALUE, PUBLIC_FITNESS_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../api-route-policy.mjs';
 import { requirePinnedIdentityRecoveryAccess } from '../recovery/account-erasure-denials.mjs';
@@ -153,8 +154,7 @@ async function authorize(request, env) {
     AND s.erased_before_revision = s.consent_revision - 1
       AND accepted.consent_revision = s.consent_revision AND accepted.over_18_confirmed = 1
       AND accepted.accepted_at_ms > 0
-      AND accepted.privacy_version = ?
-      AND accepted.terms_version = ?
+      AND ${acceptedLegalVersionsSql('accepted')}
       AND s.fence_epoch = p.auth_epoch
   `;
   const parameters = identityOnly

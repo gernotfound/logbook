@@ -33,7 +33,7 @@ Guest: consenso e revoca sono locali alla generazione del dispositivo. Account: 
 - **Nel dubbio è sostanziale.** La PR motiva la classificazione. Raggruppare le modifiche sostanziali in una sola versione; mai rimandare la correzione di un testo non più vero.
 - **Redazione:** descrivere dati, luoghi, destinatari, durate ed effetti per la persona, non il funzionamento tecnico delle singole funzioni. La prova di accettazione conserva versione e istante; il testo esatto si ricava da revisione e storia Git.
 
-Limite attuale: un account con consenso attivo e versione precedente può soltanto revocare; il rinnovo descritto sopra non è implementato. Realizzarlo prima di pubblicare una nuova versione con utenti reali. Fonti: [WP260 rev.01, parr. 29–31](https://www.edpb.europa.eu/system/files/2023-09/wp260rev01_en.pdf), [EDPB 05/2020, parr. 81, 84 e 110](https://www.edpb.europa.eu/documents/215_en).
+Rinnovo account (PO 24/12/2026): con il consenso attivo e una versione nuova riappare la stessa schermata di accettazione; `POST /v1/consent/renew` aggiunge una prova immutabile in `health_legal_renewals` (migrazione 0032) per owner, generazione e coppia esatta di versioni. Generazione, sessione, archivio e chiavi non cambiano; `legalConsent` resta la prima accettazione, che il documento cifrato contiene. Una revoca o cancellazione iniziata prevale. Fonti: [WP260 rev.01, parr. 29–31](https://www.edpb.europa.eu/system/files/2023-09/wp260rev01_en.pdf), [EDPB 05/2020, parr. 81, 84 e 110](https://www.edpb.europa.eu/documents/215_en).
 
 Fonti: `src/lib/guestHealthConsent.ts` (gate generazione e consenso guest), `src/lib/sync/guestJournalStatus.ts` (prova durevole). Per endpoint, ricevute, SQL e client Kinde leggere CF-05/06.
 
@@ -45,7 +45,7 @@ La matrice descrive invarianti di prodotto; per stati esatti, guard e ricevute K
 |---|---|---|
 | Primo consenso account non confermato dal backend trusted | Bloccato | Nessun dato inviato; informativa e diritti applicabili disponibili |
 | Consenso account attivo, vault e sessione coerenti | Disponibile solo online dopo readiness trusted; sospesa durante disconnessione, tranne la [sessione di allenamento](device-drafts.md#sessione-di-allenamento-dellaccount-anche-senza-rete) | Salvataggio e recupero degli intenti già durevoli solo con guard sessione/consenso correnti |
-| Consenso account attivo con documenti legali aggiornati | Bloccato | La sessione verificata consente di chiedere la revoca e verificarne lo stato senza accettare i documenti aggiornati |
+| Consenso account attivo con documenti legali aggiornati | Bloccato | Si riapre dopo l’accettazione esplicita dei nuovi testi, senza perdere dati; la sessione verificata consente anche di chiedere la revoca e verificarne lo stato senza accettarli |
 | Revoca locale pendente | Sospeso | Nessuna nuova scrittura fitness; la revoca cloud e il job si riconciliano al ritorno online |
 | Revoca confermata | Sospeso | Job di cancellazione accodato atomicamente; esportazione completa non garantita durante il job |
 | Cancellazione sanitaria in corso | Bloccato | Nessun export dichiarato completo e nessuna riaccettazione che bypassi il job |

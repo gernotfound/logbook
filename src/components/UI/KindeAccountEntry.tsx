@@ -44,7 +44,7 @@ const copy: Record<Exclude<Phase, 'checking' | 'signed-out' | 'consent-required'
     'email-unverified': 'Verifica il tuo indirizzo email tramite Kinde prima di accedere ai dati.',
     'identity-verified': 'Sessione Kinde verificata. L’accesso ai dati, il consenso e la sincronizzazione restano disabilitati fino al collaudo completo.',
     'consent-confirmed': 'Identità e consenso verificati. Il diario non è disponibile in questa modalità.',
-    'legal-update-required': 'Le versioni dei documenti legali non sono più attuali. Le funzioni fitness restano bloccate.',
+    'legal-update-required': 'Il diario si riapre dopo la conferma dei nuovi testi.',
     'consent-suspended': 'Il consenso è revocato o la cancellazione è in corso. Le funzioni fitness sono sospese.',
     'withdrawal-pending': 'La revoca è salvata sul dispositivo, ma lo stato cloud non è ancora verificabile. Le funzioni fitness restano sospese.',
     unavailable: 'Impossibile verificare la sessione in modo sicuro. Nessun dato è stato sbloccato.',

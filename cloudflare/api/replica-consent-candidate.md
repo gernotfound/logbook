@@ -290,3 +290,7 @@ The private API uses `DB`, `RECOVERY_DB`, `AUTH_GATE` and the KEK secret. The fr
 ### SEC-3: nuova accettazione (backend privato distribuito)
 
 `POST /v1/consent/reaccept` usa lo stesso boundary identity-only verificato e CSRF del primo consenso, ma `action: 'accept-new'`, `expectedRevision` pari terminale e nuova acceptance esplicita. Restituisce esclusivamente `{ kind: 'reauthentication-required' }`; nessun grant, chiave o ACK fitness. Lo status della nuova sessione può promuovere il witness esatto dopo preflight ammissione. Withdraw accetta la revisione dispari corrente, non una revisione storica; se la primaria ha committato ma il witness non esiste ancora, arma direttamente blocked. Le migrazioni 0024–0026 e Recovery 0006 sono applicate; il percorso è montato in modalità fitness v2. Consultare la guida operativa e il gate `verify-sec3-d1-migration.mjs release`; non rieseguire migrazioni e non inferire GO o collaudo reale.
+
+### Rinnovo dei testi legali
+
+`POST /v1/consent/renew` usa lo stesso boundary e CSRF, `action: 'accept-legal-update'`, `expectedRevision` dispari corrente e acceptance completa con le versioni pubblicate. Richiede il consenso attivo e il fence Recovery corrispondente; registra la prova in `health_legal_renewals` (0032) e restituisce lo status con `legalRenewal`, lasciando invariata la prima accettazione. Ripetere la richiesta non crea una seconda prova; una revoca iniziata prevale.

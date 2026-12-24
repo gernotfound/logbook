@@ -20,7 +20,7 @@ vi.mock(import('../../lib/auth/kindeCandidateClient'), async importOriginal => (
     observePinnedKindeFitnessAccess: vi.fn(),
 }));
 vi.mock('../../lib/auth/kindeCandidateConsent', () => ({
-    acceptKindeCandidateInitialConsent: vi.fn(),
+    acceptKindeCandidateInitialConsent: vi.fn(), acceptKindeCandidateLegalUpdate: vi.fn(),
 }));
 const deletionNavigation = vi.hoisted(() => ({ prepare: vi.fn(), isCurrent: vi.fn(), request: vi.fn() }));
 vi.mock('../../lib/sync/reloadBarrier', () => ({
