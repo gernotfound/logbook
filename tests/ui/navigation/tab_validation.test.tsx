@@ -15,7 +15,7 @@ import { useLocalStorage } from '../../../src/hooks/useLocalStorage';
 import { useAppNavigation } from '../../../src/hooks/useAppNavigation';
 import { LOCAL_STORAGE_ACTIVE_TAB, LOCAL_STORAGE_TRAINING_TAB } from '../../../src/constants';
 import { ownerUiPreferenceKey } from '../../../src/lib/uiPreferenceKeys';
-import { refreshHealthConsent } from '../../../src/lib/healthConsent';
+import { subscribeHealthConsent } from '../../../src/lib/healthConsent';
 const accountTabKey = ownerUiPreferenceKey('guest', LOCAL_STORAGE_ACTIVE_TAB);
 
 describe('R4: Tab Zod Schema & LocalStorage Fallback Resilience (ARCH-05)', () => {
@@ -194,9 +194,11 @@ describe('R4: Tab Zod Schema & LocalStorage Fallback Resilience (ARCH-05)', () =
         it('issues only one consent check when focus returns to a mounted App', async () => {
             renderWithProviders(<App />);
             await screen.findByRole('button', { name: /^home$/i });
-            const beforeFocus = vi.mocked(refreshHealthConsent).mock.calls.length;
+            const refreshed = vi.fn();
+            const unsubscribe = subscribeHealthConsent(refreshed);
             await act(async () => { window.dispatchEvent(new Event('focus')); });
-            await waitFor(() => expect(vi.mocked(refreshHealthConsent).mock.calls.length).toBe(beforeFocus + 1));
+            await waitFor(() => expect(refreshed).toHaveBeenCalledOnce());
+            unsubscribe();
         });
 
         it('never adopts legacy or another account navigation preferences', async () => {

@@ -1,9 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { documentMockStore } from '../setup';
 import { prepareUnlockedTestArchive } from '../secureVaultFixture';
 import { readDeviceValueStrict, writeDeviceValue } from '../../src/lib/sync/deviceStorage';
 import { DeviceWorkoutCorruptError, getInitialLocalWorkout } from '../../src/store/slices/createWorkoutSlice';
-import { sealTestCloudFixture, testCloudKey } from '../testUtils';
 import {
     UserDataSchema, MacroTargetSchema, MacroRatioSchema, MacroBoostSchema,
     PartialMacroTargetSchema, ExerciseSetSchema, RoutineExerciseSchema,
@@ -43,31 +41,6 @@ describe('Zod Schema Resilience & Defensive Catches', () => {
             expect(parsed.activeWorkout).toBeNull();
         });
 
-        it('rejects lossy Documenti root data during real DB.loadCloudPayload', async () => {
-            const rootPath = 'users/test-user-id';
-            const original = documentMockStore[rootPath];
-            const cloudRoot = {
-                _schemaVersion: 1,
-                _sync: {
-                    protocolVersion: 3, clock: {}, fields: {},
-                    writer: { slot: 's00', replicaId: 'replica-test', generation: 1, seq: 0 },
-                },
-                profile: { height: 175 },
-                routines: 'corrupted string',
-            };
-            const encryptedRoot = sealTestCloudFixture(cloudRoot);
-            documentMockStore[rootPath] = encryptedRoot;
-            try {
-                await expect(DB.loadCloudPayload({ cloudKey: testCloudKey() })).rejects.toThrow(/dati cloud non validi/i);
-                expect(vi.mocked(getDocFromServer).mock.calls.some(([ref]) =>
-                    (ref as { path?: string }).path === rootPath
-                )).toBe(true);
-                expect(documentMockStore[rootPath]).toBe(encryptedRoot);
-            } finally {
-                if (original === undefined) delete documentMockStore[rootPath];
-                else documentMockStore[rootPath] = original;
-            }
-        });
     });
 
     describe('Individual Schema Export Checks', () => {

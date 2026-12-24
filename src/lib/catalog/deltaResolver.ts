@@ -234,35 +234,6 @@ export function createFoodOverride(
 }
 
 /**
- * Symmetrically merges two CatalogOverrides objects without data loss.
- */
-export function mergeCatalogOverrides(
-    a?: CatalogOverrides | null,
-    b?: CatalogOverrides | null
-): CatalogOverrides {
-    const overridesA = a || {};
-    const overridesB = b || {};
-
-    const hiddenExA = Array.isArray(overridesA.hiddenExerciseIds) ? overridesA.hiddenExerciseIds : [];
-    const hiddenExB = Array.isArray(overridesB.hiddenExerciseIds) ? overridesB.hiddenExerciseIds : [];
-    const hiddenFoodA = Array.isArray(overridesA.hiddenFoodIds) ? overridesA.hiddenFoodIds : [];
-    const hiddenFoodB = Array.isArray(overridesB.hiddenFoodIds) ? overridesB.hiddenFoodIds : [];
-
-    return {
-        exercises: {
-            ...(overridesA.exercises && typeof overridesA.exercises === 'object' ? overridesA.exercises : {}),
-            ...(overridesB.exercises && typeof overridesB.exercises === 'object' ? overridesB.exercises : {}),
-        },
-        foods: {
-            ...(overridesA.foods && typeof overridesA.foods === 'object' ? overridesA.foods : {}),
-            ...(overridesB.foods && typeof overridesB.foods === 'object' ? overridesB.foods : {}),
-        },
-        hiddenExerciseIds: Array.from(new Set([...hiddenExA, ...hiddenExB])),
-        hiddenFoodIds: Array.from(new Set([...hiddenFoodA.map(String), ...hiddenFoodB.map(String)])),
-    };
-}
-
-/**
  * Splits an effective library array into user custom exercises
  * and catalog overrides by cross-referencing with the global catalog.
  */

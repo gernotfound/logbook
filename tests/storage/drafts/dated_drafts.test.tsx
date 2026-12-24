@@ -8,6 +8,7 @@ import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import {
     DatedDraftConflictError, readFencedDatedDraft, readFencedDatedDraftImage, writeFencedDatedDraft,
 } from '../../../src/lib/sync/datedDraftEpoch';
+import { readDatedWriterEvidence } from '../../../src/lib/sync/datedDraftWriterIntent';
 import { withdrawGuestHealthConsent } from '../../../src/lib/healthConsent';
 import { installDatedDraftFixtures } from './datedDraftFixtures';
 

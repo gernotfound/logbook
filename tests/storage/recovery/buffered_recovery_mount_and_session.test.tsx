@@ -167,7 +167,7 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
         view.unmount();
     });
 
-    it('never moves a mounted guest draft to a newly authenticated owner', async () => {
+    it('never rewrites a mounted guest draft after its session ended', async () => {
         // An input event may arrive before an old editor unmounts during login.
         localStorage.setItem('logbook_is_guest', 'true');
         localStorage.setItem(GUEST_SESSION_KEY, 'buffered-draft-guest-generation');
@@ -184,15 +184,13 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
         expect(sealedOriginal).toMatch(/^tlb-sealed:v1:/);
         expect(readBufferedDraftSnapshot(guestName, 'guest').value).toBe('guest note');
 
+        // The shared store only ever serves guests: ending the session is enough
+        // to turn a late input event into a refused write.
         localStorage.removeItem('logbook_is_guest');
         invalidateSession();
-        const newOwner = captureSession().owner;
-        expect(newOwner).toMatch(/^user:/);
-        const otherKey = deviceKey(`draft:buffered:${kind}:stable-draft`, newOwner);
 
         fireEvent.change(editor(), { target: { value: 'late edit' } });
         expect(localStorage.getItem(sealedGuestKey)).toBe(sealedOriginal);
-        expect(localStorage.getItem(otherKey)).toBeNull();
         expect(onChange).not.toHaveBeenCalled();
         expect(useAppStore.getState().saveError).toMatch(/bozza non ancora protetta/i);
         view.unmount();

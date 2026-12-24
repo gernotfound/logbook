@@ -3,7 +3,7 @@ import { get } from 'idb-keyval';
 import { act, renderHook } from '@testing-library/react';
 import { UserDataSchema } from '../../src/lib/schema';
 import { calculateLoggedMealTotals } from '../../src/lib/nutrition/calculateLoggedMealTotals';
-import { activateGuestSession, captureSession, GUEST_SESSION_KEY, invalidateSession } from '../../src/lib/sync/session';
+import { captureSession } from '../../src/lib/sync/session';
 import { initializeLocal, readLocal } from '../../src/lib/sync/localRepository';
 import { prepareUnlockedTestArchive } from '../secureVaultFixture';
 import { lockAllVaults } from '../../src/lib/sync/secureArchiveSession';
@@ -14,9 +14,6 @@ import type { UserData } from '../../src/types';
 import { evaluateGuestJournal } from '../../src/lib/sync/guestJournalStatus';
 
 const DATE = '2026-09-14';
-// This Account Auth test double supports a writable currentUser seam;
-// its complete production User interface is not represented by the fixture.
-const authFixture = auth as unknown as { currentUser: { uid: string } | null };
 const parse = (value: unknown) => UserDataSchema.parse(value) as unknown as UserData;
 
 function fixture(): UserData {
@@ -52,11 +49,10 @@ async function runMutation(action: () => Promise<unknown>) {
 beforeEach(async () => {
     useAppStore.getState().resetStore();
     vi.clearAllMocks();
-    authFixture.currentUser = { uid: 'nutrition-hardening-user' };
     vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: true, status: 'synced' });
     useAppStore.setState({
         userData: fixture(),
-        dataOwner: 'user:nutrition-hardening-user',
+        dataOwner: 'guest',
         localWorkout: null,
         syncing: false,
         saveError: null,
@@ -64,44 +60,28 @@ beforeEach(async () => {
         compatibilityStatus: 'ok',
         compatibilityError: null,
     });
-    const owner = 'user:nutrition-hardening-user';
+    const owner = 'guest';
     await prepareUnlockedTestArchive(owner);
     await initializeLocal(owner, useAppStore.getState().userData!);
 });
 afterEach(() => lockAllVaults());
 
-describe('M5 nutrition account flow through useNutritionMeals', () => {
-    it('writes current nutrition only to the active guest archive, not the previous account owner', async () => {
-        const previousUser = authFixture.currentUser;
-        const guestSessionId = 'chat14-nutrition-guest';
-        try {
-            authFixture.currentUser = null;
-            localStorage.setItem('logbook_is_guest', 'true');
-            localStorage.setItem(GUEST_SESSION_KEY, guestSessionId);
-            activateGuestSession(guestSessionId);
-            const guestData = fixture();
-            const previousArchiveBytes = await get('logbook:v2:user:nutrition-hardening-user');
-            expect(previousArchiveBytes).toMatch(/^tlb-sealed:v1:/);
-            await prepareUnlockedTestArchive('guest');
-            await initializeLocal('guest', guestData);
-            useAppStore.setState({ userData: guestData, dataOwner: 'guest' });
-            expect(captureSession().owner).toBe('guest');
+describe('M5 nutrition guest flow through useNutritionMeals', () => {
+    it('writes current nutrition only to the active guest archive, never to another owner on the device', async () => {
+        const other = 'user:nutrition-hardening-user';
+        await prepareUnlockedTestArchive(other);
+        await initializeLocal(other, fixture());
+        const otherBytes = await get(`logbook:v2:${other}`);
+        expect(otherBytes).toMatch(/^tlb-sealed:v1:/);
+        await prepareUnlockedTestArchive('guest');
 
-            const { result } = renderHook(() => useNutritionMeals(DATE));
-            await runMutation(() => result.current.addFood(requiredFixtureFood(guestData, 'food-rice'), 'Pranzo'));
-            const guestArchive = await readLocal('guest');
-            expect(guestArchive?.data.nutrition?.[DATE]?.meals?.[0]).toMatchObject({
-                name: 'Riso Basmati', foodId: 'food-rice', meal: 'Pranzo',
-            });
-            // The guest session cannot unlock the former account. Compare
-            // authenticated storage bytes instead of reading without authorization.
-            expect(await get('logbook:v2:user:nutrition-hardening-user')).toBe(previousArchiveBytes);
-        } finally {
-            authFixture.currentUser = previousUser;
-            localStorage.removeItem('logbook_is_guest');
-            localStorage.removeItem(GUEST_SESSION_KEY);
-            invalidateSession();
-        }
+        const { result } = renderHook(() => useNutritionMeals(DATE));
+        await runMutation(() => result.current.addFood(requiredFixtureFood(fixture(), 'food-rice'), 'Pranzo'));
+        expect((await readLocal('guest'))?.data.nutrition?.[DATE]?.meals?.[0]).toMatchObject({
+            name: 'Riso Basmati', foodId: 'food-rice', meal: 'Pranzo',
+        });
+        // Compare authenticated storage bytes: a guest never opens an account archive.
+        expect(await get(`logbook:v2:${other}`)).toBe(otherBytes);
     });
 
     it('keeps meal identities distinct across same-timestamp edits, deletes and durable readback', async () => {

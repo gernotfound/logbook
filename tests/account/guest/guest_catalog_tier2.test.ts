@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { set as idbSet } from 'idb-keyval';
 
-import { TestDB as DB } from '../../testUtils';
 import {
     getCachedCatalog,
     getSeedCatalog,
@@ -25,7 +24,6 @@ describe('Integration Suite: Guest Mode & Global Catalog Resolution', () => {
             delete idbStore[key];
         }
         await clearCatalogCache();
-        DB.resetCache();
         useAppStore.getState().resetStore();
     });
 

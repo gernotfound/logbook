@@ -79,7 +79,7 @@ describe('PWA encrypted storage', () => {
       expect(useAppStore.getState().syncing).toBe(false);
       expect(useAppStore.getState().userData).toBeNull();
       expect(idbStore['logbook:v2:guest']).toMatch(/^tlb-sealed:v1:/);
-      expect((await readLocal('guest'))?.pending).toHaveLength(1);
+      expect((await readLocal('guest'))?.data.profile?.height).toBe('171');
 
       await Promise.all([canceled, p2]);
       await vi.advanceTimersByTimeAsync(1500);
@@ -108,13 +108,9 @@ describe('PWA encrypted storage', () => {
       expect(sealed).not.toContain('session-123');
       expect(localStorage.getItem(deviceKey('workout'))).toBeNull();
       expect(JSON.parse(readDeviceValueStrict('workout')!)).toMatchObject({
-        __logbookWorkoutSnapshot: 1, owner: 'guest', consentRevision: 1,
-        workout: { id: 'session-123' },
+        id: 'session-123',
       });
 
-      await DB.purgeAllLocalUserData();
-      useAppStore.getState().resetStore();
-      expect(localStorage.getItem(protectedDeviceKey('workout'))).toBeNull();
     });
 
     test('parseInitialUserData rejects invalid inputs and sanitizes partial objects', () => {

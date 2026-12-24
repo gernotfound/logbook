@@ -9,9 +9,12 @@ import { useDialogStore } from '../../../src/store/useDialogStore';
 import { isVaultUnlocked, readVaultControl } from '../../../src/lib/sync/secureArchiveSession';
 import { purgeGuestLocalData } from '../../../src/lib/db/guestLocalPurge';
 
+// The shared setup already loaded the provider with the real purge.
+vi.hoisted(() => vi.resetModules());
 vi.mock('../../../src/lib/db/guestLocalPurge', () => ({ purgeGuestLocalData: vi.fn(async () => {}) }));
-import { releaseLegacyTestIdentityReader } from '../../setup';
-import { activateGuestSession, captureSession, GUEST_REVOCATION_KEY, GUEST_SESSION_KEY, isActiveGuestSession, storageOwner } from '../../../src/lib/sync/session';
+import {
+    activateGuestSession, GUEST_REVOCATION_KEY, GUEST_SESSION_KEY, invalidateSession, isActiveGuestSession, storageOwner,
+} from '../../../src/lib/sync/session';
 
 function restoreGuest(id: string) {
     localStorage.setItem('logbook_is_guest', 'true');
@@ -25,7 +28,7 @@ const wrapper = ({ children }: { children: React.ReactNode }) =>
 
 describe('Kinde-first guest provider: no legacy account activation', () => {
     beforeEach(() => {
-        releaseLegacyTestIdentityReader();
+        invalidateSession();
         localStorage.clear();
         useAppStore.getState().resetStore();
         vi.clearAllMocks();
@@ -37,8 +40,6 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         const { result } = renderHook(() => useAuth(), { wrapper });
         expect(result.current.isGuest).toBe(false);
         expect(isActiveGuestSession()).toBe(false);
-        expect(result.current.currentUser).toBeNull();
-        expect(onAuthStateChanged).not.toHaveBeenCalled();
     });
 
     it('activates an actual guest vault under the public provider without installing an account owner', async () => {
@@ -52,59 +53,11 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         expect(readVaultControl('guest')).not.toBeNull();
         expect(useAppStore.getState().dataOwner).toBe('guest');
         expect(useAppStore.getState().userData).not.toBeNull();
-        expect(result.current.currentUser).toBeNull();
-        expect(authenticatedIdentitySource.hasReader()).toBe(false);
-        expect(onAuthStateChanged).not.toHaveBeenCalled();
     });
 
     it('shows no authenticated fitness user and never subscribes to Account Auth', () => {
         const { result } = renderHook(() => useAuth(), { wrapper });
-        expect(result.current.currentUser).toBeNull();
         expect(result.current.isGuest).toBe(false);
-        expect(result.current.loading).toBe(false);
-        expect(onAuthStateChanged).not.toHaveBeenCalled();
-    });
-
-    it('does not adopt a persisted Account user as the owner of a Kinde-first session', () => {
-        const previousUser = auth.currentUser;
-        (auth as { currentUser: unknown }).currentUser = { uid: 'retired-account-uid' };
-        try {
-            const { result } = renderHook(() => useAuth(), { wrapper });
-            expect(result.current.currentUser).toBeNull();
-            expect(authenticatedIdentitySource.readUid()).toBeNull();
-            localStorage.setItem('logbook_authenticated_owner', 'user:retired-account-uid');
-            expect(storageOwner()).toBe('guest');
-            expect(localStorage.getItem('logbook_authenticated_owner')).toBe('user:retired-account-uid');
-            expect(captureSession().owner).toBe('guest');
-            expect(onAuthStateChanged).not.toHaveBeenCalled();
-        } finally {
-            (auth as { currentUser: unknown }).currentUser = previousUser;
-        }
-    });
-
-    it('does not treat a corrupt historical owner hint as safe guest absence', () => {
-        renderHook(() => useAuth(), { wrapper });
-        localStorage.setItem('logbook_authenticated_owner', 'user:invalid/owner');
-        expect(() => storageOwner()).toThrow('Owner autenticato locale non valido');
-        expect(localStorage.getItem('logbook_authenticated_owner')).toBe('user:invalid/owner');
-        expect(authenticatedIdentitySource.hasReader()).toBe(false);
-    });
-
-    it('rejects legacy sign-in and registration rather than silently treating them as Kinde credentials', async () => {
-        const { result } = renderHook(() => useAuth(), { wrapper });
-        await expect(result.current.loginWithEmail('tester@example.invalid', 'not-a-password'))
-            .rejects.toThrow('Kinde');
-        await expect(result.current.registerWithEmail('tester@example.invalid', 'not-a-password'))
-            .rejects.toThrow('Kinde');
-        await expect(result.current.retryGuestMigration()).rejects.toThrow('Kinde');
-        await expect(result.current.login()).rejects.toThrow('Kinde');
-        await expect(result.current.linkGoogleAccount()).rejects.toThrow('Kinde');
-        await expect(result.current.resendEmailVerification()).rejects.toThrow('Kinde');
-        await expect(result.current.refreshEmailVerification()).rejects.toThrow('Kinde');
-        await expect(result.current.continueUnverifiedLocally()).rejects.toThrow('Kinde');
-        expect(result.current.currentUser).toBeNull();
-        expect(result.current.isGuest).toBe(false);
-        expect(onAuthStateChanged).not.toHaveBeenCalled();
     });
 
     it('restores only the exact active guest generation and fences cross-tab revocation', () => {
@@ -116,9 +69,7 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
             window.dispatchEvent(new StorageEvent('storage', { key: GUEST_REVOCATION_KEY }));
         });
         expect(result.current.isGuest).toBe(false);
-        expect(result.current.currentUser).toBeNull();
         expect(localStorage.getItem(GUEST_REVOCATION_KEY)).toBe('other-tab-revoked');
-        expect(onAuthStateChanged).not.toHaveBeenCalled();
     });
 
     it('rechecks a replaced guest generation on focus without deleting the new session', () => {
@@ -131,12 +82,10 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         act(() => { window.dispatchEvent(new Event('focus')); });
 
         expect(result.current.isGuest).toBe(false);
-        expect(result.current.currentUser).toBeNull();
         expect(purge).not.toHaveBeenCalled();
         expect(localStorage.getItem(GUEST_SESSION_KEY)).toBe('fresh-remote-generation');
         expect(localStorage.getItem('logbook_is_guest')).toBe('true');
         expect(localStorage.getItem(GUEST_REVOCATION_KEY)).toBeNull();
-        expect(onAuthStateChanged).not.toHaveBeenCalled();
     });
 
     it('preserves a guest session when the logout confirmation is declined', async () => {
@@ -269,7 +218,6 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         expect(localStorage.getItem('logbook_is_guest')).toBeNull();
         expect(purge).toHaveBeenCalledOnce();
         expect(purge).toHaveBeenCalledWith();
-        expect(onAuthStateChanged).not.toHaveBeenCalled();
     });
 
     it('keeps the durable revocation fence and reports an incomplete physical purge', async () => {
@@ -289,7 +237,6 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         expect(localStorage.getItem(GUEST_SESSION_KEY)).toBe('guest-purge-failure');
         expect(localStorage.getItem('logbook_is_guest')).toBe('true');
         expect(useAppStore.getState().userData).toBeNull();
-        expect(onAuthStateChanged).not.toHaveBeenCalled();
     });
 
     it('refuses guest deletion without cross-tab Web Locks instead of purging unsafely', async () => {
@@ -312,7 +259,6 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         expect(localStorage.getItem(GUEST_REVOCATION_KEY)).toBeNull();
         expect(localStorage.getItem(GUEST_SESSION_KEY)).toBe('guest-locks-unavailable');
         expect(localStorage.getItem('logbook_is_guest')).toBe('true');
-        expect(onAuthStateChanged).not.toHaveBeenCalled();
     });
 
     it('clears stale guest memory without purging an archive replaced by another tab', async () => {

@@ -5,7 +5,7 @@ import { KINDE_ENDED_SESSION_HINT, matchesKindeEndedSession, rememberKindeEndedS
 import type { KindeSessionContext } from './kinde_session_runtime_boundary.test';
 
 export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
-    const { verified, host, Observer, readKindeCandidateIdentity, readKindeCandidateAccess, revokeKindeCandidateSession, submitKindeHostedSignIn, authenticatedIdentitySource, usePWAInstall, KindeAccountEntry, activateGuestSession, GUEST_SESSION_KEY } = ctx;
+    const { verified, host, Observer, readKindeCandidateIdentity, readKindeCandidateAccess, revokeKindeCandidateSession, submitKindeHostedSignIn, usePWAInstall, KindeAccountEntry, activateGuestSession, GUEST_SESSION_KEY } = ctx;
 
     it('offers a deferred PWA install gesture on the signed-out entry without granting fitness', async () => {
         const promptInstall = vi.fn(async () => {});
@@ -16,7 +16,6 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         fireEvent.click(await screen.findByRole('button', { name: 'Installa TheLogBook' }));
         expect(promptInstall).toHaveBeenCalledTimes(1);
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
-        expect(authenticatedIdentitySource.readUid()).toBeNull();
     });
      it('shows the iOS installation instruction without a fake browser prompt', async () => {
         vi.mocked(usePWAInstall).mockReturnValue({
@@ -32,11 +31,9 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         render(<><Observer /><KindeAccountEntry identityOnly /></>, { wrapper: host });
         await screen.findByText(/Sessione Kinde verificata/);
         expect(screen.getByTestId('kinde-presence').textContent)
-            .toBe('identity-verified|fitness-blocked|not-guest');
+            .toBe('identity-verified|not-guest');
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
-        expect(authenticatedIdentitySource.hasReader()).toBe(false);
-        expect(authenticatedIdentitySource.readUid()).toBeNull();
         expect(submitKindeHostedSignIn).not.toHaveBeenCalled();
     });
      it('invalidates the shared identity on a replacement cookie without installing an account owner', async () => {
@@ -48,9 +45,8 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         await act(async () => { window.dispatchEvent(new Event('focus')); });
         await screen.findByRole('button', { name: 'Accedi al tuo account' });
         expect(screen.getByTestId('kinde-presence').textContent)
-            .toBe('signed-out|fitness-blocked|not-guest');
+            .toBe('signed-out|not-guest');
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
-        expect(authenticatedIdentitySource.readUid()).toBeNull();
     });
      it('returns to sign-in when the server rejects an unchanged local cookie', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValueOnce(verified)
@@ -60,9 +56,8 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         await act(async () => { window.dispatchEvent(new Event('focus')); });
         await screen.findByText('La sessione è terminata. Accedi nuovamente per continuare.');
         expect(screen.getByTestId('kinde-presence').textContent)
-            .toBe('signed-out|fitness-blocked|not-guest');
+            .toBe('signed-out|not-guest');
         expect(revokeKindeCandidateSession).not.toHaveBeenCalled();
-        expect(authenticatedIdentitySource.readUid()).toBeNull();
     });
     it('remembers only a confirmed logout witness, not a credential or a replacement session', async () => {
         vi.stubGlobal('crypto', webcrypto);
@@ -97,14 +92,12 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
             vi.mocked(readKindeCandidateIdentity).mockRejectedValue(new Error('offline'));
             const { unmount } = render(<KindeAccountEntry identityOnly onLocalGuest={vi.fn(async () => {})} />, { wrapper: host });
             await screen.findByRole('button', { name: /Continua senza account/ });
-            expect(authenticatedIdentitySource.readUid()).toBeNull();
             expect(readKindeCandidateAccess).not.toHaveBeenCalled();
             unmount();
             ctx.setCsrf('B'.repeat(42) + 'A');
             render(<KindeAccountEntry identityOnly onLocalGuest={vi.fn(async () => {})} />, { wrapper: host });
             await screen.findByRole('button', { name: 'Riprova la verifica' });
             expect(screen.queryByRole('button', { name: /Continua senza account/ })).toBeNull();
-            expect(authenticatedIdentitySource.readUid()).toBeNull();
         } finally { vi.unstubAllGlobals(); }
     });
      it('keeps the guest archive local and performs no Kinde request while the guest is active', async () => {
@@ -113,10 +106,9 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         activateGuestSession('guest-runtime-session');
         render(<Observer />, { wrapper: host });
         await waitFor(() => expect(screen.getByTestId('kinde-presence').textContent)
-            .toBe('guest-blocked|fitness-blocked|local-guest'));
+            .toBe('guest-blocked|local-guest'));
         expect(readKindeCandidateIdentity).not.toHaveBeenCalled();
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
-        expect(authenticatedIdentitySource.readUid()).toBeNull();
     });
      it('uses one session revocation and then publishes only signed-out, never a fitness user', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValueOnce(verified)
@@ -132,9 +124,8 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         }));
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
         expect(screen.getByTestId('kinde-presence').textContent)
-            .toBe('signed-out|fitness-blocked|not-guest');
+            .toBe('signed-out|not-guest');
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
-        expect(authenticatedIdentitySource.hasReader()).toBe(false);
     });
      it('blocks a second logout while the Kinde session revocation is still pending', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValueOnce(verified)
@@ -154,15 +145,14 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
             fireEvent.click(button);
             expect(revokeKindeCandidateSession).toHaveBeenCalledTimes(1);
             expect(screen.getByTestId('kinde-presence').textContent)
-                .toBe('identity-verified|fitness-blocked|not-guest');
+                .toBe('identity-verified|not-guest');
         } finally {
             release();
         }
         await screen.findByRole('button', { name: 'Accedi al tuo account' });
         expect(revokeKindeCandidateSession).toHaveBeenCalledTimes(1);
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
-        expect(authenticatedIdentitySource.hasReader()).toBe(false);
         expect(screen.getByTestId('kinde-presence').textContent)
-            .toBe('signed-out|fitness-blocked|not-guest');
+            .toBe('signed-out|not-guest');
     });
 }

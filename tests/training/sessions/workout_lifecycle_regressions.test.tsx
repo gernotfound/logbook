@@ -1,4 +1,3 @@
-import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { useAppStore } from '../../../src/store/useAppStore';
@@ -10,10 +9,9 @@ import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
 import { readWorkoutRecoveryDraft, writeWorkoutRecoveryDraft } from '../../../src/lib/sync/workoutRecoveryDraft';
 import PreSessionCheckIn from '../../../src/components/Training/PreSessionCheckIn';
 
-import WorkoutTimer from '../../../src/components/Training/WorkoutTimer';
 import { useWorkoutSession } from '../../../src/hooks/useWorkoutSession';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
-import { localStorageMock, renderWithProviders } from '../../setup';
+import { localStorageMock } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import {
     installWorkoutLifecycleFixture, owner, renderOwnedWorkoutSession, workout, userData,
@@ -135,25 +133,10 @@ describe('Workout lifecycle durable recovery regressions', () => {
             .getAttribute('aria-valuenow')).toBe('0');
     });
 
-    it('blocks pre-launch plaintext timer at vault readiness without deleting its only copy', async () => {
-        const key = deviceKey('timer', owner);
-        const original = '{bad-json';
-        localStorage.setItem(key, original);
-        renderWithProviders(<React.StrictMode><WorkoutTimer /></React.StrictMode>);
-        // Unsupported plaintext is refused during authenticated vault readiness,
-        // before React can hydrate it or treat it as a current timer snapshot.
-        const dialog = await screen.findByRole('alertdialog', { name: 'Archivio locale temporaneamente non disponibile' });
-        expect(dialog.textContent).toContain('I dati originali sono conservati');
-        expect(localStorage.getItem(key)).toBe(original);
-        expect(localStorage.getItem(protectedDeviceKey('timer', owner))).toBeNull();
-    });
-
-    it('quarantines legacy readiness of an erased consent epoch without beginning a new workout', async () => {
-        const marker = `logbook:v2:${owner}:health-consent-generation`;
+    it('quarantines unsealed plaintext readiness without beginning a new workout', async () => {
         const key = deviceKey('draft:pre-session:old-checkin', owner);
         const original = '{"energy":4,"stress":2}';
         localStorage.setItem(key, original);
-        localStorage.setItem(marker, '3');
         const onStart = vi.fn(async () => true);
         render(<PreSessionCheckIn workoutId="old-checkin" onStart={onStart} onCancel={vi.fn(async () => true)} />);
         await waitFor(() => expect(useAppStore.getState().localPersistenceBlocked).toBe(true));

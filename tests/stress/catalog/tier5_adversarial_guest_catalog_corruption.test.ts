@@ -1,13 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-import { TestDB as DB } from '../../testUtils';
 import { clearCatalogCache } from '../../../src/lib/catalog/catalogService';
 import {
-    resolveEffectiveExercises,
-    resolveEffectiveFoods,
-    mergeCatalogOverrides,
-    extractCustomExercisesAndOverrides,
-    extractCustomFoodsAndOverrides
+    resolveEffectiveExercises, resolveEffectiveFoods, extractCustomExercisesAndOverrides, extractCustomFoodsAndOverrides,
 } from '../../../src/lib/catalog/deltaResolver';
 import { CatalogOverridesSchema } from '../../../src/lib/schema';
 import { useAppStore } from '../../../src/store/useAppStore';
@@ -15,30 +10,13 @@ import { clearSyncTimers } from '../../../src/store/slices/createSyncSlice';
 import { idbStore } from '../../setup';
 
 
-vi.mock('../../../src/lib/sync/session', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/lib/sync/session')>('../../../src/lib/sync/session');
-    return {
-        ...actual,
-        storageOwner: () => {
-            let guest = false;
-            try { guest = localStorage.getItem('logbook_is_guest') === 'true'; } catch {}
-            return !guest ? 'guest' : 'guest';
-        }
-    };
-});
-
 describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
     beforeEach(async () => {
         vi.clearAllMocks();
         clearSyncTimers();
         localStorage.clear();
         for (const k in idbStore) delete idbStore[k];
-        vi.mocked(doc).mockImplementation((_db: any, ...parts: string[]) => ({
-            path: parts.join('/'),
-            toString: () => parts.join('/')
-        } as any));
         await clearCatalogCache();
-        DB.resetCache();
         useAppStore.getState().resetStore();
     });
 
@@ -122,44 +100,6 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
             expect(chicken?.carbs).toBe(0);
             expect(chicken?.fat).toBe(1.9);
             expect(chicken?.kcal).toBe(106);
-
-            // Symmetrical merge of hostile overrides
-            expect(() => mergeCatalogOverrides(hostileOverrides, {})).not.toThrow();
-            const merged = mergeCatalogOverrides(hostileOverrides, {});
-            expect((merged as any).admin).toBeUndefined();
-            expect(({} as any).admin).toBeUndefined();
-        });
-
-        it('T5.4.2: Hostile/corrupted UserData objects in mergeUserData run cleanly through UserDataSchema', () => {
-            const corruptedCloud: any = {
-                profile: 'not an object',
-                library: 'invalid_array',
-                routines: 99999,
-                history: [null, undefined, { id: 'h1', date: '2026-08-23' }],
-                nutrition: 'not a record',
-                customFoods: false,
-                catalogOverrides: 'corrupted'
-            };
-
-            const corruptedGuest: any = {
-                profile: { name: 12345, weight: 'invalid_weight' },
-                library: [{ id: 'valid_guest_ex', name: 'Guest Ex', setsCount: 3, sets: [] }, null],
-                customFoods: [{ id: 'valid_guest_food', name: 'Guest Food', kcal: 100, pro: 10, carbs: 10, fat: 2, isCustom: true }, undefined],
-                routines: null,
-                activeWorkout: 'invalid_workout',
-                trainingCycles: 'corrupted_cycles'
-            };
-
-            expect(() => mergeUserData(corruptedCloud, corruptedGuest)).not.toThrow();
-            const merged = mergeUserData(corruptedCloud, corruptedGuest);
-
-            expect(Array.isArray(merged.library)).toBe(true);
-            expect(Array.isArray(merged.customFoods)).toBe(true);
-            expect(Array.isArray(merged.routines)).toBe(true);
-            expect(Array.isArray(merged.history)).toBe(true);
-            expect(typeof merged.nutrition).toBe('object');
-            expect(merged.library?.find(e => e.id === 'valid_guest_ex')).toBeDefined();
-            expect(merged.customFoods?.find(f => f.id === 'valid_guest_food')).toBeDefined();
         });
 
         it('T5.4.3: current delta extraction classifies malformed, duplicated and hidden catalog items', () => {

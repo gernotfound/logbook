@@ -22,38 +22,21 @@ describe('owner-scoped food search', () => {
         useAppStore.setState({ userData: previousData, dataOwner: previousOwner });
     });
 
-    it('drops the previous owners search hits during an authenticated owner transition', () => {
-        const writableAuth = auth as unknown as { currentUser: typeof auth.currentUser };
-        const previousUser = writableAuth.currentUser;
-        try {
-            writableAuth.currentUser = { ...previousUser!, uid: 'nutrition-search-a' };
-            invalidateSession();
-            useAppStore.setState({
-                userData: ownerWithFood('private-a', 'Pollo privato A'),
-                dataOwner: captureSession().owner,
-            });
-            const { result } = renderHook(() => useNutritionMeals('2026-10-15'));
-            act(() => result.current.handleSearch('pollo'));
-            expect(result.current.searchResults.map(food => food.id)).toEqual(['private-a']);
+    it('drops the previous search hits while the archive of a new guest session is still loading', () => {
+        useAppStore.setState({
+            userData: ownerWithFood('private-a', 'Pollo privato A'), dataOwner: captureSession().owner,
+        });
+        const { result } = renderHook(() => useNutritionMeals('2026-10-15'));
+        act(() => result.current.handleSearch('pollo'));
+        expect(result.current.searchResults.map(food => food.id)).toEqual(['private-a']);
 
-            // Auth changes before hydration; the old owner snapshot is unavailable.
-            act(() => {
-                writableAuth.currentUser = { ...previousUser!, uid: 'nutrition-search-b' };
-                invalidateSession();
-                useAppStore.setState({ userData: null, dataOwner: null });
-            });
-            expect(captureSession().owner).toBe('user:nutrition-search-b');
-            expect(result.current.searchResults).toEqual([]);
+        act(() => useAppStore.setState({ userData: null, dataOwner: null }));
+        expect(result.current.searchResults).toEqual([]);
 
-            act(() => useAppStore.setState({
-                userData: ownerWithFood('private-b', 'Pollo privato B'),
-                dataOwner: captureSession().owner,
-            }));
-            expect(result.current.searchResults.map(food => food.id)).toEqual(['private-b']);
-        } finally {
-            writableAuth.currentUser = previousUser;
-            invalidateSession();
-        }
+        act(() => useAppStore.setState({
+            userData: ownerWithFood('private-b', 'Pollo privato B'), dataOwner: captureSession().owner,
+        }));
+        expect(result.current.searchResults.map(food => food.id)).toEqual(['private-b']);
     });
 
     it('retains a newer owner query when an old meal-add completion arrives after A→B→A', async () => {

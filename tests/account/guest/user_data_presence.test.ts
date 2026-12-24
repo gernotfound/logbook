@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { getSeedCatalog } from '../../../src/lib/catalog/catalogService';
 import { filterCustomExercises, filterCustomFoods, hasUserData } from '../../../src/lib/userDataPresence';
-import type { Exercise, Food, UserData } from '../../../src/types';
+import type { Exercise, Food } from '../../../src/types';
 
 // The seed catalog omits editable workout fields required by the Exercise type.
 const asUserExercises = (entries: ReturnType<typeof getSeedCatalog>['exercises']): Exercise[] =>

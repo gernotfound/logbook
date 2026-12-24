@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearCatalogCache } from '../../../src/lib/catalog/catalogService';
-import { resolveEffectiveExercises, resolveEffectiveFoods, createExerciseOverride, mergeCatalogOverrides } from '../../../src/lib/catalog/deltaResolver';
+import {
+    resolveEffectiveExercises, resolveEffectiveFoods, createExerciseOverride,
+} from '../../../src/lib/catalog/deltaResolver';
 import { calculateWorkoutVolume, createExerciseLibrarySearcher } from '../../../src/lib/calc/workout';
 import type { CatalogExercise, CatalogFood, CatalogOverrides, Exercise, Food } from '../../../src/types';
 
@@ -83,41 +85,6 @@ describe('Catalog adversarial: malformed inputs and stable ID collisions', () =>
             expect(constructorFood?.name).toBe('Food Constructor');
         });
 
-        it('mergeCatalogOverrides handles malformed non-array and non-object inputs safely without throwing', () => {
-            const corruptOverridesA: any = {
-                exercises: null,
-                foods: null,
-                hiddenExerciseIds: 'not-an-array',
-                hiddenFoodIds: 12345
-            };
-
-            const corruptOverridesB: any = {
-                exercises: 'not-an-object',
-                foods: false,
-                hiddenExerciseIds: null,
-                hiddenFoodIds: undefined
-            };
-
-            expect(() => mergeCatalogOverrides(corruptOverridesA, corruptOverridesB)).not.toThrow();
-            const merged = mergeCatalogOverrides(corruptOverridesA, corruptOverridesB);
-            expect(Array.isArray(merged.hiddenExerciseIds)).toBe(true);
-            expect(Array.isArray(merged.hiddenFoodIds)).toBe(true);
-            expect(merged.hiddenExerciseIds).toEqual([]);
-            expect(merged.hiddenFoodIds).toEqual([]);
-        });
-
-        it('safely handles prototype pollution in mergeCatalogOverrides', () => {
-            const pollutedPayload = JSON.parse('{"__proto__": {"admin": true}, "exercises": {"ex1": {"name": "Hacked"}}}');
-            const cleanOverrides: CatalogOverrides = {
-                exercises: { ex2: { name: 'Normal' } }
-            };
-
-            const merged = mergeCatalogOverrides(pollutedPayload, cleanOverrides);
-            expect((merged as any).admin).toBeUndefined();
-            expect(({} as any).admin).toBeUndefined(); // Global Object prototype not polluted
-            expect(merged.exercises?.ex1?.name).toBe('Hacked');
-            expect(merged.exercises?.ex2?.name).toBe('Normal');
-        });
     });
 
     // -------------------------------------------------------------------------

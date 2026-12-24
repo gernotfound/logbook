@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-import { TestDB as DB } from '../../testUtils';
 import { getCachedCatalog, saveCatalogToCache, clearCatalogCache } from '../../../src/lib/catalog/catalogService';
 import { resolveEffectiveExercises, resolveEffectiveFoods } from '../../../src/lib/catalog/deltaResolver';
 import { useAppStore } from '../../../src/store/useAppStore';
@@ -11,30 +10,13 @@ import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { activateGuestSession, GUEST_SESSION_KEY } from '../../../src/lib/sync/session';
 
 
-vi.mock('../../../src/lib/sync/session', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/lib/sync/session')>('../../../src/lib/sync/session');
-    return {
-        ...actual,
-        storageOwner: () => {
-            let guest = false;
-            try { guest = localStorage.getItem('logbook_is_guest') === 'true'; } catch {}
-            return !guest ? 'guest' : 'guest';
-        }
-    };
-});
-
 describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
     beforeEach(async () => {
         vi.clearAllMocks();
         clearSyncTimers();
         localStorage.clear();
         for (const k in idbStore) delete idbStore[k];
-        vi.mocked(doc).mockImplementation((_db: any, ...parts: string[]) => ({
-            path: parts.join('/'),
-            toString: () => parts.join('/')
-        } as any));
         await clearCatalogCache();
-        DB.resetCache();
         useAppStore.getState().resetStore();
     });
 

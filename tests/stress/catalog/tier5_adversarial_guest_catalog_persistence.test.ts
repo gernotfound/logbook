@@ -1,13 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 
-import { ConsentedTestDB as DB, openTestCloudBusiness } from '../../testUtils';
-import { getSeedCatalog, saveCatalogToCache, clearCatalogCache } from '../../../src/lib/catalog/catalogService';
+import { clearCatalogCache } from '../../../src/lib/catalog/catalogService';
 import { resolveEffectiveExercises, resolveEffectiveFoods } from '../../../src/lib/catalog/deltaResolver';
 import { checkDocSize, calculateDocSizeBytes, DOC_SIZE_LIMIT_BYTES } from '../../../src/lib/checkDocSize';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { clearSyncTimers } from '../../../src/store/slices/createSyncSlice';
 import type {
+    CachedGlobalCatalog,
     UserData,
     Exercise,
     Food,
@@ -17,20 +16,8 @@ import type {
     NutritionDay,
 } from '../../../src/types';
 import { idbStore } from '../../setup';
-import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
+import { projectDocuments } from '../../../src/lib/sync/documentProjection';
 
-
-vi.mock('../../../src/lib/sync/session', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/lib/sync/session')>('../../../src/lib/sync/session');
-    return {
-        ...actual,
-        storageOwner: () => {
-            let guest = false;
-            try { guest = localStorage.getItem('logbook_is_guest') === 'true'; } catch {}
-            return !guest ? 'guest' : 'guest';
-        }
-    };
-});
 
 describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
     beforeEach(async () => {
@@ -38,14 +25,8 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
         clearSyncTimers();
         localStorage.clear();
         for (const k in idbStore) delete idbStore[k];
-        vi.mocked(doc).mockImplementation((_db: any, ...parts: string[]) => ({
-            path: parts.join('/'),
-            toString: () => parts.join('/')
-        } as any));
         await clearCatalogCache();
-        DB.resetCache();
         useAppStore.getState().resetStore();
-        await prepareUnlockedTestArchive('guest');
     });
 
     afterEach(() => {
@@ -53,11 +34,11 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
     });
 
     // =========================================================================
-    // 5.3: CONSENTED ACCOUNT SNAPSHOT -> ENCRYPTED DOCUMENTI PAYLOAD INSPECTION
+    // 5.3: ACCOUNT SNAPSHOT -> ONLINE DOCUMENT PROJECTION
     // =========================================================================
-    describe('5.3: Consented account stress-save and encrypted Documenti payload inspection', () => {
+    describe('5.3: Online document projection of a large account', () => {
 
-        it('T5.3.1: Massive user data stress (100 custom exercises, 100 custom foods, 50 routines, 200 history sessions, 180 nutrition days, 50 overrides) strictly excludes seed items and satisfies Documenti size limits', async () => {
+        it('T5.3.1: Massive user data stress (100 custom exercises, 100 custom foods, 50 routines, 200 history sessions, 180 nutrition days, 50 overrides) strictly excludes seed items and satisfies document size limits', async () => {
             // Generate standard seed catalog fixture explicitly
             const fixtureExercises: import('../../../src/types').CatalogExercise[] = Array.from({ length: 176 }, (_, i) => ({
                 id: `std_exercise_${i}`,
@@ -79,29 +60,6 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
                 unit: 'g'
             }));
             const seed = { manifest: { version: '1.0.0', schemaVersion: 1, docRefs: { exercises: 'exercises_v1', foods: 'foods_v1' } }, exercises: fixtureExercises, foods: fixtureFoods };
-            await saveCatalogToCache(seed as any);
-
-            let capturedUserDocWrite: any = null;
-            let capturedSealedUserDoc: unknown = null;
-            const capturedHistoryMonthWrites: Record<string, any> = {};
-            const capturedNutritionMonthWrites: Record<string, any> = {};
-
-            const mockBatch = {
-                set: vi.fn((ref: any, data: any) => {
-                    // Inspect ref path to know destination
-                    if (String(ref) === 'users/test-user-id' && data?._sealed) {
-                        capturedSealedUserDoc = data;
-                        capturedUserDocWrite = openTestCloudBusiness(data);
-                    } else if (ref && String(ref).includes('history_months')) {
-                        capturedHistoryMonthWrites[String(ref)] = data;
-                    } else if (ref && String(ref).includes('nutrition_months')) {
-                        capturedNutritionMonthWrites[String(ref)] = data;
-                    }
-                }),
-                delete: vi.fn(),
-                commit: vi.fn().mockResolvedValue(undefined)
-            };
-            vi.mocked(writeBatch).mockReturnValue(mockBatch as any);
 
             // 1. Generate 100 custom exercises
             const customExercises: Exercise[] = Array.from({ length: 100 }, (_, i) => ({
@@ -207,43 +165,37 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
                 activeWorkout: null
             };
 
-            const result = await evaluateGuestJournal(massiveState);
-
-            expect(result).toMatchObject({ ok: true, status: 'synced' });
-            expect(mockBatch.commit).toHaveBeenCalled();
-            expect(capturedUserDocWrite).not.toBeNull();
-            expect(capturedSealedUserDoc).not.toBeNull();
+            const documents = projectDocuments(massiveState, seed as CachedGlobalCatalog);
+            const root = documents.get('') as Pick<UserData, 'library' | 'customFoods'>;
 
             // CRITICAL TEST 1: Library in user doc has length 100 (strictly custom), ZERO seed items!
-            expect(capturedUserDocWrite.library).toHaveLength(100);
-            expect(capturedUserDocWrite.library.every((e: any) => e.isDefault === false)).toBe(true);
-            expect(new Set(capturedUserDocWrite.library.map((e: Exercise) => e.id)))
+            expect(root.library!).toHaveLength(100);
+            expect(root.library!.every((e: any) => e.isDefault === false)).toBe(true);
+            expect(new Set(root.library!.map((e: Exercise) => e.id)))
                 .toEqual(new Set(customExercises.map(exercise => exercise.id)));
 
             // CRITICAL TEST 2: CustomFoods in user doc has length 100 (strictly custom), ZERO seed items!
-            expect(capturedUserDocWrite.customFoods).toHaveLength(100);
-            expect(capturedUserDocWrite.customFoods.every((f: any) => f.isCustom === true)).toBe(true);
-            expect(new Set(capturedUserDocWrite.customFoods.map((food: Food) => food.id)))
+            expect(root.customFoods!).toHaveLength(100);
+            expect(root.customFoods!.every((f: any) => f.isCustom === true)).toBe(true);
+            expect(new Set(root.customFoods!.map((food: Food) => food.id)))
                 .toEqual(new Set(customFoods.map(food => food.id)));
 
             // All monthly shards must be delivered. Checking only the root would let
             // the test pass after silently losing the 200 workouts or 180 food days.
-            const openCapturedMonths = (writes: Record<string, unknown>) =>
-                Object.entries(writes).map(([ref, sealed]) => openTestCloudBusiness(
-                    sealed, ref.slice('users/test-user-id/'.length),
-                ));
-            const historyMonths = openCapturedMonths(capturedHistoryMonthWrites);
-            const nutritionMonths = openCapturedMonths(capturedNutritionMonthWrites);
+            const months = (collection: string) => [...documents]
+                .filter(([path]) => path.startsWith(collection + '/')).map(([, document]) => document);
+            const historyMonths = months('history_months');
+            const nutritionMonths = months('nutrition_months');
             expect(historyMonths).toHaveLength(10);
             expect(nutritionMonths).toHaveLength(6);
-            const historyIds = historyMonths.flatMap(month => Object.values(month).map(workout => workout.id));
+            const historyIds = historyMonths.flatMap(month => Object.values(month).map(workout => (workout as WorkoutSession).id));
             const nutritionDates = nutritionMonths.flatMap(month => Object.keys(month));
             expect(historyIds).toHaveLength(200);
             expect(new Set(historyIds).size).toBe(200);
             expect(nutritionDates.sort()).toEqual(Object.keys(nutrition).sort());
 
             // Counts and IDs alone miss corruption or omission of nested training sets
-            // and meal entries. Inspect the decrypted business values of every sealed month.
+            // and meal entries. Inspect the business values of every month.
             const savedHistory = Object.assign({}, ...historyMonths) as Record<string, WorkoutSession>;
             for (const session of history) {
                 const saved = savedHistory[String(session.id)];
@@ -277,63 +229,11 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
                 expect(Number(saved.weight)).toBeCloseTo(Number(day.weight));
             }
 
-            // The Documenti size limit applies to each ciphertext shard, not just the root.
-            for (const [path, sealed] of [
-                ...Object.entries(capturedHistoryMonthWrites),
-                ...Object.entries(capturedNutritionMonthWrites),
-            ]) {
-                expect(calculateDocSizeBytes(sealed)).toBeLessThanOrEqual(DOC_SIZE_LIMIT_BYTES);
-                expect(() => checkDocSize(sealed, path)).not.toThrow();
+            // The size limit applies to each online document, not just the root.
+            for (const [path, document] of documents) {
+                expect(calculateDocSizeBytes(document)).toBeLessThan(DOC_SIZE_LIMIT_BYTES * 0.20);
+                expect(() => checkDocSize(document, path || 'User Profile')).not.toThrow();
             }
-
-            // Check the actual encrypted Documenti document including _sync metadata,
-            // not its smaller decrypted business projection.
-            const userDocPayloadBytes = calculateDocSizeBytes(capturedSealedUserDoc);
-            expect(userDocPayloadBytes).toBeLessThan(DOC_SIZE_LIMIT_BYTES * 0.20);
-            expect(() => checkDocSize(capturedSealedUserDoc, "User Profile")).not.toThrow();
-        });
-
-        it('T5.3.2: Empty bundled seed state serializes empty custom collections into a small sealed root', async () => {
-            const seed = getSeedCatalog();
-            await saveCatalogToCache(seed);
-
-            let capturedUserDocWrite: any = null;
-            let capturedSealedUserDoc: unknown = null;
-            const mockBatch = {
-                set: vi.fn((_ref: any, data: any) => {
-                    if (String(_ref) === 'users/test-user-id' && data?._sealed) {
-                        capturedSealedUserDoc = data;
-                        capturedUserDocWrite = openTestCloudBusiness(data);
-                    }
-                }),
-                delete: vi.fn(),
-                commit: vi.fn().mockResolvedValue(undefined)
-            };
-            vi.mocked(writeBatch).mockReturnValue(mockBatch as any);
-
-            const cleanState: UserData = {
-                profile: { height: '180' },
-                library: resolveEffectiveExercises(seed.exercises),
-                customFoods: resolveEffectiveFoods(seed.foods),
-                catalogOverrides: {},
-                routines: [],
-                history: [],
-                nutrition: {},
-                trainingCycles: [],
-                activeCycleId: null,
-                supplements: [],
-                activeWorkout: null
-            };
-
-            const result = await evaluateGuestJournal(cleanState);
-
-            expect(result).toMatchObject({ ok: true, status: 'synced' });
-            expect(capturedUserDocWrite).not.toBeNull();
-            expect(capturedUserDocWrite.library).toEqual([]);
-            expect(capturedUserDocWrite.customFoods).toEqual([]);
-            expect(capturedSealedUserDoc).not.toBeNull();
-            expect(calculateDocSizeBytes(capturedSealedUserDoc)).toBeLessThan(10000);
-            expect(() => checkDocSize(capturedSealedUserDoc, 'User Profile')).not.toThrow();
         });
 
         it('counts UTF-8 bytes exactly for current non-ASCII documents', () => {

@@ -27,7 +27,6 @@ export function setupBufferedWriterEvidence(kind: 'input' | 'textarea') {
             localPersistenceBlocked: false, syncHealth: 'synced',
             syncPresentation: 'normal', saveError: null,
         });
-        const owner = captureSession().owner;
     });
     afterEach(() => {
         useAppStore.setState({ localWorkout: null });

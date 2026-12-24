@@ -19,7 +19,6 @@ function beginGuest(id: string) {
 describe('guest vault readiness: exact owner and session fences', () => {
     beforeEach(() => {
         localStorage.clear();
-        (auth as { currentUser: unknown }).currentUser = null;
         vi.clearAllMocks();
         ready.mockReturnValue(true);
     });
@@ -100,10 +99,9 @@ describe('guest login does not depend on Account when a provider supplies opaque
     it('rejects a queued guest activation after a Kinde identity switch', async () => {
         localStorage.clear();
         localStorage.removeItem(GUEST_REVOCATION_KEY);
-        let account: object | null = { kind: 'kinde', session: 'A' };
+        let account = 'A';
         const run = { current: 1 };
         const isGuestRef = { current: false };
-        const saved = { current: null };
         let release!: () => void;
         let entered!: () => void;
         const locked = new Promise<void>(resolve => { release = resolve; });
@@ -113,17 +111,16 @@ describe('guest login does not depend on Account when a provider supplies opaque
         const deps = {
             authRunRef: run,
             isGuestRef,
-            readAuthIdentity: () => account,
             purgeGuest: vi.fn(async () => {}),
+            guardGuestActivation: vi.fn(async () => {}),
             setIsGuest: vi.fn(),
-            setGuestMigrationStatus: vi.fn(),
             setUserData: vi.fn(),
             setSaveError: vi.fn(),
         };
         const { result } = renderHook(() => useGuestLogin(deps));
         try {
-            const pending = result.current();
-            account = { kind: 'kinde', session: 'B' };
+            const pending = result.current(() => account === 'A');
+            account = 'B';
             release();
             await holder;
             await act(async () => { await pending; });
@@ -131,16 +128,14 @@ describe('guest login does not depend on Account when a provider supplies opaque
             expect(localStorage.getItem(GUEST_SESSION_KEY)).toBeNull();
             expect(deps.setIsGuest).not.toHaveBeenCalled();
             expect(deps.setUserData).not.toHaveBeenCalled();
-            expect(saved.current).toBeNull();
         } finally {
             release();
             await holder;
         }
     });
 
-    it('rejects a queued guest activation after an A-B-A identity change even with stable opaque identity', async () => {
+    it('rejects a queued guest activation once the provider epoch has moved on', async () => {
         localStorage.clear();
-        let account: object | null = { kind: 'kinde', session: 'A' };
         const run = { current: 1 };
         let release!: () => void;
         let entered!: () => void;
@@ -151,19 +146,16 @@ describe('guest login does not depend on Account when a provider supplies opaque
         const deps = {
             authRunRef: run,
             isGuestRef: { current: false },
-            readAuthIdentity: () => account,
             purgeGuest: vi.fn(async () => {}),
+            guardGuestActivation: vi.fn(async () => {}),
             setIsGuest: vi.fn(),
-            setGuestMigrationStatus: vi.fn(),
             setUserData: vi.fn(),
             setSaveError: vi.fn(),
         };
         const { result } = renderHook(() => useGuestLogin(deps));
         try {
             const pending = result.current();
-            account = { kind: 'kinde', session: 'B' };
-            run.current += 1; // The provider epoch cannot be reused on A→B→A.
-            account = { kind: 'kinde', session: 'A' };
+            run.current += 1;
             release();
             await holder;
             await act(async () => { await pending; });

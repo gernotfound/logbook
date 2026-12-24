@@ -77,8 +77,8 @@ describe('RISK-02: Legal Consent Lifecycle', () => {
     });
 
 
-    it.each(['auth epoch', 'consent generation', 'consent withdrawal'] as const)(
-        'preserves the encrypted journal when a late consent failure belongs to a stale %s',
+    it.each(['session epoch', 'consent withdrawal'] as const)(
+        'preserves the encrypted archive when a late consent failure belongs to a stale %s',
         async boundary => {
             let complete!: (value: SyncResult) => void;
             vi.mocked(evaluateGuestJournal).mockReturnValue(new Promise<SyncResult>(resolve => { complete = resolve; }));
@@ -89,17 +89,15 @@ describe('RISK-02: Legal Consent Lifecycle', () => {
             const before = await readLocal('guest');
             const encrypted = await get(key);
             expect(encrypted).toMatch(/^tlb-sealed:v1:/);
-            expect(before?.pending.some(op => op.path[0] === 'legalConsent')).toBe(true);
+            expect(before?.data.legalConsent).toEqual(mockConsent);
 
-            if (boundary === 'auth epoch') {
-                // The same UID and unlocked vault do not prove continuity after A→B→A.
-                invalidateSession();
+            if (boundary === 'session epoch') {
+                // An unlocked vault does not prove the session is still the same one.
                 invalidateSession();
             } else {
-                const suffix = boundary === 'consent generation' ? 'generation' : 'withdrawal';
-                localStorage.setItem(key + ':health-consent-' + suffix, '2');
+                localStorage.setItem(key + ':health-consent-withdrawal', 'withdrawn');
             }
-            complete({ ok: false, status: 'rejected', error: { code: 'permission-denied' } });
+            complete({ ok: false, status: 'failed', error: new Error('Archivio non leggibile') });
 
             expect(await operation).toBeInstanceOf(Error);
             expect(await get(key)).toBe(encrypted);
@@ -108,16 +106,16 @@ describe('RISK-02: Legal Consent Lifecycle', () => {
         },
     );
 
-    it('Scenario 3: Errore Remoto (rejected) - Nessun dato sporcato', async () => {
-        vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: false, status: 'rejected', error: { code: 'permission-denied' } });
+    it('Scenario 3: Verifica del salvataggio fallita - Nessun dato sporcato', async () => {
+        vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: false, status: 'failed', error: new Error('Archivio non leggibile') });
 
         const promise = useAppStore.getState().submitLegalConsent(mockConsent);
-        await expect(promise).rejects.toThrow("Sincronizzazione rifiutata dal server");
+        await expect(promise).rejects.toThrow('Archivio non leggibile');
 
         const state = useAppStore.getState();
         // Il campo legalConsent DEVE rimanere undefined/null per lasciare l'overlay aperto
         expect(state.userData?.legalConsent).toBeUndefined();
-        expect(state.syncHealth).toBe('rejected');
+        expect(state.syncHealth).toBe('failed');
     });
 });
 
@@ -289,8 +287,8 @@ describe('RISK-02: ConsentOverlay UI Behavior', () => {
         await waitFor(() => expect(useAppStore.getState().userData?.legalConsent).toBeDefined());
     });
 
-    it('Rejection mantiene overlay visibile e mostra alert', async () => {
-        vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: false, status: 'rejected', error: { code: 'permission-denied' } });
+    it('Un errore di salvataggio mantiene overlay visibile e mostra alert', async () => {
+        vi.mocked(evaluateGuestJournal).mockResolvedValue({ ok: false, status: 'failed', error: new Error('Archivio non leggibile') });
         vi.spyOn(useDialogStore.getState(), 'showAlert');
 
         render(<ConsentOverlay />);
@@ -315,7 +313,7 @@ describe('RISK-02: ConsentOverlay UI Behavior', () => {
         // Lo stato non è stato sporcato
         expect(useAppStore.getState().userData?.legalConsent).toBeUndefined();
         // Lo stato globale riflette l'errore
-        expect(useAppStore.getState().syncHealth).toBe('rejected');
+        expect(useAppStore.getState().syncHealth).toBe('failed');
     });
 
     it('Failed (errore inatteso) mantiene overlay visibile e aggiorna syncHealth', async () => {

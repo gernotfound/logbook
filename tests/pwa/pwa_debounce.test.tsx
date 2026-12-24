@@ -35,7 +35,6 @@ describe('PWA debounced saves', () => {
     test('overlapping saveUserData calls maintain syncing=true continuously until all saves finish', async () => {
       await prepareUnlockedTestArchive('guest');
       vi.useFakeTimers();
-      const { DB } = await import('../fixtures/accountReplica/db');
 
       const pendingResolvers: Array<(result: Awaited<ReturnType<typeof evaluateGuestJournal>>) => void> = [];
       let callCount = 0;
@@ -88,6 +87,7 @@ describe('PWA debounced saves', () => {
     });
 
     test('resetStore cancels pending debounce timers and clears syncing state', async () => {
+      await prepareUnlockedTestArchive('guest');
       vi.useFakeTimers();
 
       const mockData: UserData = makeUserData('178');

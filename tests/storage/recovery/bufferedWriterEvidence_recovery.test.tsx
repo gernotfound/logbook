@@ -126,13 +126,13 @@ describe.each(['input', 'textarea'] as const)('Buffered writer evidence: React r
         const owner = captureSession().owner;
         await prepareUnlockedTestArchive(owner);
         const root = createBufferedWriterIntentName();
-        const first = writeBufferedWriterIntent(root, owner, draftName, 'original', null, '3');
+        const first = writeBufferedWriterIntent(root, owner, draftName, 'original', null);
         const nextA = createBufferedWriterIntentName();
         const nextB = createBufferedWriterIntentName();
         const parent = { name: root, revisionId: (JSON.parse(first) as { revisionId: string }).revisionId };
-        writeBufferedWriterIntent(nextA, owner, draftName, 'A', null, '3', parent);
-        writeBufferedWriterIntent(nextB, owner, draftName, 'B', null, '3', parent);
-        writeBufferedDraft(draftName, owner, 'B', '3');
+        writeBufferedWriterIntent(nextA, owner, draftName, 'A', null, parent);
+        writeBufferedWriterIntent(nextB, owner, draftName, 'B', null, parent);
+        writeBufferedDraft(draftName, owner, 'B');
         const names = [root, nextA, nextB, draftName];
         const ciphertexts = names.map(name => localStorage.getItem(protectedDeviceKey(name, owner)));
         expect(ciphertexts.every(raw => raw?.startsWith('tlb-sealed:v1:'))).toBe(true);
@@ -153,14 +153,14 @@ describe.each(['input', 'textarea'] as const)('Buffered writer evidence: React r
         const owner = captureSession().owner;
         await prepareUnlockedTestArchive(owner);
         const root = createBufferedWriterIntentName();
-        const rootRaw = writeBufferedWriterIntent(root, owner, draftName, '75', null, '3');
+        const rootRaw = writeBufferedWriterIntent(root, owner, draftName, '75', null);
         const parent = { name: root, revisionId: (JSON.parse(rootRaw) as { revisionId: string }).revisionId };
         const successor = createBufferedWriterIntentName();
-        writeBufferedWriterIntent(successor, owner, draftName, '76', null, '3', parent);
-        writeBufferedDraft(draftName, owner, '76', '3');
+        writeBufferedWriterIntent(successor, owner, draftName, '76', null, parent);
+        writeBufferedDraft(draftName, owner, '76');
 
         // The still-live original writer changed the same independent key.
-        writeBufferedWriterIntent(root, owner, draftName, '77', rootRaw, '3');
+        writeBufferedWriterIntent(root, owner, draftName, '77', rootRaw);
         const names = [root, successor, draftName];
         const ciphertexts = names.map(name => localStorage.getItem(protectedDeviceKey(name, owner)));
         expect(ciphertexts.every(raw => raw?.startsWith('tlb-sealed:v1:'))).toBe(true);

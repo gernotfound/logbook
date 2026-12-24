@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { get as idbGet } from 'idb-keyval';
 import { createHash } from 'node:crypto';
 
-import { TestDB as DB } from '../../testUtils';
 import {
     getCachedCatalog,
     getSeedCatalog,
@@ -17,7 +16,7 @@ import {
     resolveEffectiveFoods
 } from '../../../src/lib/catalog/deltaResolver';
 import { useAppStore } from '../../../src/store/useAppStore';
-import { idbStore } from '../../setup';
+import { idbStore, startTestGuestSession } from '../../setup';
 
 function arrangeStaticCatalog(exercises: unknown[], foods: unknown[], version: string) {
     const document = (items: unknown[]) => JSON.stringify({ items });
@@ -58,7 +57,6 @@ describe('Integration Suite: Guest Mode & Global Catalog Resolution', () => {
             delete idbStore[key];
         }
         await clearCatalogCache();
-        DB.resetCache();
         useAppStore.getState().resetStore();
     });
 
@@ -151,8 +149,8 @@ describe('Integration Suite: Guest Mode & Global Catalog Resolution', () => {
             expect(effectiveFoods.every(f => f.isCustom === false)).toBe(true);
 
             // Store state assignment test
-            const store = useAppStore.getState();
-            store.setUserData({
+            startTestGuestSession();
+            useAppStore.getState().setUserData({
                 library: effectiveExercises,
                 customFoods: effectiveFoods,
                 catalogOverrides: {}
