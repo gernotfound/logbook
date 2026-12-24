@@ -58,7 +58,7 @@
 :is(#view-data, .kinde-candidate-activity) .activity-intensity-summary span {
     padding: .35rem .55rem;
     border: 1px solid var(--glass-border);
-    border-radius: 999px;
+    border-radius: var(--radius-control);
 }
 
 :is(#view-data, .kinde-candidate-activity) .activity-view .section-divider {

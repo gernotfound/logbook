@@ -332,7 +332,7 @@
 .routine-sequence-badge {
   flex: none;
   padding: .125rem .375rem;
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   font-size: var(--font-size-micro);
   font-weight: 600;
 }
