@@ -166,6 +166,18 @@ describe('workout identity in the account archive', () => {
         await expect(submit(cloud, start(workout('w1')))).rejects.toThrow('copia locale preservata');
     });
 
+    it('closes an explicitly deleted workout and refuses contradictions inside one save', async () => {
+        const cloud = server({});
+        await open(cloud);
+        await submit(cloud, start(workout('w1')));
+        await expect(submit(cloud, { type: 'active-workout.set', workout: workout('w1'), deletedWorkoutId: 'w1' })).rejects.toThrow('copia locale preservata');
+        await expect(submit(cloud, [{ type: 'history.upsert', workout: workout('w1') }, complete(workout('w1'))])).rejects.toThrow('copia locale preservata');
+        await expect(submit(cloud, [{ type: 'active-workout.set', workout: null }, start(workout('w1'))])).rejects.toThrow('copia locale preservata');
+        expect(cloud.revision()).toBe(8);
+        expect(await submit(cloud, { type: 'active-workout.set', workout: null, deletedWorkoutId: 'w1' })).toBe('acknowledged');
+        expect((await readOnlineLocalArchive(scope)).closedWorkoutIds).toEqual(['w1']);
+    });
+
     it('does not restart a workout that is already in history', async () => {
         const cloud = server({ history: [workout('w1')] });
         await open(cloud);
@@ -216,6 +228,27 @@ describe('reopening the account with an unfinished save', () => {
         await expect(submitOnlineDomainOperations(scope, 7, { ...steps, steps: 1 } as DomainOperation,
             legalConsent, catalog, key, cloud.transport)).rejects.toThrow('copia locale preservata');
         expect((await readOnlineLocalArchive(scope)).pending).toEqual(intent);
+    });
+});
+
+describe('preparing a save on the device', () => {
+    it('refuses another revision or session, an empty or repeated change and a second save', async () => {
+        await open(server({}));
+        const root = projectDocuments(userData({ profile: { height: '171' } }), catalog).get('')!;
+        const change = { path: '', business: root };
+        const bytes = await get(storageKey);
+        const refused: Array<[Partial<typeof scope>, number, Array<typeof change>]> = [
+            [{}, 6, [change]], [{}, 7, []], [{}, 7, [change, change]],
+            [{ sessionWitness: 'f'.repeat(64) }, 7, [change]], [{ consentRevision: 2 }, 7, [change]],
+            [{ fenceEpoch: 6 }, 7, [change]], [{ recoveryGeneration: 3 }, 7, [change]],
+        ];
+        for (const [other, revision, changes] of refused) {
+            await expect(stageOnlineLocalSave({ ...scope, ...other }, revision, changes, key)).rejects.toThrow();
+        }
+        expect(await get(storageKey)).toBe(bytes);
+        const first = await stageOnlineLocalSave(scope, 7, [change], key);
+        await expect(stageOnlineLocalSave(scope, 7, [change], key)).rejects.toThrow('copia locale preservata');
+        expect((await readOnlineLocalArchive(scope)).pending).toEqual(first);
     });
 });
 
