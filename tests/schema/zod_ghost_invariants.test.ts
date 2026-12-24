@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { DomainParsers } from '../../src/lib/schema';
+import { UserDataSchema } from '../../src/lib/schema';
 import type { CatalogFood } from '../../src/types';
 
-describe('DomainParsers Invariants: Ghost Object Prevention', () => {
+describe('UserDataSchema Invariants: Ghost Object Prevention', () => {
     it('parseLibrary: scarta valori irrecuperabili e ghost objects', () => {
         const input = [
             { id: 'ex1', name: 'Valido', setsCount: 3 },
@@ -15,7 +15,7 @@ describe('DomainParsers Invariants: Ghost Object Prevention', () => {
             { name: 'Senza ID' }, // id `undefined` diventa ghost object in ExerciseSchema
         ];
         
-        const result = DomainParsers.parseLibrary(input);
+        const result = UserDataSchema.parse({ library: input }).library;
         
         // Deve rimanere SOLO l'elemento valido. NESSUNA eccezione lanciata.
         expect(result.map(item => item.id)).toEqual(['ex1']);
@@ -27,7 +27,7 @@ describe('DomainParsers Invariants: Ghost Object Prevention', () => {
             { id: 'ex3', extraProp: 'foo' } // name mancante, proprietà extra mantenuta
         ];
         
-        const result = DomainParsers.parseLibrary(input);
+        const result = UserDataSchema.parse({ library: input }).library;
         
         expect(result.map(item => item.id)).toEqual(['ex2', 'ex3']);
         expect(result[0].name).toBe('');
@@ -55,7 +55,7 @@ describe('DomainParsers Invariants: Ghost Object Prevention', () => {
             { name: 'Senza ID' }
         ];
 
-        const result = DomainParsers.parseCustomFoods(input);
+        const result = UserDataSchema.parse({ customFoods: input }).customFoods;
 
         expect(result.map(item => item.id)).toEqual(['food1']);
     });
@@ -71,7 +71,7 @@ describe('DomainParsers Invariants: Ghost Object Prevention', () => {
             { name: 'Senza ID', exercises: [] },
         ];
 
-        const result = DomainParsers.parseRoutines(input);
+        const result = UserDataSchema.parse({ routines: input }).routines;
 
         expect(result.map(item => item.id)).toEqual(['routine-1']);
         expect(result[0].name).toBe('');
@@ -88,7 +88,7 @@ describe('DomainParsers Invariants: Ghost Object Prevention', () => {
             { name: 'Senza ID', durationWeeks: 4, routines: [] },
         ];
 
-        const result = DomainParsers.parseTrainingCycles(input);
+        const result = UserDataSchema.parse({ trainingCycles: input }).trainingCycles;
 
         expect(result.map(item => item.id)).toEqual(['cycle-1']);
         expect(result[0].name).toBe('');
@@ -106,7 +106,7 @@ describe('DomainParsers Invariants: Ghost Object Prevention', () => {
             { name: 'Senza ID', unit: 'g' },
         ];
 
-        const result = DomainParsers.parseSupplements(input);
+        const result = UserDataSchema.parse({ supplements: input }).supplements;
 
         expect(result.map(item => item.id)).toEqual(['supp-1']);
         expect(result[0].name).toBe('');
