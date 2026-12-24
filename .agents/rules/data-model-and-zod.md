@@ -162,7 +162,7 @@ Il mese deriva dalla data locale della registrazione. Hydration parziale/complet
 
 ### Integrità dei documenti mensili
 
-`src/lib/sync/monthlyIntegrity.ts` è il boundary di validazione dei mesi; verificare i chiamanti effettivi, inclusi i reader e le fixture che esercitano scansione completa e letture per finestra.
+`src/lib/sync/monthlyIntegrity.ts` è il boundary di validazione dei mesi; verificare i chiamanti effettivi, inclusi i reader e le fixture che esercitano la scansione completa.
 
 - **MUST:** ogni documento cloud viene prima aperto con `openOnlineCloudDocument()` (ADK, owner, path, revisione e consenso), poi validato per intero: `normalizeRemote()` chiama `assertHistoryMonthDocument()` / `assertNutritionMonthDocument()` e gli schema, e `assertCloudBusinessPreserved()` rifiuta ogni perdita. Versioni future o incompatibili falliscono chiuse, non diventano mesi vuoti.
 - **MUST:** `sanitizeHistoryMonthDocument()` ammette solo record con chiave e ID business validi/coerenti e data canonica appartenente al mese richiesto; `sanitizeNutritionMonthDocument()` ammette solo giornate con chiave data canonica del mese e `day.date` identica alla chiave.
@@ -175,7 +175,7 @@ Le voci invalide sono scartate, senza inventare identità o spostare silenziosam
 
 - **MUST:** nel caricamento cloud ogni documento passa da `normalizeRemote()` (`src/lib/sync/cloudMergeEngine.ts`): `assertHistoryMonthDocument()` e `assertNutritionMonthDocument()` rifiutano chiavi data non canoniche, chiavi speciali e `day.date` incoerenti prima del gateway `UserDataSchema`. Gli oggetti remoti intermedi restano non attendibili anche se hanno tipi TypeScript.
 
-**MUST:** un mese non caricato, un documento assente e una voce scartata per integrità sono casi distinti; nessuno giustifica da solo una cancellazione cloud o la sostituzione distruttiva di mesi locali. Rimangono obbligatori la copertura `window`/`all`, il journal e il replay causale. Ogni modifica di questi boundary richiede regressioni per dati incompleti, date/mese incoerenti, versioni future, fallimenti e retry.
+**MUST:** un mese non caricato, un documento assente e una voce scartata per integrità sono casi distinti; nessuno giustifica da solo una cancellazione cloud o la sostituzione distruttiva di mesi locali. L'account richiede la scansione completa di root e mesi. Ogni modifica di questi boundary richiede regressioni per dati incompleti, date/mese incoerenti, versioni future, fallimenti e retry.
 
 ## Domain Operations
 

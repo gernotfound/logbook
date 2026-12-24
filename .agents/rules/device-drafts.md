@@ -99,15 +99,15 @@ L'editor schede Kinde candidato apre `draft_routine` con un Web Lock
 esclusivo per owner e record. Il vault attivo, la sessione Kinde e il
 consenso verificati autorizzano una copia della DEK limitata alla vita di
 quell'editor e alla sola chiave device. La prova del ciphertext osservato
-si controlla a ogni edit, rimozione e dentro la transazione del journal.
+si controlla a ogni edit, rimozione e dentro la transazione dell'intento.
 L'editor mostra soltanto modifiche già scritte in forma cifrata. Dopo un
 reload serve riaprire il realm verificato prima di recuperare la bozza.
 La transazione ricontrolla anche i valori di partenza della scheda e gli
 esercizi nuovi. Prima del commit marca la copia esatta come tentata. Se
 il browser si interrompe o la rimozione non è confermabile, la copia
-rimane ispezionabile senza ripetere l'intento. Dopo prova di durabilità
-locale, anche con journal ancora in attesa, si rimuove soltanto la copia
-di quel tentativo. Il Web Lock serializza gli editor che lo rispettano.
+rimane ispezionabile senza ripetere l'intento. Si rimuove soltanto
+la copia di quel tentativo, dopo la ricevuta online o un no-op verificato; con
+esito in attesa la copia resta. Il Web Lock serializza gli editor che lo rispettano.
 
 L'editor Kinde degli esercizi personali applica lo stesso contratto a
 `draft_exercise`, con un lock e una copia cifrata distinti. Il commit
@@ -122,7 +122,7 @@ Il candidato Kinde conserva l'editor dei cicli in `draft_training_cycle`.
 Ogni modifica, compresi i campi data derivati, viene scritta come una sola
 copia cifrata prima di aggiornare il form. Update e reload verificano la
 copia osservata. L'upsert del ciclo confronta la versione osservata e
-ricontrolla le schede collegate nel commit del journal. Crea e seleziona il
+ricontrolla le schede collegate nel commit dell'intento. Crea e seleziona il
 primo ciclo atomicamente se l'archivio resta vuoto. Una bozza la cui
 origine è cambiata o è stata eliminata resta consultabile per verifica.
 
@@ -184,7 +184,7 @@ Il form rende visibile un input dopo la scrittura cifrata. Il registro
 update/reload verifica gli stessi bytes osservati. Le conferme asincrone
 rivalidano sessione e identità della seduta, dell'esercizio o della serie.
 
-L'avvio e la sincronizzazione usano il journal dopo un confronto dello
+L'avvio e la sincronizzazione creano l'intento dopo un confronto dello
 stato condiviso nell'update IndexedDB. Il tentativo marcato si riapre
 per nuovi edit soltanto se la copia esatta è presente nell'archivio
 verificato. Decisione PO 19/12/2026: in Protocollo 4, andare in Sessione
@@ -223,7 +223,7 @@ seduta attiva, insieme al suo cronometro.
 
   Un cleanup device-critical fallito non può essere presentato come errore del commit già durevole.
 
-  I commit locali e le Domain Operations rifiutano il ripristino di un'identità già chiusa, anche se una tab sospesa tenta una nuova scrittura; un retry di `workout.complete` già durevole ritenta il delivery del journal senza riscrivere lo storico.
+  I commit locali e le Domain Operations rifiutano il ripristino di un'identità già chiusa, anche se una tab sospesa tenta una nuova scrittura; un retry di `workout.complete` già durevole non riscrive lo storico.
 
   I metadati opzionali restano device-local e non devono entrare nei documenti cloud; la loro eventuale presenza nei backup va valutata secondo il contratto di portabilità.
 

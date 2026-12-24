@@ -24,7 +24,7 @@ a private API behind the first-party v2 gateway, not an independent authorizatio
 ## CF-05 rights-only encrypted document read
 
 `POST /v1/rights/scan` is deliberately separate from the active-fitness
-`/v1/sync/scan` endpoint. After the original consent is withdrawn, an
+`/v1/sync/online/page` endpoint. After the original consent is withdrawn, an
 authenticated current Kinde session may retrieve **ciphertext only** while the
 original health-erasure job remains pending/processing and the independent
 `RECOVERY_DB` still authorizes rights without an erasure cutoff. The private

@@ -65,7 +65,7 @@ Anche una copia IndexedDB senza pending può contenere dati cancellati dal serve
 ## Sessione e compensazione
 
 
-**MUST (owner e consenso asincroni):** risposte trusted e scelte esplicite del consenso non possono pubblicare revisioni o modificare IndexedDB dopo un cambio UID; ricontrollare identità/decisione dopo le attese e nel commit locale. Il drenaggio del journal deve verificare l'UID anche dopo la lettura IndexedDB prima del flush globale.
+**MUST (owner e consenso asincroni):** risposte trusted e scelte esplicite del consenso non possono pubblicare revisioni o modificare IndexedDB dopo un cambio UID; ricontrollare identità/decisione dopo le attese e nel commit locale.
 
 **MUST (export vs cancellazione):** il backup JSON facoltativo va proposto prima della revoca; non può essere richiesto come condizione per revocare. Per Kinde/D1, il backup ordinario e l'export rights-only seguono [CF-05](health-cloudflare-candidate.md): owner, sessione, revisione, stato di erasure e fence Recovery sono verificati ai boundary pertinenti. L'export rights-only non attesta la completezza dell'archivio originario; rifiutare checkpoint incompleti o incoerenti. Non bypassare il fence per salvare una copia parziale dichiarata completa.
 
