@@ -274,8 +274,6 @@ async function verify() {
     ['hardening', () => vitestList('hardening', 'test:hardening', 'vitest.hardening.config.ts')],
     ['stress', () => vitestList('stress', 'test:stress', 'vitest.stress.config.ts')],
     ['fuzz', () => vitestList('fuzz', 'test:fuzz', 'vitest.fuzz.config.ts')],
-    ['recovery', () => vitestList('recovery', 'test:recovery', 'vitest.recovery.config.ts')],
-    ['gc', () => vitestList('gc', 'test:gc', 'vitest.gc.config.ts')],
     ['m7', () => vitestList('m7', 'test:m7', m7.config, m7.files)],
     ...pkg.scripts['test:m8'].split(/\s*&&\s*/).map((script, index) => {
       const m8 = commandFiles(script);

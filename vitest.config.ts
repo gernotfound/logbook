@@ -61,8 +61,6 @@ export default defineConfig({
       // .test.tsx suites in the same directory must run here under jsdom.
       '**/tests/isolated/**/*.test.ts',
       '**/tests/fuzz/**',
-      '**/tests/recovery/**',
-      '**/tests/gc/**',
       ...stressPatterns,
       ...dedicatedSuiteExclusions,
       ...pureNodeSuiteExclusions,

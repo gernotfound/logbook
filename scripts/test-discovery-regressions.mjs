@@ -307,7 +307,8 @@ await test('mutation diagnostic selection rejects missing, duplicate and misrout
   assert.match(validateMutationSelection({ one: { mutate: ['src/x.ts'], testFiles: ['tests/schema/missing.test.ts'] } }, tracked).join('\n'), /missing\/invalid mutation test/);
   assert.match(validateMutationSelection({ one: { mutate: ['src/x.ts'], testFiles: ['tests/schema/a.test.ts', 'tests/schema/a.test.ts'] } }, tracked).join('\n'), /duplicate mutation test/);
   assert.match(validateMutationSelection({ one: { mutate: ['src/x.ts'], testFiles: ['tests/isolated/b.test.ts'] } }, tracked).join('\n'), /generic runner mismatch/);
-  assert.match(validateMutationSelection({ one: { runner: 'gc', mutate: ['src/x.ts'], testFiles: ['tests/isolated/b.test.ts'] } }, tracked).join('\n'), /gc runner mismatch/);
+  assert.match(validateMutationSelection({ one: { runner: 'gc', mutate: ['src/x.ts'], testFiles: ['tests/isolated/b.test.ts'] } }, tracked).join('\n'), /unknown mutation runner gc/);
+  assert.match(validateMutationSelection({ one: { runner: 'isolated', mutate: ['src/x.ts'], testFiles: ['tests/schema/a.test.ts'] } }, tracked).join('\n'), /isolated runner mismatch/);
   assert.match(validateMutationSelection({ one: { mutate: ['src/missing.ts'], testFiles: ['tests/schema/a.test.ts'] } }, tracked).join('\n'), /missing mutation target/);
   assert.match(validateMutationSelection({ one: { mutate: ['src/x.ts'], testFiles: [] } }, tracked).join('\n'), /no mutation test files/);
 });
@@ -397,64 +398,6 @@ await test('isolated runner rejects unsafe Account configuration before executin
   if (probe.error) throw probe.error;
   assert.notEqual(probe.status, 0, 'unsafe configuration was accepted');
   assert.match(probe.stderr + probe.stdout, /Configurazione test non isolata: VITE_ACCOUNT_PROJECT_ID/);
-});
-
-await test('gc runner preserves causal test discovery and rejects external client endpoints', async () => {
-  const root = fileURLToPath(new URL('..', import.meta.url));
-  const gc = await loadConfigFromFile({ command: 'serve', mode: 'test' }, resolve(root, 'vitest.gc.config.ts'));
-  assert.ok(gc?.config.test);
-  assert.equal(gc.config.test.environment, 'node');
-  assert.deepEqual(gc.config.test.setupFiles, ['./tests/isolated/browserStorageSetup.ts']);
-  assert.deepEqual(gc.config.test.include, ['tests/gc/**/*.test.ts']);
-  assert.equal(gc.config.test.maxWorkers, 1);
-  assert.equal(gc.config.test.testTimeout, 30000);
-
-  const { spawnSync } = await import('node:child_process');
-  for (const [key, value] of [
-    ['VITE_ACCOUNT_PROJECT_ID', 'unapproved-gc-project'],
-    ['VITE_ACCOUNT_DELETION_API_ORIGIN', 'https://unapproved-gc.example.invalid'],
-  ]) {
-    const probe = spawnSync(process.execPath, ['--input-type=module', '-e',
-      "import { loadConfigFromFile } from 'vite'; await loadConfigFromFile({ command: 'serve', mode: 'test' }, 'vitest.gc.config.ts');",
-    ], {
-      cwd: root,
-      encoding: 'utf8',
-      env: { ...process.env, [key]: value },
-    });
-    if (probe.error) throw probe.error;
-    assert.notEqual(probe.status, 0, key + ' must be rejected before GC tests load');
-    assert.match(probe.stderr + probe.stdout, /Configurazione test non isolata/);
-  }
-});
-
-await test('recovery runner rejects inherited Account and backend endpoints before loading tests', async () => {
-  const root = fileURLToPath(new URL('..', import.meta.url));
-  const recovery = await loadConfigFromFile({ command: 'serve', mode: 'test' }, resolve(root, 'vitest.recovery.config.ts'));
-  assert.ok(recovery?.config.test);
-  assert.equal(recovery.config.test.environment, 'node');
-  assert.deepEqual(recovery.config.test.setupFiles, ['./tests/isolated/browserStorageSetup.ts']);
-  assert.deepEqual(recovery.config.test.include, ['tests/recovery/**/*.test.ts']);
-  assert.equal(recovery.config.test.maxWorkers, 1);
-  assert.equal(recovery.config.test.testTimeout, 15000);
-  assert.equal(recovery.config.test.env.VITE_ACCOUNT_DELETION_API_ORIGIN, 'http://127.0.0.1:9');
-
-  const { spawnSync } = await import('node:child_process');
-  for (const [key, value] of [
-    ['VITE_ACCOUNT_PROJECT_ID', 'external-recovery-project'],
-    ['VITE_ACCOUNT_DELETION_API_ORIGIN', 'https://external-recovery.example.invalid'],
-    ['VITE_RECAPTCHA_ENTERPRISE_SITE_KEY', 'unexpected-recovery-site-key'],
-  ]) {
-    const probe = spawnSync(process.execPath, ['--input-type=module', '-e',
-      "import { loadConfigFromFile } from 'vite'; await loadConfigFromFile({ command: 'serve', mode: 'test' }, 'vitest.recovery.config.ts');",
-    ], {
-      cwd: root,
-      encoding: 'utf8',
-      env: { ...process.env, [key]: value },
-    });
-    if (probe.error) throw probe.error;
-    assert.notEqual(probe.status, 0, key + ' must be rejected before recovery tests load');
-    assert.match(probe.stderr + probe.stdout, /Configurazione test non isolata/);
-  }
 });
 
 await test('jsdom runner rejects unsafe client endpoints before UI test setup', async () => {

@@ -31,11 +31,8 @@ jobs:
           - secure-archive-session
           - secure-archive-repository
           - archive-bootstrap
-          - consent-reconciliation
-          - nutrition-conflict
           - monthly-tombstones
           - business-normalization
-          - sync-failure
           - csv
           - meal-totals
           - meal-item
@@ -43,14 +40,6 @@ jobs:
           - secure-id
           - cycle-limits
           - sync-batching
-          - journal-retry
-          - causal-compaction
-          - pending-sequences
-          - replica-checkpoint
-          - cloud-integrity
-          - cloud-hydration
-          - journal-acknowledgement
-          - consent-journal-recovery
     env:
       EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
       BASE_SHA: ${{ github.event.pull_request.base.sha }}

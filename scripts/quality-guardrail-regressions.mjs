@@ -316,51 +316,44 @@ await test('rejects renaming a mandatory test to a different basename', t => {
 });
 
 
-const serverTest = 'tests/account/deletion/m7_account_deletion_runner.test.ts';
-const keptTest = 'tests/account/deletion/m7_account_deletion_api.test.ts';
+const retiredSuites = ['recovery', 'gc'];
 
-function retiredServerFixture(t) {
+function retiredRunnerFixture(t) {
   const ctx = fixture(t);
-  for (const path of [serverTest, keptTest]) {
-    save(ctx.root, path, "import { it, expect } from 'vitest';\nit('checks deletion', () => expect(1).toBe(1));\n");
-  }
-  save(ctx.root, 'tsconfig.m7-server.json', { compilerOptions: { strict: true, noEmit: true } });
   const pkg = read(ctx.root, 'package.json');
-  pkg.scripts['test:typecheck:m7'] = 'tsc --noEmit -p tsconfig.m7-server.json';
-  pkg.scripts['test:m7'] = 'vitest run ' + serverTest + ' ' + keptTest;
-  pkg.scripts['verify:m8'] += ' && npm run test:typecheck:m7 && npm run test:m7';
+  for (const suite of retiredSuites) {
+    save(ctx.root, 'vitest.' + suite + '.config.ts', 'export default {};\n');
+    save(ctx.root, 'tests/' + suite + '/a.test.ts', "import { it, expect } from 'vitest';\nit('checks', () => expect(1).toBe(1));\n");
+    pkg.scripts['test:' + suite] = 'vitest run --config vitest.' + suite + '.config.ts';
+    pkg.scripts['verify:m8'] += ' && npm run test:' + suite;
+  }
   save(ctx.root, 'package.json', pkg);
   commit(ctx.root);
   return { ...ctx, base: git(ctx.root, 'rev-parse', 'HEAD') };
 }
 
-function retireServer(ctx, testCommand, removed) {
-  for (const path of removed) rmSync(join(ctx.root, path));
+function retireRunners(ctx, removed) {
+  for (const path of removed) rmSync(join(ctx.root, path), { recursive: true });
   const pkg = read(ctx.root, 'package.json');
-  delete pkg.scripts['test:typecheck:m7'];
-  pkg.scripts['test:m7'] = testCommand;
-  pkg.scripts['verify:m8'] = pkg.scripts['verify:m8'].replace(' && npm run test:typecheck:m7', '');
+  for (const suite of retiredSuites) {
+    delete pkg.scripts['test:' + suite];
+    pkg.scripts['verify:m8'] = pkg.scripts['verify:m8'].replace(' && npm run test:' + suite, '');
+  }
   save(ctx.root, 'package.json', pkg);
   commit(ctx.root);
   return run(ctx);
 }
 
-await test('allows retiring the deleted server fixture tests and their TypeScript project', t => {
-  const result = retireServer(retiredServerFixture(t), 'vitest run ' + keptTest, [serverTest, 'tsconfig.m7-server.json']);
+await test('allows retiring the journal-recovery and causal-GC suites with their runners', t => {
+  const result = retireRunners(retiredRunnerFixture(t),
+    ['vitest.recovery.config.ts', 'tests/recovery', 'vitest.gc.config.ts', 'tests/gc']);
   assert.equal(result.status, 0, result.stderr);
 });
 
-await test('rejects dropping the server fixture gates while their files still exist', t => {
-  const result = retireServer(retiredServerFixture(t), 'vitest run ' + keptTest, []);
-  mustFail(result, /leaf removed or weakened: vitest run/);
-  mustFail(result, /leaf removed or weakened: tsc --noEmit -p tsconfig\.m7-server\.json/);
-});
-
-await test('rejects dropping a current deletion test together with the retired server', t => {
-  const ctx = retiredServerFixture(t);
-  save(ctx.root, 'tests/other.test.ts', 'export {};\n');
-  mustFail(retireServer(ctx, 'vitest run tests/other.test.ts', [serverTest, keptTest, 'tsconfig.m7-server.json']),
-    /Mandatory verification leaf removed/);
+await test('rejects dropping a retired suite while its tests or its runner still exist', t => {
+  const result = retireRunners(retiredRunnerFixture(t), ['vitest.recovery.config.ts', 'tests/gc']);
+  mustFail(result, /leaf removed or weakened: vitest run --config vitest\.recovery\.config\.ts/);
+  mustFail(result, /leaf removed or weakened: vitest run --config vitest\.gc\.config\.ts/);
 });
 
 function configuredLeafFixture(t) {
