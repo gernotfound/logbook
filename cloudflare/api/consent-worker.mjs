@@ -172,7 +172,7 @@ async function confirmActiveConsent(env, claims, result, includeSessionExpiry = 
     // Only a current, verified request with CSRF can reconcile the existing
     // acceptance. Never enroll a missing floor from an application snapshot.
     // An acceptance of earlier texts is reconciled too: it grants nothing by
-    // itself, and otherwise its owner could neither renew nor withdraw it.
+    // itself, and otherwise neither the status nor a renewal could ever succeed.
     if (!claims.emailVerified || !claims.csrfVerified) throw error;
     if (result.revision === 1) {
       await recordVerifiedInitialConsent(env.DB, recovery, result.uid, { requireOpen: true, expectedRecoveryGeneration: generation });
