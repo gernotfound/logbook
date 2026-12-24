@@ -232,6 +232,13 @@ describe('pre-session readiness contract', () => {
             fireEvent.change(waterInput, { target: { value: '1.5' } });
             fireEvent.blur(waterInput);
 
+            fireEvent.click(screen.getByRole('button', { name: /Dolori muscolari/ }));
+            for (const [search, muscle] of [['petto', 'Petto Aggiungi'], ['deltoide laterale', /^Deltoide laterale Aggiungi/i]] as const) {
+                fireEvent.change(screen.getByPlaceholderText(/Cerca muscolo/), { target: { value: search } });
+                fireEvent.click(screen.getByRole('button', { name: muscle }));
+            }
+            fireEvent.click(screen.getByRole('button', { name: /^Rimuovi dolore Deltoide/i }));
+
             expect(useAppStore.getState().localWorkout?.waterLiters).toBeUndefined();
             expect(dispatchDomainOperation).not.toHaveBeenCalled();
 
@@ -245,12 +252,21 @@ describe('pre-session readiness contract', () => {
                     id: 'post-session-draft',
                     moodRating: 5,
                     waterLiters: 1.5,
+                    pains: ['chest'],
                 },
             });
             await waitFor(() => expect(useAppStore.getState().localWorkout).toBeNull());
             await waitFor(() => expect(readDeviceValueStrict(
                 'draft:post-session:post-session-draft', captureSession().owner,
             )).toBeNull());
+
+            const destinations: unknown[] = [];
+            const record = (event: Event) => destinations.push((event as CustomEvent).detail);
+            window.addEventListener('app:navigate', record);
+            fireEvent.click(await screen.findByRole('button', { name: 'Chiudi e torna alla Home' }));
+            window.removeEventListener('app:navigate', record);
+            expect(destinations).toEqual(['home']);
+            expect(screen.queryByRole('dialog')).toBeNull();
         } finally {
             act(() => { useAppStore.setState({ dispatchDomainOperation: originalDispatch }); });
         }

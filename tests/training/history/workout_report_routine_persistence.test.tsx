@@ -118,4 +118,17 @@ describe('workout report routine persistence result', () => {
         expect(dispatch.mock.calls[1][0]).toMatchObject({ type: 'routine.upsert', routine: { name: 'Scheda retry' } });
     });
 
+
+    it('asks for a name, and can be cancelled without saving', () => {
+        const dispatch = vi.fn<typeof originalDispatch>();
+        useAppStore.setState({ dispatchDomainOperation: dispatch });
+        render(<WorkoutReportModal workout={workout} history={[]} library={[]} fromEndWorkout onClose={vi.fn()} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Salva come scheda' }));
+        fireEvent.change(screen.getByRole('textbox', { name: 'Nome nuova scheda' }), { target: { value: '  ' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Salva' }));
+        expect(useDialogStore.getState().showAlert).toHaveBeenCalledExactlyOnceWith('Inserisci un nome per la scheda.');
+        fireEvent.click(screen.getByRole('button', { name: 'Annulla' }));
+        expect(screen.queryByRole('textbox', { name: 'Nome nuova scheda' })).toBeNull();
+        expect(dispatch).not.toHaveBeenCalled();
+    });
 });

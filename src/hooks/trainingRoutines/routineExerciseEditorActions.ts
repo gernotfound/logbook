@@ -110,10 +110,11 @@ export function routineExerciseEditorActions(setRoutineExercises: (update: (curr
             const parsed = value.trim() === '' ? undefined : parseExactInteger(value);
             if (parsed === null) return prev;
 
+            // A lone 1 is the start of 10-20 segments: it stays while typing, and saving refuses it.
             if (field === 'targetReps') {
                 if (parsed === undefined || !Number.isFinite(parsed) || parsed < 1) delete plan.target;
                 else plan.target = { type: 'reps', reps: parsed };
-            } else if (parsed === undefined || !Number.isFinite(parsed) || parsed < (field === 'restSeconds' ? 0 : 2)) {
+            } else if (parsed === undefined || !Number.isFinite(parsed) || parsed < (field === 'restSeconds' ? 0 : 1)) {
                 delete plan[field];
             } else {
                 plan[field] = parsed;

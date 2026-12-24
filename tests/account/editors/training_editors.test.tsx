@@ -168,7 +168,7 @@ describe('account routine draft editor', () => {
         const onClose = vi.fn();
         const onSave = vi.fn(async () => {});
         render(<KindeRoutineEditor draft={draft as unknown as Parameters<typeof KindeRoutineEditor>[0]['draft']}
-            library={[bench]} isCurrent={() => current} onClose={onClose} onSave={onSave} />);
+            library={[bench, { ...bench, id: 'squat', name: 'Squat' }]} isCurrent={() => current} onClose={onClose} onSave={onSave} />);
         return { draft, onClose, onSave, endSession: () => { current = false; } };
     }
     const name = () => screen.getByLabelText<HTMLInputElement>('Nome scheda');
@@ -206,6 +206,121 @@ describe('account routine draft editor', () => {
         await act(async () => { fireEvent.click(button('Salva modifiche')); });
         expect(draft.write).not.toHaveBeenCalled();
         expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it('stores every field of an exercise', () => {
+        const { draft } = setup();
+        const stored = () => draft.write.mock.lastCall![0].exercises[0];
+        const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+        fill('Ripetizioni minime', '6');
+        fill('Ripetizioni massime', '10');
+        fill('Esecuzione da mantenere', 'Fermo al petto');
+        fill('Ruolo nella scheda', 'primary');
+        fill('Cosa vuoi migliorare', 'volume');
+        fill('Tecnica serie 2', 'cluster');
+        fill('Recupero serie 2', '20');
+        fill('Segmenti serie 2', '4');
+        fill('Tecnica serie 3', 'rep_match');
+        fill('Target ripetizioni serie 3', '30');
+        expect(stored()).toEqual({
+            exId: 'bench', setsCount: 3, minReps: 6, maxReps: 10, technicalStandard: 'Fermo al petto',
+            progressionContract: { role: 'primary', metric: 'volume' },
+            setPlans: [{ technique: 'straight' }, { technique: 'cluster', restSeconds: 20, segmentCount: 4 },
+                { technique: 'rep_match', target: { type: 'reps', reps: 30 } }],
+        });
+
+        fill('Ripetizioni minime', '');
+        fill('Esecuzione da mantenere', '');
+        fill('Ruolo nella scheda', '');
+        fill('Recupero serie 2', '');
+        fill('Target ripetizioni serie 3', '');
+        expect(stored()).toEqual({
+            exId: 'bench', setsCount: 3, maxReps: 10, progressionContract: { metric: 'volume' },
+            setPlans: [{ technique: 'straight' }, { technique: 'cluster', segmentCount: 4 }, { technique: 'rep_match' }],
+        });
+
+        fill('Cosa vuoi migliorare', '');
+        expect(stored().progressionContract).toBeUndefined();
+    });
+
+    it('lets the person type a number of segments above nine', async () => {
+        const { draft, onSave } = setup({ exercises: [{ exId: 'bench', setsCount: 1, setPlans: [{ technique: 'cluster' }] }] });
+        const segments = () => screen.getByLabelText<HTMLInputElement>('Segmenti serie 1');
+        fireEvent.change(segments(), { target: { value: '1' } });
+        expect(segments().value).toBe('1');
+        await act(async () => { fireEvent.click(button('Salva modifiche')); });
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('da 2 a 20 segmenti'));
+        expect(onSave).not.toHaveBeenCalled();
+        fireEvent.change(segments(), { target: { value: '12' } });
+        expect(draft.write.mock.lastCall![0].exercises[0].setPlans).toEqual([{ technique: 'cluster', segmentCount: 12 }]);
+        await act(async () => { fireEvent.click(button('Salva modifiche')); });
+        expect(onSave).toHaveBeenCalledOnce();
+    });
+
+    it('stores the exercises added, moved and removed', async () => {
+        const { draft } = setup();
+        const stored = () => draft.write.mock.lastCall![0].exercises.map((exercise: { exId: string }) => exercise.exId);
+        fireEvent.change(screen.getByRole('combobox', { name: 'Aggiungi esercizio' }), { target: { value: 'squat' } });
+        fireEvent.click(screen.getByRole('option', { name: /Squat/ }));
+        expect(stored()).toEqual(['bench', 'squat']);
+        fireEvent.click(screen.getAllByRole('button', { name: 'Sposta in alto' })[1]);
+        expect(stored()).toEqual(['squat', 'bench']);
+        fireEvent.click(screen.getAllByRole('button', { name: 'Sposta in basso' })[0]);
+        expect(stored()).toEqual(['bench', 'squat']);
+        await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Rimuovi esercizio' })[0]); });
+        expect(stored()).toEqual(['squat']);
+    });
+
+    it('discards the draft only after a confirmation given in the same session', async () => {
+        const { draft, onClose, endSession } = setup();
+        const cancel = () => act(async () => { fireEvent.click(button('Annulla')); });
+        dialog.confirm.mockResolvedValueOnce(false);
+        await cancel();
+        expect(draft.discard).not.toHaveBeenCalled();
+        await cancel();
+        expect(draft.discard).toHaveBeenCalledOnce();
+        expect(onClose).toHaveBeenCalledOnce();
+        dialog.confirm.mockImplementationOnce(async () => { endSession(); return true; });
+        await cancel();
+        expect(draft.discard).toHaveBeenCalledOnce();
+    });
+
+    it('asks once for each discard, and cannot be closed while asking', async () => {
+        const { onClose } = setup();
+        const answer = deferred<boolean>();
+        dialog.confirm.mockReturnValueOnce(answer.promise);
+        fireEvent.click(button('Annulla'));
+        fireEvent.click(button('Chiudi'));
+        fireEvent.change(name(), { target: { value: 'Tirata' } });
+        expect(name().value).toBe('Spinta');
+        expect(onClose).not.toHaveBeenCalled();
+        await act(async () => { answer.resolve(false); });
+        fireEvent.change(name(), { target: { value: 'Tirata' } });
+        expect(name().value).toBe('Tirata');
+    });
+
+    it('stays open when the draft cannot be discarded', async () => {
+        const { draft, onClose } = setup();
+        draft.discard.mockImplementation(() => { throw new Error('locked'); });
+        await act(async () => { fireEvent.click(button('Annulla')); });
+        expect(screen.getByRole('alert').textContent).toContain('La bozza è conservata');
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('cannot be closed or changed while a save is running', async () => {
+        const { draft, onSave, onClose } = setup();
+        const saving = deferred<void>();
+        onSave.mockReturnValueOnce(saving.promise);
+        await act(async () => { fireEvent.click(button('Salva modifiche')); });
+        fireEvent.change(name(), { target: { value: 'Tirata' } });
+        fireEvent.click(button('Chiudi'));
+        expect(draft.write).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+        await act(async () => { saving.resolve(); });
+        fireEvent.click(button('Chiudi'));
+        expect(onClose).toHaveBeenCalledOnce();
+        expect(draft.discard).not.toHaveBeenCalled();
     });
 });
 
@@ -289,6 +404,27 @@ describe('account exercise draft editor', () => {
         await save();
         expect(draft.write).not.toHaveBeenCalled();
         expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it('discards the draft only after a confirmation, and stays open when it cannot', async () => {
+        const { draft, onClose } = setup();
+        const cancel = () => act(async () => { fireEvent.click(button('Annulla')); });
+        dialog.confirm.mockResolvedValueOnce(false);
+        await cancel();
+        expect(draft.discard).not.toHaveBeenCalled();
+        draft.discard.mockImplementationOnce(() => { throw new Error('locked'); });
+        await cancel();
+        expect(screen.getByRole('alert')).toBeDefined();
+        expect(onClose).not.toHaveBeenCalled();
+        await cancel();
+        expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it('closes without deleting the draft', () => {
+        const { draft, onClose } = setup();
+        fireEvent.click(button('Chiudi'));
+        expect(onClose).toHaveBeenCalledOnce();
+        expect(draft.discard).not.toHaveBeenCalled();
     });
 
     it('reports a failed save and stays open', async () => {

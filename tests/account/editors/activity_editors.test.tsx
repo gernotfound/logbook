@@ -219,6 +219,19 @@ describe('account cardio editor', () => {
         expect(saveCardioDraft).toHaveBeenCalledTimes(2);
     });
 
+    it('stores every detail of the session under its own field', async () => {
+        const { realm, draft } = cardioFixture({ values: EMPTY_CARDIO_DRAFT });
+        await openCardio(realm);
+        const values = { modality: 'run', durationMinutes: '45', intensity: 'high', structure: 'intervals',
+            averageHeartRate: '150', distanceKm: '7,5', startTime: '18:30', notes: 'Pista' };
+        const labels = { modality: 'Modalità', durationMinutes: 'Durata (min)', intensity: 'Intensità', structure: 'Struttura',
+            averageHeartRate: 'Frequenza cardiaca media (bpm)', distanceKm: 'Distanza (km)', startTime: 'Ora di inizio', notes: 'Note' };
+        for (const [field, value] of Object.entries(values)) {
+            fireEvent.change(screen.getByLabelText(labels[field as keyof typeof labels]), { target: { value } });
+        }
+        expect(draft.write.mock.lastCall![0]).toEqual({ ...EMPTY_CARDIO_DRAFT, ...values });
+    });
+
     it('does not send an invalid session', async () => {
         const { realm, saveCardioDraft } = cardioFixture({ values: { ...validCardio, averageHeartRate: '999' } });
         await openCardio(realm);
