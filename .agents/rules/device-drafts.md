@@ -2,7 +2,7 @@
 
 **Quando leggere:** workout/timer, editor storico, input bufferizzati, bozze datate, testimoni e background/reload.
 
-**Decisione PO 14/12:** per account, i testimoni di editing comprendono il permesso di connessione/readiness del [contratto storage](storage-and-sync.md#offline-e-riconnessione). Dopo una disconnessione osservata nessun nuovo valore, comando timer, autosave, tombstone di editor o flush business può usare il vecchio permesso. Conservare le bozze già cifrate; il tempo derivato da timestamp può trascorrere senza scrivere. Riapertura solo dopo nuova prova trusted e verifica della copia esatta, mai nuovo avvio o promozione automatica a seduta completata. I readback di recovery e la pulizia esatta conseguente a commit verificato restano distinti da nuovi intenti. Guest offline invariato.
+**Decisione PO 14/12:** per account, i testimoni di editing comprendono il permesso di connessione/readiness del [contratto storage](storage-and-sync.md#offline-e-riconnessione). Dopo una disconnessione osservata nessun nuovo valore, comando timer, autosave, tombstone di editor o flush business può usare il vecchio permesso. Conservare le bozze già cifrate; il tempo derivato da timestamp può trascorrere senza scrivere. Riapertura solo dopo nuova prova trusted e verifica della copia esatta, mai nuovo avvio o promozione automatica a seduta completata. I readback di recovery e la pulizia esatta conseguente a commit verificato restano distinti da nuovi intenti. Guest offline invariato. **Eccezione (PO 24/12):** la sessione di allenamento dell’account, descritta sotto.
 **Non inferire:** una copia condivisa o una doppia lettura non sono CAS atomico cross-tab; conservare le prove indipendenti.
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
@@ -23,7 +23,7 @@ Fonti principali: `src/lib/sync/workoutRecoveryDraft.ts`, `bufferedDraftEpoch.ts
 | Copia | Identità minima | Prova necessaria per uso o cleanup |
 |---|---|---|
 | `workout` e `timer` dell'ospite | Owner e generazione ospite | Confronto con il workout osservato, storico e registro delle chiusure |
-| `draft:active-workout` dell'account | Owner, revisione consenso, sessione, ID seduta | Web Lock, copia osservata ed esito del tentativo |
+| `draft:active-workout` dell'account | Owner, revisione consenso, ID seduta | Permesso locale, Web Lock e copia osservata; ricevuta o storico con lo stesso ID per liberarla |
 | `draft:buffered:*` e testimoni (ospite) | Owner, `workoutId`, `fieldId` e ID business di serie/segmento | Copia osservata, witness, sessione corrente; mai il solo indice DOM |
 | Bozze esercizi/routine e check-in | Owner, chiave completa, workout quando previsto, revisione | Origine Auth/consenso coerente fino al commit Domain Operations |
 | Bozze datate `draft:<kind>:<date>` | Owner, tipo, data, revisione della copia e, per l'account, del consenso | Immagine osservata e marker fra schede; nessuna adozione di una copia concorrente |
@@ -171,33 +171,19 @@ osservate.
 
 **MUST (annullamento in UI):** la vista Misurazioni può uscire dalla modifica e navigare allo Storico solo quando `draft.clear()` conferma la pulizia della copia device; un errore o un esito `false` conservano il form e la bozza persistente, senza segnalare falsamente l'annullamento.
 
-### CF-04 — Seduta nel percorso Kinde candidato
+### Sessione di allenamento dell’account, anche senza rete
 
-`draft:active-workout` conserva la copia device di check-in, seduta,
-cronometro di recupero e valutazione finale sotto Web Lock, legata a owner,
-vault, consenso e sessione. I comandi del cronometro scrivono nella bozza
-della seduta Kinde prima di cambiare lo stato mostrato e usano timestamp
-assoluti per la ripresa. Un record candidato precedente senza cronometro
-riparte con cronometro fermo. Un valore presente ma invalido blocca la
-lettura senza riscrivere la bozza.
-Il form rende visibile un input dopo la scrittura cifrata. Il registro
-update/reload verifica gli stessi bytes osservati. Le conferme asincrone
-rivalidano sessione e identità della seduta, dell'esercizio o della serie.
+**MUST (PO 24/12/2026):** con l’account la sessione di allenamento inizia, continua, si riapre dopo un riavvio e termina senza rete. Resta sul dispositivo per tutta la durata e raggiunge il server **una volta sola**, alla fine. È l’unica parte del diario account che accetta input senza readiness; sostituisce le decisioni del 14/12 e del 19/12 per la sola sessione.
 
-L'avvio e la sincronizzazione creano l'intento dopo un confronto dello
-stato condiviso nell'update IndexedDB. Il tentativo marcato si riapre
-per nuovi edit soltanto se la copia esatta è presente nell'archivio
-verificato. Decisione PO 19/12/2026: in Protocollo 4, andare in Sessione
-riapre automaticamente la seduta verificata dopo readiness, anche dopo
-reload, se esiste il check-in o un allenamento in corso. Se la bozza non
-è stata inviata, si conserva il precedente input nella stessa sostituzione
-cifrata. Il timer può proseguire soltanto
-per la stessa seduta con la stessa ora di avvio. Una seduta chiusa resta
-solo come prova di recupero. Una chiusura conserva lo storico o la prova di
-eliminazione nel commit locale prima della pulizia della bozza.
-Un esito ambiguo preserva la copia e impedisce un secondo invio.
-Il backup esplicito include il record grezzo come prova e nessun
-percorso lo reinstalla come bozza.
+- **Copia:** `draft:active-workout` (`kindeCandidateWorkoutDraft.ts`, versione 2) contiene seduta, check-in, cronometro, valutazione finale, note sull’attrezzo scritte durante la seduta e chiusura. È cifrata, sotto Web Lock e legata a owner e consenso. Ogni input si scrive prima di mostrarlo; se la scrittura fallisce, la fine è bloccata. Il cronometro usa istanti assoluti. Le conferme asincrone ricontrollano permesso e identità di seduta, esercizio e serie.
+- **Permesso locale:** `workout-offline-grant` (`kindeWorkoutGrant.ts`) si scrive soltanto dopo una readiness riuscita e non contiene dati del diario né credenziali. Vale finché coincidono testimone del cookie di sessione, epoch, consenso, generazione Recovery e versioni legali correnti, il vault è attivo, non ci sono purge o revoche locali e la scadenza della sessione non è passata. Si ricontrolla a ogni lettura e scrittura. Una risposta del server che nega l’accesso lo cancella. Autorizza solo la sessione e la lettura di schede, esercizi e storico dall’archivio cifrato: nessun commit, nessun altro editor, nessuna ricevuta.
+- **Fine:** la seduta conclusa si calcola e si congela subito, con l’istante di scrittura sull’ora del server; la consegna può avvenire molto dopo e non la rimisura. Consegna solo il realm P4 dopo nuova readiness, con il normale intento durevole, il marker di tentativo e la ricevuta. Nessuna consegna di una seduta in corso.
+- **Una sola registrazione:** se lo storico contiene già l’ID, la copia si libera senza inviare. Un’altra seduta attiva nell’account resta attiva e quella conclusa va nello storico. Le note seguono l’ultima modifica scritta rispetto al valore che sostituivano; un esercizio eliminato altrove porta via la sua nota, non la seduta.
+- **Nuovo accesso:** `replacedSessionDrafts.ts` non scarta questa copia. Il dispositivo la mostra dopo il nuovo accesso dello stesso owner; altri account non la leggono.
+- **Esito visibile:** «non ancora salvato online», «Salvataggio dell’allenamento in corso…», «l’invio non è riuscito» con «Riprova» ed «Elimina» su conferma. Mai «salvato» prima della conferma. Una copia illeggibile non è una copia assente: si elimina soltanto su richiesta.
+- **Limiti:** una sola seduta alla volta, anche conclusa e in attesa di consegna. Cancellare i dati del browser la elimina. Una revoca o un’uscita da un altro dispositivo si applica al ritorno della rete.
+
+Il backup esplicito include il record grezzo come prova e nessun percorso lo reinstalla come bozza.
 
 ## Editor storico e chiusura del workout
 

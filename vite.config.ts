@@ -118,7 +118,7 @@ export default defineConfig({
         id: basePath,
         name: 'TheLogBook',
         short_name: 'TheLogBook',
-        description: "L'app definitiva per il tracciamento di allenamento, nutrizione e progressi. Modalità ospite disponibile anche offline; l’account richiede una connessione.",
+        description: "L'app definitiva per il tracciamento di allenamento, nutrizione e progressi. Modalità ospite disponibile anche offline; con l’account funzionano senza rete solo gli allenamenti.",
         theme_color: '#000000',
         background_color: '#000000',
         display: 'standalone',

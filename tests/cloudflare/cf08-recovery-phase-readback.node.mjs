@@ -276,7 +276,7 @@ function signedReleaseEnv(generation = '2') {
 }
 
 function releaseProvider({ control = opened, lastControl = control, gateFlag = true,
-  kindeFlag = true, pin = '2', kindePin = pin, apiLegalVersion = '2.4.0', apiPrivacyVersion = '2.4.0',
+  kindeFlag = true, pin = '2', kindePin = pin, apiLegalVersion = '2.5.0', apiPrivacyVersion = '2.5.0',
   gateDb = appDb, omitKindeSecret = false, credential = 'synthetic-worker-read',
   apiAdmission = [], gateAdmission = [], apiActiveAdmission = apiAdmission,
   kindeLifecycle = apiAdmission.length > 0 && gateAdmission.length > 0,
