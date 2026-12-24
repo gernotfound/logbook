@@ -7,7 +7,7 @@ import {
     stoppedWorkoutTimer,
     writeWorkoutTimerSnapshot,
     type WorkoutTimerSnapshot,
-} from '../../lib/utils/timer';
+} from '../../lib/workoutTimerStorage';
 
 const sameTimerSnapshot = (a: WorkoutTimerSnapshot, b: WorkoutTimerSnapshot): boolean =>
     a.version === b.version && a.state === b.state

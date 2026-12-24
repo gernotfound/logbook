@@ -1,6 +1,6 @@
 import {
     parseOptionalWaterLiters, prepareHistoricalWorkoutForEditing, prepareHistoricalWorkoutForSave,
-} from '../../hooks/workout/workoutSessionPreparation';
+} from '../workoutSessionPreparation';
 import type { UserData, WorkoutSession } from '../../types';
 import { requireDate, requireId } from '../sync/domainOperations/validation';
 import { requiredUpdateRecoveryRegistry } from '../sync/requiredUpdateRecovery';

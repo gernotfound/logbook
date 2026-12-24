@@ -6,7 +6,7 @@ import type { WorkoutSession } from '../../../src/types';
 import { protectedDeviceKey, readDeviceValueStrict, writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
 import { restoreSessionAfterHistoryEdit } from '../../../src/hooks/workout/historyEditorContext';
 import { useWorkoutSetMutations } from '../../../src/hooks/workout/useWorkoutSetMutations';
-import { readWorkoutTimerSnapshot, writeWorkoutTimerSnapshot } from '../../../src/lib/utils/timer';
+import { readWorkoutTimerSnapshot, writeWorkoutTimerSnapshot } from '../../../src/lib/workoutTimerStorage';
 import { writeWorkoutRecoveryDraft } from '../../../src/lib/sync/workoutRecoveryDraft';
 import { isCurrentExerciseMutationTarget } from '../../../src/components/Training/session/exerciseMutationTarget';
 import { useWorkoutSession } from '../../../src/hooks/useWorkoutSession';

@@ -19,7 +19,7 @@ import {
     prepareCompletedWorkout,
     prepareHistoricalWorkoutForEditing,
     prepareHistoricalWorkoutForSave,
-} from '../../../src/hooks/workout/workoutSessionPreparation';
+} from '../../../src/lib/workoutSessionPreparation';
 import SessionSetRow from '../../../src/components/Training/session/SessionSetRow';
 import SessionExerciseCard from '../../../src/components/Training/session/SessionExerciseCard';
 import TrainingHistory from '../../../src/components/Training/TrainingHistory';

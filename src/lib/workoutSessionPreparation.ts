@@ -1,9 +1,9 @@
-import { InvalidRoutineSessionPlanError, MAX_ROUTINE_SEGMENTS, MAX_ROUTINE_SETS, requireRoutineSessionCount } from '../../lib/routineSessionLimits';
-import { generateId, getLocalDateString } from '../../lib/utils/date';
-import { formatDuration, normalizeDuration } from '../../lib/utils/duration';
-import { validateWorkoutRatings } from '../../lib/calc/workoutSession';
-import type { UserData, WorkoutRoutine, WorkoutSession } from '../../types';
-import { assertWorkoutClockHealthy } from '../../lib/workoutClockGuard';
+import { InvalidRoutineSessionPlanError, MAX_ROUTINE_SEGMENTS, MAX_ROUTINE_SETS, requireRoutineSessionCount } from './routineSessionLimits';
+import { generateId, getLocalDateString } from './utils/date';
+import { formatDuration, normalizeDuration } from './utils/duration';
+import { validateWorkoutRatings } from './calc/workoutSession';
+import type { UserData, WorkoutRoutine, WorkoutSession } from '../types';
+import { assertWorkoutClockHealthy } from './workoutClockGuard';
 
 export interface WorkoutCycleInfo {
     cycleId?: string;
