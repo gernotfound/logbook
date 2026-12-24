@@ -3,7 +3,7 @@ import {
     captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
     readPinnedKindeFitnessAccess, type KindeCandidateAccess,
 } from './kindeCandidateClient';
-import { isKindeSessionDeadlineCurrent, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
+import { isKindeSessionDeadlineCurrent, kindeServerNow, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
 import { getCachedCatalog } from '../catalog/catalogService';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
@@ -19,15 +19,15 @@ import {
 } from '../sync/onlineSessionLocal';
 import { prepareOnlineFitnessArchive, readOnlineFitnessSnapshot } from '../sync/onlineSessionRefresh';
 import {
-    submitOnlineDomainOperations, submitOnlinePortableSnapshot, submitOnlineRecoverySelection, type OnlineFitnessWriteGuard,
+    submitOnlineDomainOperations, submitOnlinePortableSnapshot, type OnlineFitnessWriteGuard,
 } from '../sync/onlineSessionSave';
 import {
     runOnlineGuestImport, inspectOnlineGuestTransferReadback, type OnlineGuestImportOutcome, type OnlineGuestRestartWitness,
 } from '../sync/onlineGuestImport';
-import { inspectOnlineDraftAttempt, previewOnlineRecovery } from '../sync/onlineSessionRecovery';
+import { inspectOnlineDraftAttempt } from '../sync/onlineSessionRecovery';
 import type { DomainOperationBatch } from '../sync/domainOperations';
-import type { OnlineDraftAttempt, OnlineDraftAttemptState } from '../sync/onlineDraftAttempt';
-import type { CachedGlobalCatalog } from '../../types';
+import type { OnlineDraftAttempt, OnlineDraftOutcome } from '../sync/onlineDraftAttempt';
+import type { CachedGlobalCatalog, UserData } from '../../types';
 import { createOnlineSessionTransport } from '../sync/onlineSessionTransport';
 import { activateFreshOnlineAccount, observeOnlineWriteProtocol } from '../sync/onlineSessionConversion';
 import { userOwner } from '../sync/owner';
@@ -90,6 +90,7 @@ async function withKindeOnlineScope<T>(
         if (first.recoveryGeneration === undefined || !first.sessionDeadline
             || (editorBase && editorBase.recoveryGeneration !== first.recoveryGeneration)) throw new KindeCandidateBoundaryError();
         deadline = first.sessionDeadline;
+        const serverClock = first.sessionDeadline;
         requireOnline(current);
         // Guest import must already have the independently encrypted escrow.
         const grant = await (mode === 'fitness' ? createAndMigrateVault : unlockVaultForOwner)(owner, () => current() && online());
@@ -98,7 +99,7 @@ async function withKindeOnlineScope<T>(
             requireOnline(scoped);
             const scope = await captureOnlineLocalSession({
                 ...principal, recoveryGeneration: first.recoveryGeneration,
-            }, scoped, browserCookies, online);
+            }, scoped, browserCookies, online, () => kindeServerNow(serverClock));
             if (editorBase && scope.sessionWitness !== editorBase.sessionWitness) throw new KindeCandidateBoundaryError();
             // Reject unsupported local account formats before obtaining a cloud
             // key or invoking any fitness/guest writer. The shared vault is
@@ -236,7 +237,7 @@ export function proveKindeOnlineDivergentGuest(options: Options & { intentId: st
 export function withKindeOnlineFitnessReadiness<T>(
     options: Options,
     visit: (ready: { owner: string; access: Access; snapshot: Snapshot; sessionWitness: string; isCurrent: () => boolean;
-        inspectDraftAttempt: (name: string, marker: OnlineDraftAttempt) => Promise<OnlineDraftAttemptState> }) => Promise<T>,
+        inspectDraftAttempt: (name: string, marker: OnlineDraftAttempt) => Promise<OnlineDraftOutcome> }) => Promise<T>,
     initializeFresh = false,
 ) {
     return withKindeOnlineArchive(options, async ({ owner, access, snapshot, scope }) => {
@@ -257,14 +258,16 @@ export function withKindeOnlineFitnessReadiness<T>(
  * must also match before readiness can hydrate or retry any pending work.
  * Readiness-pending means no new intent was submitted by this invocation. */
 export async function submitKindeOnlineDomainIntent({
-    expectedBase, operation, beforeCommit, ...options
-}: Options & { expectedBase: EditorBase; operation: DomainOperationBatch; beforeCommit?: OnlineFitnessWriteGuard }) {
+    expectedBase, operation, beforeCommit, shown, writtenAt, ...options
+}: Options & { expectedBase: EditorBase; operation: DomainOperationBatch; beforeCommit?: OnlineFitnessWriteGuard;
+    /** What the editor was showing, when its input depends on it. A direct
+     * command applies to the current data, with its own expected values. */
+    shown?: UserData; writtenAt?: number }) {
     const base = { ...expectedBase };
     const captured = structuredClone(operation);
     const result = await withKindeOnlineArchive(options, async ({ scope, snapshot, access, catalog, accountKey, transport }) => {
-        if (snapshot.revision !== base.revision) throw new KindeCandidateBoundaryError();
-        return submitOnlineDomainOperations(scope, base.revision, captured, access.legalConsent,
-            catalog, accountKey, transport, beforeCommit);
+        return submitOnlineDomainOperations(scope, snapshot.revision, captured, access.legalConsent,
+            catalog, accountKey, transport, beforeCommit, { shown, writtenAt });
     }, base);
     return result.kind === 'pending' ? { kind: 'readiness-pending' as const } : { kind: result.value };
 }
@@ -314,41 +317,6 @@ export function importKindeOnlineShare(options: ShareImportOptions): Promise<Sha
         if (result.value === 'unchanged') return { kind: 'already-current' };
         if (result.value === 'acknowledged' || result.value === 'acknowledged-refresh-required') return { kind: 'cloud-acknowledged' };
         if (result.value === 'pending') return { kind: 'local-pending', pendingCount: 1 };
-        throw new KindeCandidateBoundaryError();
-    });
-}
-
-/** The chooser sees only the business differences, never keys, session
- * credentials or a writable archive. Release both grants during the choice
- * and re-pin the exact session, head, source and all three images before apply. */
-export function recoverKindeOnlineSelection(options: Options & {
-    choose: (preview: Pick<Awaited<ReturnType<typeof previewOnlineRecovery>>, 'sources'>) =>
-        Promise<{ sourceId: string; choices: unknown } | null>;
-}) {
-    return withKindeOnlineEditConnection(async connected => {
-        const fence = captureKindeCandidateSessionFence(options);
-        const request = { ...options, expected: { ...options.expected }, stillCurrent: () => connected() && fence.stillCurrent() };
-        const preview = await withKindeOnlineArchive(request, async ({ scope, snapshot, access, catalog, accountKey }) => {
-            const { sources } = await previewOnlineRecovery(scope, snapshot.revision, access.legalConsent, catalog, accountKey);
-            return { sources, base: { revision: snapshot.revision,
-                recoveryGeneration: scope.recoveryGeneration, sessionWitness: scope.sessionWitness } };
-        });
-        if (preview.kind !== 'ready' || !request.stillCurrent()) throw new KindeCandidateBoundaryError();
-        const { base, sources } = preview.value;
-        const chosen = await options.choose(structuredClone({ sources }));
-        if (!request.stillCurrent()) throw new KindeCandidateBoundaryError();
-        if (chosen === null) return { kind: 'cancelled' as const };
-        const source = sources.find(item => item.sourceId === chosen.sourceId);
-        if (!source) throw new KindeCandidateBoundaryError();
-        const choices = structuredClone(chosen.choices);
-        const result = await withKindeOnlineArchive(request, async ({ scope, snapshot, access, catalog, accountKey, transport }) => {
-            if (snapshot.revision !== base.revision) throw new KindeCandidateBoundaryError();
-            return submitOnlineRecoverySelection(scope, base.revision, source, choices, access.legalConsent, catalog, accountKey, transport);
-        }, base);
-        if (result.kind !== 'ready') throw new KindeCandidateBoundaryError();
-        if (result.value === 'unchanged') return { kind: 'resolved-without-cloud-write' as const };
-        if (result.value === 'acknowledged' || result.value === 'acknowledged-refresh-required') return { kind: 'cloud-acknowledged' as const };
-        if (result.value === 'pending') return { kind: 'local-pending' as const, pendingCount: 1 };
         throw new KindeCandidateBoundaryError();
     });
 }

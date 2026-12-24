@@ -224,7 +224,7 @@ export function runOnlineGuestImport(
         let archive = parseArchive(raw, scope.owner);
         if (archive.fenceEpoch !== scope.fenceEpoch || archive.consentRevision !== scope.consentRevision
             || archive.recoveryGeneration !== scope.recoveryGeneration
-            || archive.recovery?.length) fail();
+            || archive.unsent) fail();
         const source = onlineGuestSource(escrow);
         if (archive.guestImport && !matchesOnlineGuestSource(archive.guestImport, escrow)) fail();
         if (archive.guestImport?.state === 'empty') {
@@ -279,7 +279,7 @@ export function runOnlineGuestImport(
                 return { kind: 'account-no-import-required' };
             }
             await stageOnlineLocalSave(guestScope, 1, replacements, accountKey,
-                current => equal(current, archive), [], source);
+                { beforeCommit: current => equal(current, archive), guestSource: source });
         } else {
             // Only the original immutable intent is eligible for retry.
             // Reprojection is an independent equivalence oracle, not a way
@@ -319,7 +319,7 @@ export function runOnlineGuestImport(
                         // then stage ONE new intent under the replacement
                         // session. The server CAS still owns publication.
                         expectedIntent = await stageOnlineLocalSave(guestScope, 1, replacements, accountKey,
-                            current => equal(current, before), [], source, undefined, undefined, pending);
+                            { beforeCommit: current => equal(current, before), guestSource: source, replacedGuest: pending });
                     }
                 } else if (restart) fail();
                 return resumeLocked(guestScope, accountKey, guarded, async (intent, revision) => {

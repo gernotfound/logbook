@@ -87,15 +87,6 @@ describe('Kinde account navigation', () => {
         expect(screen.queryByText(/limite di cinque/)).toBeNull();
     });
 
-    it('does not offer a manual interrupted-save chooser from the P4 Home', () => {
-        if (ready.phase !== 'ready') throw Error('Fixture readiness missing');
-        setRealmState({ ...ready, snapshot: { ...ready.snapshot, recoveryCount: 1 } });
-        render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: <div>Recupero verificato</div> }} />);
-        expect(screen.queryByRole('button', { name: 'Recupera modifiche' })).toBeNull();
-        expect(screen.queryByText('Ci sono modifiche precedenti da verificare. I dati attuali sono al sicuro.')).toBeNull();
-        expect(screen.getByText('Riepilogo verificato')).toBeTruthy();
-    });
-
     it('keeps the P4 planning instance mounted but hidden during same-realm receipt verification', () => {
         const props = { session, management: { account: null, privacy: null, data: null } };
         const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);

@@ -115,10 +115,10 @@ describe('online account: profile, plan, activity, sleep and measurements', () =
         } finally { f.close(); }
     });
 
-    it('drops only a confirmed profile conflict and keeps a newer edit plus an unverified save', async () => {
+    it('drops only a confirmed profile conflict, keeps a newer edit and delivers its interrupted save after a new login', async () => {
         // The second open is the late cleanup: only a field whose basis no longer
         // matches is removed. A newer compatible edit stays, and a save that never
-        // received a receipt stays submitted instead of being cleared.
+        // reached the server is completed by the next login.
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switchedAccount(f);
@@ -174,11 +174,8 @@ describe('online account: profile, plan, activity, sleep and measurements', () =
                 const pending = await next.openProfileDraft();
                 expect(pending.initial).toEqual({ submitted: false, edits: {} });
                 expect(localStorage.getItem(slot)).toBeNull();
-                expect(next.snapshot()?.recoveryCount).toBe(0);
-                expect(next.snapshot()?.data.profile).toMatchObject({ height: '190' });
-                expect(next.snapshot()?.data.profile?.dob).toBeUndefined();
-                expect(next.snapshot()?.data.profile?.gender).toBeUndefined();
-                expect(f.count('online_sync_receipts', uid)).toBe(1);
+                expect(next.snapshot()?.data.profile).toMatchObject({ height: '190', dob: '2001-02-02', gender: 'F' });
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
             } finally { next.close(); }
         } finally { f.close(); }
     });

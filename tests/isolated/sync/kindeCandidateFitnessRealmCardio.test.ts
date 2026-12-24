@@ -5,7 +5,6 @@ vi.mock('../../../src/lib/catalog/catalogService', () => ({
     getCachedCatalog: catalogSource.read,
 }));
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
-import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { isVaultUnlocked } from '../../../src/lib/sync/secureArchiveSession';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
@@ -50,7 +49,7 @@ describe('Kinde fitness realm: cardio and steps recovery', () => {
         } finally { fixture.close(); }
     });
 
-    it('preserves cardio when a confirmed edit and removal both observe a stale session', async () => {
+    it('saves the last written cardio but refuses a removal confirmed on other values', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         const date = '2026-10-12';
         const original = { id: 'bike-example', modality: 'bike', durationMinutes: 35, intensity: 'moderate' } as const;
@@ -63,15 +62,15 @@ describe('Kinde fitness realm: cardio and steps recovery', () => {
                 await second.refresh();
                 const draft = await first.openCardioDraft(date, original.id);
                 draft.write({ ...draft.initial.values, durationMinutes: '40' });
-                const [key] = datedWitnessKeys();
-                const before = localStorage.getItem(key);
                 await second.submit({ type: 'cardio-session.upsert', date, session: { ...original, durationMinutes: 28 } });
-                await expect(first.saveCardioDraft(draft)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
-                expect(localStorage.getItem(key)).toBe(before);
+                await expect(first.saveCardioDraft(draft)).resolves.toMatchObject({
+                    outcome: { kind: 'cloud-acknowledged' }, draftCleared: true,
+                });
+                expect(datedWitnessKeys()).toEqual([]);
                 await expect(first.submit({ type: 'cardio-session.delete', date, sessionId: original.id, expected: original }))
-                    .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
-                expect(fixture.count('online_sync_receipts', uid)).toBe(2);
-                expect((await second.refresh()).data.nutrition?.[date]?.cardioSessions).toMatchObject([{ durationMinutes: 28 }]);
+                    .rejects.toThrow();
+                expect(fixture.count('online_sync_receipts', uid)).toBe(3);
+                expect((await second.refresh()).data.nutrition?.[date]?.cardioSessions).toMatchObject([{ durationMinutes: 40 }]);
             } finally { first.close(); second.close(); }
         } finally { fixture.close(); }
     });
@@ -114,10 +113,9 @@ describe('Kinde fitness realm: cardio and steps recovery', () => {
         } finally { fixture.close(); }
     });
 
-    it('fences stale steps edits and removal while keeping the other writer’s value', async () => {
+    it('saves the last written steps but refuses a removal confirmed on other values', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         const date = '2026-10-12';
-        const slot = protectedDeviceKey('draft:activity-steps:' + date, owner);
         try {
             await fixture.consent(uid);
             const first = await openKindeOnlineFitnessRealm({ ...browser(fixture), expected });
@@ -125,16 +123,17 @@ describe('Kinde fitness realm: cardio and steps recovery', () => {
             try {
                 const draft = await first.openStepsDraft(date);
                 draft.write('8124');
-                const original = localStorage.getItem(slot);
                 await expect(second.openStepsDraft(date)).rejects.toThrow('un’altra scheda');
                 const oldSteps = captureActivitySteps(first.snapshot()?.data.nutrition?.[date]);
                 await second.submit({ type: 'activity-steps.set', date, steps: 5600, capturedAt: 2367 });
-                await expect(first.saveStepsDraft(draft)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
-                expect(localStorage.getItem(slot)).toBe(original);
+                await expect(first.saveStepsDraft(draft)).resolves.toMatchObject({
+                    outcome: { kind: 'cloud-acknowledged' }, draftCleared: true,
+                });
+                expect(datedWitnessKeys()).toEqual([]);
                 await expect(first.submit({ type: 'activity-steps.clear', date, expected: oldSteps }))
-                    .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
-                expect(fixture.count('online_sync_receipts', uid)).toBe(1);
-                expect((await second.refresh()).data.nutrition?.[date]?.steps).toBe(5600);
+                    .rejects.toThrow();
+                expect(fixture.count('online_sync_receipts', uid)).toBe(2);
+                expect((await second.refresh()).data.nutrition?.[date]?.steps).toBe(8124);
             } finally { first.close(); second.close(); }
         } finally { fixture.close(); }
     });

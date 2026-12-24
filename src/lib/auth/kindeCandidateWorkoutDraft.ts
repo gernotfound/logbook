@@ -149,10 +149,11 @@ export async function openKindeCandidateWorkoutDraft({
     });
     try {
         let observed = device.current();
-        if (device.mayReconcileSubmitted && observed.submitted && !observed.closing && equivalentWorkoutSnapshot(cloud, observed.workout)) {
-            // The exact device image is present in the verified archive.
-            // Retain it independently: a later cloud refresh must not replace it.
-            observed = { ...observed, expectedCloud: cloud, submitted: false };
+        if (device.mayReconcileSubmitted && observed.submitted && !observed.closing) {
+            // The save is settled. The device image stays when it is the one
+            // online; otherwise a later write won and the check below adopts it.
+            observed = { ...observed, submitted: false,
+                expectedCloud: equivalentWorkoutSnapshot(cloud, observed.workout) ? cloud : observed.workout };
             device.persist(observed);
         }
         let adoptedCloud = false;

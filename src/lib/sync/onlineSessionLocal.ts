@@ -13,7 +13,6 @@ import { checkDocSize, calculateDocSizeBytes } from '../checkDocSize';
 import type { DocumentData } from './documentProjection';
 import { normalizeBusinessId } from '../businessIdentity';
 import type { GuestKindeAccountEscrowRecord } from './guestKindeAccountEscrowRecord';
-import { recoverySelectionSchema, type RecoverySelection } from './onlineSelectiveRecovery';
 import { onlineDraftLedgerSchema } from './onlineDraftAttempt';
 
 export const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -23,7 +22,9 @@ export const positive = int.min(1);
 export const generation = positive.refine(value => value % 2 === 1);
 const business = z.custom<DocumentData>(value => value !== null && typeof value === 'object'
     && Object.getPrototypeOf(value) === Object.prototype);
-export const change = z.strictObject({ path, business });
+/** Edit times by piece of data, see lastWriteMerge. Absent in older documents. */
+const edits = z.record(z.string(), positive);
+export const change = z.strictObject({ path, business, edits: edits.optional() });
 export const localDocument = change.extend({ revision: positive });
 export const sealed = z.strictObject({
     _schemaVersion: z.literal(1),
@@ -48,20 +49,15 @@ export const closureIdsSchema = z.array(z.string().refine(id => normalizeBusines
 const pendingSchema = z.strictObject({
     batch: batchSchema, requestHash: hash, changes: z.array(change).min(1).max(MAX_ONLINE_DOCUMENTS),
     closedWorkoutIds: closureIdsSchema.optional(),
-    recoverySelection: recoverySelectionSchema.optional(),
+    // Server time at which the user wrote it, not when it reaches the server.
+    writtenAt: positive,
 });
-// Preserve only the affected preimages when a pending intent leaves the
-// editable archive. The old server snapshot would otherwise be replaced by
-// refresh, making an actual local change indistinguishable from stale data.
-const recoveryBaseSchema = z.strictObject({ path, previous: localDocument.omit({ path: true }).nullable() });
-const recoverySchema = pendingSchema.extend({
-    baseDocuments: z.array(recoveryBaseSchema).min(1).max(MAX_ONLINE_DOCUMENTS),
-});
-const resolutionSchema = recoverySelectionSchema.extend({
-    result: z.discriminatedUnion('kind', [
-        z.strictObject({ kind: z.literal('unchanged'), revision: int }),
-        z.strictObject({ kind: z.literal('committed'), revision: positive, batchId: batchSchema.shape.batchId, requestHash: hash }),
-    ]),
+// A save the server did not accept waits here for the automatic merge with
+// the verified server state. The preimages tell what this device changed.
+const unsentSchema = z.strictObject({
+    writtenAt: positive, changes: z.array(change).min(1).max(MAX_ONLINE_DOCUMENTS),
+    baseDocuments: z.array(z.strictObject({ path, previous: localDocument.omit({ path: true }).nullable() })).min(1).max(MAX_ONLINE_DOCUMENTS),
+    closedWorkoutIds: closureIdsSchema.optional(),
 });
 export const guestSourceSchema = z.strictObject({
     intentId: z.string().regex(/^[a-f0-9]{32}$/), sourceDigest: hash,
@@ -82,8 +78,7 @@ const archiveSchema = z.strictObject({
     version: z.literal(6), dataSchemaVersion: z.literal(1), syncProtocolVersion: z.literal(4),
     owner: z.string(), sessionWitness: hash, fenceEpoch: positive, consentRevision: generation, recoveryGeneration: positive,
     revision: int, serverRevision: int, documents: z.array(localDocument),
-    pending: pendingSchema.optional(), recovery: z.array(recoverySchema).optional(),
-    recoveryResolutions: z.array(resolutionSchema).optional(),
+    pending: pendingSchema.optional(), unsent: unsentSchema.optional(),
     guestImport: guestImportSchema.optional(),
     draftAttempts: onlineDraftLedgerSchema.optional(),
     closedWorkoutIds: closureIdsSchema.optional(),
@@ -98,7 +93,7 @@ export type BulkFinish = Omit<Batch, 'documents'> & { phase: 'finish'; manifest:
 export type BulkStage = ReceiptQuery & { phase: 'stage'; start: boolean; documentCount: number; documents: Batch['documents'] };
 export type OnlineSessionScope = Readonly<{
     owner: string; uid: string; sessionWitness: string; fenceEpoch: number; consentRevision: number; recoveryGeneration: number;
-    csrfToken: string; current: () => boolean; online: () => boolean;
+    csrfToken: string; current: () => boolean; online: () => boolean; serverNow: () => number;
 }>;
 export type Scope = OnlineSessionScope;
 export type OnlineSessionTransport = {
@@ -194,7 +189,7 @@ export function parseArchive(raw: unknown, owner: string): Archive {
         if (guest.state === 'staged') {
             if (!pending || archive.serverRevision !== 1 || archive.documents.length
                 || pending.batch.batchId !== guest.batchId || pending.requestHash !== guest.requestHash
-                || pending.batch.documents.length !== guest.documentCount || guest.receiptScope || archive.recovery?.length) fail();
+                || pending.batch.documents.length !== guest.documentCount || guest.receiptScope || archive.unsent) fail();
         } else if (archive.serverRevision < (guest.state === 'empty' ? 1 : guest.targetRevision)) fail();
         if (guest.state === 'complete' && guest.receiptScope
             && (guest.receiptScope.expectedFenceEpoch > archive.fenceEpoch
@@ -213,36 +208,13 @@ export function parseArchive(raw: unknown, owner: string): Archive {
             ids.add(batch.batchId);
         }
     }
-    for (const recovery of archive.recovery ?? []) {
-        validatePending(recovery, archive.consentRevision);
-        const changedPaths = new Set(recovery.changes.map(entry => entry.path));
-        if (!uniquePaths(recovery.baseDocuments) || recovery.baseDocuments.length !== changedPaths.size) fail();
-        for (const { path, previous } of recovery.baseDocuments) {
-            if (!changedPaths.has(path) || (previous && previous.revision > recovery.batch.expectedRevision)) fail();
-            if (previous) validatedBusiness(path, previous.business);
-        }
-        if (ids.has(recovery.batch.batchId) || recovery.batch.expectedRevision > archive.serverRevision
-            || recovery.batch.expectedRecoveryGeneration > archive.recoveryGeneration) fail();
-        ids.add(recovery.batch.batchId);
-    }
-    const resolved = new Set<string>();
-    const checkSelection = (selection: RecoverySelection) => {
-        const source = archive.recovery?.find(item => item.batch.batchId === selection.sourceId);
-        if (!source || source.requestHash !== selection.sourceHash || source.recoverySelection) fail();
-        for (const choice of selection.choices) {
-            const identity = JSON.stringify([selection.sourceId, choice.unitId]);
-            if (resolved.has(identity)) fail();
-            resolved.add(identity);
-        }
-    };
-    for (const resolution of archive.recoveryResolutions ?? []) {
-        if (resolution.result.revision > archive.serverRevision) fail();
-        checkSelection(resolution);
-    }
-    if (pending?.recoverySelection) checkSelection(pending.recoverySelection);
-    for (const item of archive.recovery ?? []) if (item.recoverySelection) {
-        const source = archive.recovery?.find(candidate => candidate.batch.batchId === item.recoverySelection?.sourceId);
-        if (!source || source.recoverySelection || source.requestHash !== item.recoverySelection.sourceHash) fail();
+    const unsent = archive.unsent;
+    if (unsent) {
+        const changed = new Set(unsent.changes.map(entry => entry.path));
+        if (pending || !uniquePaths(unsent.changes) || !uniquePaths(unsent.baseDocuments)
+            || unsent.baseDocuments.length !== changed.size || unsent.baseDocuments.some(entry => !changed.has(entry.path))) fail();
+        for (const { path, business } of unsent.changes) validatedBusiness(path, business);
+        for (const { path, previous } of unsent.baseDocuments) if (previous) validatedBusiness(path, previous.business);
     }
     return archive;
 }
@@ -279,6 +251,7 @@ export async function captureOnlineLocalSession(
     principal: Principal, stillCurrent: () => boolean,
     browserCookies: () => string = () => document.cookie,
     online: () => boolean = () => navigator.onLine !== false,
+    serverNow: () => number = Date.now,
 ): Promise<Scope> {
     const { uid, fenceEpoch, healthConsentRevision: consentRevision, recoveryGeneration } = { ...principal };
     if (typeof uid !== 'string' || !uid || uid.length > 128 || uid.trim() !== uid) fail();
@@ -298,7 +271,7 @@ export async function captureOnlineLocalSession(
     const sessionWitness = await digest(fence.csrfToken);
     if (!current()) fail();
     return Object.freeze({ owner, uid, sessionWitness, fenceEpoch, consentRevision, recoveryGeneration,
-        csrfToken: fence.csrfToken, current, online });
+        csrfToken: fence.csrfToken, current, online, serverNow });
 }
 
 // Internal recovery read, not UI readiness. Candidate V6 uses the existing

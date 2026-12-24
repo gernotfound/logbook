@@ -2,8 +2,7 @@
 import equal from 'fast-deep-equal';
 import { z } from 'zod';
 import { updateArchiveRecord } from './secureArchiveRepository';
-import { sealOnlineCloudDocument, openOnlineCloudDocument } from './cloudDocumentCipher';
-import { recoverySelectionSchema, type RecoverySelection } from './onlineSelectiveRecovery';
+import { sealOnlineCloudDocument, openTimedCloudDocument } from './cloudDocumentCipher';
 import {
     prepareOnlineDraftAttempt, settleOnlineDraftAttempt, type RegisterOnlineDraftAttempt, type OnlineDraftEffect,
 } from './onlineDraftAttempt';
@@ -30,11 +29,18 @@ const resultSchema = z.discriminatedUnion('outcome', [
  * or a rebase. New edits wait until the one pending save is resolved. */
 export async function stageOnlineLocalSave(
     scope: Scope, expectedRevision: number, replacements: ReadonlyArray<Change>, accountKey: Uint8Array,
-    beforeCommit?: (archive: Readonly<Archive>, register: RegisterOnlineDraftAttempt) => boolean, closedWorkoutIds: readonly string[] = [],
-    guestSource?: GuestSource, draftEffect?: OnlineDraftEffect, recoverySelection?: RecoverySelection,
-    // Only the guest orchestrator supplies this exact former pending record,
-    // under both locks and after current receipt/empty-destination verification.
-    replacedGuest?: Pending,
+    { beforeCommit, closedWorkoutIds = [], writtenAt = scope.serverNow(), resolvesUnsent = false, guestSource, draftEffect, replacedGuest }: {
+        beforeCommit?: (archive: Readonly<Archive>, register: RegisterOnlineDraftAttempt) => boolean;
+        closedWorkoutIds?: readonly string[];
+        writtenAt?: number;
+        /** This intent is the merged form of the archived unsent save. */
+        resolvesUnsent?: boolean;
+        guestSource?: GuestSource;
+        draftEffect?: OnlineDraftEffect;
+        // Only the guest orchestrator supplies this exact former pending record,
+        // under both locks and after current receipt/empty-destination verification.
+        replacedGuest?: Pending;
+    } = {},
 ): Promise<Pending> {
     checkOnline(scope);
     checkAccountKey(accountKey);
@@ -48,14 +54,15 @@ export async function stageOnlineLocalSave(
             || !equal(guestSourceSchema.parse(guestSource), {
                 intentId: previousGuest.intentId, sourceDigest: previousGuest.sourceDigest,
                 guestGeneration: previousGuest.guestGeneration, guestCiphertextDigest: previousGuest.guestCiphertextDigest,
-            }) || draftEffect || recoverySelection || closedWorkoutIds.length) fail();
-    } else if (!sameScope(before, scope) || before.pending || previousGuest?.state === 'staged') fail();
+            }) || draftEffect || closedWorkoutIds.length) fail();
+    } else if (!sameScope(before, scope) || before.pending || previousGuest?.state === 'staged'
+        || Boolean(before.unsent) !== resolvesUnsent) fail();
     if (before.serverRevision !== expectedRevision || before.revision >= Number.MAX_SAFE_INTEGER
         || expectedRevision >= Number.MAX_SAFE_INTEGER
-        || (guestSource && ((previousGuest && !replacing) || before.recovery?.length
+        || (guestSource && ((previousGuest && !replacing)
             || before.documents.length || expectedRevision !== 1 || scope.consentRevision !== 1))) fail();
     const changes = z.array(change).min(1).max(MAX_ONLINE_DOCUMENTS).parse(captured)
-        .map(entry => ({ path: entry.path, business: validatedBusiness(entry.path, entry.business) }));
+        .map(entry => ({ ...entry, business: validatedBusiness(entry.path, entry.business) }));
     if (!uniquePaths(changes) || (replacedGuest && !equal(changes, replacedGuest.changes))) fail();
     const batch = batchSchema.parse({
         batchId: Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join(''),
@@ -63,14 +70,13 @@ export async function stageOnlineLocalSave(
         expectedRecoveryGeneration: scope.recoveryGeneration,
         consentRevision: scope.consentRevision, documents: changes.map(entry => ({
             path: entry.path, document: sealOnlineCloudDocument(accountKey, scope.uid, entry.path,
-                entry.business, expectedRevision + 1, scope.consentRevision),
+                entry.business, expectedRevision + 1, scope.consentRevision, entry.edits),
         })),
     });
     const closures = closureIdsSchema.parse([...closedWorkoutIds]);
     const finish = await bulkManifest(batch, () => checkOnline(scope));
-    const pending: Pending = { batch, changes, requestHash: await digest(canonical(finish ?? batch)),
-        ...(closures.length ? { closedWorkoutIds: closures } : {}),
-        ...(recoverySelection ? { recoverySelection: recoverySelectionSchema.parse(recoverySelection) } : {}) };
+    const pending: Pending = { batch, changes, requestHash: await digest(canonical(finish ?? batch)), writtenAt,
+        ...(closures.length ? { closedWorkoutIds: closures } : {}) };
     // Do not start a new durable transaction after an observed disconnect.
     // Once started, its identity fence still protects completion if the wire drops.
     checkOnline(scope);
@@ -90,7 +96,8 @@ export async function stageOnlineLocalSave(
                     { batch: replacedGuest.batch, requestHash: replacedGuest.requestHash }],
             } : {}),
         });
-        return parseArchive({ ...current, pending, revision: current.revision + 1,
+        const { unsent: _merged, ...rest } = current;
+        return parseArchive({ ...rest, pending, revision: current.revision + 1,
             ...(replacing ? { sessionWitness: scope.sessionWitness } : {}),
             ...(draftAttempts ? { draftAttempts } : {}), ...(guestImport ? { guestImport } : {}) }, scope.owner);
     });
@@ -138,10 +145,10 @@ export async function verifyPending(pending: Pending, scope: Scope, accountKey: 
     const finish = await bulkManifest(pending.batch, () => checkCurrent(scope));
     if (await digest(canonical(finish ?? pending.batch)) !== pending.requestHash) fail();
     checkCurrent(scope);
-    const changes = new Map(pending.changes.map(change => [change.path, change.business]));
+    const changes = new Map(pending.changes.map(({ path, ...content }) => [path, content]));
     for (const { path, document } of pending.batch.documents) {
         checkCurrent(scope);
-        const decoded = openOnlineCloudDocument(accountKey, scope.uid, path, document,
+        const decoded = openTimedCloudDocument(accountKey, scope.uid, path, document,
             pending.batch.expectedRevision + 1, pending.batch.consentRevision);
         if (!equal(decoded, changes.get(path))) fail();
     }
@@ -236,9 +243,8 @@ export async function resumeLocked(
         const { pending: _pending, ...rest } = current;
         const closedWorkoutIds = closureLedger(current.closedWorkoutIds, pending.closedWorkoutIds);
         const draftAttempts = settleOnlineDraftAttempt(current.draftAttempts, pending, 'confirmed');
-        const recoveryResolutions = confirmedRecoveryResolutions(current, pending, committedRevision);
         return parseArchive({ ...rest, serverRevision: committedRevision, revision: current.revision + 1,
-            ...(draftAttempts ? { draftAttempts } : {}), ...(recoveryResolutions ? { recoveryResolutions } : {}),
+            ...(draftAttempts ? { draftAttempts } : {}),
             documents: [...docs.values()], ...(closedWorkoutIds.length ? { closedWorkoutIds } : {}),
             ...(guest ? { guestImport: { ...guest, state: 'complete',
                 receiptScope: { sessionWitness: pending.batch.sessionWitness,
@@ -248,12 +254,4 @@ export async function resumeLocked(
     });
     checkCurrent(scope);
     return 'acknowledged';
-}
-
-export function confirmedRecoveryResolutions(archive: Archive, pending: Pending, revision: number) {
-    if (!pending.recoverySelection) return archive.recoveryResolutions;
-    return [...(archive.recoveryResolutions ?? []), {
-        ...pending.recoverySelection, result: { kind: 'committed' as const, revision,
-            batchId: pending.batch.batchId, requestHash: pending.requestHash },
-    }];
 }

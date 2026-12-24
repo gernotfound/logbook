@@ -100,8 +100,11 @@ export const onlineDraftLedgerSchema = z.strictObject({
     archiveId: id, entries: z.record(draftName, entry),
 }).refine(value => new Set(Object.values(value.entries).map(item => item.attemptId)).size === Object.keys(value.entries).length);
 export type OnlineDraftLedger = z.infer<typeof onlineDraftLedgerSchema>;
-export type OnlineDraftAttemptState = 'aborted' | 'staged' | 'confirmed' | 'recovery' | 'unchanged' | 'unknown' | 'equivalent' | 'kept-current';
-export type ResolveOnlineDraftAttempt = (name: string, marker: OnlineDraftAttempt, freshlyLoaded?: boolean) => Promise<OnlineDraftAttemptState>;
+type OnlineDraftAttemptState = 'aborted' | 'staged' | 'confirmed' | 'recovery' | 'unchanged' | 'unknown';
+/** `aborted`: never saved, the input is still a draft. `equivalent`: the saved
+ * result is the current one. `superseded`: settled, and the data now shows a later write. */
+export type OnlineDraftOutcome = 'aborted' | 'equivalent' | 'superseded';
+export type ResolveOnlineDraftAttempt = (name: string, marker: OnlineDraftAttempt, freshlyLoaded?: boolean) => Promise<OnlineDraftOutcome>;
 export type RegisterOnlineDraftAttempt = (name: string, persist: (marker: OnlineDraftAttempt) => void) => void;
 
 export const newOnlineAttemptId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),

@@ -195,7 +195,7 @@ function pageAt(revision: number, height: string) {
 }
 
 describe('online account candidate hydration and session replacement', () => {
-    it('opens the current server archive and drops an unsent old-session save, without sending it', async () => {
+    it('opens the current server archive and sets the old-session save aside for merging, without sending it', async () => {
         const intent = await stage();
         setToken(2);
         const replacement = await capture();
@@ -206,16 +206,19 @@ describe('online account candidate hydration and session replacement', () => {
         expect(ready.serverRevision).toBe(9);
         expect(ready.documents[0].business).toEqual(root('175'));
         expect(ready.pending).toBeUndefined();
-        expect(ready.recovery).toBeUndefined();
+        expect(ready.unsent).toEqual({ writtenAt: intent.writtenAt, changes: [{ path: '', business: root('171') }],
+            baseDocuments: [{ path: '', previous: { revision: 7, business: root('170') } }] });
         expect(old.commit).not.toHaveBeenCalled();
         expect(page).toHaveBeenCalledTimes(1);
-        await stageOnlineLocalSave(replacement, 9, [{ path: '', business: root('176') }], key);
+        // No other save may start, and so hide it, before the merge.
+        await expect(stageOnlineLocalSave(replacement, 9, [{ path: '', business: root('176') }], key)).rejects.toThrow();
+        await stageOnlineLocalSave(replacement, 9, [{ path: '', business: root('176') }], key, { resolvesUnsent: true });
         const next = await readOnlineLocalArchive(replacement);
-        expect(next.recovery).toBeUndefined();
+        expect(next.unsent).toBeUndefined();
         expect(next.pending?.batch.sessionWitness).toBe(replacement.sessionWitness);
     });
 
-    it('rejects a recovery preimage for another document or a revision newer than its intent', async () => {
+    it('rejects an unsent save whose starting documents do not match its changes', async () => {
         const intent = await stage();
         const old = transport(intent);
         old.inspect.mockResolvedValueOnce({ outcome: 'recovery-only', batchId: intent.batch.batchId,
@@ -224,9 +227,9 @@ describe('online account candidate hydration and session replacement', () => {
         const archive = await readOnlineLocalArchive(scope);
         for (const baseDocuments of [
             [{ path: 'history_months/2026-12', previous: null }],
-            [{ path: '', previous: { revision: 8, business: root('170') } }],
+            [],
         ]) {
-            await updateArchiveRecord(owner, () => ({ ...archive, recovery: [{ ...intent, baseDocuments }] }));
+            await updateArchiveRecord(owner, () => ({ ...archive, unsent: { ...archive.unsent!, baseDocuments } }));
             const bytes = await get(storageKey);
             await expect(readOnlineLocalArchive(scope)).rejects.toThrow();
             await expect(refreshOnlineLocalArchive(scope, key, { inspect: old.inspect,
@@ -248,9 +251,10 @@ describe('online account candidate hydration and session replacement', () => {
             requestHash: intent.requestHash, currentRevision: 8, sameSession: true, recoveryGeneration: 2 });
         expect(await refreshOnlineLocalArchive(scope, key, { inspect: t.inspect,
             page: async () => pageAt(8, '173') })).toBe('ready');
-        expect((await readOnlineLocalArchive(scope)).recovery).toEqual([{ ...intent,
+        expect((await readOnlineLocalArchive(scope)).unsent).toEqual({ writtenAt: intent.writtenAt,
+            changes: [{ path: '', business: root('171') }],
             baseDocuments: [{ path: '', previous: { revision: 7, business: root('170') } }],
-        }]);
+        });
         expect(t.commit).not.toHaveBeenCalled();
     });
 
@@ -269,7 +273,7 @@ describe('online account candidate hydration and session replacement', () => {
         const ready = await readOnlineLocalArchive(replacement);
         expect(ready.documents[0].business).toEqual(root('174'));
         expect(ready.pending).toBeUndefined();
-        expect(ready.recovery).toBeUndefined();
+        expect(ready.unsent).toBeUndefined();
         expect(t.commit).not.toHaveBeenCalled();
     });
 
@@ -376,9 +380,9 @@ it('round trips the real owner vault through the actual SQLite commit, receipt a
             const refreshed = await readOnlineLocalArchive(replacement);
             expect(refreshed.documents[0].business).toEqual(root('171'));
             expect(refreshed.pending).toBeUndefined();
-            expect(refreshed.recovery).toBeUndefined();
+            expect(refreshed.unsent?.changes).toEqual([{ path: '', business: root('172') }]);
             expect(nextTransport.commit).not.toHaveBeenCalled();
-            await stageOnlineLocalSave(replacement, 2, [{ path: '', business: root('173') }], adk);
+            await stageOnlineLocalSave(replacement, 2, [{ path: '', business: root('173') }], adk, { resolvesUnsent: true });
             expect(await resumeOnlineLocalSave(replacement, adk, nextTransport)).toBe('acknowledged');
             expect((await readOnlineLocalArchive(replacement)).serverRevision).toBe(3);
             expect(db.sqlite.prepare('SELECT count(*) AS n FROM online_sync_receipts').get()?.n).toBe(2);
@@ -500,9 +504,9 @@ it('a renewed Recovery generation cannot replay the former intent or adopt an un
         page: async () => ({ ...pageAt(7, '170'), recoveryGeneration: 4 }) })).toBe('ready');
     const fresh = await readOnlineLocalArchive(renewed);
     expect(fresh.recoveryGeneration).toBe(4);
-    expect(fresh.recovery).toEqual([{ ...intent,
+    expect(fresh.unsent).toEqual({ writtenAt: intent.writtenAt, changes: [{ path: '', business: root('171') }],
         baseDocuments: [{ path: '', previous: { revision: 7, business: root('170') } }],
-    }]);
+    });
     expect(fresh.pending).toBeUndefined();
 });
 
