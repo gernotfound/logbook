@@ -11,11 +11,11 @@ import { guestKindeAccountEscrowStorageKey } from '../../lib/sync/guestKindeAcco
 import { readGuestKindeAccountEscrow } from '../../lib/sync/guestKindeAccountEscrowRepository';
 import { retireTransferredGuestCopyAfterVerifiedImport } from '../../lib/auth/kindeCandidateGuestTransferredCopyRetirement';
 
-export const UID = 'k_' + 'A'.repeat(43);
+const UID = 'k_' + 'A'.repeat(43);
 export const OWNER = 'user:' + UID;
 export const ESCROW_KEY = guestKindeAccountEscrowStorageKey(OWNER);
 export const GUEST_KEY = 'logbook:v2:guest';
-export const getSession = () => ({
+const getSession = () => ({
     view: {
         phase: 'consent-confirmed' as const,
         generation: 1,

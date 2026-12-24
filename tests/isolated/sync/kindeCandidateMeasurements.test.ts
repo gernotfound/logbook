@@ -14,7 +14,7 @@ import { createCloudKeyHttpFixture, ORIGIN } from '../../cloudflare/cloud-key-ht
 import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
-import { isVaultUnlocked, lockAllVaults, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
+import { isVaultUnlocked, lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 
 const uid = 'k_' + 'M'.repeat(43);
 const owner = 'user:' + uid;

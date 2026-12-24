@@ -13,7 +13,7 @@ import { routeCandidateFirstPartyApi } from '../../../cloudflare/first-party-api
 import { createCloudKeyHttpFixture, ORIGIN } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
-import { isVaultUnlocked, lockAllVaults, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
+import { isVaultUnlocked, lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
 
 const uid = 'k_' + 'S'.repeat(43);

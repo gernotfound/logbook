@@ -2,7 +2,6 @@ import { afterEach, beforeEach, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { BufferedWorkoutScope } from '../../../src/components/UI/bufferedWorkoutScope';
 import type { WorkoutSession } from '../../../src/types';
-import { captureSession } from '../../../src/lib/sync/session';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { localStorageMock } from '../../setup';
 import { field, initialGetItem, initialSetItem } from './bufferedRecoveryFixtures';

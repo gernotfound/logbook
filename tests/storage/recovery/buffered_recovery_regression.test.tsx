@@ -27,7 +27,6 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
 
     it('quarantines an unversioned old buffered draft after erasure without overwriting it', () => {
         const key = recoveryKey(kind);
-        const owner = captureSession().owner;
         const raw = 'Previously deleted health detail';
         localStorage.setItem(key, raw);
         const onChange = vi.fn();

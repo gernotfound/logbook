@@ -101,7 +101,6 @@ describe('Workout session identity and device snapshot integrity', () => {
         });
 
         it('1.5: startEditHistoricalWorkout ensures all exercises have id', async () => {
-            const owner = captureSession().owner;
             const historicalWorkout: WorkoutSession = {
                 id: 'w_hist_1',
                 date: '2026-08-10',

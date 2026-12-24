@@ -21,7 +21,7 @@ vi.mock('../../../src/store/useDialogStore', () => ({
 import { useGuestSettings } from '../../../src/hooks/useGuestSettings';
 import { AccountCard } from '../../../src/components/UI/AccountCard';
 import { AccountSettingsTab } from '../../../src/components/Settings/AccountSettingsTab';
-import { activateGuestSession, captureSession, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
+import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
 
 beforeEach(() => {
     vi.clearAllMocks();

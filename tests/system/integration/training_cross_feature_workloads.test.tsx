@@ -13,7 +13,6 @@ import type { WorkoutRoutine, TrainingCycle, Exercise } from '../../../src/types
 describe('LogBook PWA Enhancements Integration Suite (Requirements R1 - R6)', () => {
     beforeEach(() => {
         window.localStorage.clear();
-        const owner = captureSession().owner;
         useAppStore.getState().resetStore();
         vi.clearAllMocks();
     });

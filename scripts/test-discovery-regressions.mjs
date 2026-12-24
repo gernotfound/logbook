@@ -428,16 +428,16 @@ await test('jsdom runner rejects unsafe client endpoints before UI test setup', 
   }
 });
 
-await test('P4 upgrade builds follow actual selection in both engines and never replace the P3 bundle', () => {
+await test('P4 upgrade builds follow actual selection in both engines and never replace the guest bundle', () => {
   const p4 = '[chromium] › pwa/kinde-online-pwa-upgrade.spec.ts:1:1 › P4 update';
-  const p3 = '[chromium] › pwa/kinde-pwa-upgrade.spec.ts:1:1 › existing update';
+  const guest = '[chromium] › pwa/pwa-upgrade.spec.ts:1:1 › existing update';
   const safariP4 = p4.replace('[chromium]', '[mobile-safari]');
   assert.equal(needsOnlinePwaBuild(p4), true);
   assert.equal(needsOnlinePwaBuild(safariP4), true);
   assert.equal(needsAlternatePwaBuild([], safariP4), false);
   assert.equal(needsAlternatePwaBuild([], p4), false);
-  assert.equal(needsOnlinePwaBuild(p3), false);
-  assert.equal(needsAlternatePwaBuild([], p3), true);
-  assert.equal(needsOnlinePwaBuild(p3 + '\n' + p4), true);
+  assert.equal(needsOnlinePwaBuild(guest), false);
+  assert.equal(needsAlternatePwaBuild([], guest), true);
+  assert.equal(needsOnlinePwaBuild(guest + '\n' + p4), true);
   assert.throws(() => needsOnlinePwaBuild(''), /--list/);
 });

@@ -170,7 +170,6 @@ describe('Milestone 2 Challenger Suite: PWA and Offline Workout Stress Tests', (
   // =========================================================================
   describe('2. Offline Workout Lifecycle with 0 Exercises & Corrupted Structures', () => {
     it('handles starting and saving a workout with 0 exercises without throwing or crashing', async () => {
-      const ownerForConsent = captureSession().owner;
 
       const emptyRoutineUserData: UserData = {
         ...emptyUserData,

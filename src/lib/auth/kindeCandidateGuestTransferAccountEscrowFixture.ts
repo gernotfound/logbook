@@ -20,7 +20,7 @@ import { stageKindeGuestTransferHandoff } from './kindeCandidateGuestTransferHan
 export const UID = 'k_' + 'A'.repeat(43);
 export const OWNER = userOwner(UID);
 export const ESCROW_KEY = guestKindeAccountEscrowStorageKey(OWNER);
-export const CSRF = 'A'.repeat(43);
+const CSRF = 'A'.repeat(43);
 export const cookie = () => '__Host-logbook_csrf=' + CSRF;
 export const guestKey = 'logbook:v2:guest';
 export const generation = 'c'.repeat(32);
@@ -31,7 +31,7 @@ export const seed = (): UserData => UserDataSchema.parse({
     nutrition: { '2026-12-01': { date: '2026-12-01', meals: [] } },
 }) as UserData;
 export const principal = { uid: UID, fenceEpoch: 1, healthConsentRevision: 1 };
-export const signedConsent = {
+const signedConsent = {
     uid: UID, status: 'active', revision: 1, fenceEpoch: 1,
     privacyVersion: LEGAL_VERSIONS.privacy,
     termsVersion: LEGAL_VERSIONS.terms,
@@ -142,19 +142,7 @@ export async function stageGuestMarker() {
     });
     return intent;
 }
-export async function emptyGuestBusinessFixture() {
-    const empty = UserDataSchema.parse({}) as UserData;
-    const before = (await readLocal('guest'))!;
-    await updateArchiveRecord<LocalEnvelope>('guest', original => {
-        if (!original || original.revision !== before.revision) {
-            throw new Error('Guest fixture changed');
-        }
-        return { ...original, data: empty, baseline: empty,
-            revision: original.revision + 1 };
-    });
-    useAppStore.setState({ userData: empty, dataOwner: 'guest' });
-}
-export const escrowRequest = () => ({
+export export const escrowRequest = () => ({
     stillCurrent: () => true, browserCookies: cookie,
     send: mockedAccess(true, 2),
 });

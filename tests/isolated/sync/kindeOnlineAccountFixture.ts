@@ -14,7 +14,7 @@ import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 export const uid = 'k_' + 'A'.repeat(43);
 export const owner = 'user:' + uid;
 export const principal = { uid, fenceEpoch: 1, healthConsentRevision: 1 };
-export const catalog = {
+const catalog = {
     manifest: { version: 'bootstrap-synthetic', updatedAt: '2026-11-18T00:00:00.000Z',
         schemaVersion: 1, docRefs: { exercises: 'fixture/e', foods: 'fixture/f' },
         itemCounts: { exercises: 0, foods: 0 } },

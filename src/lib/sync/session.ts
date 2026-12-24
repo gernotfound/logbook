@@ -1,8 +1,6 @@
 import { GUEST_SESSION_KEY } from './sessionKeys';
 import { readBrowserValueStrict, writeBrowserValue } from './browserStorage';
 
-export { userOwner } from './owner';
-
 export { GUEST_SESSION_KEY } from './sessionKeys';
 export const GUEST_REVOCATION_KEY = 'logbook_guest_revoked_v1';
 

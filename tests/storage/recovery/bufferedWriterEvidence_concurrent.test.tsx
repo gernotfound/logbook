@@ -13,7 +13,7 @@ import { localStorageMock } from '../../setup';
 import { initialSetItem } from './bufferedRecoveryFixtures';
 
 describe.each(['input', 'textarea'] as const)('Buffered writer evidence: independent ciphertext and concurrent writes (%s)', kind => {
-    const { workoutId, draftName, mount, edited } = setupBufferedWriterEvidence(kind);
+    const { draftName, mount, edited } = setupBufferedWriterEvidence(kind);
 
     it('retains both contenders even if a simultaneous shared overwrite loses one copy', async () => {
         const owner = captureSession().owner;
