@@ -39,6 +39,25 @@ describe('history presentation domain boundary', () => {
         expect(onSelectToday).toHaveBeenCalledTimes(1);
     });
 
+    it.each(['has-data', 'has-workout'])('marks single and multiple entries with %s', populatedClass => {
+        render(<HistoryMonthCalendar
+            month="2026-12" selectedDate="2026-12-20" today="2026-12-20"
+            entriesByDate={new Map<string, readonly unknown[]>([
+                ['2026-12-18', [{ id: 'one' }]],
+                ['2026-12-19', [{ id: 'one' }, { id: 'two' }]],
+            ])}
+            populatedClass={populatedClass} itemSingular="voce" itemPlural="voci"
+            onChangeMonth={vi.fn()} onSelectToday={vi.fn()} onSelectDate={vi.fn()}
+        />);
+        const single = screen.getByRole('button', { name: /18 dicembre 2026, 1 voce/i });
+        const multiple = screen.getByRole('button', { name: /19 dicembre 2026, 2 voci/i });
+        expect(single.classList.contains(populatedClass)).toBe(true);
+        expect(single.classList.contains('has-multiple')).toBe(false);
+        expect(multiple.classList.contains(populatedClass)).toBe(true);
+        expect(multiple.classList.contains('has-multiple')).toBe(true);
+        expect(multiple.querySelector('.history-day-count')?.textContent).toBe('2');
+    });
+
     it('keeps Italian date labels and keyboard selection in the meal history', () => {
         const onDayClick = vi.fn();
         render(<NutritionHistory
