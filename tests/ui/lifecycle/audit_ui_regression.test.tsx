@@ -67,6 +67,27 @@ describe('audit interaction regressions', () => {
         expect(container.inert).not.toBe(true);
     });
 
+    it('announces a message and closes it with its only button', async () => {
+        render(<GlobalDialog />);
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        let closed!: Promise<void>;
+        act(() => { closed = useDialogStore.getState().showAlert('Non consentito.', 'Attenzione'); });
+        const dialog = screen.getByRole('alertdialog', { name: 'Attenzione', description: 'Non consentito.' });
+        expect(dialog.getAttribute('aria-modal')).toBe('true');
+        expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['OK']);
+        fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+        await closed;
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+
+    it('answers yes only after the confirmation', async () => {
+        render(<GlobalDialog />);
+        let answer!: Promise<boolean>;
+        act(() => { answer = useDialogStore.getState().showConfirm('Procedere?'); });
+        fireEvent.click(screen.getByRole('button', { name: 'Conferma' }));
+        expect(await answer).toBe(true);
+    });
+
     it('removes a completed local workout immediately, before a timer or background event', async () => {
         const owner = captureSession().owner;
         persistWorkoutSnapshot(workout, owner);

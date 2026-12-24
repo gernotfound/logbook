@@ -34,7 +34,7 @@ export function createFoodSearcher<T extends SearchableFood>(foodsList: T[], cat
     const normalizedNames = new Map<T, string>();
     let fuse: Fuse<T> | undefined;
     const nameOf = (item: T) => normalizedNames.get(item) ?? normalizeFoodStr(item.name);
-    const sortMatches = (items: T[], q: string, limit?: number): T[] => {
+    const sortMatches = (items: T[], q: string, limit: number | undefined, direct: Set<T>): T[] => {
         const compare = (a: T, b: T): number => {
             const aName = nameOf(a);
             const bName = nameOf(b);
@@ -42,6 +42,8 @@ export function createFoodSearcher<T extends SearchableFood>(foodsList: T[], cat
             const bStarts = bName.startsWith(q);
             if (aStarts && !bStarts) return -1;
             if (!aStarts && bStarts) return 1;
+            // Foods that really contain the text must not be pushed past the limit by similar spellings.
+            if (direct.has(a) !== direct.has(b)) return direct.has(a) ? -1 : 1;
             return aName.localeCompare(bName, 'it');
         };
         if (limit === undefined || items.length <= limit) {
@@ -95,8 +97,9 @@ export function createFoodSearcher<T extends SearchableFood>(foodsList: T[], cat
             }
         }
 
+        const direct = new Set(directMatched);
         if (q.length < 2) {
-            return sortMatches(directMatched, q, limit);
+            return sortMatches(directMatched, q, limit, direct);
         }
 
         // Build Fuse only if the query actually needs fuzzy matching.
@@ -124,7 +127,7 @@ export function createFoodSearcher<T extends SearchableFood>(foodsList: T[], cat
             }
         }
 
-        return sortMatches(merged, q, limit);
+        return sortMatches(merged, q, limit, direct);
     };
 }
 

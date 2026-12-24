@@ -1,0 +1,49 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
+import { describe, expect, it } from 'vitest';
+import { SessionPainPicker } from '../../../src/components/Training/session/SessionPainPicker';
+
+function open(initial: string[] = []) {
+    let current = initial;
+    function Picker() {
+        const [pains, setPains] = useState(initial);
+        current = pains;
+        return <SessionPainPicker pains={pains} onTogglePain={id =>
+            setPains(list => list.includes(id) ? list.filter(pain => pain !== id) : [...list, id])} />;
+    }
+    render(<Picker />);
+    fireEvent.click(screen.getByRole('button', { name: /Dolori muscolari/ }));
+    return { pains: () => current, search: (value: string) => fireEvent.change(screen.getByPlaceholderText(/Cerca muscolo/), { target: { value } }) };
+}
+
+describe('sore muscles after the workout', () => {
+    it('stays closed and optional until the person opens it', () => {
+        render(<SessionPainPicker pains={[]} />);
+        const toggle = screen.getByRole('button', { name: /Dolori muscolari.*Opzionale/ });
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+        fireEvent.click(toggle);
+        expect(toggle.getAttribute('aria-expanded')).toBe('true');
+        expect(document.getElementById(toggle.getAttribute('aria-controls')!)).toBeTruthy();
+        fireEvent.click(toggle);
+        expect(screen.queryByPlaceholderText(/Cerca muscolo/)).toBeNull();
+    });
+
+    it('adds a searched muscle, then removes it from the list', () => {
+        const { pains, search } = open(['back_lats']);
+        search('petto');
+        fireEvent.click(screen.getByRole('button', { name: 'Petto Aggiungi' }));
+        expect(pains()).toEqual(['back_lats', 'chest']);
+        expect(screen.getByRole('button', { name: 'Petto Dolorante' })).toBeTruthy();
+        expect(within(screen.getByRole('button', { name: /Dolori muscolari/ })).getByText('2 selezionati')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Rimuovi dolore Petto' }));
+        expect(pains()).toEqual(['back_lats']);
+    });
+
+    it('says when no muscle matches and clears the search', () => {
+        const { search } = open();
+        search('xyzxyz');
+        expect(screen.getByText('Nessun muscolo trovato')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Cancella ricerca' }));
+        expect(screen.queryByText('Nessun muscolo trovato')).toBeNull();
+    });
+});

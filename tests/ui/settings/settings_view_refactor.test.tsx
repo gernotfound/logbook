@@ -1,6 +1,7 @@
 import React from 'react';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { useDialogStore } from '../../../src/store/useDialogStore';
 import SettingsView from '../../../src/components/SettingsView';
 import { GuestHealthConsentSuspended } from '../../../src/components/UI/GuestHealthConsentSuspended';
 import { render } from '@testing-library/react';
@@ -94,6 +95,15 @@ describe('SettingsView hierarchical navigation', () => {
         expect(screen.getByRole('button', { name: /Cerca aggiornamenti/i })).toBeDefined();
         expect(screen.getByText(/Diagnostica archiviazione/i)).toBeDefined();
         expect(screen.getByText(/Versione .* build/i)).toBeDefined();
+    });
+
+    it('tells the person the outcome of an update check', async () => {
+        const showAlert = vi.spyOn(useDialogStore.getState(), 'showAlert').mockResolvedValue();
+        renderGuestSettings(<SettingsView />);
+        fireEvent.click(screen.getByRole('button', { name: /Aspetto e applicazione/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Cerca aggiornamenti/i }));
+        await waitFor(() => expect(showAlert).toHaveBeenCalledOnce());
+        showAlert.mockRestore();
     });
 
     it('updates the offline notice on connectivity events without leaving application settings', () => {

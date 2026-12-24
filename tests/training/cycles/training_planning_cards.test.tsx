@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { CycleCard } from '../../../src/components/Training/planning/CycleCard';
 import { RoutineCard } from '../../../src/components/Training/routines/RoutineCard';
 import type { TrainingCycle, WorkoutRoutine } from '../../../src/types';
@@ -72,6 +72,31 @@ describe('Training Planning & Volume Calculations', () => {
             expect(onSetActive).not.toHaveBeenCalled();
             expect(onDeactivate).not.toHaveBeenCalled();
         });
+    });
+
+    it.each([
+        [false, 'Imposta come ciclo attivo'],
+        [true, 'Disattiva ciclo'],
+    ])('changes the active cycle once per request and allows a retry (active: %s)', async (isActive, label) => {
+        let refuse = (_error: Error) => {};
+        const change = vi.fn(() => new Promise<void>((_resolve, reject) => { refuse = reject; }));
+        const other = vi.fn();
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+        render(<CycleCard cycle={{ id: 'c', name: 'Forza', durationWeeks: 4, routines: [] }} isActive={isActive} routines={mockRoutines}
+            onSetActive={isActive ? other : change} onDeactivate={isActive ? change : other} onEdit={other} onDuplicate={other} onDelete={other} />);
+        fireEvent.click(screen.getByRole('button', { name: /Forza/ }));
+        expect(Boolean(screen.queryByText('Ciclo attivo'))).toBe(isActive);
+        const button = screen.getByRole('button', { name: label });
+        fireEvent.click(button);
+        fireEvent.click(button);
+        expect(change).toHaveBeenCalledExactlyOnceWith('c');
+        expect(button).toHaveProperty('disabled', true);
+        await act(async () => refuse(new Error('refused')));
+        expect(button).toHaveProperty('disabled', false);
+        fireEvent.click(button);
+        expect(change).toHaveBeenCalledTimes(2);
+        expect(other).not.toHaveBeenCalled();
+        logged.mockRestore();
     });
 
     describe('RoutineCard ContextMenu and Expansion Isolation', () => {
