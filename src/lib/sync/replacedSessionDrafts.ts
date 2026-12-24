@@ -5,7 +5,9 @@ import { decodeWorkoutRecoveryDraft } from './workoutRecoveryDraftRecord';
 import { stableStorageKeyInventory } from './stableStorageKeyInventory';
 
 const DATED_DRAFT = /^draft:activity-(?:steps|cardio):[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
-const catalogDrafts = new Set<string>(ACCOUNT_EDITOR_DRAFT_KEYS);
+// A workout lives only on this device until it ends (PO 2026-12-24): signing
+// in again, or elsewhere, must not cost the person the session in progress.
+const catalogDrafts = new Set<string>(ACCOUNT_EDITOR_DRAFT_KEYS.filter(name => name !== 'draft:active-workout'));
 
 function editorDraftNames(owner: string): string[] {
     if (typeof localStorage === 'undefined') return [];
@@ -53,7 +55,7 @@ export async function discardUnsentDraftsOfReplacedSession({
             if (current.raw === null || current.plaintext === null) continue;
             if (!decodeWorkoutRecoveryDraft(current.plaintext, name, owner).onlineAttempt) device.replace(current.raw, null);
         } finally {
-            device.close();
+            await device.close();
         }
     }
 }

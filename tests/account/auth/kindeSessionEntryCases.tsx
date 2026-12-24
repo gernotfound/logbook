@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { KINDE_ENDED_SESSION_HINT, matchesKindeEndedSession, rememberKindeEndedSession } from '../../../src/lib/auth/kindeEndedSessionHint';
+import { deviceKey, WORKOUT_GRANT_NAME } from '../../../src/lib/sync/deviceStorageKeys';
 import type { KindeSessionContext } from './kinde_session_runtime_boundary.test';
 
 export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
@@ -171,5 +172,17 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
         expect(screen.getByTestId('kinde-presence').textContent)
             .toBe('signed-out|not-guest');
+    });
+    it('ends the offline workout permission on sign-out even when the answer is lost', async () => {
+        const key = deviceKey(WORKOUT_GRANT_NAME, 'user:k_' + 'A'.repeat(43));
+        localStorage.setItem(key, '{}');
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValueOnce(verified);
+        vi.mocked(revokeKindeCandidateSession).mockRejectedValueOnce(new Error('network'));
+        render(<KindeAccountEntry identityOnly />, { wrapper: host });
+        const button = await screen.findByRole('button', { name: 'Termina sessione TheLogBook' });
+        expect(localStorage.getItem(key)).toBe('{}');
+        fireEvent.click(button);
+        await waitFor(() => expect(revokeKindeCandidateSession).toHaveBeenCalledTimes(1));
+        expect(localStorage.getItem(key)).toBeNull();
     });
 }

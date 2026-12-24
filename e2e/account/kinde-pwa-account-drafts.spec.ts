@@ -394,11 +394,10 @@ test('P4 reopens verified workout history and discards the conflicting edit', as
         await workout.getByRole('button', { name: 'Allenamento libero', exact: true }).click();
         await workout.getByRole('button', { name: 'Energia: 4 su 5' }).click();
         await workout.getByRole('button', { name: 'Inizia allenamento', exact: true }).click();
-        await expect.poll(receipts).toBe(1);
         await workout.getByRole('button', { name: 'Termina allenamento', exact: true }).click();
         await workout.getByRole('button', { name: 'Umore: 4 su 5' }).click();
         await workout.getByRole('button', { name: 'Salva e termina', exact: true }).click();
-        await expect.poll(receipts).toBe(2);
+        await expect.poll(receipts).toBe(1);
         await workout.getByRole('dialog').getByRole('button', { name: 'Chiudi e torna alla Home' }).click();
 
         const editHistory = async (page: Page) => {
@@ -419,7 +418,7 @@ test('P4 reopens verified workout history and discards the conflicting edit', as
         const other = await editHistory(second);
         await other.getByLabel('Acqua bevuta (litri)').fill('1.5');
         await other.getByRole('button', { name: 'Salva modifiche', exact: true }).click();
-        await expect.poll(receipts).toBe(3);
+        await expect.poll(receipts).toBe(2);
 
         await first.bringToFront();
         await first.reload();
@@ -428,16 +427,16 @@ test('P4 reopens verified workout history and discards the conflicting edit', as
         await expect(water).toHaveValue('1.5');
         await expect(editor.getByText('La bozza precedente resta nella copia di recupero.')).toHaveCount(0);
         expect(await rawDraft()).toBeNull();
-        expect(receipts()).toBe(3);
+        expect(receipts()).toBe(2);
         await water.fill('2');
         await editor.getByRole('button', { name: 'Salva modifiche', exact: true }).click();
-        await expect.poll(receipts).toBe(4);
+        await expect.poll(receipts).toBe(3);
         await expect(first.getByText('1 sessione registrata', { exact: true })).toBeVisible();
         await expect.poll(rawDraft).toBeNull();
     });
 });
 
-test('P4 starts a fresh workout when another device closed the old active draft', async ({ browser }) => {
+test('P4 continues a workout after a sign-in elsewhere and keeps both sessions', async ({ browser }) => {
     test.setTimeout(120_000);
     await withKindeHostedPwa(browser, async ({ first, second, receipts }) => {
         await first.bringToFront();
@@ -452,34 +451,36 @@ test('P4 starts a fresh workout when another device closed the old active draft'
             await workout.getByRole('button', { name: 'Energia: 4 su 5' }).click();
             await workout.getByRole('button', { name: 'Inizia allenamento', exact: true }).click();
         };
+        const finish = async (workout: ReturnType<Page['getByRole']>) => {
+            await workout.getByRole('button', { name: 'Termina allenamento', exact: true }).click();
+            await workout.getByRole('button', { name: 'Salva e termina', exact: true }).click();
+        };
         const firstWorkout = await open(first);
         await start(firstWorkout);
-        await expect.poll(receipts).toBe(1);
         await firstWorkout.getByRole('button', { name: 'Avvia recupero', exact: true }).click();
         await expect(firstWorkout.getByRole('button', { name: 'Pausa recupero' })).toBeVisible();
 
+        // The session belongs to the device where it is carried out.
         await second.bringToFront();
         await signIn(second);
         const secondWorkout = await open(second);
-        await expect(secondWorkout.getByRole('button', { name: 'Riprendi allenamento' })).toHaveCount(0);
-        await expect(secondWorkout.getByRole('button', { name: 'Termina allenamento', exact: true })).toBeVisible();
-        await secondWorkout.getByRole('button', { name: 'Termina allenamento', exact: true }).click();
-        await secondWorkout.getByRole('button', { name: 'Umore: 4 su 5' }).click();
-        await secondWorkout.getByRole('button', { name: 'Salva e termina', exact: true }).click();
-        await expect.poll(receipts).toBe(2);
+        await start(secondWorkout);
+        await finish(secondWorkout);
+        await expect.poll(receipts).toBe(1);
 
         await first.bringToFront();
         await first.reload();
+        await expect(first.getByText(/allenamento non ancora salvato online su questo dispositivo/)).toBeVisible();
+        await expect(firstWorkout).toHaveCount(0);
         await signIn(first);
         await open(first);
-        await expect(firstWorkout.getByText('La seduta condivisa è cambiata o il salvataggio va verificato. La copia sul dispositivo è conservata.')).toHaveCount(0);
-        await expect(firstWorkout.getByRole('button', { name: 'Sincronizza seduta' })).toHaveCount(0);
-        await expect(firstWorkout.getByRole('button', { name: 'Chiudi e conserva seduta' })).toHaveCount(0);
-        expect(receipts()).toBe(2);
-        await start(firstWorkout);
-        await expect.poll(receipts).toBe(3);
-        await expect(firstWorkout.getByText('La bozza precedente resta nella copia di recupero.')).toHaveCount(0);
-        await expect(firstWorkout.getByRole('button', { name: 'Avvia recupero', exact: true })).toBeVisible();
+        await expect(firstWorkout.getByRole('button', { name: 'Pausa recupero' })).toBeVisible();
+        expect(receipts()).toBe(1);
+        await finish(firstWorkout);
+        await expect.poll(receipts).toBe(2);
+        await firstWorkout.getByRole('dialog').getByRole('button', { name: 'Chiudi e torna alla Home' }).click();
+        await openKindeAccountArchive(first, 'training', 'Storico');
+        await expect(first.getByText('2 sessioni registrate', { exact: true })).toBeVisible();
     });
 });
 

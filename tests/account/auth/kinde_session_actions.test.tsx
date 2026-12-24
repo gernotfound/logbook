@@ -28,7 +28,7 @@ const renewDevice = vi.mocked(prepareKindeCandidateRenewedDevice);
 const denied = () => new KindeCandidateBoundaryError(401);
 const principal = (revision: number) => ({ uid: 'k_' + 'A'.repeat(43), fenceEpoch: 1, healthConsentRevision: revision });
 const signedIn = (revision: number) => identity.mockResolvedValue({ kind: 'email-verified', principal: { ...principal(revision), emailVerified: true } });
-const legalConsent = { hasAcceptedTerms: true, hasAcceptedHealthData: true, acceptedAt: '2026-11-15T10:00:00.000Z', privacyVersion: '2.4.0', termsVersion: '2.4.0' };
+const legalConsent = { hasAcceptedTerms: true, hasAcceptedHealthData: true, acceptedAt: '2026-11-15T10:00:00.000Z', privacyVersion: '2.5.0', termsVersion: '2.5.0' };
 const consented = (revision: number) => {
     signedIn(revision);
     access.mockResolvedValue({ kind: 'consent-confirmed', principal: principal(revision), legalConsent } as Awaited<ReturnType<typeof readKindeCandidateAccess>>);

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ComponentProps } from 'react';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { buildHomeWeightChart, selectLatestHomeMeasurements, calculateHomeWeightSeries, summarizeHomeNutrition, type HomeWeightPeriod } from '../../lib/calc/homeHealthMetrics';
 import { buildHomeMuscleExposureIndex, calculateHomeWorkoutStreak, getHomeWorkoutDate, getRecentHomeMuscles } from '../../lib/calc/homeTrainingMetrics';
@@ -11,11 +11,13 @@ import { HomeDashboard } from './HomeDashboard';
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 
 /** Account Home uses only the verified realm; the guest Zustand writer stays isolated. */
-export function KindeCandidateHome({ realm, onNavigate, onOpenSettings, isActive = true }: {
+export function KindeCandidateHome({ realm, onNavigate, onOpenSettings, isActive = true, runningWorkout }: {
     realm: Realm;
     onNavigate: (section: 'training' | 'training-history' | 'nutrition') => void;
     onOpenSettings: () => void;
     isActive?: boolean;
+    /** A workout is open on this device; the account learns of it only when it ends. */
+    runningWorkout?: ComponentProps<typeof HomeDashboard>['activeWorkout'];
 }) {
     const [weightPeriod, setWeightPeriod] = useState<HomeWeightPeriod>('7d');
     const submittingPain = useRef(false);
@@ -67,7 +69,7 @@ export function KindeCandidateHome({ realm, onNavigate, onOpenSettings, isActive
             toggleActivePain: id => { void togglePain(id); },
             history, nutrition, library, userWeight: summary.userWeight,
         }}
-        activeWorkout={data.activeWorkout} isActive={isActive} ariaLabel="Home account"
+        activeWorkout={runningWorkout ?? data.activeWorkout} isActive={isActive} ariaLabel="Home account"
         onNavigate={target => {
             if (target === 'training' || target === 'training-history' || target === 'nutrition') onNavigate(target);
         }}

@@ -15,7 +15,7 @@
 
 - **Serve a:** tenere un diario personale di allenamento, alimentazione e misure del corpo.
 - **Quattro pagine principali:** Home, Allenamento, Nutrizione, Dati. Le Impostazioni si aprono dalla Home.
-- **Due modi d'uso, con le stesse pagine:** ospite (funziona anche senza rete, dati solo sul dispositivo) e account (dati cifrati online).
+- **Due modi d'uso, con le stesse pagine:** ospite (funziona anche senza rete, dati solo sul dispositivo) e account (dati cifrati online; senza rete funziona solo la sessione di allenamento).
 - **Non deve:**
   - mostrare conflitti, chiedere quale valore tenere o far scaricare file di recupero: nell'account i dati diversi si uniscono e sullo stesso dato vince l'ultimo valore scritto;
   - dire «salvato» prima della conferma. Nell'account, se la rete manca o il salvataggio fallisce, lo dice, riprova da sola e, se il salvataggio non riesce, offre «Riprova»;
@@ -64,7 +64,7 @@
   - usare il cronometro di recupero, vedere la durata totale e usare il metronomo;
   - eliminare la sessione in corso.
 - **Alla fine, si può:** valutare umore, pump, stanchezza, acqua e dolori; vedere il report con record e confronti; salvare come scheda un allenamento libero.
-- **Funziona da sé:** lo schermo resta acceso durante la sessione, dove il dispositivo lo permette; una sessione in corso si ritrova alla riapertura.
+- **Funziona da sé:** lo schermo resta acceso durante la sessione, dove il dispositivo lo permette; una sessione in corso si ritrova alla riapertura, con i dati già inseriti; tutta la sessione, dall'inizio alla fine, funziona senza rete anche con l'account. Con l'account si salva online una volta sola, alla fine: se manca la rete l'allenamento resta sul dispositivo, è indicato come «non ancora salvato online» e parte da solo quando la rete torna.
 - **Non deve:** obbligare a seguire la scheda suggerita o a compilare il check-in; confrontare come equivalenti prestazioni con standard tecnici diversi.
 
 ### Pianificazione

@@ -87,7 +87,7 @@ Ottimizzazioni (prestazioni, compressione, formati, WASM) solo con un collo di b
 
 ## Regole dopo il cutover
 
-**Account pubblici:** [P4](../../.agents/rules/account-online-sync.md), una sessione attiva e dato server autorevole. Il gateway e il Worker D1 rifiutano i percorsi account P3 ritirati. L’account P4 si apre senza registrare repliche e senza migrare archivi V5. Ospite offline invariato, bozze protette e nessun reinvio automatico fra sessioni.
+**Account pubblici:** [P4](../../.agents/rules/account-online-sync.md), una sessione attiva e dato server autorevole. Il gateway e il Worker D1 rifiutano i percorsi account P3 ritirati. L’account P4 si apre senza registrare repliche e senza migrare archivi V5. Ospite offline invariato, bozze protette e nessun reinvio automatico fra sessioni. Senza rete l’account può usare soltanto la [sessione di allenamento](../../.agents/rules/device-drafts.md#sessione-di-allenamento-dellaccount-anche-senza-rete).
 
 Un punto aperto si chiude con la prova sul percorso reale, non da solo merge/deploy.
 

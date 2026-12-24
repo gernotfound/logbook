@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { X, Clock, Layers } from 'lucide-react';
 import { computeWorkoutReport } from '../../../lib/calc/workoutReport';
 import { formatItalianDate, getLocalDateString } from '../../../lib/utils/date';
@@ -15,10 +15,12 @@ interface WorkoutReportViewProps {
     fromEndWorkout?: boolean;
     nutrition?: UserData['nutrition'];
     onSaveAsRoutine?: (name: string) => Promise<void>;
+    /** Whether the finished workout is already safe outside this device. */
+    saveStatus?: ReactNode;
 }
 
 export const WorkoutReportView: React.FC<WorkoutReportViewProps> = ({
-    workout, history, library, onClose, fromEndWorkout, nutrition, onSaveAsRoutine,
+    workout, history, library, onClose, fromEndWorkout, nutrition, onSaveAsRoutine, saveStatus,
 }) => {
     const titleId = useId();
     const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -157,6 +159,8 @@ export const WorkoutReportView: React.FC<WorkoutReportViewProps> = ({
                         </button>
                     </div>
                 </header>
+
+                {saveStatus}
 
                 {/* Content */}
                 <WorkoutReportContent workout={workout} report={report} titleId={titleId} />

@@ -5,8 +5,8 @@ import type { LegalConsent } from '../types.js';
  * Le accettazioni di versioni diverse non autorizzano l'accesso fitness.
  */
 export const LEGAL_VERSIONS = {
-  privacy: "2.4.0",
-  terms: "2.4.0",
+  privacy: "2.5.0",
+  terms: "2.5.0",
 } as const;
 
 
