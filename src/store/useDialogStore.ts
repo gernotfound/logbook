@@ -9,7 +9,6 @@ interface DialogState {
   onCancel: () => void;
   showAlert: (message: string, title?: string) => Promise<void>;
   showConfirm: (message: string, title?: string) => Promise<boolean>;
-  closeDialog: () => void;
   /** Cancel all owner-bound prompts, including queued requests, on identity changes. */
   cancelAll: () => void;
 }
@@ -88,11 +87,6 @@ export const useDialogStore = create<DialogState>((set) => {
         });
       }, false),
 
-    // Programmatic closure is cancellation, never an abandoned Promise.
-    closeDialog: () => {
-      if (cancelActive) cancelActive();
-      else set({ isOpen: false });
-    },
     cancelAll,
   };
 });

@@ -307,6 +307,7 @@ describe('RIR reale per singola serie', () => {
         const report = computeWorkoutReport(current, [previous], new Map([['bench', { id: 'bench', name: 'Panca' }]]));
         const comparison = report.exerciseComparisons[0];
         expect(comparison.repsDelta).toBe(1);
-        expect(comparison.setEffortComparisons[0]).toMatchObject({ previousRir: 3, currentRir: 0 });
+        expect(comparison.progression.current.sets[0].rir).toBe(0);
+        expect(comparison.progression.previousComparable?.sets[0].rir).toBe(3);
     });
 });
