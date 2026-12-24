@@ -65,7 +65,7 @@ describe('durable owner-scoped journal', () => {
         await initializeLocal('user:a', initial);
         await commitLocal('user:a', data(171), initial);
         const before = await readLocal('user:a');
-        expect(before?.pending.length).toBeGreaterThan(0);
+        expect(before?.revision).toBeGreaterThan(0);
 
         await expect(commitLocal('user:a', before!.data, before!.data, () => false))
             .rejects.toThrow('Commit locale invalidato dal cambio sessione');

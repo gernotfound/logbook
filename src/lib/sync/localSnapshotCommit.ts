@@ -78,7 +78,7 @@ export async function commitLocal(owner: string, data: UserData, initialBase: Us
         const savedData = parse(reconciled);
         if (savedData.activeWorkout?.id) assertWorkoutNotClosed(String(savedData.activeWorkout.id), current);
 
-        return { ...(current ?? { completeMonths: [] }), ...currentEnvelopeVersions(), owner, actorId, actorSeq: nextSeq, clock: testClock, data: savedData, baseline: current?.baseline ?? callerBase, completeMonths: current?.completeMonths ?? [], pending: owner === 'guest' ? [] : [...(current?.pending ?? []), ...operations], syncMetaByDocument: current?.syncMetaByDocument ?? {}, revision: (current?.revision ?? 0) + 1 };
+        return { ...(current ?? { completeMonths: [] }), ...currentEnvelopeVersions(), owner, actorId, actorSeq: nextSeq, clock: testClock, data: savedData, baseline: current?.baseline ?? callerBase, completeMonths: current?.completeMonths ?? [], pending: [], syncMetaByDocument: current?.syncMetaByDocument ?? {}, revision: (current?.revision ?? 0) + 1 };
     });
     return operations;
 }

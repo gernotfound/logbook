@@ -11,7 +11,7 @@ import './training-overview.css';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 
-/** Only the ready owner-scoped snapshot may supply reports or deletion intents; never the legacy writer. */
+/** Only the ready owner-scoped snapshot may supply reports or deletion intents; never the guest writer. */
 export function KindeCandidateTrainingHistory({ realm, isActive = true }: { realm: Realm; isActive?: boolean }) {
     const operationInFlight = useRef(false);
     const [editor, setEditor] = useState<{ draft: KindeHistoryWorkoutDraft; isCurrent: () => boolean } | null>(null);

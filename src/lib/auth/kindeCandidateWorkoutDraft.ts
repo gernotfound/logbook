@@ -7,9 +7,7 @@ import type { UserData, WorkoutReadiness, WorkoutSession } from '../../types';
 import { Logic } from '../logic';
 import type { DomainOperation } from '../sync/domainOperations';
 import { requireDate } from '../sync/domainOperations/validation';
-import { requiredUpdateRecoveryRegistry } from '../sync/requiredUpdateRecovery';
 import { equivalentWorkoutSnapshot } from '../sync/workoutSnapshotEquality';
-import { draftRegistry } from '../utils/draftRegistry';
 import { normalizeTimerSnapshot, stoppedWorkoutTimer, type WorkoutTimerSnapshot } from '../workoutTimerSnapshot';
 import { z } from '../zod';
 import { KindeDraftDiscarded, openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
@@ -158,7 +156,7 @@ export async function openKindeCandidateWorkoutDraft({
             device.persist(observed);
         }
         let adoptedCloud = false;
-        if (verifyDraftView && !observed.submitted && !observed.closing) {
+        if (!observed.submitted && !observed.closing) {
             const diverged = !observed.evidenceOnly && conflictsWithView(observed);
             const onlineRetained = observed.onlineRetained?.filter(record => !conflictsWithView(record));
             if (diverged || onlineRetained?.length !== observed.onlineRetained?.length) {
@@ -194,17 +192,6 @@ export async function openKindeCandidateWorkoutDraft({
             if (stale) throw new Error('La seduta condivisa è cambiata. Copia sul dispositivo conservata.');
             return device.editable();
         };
-        const verify = () => { device.current(); };
-        // P4 is already registered by the shared device controller.
-        // The workout-only registration serves the isolated P3 path.
-        if (!resolveAttempt) draftRegistry.register(verify);
-        const unregisterRecovery = !resolveAttempt ? requiredUpdateRecoveryRegistry.register(verify) : undefined;
-        const close = () => {
-            if (!resolveAttempt) draftRegistry.unregister(verify);
-            unregisterRecovery?.();
-            device.close();
-        };
-        const discard = () => { device.discard(); close(); };
         return {
             handle: {
                 initial: {
@@ -213,7 +200,7 @@ export async function openKindeCandidateWorkoutDraft({
                     }),
                     stale, submitted: observed.submitted,
                 },
-                hasRetainedInput: !!resolveAttempt && !!observed.onlineRetained?.length,
+                hasRetainedInput: !!observed.onlineRetained?.length,
                 write: ({ workout, readiness, review, timer }) => {
                     const current = editable();
                     if (workout.id !== current.workout.id) throw new Error('La seduta è cambiata.');
@@ -224,8 +211,8 @@ export async function openKindeCandidateWorkoutDraft({
                     return !stale && !value.submitted && !value.closing && value.workout.globalStartTime
                         && value.expectedCloud?.globalStartTime ? device.captureRaw() : null;
                 },
-                discard,
-                close,
+                discard: device.discard,
+                close: device.close,
             },
             prepare: (latest: UserData, closure?: KindeWorkoutClosure) => {
                 const submitted = editable();
@@ -246,7 +233,7 @@ export async function openKindeCandidateWorkoutDraft({
                     }
                 }, closure ? { closing: true } : undefined);
                 return { operation: prepared.operation, beforeCommit: prepared.beforeCommit,
-                    ...(closure ? { clearAfterCommit: () => { prepared.clearAfterCommit(); close(); },
+                    ...(closure ? { clearAfterCommit: prepared.clearAfterCommit,
                         verifyConfirmed: prepared.verifyConfirmed } : {}) };
             },
         };

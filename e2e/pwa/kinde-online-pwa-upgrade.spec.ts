@@ -53,8 +53,7 @@ async function updated(page: Page, previousEntry: string | null, nextVersion: st
 test('real P4 PWA update preserves unsaved editor ciphertext and blocks an unverifiable reload', async ({ browser, browserName }) => {
     test.setTimeout(150_000);
     const pwa = builds();
-    // TLS trust is restricted to this loopback synthetic fixture, exactly as
-    // for the original P3 real-worker tests.
+    // TLS trust is restricted to this loopback synthetic fixture.
     const launched = browserName === 'chromium' ? await chromium.launch({ args: ['--ignore-certificate-errors'] }) : null;
     try {
         await withKindeHostedPwa(launched ?? browser, async ({ first, receipts, onlineActivationReceipts, switchPwaBuild }) => {

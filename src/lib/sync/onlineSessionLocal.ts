@@ -896,7 +896,7 @@ function workoutClosures(archive: Archive, current: UserData, operations: Return
 
 export type OnlineFitnessWriteGuard = (current: Readonly<{
     owner: string; consentRevision: number; data: UserData;
-}>, register?: RegisterOnlineDraftAttempt) => boolean;
+}>, register: RegisterOnlineDraftAttempt) => boolean;
 
 /** Reuse the domain reducer and full root/month projection. No semantic
  * clocks, actor slots or auto-rebase: one CAS covers all affected documents,

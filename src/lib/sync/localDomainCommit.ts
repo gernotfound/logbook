@@ -89,11 +89,8 @@ export async function commitDomainOperations(owner: string, batch: DomainOperati
         }
         const desired = applyDomainOperations(base, effectiveDomainOperations);
         const previousClosedIds = current?.closedWorkoutIds ?? [];
-        // V5 envelopes written before the additive ledger retain only the last
-        // closed ID. Fold it into the ledger before any subsequent closure can
-        // replace that marker, without losing the fence for old browser tabs.
         const nextClosedIds = newlyClosedIds.length
-            ? [...new Set([...previousClosedIds, ...(current?.lastClosedWorkoutId ? [current.lastClosedWorkoutId] : []), ...newlyClosedIds])]
+            ? [...new Set([...previousClosedIds, ...newlyClosedIds])]
             : previousClosedIds;
         const closure = {
             ...(lastClosedWorkoutId ? { lastClosedWorkoutId } : {}),
@@ -117,7 +114,7 @@ export async function commitDomainOperations(owner: string, batch: DomainOperati
         if (operations.length === 0) return { ...(current ?? { completeMonths: [] }), ...currentEnvelopeVersions(), ...closure, owner, actorId, actorSeq: current?.actorSeq ?? 0, clock: current?.clock ?? {}, data: desired, baseline: current?.baseline ?? fallback(), completeMonths: current?.completeMonths ?? [], pending: current?.pending ?? [], syncMetaByDocument: current?.syncMetaByDocument ?? {}, revision: (current?.revision ?? 0) + (closureChanged ? 1 : 0) };
         const sequenced = sequenceOperationsForBoundedTransactions(operations, actorId, baseSeq, current?.clock ?? {});
         operations = sequenced.operations;
-        return { ...(current ?? { completeMonths: [] }), ...currentEnvelopeVersions(), ...closure, owner, actorId, actorSeq: sequenced.actorSeq, clock: sequenced.clock, data: desired, baseline: current?.baseline ?? fallback(), completeMonths: current?.completeMonths ?? [], pending: owner === 'guest' ? [] : [...(current?.pending ?? []), ...operations], syncMetaByDocument: current?.syncMetaByDocument ?? {}, revision: (current?.revision ?? 0) + 1 };
+        return { ...(current ?? { completeMonths: [] }), ...currentEnvelopeVersions(), ...closure, owner, actorId, actorSeq: sequenced.actorSeq, clock: sequenced.clock, data: desired, baseline: current?.baseline ?? fallback(), completeMonths: current?.completeMonths ?? [], pending: [], syncMetaByDocument: current?.syncMetaByDocument ?? {}, revision: (current?.revision ?? 0) + 1 };
     });
     return { operations, data: savedData };
 }

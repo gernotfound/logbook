@@ -102,7 +102,6 @@ function reviewPortion(active: ActiveMealPortionDraft, data: UserData): MealPort
 }
 
 export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope, data: UserData): Promise<KindeMealPortionController> {
-    if (!scope.resolveAttempt) throw new Error('Editor porzione online non disponibile.');
     const device = await openKindeCatalogDraft<RecordDraft>({
         ...scope, key: 'draft_meal_portion', parse: value => recordSchema.parse(value),
         initialize: () => ({ version: 1, submitted: false, active: null }),
