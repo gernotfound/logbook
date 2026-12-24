@@ -70,7 +70,7 @@ void test('public documents are static, correctly labeled and linked for Google 
   assert.ok(privacyVersion && termsVersion);
   for (const [html, app, version] of [[privacy, appPrivacy, privacyVersion], [terms, appTerms, termsVersion]]) {
     assert.match(version, /^\d+\.\d+\.\d+$/);
-    const heading = document => document.match(/Versione (\S+) · In vigore dal (\d{1,2} [a-z]+ \d{4})/);
+    const heading = document => document.match(/Versione (\S+) · In vigore dal \d{1,2} [a-z]+ \d{4} · Revisione [1-9]\d* del \d{1,2} [a-z]+ \d{4}/);
     assert.equal(heading(html)?.[1], version);
     assert.equal(heading(html)?.[0], heading(app)?.[0]);
     const body = document => [...document.matchAll(/<(p|li)(?: class="lead")?>(.*?)<\/\1>/g)]
