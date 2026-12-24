@@ -84,7 +84,7 @@ export function readBufferedWriterEvidence(owner: string, draftName: string): Bu
         const record = JSON.parse(raw) as BufferedWriterIntent;
         if (record.draftName === draftName) {
             matches.push(evidence);
-            if (matches.length > 64) throw new Error('Troppe bozze concorrenti: esportazione di recupero necessaria.');
+            if (matches.length > 64) throw new Error('Troppe bozze concorrenti dello stesso campo.');
         }
     }
     assertStableWriterEvidence(names, undefined, scanned, () => ownerWriterNames(owner), {

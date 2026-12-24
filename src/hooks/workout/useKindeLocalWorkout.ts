@@ -99,23 +99,31 @@ export function useKindeLocalWorkout() {
     /** Synchronous: when it returns, the change survives a closed app. */
     const write = useCallback((updater: (stored: StoredWorkout) => StoredWorkout) => {
         const current = lease.current;
-        if (!current?.grant.isCurrent()) return false;
+        if (!current) return false;
+        if (!current.grant.isCurrent()) {
+            // The access ended while editing: leave the editor instead of ignoring what is typed.
+            void open();
+            return false;
+        }
         const next = updater(current.stored);
         if (next === current.stored) return false;
         hold(current.grant, current.slot, current.slot.write(next));
         return true;
-    }, [hold]);
+    }, [hold, open]);
 
     /** End the editing. Without `closure` nothing has to reach the account. */
     const finish = useCallback((closure: ((stored: StoredWorkout, grant: KindeWorkoutGrant) => StoredWorkout) | null) => inTurn(async () => {
         const current = lease.current;
-        if (!current?.grant.isCurrent()) throw new Error('Sessione della seduta cambiata.');
+        if (!current?.grant.isCurrent()) {
+            void open();
+            throw new Error('Sessione della seduta cambiata.');
+        }
         const stored = closure ? current.slot.write(closure(current.stored, current.grant)) : null;
         if (!stored) current.slot.discard();
         await release();
         setState(stored ? { kind: 'finished', grant: current.grant, stored } : { kind: 'empty', grant: current.grant });
         return stored;
-    }), [inTurn, release]);
+    }), [inTurn, open, release]);
 
     /** The person gives up a copy that cannot be read or delivered. */
     const drop = useCallback(async (grant: KindeWorkoutGrant) => {

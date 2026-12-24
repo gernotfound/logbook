@@ -393,6 +393,22 @@ describe('deletion, transfer and refusals', () => {
         expect(view.status()).toEqual({ running: null, standalone: false });
     });
 
+    it('leaves the editor and says so when the access ends without the network', async () => {
+        keep();
+        connected = false;
+        device.diary = diary();
+        const view = show(null, { phase: 'unavailable' });
+        const end = await screen.findByRole('button', { name: /Termina allenamento/ });
+        expect(screen.queryByText(/accedi per continuare/)).toBeNull();
+        device.granted = false;
+        await act(async () => { fireEvent.click(end); });
+        expect(await screen.findByText(/accedi per continuare/)).toBeDefined();
+        expect(screen.queryByRole('button', { name: /Termina allenamento/ })).toBeNull();
+        expect(view.status()).toEqual({ running: null, standalone: false });
+        expect(stored()).toMatchObject({ workout: { id: 'w1' }, review: null });
+        expect(device.locked).toBe(false);
+    });
+
     it('waits for the other tab and does not offer a second session', async () => {
         keep();
         device.locked = true;
