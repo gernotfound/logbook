@@ -7,6 +7,7 @@ import {
 } from '../../lib/auth/kindeCandidateClient';
 import { createKindeCandidateActivityReporter } from '../../lib/auth/kindeCandidateActivityReporter';
 import { matchesKindeEndedSession } from '../../lib/auth/kindeEndedSessionHint';
+import { forgetKindeWorkoutGrants } from '../../lib/auth/kindeWorkoutGrant';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 import { isKindeAccountLocalFitnessClear } from '../../lib/sync/kindeOwnerLocalFitnessFence';
 import { userOwner } from '../../lib/sync/owner';
@@ -553,6 +554,8 @@ export function useKindeAccountSession({
         const completed = await runAction(async () => {
             const session = observed.current;
             if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
+            // Even if the answer is lost, leaving also ends the offline workout permission.
+            forgetKindeWorkoutGrants();
             await revokeKindeCandidateSession({
                 stillCurrent: viewIsCurrent, expectedCsrfToken: session.csrfToken,
             });
