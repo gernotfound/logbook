@@ -44,7 +44,7 @@ La matrice descrive invarianti di prodotto; per stati esatti, guard e ricevute K
 | Stato | Fitness locale | Cloud e diritti |
 |---|---|---|
 | Primo consenso account non confermato dal backend trusted | Bloccato | Nessun dato inviato; informativa e diritti applicabili disponibili |
-| Consenso account attivo, vault e sessione coerenti | Disponibile solo online dopo readiness trusted; sospesa durante disconnessione | Salvataggio e recupero degli intenti già durevoli solo con guard sessione/consenso correnti |
+| Consenso account attivo, vault e sessione coerenti | Disponibile solo online dopo readiness trusted; sospesa durante disconnessione, tranne la [sessione di allenamento](device-drafts.md#sessione-di-allenamento-dellaccount-anche-senza-rete) | Salvataggio e recupero degli intenti già durevoli solo con guard sessione/consenso correnti |
 | Consenso account attivo con documenti legali aggiornati | Bloccato | La sessione verificata consente di chiedere la revoca e verificarne lo stato senza accettare i documenti aggiornati |
 | Revoca locale pendente | Sospeso | Nessuna nuova scrittura fitness; la revoca cloud e il job si riconciliano al ritorno online |
 | Revoca confermata | Sospeso | Job di cancellazione accodato atomicamente; esportazione completa non garantita durante il job |

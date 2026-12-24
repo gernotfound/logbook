@@ -341,7 +341,7 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
     </section>;
 
     return <>
-        {phase === 'signed-out' && hasStoredKindeWorkout()
+        {(phase === 'signed-out' || (!refused && disconnected && local.kind === 'closed')) && hasStoredKindeWorkout()
             && <p role="status">C’è un allenamento non ancora salvato online su questo dispositivo: accedi per continuare.</p>}
         <section id={standalone ? 'app-container' : undefined} className={standalone ? 'kinde-candidate-app' : undefined}
             aria-label="Sessione di allenamento" hidden={!standalone}>

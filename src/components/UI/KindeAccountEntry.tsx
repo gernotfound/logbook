@@ -261,7 +261,7 @@ function KindeAccountEntryView({
             aria-labelledby={titleId}>
             {candidateEnabled && candidateMode === 'fitness' && !fitnessLifecycleMissing && <Suspense fallback={null}>
                 <KindeWorkoutSession phase={phase} host={workoutHost} busy={busy} onStatus={updateWorkout}
-                    startOnWorkout={autoOpenDiary && startupTab !== 'nutrition'} onRetry={() => { void retry(); }} />
+                    startOnWorkout={autoOpenDiary && startupTab !== 'nutrition'} onRetry={() => { resumeDiary(); void retry(); }} />
             </Suspense>}
             <h2 id={titleId}>{phase === 'signed-out' ? 'Il tuo diario fitness' : 'Il tuo account'}</h2>
             {phase === 'checking' && (ordinaryDiaryEntry
