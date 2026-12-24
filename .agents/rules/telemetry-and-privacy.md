@@ -10,9 +10,9 @@
 **MUST:** il frontend non include SDK o trasporti di Error Monitoring di terze parti, né invia errori React/JavaScript, messaggi, stack, identificativi di sessione o anomalie locali a servizi diagnostici esterni. Non implementare session replay, profilazione individuale, tracing con dati sensibili, code diagnostiche persistenti, invio differito degli errori o upload automatico di source map.
 
 - `src/main.tsx` non registra listener globali destinati alla telemetria e usa il normale root React.
-- `src/components/UI/ErrorBoundary.tsx` mantiene le schermate di errore e i percorsi di recupero sicuro: rimuovere il monitoraggio **non** consente reset, reload, commit o purge che violano il contratto storage. Il frontend pubblico importa direttamente il solo purge guest cifrato: non importa `db.ts` né adapter di rete estranei al target. Il reset account richiede un adapter esplicito, non installato dal bootstrap Kinde identity-only, e in sua assenza fallisce senza cancellare dati.
+- `src/components/UI/ErrorBoundary.tsx` mantiene le schermate di errore e i percorsi di recupero sicuro: rimuovere il monitoraggio **non** consente reset, reload, commit o purge che violano il contratto storage. Il frontend pubblico importa direttamente il solo purge guest cifrato: non importa adapter di rete estranei al target.
 - `src/lib/storageIntegrity.ts` conserva soltanto i marker e la classificazione locale dello stato di IndexedDB; nessuna anomalìa viene inviata all'esterno.
-- `src/lib/sync/syncFailure.ts` classifica gli esiti sync; i consumer di `dispatchDurableOperation` non trasformano una rejection in conferma di salvataggio attraverso messaggi o codici dell'errore.
+- I consumer di `dispatchDurableOperation` non trasformano una rejection in conferma di salvataggio attraverso messaggi o codici dell'errore.
 - I fallback Zod mantengono la logica di validazione e recupero prevista dagli schemi, senza callback o emissioni diagnostiche.
 
 **MUST:** `cloudflare/_headers` non autorizza endpoint esterni di monitoraggio degli errori in `connect-src`; il workflow Cloudflare non richiede DSN, token, organization/project o upload di source map diagnostiche. `scripts/check-production-build-secrets.mjs` impedisce la reintroduzione di variabili o segreti non approvati nel workflow.

@@ -7,13 +7,13 @@
 
 **Nessun ripristino da file (PO 23/12/2026):** il backup JSON del diario è una copia da consultare, per ospite e account. Nessun percorso può ricaricarlo, neppure in parte o dallo stesso owner; non reintrodurre restore, merge di backup o recupero di bozze/allenamenti da file. L'unico file importabile è la condivisione (`type: share`). Resta distinto il [ripristino d’emergenza D1](../../docs/operations/cloudflare-d1-recovery.md#ripristino-demergenza-della-d1-applicativa).
 
-**Account pubblici:** [P4](account-online-sync.md), backup Schema 3/sync 4. Verificare contro il server; copie non confermate in un file di recupero separato. Il recupero di intenti non è rollback D1. I percorsi di replica sotto sono legacy; portabilità, integrità e diritti restano comuni.
+**Account pubblici:** [P4](account-online-sync.md), backup Schema 3/sync 4. Verificare contro il server; copie non confermate in un file di recupero separato. Il recupero di intenti non è rollback D1.
 
 **Inventario device:** usare l'elenco condiviso `ACCOUNT_EDITOR_DRAFT_KEYS` per i record account, inclusi misure, sonno e cicli; i testimoni account restano evidenze raw, non formati importabili. Conservare i guard owner/vault e la doppia scansione stabile.
 
 ## Perimetro e fonti
 
-Applicare il fresh start e la protezione dei dati correnti di AGENTS. Fonti: `src/lib/backup.ts`, `src/lib/db/deviceBackupSnapshot.ts`, `src/lib/auth/kindeCandidatePortableBackup.ts`, `src/lib/csvExport.ts`, hook delle impostazioni e importer.
+Applicare il fresh start e la protezione dei dati correnti di AGENTS. Fonti: `src/lib/backup.ts`, `src/lib/db/deviceBackupSnapshot.ts`, `src/lib/csvExport.ts`, hook delle impostazioni e importer.
 
 **MUST (UX):** nessun backup periodico manuale richiesto. Per il guest il salvataggio cifrato resta **solo sul dispositivo**; il salvataggio dei dati account avviene sul server tramite P4; il collaudo effettivo resta distinto. Backup JSON resta una funzione volontaria di portabilità. Non descriverlo come requisito ordinario di protezione, né promettere che sessioni guest, bozze device-only o modifiche mai sincronizzate sopravvivano alla perdita totale del profilo.
 
@@ -36,21 +36,6 @@ Un'immagine obsoleta può perdere sessioni, documenti e ricevute di un altro own
 | Export diritti dopo revoca Kinde (candidato) | Sessione e rights-only Worker, ADK esistente, verifica AEAD e checkpoint dei documenti **ancora disponibili** | Non riattiva fitness o sincronizzazione; non è un backup completo; l'erasure può già aver rimosso documenti |
 | Import di una condivisione | Validazione lossless e commit con esito `SyncResult` | `local-pending` non è ACK cloud; i backup del diario sono rifiutati |
 | CSV | Campi esplicitamente mappati e output salvati | Non equivale a un backup JSON completo |
-
-Il percorso rapido `Exporter.exportEmergencyJSON()` richiamato dalla protezione del logout e dal dialogo dei conflitti nutrizionali è **distinto** dal recupero protetto della tabella: esporta il solo `userData` in memoria con copertura `device`, senza scansione cloud, envelope/journal o testimoni `recovery.device`. Non prova che tutte le modifiche e le copie device-only siano incluse e non costituisce conferma del salvataggio effettivo da parte del browser. L'azione «Esporta» nel dialogo di logout interrompe il logout; il file rapido non è una prova che un successivo logout forzato sia privo di rischio. Il download rapido MUST rifiutare un `userData` non più identico allo stato dell'owner/sessione corrente: un dialogo asincrono può conservare un riferimento del precedente account, che non deve essere etichettato come backup del nuovo proprietario. Non attribuire a questo percorso le garanzie del backup completo o del recupero protetto.
-
-**Fixture storica P3, versioni concorrenti di replica ritirata:** il campo
-`retiredReplicaConflictCapsule` dell'envelope owner-scoped è una copia
-cifrata **locale e storica** delle alternative business, delle rispettive
-prove causali, delle baseline dei documenti toccati e del journal originale,
-acquisita soltanto con preflight
-autenticato e commit IndexedDB fenced. Un export che comprende l'envelope
-grezzo deve preservare integralmente anche questa capsula; l'importer
-business non deve trasformarla in un winner, trapiantare la vecchia replica
-o dichiarare un ACK. Non equivale a una copia indipendente dalla perdita
-totale del dispositivo, né al JSON volontario delle evidenze cloud/device,
-che resta non ripristinabile. Senza trasferimento e risoluzione esplicita,
-SYNC-7D/7E rimangono aperti.
 
 La replica cloud automatica non costituisce un backup indipendente dalla custodia delle chiavi. Perdita del profilo con dati solo offline o della KEK cloud senza copia ripristinabile può rendere irrecuperabili i dati: vedere [Archivio e cifratura](secure-storage.md).
 
@@ -112,4 +97,4 @@ L’export esplicito P4 pre-revoca è di sola lettura e non ripristinabile. Entr
 
 ## CF-05 — preparazione di un Backup Schema 3 Kinde prima della revoca (candidato 19/11/2026)
 
-Il backup `logbook-backup` Schema 3 richiede dati business verificati, scansione AEAD completa e copia locale coerente. P4 usa metadata sync 4; per i dettagli e i divieti P3 seguire il [contratto P4](account-online-sync.md). Intenti irrisolti, conflitti, dati corrotti o mancanti bloccano il backup, non giustificano una fusione delle evidenze. Il download non attesta disponibilità della copia.
+Il backup `logbook-backup` Schema 3 richiede dati business verificati, scansione AEAD completa e copia locale coerente. P4 usa metadata sync 4; per i dettagli seguire il [contratto P4](account-online-sync.md). Intenti irrisolti, conflitti, dati corrotti o mancanti bloccano il backup, non giustificano una fusione delle evidenze. Il download non attesta disponibilità della copia.

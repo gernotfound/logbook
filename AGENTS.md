@@ -30,8 +30,8 @@ I sottofile **non sono caricati automaticamente** in tutti gli ambienti: aprirli
 
 | Area del task | Contratto da leggere | Integrare quando pertinente |
 |---|---|---|
-| Account online-first | [Contratto P4](.agents/rules/account-online-sync.md) | P4 è l’unico protocollo degli account pubblici; P3 solo per regressioni isolate |
-| Storage, journal, hydration, replica, update/reload | [Storage e sync](.agents/rules/storage-and-sync.md) | Crash consistency, cifratura, bozze, account, consenso |
+| Account online-first | [Contratto P4](.agents/rules/account-online-sync.md) | P4 è l’unico protocollo degli account |
+| Storage, versioni, letture cloud, update/reload | [Storage e sync](.agents/rules/storage-and-sync.md) | Crash consistency, cifratura, bozze, account, consenso |
 | Vault device, chiavi cloud, ciphertext e provisioning | [Archivio e cifratura](.agents/rules/secure-storage.md) | Storage, account, consenso |
 | Workout/timer, editor, bozze e testimoni fra schede | [Bozze e stato device](.agents/rules/device-drafts.md) | Storage, cifratura, modello dati, consenso |
 | Nuovi campi, Zod, root e shard mensili | [Modello dati](.agents/rules/data-model-and-zod.md) | Domain Operations, storage, backup, Rules |
@@ -42,8 +42,7 @@ I sottofile **non sono caricati automaticamente** in tutti gli ambienti: aprirli
 | Rilascio frontend, domini, CSP e sicurezza HTTP | [Servizi esterni](.agents/rules/external-services.md#csp-e-deploy-frontend-cloudflare) | CI, registro operativo |
 | Analytics Cloudflare, gestione errori client e privacy tecnica | [Telemetria e privacy](.agents/rules/telemetry-and-privacy.md) | Cifratura, consenso, servizi esterni |
 | Commit, lost ack, crash e session fencing | [Crash consistency](.agents/rules/crash-consistency.md) | Storage, Domain Operations |
-| Tombstone, vector clock, checkpoint e retirement | [Causal GC](.agents/rules/causal-gc.md) | Storage, crash consistency, Rules |
-| Test generativi distribuiti e convergenza | [Distributed fuzz](.agents/rules/distributed-fuzz.md) | Causal GC, CI |
+| Test generativi distribuiti e convergenza | [Distributed fuzz](.agents/rules/distributed-fuzz.md) | Storage, CI |
 | Test normativi, fixture, mock e oracle | [Verification hardening](.agents/rules/verification-hardening.md) | Contratti dei boundary testati, CI |
 | CI, gate canonico, sicurezza workflow e release | [Verifica CI](.agents/rules/ci-verification.md) | Servizi esterni |
 | Librerie, cache e futuro catalogo globale (solo incarico dedicato) | [Catalogo](.agents/rules/catalog-operations.md) | Modello dati |

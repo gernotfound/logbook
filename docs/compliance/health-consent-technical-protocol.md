@@ -22,7 +22,7 @@ La decisione del product owner resta: **nessuna modalità fitness ridotta dopo l
 
 ## Export dei diritti dopo revoca
 
-Il backup volontario prima della revoca (`kindeCandidatePortableBackup.ts`) e il JSON rights-only dopo la revoca (`kindeCandidateRightsExport.ts`) sono diversi. Il secondo può includere solo ciphertext ancora disponibili durante la cancellazione, autenticati tramite AEAD in browser, e dichiara `not-proven-after-withdrawal`: non include automaticamente journal/device e non è un backup di ripristino. Nessun download o checkpoint parziale può essere presentato come copia completa. L'export non riabilita fitness, non interrompe la revoca e non crea una nuova ADK. Il backup facoltativo non condiziona il diritto a revocare.
+Il backup volontario prima della revoca e il JSON rights-only dopo la revoca (`kindeCandidateRightsExport.ts`) sono diversi. Il secondo può includere solo ciphertext ancora disponibili durante la cancellazione, autenticati tramite AEAD in browser, e dichiara `not-proven-after-withdrawal`: non include automaticamente journal/device e non è un backup di ripristino. Nessun download o checkpoint parziale può essere presentato come copia completa. L'export non riabilita fitness, non interrompe la revoca e non crea una nuova ADK. Il backup facoltativo non condiziona il diritto a revocare.
 
 ## Cancellazione automatica e fence delle generazioni
 

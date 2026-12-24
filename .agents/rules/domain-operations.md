@@ -9,14 +9,14 @@
 
 M8 rende esplicito l'intento delle mutazioni business senza introdurre un secondo protocollo di sincronizzazione.
 
-**Account pubblici P4:** Domain Operations resta il confine business; `onlineSessionLocal.ts` crea l’intento V6 cifrato, poi ricevuta e CAS. Non introdurre replica o `SemanticOperation` nel writer P4. Compiler/journal sotto: guest e regressioni P3. Vedi [contratto P4](account-online-sync.md).
+**Account pubblici P4:** Domain Operations resta il confine business; `onlineSessionLocal.ts` crea l’intento V6 cifrato, poi ricevuta e CAS. Non introdurre replica o `SemanticOperation` nel writer P4. Il compiler `SemanticOperation` sotto riguarda l’archivio ospite. Vedi [contratto P4](account-online-sync.md).
 
 Il percorso normativo per una normale azione utente nella baseline è:
 
 1. UI/hook produce una `DomainOperation` tipizzata.
 2. Il reducer puro calcola lo stato e il compiler genera `SemanticOperation`.
-3. Il commit IndexedDB rende durevoli insieme business state e journal nell'envelope corrente.
-4. Per gli account, il writer P4 converte l’operazione business in un intento V6 cifrato e ne verifica la ricevuta. I gate di replica e la consegna del journal appartengono alle fixture P3.
+3. Il commit IndexedDB rende durevole il business state nell'envelope corrente.
+4. Per gli account, il writer P4 converte l’operazione business in un intento V6 cifrato e ne verifica la ricevuta.
 
 `DomainOperation` è un contratto di authoring locale. Non è un formato cloud, non è un nuovo sync protocol e non viene persistita come nuova coda.
 
@@ -199,7 +199,6 @@ M8 eredita integralmente M2/M4:
 - vector clock resta la base causale; l'arbitraggio dei `FieldStamp` (attualmente `compareStamps()` in `semanticProjection/metadata.ts`) usa l'ordine totale transitivo introdotto da Sync Protocol 2 e invariato in Protocol 3;
 - ancestor-first reconciliation richiede che i descendant coprano causalmente lo stamp ancestor e la sua barriera delete; l'ordine totale fra contender dello stesso field non sostituisce tale prova;
 - delete-vs-edit concorrente mantiene delete bias quando i contender hanno pari cardinalità causale, senza introdurre una relazione pairwise non transitiva;
-- causal compaction resta dopo il merge e prima della scrittura del documento cifrato nell'adapter cloud autorizzato;
 - nessun TTL/wall-clock GC viene introdotto.
 
 ## Test di equivalenza
