@@ -66,6 +66,17 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
             .toBe('signed-out|not-guest');
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
     });
+    it('drops the requested opening screen when another person signs in, not before', async () => {
+        const consumed = vi.fn();
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValueOnce(verified)
+            .mockResolvedValue({ ...verified, principal: { ...verified.principal, uid: 'f'.repeat(verified.principal.uid.length) } });
+        render(<KindeAccountEntry identityOnly startupTab="nutrition" onStartupTabConsumed={consumed} />, { wrapper: host });
+        await screen.findByText(/Sessione Kinde verificata/);
+        expect(consumed).not.toHaveBeenCalled();
+        ctx.setCsrf('B'.repeat(42) + 'A');
+        await act(async () => { window.dispatchEvent(new Event('focus')); });
+        await waitFor(() => expect(consumed).toHaveBeenCalledOnce());
+    });
      it('returns to sign-in when the server rejects an unchanged local cookie', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValueOnce(verified)
             .mockResolvedValue({ kind: 'signed-out' });

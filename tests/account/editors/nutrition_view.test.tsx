@@ -24,7 +24,7 @@ function setup(tab: Tab, { food = null, portion = null, supplements = {}, submit
     const supplementDraft = {
         ...deviceDraft(record),
         discardIntake: vi.fn(() => ({ ...record, intakes: [] })), discardForm: vi.fn(() => ({ ...record, form: null })),
-        startForm: vi.fn(() => record),
+        startForm: vi.fn(() => record), closePristineForm: vi.fn(() => record),
     };
     const open = {
         openCustomFoodDraft: vi.fn(async () => {
@@ -101,5 +101,29 @@ describe('account nutrition view', () => {
         expect(onSelectMeals).toHaveBeenCalledOnce();
         go('meals');
         expect((await screen.findAllByText('Riso')).length).toBeGreaterThan(0);
+    });
+
+    it('keeps a supplement form that was closed, and offers it again', async () => {
+        const form = { basis: null, values: { name: 'Magnesio', unit: 'mg', targetDosage: '', defaultPortion: '' } };
+        const { supplementDraft } = setup('supplements', { supplements: { form } });
+        expect(await screen.findByText('Bozza integratore cifrata conservata su questo dispositivo.')).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Riprendi scheda' })).toBeNull();
+        await act(async () => { fireEvent.click(button('Annulla')); });
+        expect(screen.queryByLabelText('Nome integratore')).toBeNull();
+        await act(async () => { fireEvent.click(button('Riprendi scheda')); });
+        expect(screen.getByLabelText<HTMLInputElement>('Nome integratore').value).toBe('Magnesio');
+        await act(async () => { fireEvent.click(button('Elimina bozza scheda')); });
+        expect(supplementDraft.discardForm).toHaveBeenCalledOnce();
+    });
+
+    it('starts a new food from the archive, and sends an archived food to the diary form', async () => {
+        const pasta = { id: 'c1', name: 'Pasta di casa', kcal: 350, carbs: 70, pro: 12, fat: 2, isCustom: true };
+        const { foodDraft } = setup('archive', { data: { customFoods: [pasta] } });
+        const create = await screen.findByRole('button', { name: 'Crea alimento' });
+        await act(async () => { fireEvent.click(create); });
+        expect(foodDraft.start).toHaveBeenLastCalledWith('archive', undefined);
+        fireEvent.click(button('Opzioni'));
+        await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: /Modifica/ })); });
+        expect(foodDraft.start).toHaveBeenLastCalledWith('meals', 'c1');
     });
 });
