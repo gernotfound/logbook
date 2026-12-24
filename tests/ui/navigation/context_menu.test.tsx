@@ -450,4 +450,71 @@ describe('ContextMenu Component (Milestone M1)', () => {
     add.mockRestore();
     remove.mockRestore();
   });
+
+  it('keeps one menu open across cards, with pointer or keyboard', () => {
+    render(
+      <>
+        <ContextMenu ariaLabel="Opzioni A" items={[{ label: 'Azione A', onClick: vi.fn() }]} />
+        <ContextMenu ariaLabel="Opzioni B" items={[{ label: 'Azione B', onClick: vi.fn() }]} />
+      </>,
+    );
+    const [a, b] = ['Opzioni A', 'Opzioni B'].map(name => screen.getByRole('button', { name }));
+    const openMenus = () => screen.queryAllByRole('menu').map(menu => menu.getAttribute('aria-label'));
+    fireEvent.click(a);
+    expect(openMenus()).toEqual(['Opzioni A']);
+    // No mousedown: assistive technology can click without a pointer.
+    fireEvent.click(b);
+    expect(openMenus()).toEqual(['Opzioni B']);
+    fireEvent.keyDown(a, { key: 'Enter' });
+    expect(openMenus()).toEqual(['Opzioni A']);
+    fireEvent.keyDown(b, { key: 'ArrowDown' });
+    expect(openMenus()).toEqual(['Opzioni B']);
+    expect(a.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Azione B' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(document.activeElement).toBe(b);
+  });
+
+  it('skips disabled actions with the keyboard and ignores keys when none is enabled', () => {
+    const action = (id: string, disabled = false): ContextMenuItem => ({ id, label: id, disabled, onClick: vi.fn() });
+    const { rerender } = render(<ContextMenu items={[action('uno', true), action('due'), action('tre', true), action('quattro')]} />);
+    const trigger = screen.getByRole('button', { name: 'Opzioni' });
+    fireEvent.keyDown(trigger, { key: 'ArrowUp' });
+    const menu = screen.getByRole('menu');
+    const focusAfter = (key: string) => {
+      fireEvent.keyDown(menu, { key });
+      return document.activeElement?.textContent;
+    };
+    expect(document.activeElement?.textContent).toBe('quattro');
+    expect(['ArrowDown', 'ArrowDown', 'ArrowUp', 'Home', 'End'].map(focusAfter))
+      .toEqual(['due', 'quattro', 'due', 'due', 'quattro']);
+
+    rerender(<ContextMenu items={[action('uno', true), action('due', true)]} />);
+    expect(document.activeElement).toBe(trigger);
+    for (const key of ['ArrowDown', 'ArrowUp', 'Home', 'End']) {
+      fireEvent.keyDown(menu, { key });
+      expect(document.activeElement).toBe(trigger);
+    }
+  });
+
+  it('comes back closed after all its actions were hidden while open', () => {
+    const items = (hidden: boolean): ContextMenuItem[] => [{ id: '1', label: 'Azione', hidden, onClick: vi.fn() }];
+    const { rerender } = render(<ContextMenu items={items(false)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni' }));
+    rerender(<ContextMenu items={items(true)} />);
+    expect(screen.queryByRole('menu')).toBeNull();
+    rerender(<ContextMenu items={items(false)} />);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Opzioni' }).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('does not move focus when reopened with a pointer after a keyboard opening', () => {
+    render(<ContextMenu items={sampleItems} />);
+    const trigger = screen.getByRole('button', { name: 'Opzioni' });
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(trigger);
+    expect(screen.getByRole('menu')).not.toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
 });

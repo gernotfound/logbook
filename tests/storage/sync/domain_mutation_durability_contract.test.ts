@@ -15,9 +15,9 @@ describe('domain mutation durability boundary', () => {
         await expect(dispatchDurableOperation(dispatch, operation)).resolves.toBeUndefined();
         expect(dispatch).toHaveBeenCalledExactlyOnceWith(operation);
     });
-    it.each(['failed', 'rejected'] as const)('rejects %s outcomes instead of reporting success', async status => {
+    it('rejects failed outcomes instead of reporting success', async () => {
         const error = new Error('not durable');
-        const dispatch = vi.fn().mockResolvedValue({ ok: false, status, error } satisfies SyncResult);
+        const dispatch = vi.fn().mockResolvedValue({ ok: false, status: 'failed', error } satisfies SyncResult);
         await expect(dispatchDurableOperation(dispatch, operation)).rejects.toBe(error);
     });
     it('rejects non-Error failure payloads', async () => {

@@ -159,9 +159,9 @@ describe('Sync UI — indicator', () => {
       test('T2.4_R1: High-frequency sync state changes resolve cleanly in DOM', async () => {
         const { container } = await renderSettledApp();
         act(() => {
-          useAppStore.getState().setSyncing(true);
-          useAppStore.getState().setSyncing(false);
-          useAppStore.getState().setSyncing(true);
+          useAppStore.setState({ syncing: true });
+          useAppStore.setState({ syncing: false });
+          useAppStore.setState({ syncing: true });
         });
         expect(container.querySelector('#sync-overlay')).toBeNull();
         expect(screen.queryByText(/Salvataggio in corso/i)).not.toBeNull();
@@ -224,8 +224,8 @@ describe('Sync UI — indicator', () => {
       test('T2.9_R2: Sync indicator remains a singleton in DOM under repeated true states', async () => {
         await renderSettledApp();
         act(() => {
-          useAppStore.getState().setSyncing(true);
-          useAppStore.getState().setSyncing(true);
+          useAppStore.setState({ syncing: true });
+          useAppStore.setState({ syncing: true });
         });
         const indicators = screen.getAllByText(/Salvataggio in corso/i);
         expect(indicators.length).toBe(1);

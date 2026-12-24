@@ -6,9 +6,9 @@ import { LegalConsentRequiredError } from './legalConsentRequiredError';
 
 // Guest has no remote replica. A successful status still requires a readable,
 // unfenced durable archive belonging to the same live guest generation.
-export async function evaluateGuestJournal(session: SessionSnapshot, expectedOwner?: string): Promise<SyncResult> {
+// The caller may supply the reader to reuse the same verified archive.
+export async function evaluateGuestJournal(session: SessionSnapshot, read: typeof readLocal = readLocal): Promise<SyncResult> {
     try {
-        if (expectedOwner && session.owner !== expectedOwner) throw new Error('Sessione cambiata');
         if (session.owner !== 'guest') throw new Error('Sessione guest non valida');
         if (!isGuestHealthConsentWritable()) {
             return { ok: false, status: 'local-pending', error: new LegalConsentRequiredError() };
@@ -16,7 +16,7 @@ export async function evaluateGuestJournal(session: SessionSnapshot, expectedOwn
         // Reject obsolete snapshots before opening encrypted health data;
         // the post-read check still fences changes during IndexedDB I/O.
         if (!isCurrentSession(session)) throw new Error('Sessione guest cambiata prima della lettura');
-        const envelope = await readLocal(session.owner);
+        const envelope = await read(session.owner);
         if (!isCurrentSession(session)) throw new Error('Sessione cambiata');
         if (!envelope) throw new Error('Copia locale non disponibile');
         return { ok: true, status: 'synced' };

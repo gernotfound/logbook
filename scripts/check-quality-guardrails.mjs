@@ -321,18 +321,6 @@ function retiredMissingScript(leaf, scripts) {
   return !Object.values(scripts).some(command => String(command).includes(match[1]));
 }
 
-// PO decision, 23/12/2026: the retired account protocol is gone together with its
-// journal-recovery and causal-GC suites. Only these two commands may leave
-// verification, and only once both their runner and their test folder are gone.
-const retiredRunners = new Map([
-  ['vitest run --config vitest.recovery.config.ts', ['vitest.recovery.config.ts', 'tests/recovery']],
-  ['vitest run --config vitest.gc.config.ts', ['vitest.gc.config.ts', 'tests/gc']],
-]);
-
-function retiredRunner(leaf) {
-  return retiredRunners.get(leaf)?.every(path => !existsSync(path)) ?? false;
-}
-
 const oldPackage = parseJson(readBase('package.json'), 'main package.json');
 const newPackage = parseJson(readCurrent('package.json'), 'candidate package.json');
 if (oldPackage && newPackage) {
@@ -360,7 +348,6 @@ if (oldPackage && newPackage) {
     const renames = renamedTestPaths();
     for (const [leaf, minimum] of required) {
       if (retiredMissingScript(leaf, newPackage.scripts ?? {})) continue;
-      if (retiredRunner(leaf)) continue;
       const candidateLeaf = remapDedicatedVitestLeaf(leaf, renames);
       if ((present.get(candidateLeaf) || 0) < minimum) {
         failures.push('Mandatory verification leaf removed or weakened: ' + leaf);

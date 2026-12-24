@@ -19,7 +19,7 @@
 
 ## Intento e ricevuta dell’account
 
-[`onlineSessionLocal.ts`](../../src/lib/sync/onlineSessionLocal.ts) protegge l'intento V6, verifica la ricevuta esatta e riconcilia la copia account con lo snapshot server. Regole complete nel [contratto P4](account-online-sync.md).
+[`onlineSessionDelivery.ts`](../../src/lib/sync/onlineSessionDelivery.ts) protegge l'intento V6, verifica la ricevuta esatta e riconcilia la copia account con lo snapshot server. Regole complete nel [contratto P4](account-online-sync.md).
 
 **MUST:** un failure prima del commit remoto lascia l’intento locale intatto. Il commit remoto non dipende dal completamento della conferma locale per la propria correttezza.
 

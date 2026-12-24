@@ -276,7 +276,7 @@ describe('Measurement date navigation', () => {
                 useAppStore.setState({
                     userData: initial, dataOwner: owner, localPersistenceBlocked: false,
                     dispatchDomainOperation: vi.fn(async () => ({
-                        ok: false as const, status: 'rejected' as const, error: new Error('Local commit rejected')
+                        ok: false as const, status: 'failed' as const, error: new Error('Local commit rejected')
                     }))
                 });
                 try {

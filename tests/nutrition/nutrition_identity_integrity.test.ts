@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import type { CachedGlobalCatalog, UserData } from '../../src/types';
 import {
-    DomainParsers,
     CardioSessionSchema,
     LoggedMealItemSchema,
     NutritionDaySchema,
@@ -10,6 +9,7 @@ import {
     UserDataSchema,
 } from '../../src/lib/schema';
 import { createBackup, verifyBackupBusiness } from '../../src/lib/backup';
+import { assertNutritionMonthDocument } from '../../src/lib/sync/monthlyIntegrity';
 import { applyDomainOperations } from '../../src/lib/sync/domainOperations';
 import { applyRemoteDocuments, projectDocuments } from '../../src/lib/sync/documentProjection';
 
@@ -94,41 +94,35 @@ describe('F-003 nutrition identity integrity', () => {
         expect(raw).toEqual(original);
     });
 
-    it('rejects invalid calendar keys and mismatched day identity at the authoritative parser', () => {
+    it('rejects invalid calendar keys and mismatched day identity at the monthly document gate', () => {
         const specialKey = JSON.parse('{"__proto__":{"date":"__proto__","kcal":2400}}') as Record<string, unknown>;
         const before = structuredClone(specialKey);
-        expect(() => DomainParsers.parseNutrition(specialKey)).toThrow(/Giornata nutrizione non valida/);
+        expect(() => assertNutritionMonthDocument('2026-09', specialKey)).toThrow(/giornata __proto__ non valida/);
         expect(specialKey).toEqual(before);
         expect(Object.hasOwn(specialKey, '__proto__')).toBe(true);
 
         const invalidDate = { '2026-9-29': { date: '2026-9-29', kcal: 2400 } };
-        expect(() => DomainParsers.parseNutrition(invalidDate)).toThrow(/Giornata nutrizione non valida/);
+        expect(() => assertNutritionMonthDocument('2026-09', invalidDate)).toThrow(/giornata 2026-9-29 non valida/);
 
         // The supported daily-data parser, not a retired measurement form,
         // owns canonical local-calendar validation including leap years.
-        expect(() => DomainParsers.parseNutrition({
+        expect(() => assertNutritionMonthDocument('2025-02', {
             '2025-02-29': { date: '2025-02-29', kcal: 2400 },
-        })).toThrow(/Giornata nutrizione non valida/);
-        const leapDay = DomainParsers.parseNutrition({
+        })).toThrow(/giornata 2025-02-29 non valida/);
+        expect(() => assertNutritionMonthDocument('2024-02', {
             '2024-02-29': { date: '2024-02-29', kcal: 2400 },
-        });
-        expect(Object.keys(leapDay)).toEqual(['2024-02-29']);
+        })).not.toThrow();
 
         const mismatchedDay = { '2026-09-29': { date: '2026-09-30', kcal: 2400 } };
-        expect(() => DomainParsers.parseNutrition(mismatchedDay)).toThrow(/Giornata nutrizione incoerente/);
+        expect(() => assertNutritionMonthDocument('2026-09', mismatchedDay)).toThrow(/diversa da day\.date/);
         expect(mismatchedDay['2026-09-29'].date).toBe('2026-09-30');
 
-        const valid = DomainParsers.parseNutrition({ '2026-09-29': { date: '2026-09-29', kcal: 2400 } });
+        const valid = UserDataSchema.parse({ nutrition: { '2026-09-29': { date: '2026-09-29', kcal: 2400 } } }).nutrition;
         expect(Object.keys(valid)).toEqual(['2026-09-29']);
         expect(valid['2026-09-29'].kcal).toBe(2400);
     });
 
     it('quarantines malformed nested records while preserving valid siblings during hydration parsing', () => {
-        const nutrition = DomainParsers.parseNutrition({ '2026-09-29': malformedDay });
-
-        expect(nutrition['2026-09-29'].meals?.map(item => item.id)).toEqual(['meal-ok']);
-        expect(nutrition['2026-09-29'].supplementsIntake?.map(item => item.id)).toEqual(['intake-ok']);
-
         const parsed = UserDataSchema.parse({ nutrition: { '2026-09-29': malformedDay } }) as unknown as UserData;
         expect(parsed.nutrition?.['2026-09-29'].meals?.map(item => item.id)).toEqual(['meal-ok']);
         expect(parsed.nutrition?.['2026-09-29'].supplementsIntake?.map(item => item.id)).toEqual(['intake-ok']);

@@ -172,7 +172,6 @@ vi.mock('../src/store/useDialogStore', () => {
     onCancel: vi.fn(),
     showAlert: vi.fn().mockResolvedValue(undefined),
     showConfirm: vi.fn().mockResolvedValue(true),
-    closeDialog: vi.fn(),
     cancelAll: vi.fn(),
   };
   const useDialogStore = Object.assign(

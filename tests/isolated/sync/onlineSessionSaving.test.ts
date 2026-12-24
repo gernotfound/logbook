@@ -11,10 +11,14 @@ import type { DomainOperation } from '../../../src/lib/sync/domainOperations';
 import type { OnlineDraftAttempt } from '../../../src/lib/sync/onlineDraftAttempt';
 import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import {
-    assertOnlineLocalArchiveDurable, captureOnlineLocalSession, inspectOnlineDraftAttempt, OnlineDeliveryUnavailableError,
-    prepareOnlineFitnessArchive, readCompleteOnlineSnapshot, readOnlineFitnessSnapshot, readOnlineLocalArchive,
-    stageOnlineLocalSave, submitOnlineDomainOperations, submitOnlinePortableSnapshot, type OnlineSessionTransport,
+    assertOnlineLocalArchiveDurable, captureOnlineLocalSession, OnlineDeliveryUnavailableError, readOnlineLocalArchive, type OnlineSessionTransport,
 } from '../../../src/lib/sync/onlineSessionLocal';
+import { inspectOnlineDraftAttempt } from '../../../src/lib/sync/onlineSessionRecovery';
+import {
+    prepareOnlineFitnessArchive, readCompleteOnlineSnapshot, readOnlineFitnessSnapshot,
+} from '../../../src/lib/sync/onlineSessionRefresh';
+import { stageOnlineLocalSave } from '../../../src/lib/sync/onlineSessionDelivery';
+import { submitOnlineDomainOperations, submitOnlinePortableSnapshot } from '../../../src/lib/sync/onlineSessionSave';
 import type { CachedGlobalCatalog, LegalConsent, UserData, WorkoutSession } from '../../../src/types';
 
 type Pending = Awaited<ReturnType<typeof stageOnlineLocalSave>>;
@@ -149,6 +153,17 @@ describe('workout identity in the account archive', () => {
         await open(cloud);
         await expect(submit(cloud, start(workout('w1')))).rejects.toThrow('copia locale preservata');
         expect(await submit(cloud, start(workout('w2')))).toBe('acknowledged');
+    });
+
+    it('keeps a deleted workout closed when only the confirmation was lost', async () => {
+        const cloud = server({ activeWorkout: workout('w1') });
+        await open(cloud);
+        cloud.transport.commit.mockRejectedValueOnce(new OnlineDeliveryUnavailableError(503));
+        expect(await submit(cloud, { type: 'active-workout.set', workout: null })).toBe('pending');
+        const { batch } = (await readOnlineLocalArchive(scope)).pending!;
+        cloud.apply(batch.batchId, batch.documents);
+        expect(await open(cloud)).toMatchObject({ kind: 'ready' });
+        await expect(submit(cloud, start(workout('w1')))).rejects.toThrow('copia locale preservata');
     });
 
     it('does not restart a workout that is already in history', async () => {
@@ -392,5 +407,135 @@ describe('damaged or mismatched account data', () => {
         await expect(submitOnlineDomainOperations(scope, 7, { type: 'profile.patch', patch: { height: '1' } },
             legalConsent, catalog, key, cloud.transport)).rejects.toBeInstanceOf(OnlineDeliveryUnavailableError);
         expect(cloud.transport.page).not.toHaveBeenCalled();
+    });
+});
+
+describe('server answers that contradict the save or the archive', () => {
+    const steps: DomainOperation = { type: 'activity-steps.set', date: '2026-12-14', steps: 1234 };
+    type Receipt = Record<string, unknown> & { currentRevision: number };
+
+    /** A save already stored by the server, whose confirmation was lost. */
+    async function unconfirmed() {
+        const cloud = server({});
+        await open(cloud);
+        cloud.transport.commit.mockRejectedValueOnce(new OnlineDeliveryUnavailableError(503));
+        await submit(cloud, steps);
+        const { batch, requestHash } = (await readOnlineLocalArchive(scope)).pending!;
+        return { cloud, batch, bytes: await get(storageKey), read: { ...batch, requestHash } };
+    }
+
+    it.each<[string, Receipt | Record<string, unknown>]>([
+        ['another save', { batchId: '00000000-0000-4000-8000-000000000000' }],
+        ['another content', { requestHash: 'b'.repeat(64) }],
+        ['another session', { sameSession: false }],
+        ['another generation', { recoveryGeneration: 3 }],
+        ['a revision the save never asked for', { committedRevision: 9, currentRevision: 9 }],
+        ['a revision older than the save', { currentRevision: 6 }],
+        ['a commit newer than the archive', { currentRevision: 7 }],
+        ['a free slot in an archive that moved on', { outcome: 'retryable', committedRevision: undefined }],
+    ])('keeps the unfinished save when the receipt is for %s', async (_name, change) => {
+        const { cloud, batch, bytes, read } = await unconfirmed();
+        cloud.apply(batch.batchId, batch.documents);
+        const honest = await cloud.transport.inspect(read) as Receipt;
+        cloud.transport.inspect.mockResolvedValue(JSON.parse(JSON.stringify({ ...honest, ...change })));
+        await expect(open(cloud)).rejects.toThrow();
+        expect(await get(storageKey)).toBe(bytes);
+    });
+
+    it('checks the stored receipt when the reply to a save is not valid', async () => {
+        const cloud = server({});
+        await open(cloud);
+        const commit = cloud.transport.commit.getMockImplementation()!;
+        cloud.transport.commit.mockImplementationOnce(async batch => ({ ...await commit(batch) as object, requestHash: 'b'.repeat(64) }));
+        cloud.transport.inspect.mockClear();
+        expect(await submit(cloud, steps)).toBe('acknowledged');
+        expect(cloud.transport.inspect).toHaveBeenCalledTimes(2);
+        expect(cloud.revision()).toBe(8);
+    });
+
+    it('does not accept a download that lost or altered the confirmed save', async () => {
+        const { cloud, batch, bytes } = await unconfirmed();
+        cloud.apply(batch.batchId, batch.documents);
+        const saved = batch.documents.find(entry => entry.path !== '')!.path;
+        const honest = await cloud.transport.page({ after: null }) as { documents: Array<{ path: string; document: unknown }> };
+        const other = sealOnlineCloudDocument(key, uid, saved, { '2026-12-14': { date: '2026-12-14', steps: 1 } }, 8, 1);
+        for (const documents of [
+            honest.documents.filter(entry => entry.path !== saved),
+            honest.documents.map(entry => entry.path === saved ? { ...entry, document: other } : entry),
+        ]) {
+            cloud.transport.page.mockResolvedValueOnce({ ...honest, documents });
+            await expect(open(cloud)).rejects.toThrow('copia locale preservata');
+            expect(await get(storageKey)).toBe(bytes);
+        }
+        expect(await open(cloud)).toMatchObject({ kind: 'ready', snapshot: { revision: 8 } });
+    });
+
+    it('does not replace the device copy with an older archive', async () => {
+        const cloud = server({});
+        await open(cloud);
+        await submit(cloud, steps);
+        const bytes = await get(storageKey);
+        await expect(open(server({}))).rejects.toThrow('copia locale preservata');
+        expect(await get(storageKey)).toBe(bytes);
+    });
+
+    it('does not overwrite a save made by another tab during the download', async () => {
+        const cloud = server({});
+        await open(cloud);
+        const page = cloud.transport.page.getMockImplementation()!;
+        let bytes: unknown;
+        cloud.transport.page.mockImplementationOnce(async query => {
+            const answer = await page(query);
+            await submit(cloud, steps);
+            bytes = await get(storageKey);
+            return answer;
+        });
+        await expect(open(cloud)).rejects.toThrow('copia locale preservata');
+        expect(await get(storageKey)).toBe(bytes);
+        expect((await snapshot()).data.nutrition?.['2026-12-14'].steps).toBe(1234);
+    });
+
+    describe('while downloading several pages', () => {
+        const months = Array.from({ length: 10 }, (_, index) => '2026-' + String(index + 1).padStart(2, '0') + '-10');
+        type Page = { revision: number; nextAfter: string | null; complete: boolean; documents: unknown[] };
+        it.each<[string, 0 | 1, (page: Page) => object]>([
+            ['another account', 0, () => ({ uid: 'k_' + 'T'.repeat(43) })],
+            ['another consent', 0, () => ({ consentRevision: 3 })],
+            ['another epoch', 0, () => ({ fenceEpoch: 6 })],
+            ['another generation', 0, () => ({ recoveryGeneration: 3 })],
+            ['fewer documents than a full page', 0, page => ({ documents: page.documents.slice(0, 7) })],
+            ['a position different from its last document', 0, () => ({ nextAfter: 'history_months/2026-01' })],
+            ['an end that still points further', 0, () => ({ complete: true })],
+            ['a revision changed half way', 1, page => ({ revision: page.revision + 1 })],
+            ['nothing where more was announced', 1, () => ({ documents: [] })],
+        ])('refuses a page with %s', async (_name, position, change) => {
+            const cloud = server({ history: months.map((date, index) => workout('w' + index, date)) });
+            const page = cloud.transport.page.getMockImplementation()!;
+            const honest = await readCompleteOnlineSnapshot(scope, key, cloud.transport);
+            expect(honest.documents).toHaveLength(11);
+            let index = 0;
+            cloud.transport.page.mockImplementation(async query => {
+                const answer = await page(query) as Page;
+                return index++ === position ? { ...answer, ...change(answer) } : answer;
+            });
+            await expect(readCompleteOnlineSnapshot(scope, key, cloud.transport)).rejects.toThrow();
+        });
+    });
+
+    it.each<[string, Record<string, Record<string, unknown>>]>([
+        ['the same workout in two months', {
+            'history_months/2026-11': { w1: workout('w1', '2026-11-10') }, 'history_months/2026-12': { w1: workout('w1') },
+        }],
+        ['a different consent', { '': { legalConsent: { ...legalConsent, acceptedAt: '2026-12-15T10:00:00.000Z' } } }],
+        ['a day the app would silently drop', { 'nutrition_months/2026-12': { '2026-12-14': { date: '2026-12-14', steps: 'molti' } } }],
+    ])('does not open an account containing %s', async (_name, documents) => {
+        const cloud = server({});
+        const root = projectDocuments(userData({}), catalog).get('')!;
+        const entries = Object.entries(documents).map(([path, business]) => ({
+            path, document: sealOnlineCloudDocument(key, uid, path, path === '' ? { ...root, ...business } : business, 8, 1),
+        }));
+        cloud.apply('fixture', entries as Batch['documents']);
+        await expect(open(cloud)).rejects.toThrow();
+        expect(await get(storageKey)).toBeUndefined();
     });
 });

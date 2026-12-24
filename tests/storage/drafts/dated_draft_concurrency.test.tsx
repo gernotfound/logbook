@@ -5,7 +5,7 @@ import { useAppStore } from '../../../src/store/useAppStore';
 import { storageOwner } from '../../../src/lib/sync/session';
 import { deviceKey, protectedDeviceKey } from '../../../src/lib/sync/deviceStorage';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
-import { readFencedDatedDraft, readFencedDatedDraftImage, writeFencedDatedDraft } from '../../../src/lib/sync/datedDraftEpoch';
+import { readFencedDatedDraftImage, writeFencedDatedDraft } from '../../../src/lib/sync/datedDraftEpoch';
 import { createDatedWriterIntentName, inspectDatedRecoveryEvidence, readDatedWriterEvidence, writeDatedWriterIntent } from '../../../src/lib/sync/datedDraftWriterIntent';
 import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
 import type { SyncResult } from '../../../src/types';
@@ -38,7 +38,7 @@ it('blocks a stale mounted measurement form before edit or business dispatch, pr
     await act(async () => { await stale.result.current.calculateAndSave(); });
     expect(dispatch).not.toHaveBeenCalled();
     expect(readFencedDatedDraftImage(name, owner).raw).toBe(currentRaw);
-    expect(readFencedDatedDraft(name, owner)?.weight).toBe('76');
+    expect(readFencedDatedDraftImage(name, owner).values?.weight).toBe('76');
     expect(localStorage.getItem(protectedDeviceKey(name, owner))).toBe(ciphertext);
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
     const witnesses = readDatedWriterEvidence(owner, name);
@@ -56,7 +56,7 @@ it('preserves both editors independently when a stale form cannot update the sha
     const second = renderHook(() => useNutritionMeasurements('2026-09-11'));
     act(() => first.result.current.setWeight('75'));
     act(() => second.result.current.setWeight('76'));
-    expect(readFencedDatedDraft(name, owner)?.weight).toBe('75');
+    expect(readFencedDatedDraftImage(name, owner).values?.weight).toBe('75');
     const ciphertext = localStorage.getItem(protectedDeviceKey(name, owner));
     expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
@@ -87,7 +87,7 @@ it('retains two full writer values even if the shared canonical record is forcib
     // before either canonical write (localStorage has no atomic CAS).
     writeFencedDatedDraft(name, owner, { sleepHours: '07:00' });
     writeFencedDatedDraft(name, owner, { sleepHours: '08:00' });
-    expect(readFencedDatedDraft(name, owner)?.sleepHours).toBe('08:00');
+    expect(readFencedDatedDraftImage(name, owner).values?.sleepHours).toBe('08:00');
     expect(readDatedWriterEvidence(owner, name).map(x => x.values.sleepHours).sort())
         .toEqual(['07:00', '08:00']);
     const inspected = inspectDatedRecoveryEvidence(owner);
@@ -190,7 +190,7 @@ it('keeps an independent witness readable if a canonical write exhausts storage 
         storeItem(key, value);
     });
     act(() => hook.result.current.setWeight('75'));
-    expect(readFencedDatedDraft(name, owner)).toBeNull();
+    expect(readFencedDatedDraftImage(name, owner).values).toBeNull();
     const witnesses = readDatedWriterEvidence(owner, name);
     expect(witnesses.map(x => x.values.weight)).toEqual(['75']);
     expect(localStorage.getItem(canonical)).toBeNull();
@@ -225,7 +225,7 @@ it('rejects business save when a later witness update fails but a previous witne
     expect(localStorage.getItem(protectedDeviceKey(original[0].name, owner))).toBe(originalCiphertext);
     await act(async () => { await hook.result.current.calculateAndSave(); });
     expect(dispatch).not.toHaveBeenCalled();
-    expect(readFencedDatedDraft(name, owner)?.weight).toBe('75');
+    expect(readFencedDatedDraftImage(name, owner).values?.weight).toBe('75');
     expect(localStorage.getItem(protectedDeviceKey(name, owner))).toMatch(/^tlb-sealed:v1:/);
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
     expect(() => draftRegistry.flushAll({ strict: true })).toThrow('bozze');

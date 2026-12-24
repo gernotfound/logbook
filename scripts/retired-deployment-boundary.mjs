@@ -3,8 +3,6 @@ import { join } from 'node:path';
 
 // The retired root api/ namespace is forbidden in full: even a symlinked
 // directory can later become a deployment entrypoint without changing Git.
-export const retiredDeploymentFiles = Object.freeze([]);
-
 function pathEntryExists(path) {
   try {
     lstatSync(path);
@@ -15,17 +13,6 @@ function pathEntryExists(path) {
   }
 }
 
-export function validateRetiredDeploymentSources(presentFiles = [], apiEntries = []) {
-  const failures = [];
-  for (const path of retiredDeploymentFiles) {
-    if (presentFiles.includes(path)) failures.push('retired deployment source restored: ' + path);
-  }
-  if (apiEntries.length) failures.push('retired root api/ namespace must not reappear');
-  return failures;
-}
-
 export function inspectRetiredDeploymentSources(root = '.') {
-  const present = retiredDeploymentFiles.filter(path => pathEntryExists(join(root, path)));
-  const apiEntries = pathEntryExists(join(root, 'api')) ? ['api/'] : [];
-  return validateRetiredDeploymentSources(present, apiEntries);
+  return pathEntryExists(join(root, 'api')) ? ['retired root api/ namespace must not reappear'] : [];
 }

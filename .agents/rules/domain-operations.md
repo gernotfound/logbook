@@ -9,7 +9,7 @@
 
 M8 rende esplicito l'intento delle mutazioni business senza introdurre un secondo protocollo di sincronizzazione.
 
-**Account pubblici P4:** Domain Operations resta il confine business; `onlineSessionLocal.ts` crea l’intento V6 cifrato, poi ricevuta e CAS. Non introdurre replica o `SemanticOperation` nel writer P4. Il compiler `SemanticOperation` sotto riguarda l’archivio ospite. Vedi [contratto P4](account-online-sync.md).
+**Account pubblici P4:** Domain Operations resta il confine business; `onlineSessionDelivery.ts` crea l’intento V6 cifrato, poi ricevuta e CAS. Non introdurre replica o `SemanticOperation` nel writer P4. Il compiler `SemanticOperation` sotto riguarda l’archivio ospite. Vedi [contratto P4](account-online-sync.md).
 
 Il percorso normativo per una normale azione utente nella baseline è:
 

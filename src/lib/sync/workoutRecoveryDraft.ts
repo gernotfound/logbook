@@ -8,10 +8,6 @@ export function readWorkoutRecoveryDraftImage(name: string, owner: string): { va
     return { value: decodeWorkoutRecoveryDraft(raw, name, owner).value, raw };
 }
 
-export function readWorkoutRecoveryDraft(name: string, owner: string): unknown | null {
-    return readWorkoutRecoveryDraftImage(name, owner).value;
-}
-
 /** An unreadable previous draft is never overwritten or cleared automatically. */
 export function writeWorkoutRecoveryDraft(
     name: string, owner: string, data: unknown | null, expectedRaw?: string | null,

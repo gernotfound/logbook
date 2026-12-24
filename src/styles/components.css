@@ -284,7 +284,6 @@ details[open] > .technique-summary::after {
 .nav-item:not(.active) .nav-icon-shell { background-color: transparent; }
 .nav-item.active span:last-child { text-decoration: underline; text-underline-offset: 0.2rem; text-decoration-thickness: 0.125rem; }
 .nav-item:focus-visible { outline-offset: -0.2rem; }
-.nav-conflict-dot { position: absolute; top: 0.375rem; right: 25%; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--warning-color); }
 
 .guest-banner {
     display: flex;

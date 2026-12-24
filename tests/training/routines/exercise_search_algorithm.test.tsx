@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mockLibrary } from './exerciseSearchTestFixture';
 import { normalizeStem } from '../../../src/lib/logic';
-import { createExerciseLibrarySearcher } from '../../../src/lib/calc/workout';
+import { createExerciseLibrarySearcher, searchMuscles } from '../../../src/lib/calc/workout';
 
     describe('1. createExerciseLibrarySearcher Algorithm & Typo Tolerance', () => {
         it('1.1: Exact name matching returns exercise', () => {
@@ -92,6 +92,31 @@ import { createExerciseLibrarySearcher } from '../../../src/lib/calc/workout';
             expect(createExerciseLibrarySearcher([])('panca')).toEqual([]);
             expect(createExerciseLibrarySearcher(null as any)('panca')).toEqual([]);
             expect(createExerciseLibrarySearcher(undefined as any)('panca')).toEqual([]);
+        });
+
+        it.each([
+            ['pettorali', 'chest'], ['DELTOIDI', 'delts'], ['quadricipiti', 'quad'], ['bicipiti', 'biceps'],
+            ['bicipte', 'biceps'], ['peto', 'chest'],
+        ])('muscle search finds %s despite plural, case or typo', (query, id) => {
+            expect(searchMuscles(query)[0]?.id).toContain(id);
+        });
+
+        it('muscle search respects the requested limit', () => {
+            expect(searchMuscles('petto', 2)).toHaveLength(2);
+        });
+
+        it('muscle search lists the named muscles before similar spellings', () => {
+            // "petto" resembles "retto", "dorsale" resembles "femorale".
+            const pettorali = searchMuscles('pettorali').map(muscle => muscle.id);
+            expect(pettorali.indexOf('abs')).toBe(pettorali.length - 1);
+            // Both sides of the quadriceps come before the triceps.
+            expect(searchMuscles('quadricipiti').slice(0, 3).map(muscle => muscle.id)).toEqual(['quads', 'quads_right', 'quads_left']);
+            const dorsali = searchMuscles('dorsali').map(muscle => muscle.id);
+            expect(dorsali[0]).toBe('lats');
+        });
+
+        it.each(['', '   ', '\t\n', '!@#$%', 'a'.repeat(200)])('muscle search finds nothing for %j', query => {
+            expect(searchMuscles(query)).toEqual([]);
         });
 
         it('1.11: normalizeStem helper handles Italian muscle suffixes properly', () => {
