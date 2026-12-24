@@ -49,8 +49,25 @@ export type KindeCandidateFitnessSnapshot = Readonly<{
 type MutationOutcome = { kind: 'cloud-acknowledged' } | { kind: 'local-only' } | { kind: 'local-pending'; pendingCount: number };
 type RealmReadiness = { vault: PersistedVaultControl; revision: number; recoveryGeneration: number; sessionWitness: string };
 type SaveStatus = { kind: 'local-pending' | 'cloud-acknowledged'; vault: PersistedVaultControl };
-type DraftHandle = KindeSupplementDraft | KindeMealPortionDraft | KindeCustomFoodDraft | KindeProfileDraft | KindePlanningDraft | KindeRoutineDraft | KindeExerciseDraft | KindeMeasurementDraft
-    | KindeSleepDraft | KindeStepsDraft | KindeCardioDraft | KindeCycleDraft | KindeWorkoutDraft | KindeHistoryWorkoutDraft;
+/** Al più una bozza aperta per tipo di editor. */
+type DraftControllers = {
+    supplement: KindeSupplementController;
+    mealPortion: KindeMealPortionController;
+    customFood: KindeCustomFoodController;
+    profile: KindeProfileController;
+    planning: KindePlanningController;
+    routine: KindeCatalogDraftController<KindeRoutineDraft>;
+    exercise: KindeCatalogDraftController<KindeExerciseDraft>;
+    measurement: KindeCatalogDraftController<KindeMeasurementDraft>;
+    sleep: KindeCatalogDraftController<KindeSleepDraft>;
+    steps: KindeCatalogDraftController<KindeStepsDraft>;
+    cardio: KindeCatalogDraftController<KindeCardioDraft>;
+    cycle: KindeCatalogDraftController<KindeCycleDraft>;
+    workout: Awaited<ReturnType<typeof openKindeCandidateWorkoutDraft>>;
+    historyWorkout: KindeCatalogDraftController<KindeHistoryWorkoutDraft>;
+};
+type DraftKind = keyof DraftControllers;
+type DraftHandle = DraftControllers[DraftKind]['handle'];
 type DraftSave = { outcome: MutationOutcome; draftCleared: boolean };
 class OnlineDraftViewChanged extends Error {}
 
@@ -113,20 +130,7 @@ export async function openKindeOnlineFitnessRealm({
     let closed = false;
     let busy = false;
     let visible: KindeCandidateFitnessSnapshot | null = null;
-    let supplementDraft: KindeSupplementController | null = null;
-    let mealPortionDraft: KindeMealPortionController | null = null;
-    let customFoodDraft: KindeCustomFoodController | null = null;
-    let profileDraft: KindeProfileController | null = null;
-    let planningDraft: KindePlanningController | null = null;
-    let routineDraft: KindeCatalogDraftController<KindeRoutineDraft> | null = null;
-    let exerciseDraft: KindeCatalogDraftController<KindeExerciseDraft> | null = null;
-    let measurementDraft: KindeCatalogDraftController<KindeMeasurementDraft> | null = null;
-    let sleepDraft: KindeCatalogDraftController<KindeSleepDraft> | null = null;
-    let stepsDraft: KindeCatalogDraftController<KindeStepsDraft> | null = null;
-    let cardioDraft: KindeCatalogDraftController<KindeCardioDraft> | null = null;
-    let cycleDraft: KindeCatalogDraftController<KindeCycleDraft> | null = null;
-    let workoutDraft: Awaited<ReturnType<typeof openKindeCandidateWorkoutDraft>> | null = null;
-    let historyWorkoutDraft: KindeCatalogDraftController<KindeHistoryWorkoutDraft> | null = null;
+    const drafts: Partial<DraftControllers> = {};
     let needsReconciliation = false;
     let saveStatus: SaveStatus | null = null;
     let sessionPermit: KindeSessionDeadline | null = null;
@@ -198,36 +202,11 @@ export async function openKindeOnlineFitnessRealm({
     const isOfflinePendingCurrent = () => offline() && isSaveStatusCurrent('local-pending');
     const isConfirmedRefreshCurrent = () => isSaveStatusCurrent('cloud-acknowledged');
     const request = { expected: principal, stillCurrent: current, send, browserCookies };
-    const closeDrafts = () => {
-        supplementDraft?.handle.close();
-        supplementDraft = null;
-        mealPortionDraft?.handle.close();
-        mealPortionDraft = null;
-        customFoodDraft?.handle.close();
-        customFoodDraft = null;
-        profileDraft?.handle.close();
-        profileDraft = null;
-        planningDraft?.handle.close();
-        planningDraft = null;
-        routineDraft?.handle.close();
-        exerciseDraft?.handle.close();
-        measurementDraft?.handle.close();
-        sleepDraft?.handle.close();
-        stepsDraft?.handle.close();
-        cardioDraft?.handle.close();
-        cycleDraft?.handle.close();
-        workoutDraft?.handle.close();
-        historyWorkoutDraft?.handle.close();
-        routineDraft = null;
-        exerciseDraft = null;
-        measurementDraft = null;
-        sleepDraft = null;
-        stepsDraft = null;
-        cardioDraft = null;
-        cycleDraft = null;
-        workoutDraft = null;
-        historyWorkoutDraft = null;
+    const closeDraft = (kind: DraftKind) => {
+        drafts[kind]?.handle.close();
+        delete drafts[kind];
     };
+    const closeDrafts = () => { for (const kind of Object.keys(drafts) as DraftKind[]) closeDraft(kind); };
 
     const load = async (): Promise<KindeCandidateFitnessSnapshot> => {
         requireCurrent();
@@ -412,10 +391,10 @@ export async function openKindeOnlineFitnessRealm({
         }
     };
 
-    const openDraft = async <C extends KindeCatalogDraftController<DraftHandle>>(
-        create: (data: UserData, scope: KindeDraftScope) => Promise<C>,
-        register: (controller: C) => void,
-    ): Promise<C['handle']> => {
+    const openDraft = async <K extends DraftKind>(
+        kind: K,
+        create: (data: UserData, scope: KindeDraftScope) => Promise<DraftControllers[K]>,
+    ): Promise<DraftControllers[K]['handle']> => {
         if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
         if (busy || !visible || !viewPermitted()) throw new KindeCandidateBoundaryError();
         busy = true;
@@ -458,7 +437,7 @@ export async function openKindeOnlineFitnessRealm({
             };
             const scope: KindeDraftScope = { owner, revision: principal.healthConsentRevision,
                 permitted: draftCurrent, verifyDraftView, resolveAttempt };
-            let opened: C;
+            let opened: DraftControllers[K];
             try {
                 opened = await create(visible.data, scope);
             } catch (error) {
@@ -474,21 +453,20 @@ export async function openKindeOnlineFitnessRealm({
                 opened.handle.close();
                 throw new KindeCandidateBoundaryError();
             }
-            register(opened);
+            drafts[kind] = opened;
             return opened.handle;
         } finally { busy = false; }
     };
 
-    const requireDraft = <C extends KindeCatalogDraftController<DraftHandle>>(controller: C | null, handle: DraftHandle): C => {
+    const requireDraft = <K extends DraftKind>(kind: K, handle: DraftHandle): DraftControllers[K] => {
+        const controller = drafts[kind];
         if (!controller || controller.handle !== handle) throw new KindeCandidateBoundaryError();
         return controller;
     };
 
     const saveDraft = async (handle: DraftHandle, prepare?: KindeCatalogDraftController<DraftHandle>['prepare']): Promise<DraftSave> => {
         if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
-        const active = [supplementDraft, mealPortionDraft, customFoodDraft, profileDraft, planningDraft, routineDraft, exerciseDraft, measurementDraft, sleepDraft, stepsDraft, cardioDraft, cycleDraft,
-            workoutDraft, historyWorkoutDraft]
-            .find(draft => draft?.handle === handle);
+        const active = Object.values(drafts).find(draft => draft.handle === handle);
         if (busy || !visible || !viewPermitted() || !active) throw new KindeCandidateBoundaryError();
         const prepared = (prepare ?? active.prepare)(visible.data);
         const { operation, beforeCommit, clearAfterCommit, verifyConfirmed } = prepared;
@@ -540,116 +518,92 @@ export async function openKindeOnlineFitnessRealm({
             if (!busy) closeDrafts();
             return submit(operation, verifyBasis ? record => !!record && verifyBasis(record.data) : undefined);
         },
-        openSupplementDraft: () => {
-            return openDraft((data, scope) => {
-                supplementDraft?.handle.close();
-                supplementDraft = null;
-                return openKindeCandidateSupplementDraft(scope, data);
-            }, draft => { supplementDraft = draft; });
-        },
+        openSupplementDraft: () => openDraft('supplement', (data, scope) => {
+            closeDraft('supplement');
+            return openKindeCandidateSupplementDraft(scope, data);
+        }),
         saveSupplementDraft: (draft, selection) => saveDraft(draft, selection
-            ? data => requireDraft(supplementDraft, draft).prepareRecovery(data, selection) : undefined),
+            ? data => requireDraft('supplement', draft).prepareRecovery(data, selection) : undefined),
         saveSupplementIntakeDraft: (draft, selection) => saveDraft(draft,
-            data => requireDraft(supplementDraft, draft).prepareIntake(data, selection)),
-        openMealPortionDraft: () => {
-            return openDraft((data, scope) => {
-                mealPortionDraft?.handle.close();
-                mealPortionDraft = null;
-                return openKindeCandidateMealPortionDraft(scope, data);
-            }, draft => { mealPortionDraft = draft; });
-        },
+            data => requireDraft('supplement', draft).prepareIntake(data, selection)),
+        openMealPortionDraft: () => openDraft('mealPortion', (data, scope) => {
+            closeDraft('mealPortion');
+            return openKindeCandidateMealPortionDraft(scope, data);
+        }),
         saveMealPortionDraft: (draft, selection) => saveDraft(draft, selection
-            ? data => requireDraft(mealPortionDraft, draft).prepareRecovery(data, selection) : undefined),
-        removeMealPortionDraft: draft => saveDraft(draft, data => requireDraft(mealPortionDraft, draft).prepareRemoval(data)),
-        openCustomFoodDraft: () => {
-            return openDraft((data, scope) => {
-                customFoodDraft?.handle.close();
-                customFoodDraft = null;
-                return openKindeCandidateCustomFoodDraft(scope, data);
-            }, draft => { customFoodDraft = draft; });
-        },
+            ? data => requireDraft('mealPortion', draft).prepareRecovery(data, selection) : undefined),
+        removeMealPortionDraft: draft => saveDraft(draft, data => requireDraft('mealPortion', draft).prepareRemoval(data)),
+        openCustomFoodDraft: () => openDraft('customFood', (data, scope) => {
+            closeDraft('customFood');
+            return openKindeCandidateCustomFoodDraft(scope, data);
+        }),
         saveCustomFoodDraft: (draft, selection) => saveDraft(draft, selection
-            ? data => requireDraft(customFoodDraft, draft).prepareRecovery(data, selection) : undefined),
-        openProfileDraft: () => {
-            return openDraft((data, scope) => {
-                profileDraft?.handle.close();
-                profileDraft = null;
-                return openKindeCandidateProfileDraft(scope, data);
-            }, draft => { profileDraft = draft; });
-        },
+            ? data => requireDraft('customFood', draft).prepareRecovery(data, selection) : undefined),
+        openProfileDraft: () => openDraft('profile', (data, scope) => {
+            closeDraft('profile');
+            return openKindeCandidateProfileDraft(scope, data);
+        }),
         saveProfileDraft: (draft, selection) => saveDraft(draft, selection
-            ? data => requireDraft(profileDraft, draft).prepareRecovery(data, selection) : undefined),
-        openPlanningDraft: () => {
-            return openDraft((data, scope) => {
-                planningDraft?.handle.close();
-                planningDraft = null;
-                return openKindeCandidatePlanningDraft(scope, data);
-            }, draft => { planningDraft = draft; });
-        },
+            ? data => requireDraft('profile', draft).prepareRecovery(data, selection) : undefined),
+        openPlanningDraft: () => openDraft('planning', (data, scope) => {
+            closeDraft('planning');
+            return openKindeCandidatePlanningDraft(scope, data);
+        }),
         savePlanningDraft: (draft, selection) => saveDraft(draft, selection
-            ? data => requireDraft(planningDraft, draft).prepareRecovery(data, selection) : undefined),
-        openRoutineDraft: routineId => openDraft((data, scope) => {
+            ? data => requireDraft('planning', draft).prepareRecovery(data, selection) : undefined),
+        openRoutineDraft: routineId => openDraft('routine', (data, scope) => {
             const routine = routineId === undefined ? undefined : data.routines?.find(item => item.id === routineId);
             if (routineId !== undefined && !routine) throw new KindeCandidateBoundaryError();
-            routineDraft?.handle.close();
-            routineDraft = null;
+            closeDraft('routine');
             return openKindeCandidateRoutineDraft({ ...scope, routine, routines: data.routines ?? [] });
-        }, draft => { routineDraft = draft; }),
-        openExerciseDraft: exerciseId => openDraft((data, scope) => {
+        }),
+        openExerciseDraft: exerciseId => openDraft('exercise', (data, scope) => {
             const exercise = exerciseId === undefined ? undefined : data.library?.find(item => item.id === exerciseId && !item.isDefault);
             if (exerciseId !== undefined && !exercise) throw new KindeCandidateBoundaryError();
-            exerciseDraft?.handle.close();
-            exerciseDraft = null;
+            closeDraft('exercise');
             return openKindeCandidateExerciseDraft({ ...scope, exercise, library: data.library ?? [] });
-        }, draft => { exerciseDraft = draft; }),
-        openMeasurementDraft: date => openDraft((data, scope) => {
-            measurementDraft?.handle.close();
-            measurementDraft = null;
+        }),
+        openMeasurementDraft: date => openDraft('measurement', (data, scope) => {
+            closeDraft('measurement');
             return openKindeCandidateMeasurementDraft({
                 ...scope, date, dayAtDate: day => data.nutrition?.[day], profile: data.profile,
             });
-        }, draft => { measurementDraft = draft; }),
+        }),
         saveRoutineDraft: saveDraft,
         saveExerciseDraft: saveDraft,
         saveMeasurementDraft: saveDraft,
-        openSleepDraft: date => openDraft((data, scope) => {
-            sleepDraft?.handle.close();
-            sleepDraft = null;
+        openSleepDraft: date => openDraft('sleep', (data, scope) => {
+            closeDraft('sleep');
             return openKindeCandidateSleepDraft({
                 ...scope, date, dayAtDate: day => data.nutrition?.[day],
             });
-        }, draft => { sleepDraft = draft; }),
+        }),
         saveSleepDraft: saveDraft,
-        openStepsDraft: date => openDraft((data, scope) => {
-            stepsDraft?.handle.close();
-            stepsDraft = null;
+        openStepsDraft: date => openDraft('steps', (data, scope) => {
+            closeDraft('steps');
             return openKindeCandidateStepsDraft({ ...scope, date, day: data.nutrition?.[date] });
-        }, draft => { stepsDraft = draft; }),
+        }),
         saveStepsDraft: saveDraft,
-        openCardioDraft: (date, sessionId) => openDraft((data, scope) => {
-            cardioDraft?.handle.close();
-            cardioDraft = null;
+        openCardioDraft: (date, sessionId) => openDraft('cardio', (data, scope) => {
+            closeDraft('cardio');
             return openKindeCandidateCardioDraft({ ...scope, date, sessionId, day: data.nutrition?.[date] });
-        }, draft => { cardioDraft = draft; }),
+        }),
         saveCardioDraft: saveDraft,
-        openCycleDraft: cycleId => openDraft((data, scope) => {
-            cycleDraft?.handle.close();
-            cycleDraft = null;
+        openCycleDraft: cycleId => openDraft('cycle', (data, scope) => {
+            closeDraft('cycle');
             return openKindeCandidateCycleDraft({ ...scope, cycleId, cycles: data.trainingCycles ?? [] });
-        }, draft => { cycleDraft = draft; }),
+        }),
         saveCycleDraft: saveDraft,
-        openWorkoutDraft: (origin, expectedRaw) => openDraft((data, scope) => {
-            workoutDraft?.handle.close();
-            workoutDraft = null;
+        openWorkoutDraft: (origin, expectedRaw) => openDraft('workout', (data, scope) => {
+            closeDraft('workout');
             return openKindeCandidateWorkoutDraft({ ...scope, origin, data, expectedRaw });
-        }, draft => { workoutDraft = draft; }),
+        }),
         saveWorkoutDraft: saveDraft,
-        closeWorkoutDraft: (draft, closure) => saveDraft(draft, data => requireDraft(workoutDraft, draft).prepare(data, closure)),
-        openHistoryWorkoutDraft: workoutId => openDraft((data, scope) => {
-            historyWorkoutDraft?.handle.close();
-            historyWorkoutDraft = null;
+        closeWorkoutDraft: (draft, closure) => saveDraft(draft, data => requireDraft('workout', draft).prepare(data, closure)),
+        openHistoryWorkoutDraft: workoutId => openDraft('historyWorkout', (data, scope) => {
+            closeDraft('historyWorkout');
             return openKindeCandidateHistoryWorkoutDraft({ ...scope, workoutId, history: data.history });
-        }, draft => { historyWorkoutDraft = draft; }),
+        }),
         saveHistoryWorkoutDraft: saveDraft,
     };
 }
