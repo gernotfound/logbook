@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KindeCandidateSleep } from '../../../src/components/Data/KindeCandidateSleep';
 import type { useKindeCandidateFitnessLifecycle } from '../../../src/contexts/auth/useKindeCandidateFitnessLifecycle';
 import type { KindeSleepDraft } from '../../../src/lib/auth/kindeCandidateSleepDraft';
 import { useAppStore } from '../../../src/store/useAppStore';
+import { useDialogStore } from '../../../src/store/useDialogStore';
 
 const original = () => useAppStore.getState();
 afterEach(() => { cleanup(); });
@@ -105,5 +106,63 @@ describe('Kinde candidate sleep UI', () => {
         expect(draft.write).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Salva sonno' }));
         expect(realm.saveSleepDraft).not.toHaveBeenCalled();
+    });
+
+    describe('when something goes wrong', () => {
+        const button = (name: string) => screen.getByRole('button', { name });
+        const { showAlert, showConfirm } = useDialogStore.getState();
+        beforeEach(() => {
+            vi.mocked(showAlert).mockReset().mockResolvedValue(undefined);
+            vi.mocked(showConfirm).mockReset().mockResolvedValue(true);
+        });
+        async function opened() {
+            const setup = fixture();
+            render(<SleepHarness realm={setup.realm} />);
+            await act(async () => { fireEvent.click(button('Inserisci o riprendi sonno')); });
+            return setup;
+        }
+
+        it('keeps the form open after a failed save', async () => {
+            const { realm } = await opened();
+            vi.mocked(realm.saveSleepDraft).mockRejectedValueOnce(new Error('offline'));
+            fireEvent.change(screen.getByLabelText('Ore di sonno totali'), { target: { value: '07:30' } });
+            await act(async () => { fireEvent.click(button('Salva sonno')); });
+            expect(showAlert).toHaveBeenCalledExactlyOnceWith('Impossibile salvare il sonno. La bozza cifrata resta sul dispositivo.');
+            expect(screen.getByLabelText<HTMLInputElement>('Ore di sonno totali').value).toBe('07:30');
+        });
+
+        it('stops editing as soon as the device refuses a value', async () => {
+            const { draft, realm } = await opened();
+            vi.mocked(draft.write).mockImplementation(() => { throw new Error('quota'); });
+            fireEvent.change(screen.getByLabelText('Ore di sonno totali'), { target: { value: '07:30' } });
+            expect(screen.getByRole('alert').textContent).toContain('Bozza non confermata');
+            expect(screen.queryByRole('button', { name: 'Salva sonno' })).toBeNull();
+            expect(realm.saveSleepDraft).not.toHaveBeenCalled();
+        });
+
+        it('deletes the draft only after confirmation in the same session', async () => {
+            const { draft, invalidate } = await opened();
+            vi.mocked(showConfirm).mockResolvedValueOnce(false);
+            await act(async () => { fireEvent.click(button('Elimina bozza')); });
+            expect(draft.discard).not.toHaveBeenCalled();
+            vi.mocked(draft.discard).mockImplementationOnce(() => { throw new Error('storage'); });
+            await act(async () => { fireEvent.click(button('Elimina bozza')); });
+            expect(showAlert).toHaveBeenCalledExactlyOnceWith('Impossibile eliminare la bozza. Copia originale conservata.');
+            vi.mocked(showConfirm).mockImplementationOnce(async () => { invalidate(); return true; });
+            await act(async () => { fireEvent.click(button('Elimina bozza')); });
+            expect(draft.discard).toHaveBeenCalledOnce();
+        });
+
+        it('explains a draft that cannot be opened and closes one that opens too late', async () => {
+            const { realm, draft, invalidate } = fixture();
+            render(<SleepHarness realm={realm} />);
+            vi.mocked(realm.openSleepDraft).mockRejectedValueOnce(new Error('locked'))
+                .mockImplementationOnce(async () => { invalidate(); return draft; });
+            await act(async () => { fireEvent.click(button('Inserisci o riprendi sonno')); });
+            expect(showAlert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Impossibile aprire il sonno'));
+            await act(async () => { fireEvent.click(button('Inserisci o riprendi sonno')); });
+            expect(draft.close).toHaveBeenCalledOnce();
+            expect(screen.queryByLabelText('Ore di sonno totali')).toBeNull();
+        });
     });
 });
