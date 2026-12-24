@@ -90,8 +90,12 @@ export function assertWorkoutClockHealthy(
     startTime: number,
     endTime: number,
 ): void {
-    const sampled = sampleWorkoutClock(workoutId, startTime, endTime, monotonicNow());
-    if (endTime + CLOCK_JUMP_TOLERANCE_MS < startTime || sampled.anomalous) {
+    // The end is fixed before the final ratings, which can take minutes. An end
+    // in the past is not a sample of the clock now: only earlier jumps count.
+    const anomalous = endTime + CLOCK_JUMP_TOLERANCE_MS < Date.now()
+        ? guards.get(workoutId)?.anomalous === true
+        : sampleWorkoutClock(workoutId, startTime, endTime, monotonicNow()).anomalous;
+    if (endTime + CLOCK_JUMP_TOLERANCE_MS < startTime || anomalous) {
         throw new WorkoutClockAnomalyError();
     }
 }

@@ -1,6 +1,5 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ComponentProps } from 'react';
 import type { HomeViewState } from '../../hooks/useHomeView';
-import type { WorkoutSession } from '../../types';
 import HomeWorkoutWidget from './widgets/HomeWorkoutWidget';
 import HomeNutritionWidget from './widgets/HomeNutritionWidget';
 import HeaderDashboard from './widgets/HeaderDashboard';
@@ -18,7 +17,7 @@ const CHART_LOADING = <HomeChartLoading />;
 
 type Props = {
     state: Omit<Extract<HomeViewState, { loading: false }>, 'loading'>;
-    activeWorkout?: WorkoutSession | null;
+    activeWorkout?: ComponentProps<typeof HomeWorkoutWidget>['activeWorkout'];
     onNavigate: (view: string) => void;
     onOpenSettings?: () => void;
     isActive: boolean;

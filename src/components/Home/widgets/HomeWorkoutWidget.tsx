@@ -5,7 +5,8 @@ import type { WorkoutSession } from '../../../types';
 interface HomeWorkoutWidgetProps {
     isRestDay?: boolean;
     todaysWorkout?: WorkoutSession | null;
-    activeWorkout?: WorkoutSession | null;
+    /** Only what the card shows of the session in progress. */
+    activeWorkout?: { routineName?: string; exercises: { length: number } } | null;
     onNavigate: (view: string) => void;
 }
 

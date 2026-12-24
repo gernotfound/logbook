@@ -143,7 +143,7 @@ describe('each account editor reaches only its own archive writer', () => {
         ['Supplement', []], ['MealPortion', []], ['CustomFood', []], ['Profile', []], ['Planning', []],
         ['Routine', ['r1']], ['Exercise', ['e1']], ['Measurement', ['2026-12-01']], ['Sleep', ['2026-12-01']],
         ['Steps', ['2026-12-01']], ['Cardio', ['2026-12-01', 'c1']], ['Cycle', ['c1']],
-        ['Workout', [{ kind: 'free' }, 'raw']], ['HistoryWorkout', ['w1']],
+        ['Workout', []], ['HistoryWorkout', ['w1']],
     ] as const)('opens and saves %s', async (name, args) => {
         const { methods, hook, called } = await opened();
         const draft = { close: vi.fn() };
@@ -158,7 +158,7 @@ describe('each account editor reaches only its own archive writer', () => {
     });
 
     it.each([
-        ['saveSupplementIntakeDraft', { kind: 'intake' }], ['removeMealPortionDraft', undefined], ['closeWorkoutDraft', { kind: 'delete' }],
+        ['saveSupplementIntakeDraft', { kind: 'intake' }], ['removeMealPortionDraft', undefined],
     ])('sends %s with its own choice', async (name, choice) => {
         const { methods, hook, called } = await opened();
         const draft = {};

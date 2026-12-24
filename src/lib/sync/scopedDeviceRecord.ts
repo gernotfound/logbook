@@ -17,10 +17,11 @@ export function openScopedDeviceRecords(
         read: (name: string) => DeviceRecord;
         replace: (name: string, expectedRaw: string | null, plaintext: string | null) => string | null;
         requireCurrent: () => void;
-        close: () => void;
+        /** Settles once another opening can take the lock. */
+        close: () => Promise<void>;
     }>((resolve, reject) => {
         if (!locks?.request || !permitsLease()) throw new LocalVaultLockedError();
-        void locks.request(lockKey, { mode: 'exclusive', ifAvailable: true }, async lock => {
+        const request: Promise<void> = locks.request(lockKey, { mode: 'exclusive', ifAvailable: true }, async lock => {
             if (!lock) throw new Error('La bozza è aperta in un’altra scheda.');
             assertNoLocalPurge(owner);
             const vault = readVaultControl(owner);
@@ -35,13 +36,14 @@ export function openScopedDeviceRecords(
                 closed = true;
                 key.fill(0);
                 release();
+                return request.catch(() => {});
             };
             const requireCurrent = () => {
                 try {
                     assertNoLocalPurge(owner);
                     if (!closed && permitsLease() && JSON.stringify(readVaultControl(owner)) === witness) return;
                 } catch { /* An unreadable vault or purge marker invalidates this key. */ }
-                close();
+                void close();
                 throw new LocalVaultLockedError();
             };
             const read = (name: string) => {
@@ -72,9 +74,10 @@ export function openScopedDeviceRecords(
                 });
                 await held;
             } finally {
-                close();
+                void close();
             }
-        }).catch(reject);
+        });
+        request.catch(reject);
     });
 }
 
@@ -84,6 +87,11 @@ export async function openScopedDeviceRecord(owner: string, name: string, permit
     return {
         read: () => records.read(name),
         replace: (expectedRaw: string | null, plaintext: string | null) => records.replace(name, expectedRaw, plaintext),
+        /** Also a copy that no longer decrypts. Only at the request of its owner. */
+        remove: () => {
+            records.requireCurrent();
+            removeBrowserValue(protectedDeviceKey(name, owner));
+        },
         close: records.close,
     };
 }

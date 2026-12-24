@@ -1,19 +1,9 @@
-import { useSyncExternalStore } from 'react';
+import { useOnline } from '../../hooks/useOnline';
 import BrandLoadingScreen from './BrandLoadingScreen';
-
-function subscribeConnectivity(notify: () => void) {
-    window.addEventListener('online', notify);
-    window.addEventListener('offline', notify);
-    return () => {
-        window.removeEventListener('online', notify);
-        window.removeEventListener('offline', notify);
-    };
-}
-const readConnectivity = () => navigator.onLine;
 
 /** Presentation only: an ordinary re-entry does not expose a retained realm. */
 export default function KindeDiaryLoading() {
-    const online = useSyncExternalStore(subscribeConnectivity, readConnectivity, () => true);
+    const online = useOnline();
     if (online) return <div className="kinde-diary-loading">
         <BrandLoadingScreen label="Caricamento del diario" />
     </div>;

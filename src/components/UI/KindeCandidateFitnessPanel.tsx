@@ -16,8 +16,7 @@ import { KindeCandidateTrainingHistory } from '../Training/KindeCandidateTrainin
 import { KindeCandidateTrainingCycles } from '../Training/KindeCandidateTrainingCycles';
 import { KindeCandidateRoutines } from '../Training/KindeCandidateRoutines';
 import { KindeCandidateExercises } from '../Training/KindeCandidateExercises';
-import { KindeCandidateWorkout } from '../Training/KindeCandidateWorkout';
-import type { KindeWorkoutResumeHint } from '../../lib/auth/kindeWorkoutResumeHint';
+import type { KindeWorkoutHost, KindeWorkoutStatus } from '../Training/KindeWorkoutSession';
 import BottomNav from './BottomNav';
 import type { SettingsSection } from '../Settings/SettingsNavigation';
 import { KindeCandidateSettings, type KindeAccountManagementSections } from './KindeCandidateSettings';
@@ -58,7 +57,7 @@ export type KindeDiaryNavigation = {
 };
 
 /** Account diary is opened only after consent and archive verification. */
-export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary = false, startupTab, initialNavigation, initialEntryFailure, onNavigationChange, onPauseAutoOpen, onResumeAutoOpen, workoutResume }: {
+export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary = false, startupTab, initialNavigation, initialEntryFailure, onNavigationChange, onPauseAutoOpen, onResumeAutoOpen, onWorkoutHost, runningWorkout }: {
     session: Session;
     management: KindeAccountManagementSections;
     autoOpenDiary?: boolean;
@@ -68,7 +67,9 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     onNavigationChange?: (navigation: KindeDiaryNavigation) => void;
     onPauseAutoOpen?: (failure?: KindeDiaryEntryFailure) => void;
     onResumeAutoOpen?: () => void;
-    workoutResume?: KindeWorkoutResumeHint;
+    /** The session outlives this panel: here it only finds its place and the verified diary. */
+    onWorkoutHost?: (host: KindeWorkoutHost | null) => void;
+    runningWorkout?: KindeWorkoutStatus['running'];
 }) {
     const realm = useKindeCandidateFitnessLifecycle({ session, enabled: !session.busy });
     const [failed, setFailed] = useState<false | KindeDiaryEntryFailure>(initialEntryFailure ?? false);
@@ -150,6 +151,21 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
     };
+    const startingAutomatically = autoOpenDiary && !openingAttempted && !failed;
+    const workoutBlocked = (phase === 'closed' && !startingAutomatically) || phase === 'unavailable' || phase === 'refresh-required';
+    const latestRealm = useRef(realm);
+    useLayoutEffect(() => { latestRealm.current = realm; });
+    const [workoutSlot, setWorkoutSlot] = useState<HTMLElement | null>(null);
+    const { state: realmState } = realm;
+    const workoutVisible = phase === 'ready' && !settingsOpen && section === 'training' && trainingTab === 'session';
+    useLayoutEffect(() => {
+        onWorkoutHost?.({
+            slot: workoutSlot, visible: workoutVisible, blocked: workoutBlocked, state: realmState, realm: () => latestRealm.current,
+            toPlanning: () => setTrainingTab('planning'),
+            toHome: () => { setSettingsOpen(false); setSection('home'); },
+        });
+    }, [onWorkoutHost, workoutSlot, workoutVisible, workoutBlocked, realmState]);
+    useLayoutEffect(() => () => onWorkoutHost?.(null), [onWorkoutHost]);
     const run = useCallback((action: () => Promise<void>) => {
         if (openingInFlight.current) return;
         openingInFlight.current = true;
@@ -237,8 +253,6 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
         run(openRealm);
     }, [onResumeAutoOpen, suspendRealm, openRealm, run]);
 
-    const startingAutomatically = autoOpenDiary && !openingAttempted && !failed;
-
     const appVisible = phase === 'ready' || showSettings;
     return (
         <section id={appVisible ? 'app-container' : undefined}
@@ -269,7 +283,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                         <div>
                             <div className="kinde-candidate-app-content" style={{ display: settingsOpen ? 'none' : 'block' }}>
                                 <div style={{ display: section === 'home' ? 'block' : 'none' }}>
-                                    <KindeCandidateHome realm={realm} isActive={!settingsOpen && section === 'home'}
+                                    <KindeCandidateHome realm={realm} runningWorkout={runningWorkout} isActive={!settingsOpen && section === 'home'}
                                         onNavigate={navigateFromHome} onOpenSettings={() => openSettingsFromDiary()} />
                                 </div>
                             </div>
@@ -284,9 +298,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                                 items={TRAINING_TABS} value={trainingTab} onChange={setTrainingTab} />}
                             <div id={`${trainingId}-panel-session`} role="tabpanel" aria-labelledby={`${trainingId}-tab-session`}
                                 style={{ display: phase === 'ready' && trainingTab === 'session' ? 'block' : 'none' }}>
-                                <KindeCandidateWorkout realm={realm} resumeHint={workoutResume} onNavigateToPlanning={() => setTrainingTab('planning')}
-                                    isActive={phase === 'ready' && !settingsOpen && section === 'training' && trainingTab === 'session'}
-                                    onNavigateHome={() => navigateToSection('home')} />
+                                <div ref={setWorkoutSlot} />
                             </div>
                             {phase === 'ready' && <>
                                 <div id={`${trainingId}-panel-planning`} role="tabpanel" aria-labelledby={`${trainingId}-tab-planning`}

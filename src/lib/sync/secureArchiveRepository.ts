@@ -2,6 +2,7 @@ import { get, update } from 'idb-keyval';
 import equal from 'fast-deep-equal';
 import { LocalCiphertextError, openLocalJson, sealLocalJson, SEALED_LOCAL_PREFIX } from './secureArchiveCipher';
 import { readVaultControl, requireUnlockedLocalKey, LocalVaultLockedError } from './secureArchiveSession';
+import { unlockLocalKeyVault } from './secureArchiveKeys';
 import { assertNoLocalPurge } from './localPurgeFence';
 import { GuestKindeTransferFrozenError } from './guestKindeTransferMutationFence';
 import { archiveProofDigest } from './archiveProofDigest';
@@ -31,6 +32,26 @@ export async function getArchiveRecord<T>(owner: string): Promise<T | undefined>
     if (!read) return undefined;
     if (requireUnlockedLocalKey(owner) !== read.sessionKey) throw new LocalVaultLockedError();
     return openLocalJson(read.sessionKey, owner, read.storageKey, read.stored) as T;
+}
+
+/** Read-only copy opened with its own short-lived key. It never touches the
+ * shared capability of the tab, so it can run beside an account opening. */
+export async function readArchiveRecordApart(owner: string, permitted: () => boolean): Promise<unknown> {
+    const storageKey = 'logbook:v2:' + owner;
+    const control = readVaultControl(owner);
+    const requireCurrent = () => {
+        assertNoLocalPurge(owner);
+        if (!permitted() || control?.phase !== 'active' || !equal(readVaultControl(owner), control)) throw new LocalVaultLockedError();
+    };
+    requireCurrent();
+    const key = await unlockLocalKeyVault(control!.wrappedKey, owner);
+    try {
+        const stored = await get<unknown>(storageKey);
+        requireCurrent();
+        if (stored === undefined) return undefined;
+        if (typeof stored !== 'string' || !stored.startsWith(SEALED_LOCAL_PREFIX)) throw new LocalCiphertextError();
+        return openLocalJson(key, owner, storageKey, stored);
+    } finally { key.fill(0); }
 }
 
 /** Digest the same authenticated ciphertext that supplied the envelope. */

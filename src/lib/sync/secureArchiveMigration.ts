@@ -1,7 +1,7 @@
 import { get } from 'idb-keyval';
 import { readBrowserValueStrict } from './browserStorage';
 import { normalizeStorageOwner } from './owner';
-import { deviceKey, protectedDeviceKey } from './deviceStorageKeys';
+import { deviceKey, protectedDeviceKey, WORKOUT_GRANT_NAME } from './deviceStorageKeys';
 import { openLocalJson, openLocalText, SEALED_LOCAL_PREFIX, LocalCiphertextError } from './secureArchiveCipher';
 import { createLocalKeyVault, unlockLocalKeyVault } from './secureArchiveKeys';
 import { publishVaultControl, reconcileVaultControl } from './secureArchiveControlRecovery';
@@ -19,7 +19,7 @@ import { guestKindeAccountEscrowStorageKey, parseGuestKindeAccountEscrowRecord }
 const SAFE_PLAINTEXT_NAMES = new Set([
     'health-consent-withdrawal', 'health-consent-generation', 'health-consent-last-active',
     'secure-vault-control',
-    'storage_marker',
+    'storage_marker', WORKOUT_GRANT_NAME,
     ...OWNER_UI_PREFERENCES.map(preference => 'ui:' + preference),
 ]);
 

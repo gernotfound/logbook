@@ -15,7 +15,7 @@ import type { KindeDiaryEntryFailure, KindeDiaryNavigation } from './KindeCandid
 import KindeDiaryLoading from './KindeDiaryLoading';
 import { KindeInviteGate } from './KindeInviteGate';
 import { consumeInviteRefusal, hasEnteredInvite, readInviteRefusal } from '../../lib/auth/inviteAccess';
-import { createKindeWorkoutResumeHint } from '../../lib/auth/kindeWorkoutResumeHint';
+import type { KindeWorkoutHost, KindeWorkoutStatus } from '../Training/KindeWorkoutSession';
 const KindeCandidateWithdrawalPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateWithdrawalPanel')).KindeCandidateWithdrawalPanel }));
 const KindeCandidateAccountDeletionPanel = lazy(async () =>
@@ -24,6 +24,8 @@ const KindeCandidateShareImportPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateShareImportPanel')).KindeCandidateShareImportPanel }));
 const KindeCandidateRightsPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateRightsPanel')).KindeCandidateRightsPanel }));
+const KindeWorkoutSession = lazy(async () =>
+    ({ default: (await import('../Training/KindeWorkoutSession')).KindeWorkoutSession }));
 const KindeCandidateFitnessPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateFitnessPanel')).KindeCandidateFitnessPanel }));
 const KindeCandidateGuestImportProgressGate = lazy(async () =>
@@ -32,6 +34,11 @@ const KindeCandidateGuestModeRecoveryPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateGuestModeRecoveryPanel')).KindeCandidateGuestModeRecoveryPanel }));
 
 type Phase = ReturnType<typeof useKindeAccountSession>['view']['phase'];
+
+/** A workout that kept the screen while the diary was verified stays on it. */
+const WORKOUT_NAVIGATION: KindeDiaryNavigation = {
+    section: 'training', trainingTab: 'session', nutritionTab: 'meals', lastDiaryTab: 'meals', dataTab: 'measurements',
+};
 
 const copy: Record<Exclude<Phase, 'checking' | 'signed-out' | 'consent-required' | 'guest-blocked'>, string> = {
     'email-unverified': 'Verifica il tuo indirizzo email tramite Kinde prima di accedere ai dati.',
@@ -115,11 +122,10 @@ function KindeAccountEntryView({
     const [inviteRefusal] = useState(readInviteRefusal);
     const [invited, setInvited] = useState(() => inviteRefusal === null && hasEnteredInvite());
     useEffect(() => { if (inviteRefusal !== null) consumeInviteRefusal(); }, [inviteRefusal]);
-    const [workoutResume] = useState(createKindeWorkoutResumeHint);
-    useEffect(() => {
-        if (phase !== 'checking') workoutResume.keepScope(view.phase === 'consent-confirmed' ? view.principal : null);
-    }, [phase, view, workoutResume]);
-    useEffect(() => () => workoutResume.clear(), [workoutResume]);
+    const [workoutHost, setWorkoutHost] = useState<KindeWorkoutHost | null>(null);
+    const [workout, setWorkout] = useState<KindeWorkoutStatus>({ running: null, standalone: false });
+    const updateWorkout = useCallback((next: KindeWorkoutStatus) => setWorkout(previous =>
+        previous.running === next.running && previous.standalone === next.standalone ? previous : next), []);
     const [authMode, setAuthMode] = useState<'login' | 'register'>(inviteRefusal === null ? 'login' : 'register');
     // Only a new account needs a code: login and guest entry never ask for one.
     const inviteRequired = phase === 'signed-out' && authMode === 'register' && !invited;
@@ -177,12 +183,11 @@ function KindeAccountEntryView({
         return () => { active = false; };
     }, [phase, diaryScope]);
     const pauseDiary = useCallback((failure?: KindeDiaryEntryFailure) => {
-        workoutResume.clear();
         if (!diaryScope) return;
         const reason = failure ?? 'paused';
         setDiaryBlock(previous => previous?.scope === diaryScope && previous.reason === reason
             ? previous : { scope: diaryScope, reason });
-    }, [diaryScope, workoutResume]);
+    }, [diaryScope]);
     const resumeDiary = useCallback(() => setDiaryBlock(null), []);
     const candidateEnabled = !identityOnly && candidateMode !== undefined;
     // Never mount fitness without the separately authorized consent lifecycle.
@@ -251,9 +256,13 @@ function KindeAccountEntryView({
             onTouchMoveCapture={candidateEnabled && candidateActivityEnabled ? event => {
                 if (event.isTrusted && event.touches.length > 0) void session.reportInteraction();
             } : undefined}
-            className={`auth-login-card ui-login-box-1${phase === 'signed-out' ? ' auth-login-card--signed-out' : ''}`}
+            className={`auth-login-card ui-login-box-1${phase === 'signed-out' ? ' auth-login-card--signed-out' : ''}${workout.standalone ? ' auth-login-card--workout' : ''}`}
             data-fitness-ready={showFitnessEntry ? 'true' : undefined}
             aria-labelledby={titleId}>
+            {candidateEnabled && candidateMode === 'fitness' && !fitnessLifecycleMissing && <Suspense fallback={null}>
+                <KindeWorkoutSession phase={phase} host={workoutHost} busy={busy} onStatus={updateWorkout}
+                    startOnWorkout={autoOpenDiary && startupTab !== 'nutrition'} onRetry={() => { void retry(); }} />
+            </Suspense>}
             <h2 id={titleId}>{phase === 'signed-out' ? 'Il tuo diario fitness' : 'Il tuo account'}</h2>
             {phase === 'checking' && (ordinaryDiaryEntry
                 ? <KindeDiaryLoading />
@@ -329,9 +338,10 @@ function KindeAccountEntryView({
                         <Suspense fallback={ordinaryDiaryEntry ? <KindeDiaryLoading /> : <p role="status">Controllo trasferimento ospite…</p>}>
                             <KindeCandidateGuestImportProgressGate session={session} management={managementPanels} ordinaryEntry={ordinaryDiaryEntry}>
                                 <KindeCandidateFitnessPanel session={session} management={management}
-                                    workoutResume={ordinaryDiaryEntry ? workoutResume : undefined}
+                                    onWorkoutHost={setWorkoutHost} runningWorkout={workout.running}
                                     startupTab={startupDestination}
-                                    initialNavigation={diaryRoute?.scope === diaryScope ? diaryRoute?.navigation : undefined}
+                                    initialNavigation={workout.running && workout.standalone ? WORKOUT_NAVIGATION
+                                        : diaryRoute?.scope === diaryScope ? diaryRoute?.navigation : undefined}
                                     autoOpenDiary={autoOpenDiary && diaryScope !== null && !entryBlock}
                                     initialEntryFailure={entryBlock === 'paused' ? undefined : entryBlock}
                                     onNavigationChange={rememberNavigation}

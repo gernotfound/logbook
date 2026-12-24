@@ -21,7 +21,7 @@ import type { KindeSleepDraft } from '../../lib/auth/kindeCandidateSleepDraft';
 import type { KindeStepsDraft } from '../../lib/auth/kindeCandidateStepsDraft';
 import type { KindeCardioDraft } from '../../lib/auth/kindeCandidateCardioDraft';
 import type { KindeCycleDraft } from '../../lib/auth/kindeCandidateCycleDraft';
-import type { KindeWorkoutClosure, KindeWorkoutDraft, KindeWorkoutOrigin } from '../../lib/auth/kindeCandidateWorkoutDraft';
+import type { KindeWorkoutDraft } from '../../lib/auth/kindeCandidateWorkoutDraft';
 import type { KindeHistoryWorkoutDraft } from '../../lib/auth/kindeCandidateHistoryWorkoutDraft';
 import type { useKindeAccountSession } from './useKindeAccountSession';
 import { requiresKindeStorageRecheck } from '../../lib/auth/kindeBrowserLifecycle';
@@ -364,8 +364,6 @@ export function useKindeCandidateFitnessLifecycle({
     const saveCardioDraft = (draft: KindeCardioDraft) => runMutation(active => active.saveCardioDraft(draft));
     const saveCycleDraft = (draft: KindeCycleDraft) => runMutation(active => active.saveCycleDraft(draft));
     const saveWorkoutDraft = (draft: KindeWorkoutDraft) => runMutation(active => active.saveWorkoutDraft(draft));
-    const closeWorkoutDraft = (draft: KindeWorkoutDraft, closure: KindeWorkoutClosure) =>
-        runMutation(active => active.closeWorkoutDraft(draft, closure));
     const saveHistoryWorkoutDraft = (draft: KindeHistoryWorkoutDraft) => runMutation(active => active.saveHistoryWorkoutDraft(draft));
 
     const captureEditWitness = () => {
@@ -423,8 +421,8 @@ export function useKindeCandidateFitnessLifecycle({
         saveCardioDraft,
         openCycleDraft: (id?: string) => openDraft(active => active.openCycleDraft(id)),
         saveCycleDraft,
-        openWorkoutDraft: (origin?: KindeWorkoutOrigin, expectedRaw?: string) => openDraft(active => active.openWorkoutDraft(origin, expectedRaw)),
-        saveWorkoutDraft, closeWorkoutDraft,
+        openWorkoutDraft: () => openDraft(active => active.openWorkoutDraft()),
+        saveWorkoutDraft,
         openHistoryWorkoutDraft: (id?: string) => openDraft(active => active.openHistoryWorkoutDraft(id)),
         saveHistoryWorkoutDraft,
     };

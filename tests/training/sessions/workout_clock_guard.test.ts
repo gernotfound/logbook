@@ -121,6 +121,16 @@ describe('workout clock guard', () => {
         expect(screen.getByRole('alert').textContent).toContain('Orologio del dispositivo modificato');
     });
 
+    it('accepts an end fixed before minutes spent on the final ratings', () => {
+        vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+        const start = Date.now();
+        vi.advanceTimersByTime(600_000);
+        const end = Date.now();
+        sampleWorkoutClock('w-review', start);
+        vi.advanceTimersByTime(120_000);
+        expect(() => assertWorkoutClockHealthy('w-review', start, end)).not.toThrow();
+    });
+
     it('fails completion when the end wall clock is materially before the start time', () => {
         expect(() => assertWorkoutClockHealthy('w4', 100_000, 1_000)).toThrow(WorkoutClockAnomalyError);
     });
