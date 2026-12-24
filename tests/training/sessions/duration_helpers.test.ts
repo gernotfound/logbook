@@ -28,6 +28,7 @@ describe('workout duration utility boundary', () => {
         expect(formatDuration(3661)).toBe('01:01:01');
         expect(formatDuration(62000, true)).toBe('00:01:02');
         expect(formatDuration(-30)).toBe('00:00:00');
+        expect(formatDuration(86400)).toBe('24:00:00');
     });
 
     it('preserves the existing date utility exports for unchanged call sites', () => {

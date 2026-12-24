@@ -286,4 +286,3 @@ export const ExerciseSearchDropdown: React.FC<ExerciseSearchDropdownProps> = ({
     );
 };
 
-export default ExerciseSearchDropdown;

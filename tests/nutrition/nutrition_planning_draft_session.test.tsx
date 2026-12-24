@@ -6,6 +6,7 @@ import NutritionPlanning from '../../src/components/Nutrition/NutritionPlanning'
 import { captureSession, invalidateSession } from '../../src/lib/sync/session';
 import { UserDataSchema } from '../../src/lib/schema';
 import { useAppStore } from '../../src/store/useAppStore';
+import { useDialogStore } from '../../src/store/useDialogStore';
 import type { UserData } from '../../src/types';
 
 const plan = (weight: number) => ({
@@ -98,6 +99,44 @@ describe('nutrition planning edits and session ownership', () => {
             type: 'nutrition-planning.replace',
             value: expect.objectContaining({ onDaysCount: 5 }),
         }));
+    });
+
+    it('fills a missing plan with the last measured weight and the default split', () => {
+        useAppStore.setState({
+            userData: UserDataSchema.parse({
+                nutrition: { '2026-08-16': { date: '2026-08-16', weight: 78.5 } }, nutritionPlanning: {},
+            }) as UserData,
+        });
+        const { result } = renderHook(() => useNutritionPlanning());
+        expect(result.current.planning).toMatchObject({ weight: 78.5, onDaysCount: 4 });
+        expect(result.current.saveStatus).not.toBe('unsaved');
+    });
+
+    it.each(['', '0x5'])('an unfinished number (%j) never becomes a broken amount on screen', value => {
+        const { result } = renderHook(() => useNutritionPlanning());
+        act(() => { result.current.handleUpdateAvgMacros('carbsPerKg', value); });
+        expect(result.current.planning.avgMacros?.carbsPerKg).toBe(value);
+        expect(result.current.currentOnMacros.carbsPerKg).toBe(0);
+        expect(result.current.onMacrosCalc.carbsGrams).toBe(0);
+    });
+
+    it.each(['refused', 'thrown'])('keeps the draft and warns when the save is %s', async outcome => {
+        const error = new Error('Scrittura rifiutata');
+        const showAlert = vi.spyOn(useDialogStore.getState(), 'showAlert').mockResolvedValue();
+        useAppStore.setState({
+            dispatchDomainOperation: vi.fn(async () => {
+                if (outcome === 'thrown') throw error;
+                return { ok: false as const, status: 'failed' as const, error };
+            }),
+        });
+        const { result } = renderHook(() => useNutritionPlanning());
+        act(() => { result.current.handleUpdate('weight', '92'); });
+        await act(async () => { await result.current.handleSave(); });
+        expect(result.current.saveStatus).toBe('unsaved');
+        expect(result.current.planning.weight).toBe('92');
+        expect(useAppStore.getState().userData?.nutritionPlanning?.weight).toBe(75);
+        expect(showAlert).toHaveBeenCalledWith('Errore durante il salvataggio della pianificazione.');
+        showAlert.mockRestore();
     });
 
     it('does not clear a newer same-owner draft when an earlier save is acknowledged', async () => {

@@ -11,7 +11,7 @@ import {
 import { normalizeBusinessId } from '../businessIdentity';
 import { hasValidCycleWriteFrequencies, isBoundedCycleCount, MAX_EDITABLE_CYCLE_WEEKS, MAX_CYCLE_SESSIONS_PER_WEEK } from '../calc/cycleLimits';
 
-export const ExerciseSetSchema = z.object({
+const ExerciseSetSchema = z.object({
     weight: safeString(''),
     reps: safeString(''),
     time: safeOptionalString(),

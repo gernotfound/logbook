@@ -97,11 +97,13 @@ describe('F-006 active workout persisted business identity', () => {
         expect((await readLocal(owner))?.data.activeWorkout).toMatchObject(validWorkout);
 
         const sealedKey = protectedDeviceKey('workout', owner);
-        writeDeviceValue('workout', JSON.stringify({ date: '2026-09-29', exercises: [] }), owner);
-        const invalidCiphertext = localStorage.getItem(sealedKey);
-        expect(invalidCiphertext).toMatch(/^tlb-sealed:v1:/);
-        expect(() => getInitialLocalWorkout(owner)).toThrow(DeviceWorkoutCorruptError);
-        expect(localStorage.getItem(sealedKey)).toBe(invalidCiphertext);
+        for (const corrupt of [JSON.stringify({ date: '2026-09-29', exercises: [] }), '{not-json']) {
+            writeDeviceValue('workout', corrupt, owner);
+            const invalidCiphertext = localStorage.getItem(sealedKey);
+            expect(invalidCiphertext).toMatch(/^tlb-sealed:v1:/);
+            expect(() => getInitialLocalWorkout(owner)).toThrow(DeviceWorkoutCorruptError);
+            expect(localStorage.getItem(sealedKey)).toBe(invalidCiphertext);
+        }
 
 
         // Explicitly retire only this test's quarantined fixture before seeding

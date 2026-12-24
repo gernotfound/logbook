@@ -71,6 +71,11 @@ describe('contextual progression engine: historical comparability and reference 
         const secondExposure = normalizeExerciseExposure(second, second.exercises[0], bench);
 
         expect(compareExposureCompatibility(secondExposure, firstExposure)).toEqual({ level: 'high', reasons: [] });
+        const emptyWorkout = workout({ id: 'w3', date: '2026-09-15', sets: [] });
+        const withoutSets = normalizeExerciseExposure(emptyWorkout, emptyWorkout.exercises[0], bench);
+        for (const pair of [[withoutSets, firstExposure], [firstExposure, withoutSets]] as const) {
+            expect(compareExposureCompatibility(...pair)).toEqual({ level: 'none', reasons: ['Manca un set di riferimento osservabile.'] });
+        }
     });
 
     it('uses an earlier same-day session when timestamps establish chronology', () => {

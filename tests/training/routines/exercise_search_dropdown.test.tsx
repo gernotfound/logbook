@@ -376,4 +376,34 @@ import type { ExerciseLibraryItem } from '../../../src/types';
             expect(onSelect).toHaveBeenCalledExactlyOnceWith('item-b');
         });
 
-    })
+        it('2.17: only the keyboard scrolls the list, to the highlighted exercise', () => {
+            const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+            const scrolled = vi.fn();
+            Element.prototype.scrollIntoView = function (options) { scrolled((this as Element).id, options); };
+            try {
+                render(<ExerciseSearchDropdown library={mockLibrary} onSelectExercise={vi.fn()} />);
+                const input = screen.getByRole('combobox');
+                fireEvent.focus(input);
+                expect(scrolled).not.toHaveBeenCalled();
+                fireEvent.keyDown(input, { key: 'ArrowDown' });
+                expect(scrolled).toHaveBeenLastCalledWith(input.getAttribute('aria-activedescendant'), { block: 'nearest', behavior: 'smooth' });
+            } finally {
+                if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original);
+                else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+            }
+        });
+
+        it('2.18: two searches on the same page control their own list', () => {
+            render(<>
+                <ExerciseSearchDropdown library={mockLibrary} onSelectExercise={vi.fn()} placeholder="Cerca uno" />
+                <ExerciseSearchDropdown library={mockLibrary} onSelectExercise={vi.fn()} placeholder="Cerca due" />
+            </>);
+            const lists = ['Cerca uno', 'Cerca due'].map(name => {
+                const input = screen.getByPlaceholderText(name);
+                fireEvent.focus(input);
+                return document.getElementById(input.getAttribute('aria-controls')!);
+            });
+            expect(lists.map(list => list?.getAttribute('role'))).toEqual(['listbox', 'listbox']);
+            expect(lists[0]).not.toBe(lists[1]);
+        });
+    });

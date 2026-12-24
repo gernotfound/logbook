@@ -23,7 +23,7 @@ La **responsabilità funzionale** determina la cartella, mentre il **runner** de
 | PWA | `pwa/` | Registrazione, aggiornamenti e lifecycle |
 | Allenamento | `training/` | Cicli, esercizi, sessioni e pianificazione |
 | Interfaccia | `ui/` | Navigazione, temi, accessibilità e impostazioni |
-| Runner stress | `stress/` | Test adversarial e di carico selezionati per nome |
+| Runner stress | `stress/` | Regole di stile ricavate dal sorgente, selezionate per nome |
 | Runner specializzati | `isolated/`, `cloudflare/`, `fuzz/`, `hardening/` | Mantengono i propri setup e criteri di discovery |
 
 La radice di `tests/` contiene soltanto fixture e setup condivisi: **nessun file `.test.*` o `.spec.*` deve essere collocato direttamente qui**. `test:discovery` verifica anche questo vincolo. I test co-locati in `src/` restano vicini al modulo quando utile. I test browser sono organizzati per funzionalità in `e2e/`; le fixture condivise restano alla radice della stessa directory.
@@ -35,7 +35,7 @@ La radice di `tests/` contiene soltanto fixture e setup condivisi: **nessun file
 - `ui/`: `navigation/`, `home/`, `data/`, `settings/`, `visual/` e `lifecycle/`.
 - `storage/`: `archive/`, `drafts/`, `recovery/`, `sync/` e `state/`.
 - `system/`: `integration/` e `regressions/`. Conservare soltanto flussi che attraversano più domini e verifiche comuni di tolleranza agli errori; i test di una sola funzionalità appartengono al dominio corrispondente.
-- `isolated/` e `stress/` conservano i runner specializzati, ma distinguono anche i domini funzionali nelle sottocartelle (`stress/storage/`, `stress/sync/`, `stress/schema/`, `stress/nutrition/`, `stress/training/`, `stress/ui/` e gli altri domini pertinenti). I test `.tsx` isolati continuano a usare jsdom; le suite `.ts` Node mantengono il proprio setup.
+- `isolated/` e `stress/` conservano i runner specializzati, ma distinguono anche i domini funzionali nelle sottocartelle. In `stress/` resta solo `stress/ui/`: le altre prove sono diventate casi mirati nelle cartelle della rispettiva funzionalità, dove vanno aggiunti anche i nuovi casi limite. I test `.tsx` isolati continuano a usare jsdom; le suite `.ts` Node mantengono il proprio setup.
 - Le vecchie raccolte per milestone (`R1–R6`, `M1–M4`, `Worker`) sono state ricollocate per funzionalità, mantenendo i nomi dei singoli casi per la tracciabilità. Non ricreare nuovi raggruppamenti storici.
 - `e2e/`: `account/`, `health/`, `storage/`, `pwa/` e `ui/`. `fixtures.ts`, `pwa-upgrade-fixtures.ts`, `guest-onboarding.ts` e `storage-write-barrier.ts` restano condivisi nella radice di `e2e/`.
 
