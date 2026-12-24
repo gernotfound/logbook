@@ -155,7 +155,7 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
   // Transient errors auto-dismiss. A failed sync must remain visible until
   // a subsequent verified recovery; a toast timeout is not cloud evidence.
   useEffect(() => {
-    if (!saveError || syncHealth === 'failed' || syncHealth === 'rejected' || localPersistenceBlocked) return;
+    if (!saveError || syncHealth === 'failed' || localPersistenceBlocked) return;
     const timer = setTimeout(() => {
       setSaveError(null);
     }, 5000);
@@ -285,7 +285,7 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
         >
           <AlertTriangle className="sync-error-icon" size={20} aria-hidden="true" />
           <span className="sync-error-text">{saveError}</span>
-          {syncHealth !== 'failed' && syncHealth !== 'rejected' && !localPersistenceBlocked && (
+          {syncHealth !== 'failed' && !localPersistenceBlocked && (
             <button
               type="button"
               className="sync-error-close"

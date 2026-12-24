@@ -216,11 +216,11 @@ describe('Empirical Challenger: Layout Geometry, Accessibility, Z-Index & Online
       expect(container.querySelector('.sync-error-toast')).toBeNull();
     });
 
-    it('keeps rejected writes visible and non-dismissible after timeout and reconnection', async () => {
+    it('keeps failed writes visible and non-dismissible after timeout and reconnection', async () => {
       const { container } = await renderSettledApp();
       act(() => useAppStore.setState({
         syncing: false,
-        syncHealth: 'rejected',
+        syncHealth: 'failed',
         saveError: 'Sincronizzazione rifiutata dal server.',
       }));
 
@@ -228,7 +228,7 @@ describe('Empirical Challenger: Layout Geometry, Accessibility, Z-Index & Online
         window.dispatchEvent(new Event('online'));
         vi.advanceTimersByTime(10000);
       });
-      expect(useAppStore.getState().syncHealth).toBe('rejected');
+      expect(useAppStore.getState().syncHealth).toBe('failed');
       expect(useAppStore.getState().saveError).toBe('Sincronizzazione rifiutata dal server.');
       expect(container.querySelector('.sync-error-close')).toBeNull();
       expect(container.querySelector('.sync-error-toast')).not.toBeNull();

@@ -70,8 +70,8 @@ it('propagates storage rejection and never announces success', async () => {
     await expect(Exporter.importShareJson(file, save)).rejects.toThrow('quota');
     expect(ui.alert).toHaveBeenCalledExactlyOnceWith('quota exceeded');
 });
-it.each(['rejected', 'failed'] as const)('does not report success on a resolved %s result', async status => {
-    const save = vi.fn(async () => ({ ok: false, status, error: new Error('Salvataggio bloccato') } as const));
+it('does not report success on a resolved failed result', async () => {
+    const save = vi.fn(async () => ({ ok: false, status: 'failed', error: new Error('Salvataggio bloccato') } as const));
     await expect(Exporter.importShareJson(file, save)).rejects.toThrow('Importazione non confermata');
     expect(save).toHaveBeenCalledOnce();
     expect(ui.alert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Importazione non confermata'));
