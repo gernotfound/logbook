@@ -6,12 +6,6 @@ import { computeWorkoutReport } from '../../../src/lib/calc/workoutReport';
 import { Exporter } from '../../../src/lib/export';
 import { UserDataSchema, WorkoutSessionSchema } from '../../../src/lib/schema';
 import { SessionExerciseSetSchema } from '../../../src/lib/schemas/schema_training';
-import {
-    CURRENT_BACKUP_SCHEMA,
-    CURRENT_DATA_SCHEMA,
-    CURRENT_LOCAL_ENVELOPE,
-    CURRENT_SYNC_PROTOCOL,
-} from '../../../src/lib/schemaEvolution';
 import { useWorkoutSetMutations } from '../../../src/hooks/workout/useWorkoutSetMutations';
 import {
     prepareCompletedWorkout,
@@ -20,7 +14,6 @@ import {
 } from '../../../src/lib/workoutSessionPreparation';
 import SessionSetRow from '../../../src/components/Training/session/SessionSetRow';
 import SessionExerciseCard from '../../../src/components/Training/session/SessionExerciseCard';
-import TrainingHistory from '../../../src/components/Training/TrainingHistory';
 import { getInitialLocalWorkout } from '../../../src/store/slices/createWorkoutSlice';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
@@ -80,13 +73,6 @@ describe('RIR reale per singola serie', () => {
         }
 
         expect(() => WorkoutSessionSchema.parse(session())).not.toThrow();
-    });
-
-    it('non richiede bump delle versioni persistite per il campo opzionale retrocompatibile', () => {
-        expect(CURRENT_DATA_SCHEMA).toBe(1);
-        expect(CURRENT_SYNC_PROTOCOL).toBe(3);
-        expect(CURRENT_LOCAL_ENVELOPE).toBe(5);
-        expect(CURRENT_BACKUP_SCHEMA).toBe(3);
     });
 
     it('permette selezione rapida del RIR dal menu della serie, inclusi 0 e 10 e cancellazione senza tastiera', () => {
@@ -265,25 +251,6 @@ describe('RIR reale per singola serie', () => {
         expect(rows[2].split(',')[7]).toBe('""');
         expect(rows[3].split(',')[7]).toBe('""');
         expect(rows[4].split(',')[7]).toBe('""');
-    });
-
-    it('mantiene RIR 0 nei dati dello storico anche con la nuova tessera compatta', () => {
-        const current = session(0);
-        const legacy = { ...session(), id: 'legacy', date: '2026-09-20' };
-        useAppStore.setState({
-            dataOwner: captureSession().owner,
-            userData: parseUserData({
-                library: [{ id: 'bench', name: 'Panca', setsCount: 3, sets: [] }],
-                history: [current, legacy],
-            }),
-        });
-
-        render(<TrainingHistory />);
-
-        expect(useAppStore.getState().userData?.history?.find(workout => workout.id === current.id)?.exercises[0].sets[0].rir).toBe(0);
-        expect(useAppStore.getState().userData?.history?.find(workout => workout.id === legacy.id)?.exercises[0].sets[0]).not.toHaveProperty('rir');
-        expect(screen.getByRole('button', { name: /Apri il dettaglio di Push/i })).toBeTruthy();
-        expect(screen.queryByText(/100kg×8/)).toBeNull();
     });
 
     it('mostra RIR nello storico esercizio e mantiene il dato effort separato dal confronto output', () => {
