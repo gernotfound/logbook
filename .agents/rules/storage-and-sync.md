@@ -248,7 +248,7 @@ I boundary bulk — bootstrap, trasferimento ospite, import di condivisioni e re
 
 Per lo stato degli intenti e delle ricevute dell'account consultare il [contratto P4](account-online-sync.md).
 
-Lo store dell'ospite e gli editor restituiscono un `SyncResult` (`src/types.ts`):
+Lo store dell'ospite restituisce un `SyncResult` (`src/types.ts`). Il realm account usa invece `cloud-acknowledged` (ricevuta verificata) e `local-pending` (intento durevole senza conferma):
 
 | Status | Significato |
 |---|---|
