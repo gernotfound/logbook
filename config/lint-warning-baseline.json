@@ -6,13 +6,5 @@
     "message": "Calling setState synchronously within an effect can trigger cascading renders",
     "source": "setPostSessionDraft(recovered.draft);",
     "count": 1
-  },
-  {
-    "suite": "default",
-    "file": "src/lib/auth/kindeCandidateGuestTransferAccountEscrowFixture.ts",
-    "code": "eslint(no-unused-vars)",
-    "message": "Identifier 'readLocal' is imported but never used.",
-    "source": "import { initializeLocal, readLocal } from '../sync/localArchiveBootstrap';",
-    "count": 1
   }
 ]
