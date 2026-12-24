@@ -173,7 +173,6 @@ function afterResolution(record: SupplementDraftRecord): SupplementDraftRecord |
  * A single pending attempt freezes the record until its exact receipt can
  * clear just the selected input. No other input is part of that cloud write. */
 export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, data: UserData): Promise<KindeSupplementController> {
-    if (!scope.resolveAttempt) throw new Error('Editor integratori online non disponibile.');
     const device = await openKindeCatalogDraft<SupplementDraftRecord>({
         ...scope, key: 'draft_supplements', parse: value => recordSchema.parse(value), initialize: initial,
         resetAfterAbort: record => ({ ...record, submitted: false, selection: null }), afterResolution,

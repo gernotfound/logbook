@@ -48,7 +48,6 @@ function afterResolution(record: Draft): Draft | null {
 }
 
 export async function openKindeCandidateProfileDraft(scope: KindeDraftScope, data: UserData): Promise<KindeProfileController> {
-    if (!scope.resolveAttempt) throw new Error('Profilo online non disponibile.');
     const device = await openKindeCatalogDraft<Draft>({
         ...scope, key: 'draft_profile', parse: value => schema.parse(value),
         initialize: () => ({ version: 1, submitted: false, edits: {}, selected: null }),

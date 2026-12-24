@@ -70,7 +70,7 @@ export async function openKindeCandidateSleepDraft({
     });
     try {
         let stored = device.current();
-        if (verifyDraftView && !stored.submitted) {
+        if (!stored.submitted) {
             const matches = (input: z.infer<typeof draftInputSchema>) => input.basis === basisForDay(dayAtDate(input.date));
             const diverged = !stored.evidenceOnly && !matches(stored);
             const retained = stored.retained?.filter(matches);
@@ -83,9 +83,9 @@ export async function openKindeCandidateSleepDraft({
         // Keep the date of the active draft. An evidence-only record leaves
         // the picker free to open the requested day.
         const observed = observe(stored.evidenceOnly ? date : stored.date);
-        const diverges = (record: StoredSleepDraft) => !!resolveAttempt && !record.evidenceOnly
+        const diverges = (record: StoredSleepDraft) => !record.evidenceOnly
             && record.basis !== observed.basis;
-        const showCurrent = !!resolveAttempt && !stored.submitted && (stored.evidenceOnly || diverges(stored));
+        const showCurrent = !stored.submitted && (stored.evidenceOnly || diverges(stored));
         const visible = showCurrent ? observed : stored;
         return {
             handle: {
@@ -96,14 +96,13 @@ export async function openKindeCandidateSleepDraft({
                 hasRetainedInput: Boolean(stored.retained?.length || showCurrent),
                 write: values => {
                     const original = device.editable();
-                    if (!resolveAttempt) { device.persist({ ...original, values }); return; }
                     device.persist({ ...observed, values, retained: original.retained });
                 },
                 discard: device.discard, close: device.close,
             },
             prepare: () => {
                 const submitted = device.editable();
-                if (resolveAttempt && (submitted.evidenceOnly || diverges(submitted))) {
+                if (submitted.evidenceOnly || diverges(submitted)) {
                     throw new KindeDraftConflictError('Il sonno è cambiato: bozza cifrata conservata.');
                 }
                 const prepared = prepareSleepPatch(submitted.values);

@@ -119,7 +119,7 @@ async function prepareOnlineExport(options: Options, mode: Mode): Promise<Export
             const transport = createOnlineSessionTransport(send);
             const snapshot = await readCompleteOnlineSnapshot(scope, accountKey, transport);
             // Preserve each document with its real revision and business data.
-            // No causal fields from P3 or unconfirmed local values are invented.
+            // No causal fields or unconfirmed local values are invented.
             const cloud = { revision: snapshot.revision, fenceEpoch: scope.fenceEpoch,
                 consentRevision: scope.consentRevision, recoveryGeneration: scope.recoveryGeneration,
                 documents: snapshot.documents };

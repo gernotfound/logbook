@@ -25,7 +25,7 @@ type Props = {
     ariaLabel?: string;
 };
 
-// The pre-migration dashboard composition is shared; each owner adapter supplies its own data and actions.
+// The dashboard composition is shared; each owner adapter supplies its own data and actions.
 export function HomeDashboard({ state, activeWorkout, onNavigate, onOpenSettings, isActive, ariaLabel }: Props) {
   const {
       isRestDay, todaysWorkout,
