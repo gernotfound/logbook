@@ -50,7 +50,7 @@ Per l'erasure Kinde CF-06, le suite native `cf06-kinde-erasure-{target,sweep,pro
 
 - Spostare gruppi funzionali, aggiornando **tutti** gli import relativi, i mock e i percorsi citati in script, configurazioni e documentazione.
 - Preservare i nomi `challenger_*`, `*adversarial*` e `*stress*` quando determinano il runner stress. Non spostare suite Node nel runner jsdom o viceversa.
-- Conservare le fixture condivise (`setup.tsx`, `secureVaultFixture.ts`, `domainCalculationContracts.ts` e altre) in un punto comune, senza duplicarle.
+- Conservare le fixture condivise (`setup.tsx`, `secureVaultFixture.ts` e altre) in un punto comune, senza duplicarle.
 - Per suite lunghe con fixture e stato critici condivisi, usare gruppi `describe` per ciclo di vita anziché duplicare setup e mock in più file senza una necessità dimostrata.
 - Il runner generale è `npm run test`. I vecchi alias `test:unit`/`test:integration` sono stati rimossi perché dividevano per percorso (`src/` e `tests/`), non per tipo reale di test.
 - `test:discovery` deve dimostrare che ogni test è assegnato una sola volta; `test:coverage:critical` deve conservare la selezione critica indipendentemente dalla profondità della cartella.

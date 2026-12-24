@@ -7,8 +7,6 @@ import {
 } from '../../../lib/trainingCycleForm';
 import type { TrainingCycle, TrainingCycleIntent, WorkoutRoutine } from '../../../types';
 
-export { computeEndDate, computeWeeksFromDates } from '../../../lib/trainingCycleForm';
-
 export type CycleFormPersistence =
     | { onSave: (cycleData: TrainingCycle) => void | Promise<void>; draft?: undefined }
     | {
