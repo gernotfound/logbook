@@ -18,11 +18,8 @@ function PersistedPlanningForm({ realm, snapshot, draft, save, discard }: {
         dispatch: async () => (await save()).outcome.kind === 'local-pending' ? 'local-pending' : 'durable',
     }, showAlert);
     return <>
-        {draft.initial.submitted && <p role="status">Salvataggio da verificare. La bozza è conservata sul dispositivo.</p>}
-        <fieldset disabled={draft.initial.submitted} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-            <NutritionPlanningForm editor={editor} />
-        </fieldset>
-        {(editor.saveStatus === 'device-draft' || draft.initial.submitted)
+        <NutritionPlanningForm editor={editor} />
+        {editor.saveStatus === 'device-draft'
             && <button type="button" className="btn" onClick={discard}>Elimina bozza locale</button>}
     </>;
 }

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '../fixtures';
 import { pauseStorageWrite } from '../storage-write-barrier';
+import { readGuestBackupCopies } from './guest-backup';
 
 async function enterGuest(page: Page) {
   await page.goto('/');
@@ -18,12 +19,8 @@ async function openMeasurements(page: Page) {
   await expect(page.locator('#measure-weight')).toBeVisible();
 }
 
-async function inspect(page: Page) {
-  await page.goto('/?tab=settings');
-  await expect(page.getByRole('heading', { name: 'Impostazioni', exact: true })).toBeVisible();
-  await page.locator('.settings-menu').getByRole('button', { name: /Dati e backup/ }).click();
-  await page.getByRole('button', { name: 'Esamina copie sul dispositivo' }).click();
-}
+const datedWeights = (device: Record<string, string>) => Object.entries(device)
+  .filter(([name]) => name.startsWith('draft:dated-intent:')).map(([, raw]) => JSON.parse(raw).values.weight as string).sort();
 
 async function readGuestArchive(page: Page): Promise<string> {
   return page.evaluate(async () => {
@@ -100,7 +97,7 @@ for (const interleaving of ['stale', 'collision'] as const) {
     ), prefix);
 
     // Exercise the business-save path after the conflict, not just the draft
-    // inspector. Neither editor may acknowledge or consume either witness.
+    // copies. Neither editor may acknowledge or consume either witness.
     await page.getByRole('button', { name: 'Salva misurazione', exact: true }).click();
     await other.getByRole('button', { name: 'Salva misurazione', exact: true }).click();
     await expect(page.getByRole('alertdialog')).toContainText('Errore durante il salvataggio della misurazione.');
@@ -114,27 +111,14 @@ for (const interleaving of ['stale', 'collision'] as const) {
     expect(saved).toEqual(witnessesBeforeSave);
     expect(Object.values(saved).every(value => !value.includes('"75"') && !value.includes('"76"'))).toBe(true);
 
+    // Neither input editor may choose or destroy the other tab's witness.
     const viewer = await context.newPage();
-    await inspect(viewer);
-    await expect(viewer.getByText('2 copie conservate in 1 campo.')).toBeVisible();
-    await viewer.locator('.settings-recovery-group summary').first().click();
-    const fields = viewer.locator('.settings-recovery-entry textarea[readonly]');
-    await expect(fields).toHaveCount(2);
-    expect((await fields.evaluateAll(elements => elements.map(element =>
-      JSON.parse((element as HTMLTextAreaElement).value).weight
-    ))).sort()).toEqual(['75', '76']);
-    expect(await viewer.evaluate(p => Object.fromEntries(
-      Object.entries(localStorage).filter(([key]) => key.startsWith(p))
-    ), prefix)).toEqual(saved);
-
-    // Recreate only the diagnostic realm; neither input editor may
-    // automatically choose or destroy the other tab's witness.
-    await inspect(viewer);
-    await viewer.locator('.settings-recovery-group summary').first().click();
-    await expect(fields).toHaveCount(2);
-    expect((await fields.evaluateAll(elements => elements.map(element =>
-      JSON.parse((element as HTMLTextAreaElement).value).weight
-    ))).sort()).toEqual(['75', '76']);
+    for (let visit = 0; visit < 2; visit++) {
+      expect(datedWeights(await readGuestBackupCopies(viewer))).toEqual(['75', '76']);
+      expect(await viewer.evaluate(p => Object.fromEntries(
+        Object.entries(localStorage).filter(([key]) => key.startsWith(p))
+      ), prefix)).toEqual(saved);
+    }
   });
 }
 
@@ -162,12 +146,7 @@ test('canonical dated-form quota failure leaves a sealed, readable witness for a
   expect(Object.values(stored.witnesses).every(v => !v.includes('"77"'))).toBe(true);
 
   const viewer = await context.newPage();
-  await inspect(viewer);
-  await expect(viewer.getByText('1 copia conservata in 1 campo.')).toBeVisible();
-  await viewer.locator('.settings-recovery-group summary').first().click();
-  const recovery = viewer.locator('.settings-recovery-entry textarea[readonly]');
-  await expect(recovery).toHaveCount(1);
-  expect(JSON.parse(await recovery.inputValue()).weight).toBe('77');
+  expect(datedWeights(await readGuestBackupCopies(viewer))).toEqual(['77']);
   expect(await viewer.evaluate(p => Object.fromEntries(
     Object.entries(localStorage).filter(([key]) => key.startsWith(p))
   ), prefix)).toEqual(stored.witnesses);

@@ -4,7 +4,7 @@ import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixtu
 import { submitKindeOnlineDomainIntent } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
 import { unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
-import { prepareKindeOnlineDeviceEvidenceJson } from '../../../src/lib/auth/kindeOnlineExport';
+import { deviceCopies } from './deviceCopiesFixture';
 import type { UserData } from '../../../src/types';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
 import { KindeDraftDiscarded } from '../../../src/lib/auth/kindeCandidateCatalogDraft';
@@ -177,8 +177,8 @@ describe('online account: routines, exercises, cycles and workouts', () => {
 
             const grant = await unlockVaultForOwner(owner);
             try {
-                const evidence = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
-                expect(evidence.device.recovery[name]).toBeUndefined();
+                const evidence = await deviceCopies(owner);
+                expect(evidence.recovery[name]).toBeUndefined();
             } finally { grant.release(); }
         } finally { f.close(); }
     });
@@ -323,8 +323,8 @@ describe('online account: routines, exercises, cycles and workouts', () => {
 
             const grant = await unlockVaultForOwner(owner);
             try {
-                const evidence = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
-                expect(evidence.device.recovery[name]).toBeUndefined();
+                const evidence = await deviceCopies(owner);
+                expect(evidence.recovery[name]).toBeUndefined();
                 expect(publishedId).toEqual(expect.any(String));
             } finally { grant.release(); }
         } finally { f.close(); }

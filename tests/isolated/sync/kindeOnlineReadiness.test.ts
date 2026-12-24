@@ -10,7 +10,7 @@ import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mj
 import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
 import { isVaultUnlocked } from '../../../src/lib/sync/secureArchiveSession';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
-import { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenceJson, prepareKindeOnlineDeviceEvidenceJson } from '../../../src/lib/auth/kindeOnlineExport';
+import { prepareKindeOnlinePortableBackupJson } from '../../../src/lib/auth/kindeOnlineExport';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { initializeLocal } from '../../../src/lib/sync/localArchiveBootstrap';
 import type { UserData } from '../../../src/types';
@@ -33,10 +33,8 @@ describe('opening an online account', () => {
                 await expect(withKindeOnlineFitnessReadiness(options, visit)).rejects.toThrow();
                 expect(visit).not.toHaveBeenCalled();
                 expect(await get('logbook:v2:' + owner)).toBe(bytes);
-                for (const exportFile of [prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenceJson, prepareKindeOnlineDeviceEvidenceJson]) {
-                    await expect(exportFile(options)).rejects.toThrow();
-                    expect(await get('logbook:v2:' + owner)).toBe(bytes);
-                }
+                await expect(prepareKindeOnlinePortableBackupJson(options)).rejects.toThrow();
+                expect(await get('logbook:v2:' + owner)).toBe(bytes);
                 expect(calls).not.toContain('/v1/sync/online/commit');
                 expect(f.count('online_sync_receipts', uid)).toBe(0);
             } finally { grant.release(); }

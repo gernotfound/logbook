@@ -20,7 +20,6 @@ type CycleEditorProps = CycleFormPersistence & {
     hasRecordedSessions?: boolean;
     onCancel: () => void;
     onDiscardDraft?: () => void;
-    draftStatus?: string;
 };
 
 export const CycleEditor: React.FC<CycleEditorProps> = ({
@@ -32,7 +31,6 @@ export const CycleEditor: React.FC<CycleEditorProps> = ({
     onCancel,
     draft,
     onDiscardDraft,
-    draftStatus,
 }) => {
     const showAlert = useDialogStore(state => state.showAlert);
     const form = useCycleForm({ initialCycle, routines, showAlert, ...(draft ? { draft } : { onSave }) });
@@ -84,7 +82,6 @@ export const CycleEditor: React.FC<CycleEditorProps> = ({
             handleSubmit
         }
     } = form;
-    const editingLocked = writeBlocked || draft?.canEdit === false;
 
     const togglePreview = useCallback(() => {
         setShowSchedulePreview(!showSchedulePreview);
@@ -126,9 +123,8 @@ export const CycleEditor: React.FC<CycleEditorProps> = ({
                     disabled={Boolean(draft && isSaving)}>Chiudi</button>
             </header>
 
-            {draftStatus && <p role="status">{draftStatus}</p>}
-            {writeBlocked && <p role="alert">Bozza da verificare. Chiudi e riapri il ciclo per rileggere la copia cifrata.</p>}
-            <fieldset className="planning-editor-fields" disabled={editingLocked} inert={isSaving}>
+            {writeBlocked && <p role="alert">Modifica non conservata sul dispositivo. Chiudi e riapri il ciclo.</p>}
+            <fieldset className="planning-editor-fields" disabled={writeBlocked} inert={isSaving}>
             <legend className="sr-only">Dati del ciclo</legend>
             <label className="planning-field" htmlFor="cycle-name">
                 <span>Nome ciclo</span>
@@ -313,7 +309,7 @@ export const CycleEditor: React.FC<CycleEditorProps> = ({
                 </button>
                 {onDiscardDraft && <button type="button" className="btn btn-danger" onClick={onDiscardDraft}
                     disabled={isSaving}>Elimina bozza ciclo</button>}
-                <button type="submit" className="btn btn-primary" disabled={isSaving || editingLocked}>
+                <button type="submit" className="btn btn-primary" disabled={isSaving || writeBlocked}>
                     {isSaving ? 'Salvataggio in corso…' : initialCycle ? 'Salva modifiche' : 'Salva ciclo'}
                 </button>
             </div>

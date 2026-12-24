@@ -10,7 +10,7 @@ export function useKindeCandidatePortableSessionActions(ctx: KindeSessionActionC
      * Prepare a blob URL without a synthetic browser-save acknowledgement:
      * the UI must offer a separate, synchronous download gesture.
      */
-    const prepareBackup = async (mode: 'portable' | 'separate-evidence' | 'device-evidence'): Promise<{
+    const prepareCandidateBackup = async (): Promise<{
         url: string; filename: string; isCurrent: () => boolean; dispose: () => void;
     }> => {
         const { expected, current } = requireConsentedKindeCandidateAction(ctx);
@@ -31,12 +31,10 @@ export function useKindeCandidatePortableSessionActions(ctx: KindeSessionActionC
             try {
                 if (!grant.isCurrent() || !allowed()) throw new KindeCandidateBoundaryError();
                 const options = { expected, stillCurrent: () => allowed() && grant.isCurrent() };
-                const { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenceJson, prepareKindeOnlineDeviceEvidenceJson } =
+                const { prepareKindeOnlinePortableBackupJson } =
                     await import('../../lib/auth/kindeOnlineExport');
                 if (!options.stillCurrent()) throw new KindeCandidateBoundaryError();
-                const prepare = mode === 'portable' ? prepareKindeOnlinePortableBackupJson
-                    : mode === 'device-evidence' ? prepareKindeOnlineDeviceEvidenceJson : prepareKindeOnlineRecoveryEvidenceJson;
-                const result = await prepare(options);
+                const result = await prepareKindeOnlinePortableBackupJson(options);
                 if (!grant.isCurrent() || !allowed()) throw new KindeCandidateBoundaryError();
                 json = result.json;
                 filename = result.filename;
@@ -49,10 +47,6 @@ export function useKindeCandidatePortableSessionActions(ctx: KindeSessionActionC
             return createKindeCandidatePreparedJson({ json, filename }, allowed);
         });
     };
-
-    const prepareCandidateBackup = () => prepareBackup('portable');
-    const prepareOnlineRecoveryEvidence = () => prepareBackup('separate-evidence');
-    const prepareOnlineDeviceEvidence = () => prepareBackup('device-evidence');
 
     /** Adds shared exercises, routines and cycles from an already parsed file. */
     const importCandidateShare = async (file: unknown, confirm: (summary: string) => Promise<boolean>, selectionCurrent: () => boolean) => {
@@ -67,8 +61,5 @@ export function useKindeCandidatePortableSessionActions(ctx: KindeSessionActionC
         });
     };
 
-    return {
-        prepareCandidateBackup, importCandidateShare,
-        prepareOnlineRecoveryEvidence, prepareOnlineDeviceEvidence,
-    };
+    return { prepareCandidateBackup, importCandidateShare };
 }

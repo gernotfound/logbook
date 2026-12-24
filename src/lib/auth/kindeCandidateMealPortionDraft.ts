@@ -27,7 +27,6 @@ export type KindeMealPortionDraft = {
     initial: RecordDraft;
     start: (date: string, id: string) => ActiveMealPortionDraft;
     write: (values: MealPortionValues) => ActiveMealPortionDraft;
-    matchesBasis: (data: UserData) => boolean;
     reviewRecovery: () => MealPortionRecoveryReview;
     close: () => void;
     discard: () => void;
@@ -162,10 +161,6 @@ export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope,
                     const active = activeSchema.parse({ ...current.active, values });
                     device.persist({ ...current, active });
                     return structuredClone(active);
-                },
-                matchesBasis: current => {
-                    const active = device.current().active;
-                    return !!active && matches(active, current);
                 },
                 reviewRecovery: () => {
                     const active = device.editable().active;

@@ -135,7 +135,7 @@ describe('Kinde candidate sleep UI', () => {
             const { draft, realm } = await opened();
             vi.mocked(draft.write).mockImplementation(() => { throw new Error('quota'); });
             fireEvent.change(screen.getByLabelText('Ore di sonno totali'), { target: { value: '07:30' } });
-            expect(screen.getByRole('alert').textContent).toContain('Bozza non confermata');
+            expect(screen.getByRole('alert').textContent).toContain('Modifica non conservata sul dispositivo');
             expect(screen.queryByRole('button', { name: 'Salva sonno' })).toBeNull();
             expect(realm.saveSleepDraft).not.toHaveBeenCalled();
         });

@@ -18,7 +18,6 @@ export function useKindeMealPortionEditor(realm: Realm, snapshot: Snapshot | nul
     const [state, setState] = useState<{ handle: KindeMealPortionDraft; active: ActiveMealPortionDraft; visible: boolean } | null>(null);
     const local = state?.handle === handle ? state : null;
     const active = handle ? local?.active ?? handle.initial.active : null;
-    const submitted = !!handle?.initial.submitted;
     const stale = !!active && !!snapshot && !matchesMealPortionBasis(snapshot.data, active.date, active.basis);
     const current = () => !!lease.entry?.isCurrent() && !!realm.captureEditWitness()?.isCurrent();
     const visible = !!active && active.date === date && (local?.visible ?? true);
@@ -30,13 +29,9 @@ export function useKindeMealPortionEditor(realm: Realm, snapshot: Snapshot | nul
         if (!item) {
             if (!active) return;
             try {
-                if (!submitted && handle.discardPristine()) { lease.reopen(); return; }
+                if (handle.discardPristine()) { lease.reopen(); return; }
                 setState({ handle, active, visible: false });
             } catch { if (current()) void showAlert('Impossibile chiudere la bozza. Copia conservata.'); }
-            return;
-        }
-        if (submitted) {
-            void showAlert('Salvataggio da verificare. La bozza è conservata.');
             return;
         }
         try {
@@ -50,28 +45,24 @@ export function useKindeMealPortionEditor(realm: Realm, snapshot: Snapshot | nul
         selectDate(active.date);
     };
     const write = (values: MealPortionValues) => {
-        if (!handle || !active || !current() || submitted || active.date !== date) return;
+        if (!handle || !active || !current() || active.date !== date) return;
         try {
             const next = handle.write(values);
             setState({ handle, active: next, visible: true });
         } catch { if (current()) void showAlert('Impossibile conservare la modifica. La bozza precedente è conservata.'); }
     };
     const save = async (removing = false) => {
-        if (!handle || !active || !snapshot || !current() || submitted || active.date !== date) return false;
+        if (!handle || !active || !snapshot || !current() || stale || active.date !== date) return false;
         if (!removing && !mealPortionChanges(active.basis, active.values)) return false;
         try {
-            if (!handle.matchesBasis(snapshot.data)) {
-                await showAlert('Il pasto è cambiato sul server. La bozza cifrata è conservata.');
-                return false;
-            }
             const result = await lease.save(removing ? (currentRealm, draft) => currentRealm.removeMealPortionDraft(draft) : undefined);
             return result.outcome.kind === 'cloud-acknowledged' && result.draftCleared;
         } catch { if (current()) await showAlert('Errore durante il salvataggio del pasto.'); return false; }
     };
     return {
-        active, submitted, stale, ready: !!handle, failed: lease.failed, reopen: lease.reopen, discard: lease.discard,
+        active, stale, ready: !!handle, failed: lease.failed, reopen: lease.reopen, discard: lease.discard,
         resume, start, save,
         item: visible ? active.basis : null,
-        input: visible ? { values: active.values, submitted, readOnly: stale, write } : undefined,
+        input: visible ? { values: active.values, readOnly: stale, write } : undefined,
     };
 }

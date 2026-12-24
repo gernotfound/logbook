@@ -80,42 +80,32 @@ export function KindeRoutineEditor({ draft, library, isCurrent, onClose, onSave 
         if (!busy.current) onClose();
     };
 
-    const form = <RoutineEditor
-        routineName={values.name}
-        preview={draft.initial.submitted}
-        setRoutineName={name => update({ ...current.current, name })}
-        editingRoutineId={editingRoutineId}
-        routineExercises={values.exercises}
-        library={library}
-        libraryById={libraryById}
-        editMuscles={definitions.flatMap(definition => definition?.muscles ?? [])}
-        editSecMuscles={definitions.flatMap(definition => definition?.secondaryMuscles ?? [])}
-        onAddExercise={(...args) => exerciseActions().handleAddExerciseToRoutine(...args)}
-        onMoveExercise={(...args) => exerciseActions().moveExercise(...args)}
-        onRemoveExercise={(...args) => exerciseActions().handleRemoveExerciseFromRoutine(...args)}
-        onUpdateSetsCount={(...args) => exerciseActions().handleUpdateSetsCount(...args)}
-        onUpdateReps={(...args) => exerciseActions().handleUpdateReps(...args)}
-        onUpdateSetPlan={(...args) => exerciseActions().handleUpdateSetPlan(...args)}
-        onUpdateSetPlanField={(...args) => exerciseActions().handleUpdateSetPlanField(...args)}
-        onUpdateExerciseMetadata={(...args) => exerciseActions().handleUpdateExerciseMetadata(...args)}
-        isSaving={waiting}
-        onClose={close}
-        includeExerciseNameInRemovalConfirmation={false}
-        onCancel={() => { void discard(); }}
-        onSave={() => { void save(); }}
-    />;
-
     return (
         <section aria-label="Bozza scheda account" className="routine-editor-shell">
-            {draft.initial.submitted ? (
-                <>
-                    <p role="status">Verifica la scheda nell’archivio. Questa bozza contiene un salvataggio già tentato.</p>
-                    <fieldset disabled className="routine-draft-preview" aria-label="Valori della bozza">{form}</fieldset>
-                    <button type="button" className="btn" disabled={waiting} onClick={close}>Chiudi</button>
-                    <button type="button" className="btn" disabled={waiting} onClick={() => { void discard(); }}>Elimina bozza</button>
-                </>
-            ) : form}
-            {failed && <p role="alert">Impossibile confermare la bozza. L’ultima copia verificata è conservata. Chiudi e riapri la bozza.</p>}
+            <RoutineEditor
+                routineName={values.name}
+                setRoutineName={name => update({ ...current.current, name })}
+                editingRoutineId={editingRoutineId}
+                routineExercises={values.exercises}
+                library={library}
+                libraryById={libraryById}
+                editMuscles={definitions.flatMap(definition => definition?.muscles ?? [])}
+                editSecMuscles={definitions.flatMap(definition => definition?.secondaryMuscles ?? [])}
+                onAddExercise={(...args) => exerciseActions().handleAddExerciseToRoutine(...args)}
+                onMoveExercise={(...args) => exerciseActions().moveExercise(...args)}
+                onRemoveExercise={(...args) => exerciseActions().handleRemoveExerciseFromRoutine(...args)}
+                onUpdateSetsCount={(...args) => exerciseActions().handleUpdateSetsCount(...args)}
+                onUpdateReps={(...args) => exerciseActions().handleUpdateReps(...args)}
+                onUpdateSetPlan={(...args) => exerciseActions().handleUpdateSetPlan(...args)}
+                onUpdateSetPlanField={(...args) => exerciseActions().handleUpdateSetPlanField(...args)}
+                onUpdateExerciseMetadata={(...args) => exerciseActions().handleUpdateExerciseMetadata(...args)}
+                isSaving={waiting}
+                onClose={close}
+                includeExerciseNameInRemovalConfirmation={false}
+                onCancel={() => { void discard(); }}
+                onSave={() => { void save(); }}
+            />
+            {failed && <p role="alert">Salvataggio non riuscito. La bozza è conservata: chiudi e riapri la scheda.</p>}
         </section>
     );
 }

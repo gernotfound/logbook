@@ -50,8 +50,6 @@ vi.mock('../../lib/auth/kindeCandidateRightsExport', () => ({
 }));
 vi.mock('../../lib/auth/kindeOnlineExport', () => ({
     prepareKindeOnlinePortableBackupJson: vi.fn(),
-    prepareKindeOnlineRecoveryEvidenceJson: vi.fn(),
-    prepareKindeOnlineDeviceEvidenceJson: vi.fn(),
 }));
 vi.mock('../../pages/PrivacyPolicy', () => ({
     PrivacyPolicy: () => <p>Informativa privacy di prova</p>,

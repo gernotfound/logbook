@@ -43,7 +43,7 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
             setEditor({ draft, isCurrent: witness.isCurrent });
             opened = true;
         } catch {
-            if (witness.isCurrent()) await showAlert('Impossibile aprire i passi. Verifica la copia di recupero.');
+            if (witness.isCurrent()) await showAlert('Impossibile aprire i passi. Riprova.');
         } finally {
             if (!opened) access.release();
         }
@@ -73,17 +73,14 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
     const save = (event: FormEvent) => {
         event.preventDefault();
         void run(async () => {
-            if (!editor?.isCurrent() || blocked || editor.draft.initial.submitted) return;
+            if (!editor?.isCurrent() || blocked) return;
             const count = Number(steps);
             if (!steps.trim() || !Number.isSafeInteger(count) || count < 0) {
                 await showAlert('Inserisci un numero intero di passi uguale o maggiore di zero.');
                 return;
             }
             try {
-                const saved = await realm.saveStepsDraft(editor.draft);
-                if (saved.outcome.kind !== 'local-pending' && !saved.draftCleared && editor.isCurrent()) {
-                    await showAlert('Passi salvati. Verifica la copia di recupero sul dispositivo.');
-                }
+                await realm.saveStepsDraft(editor.draft);
                 setEditor(null);
                 access.release();
             } catch {
@@ -110,17 +107,13 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
             {saved.steps === undefined && <p className="text-muted">Nessun dato per questo giorno.</p>}
             {editor ? (
                 <form onSubmit={save} aria-label="Bozza passi account" aria-busy={working}>
-                    {editor.draft.initial.submitted ? (
-                        <p role="status">Salvataggio già tentato. Verifica l’archivio prima di eliminare la bozza.</p>
-                    ) : (
-                        <div className="activity-steps-form">
-                            <label htmlFor={id + '-steps'}>Numero di passi</label>
-                            <input id={id + '-steps'} type="number" inputMode="numeric" min="0" step="1"
-                                placeholder="Es. 9842" required value={steps} disabled={working || blocked} onChange={event => edit(event.target.value)} />
-                            <button type="submit" className="btn btn-primary activity-action" disabled={working || blocked}><Save size={18} aria-hidden="true" /> Salva passi</button>
-                        </div>
-                    )}
-                    {blocked && <p role="alert">Bozza da verificare. Chiudi e riapri il giorno per rileggere la copia cifrata.</p>}
+                    <div className="activity-steps-form">
+                        <label htmlFor={id + '-steps'}>Numero di passi</label>
+                        <input id={id + '-steps'} type="number" inputMode="numeric" min="0" step="1"
+                            placeholder="Es. 9842" required value={steps} disabled={working || blocked} onChange={event => edit(event.target.value)} />
+                        <button type="submit" className="btn btn-primary activity-action" disabled={working || blocked}><Save size={18} aria-hidden="true" /> Salva passi</button>
+                    </div>
+                    {blocked && <p role="alert">Chiudi e riapri il giorno per riprovare. L’ultima bozza salvata sul dispositivo è conservata.</p>}
                     <div className="data-action-row">
                         <button type="button" className="btn" disabled={working} onClick={close}>Chiudi e conserva bozza</button>
                         <button type="button" className="btn btn-danger" disabled={working}

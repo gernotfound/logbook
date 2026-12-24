@@ -153,20 +153,6 @@ describe('account workout session', () => {
         expect(button(/Termina allenamento/)).toBeDefined();
     });
 
-    it.each([{ stale: true }, { submitted: true }])('offers only discard for a copy that needs verification: %j', async initial => {
-        const { realm, draft, openWorkoutDraft } = fixture({ initial });
-        show(realm);
-        const discard = await screen.findByRole('button', { name: 'Scarta copia locale' });
-        expect(screen.queryByRole('button', { name: /Termina allenamento/ })).toBeNull();
-        expect(draft.write).not.toHaveBeenCalled();
-        dialog.confirm.mockResolvedValueOnce(false);
-        await act(async () => { fireEvent.click(discard); });
-        expect(draft.discard).not.toHaveBeenCalled();
-        openWorkoutDraft.mockImplementation(absent);
-        await act(async () => { fireEvent.click(button('Scarta copia locale')); });
-        expect(draft.discard).toHaveBeenCalledOnce();
-    });
-
     it('releases a draft that finishes opening after the session ended', async () => {
         const { realm, draft, openWorkoutDraft, endSession } = fixture();
         const opening = deferred<typeof draft>();
@@ -263,7 +249,7 @@ describe('account workout session', () => {
         fireEvent.click(await screen.findByRole('button', { name: /Termina allenamento/ }));
         await act(async () => { fireEvent.click(button('Salva e termina')); });
         expect(screen.getByRole('dialog')).toBeDefined();
-        expect(screen.getByRole('alert').textContent).toContain('Una copia locale resta disponibile');
+        expect(screen.queryByRole('alert')).toBeNull();
         fireEvent.click(button(/Salva come/i));
         fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Spinta libera' } });
         await act(async () => { fireEvent.click(button(/^Salva/)); });

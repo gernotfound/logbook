@@ -20,11 +20,6 @@ type BufferedWriterIntent = {
 };
 
 export type BufferedWriterEvidence = { name: string; raw: string; value: string; revisionId?: string; parent?: WriterLineageReference };
-export type BufferedRecoveryEntry = {
-    name: string;
-    draftName: string;
-    value: string;
-};
 
 /** Each editor gets a distinct synchronous device key; no shared CAS is needed to protect its own latest input. */
 export function createBufferedWriterIntentName(): string {
@@ -74,31 +69,6 @@ function ownerWriterNames(owner: string): Set<string> {
         if (name.startsWith(INTENT_PREFIX)) names.add(name);
     }
     return names;
-}
-
-/** Explicit diagnostics only; never promote, clear, re-label or commit a witness. */
-export function inspectBufferedRecoveryEvidence(owner: string): BufferedRecoveryEntry[] {
-    const names = ownerWriterNames(owner);
-    if (names.size > 1024) throw new Error('Troppe copie per l’anteprima: conserva il Backup JSON.');
-    const scanned: (BufferedRecoveryEntry & { raw: string })[] = [];
-    let total = 0;
-    for (const name of names) {
-        const raw = readDeviceValueStrict(name, owner);
-        if (raw === null) throw new Error('Copia scomparsa durante la verifica.');
-        const parsed = parseWriterEvidence(name, owner, raw);
-        const draftName = (JSON.parse(raw) as BufferedWriterIntent).draftName;
-        total += parsed.value.length;
-        if (parsed.value.length > 100_000 || total > 1_000_000) {
-            throw new Error('Copie troppo grandi per l’anteprima: conserva il Backup JSON.');
-        }
-        scanned.push({ name, draftName, value: parsed.value, raw });
-    }
-    assertStableWriterEvidence(names, undefined, scanned, () => ownerWriterNames(owner), {
-        inventory: 'Copie o consenso cambiati durante la verifica. Riprova.',
-        value: 'Copia modificata durante la verifica. Riprova.',
-    }, name => readDeviceValueStrict(name, owner), () => undefined);
-    return scanned.map(({ raw: _raw, ...entry }) => entry)
-        .sort((a, b) => a.draftName.localeCompare(b.draftName) || a.name.localeCompare(b.name));
 }
 
 export function readBufferedWriterEvidence(owner: string, draftName: string): BufferedWriterEvidence[] {

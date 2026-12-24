@@ -68,7 +68,7 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
     }, []);
     const capture = useCallback(() => {
         const current = active.current;
-        if (inFlight.current || !current?.isCurrent() || current.draft.initial.stale || current.draft.initial.submitted) return null;
+        if (inFlight.current || !current?.isCurrent()) return null;
         return () => !inFlight.current && active.current?.draft === current.draft && current.isCurrent();
     }, []);
     const write = useCallback((updater: (edit: KindeWorkoutEdit) => KindeWorkoutEdit) => {
@@ -108,7 +108,7 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
         try {
             if (!witness.isCurrent()) { draft.close(); return; }
             // Adopt the exact snapshot before mounting any controls that edit it.
-            if (expectedRaw === undefined && !draft.initial.stale && !draft.initial.submitted && !draft.hasRetainedInput) {
+            if (expectedRaw === undefined && !draft.hasRetainedInput) {
                 draft.write(draft.initial);
             }
             const rememberResume = () => {
@@ -215,7 +215,6 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
                 setReportId(current.edit.workout.id ?? null);
             }
             resetWorkoutClockGuard(current.edit.workout.id);
-            if (!result.draftCleared) setError('Archivio aggiornato. Una copia locale resta disponibile per il recupero.');
         } else {
             await enter();
         }
@@ -297,18 +296,7 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
                 startFreeWorkout={() => run(() => enter({ kind: 'free' }),
                     'Impossibile preparare un allenamento. Verifica la bozza esistente.')} />}
         </> : <>
-            {current.draft.initial.stale || current.draft.initial.submitted ? <>
-                <p role="status">La seduta condivisa è cambiata o il salvataggio va verificato. La copia sul dispositivo è conservata.</p>
-                <p>{workout.routineName}</p>
-                <button type="button" className="btn btn-danger" disabled={pending} onClick={() => {
-                    void run(async () => {
-                        if (!await showConfirm('Scartare la copia locale della seduta?') || !current.isCurrent()) return;
-                        resumeHint?.clear();
-                        current.draft.discard();
-                        publish(null);
-                    }, 'Impossibile scartare la copia sul dispositivo.');
-                }}>Scarta copia locale</button>
-            </> : <DurableWorkoutEditScope.Provider value={capture}>
+            <DurableWorkoutEditScope.Provider value={capture}>
                 {workout.globalStartTime && !endedAt && <button type="button" className="btn" disabled={pending}
                     onClick={() => { void run(() => commit(), 'Sincronizzazione non confermata. La copia sul dispositivo è conservata.'); }}>
                     Sincronizza seduta
@@ -348,7 +336,7 @@ export function KindeCandidateWorkout({ realm, onNavigateToPlanning, onNavigateH
                         restTimer={<WorkoutTimerControls key={workout.id} snapshot={current.edit.timer}
                             onChange={timer => write(edit => ({ ...edit, timer }))} />}
                         onClockAnomaly={reportClockAnomaly} />}
-            </DurableWorkoutEditScope.Provider>}
+            </DurableWorkoutEditScope.Provider>
         </>}
     </section>;
 }

@@ -31,11 +31,6 @@ export type DatedWriterEvidence = {
     revisionId?: string;
     parent?: WriterLineageReference;
 };
-type DatedRecoveryEntry = {
-    name: string;
-    draftName: string;
-    value: string;
-};
 
 export function createDatedWriterIntentName(): string {
     return PREFIX + newWriterRevisionId();
@@ -201,27 +196,4 @@ export function clearDatedWriterIntent(
     assertCurrentAccountWitnessEpoch(owner, previous.consentRevision, storage);
     assertRevision(owner, storage, expectedConsentGeneration);
     storage.write(name, null, current);
-}
-
-/** Explicit, read-only inspection; the recovery view never publishes a witness to business state. */
-export function inspectDatedRecoveryEvidence(owner: string, storage: DatedDraftStorage): DatedRecoveryEntry[] {
-    const names = ownerNames(owner);
-    const revision = storage.readRevision();
-    const scanned: (DatedRecoveryEntry & { raw: string })[] = [];
-    let total = 0;
-    for (const name of names) {
-        const raw = storage.read(name);
-        if (raw === null) throw new Error('Copia datata scomparsa durante la verifica.');
-        const parsed = parse(name, owner, raw);
-        const value = JSON.stringify(parsed.values, null, 2);
-        total += value.length;
-        if (total > 1_000_000) throw new Error('Anteprima copie datate troppo grande: conserva Backup JSON.');
-        scanned.push({ name, raw, draftName: parsed.draftName, value });
-    }
-    assertStableWriterEvidence(names, revision, scanned, () => ownerNames(owner), {
-        inventory: 'Copie o consenso cambiati durante la verifica.',
-        value: 'Copia datata cambiata durante la verifica.',
-    }, storage.read, storage.readRevision);
-    return scanned.map(({ raw: _raw, ...entry }) => entry)
-        .sort((a, b) => a.draftName.localeCompare(b.draftName) || a.name.localeCompare(b.name));
 }

@@ -81,7 +81,7 @@ describe('Kinde account navigation', () => {
         render(<KindeCandidateFitnessPanel session={session}
             management={{ account: null, privacy: null, data: null }} />);
         fireEvent.click(screen.getByRole('button', { name: 'Apri archivio account' }));
-        await waitFor(() => expect(screen.getByRole('button', { name: 'Apri impostazioni e recupero' })).toBeDefined());
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Apri impostazioni' })).toBeDefined());
         expect(screen.queryByRole('region', { name: 'Registro repliche account' })).toBeNull();
         expect(screen.queryByText(/limite di cinque/)).toBeNull();
     });

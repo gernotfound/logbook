@@ -6,7 +6,8 @@ import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mj
 import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
 import { isVaultUnlocked, lockAllVaults, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
-import { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineDeviceEvidenceJson } from '../../../src/lib/auth/kindeOnlineExport';
+import { prepareKindeOnlinePortableBackupJson } from '../../../src/lib/auth/kindeOnlineExport';
+import { deviceCopies } from './deviceCopiesFixture';
 import { decodeCloudAccountKey } from '../../../src/lib/sync/cloudAccountKeyMaterial';
 import { sealOnlineCloudDocument, openOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
@@ -132,12 +133,12 @@ describe('online account: interrupted saves and replaced sessions', () => {
                     expect(f.count('online_sync_receipts', uid)).toBe(0);
                     const grant = await unlockVaultForOwner(owner);
                     try {
-                        const file = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
-                        const marked = JSON.parse(file.device.recovery[name]);
+                        const file = await deviceCopies(owner);
+                        const marked = JSON.parse(file.recovery[name]);
                         const marker = kind === 'routine' ? marked.onlineAttempt : JSON.parse(marked.values.onlineAttempt);
                         expect(marker).toMatchObject({ attemptId: expect.stringMatching(/^[a-f0-9]{32}$/), previousId: null });
-                        expect(classifyOnlineDraftAttempt(file.device.envelope.draftAttempts, name, marker)).toBe('aborted');
-                        expect(file.device.envelope).not.toHaveProperty('pending');
+                        expect(classifyOnlineDraftAttempt(file.envelope.draftAttempts, name, marker)).toBe('aborted');
+                        expect(file.envelope).not.toHaveProperty('pending');
                     } finally { grant.release(); }
                 } finally { realm.close(); }
 
@@ -198,9 +199,9 @@ describe('online account: interrupted saves and replaced sessions', () => {
             try {
                 const grant = await unlockVaultForOwner(owner);
                 try {
-                    const file = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
-                    const marker = JSON.parse(file.device.recovery.draft_routine).onlineAttempt;
-                    expect(classifyOnlineDraftAttempt(file.device.envelope.draftAttempts, 'draft_routine', marker)).toBe('confirmed');
+                    const file = await deviceCopies(owner);
+                    const marker = JSON.parse(file.recovery.draft_routine).onlineAttempt;
+                    expect(classifyOnlineDraftAttempt(file.envelope.draftAttempts, 'draft_routine', marker)).toBe('confirmed');
                 } finally { grant.release(); }
                 const routine = restarted.snapshot()?.data.routines?.[0];
                 expect(routine).toMatchObject({ name: 'Una sola scheda' });

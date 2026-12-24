@@ -19,12 +19,9 @@ function PersistedBiometry({ realm, snapshot, draft, save, discard }: {
         deviceDraft: draft, dispatch: async () => { await save(); },
     }, showAlert);
     return <>
-        {draft.initial.submitted && <p role="status">Salvataggio da verificare. La bozza è conservata sul dispositivo.</p>}
-        <fieldset disabled={draft.initial.submitted} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-            <DataBiometry editor={editor} />
-        </fieldset>
-        {(editor.hasDeviceDraft || draft.initial.submitted) && <>
-            {editor.hasDeviceDraft && !draft.initial.submitted && <p role="status">Bozza cifrata conservata su questo dispositivo. Salvataggio online non ancora confermato.</p>}
+        <DataBiometry editor={editor} />
+        {editor.hasDeviceDraft && <>
+            <p role="status">Bozza cifrata conservata su questo dispositivo. Non ancora salvata online.</p>
             <button type="button" className="btn" onClick={discard}>Elimina bozza locale</button>
         </>}
     </>;

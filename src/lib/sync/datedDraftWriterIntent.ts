@@ -1,6 +1,5 @@
 import {
     clearDatedWriterIntent as clear,
-    inspectDatedRecoveryEvidence as inspect,
     readDatedWriterEvidence as read,
     writeDatedWriterIntent as write,
 } from './datedDraftWriterRecords';
@@ -25,8 +24,4 @@ export function writeDatedWriterIntent(
 
 export function clearDatedWriterIntent(name: string, owner: string, expectedRaw: string) {
     return clear(name, owner, expectedRaw, undefined, ordinaryDatedDraftStorage(owner));
-}
-
-export function inspectDatedRecoveryEvidence(owner: string) {
-    return inspect(owner, ordinaryDatedDraftStorage(owner));
 }
