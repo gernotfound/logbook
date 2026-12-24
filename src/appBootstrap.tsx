@@ -179,22 +179,22 @@ export async function initializeApp(app: ReactNode): Promise<void> {
     }
 
     if (status === 'valid' && cached) {
-      cached = {
-        ...cached,
+      // Only the lists merged with the catalog are new: the rest of the archive
+      // was validated by readLocal() and must not be parsed again at startup.
+      const effective = parseInitialUserData({
         library: resolveEffectiveExercises(catalog.exercises, cached.library || [], cached.catalogOverrides),
         customFoods: resolveEffectiveFoods(catalog.foods, cached.customFoods || [], cached.catalogOverrides),
-      };
-      
-      // Yield al main thread per garantire che il browser disegni la splash HTML
-      // prima che Zod congeli il thread con la validazione sincrona massiva
+      });
+
+      // Yield so the browser can paint the HTML splash before React mounts.
       await new Promise(resolve => setTimeout(resolve, 0));
-      
+
       assertBootstrapGuestCurrent();
-      const initialData = parseInitialUserData(cached);
-      if (!initialData) {
+      if (!effective) {
         renderStorageUnavailable(rootElement);
         return;
       }
+      const initialData = { ...cached, library: effective.library, customFoods: effective.customFoods };
       if (!useAppStore.getState().userData) {
         useAppStore.setState({ userData: initialData, dataOwner: bootstrapOwner });
       }
