@@ -10,7 +10,7 @@ import { draftRegistry } from '../../lib/utils/draftRegistry';
 import { captureSession, isCurrentSession } from '../../lib/sync/session';
 import { readWorkoutRecoveryDraftImage, writeWorkoutRecoveryDraft } from '../../lib/sync/workoutRecoveryDraft';
 import { requiredUpdateRecoveryRegistry } from '../../lib/sync/requiredUpdateRecovery';
-import type { WorkoutCompletionDraft } from '../../hooks/workout/workoutSessionPreparation';
+import type { WorkoutCompletionDraft } from '../../lib/workoutSessionPreparation';
 import { createPostSessionDraft, parsePostSessionRecovery, type PostSessionDraft } from './session/postSessionDraft';
 import { useAppStore } from '../../store/useAppStore';
 

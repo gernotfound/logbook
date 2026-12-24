@@ -4,7 +4,7 @@
 
 ## Struttura approvata, minima e incrementale
 
-1. **Dominio:** un'unica implementazione di operazioni business, proiezione, schema, clock causali, AEAD e parsing, senza dipendenze da UI, rete o provider.
+1. **Dominio:** un'unica implementazione di operazioni business, proiezione, schema, clock causali, AEAD e parsing, senza dipendenze da UI, rete o provider. `npm run test:domain-boundary:m8` verifica la direzione degli import (`src/lib` e store mai verso la UI, moduli di calcolo e schemi senza React o persistenza) e l'assenza di cicli.
 2. **Vault:** archivio owner-scoped, chiave device indipendente e journal IndexedDB durevole, con lock/replay/ACK transazionale. Non sostituire owner o chiavi a seguito di errori.
 3. **Porte per responsabilità:** sessione e consenso, ADK effimera, lettura alla revisione corrente, commit e ricevuta P4, diritti/erasure e catalogo. Niente adapter generici opzionali o fallback fra provider.
 4. **Composizione:** guest locale e account Kinde verificato hanno capability distinte; un toggle UI non concede grant o chiave. Nessun doppio writer.

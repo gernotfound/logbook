@@ -7,7 +7,7 @@ import {
     resetGlobalWorkoutTimer,
     stoppedWorkoutTimer,
     writeWorkoutTimerSnapshot,
-} from '../../../src/lib/utils/timer';
+} from '../../../src/lib/workoutTimerStorage';
 
 const OWNER = 'guest';
 

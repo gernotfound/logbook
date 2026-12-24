@@ -10,8 +10,6 @@ import { lockAllVaults } from '../sync/secureArchiveSession';
 import { activateGuestSession, GUEST_SESSION_KEY } from '../sync/session';
 import { userOwner } from '../sync/owner';
 import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
-import { updateArchiveRecord } from '../sync/secureArchiveRepository';
-import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { useAppStore } from '../../store/useAppStore';
 import { inspectKindeGuestTransferSource } from './kindeCandidateGuestTransferSource';
 import { reserveKindeGuestTransferIntent } from './kindeCandidateGuestTransferIntent';
@@ -142,7 +140,7 @@ export async function stageGuestMarker() {
     });
     return intent;
 }
-export export const escrowRequest = () => ({
+export const escrowRequest = () => ({
     stillCurrent: () => true, browserCookies: cookie,
     send: mockedAccess(true, 2),
 });

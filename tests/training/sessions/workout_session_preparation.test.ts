@@ -9,7 +9,7 @@ import {
     prepareHistoricalWorkoutForEditing,
     prepareHistoricalWorkoutForSave,
     type WorkoutPreparationRuntime,
-} from '../../../src/hooks/workout/workoutSessionPreparation';
+} from '../../../src/lib/workoutSessionPreparation';
 
 function createRuntime(): WorkoutPreparationRuntime {
     let sequence = 0;

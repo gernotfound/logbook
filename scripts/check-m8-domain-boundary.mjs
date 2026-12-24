@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { findModuleBoundaryViolations } from './module-boundaries.mjs';
 
 const roots = ['src/hooks', 'src/components'];
 const allowedSnapshotSelectors = new Map([
@@ -63,10 +64,16 @@ for (const [label, source, pattern] of [
   if (!pattern.test(source)) violations.push(`${label}: missing M8 active-workout DomainOperation boundary`);
 }
 
+const sources = new Map(fs.readdirSync('src', { recursive: true })
+  .map(name => `src/${name}`.replaceAll('\\', '/'))
+  .filter(name => /\.tsx?$/.test(name) && !/\.(?:test|d)\.tsx?$|\/__tests__\//.test(name))
+  .map(name => [name, fs.readFileSync(name, 'utf8')]));
+violations.push(...findModuleBoundaryViolations(sources));
+
 if (violations.length) {
   console.error('M8 Domain Operation boundary violations:');
   for (const violation of violations) console.error(`- ${violation}`);
   process.exit(1);
 }
 
-console.log(`M8 Domain Operation boundary OK (${files.length} hook/component files + store-slice ownership checked).`);
+console.log(`M8 Domain Operation boundary OK (${files.length} hook/component files + store-slice ownership + layering of ${sources.size} modules checked).`);

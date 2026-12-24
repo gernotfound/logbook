@@ -7,7 +7,7 @@ import { deviceKey, protectedDeviceKey, readDeviceValueStrict, writeDeviceValue 
 import { invalidateSession } from '../../../src/lib/sync/session';
 import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
 import { getInitialLocalWorkout } from '../../../src/store/slices/createWorkoutSlice';
-import { readWorkoutTimerSnapshot } from '../../../src/lib/utils/timer';
+import { readWorkoutTimerSnapshot } from '../../../src/lib/workoutTimerStorage';
 import { useWorkoutSession } from '../../../src/hooks/useWorkoutSession';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { localStorageMock } from '../../setup';

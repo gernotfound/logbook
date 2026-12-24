@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react';
 import { InvalidRoutineSessionPlanError } from '../../lib/routineSessionLimits';
 import { getLocalDateString } from '../../lib/utils/date';
-import { readWorkoutTimerSnapshot, resetGlobalWorkoutTimer, writeWorkoutTimerSnapshot } from '../../lib/utils/timer';
-import { buildFreeWorkout, buildRoutineWorkout } from './workoutSessionPreparation';
+import { readWorkoutTimerSnapshot, resetGlobalWorkoutTimer, writeWorkoutTimerSnapshot } from '../../lib/workoutTimerStorage';
+import { buildFreeWorkout, buildRoutineWorkout } from '../../lib/workoutSessionPreparation';
 import { readLocal } from '../../lib/sync/localRepository';
 import { captureSession, isCurrentSession } from '../../lib/sync/session';
 import type { WorkoutSession, WorkoutReadiness } from '../../types';
