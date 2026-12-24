@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { createDefaultNutritionPlanning } from '../../../src/lib/nutritionDefaults';
+import { planningEditorValues } from '../../../src/lib/nutrition/planningDraft';
+import type { KindePlanningDraft } from '../../../src/lib/auth/kindeCandidatePlanningDraft';
 import type { KindeCandidateFitnessRealm, KindeCandidateFitnessSnapshot } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import type { useKindeAccountSession } from '../../../src/contexts/auth/useKindeAccountSession';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
@@ -16,6 +18,13 @@ vi.mock('../../../src/lib/auth/kindeCandidateFitnessRealm', () => ({
 
 registerKindeCandidateFitnessLifecycleFixture();
 
+const planningDraft = (weight: number): KindePlanningDraft => ({
+    initial: { values: { ...planningEditorValues(createDefaultNutritionPlanning(), weight), weight }, submitted: false, dirty: false },
+    hasRetainedInput: false, write: vi.fn(), matchesBasis: () => true, reviewRecovery: vi.fn(),
+    discard: vi.fn(), close: vi.fn(),
+});
+const unconfirmed = { outcome: { kind: 'local-pending' as const, pendingCount: 1 }, draftCleared: false };
+
 describe('React candidate lifecycle: explicit owner access without promoting Kinde to Account Auth', () => {
 
     it('edits and reconciles nutrition planning through the Kinde realm without a legacy writer', async () => {
@@ -28,7 +37,11 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
             ...createDefaultNutritionPlanning(), onDaysCount: 3, weight: 78, notes: 'Prova',
         } } };
         fake.snapshot.mockReturnValueOnce(withWeight).mockReturnValueOnce(saved);
-        fake.submit.mockResolvedValueOnce({ kind: 'local-pending', pendingCount: 1 } as never);
+        const draft = planningDraft(78);
+        const reopened = planningDraft(78);
+        reopened.initial.values.notes = 'Prova';
+        fake.openPlanningDraft.mockResolvedValueOnce(draft).mockResolvedValue(reopened);
+        fake.savePlanningDraft.mockResolvedValueOnce(unconfirmed);
         vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         function Candidate({ session }: { session: ReturnType<typeof useKindeAccountSession> }) {
             const realm = useKindeCandidateFitnessLifecycle({ session, enabled: true });
@@ -49,24 +62,23 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         fireEvent.click(screen.getByRole('button', { name: 'Salva pianificazione' }));
 
         await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Salvataggio online non confermato'));
-        expect(fake.submit).toHaveBeenCalledExactlyOnceWith({
-            type: 'nutrition-planning.replace',
-            value: expect.objectContaining({ onDaysCount: 3, weight: 78, notes: 'Prova' }),
-            origin: 'user-edited',
-        });
+        expect(draft.write).toHaveBeenLastCalledWith(expect.objectContaining({ onDaysCount: '3', weight: 78, notes: 'Prova' }));
+        expect(fake.savePlanningDraft.mock.calls.map(([saved]) => saved)).toEqual([draft]);
+        expect(fake.submit).not.toHaveBeenCalled();
         expect(screen.queryByRole('button', { name: 'Salva pianificazione' })).toBeNull();
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Verifica salvataggio' })); });
         expect(await screen.findByDisplayValue('Prova')).toBeDefined();
         expect(screen.queryByRole('status')).toBeNull();
         expect(fake.refresh).toHaveBeenCalledTimes(1);
-        expect(fake.submit).toHaveBeenCalledTimes(1);
+        expect(fake.savePlanningDraft).toHaveBeenCalledTimes(1);
         await act(async () => { rerender(<Candidate session={confirmed(2)} />); });
         expect(screen.queryByRole('status')).toBeNull();
         expect(screen.queryByRole('textbox', { name: /Note/ })).toBeNull();
     });
 
     it('keeps planning locally pending when D1 has not acknowledged its journal', async () => {
-        const pendingSubmit = vi.fn(async () => ({ kind: 'local-pending' as const, pendingCount: 1 }));
+        const draft = planningDraft(78);
+        const savePlanningDraft = vi.fn(async () => unconfirmed);
         const localSnapshot: KindeCandidateFitnessSnapshot = {
             ...snapshot,
             data: {
@@ -80,22 +92,19 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         // The parent lifecycle independently covers its unmount/recheck transition.
         const realm = {
             state: { phase: 'ready', view: confirmed().view, snapshot: localSnapshot, hasPendingJournal: false },
-            submit: pendingSubmit,
+            openPlanningDraft: async () => draft, savePlanningDraft,
             captureEditWitness: () => ({ owner, isCurrent: () => true }),
         } as unknown as ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 
         render(<KindeCandidateNutritionPlanning realm={realm} />);
-        fireEvent.change(screen.getByRole('textbox', { name: /Note/ }), {
+        fireEvent.change(await screen.findByRole('textbox', { name: /Note/ }), {
             target: { value: 'Solo sul dispositivo' },
         });
         fireEvent.click(screen.getByRole('button', { name: 'Salva pianificazione' }));
 
         expect(await screen.findByText('Salvataggio online non confermato')).toBeDefined();
-        expect(pendingSubmit).toHaveBeenCalledExactlyOnceWith({
-            type: 'nutrition-planning.replace',
-            value: expect.objectContaining({ weight: 78, notes: 'Solo sul dispositivo' }),
-            origin: 'user-edited',
-        });
+        expect(draft.write).toHaveBeenLastCalledWith(expect.objectContaining({ weight: 78, notes: 'Solo sul dispositivo' }));
+        expect(savePlanningDraft).toHaveBeenCalledExactlyOnceWith(draft);
     });
 
     it('never publishes a stale view after a terminal D1 failure', async () => {

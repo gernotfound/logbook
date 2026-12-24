@@ -6,12 +6,11 @@ const ui = vi.hoisted(() => ({
     showConfirm: vi.fn(),
     showAlert: vi.fn(),
     showPasswordPrompt: vi.fn(),
-    currentUser: null as { uid: string } | null,
     isGuest: true,
 }));
 
 vi.mock('../../../src/hooks/useAuth', () => ({
-    useAuth: () => ({ currentUser: ui.currentUser, isGuest: ui.isGuest, logout: ui.logout }),
+    useAuth: () => ({ isGuest: ui.isGuest, logout: ui.logout }),
 }));
 vi.mock('../../../src/store/useDialogStore', () => ({
     useDialogStore: (selector: (state: typeof ui) => unknown) => selector(ui),
@@ -25,7 +24,6 @@ import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../.
 
 beforeEach(() => {
     vi.clearAllMocks();
-    ui.currentUser = null;
     ui.isGuest = true;
     localStorage.clear();
     localStorage.setItem('logbook_is_guest', 'true');
@@ -48,14 +46,10 @@ describe('Settings guest boundary', () => {
         view.unmount();
     });
 
-    it('does not expose local deletion to an account-shaped or unbound identity', () => {
+    it('does not expose local deletion outside guest mode', () => {
         const onDeleteAccount = vi.fn();
-        ui.currentUser = { uid: 'legacy-account' };
-        const view = render(<AccountSettingsTab onDeleteAccount={onDeleteAccount} />);
-        expect(screen.queryByRole('button', { name: 'Elimina dati locali' })).toBeNull();
-        ui.currentUser = null;
         ui.isGuest = false;
-        view.rerender(<AccountSettingsTab onDeleteAccount={onDeleteAccount} />);
+        const view = render(<AccountSettingsTab onDeleteAccount={onDeleteAccount} />);
         expect(screen.queryByRole('button', { name: 'Elimina dati locali' })).toBeNull();
         expect(onDeleteAccount).not.toHaveBeenCalled();
         view.unmount();

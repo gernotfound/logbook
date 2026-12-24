@@ -36,6 +36,7 @@ export function useArchiveTransfers({ collectSnapshot, enabled }: {
     const handleExportCSV = async () => {
         if (!enabled) return;
         const session = captureSession();
+        if (!isCurrentSession(session)) return;
         const state = useAppStore.getState();
         const userData = state.userData;
         if (!userData || state.dataOwner !== session.owner) return;
@@ -52,6 +53,7 @@ export function useArchiveTransfers({ collectSnapshot, enabled }: {
     const handleExportShare = async (options?: { exportLibrary?: boolean | string[], exportRoutines?: boolean | string[], exportTrainingCycles?: boolean | string[] }) => {
         if (!enabled) return;
         const session = captureSession();
+        if (!isCurrentSession(session)) return;
         const state = useAppStore.getState();
         const userData = state.userData;
         if (!userData || state.dataOwner !== session.owner) return;
@@ -72,6 +74,7 @@ export function useArchiveTransfers({ collectSnapshot, enabled }: {
         if (exportBusy.current) return;
         if (!enabled) return;
         const session = captureSession();
+        if (!isCurrentSession(session)) return;
         const state = useAppStore.getState();
         if (state.userData !== null && state.dataOwner !== session.owner) {
             await showAlert('Esportazione bloccata: i dati in memoria appartengono a una sessione diversa.');
@@ -124,6 +127,7 @@ export function useArchiveTransfers({ collectSnapshot, enabled }: {
         if (!file || importBusy.current) return;
         if (!enabled) return;
         const session = captureSession();
+        if (!isCurrentSession(session)) return;
         importBusy.current = true;
         setImportingData(true);
         try {

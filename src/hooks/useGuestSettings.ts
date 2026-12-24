@@ -4,14 +4,6 @@ import { useArchiveTransfers } from './useArchiveTransfers';
 import { useDialogStore } from '../store/useDialogStore';
 import { captureSession, isCurrentSession } from '../lib/sync/session';
 import { collectDeviceBackupSnapshot } from '../lib/db/deviceBackupSnapshot';
-import type { UserData } from '../types';
-
-async function collectGuestSnapshot(fallback: UserData) {
-    if (captureSession().owner !== 'guest') {
-        throw new Error('Il backup della modalità locale non può accedere a un account.');
-    }
-    return collectDeviceBackupSnapshot(fallback);
-}
 
 export function useGuestAccountActions() {
     const { isGuest, logout } = useAuth();
@@ -50,7 +42,7 @@ export function useGuestSettings() {
     const { isGuest } = useAuth();
     const account = useGuestAccountActions();
     const transfers = useArchiveTransfers({
-        enabled: isGuest, collectSnapshot: collectGuestSnapshot,
+        enabled: isGuest, collectSnapshot: collectDeviceBackupSnapshot,
     });
     return { ...account, ...transfers };
 }
