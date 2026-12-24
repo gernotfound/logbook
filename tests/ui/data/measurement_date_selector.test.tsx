@@ -339,15 +339,6 @@ describe('Measurement date navigation', () => {
                 expect(Logic.parseDateInput('20/08/2026')).toBe('2026-08-20');
                 expect(Logic.parseDateInput('1/9/2026')).toBe('2026-09-01');
             });
-
-            it('T2.3.7: getCalendarMonthGrid creates calendar matrix with valid week structure', () => {
-                const grid = Logic.getCalendarMonthGrid(2026, 7); // August 2026 (zero-based month)
-                expect(Array.isArray(grid)).toBe(true);
-                expect(grid.length).toBe(42);
-                expect(grid.filter(day => day.isCurrentMonth)).toHaveLength(31);
-                expect(grid[0].dateStr).toBe('2026-07-27');
-                expect(grid[grid.length - 1].dateStr).toBe('2026-09-06');
-            });
         });
     });
 });

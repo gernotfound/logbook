@@ -22,19 +22,19 @@ const optionalPositiveNumber = () =>
 const macroBoostNumber = () =>
     safeNumber(0).pipe(z.number().min(-100)).catch(0);
 
-export const MacroRatioSchema = z.object({
+const MacroRatioSchema = z.object({
     carbsPerKg: nonNegativeNumber(0),
     proPerKg: nonNegativeNumber(0),
     fatPerKg: nonNegativeNumber(0),
 }).passthrough().catch({ carbsPerKg: 0, proPerKg: 0, fatPerKg: 0 }).default({ carbsPerKg: 0, proPerKg: 0, fatPerKg: 0 });
 
-export const MacroBoostSchema = z.object({
+const MacroBoostSchema = z.object({
     carbsPercent: macroBoostNumber(),
     proPercent: macroBoostNumber(),
     fatPercent: macroBoostNumber(),
 }).passthrough().catch({ carbsPercent: 0, proPercent: 0, fatPercent: 0 }).default({ carbsPercent: 0, proPercent: 0, fatPercent: 0 });
 
-export const PartialMacroTargetSchema = z.object({
+const PartialMacroTargetSchema = z.object({
     kcal: optionalNonNegativeNumber(),
     carbs: optionalNonNegativeNumber(),
     pro: optionalNonNegativeNumber(),

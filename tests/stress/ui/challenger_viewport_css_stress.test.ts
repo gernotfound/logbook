@@ -191,122 +191,58 @@ function findSmallNativeInputFontSizes(sourceText: string, fileName: string): st
     return violations;
 }
 
-// These are source-level guards, not proof of browser layout. Actual geometry
-// is covered by e2e/ui/challenger-chat20-browser-geometry.spec.ts.
-describe('Viewport CSS and source conformance', () => {
-    const cssPath = path.resolve(__dirname, '../../../src/styles/global.css');
-    const globalCss = fs.readFileSync(cssPath, 'utf-8');
+// These read the source, they do not measure the page. Real geometry (320px and up, no
+// sideways scrolling, notices above the navigation) is measured in a browser by e2e/ui and e2e/pwa.
+describe('style rules that a browser test would not point at', () => {
+    const src = (file: string) => fs.readFileSync(path.resolve(__dirname, '../../../src', file), 'utf-8');
 
-    describe('1. Global CSS Architecture & Root Overflow Defense', () => {
-        it('1.1: #app-container clips horizontal overflow and stays centered at mobile and desktop widths', () => {
-            // Find #app-container block in global.css
-            const appContainerMatch = globalCss.match(/#app-container\s*\{([^}]+)\}/);
-            expect(appContainerMatch, 'Must define #app-container block in global.css').not.toBeNull();
-            
-            const content = appContainerMatch![1];
-            expect(content).toMatch(/max-width:\s*40rem/);
-            expect(content).toMatch(/margin:\s*0\s+auto/);
-            expect(content).toMatch(/overflow-x:\s*clip/);
-            expect(content).toMatch(/position:\s*relative/);
-            expect(content).toMatch(/min-height:\s*100vh/);
-            expect(globalCss).toMatch(/@media\s*\(min-width:\s*48rem\)\s*\{\s*#app-container\s*\{\s*max-width:\s*48rem/);
-            expect(globalCss).toMatch(/@media\s*\(min-width:\s*64rem\)\s*\{\s*#app-container\s*\{\s*max-width:\s*60rem/);
-        });
-
-        it('1.2: the rendered home grid uses shrinkable columns and a mobile single-column breakpoint', () => {
-            const homeGrid = globalCss.match(/\.home-bento-grid\s*\{([^}]+)\}/);
-            expect(homeGrid, 'Must define the home-bento-grid used by HomeView').not.toBeNull();
-            expect(homeGrid![1]).toMatch(/display:\s*grid/);
-            expect(homeGrid![1]).toMatch(/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
-
-            const mobile = globalCss.match(/@media\s*\(max-width:\s*30rem\)\s*\{\s*\.home-bento-grid\s*\{([^}]+)\}/);
-            expect(mobile, 'Must collapse the actual home grid on narrow screens').not.toBeNull();
-            expect(mobile![1]).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
-
-            const homeDashboard = fs.readFileSync(path.resolve(__dirname, '../../../src/components/Home/HomeDashboard.tsx'), 'utf8');
-            expect(homeDashboard).toContain('className="home-bento-grid"');
-            for (const adapter of ['HomeView', 'KindeCandidateHome']) {
-                const source = fs.readFileSync(path.resolve(__dirname, `../../../src/components/Home/${adapter}.tsx`), 'utf8');
-                expect(source).toContain('<HomeDashboard');
-            }
-        });
-
-        it('1.3: .section-divider and .section-divider-last are defined with proper border, padding and margin', () => {
-            const dividerMatch = globalCss.match(/\.section-divider\s*\{([^}]+)\}/);
-            expect(dividerMatch).not.toBeNull();
-            const dividerProps = dividerMatch![1];
-            expect(dividerProps).toMatch(/border-bottom:\s*1px\s+solid\s+var\(--glass-border\)/);
-            expect(dividerProps).toMatch(/padding-bottom:\s*1\.5rem/);
-            expect(dividerProps).toMatch(/margin-bottom:\s*1\.5rem/);
-
-            const lastDividerMatch = globalCss.match(/\.section-divider-last\s*\{([^}]+)\}/);
-            expect(lastDividerMatch).not.toBeNull();
-            const lastProps = lastDividerMatch![1];
-            expect(lastProps).toMatch(/padding-bottom:\s*1\.5rem/);
-            expect(lastProps).toMatch(/margin-bottom:\s*1\.5rem/);
-        });
-
-        it('1.4: Universal utility flex classes enforce min-width: 0 to prevent flexbox mobile blowouts', () => {
-            const flexClasses = ['.flex', '.flex-col', '.flex-between', '.flex-1', '.flex-2'];
-            for (const cls of flexClasses) {
-                const escaped = cls.replace('.', '\\.');
-                const regex = new RegExp(`${escaped}\\s*\\{([^}]+)\\}`);
-                const match = globalCss.match(regex);
-                expect(match, `Utility class ${cls} must exist in global.css`).not.toBeNull();
-                expect(match![1], `Utility class ${cls} must contain min-width: 0`).toMatch(/min-width:\s*0/);
-            }
-        });
-
-        it('1.5: Input, select, and textarea rules enforce font-size: 16px !important for Safari iOS zoom defense', () => {
-            const inputRules = [...globalCss.matchAll(/input,\s*select,\s*textarea\s*\{([^}]+)\}/g)];
-            expect(inputRules.length).toBeGreaterThan(0);
-            expect(inputRules.some(rule => /font-size:\s*16px\s*!important/.test(rule[1]))).toBe(true);
-        });
+    it('every shared utility class is used by some component', () => {
+        const used = fs.globSync('src/**/*.tsx')
+            .filter(file => !/\.(?:test|spec)\.tsx$/.test(file))
+            .flatMap(file => collectJsxClassTokens(fs.readFileSync(file, 'utf8')));
+        expect(used.length).toBeGreaterThan(0);
+        expect(findOrphanedUtilityClasses(src('styles/utilities.css'), used)).toEqual([]);
     });
 
-    /* =========================================================================
-     * SECTION 2: ADVERSARIAL MULTI-ITEM FLEX ROWS & MIN-WIDTH: 0 VERIFICATION
-     * ========================================================================= */
-    describe('6. Comprehensive Repository-Wide Compliance Audit', () => {
-        it('6.1: shared CSS utilities have declarations and JSX consumers', () => {
-            const requiredUtilities = [
-                '.p-8',
-                '.p-12',
-                '.pb-10',
-                '.mt-15',
-                '.mt-20',
-                '.mb-15',
-                '.gap-6',
-                '.gap-10'
-            ];
+    it('form fields are at least 16px, or iPhones zoom the page when they are touched', () => {
+        const css = src('styles/global.css');
+        expect([...css.matchAll(/input,\s*select,\s*textarea\s*\{([^}]+)\}/g)]
+            .some(rule => /font-size:\s*16px\s*!important/.test(rule[1]))).toBe(true);
+        const violations = fs.globSync('src/components/**/*.{ts,tsx}')
+            .flatMap(file => findSmallNativeInputFontSizes(fs.readFileSync(file, 'utf-8'), file));
+        expect(violations).toEqual([]);
+    });
 
-            const used = fs.globSync('src/**/*.tsx')
-                .filter((file) => !/\.(?:test|spec)\.tsx$/.test(file))
-                .flatMap((file) => collectJsxClassTokens(fs.readFileSync(file, 'utf8')));
+    it('stacks saving notice, error notice, navigation, legal pages and dialogs in this order', () => {
+        const css = src('styles/global.css');
+        const layer = (text: string, pattern: RegExp) => Number(pattern.exec(text)?.[1]);
+        const legal = ['PrivacyPolicy', 'TermsAndConditions'].map(page => layer(src(`pages/${page}.tsx`), /zIndex:\s*(\d+)/));
+        const layers = [
+            layer(css, /\.sync-indicator\s*\{[^}]*z-index:\s*(\d+)/),
+            layer(css, /\.sync-error-toast\s*\{[^}]*z-index:\s*(\d+)/),
+            layer(css, /\.bottom-nav\s*\{[^}]*z-index:\s*(\d+)/),
+            Math.min(...legal), layer(src('components/UI/GlobalDialog.tsx'), /zIndex:\s*(\d+)/),
+        ];
+        expect(layers.every(Number.isFinite)).toBe(true);
+        layers.slice(1).forEach((value, index) => expect(value).toBeGreaterThan(layers[index]));
+        expect(layers.at(-1)).toBeGreaterThan(Math.max(...legal));
+        expect(css).toMatch(/\.sync-indicator\s*\{[^}]*pointer-events:\s*none/);
+    });
 
-            const css = fs.readFileSync(path.resolve(__dirname, '../../../src/styles/utilities.css'), 'utf8');
-            const declared = new Set(declaredUtilityClasses(css));
-            for (const util of requiredUtilities) {
-                expect(declared.has(util.slice(1)), 'Missing active utility class ' + util + ' in utilities.css').toBe(true);
-                expect(used.includes(util.slice(1)), 'Orphan utility ' + util + ': no JSX consumer').toBe(true);
-            }
-
-            expect(findOrphanedUtilityClasses(css, used)).toEqual([]);
-        });
-
-        it('6.1b: distinguishes p-10 from gap-10 and ignores commented-out JSX', () => {
+    describe('the checks above', () => {
+        it('distinguishes p-10 from gap-10 and ignores commented-out JSX', () => {
             const css = '.p-10 { padding: .625rem; }\n.gap-10 { gap: .625rem; }';
             const markup = '<div className="gap-10" />;\n// <div className="p-10" />';
             expect(findOrphanedUtilityClasses(css, collectJsxClassTokens(markup))).toEqual(['p-10']);
             expect(findOrphanedUtilityClasses(css, collectJsxClassTokens('<div className="gap-10 p-10" />'))).toEqual([]);
         });
 
-        it('6.1c: recognizes a class assembled by a JSX expression', () => {
+        it('recognizes a class assembled by a JSX expression', () => {
             const markup = "<button className={'nav-item ' + (active ? 'active' : '')} />";
             expect(findOrphanedUtilityClasses('.nav-item { display: block; }', collectJsxClassTokens(markup))).toEqual([]);
         });
 
-        it('6.1d: ignores CSS declarations in comments and class names used only as conditions', () => {
+        it('ignores CSS declarations in comments and class names used only as conditions', () => {
             const css = '/*\n.p-10 { padding: 1rem; }\n*/\n.gap-10 { gap: .625rem; }';
             const conditional = "<div className={mode === 'p-10' ? 'gap-10' : 'gap-10'} />";
             expect(findOrphanedUtilityClasses(css, collectJsxClassTokens(conditional))).toEqual([]);
@@ -316,7 +252,7 @@ describe('Viewport CSS and source conformance', () => {
             expect(findOrphanedUtilityClasses(uncommented, collectJsxClassTokens(conditional))).toEqual(['p-10']);
         });
 
-        it('6.1e: does not count arguments, discarded expressions or partial names as CSS users', () => {
+        it('does not count arguments, discarded expressions or partial names as CSS users', () => {
             const css = '.p-10 { padding: .625rem; }\n.gap-10 { gap: .625rem; }';
             const markup = [
                 "<div className={'p-10' + '-disabled'} />",
@@ -327,7 +263,7 @@ describe('Viewport CSS and source conformance', () => {
             expect(findOrphanedUtilityClasses(css, collectJsxClassTokens(markup))).toEqual(['p-10']);
         });
 
-        it('6.1f: recognizes whole utility tokens in conditional concatenation and joined arrays', () => {
+        it('recognizes whole utility tokens in conditional concatenation and joined arrays', () => {
             const css = '.nav-item { display: block; }\n.gap-10 { gap: .625rem; }';
             const markup = [
                 "<button className={'nav-item ' + (active ? 'active' : '')} />",
@@ -336,63 +272,12 @@ describe('Viewport CSS and source conformance', () => {
             expect(findOrphanedUtilityClasses(css, collectJsxClassTokens(markup))).toEqual([]);
         });
 
-        it('6.1g: tracks class selectors with pseudo-classes but not commented rules', () => {
+        it('tracks class selectors with pseudo-classes but not commented rules', () => {
             const css = '/* .unused:hover { color: red; } */\n.gap-10:hover { gap: .625rem; }';
             expect(declaredUtilityClasses(css)).toEqual(['gap-10']);
         });
 
-        it('6.2: refactored views retain visible section separation', () => {
-            const filesToCheck = [
-                'src/components/Settings/AccountSettingsTab.tsx',
-                'src/components/Settings/PrivacySettingsTab.tsx',
-                'src/components/Settings/ExportSettingsTab.tsx',
-                'src/components/Settings/StorageDiagnostics.tsx',
-                'src/components/Training/planning/TrainingPlanningOverview.tsx',
-                'src/components/Training/TrainingSessionSetupView.tsx',
-                'src/components/Nutrition/NutritionMealsForm.tsx',
-                'src/components/Nutrition/NutritionFoodArchiveForm.tsx',
-                'src/components/Data/DataMeasurements.tsx',
-                'src/components/Data/DataSleep.tsx',
-                'src/components/Data/DataBiometry.tsx',
-                'src/components/Training/session/SessionExerciseCard.tsx'
-            ];
-
-            for (const relPath of filesToCheck) {
-                const absPath = path.resolve(__dirname, '../../..', relPath);
-                expect(fs.existsSync(absPath), `File ${relPath} must exist`).toBe(true);
-                const fileContent = fs.readFileSync(absPath, 'utf-8');
-                expect(
-                    /section-divider|tracking-panel|settings-system-card|settings-detail-card|settings-detail-list|settings-toggle-card|planning-active-card|planning-cycle-archive/.test(fileContent),
-                    `File ${relPath} should utilize a divider or panel surface`
-                ).toBe(true);
-            }
-        });
-
-        it('6.2a: both training planning controllers mount the shared overview', () => {
-            for (const relPath of [
-                'src/components/Training/planning/TrainingPlanning.tsx',
-                'src/components/Training/KindeCandidateTrainingCycles.tsx',
-            ]) {
-                const source = fs.readFileSync(path.resolve(__dirname, '../../..', relPath), 'utf-8');
-                expect(source, relPath).toMatch(/<TrainingPlanningOverview\s/);
-            }
-        });
-
-        it('6.3: native form controls do not declare a static inline fontSize below 16px', () => {
-            function walkDir(dir: string): string[] {
-                return fs.readdirSync(dir).flatMap(entry => {
-                    const file = path.join(dir, entry);
-                    if (fs.statSync(file).isDirectory()) return walkDir(file);
-                    return /\.tsx?$/.test(file) ? [file] : [];
-                });
-            }
-
-            const violations = walkDir(path.resolve(__dirname, '../../../src/components'))
-                .flatMap(file => findSmallNativeInputFontSizes(fs.readFileSync(file, 'utf-8'), file));
-            expect(violations).toEqual([]);
-        });
-
-        it('6.4: detects numeric JSX fonts as well as px/rem strings without flagging safe sizes', () => {
+        it('detects numeric JSX fonts as well as px/rem strings without flagging safe sizes', () => {
             const jsx = [
                 '<div>',
                 '  <input style={{ fontSize: 12 }} />',
@@ -406,4 +291,5 @@ describe('Viewport CSS and source conformance', () => {
             expect(findSmallNativeInputFontSizes(jsx, 'fixture.tsx')).toHaveLength(4);
             expect(findSmallNativeInputFontSizes('<input style={{ fontSize: "1rem" }} />', 'safe.tsx')).toEqual([]);
         });
-    });});
+    });
+});

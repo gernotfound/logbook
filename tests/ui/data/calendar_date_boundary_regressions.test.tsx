@@ -1,4 +1,4 @@
-import { describe, test, expect } from 'vitest';
+import { describe, test, expect, vi } from 'vitest';
 import { Logic } from '../../../src/lib/logic';
 
 describe('Calendar date and midnight boundaries', () => {
@@ -21,12 +21,26 @@ describe('Calendar date and midnight boundaries', () => {
       expect(Logic.getLocalDateString(leapFeb)).toBe('2028-02-29');
     });
 
-    test('Logic.getCalendarMonthGrid generates correct days for month transitions', () => {
-      const gridDec = Logic.getCalendarMonthGrid(2026, 11); // December 2026
-      expect(gridDec.length).toBeGreaterThanOrEqual(35);
-      expect(gridDec.some(cell => cell.dateStr === '2026-12-31')).toBe(true);
+    test.each([2026, 2028])('every month of %i is shown in whole weeks, Monday to Sunday, without gaps', year => {
+        const addDays = (date: string, days: number) => new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
+        for (let month = 0; month < 12; month++) {
+            const grid = Logic.getCalendarMonthGrid(year, month);
+            const prefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
+            const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+            expect([35, 42]).toContain(grid.length);
+            expect(new Date(grid[0].dateStr).getUTCDay()).toBe(1);
+            expect(grid.map(day => day.dateStr)).toEqual(grid.map((_, index) => addDays(grid[0].dateStr, index)));
+            expect(grid.map(day => day.dayNum)).toEqual(grid.map(day => Number(day.dateStr.slice(-2))));
+            expect(grid.filter(day => day.isCurrentMonth).map(day => day.dateStr))
+                .toEqual(Array.from({ length: daysInMonth }, (_, index) => prefix + String(index + 1).padStart(2, '0')));
+        }
+    });
 
-      const gridJan = Logic.getCalendarMonthGrid(2027, 0); // January 2027
-      expect(gridJan.some(cell => cell.dateStr === '2027-01-01')).toBe(true);
+    test('the calendar marks only today', () => {
+        vi.useFakeTimers({ now: new Date(2026, 7, 31, 23, 59) });
+        try {
+            expect(Logic.getCalendarMonthGrid(2026, 7).filter(day => day.isToday).map(day => day.dateStr)).toEqual(['2026-08-31']);
+            expect(Logic.getCalendarMonthGrid(2026, 5).some(day => day.isToday)).toBe(false);
+        } finally { vi.useRealTimers(); }
     });
 });

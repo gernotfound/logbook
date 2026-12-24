@@ -258,23 +258,6 @@ describe('Logic Library Tests', () => {
         expect(nowStr).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     });
 
-    it('getCalendarMonthGrid: creates a valid grid starting from Monday with at least 35 cells', () => {
-        // August 2026 (month 7)
-        const grid = Logic.getCalendarMonthGrid(2026, 7);
-        expect(grid.length).toBeGreaterThanOrEqual(35);
-        expect(grid.length % 7).toBe(0);
-
-        // Ensure days have valid structure
-        const firstCell = grid[0];
-        expect(firstCell).toHaveProperty('dayNum');
-        expect(firstCell).toHaveProperty('dateStr');
-        expect(firstCell).toHaveProperty('isCurrentMonth');
-        expect(firstCell).toHaveProperty('isToday');
-
-        // Check that dates are sequential
-        expect(firstCell.dateStr).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    });
-
     it('formatItalianDate: formats ISO string or Date to DD/MM/YYYY', () => {
         expect(Logic.formatItalianDate('2026-08-08')).toBe('08/08/2026');
         expect(Logic.formatItalianDate('08/08/2026')).toBe('08/08/2026');

@@ -8,7 +8,6 @@ import { useDialogStore } from '../../../store/useDialogStore';
 import { sessionSetHasMeaningfulData } from '../../../lib/workoutSetData';
 import { captureCurrentSessionCheck } from '../../../lib/sync/session';
 import type { SessionSetRowProps } from './sessionSetRowTypes';
-export type { SessionSetRowProps } from './sessionSetRowTypes';
 
 const SessionSetRowInner: React.FC<SessionSetRowProps> = ({
     set: s,
@@ -83,6 +82,6 @@ const SessionSetRowInner: React.FC<SessionSetRowProps> = ({
 
 // The parent passes stable action references so memo can compare callbacks, too.
 // A replaced handler must never remain stale on an otherwise unchanged set.
-export const SessionSetRow = React.memo(SessionSetRowInner);
+const SessionSetRow = React.memo(SessionSetRowInner);
 
 export default SessionSetRow;
