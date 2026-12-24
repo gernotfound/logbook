@@ -5,7 +5,7 @@ import { useAppStore } from '../../../src/store/useAppStore';
 import { storageOwner } from '../../../src/lib/sync/session';
 import { deviceKey, protectedDeviceKey } from '../../../src/lib/sync/deviceStorage';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
-import { readFencedDatedDraft, readFencedDatedDraftImage, writeFencedDatedDraft } from '../../../src/lib/sync/datedDraftEpoch';
+import { readFencedDatedDraftImage, writeFencedDatedDraft } from '../../../src/lib/sync/datedDraftEpoch';
 import {
     createDatedWriterIntentName, readDatedWriterEvidence, writeDatedWriterIntent,
 } from '../../../src/lib/sync/datedDraftWriterIntent';
@@ -50,7 +50,7 @@ it('recovers several sequential dated edits across React remounts without confus
     expect(confirmed.result.current.weight).toBe('77');
     await act(async () => { await confirmed.result.current.calculateAndSave(); });
     expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(readFencedDatedDraft(name, owner)).toBeNull();
+    expect(readFencedDatedDraftImage(name, owner).values).toBeNull();
     expect(readDatedWriterEvidence(owner, name)).toEqual([]);
     expect(names.every(x => localStorage.getItem(protectedDeviceKey(x, owner)) === null)).toBe(true);
     expect(localStorage.getItem(protectedDeviceKey(name, owner))).toMatch(/^tlb-sealed:v1:/);
@@ -201,7 +201,7 @@ it('preserves a mounted old editor\'s next edit when a second confirmed form con
     act(() => confirmer.result.current.setWeight('76'));
     await act(async () => { await confirmer.result.current.calculateAndSave(); });
     expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(readFencedDatedDraft(name, owner)).toBeNull();
+    expect(readFencedDatedDraftImage(name, owner).values).toBeNull();
     expect(readDatedWriterEvidence(owner, name)).toHaveLength(0);
     const tombstone = localStorage.getItem(protectedDeviceKey(name, owner));
     expect(tombstone).toMatch(/^tlb-sealed:v1:/);
@@ -216,7 +216,7 @@ it('preserves a mounted old editor\'s next edit when a second confirmed form con
     expect(newWitness.values.weight).toBe('77');
     expect(localStorage.getItem(protectedDeviceKey(newWitness.name, owner))).toMatch(/^tlb-sealed:v1:/);
     expect(localStorage.getItem(deviceKey(newWitness.name, owner))).toBeNull();
-    expect(readFencedDatedDraft(name, owner)).toBeNull();
+    expect(readFencedDatedDraftImage(name, owner).values).toBeNull();
     expect(localStorage.getItem(protectedDeviceKey(name, owner))).toBe(tombstone);
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
     expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
@@ -281,7 +281,7 @@ it('advances the observed image after consecutive edits and clears only its own 
 
     await act(async () => { await hook.result.current.calculateAndSave(); });
     expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(readFencedDatedDraft(name, owner)).toBeNull();
+    expect(readFencedDatedDraftImage(name, owner).values).toBeNull();
     expect(readFencedDatedDraftImage(name, owner).raw).toContain('"values":null');
     expect(localStorage.getItem(sealedKey)).toMatch(/^tlb-sealed:v1:/);
     expect(localStorage.getItem(sealedKey)).not.toBe(secondCiphertext);
@@ -307,7 +307,7 @@ it('allows the same mounted form to edit again after a confirmed save and retain
     expect(deletedCiphertext).toMatch(/^tlb-sealed:v1:/);
 
     act(() => hook.result.current.setWeight('76'));
-    expect(readFencedDatedDraft(name, owner)?.weight).toBe('76');
+    expect(readFencedDatedDraftImage(name, owner).values?.weight).toBe('76');
     expect(readFencedDatedDraftImage(name, owner).raw).not.toBe(deleted.raw);
     expect(localStorage.getItem(sealedKey)).toMatch(/^tlb-sealed:v1:/);
     expect(localStorage.getItem(sealedKey)).not.toBe(deletedCiphertext);

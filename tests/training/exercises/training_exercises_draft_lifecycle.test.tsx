@@ -4,7 +4,7 @@ import { useAppStore } from '../../../src/store/useAppStore';
 import { useTrainingExercises } from '../../../src/hooks/useTrainingExercises';
 import type { Exercise } from '../../../src/types';
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
-import { readWorkoutRecoveryDraft, writeWorkoutRecoveryDraft } from '../../../src/lib/sync/workoutRecoveryDraft';
+import { readWorkoutRecoveryDraftImage, writeWorkoutRecoveryDraft } from '../../../src/lib/sync/workoutRecoveryDraft';
 import { captureSession, invalidateSession } from '../../../src/lib/sync/session';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 
@@ -43,7 +43,7 @@ describe('Exercise library draft identity and encrypted recovery', () => {
         const sealedKey = protectedDeviceKey('draft_exercise', owner);
         const ciphertext = localStorage.getItem(sealedKey);
         expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
-        expect(readWorkoutRecoveryDraft('draft_exercise', owner)).toMatchObject(draft);
+        expect(readWorkoutRecoveryDraftImage('draft_exercise', owner).value).toMatchObject(draft);
         expect(localStorage.getItem(deviceKey('draft_exercise', owner))).toBeNull();
 
         const { result } = renderHook(() => useTrainingExercises());

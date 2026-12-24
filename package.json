@@ -1,7 +1,7 @@
 {
   "name": "logbook",
   "private": true,
-  "version": "3.0.29",
+  "version": "3.0.30",
   "type": "module",
   "packageManager": "npm@11.21.0",
   "engines": {
@@ -25,7 +25,6 @@
     "lint:baseline:update": "node scripts/check-lint-baseline.mjs --update",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:ci": "npm run test",
     "test:stress": "vitest run --config vitest.stress.config.ts",
     "test:fuzz": "vitest run --config vitest.fuzz.config.ts",
     "test:hardening": "vitest run --config vitest.hardening.config.ts",
