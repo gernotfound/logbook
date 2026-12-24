@@ -139,14 +139,9 @@
   margin-top: .5rem;
 }
 
-.session-rotation-list,
 .session-routine-list {
   gap: .5rem;
   min-width: 0;
-}
-
-.session-rotation-list {
-  margin-top: .625rem;
 }
 
 .session-archive-section {

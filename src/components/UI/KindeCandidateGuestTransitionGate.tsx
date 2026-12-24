@@ -352,6 +352,13 @@ export function KindeCandidateGuestTransitionGate({
             <h2 id="guest-kinde-candidate-title">Crea il tuo account</h2>
             <p>Crea un account per trasferire i progressi salvati su questo dispositivo.
                 Il diario ospite resta sul dispositivo finché il trasferimento non è confermato.</p>
+            {ready && !needsReload && (
+                <p>Da questa modalità puoi avviare soltanto una nuova registrazione.
+                    Se hai già un account, i progressi ospite non saranno importati automaticamente.
+                    Per accedere, senza codice invito, torna alla modalità locale e scegli Esci:
+                    i dati ospite saranno eliminati da questo dispositivo, quindi esporta prima
+                    quelli che vuoi conservare.</p>
+            )}
             {!invited && !needsReload && !transferStep && (
                 <KindeInviteGate key={inviteRefusal} refusal={inviteRefusal} onAccepted={() => {
                     setInviteRefusal(null);
@@ -360,8 +367,6 @@ export function KindeCandidateGuestTransitionGate({
             )}
             {ready && invited && !needsReload && (
                 <div>
-                    <p>Da questa modalità puoi avviare soltanto una nuova registrazione.
-                        Se hai già un account, i progressi ospite non saranno importati automaticamente.</p>
                     <label className="auth-registration-adult">
                         <input type="checkbox" checked={confirmedAdultForRegistration}
                             onChange={event => setConfirmedAdultForRegistration(event.target.checked)} />

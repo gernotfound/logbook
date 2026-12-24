@@ -3,7 +3,7 @@ import { submitInviteCode, type InviteRefusal, type InviteResult } from '../../l
 
 const REFUSAL: Record<InviteRefusal, string> = {
     richiesto: 'Il codice non è più valido su questo dispositivo. Inseriscilo di nuovo.',
-    'non-associato': 'Con queste credenziali non esiste ancora un account TheLogBook. Per crearlo inserisci un codice invito non ancora usato, poi riprova.',
+    'non-associato': 'Con queste credenziali non esiste ancora un account TheLogBook. Per crearlo inserisci un codice invito non ancora usato, poi riprova. Se hai già un account, accedi con le credenziali con cui lo hai creato.',
 };
 const FAILURE: Record<Exclude<InviteResult, 'accepted'>, string> = {
     rejected: 'Codice non valido. Controlla di averlo scritto correttamente.',

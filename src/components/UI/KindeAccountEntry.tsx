@@ -312,7 +312,10 @@ function KindeAccountEntryView({
                                 if (authMode !== 'login' && !confirmedAdultForRegistration) return;
                                 const shortcut = startupDestination === 'training' || startupDestination === 'nutrition'
                                     ? startupDestination : undefined;
-                                void signIn(authMode, shortcut);
+                                // Kinde still remembers the refused identity: without a code
+                                // for it, the only useful login is with another one.
+                                const otherAccount = authMode === 'login' && inviteRefusal === 'non-associato' && !invited;
+                                void signIn(otherAccount ? 'other-account' : authMode, shortcut);
                             }}>
                             {authMode === 'login' ? 'Accedi al tuo account' : 'Crea account'}
                         </button>

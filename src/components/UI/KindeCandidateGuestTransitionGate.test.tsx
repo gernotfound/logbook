@@ -67,6 +67,8 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         mount();
         await candidateDialog();
         expect(screen.queryByRole('button', { name: 'Crea un account' })).toBeNull();
+        // Whoever already has an account learns that the code is not for them.
+        expect(screen.getByText(/Per accedere, senza codice invito/)).toBeTruthy();
         fireEvent.change(screen.getByLabelText('Codice invito'), { target: { value: 'ABCD-EFGH-JKMN' } });
         fireEvent.click(screen.getByRole('button', { name: 'Continua' }));
         expect(await screen.findByRole('button', { name: 'Crea un account' })).toBeTruthy();

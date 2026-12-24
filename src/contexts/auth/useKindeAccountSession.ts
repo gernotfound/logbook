@@ -456,7 +456,7 @@ export function useKindeAccountSession({
         }
     };
 
-    const signIn = (mode: 'login' | 'register' = 'login', shortcut?: 'training' | 'nutrition') => {
+    const signIn = (mode: 'login' | 'register' | 'other-account' = 'login', shortcut?: 'training' | 'nutrition') => {
         if (!canAct() || (view.phase !== 'signed-out' && !(identityOnly && view.phase === 'unavailable'))) return;
         try {
             if (view.phase === 'signed-out' && !observed.current?.stillCurrent()) {

@@ -6,7 +6,7 @@ import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentit
 import { readKindeCandidateAccess, revokeKindeCandidateSession, submitKindeHostedSignIn } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
 
-// The device already passed the invite page; KindeInviteGate.test.tsx covers it.
+// The device already accepted an invite code; KindeInviteGate.test.tsx covers it.
 beforeEach(() => localStorage.setItem('logbook_invite_entered', 'true'));
 
 describe('Kinde candidate entry: identity and verified consent', () => {

@@ -10,8 +10,6 @@ const origin = assertLoopbackE2eUrl(process.env.LOGBOOK_TEST_URL || 'http://127.
 /** A standalone, disposable on-disk browser profile: the test can restart Chromium after a crash. */
 async function openIsolatedProfile(directory: string): Promise<BrowserContext> {
   const context = await chromium.launchPersistentContext(directory, { headless: true, baseURL: origin });
-  // The device already passed the invite page.
-  await context.addInitScript(() => localStorage.setItem('logbook_invite_entered', 'true'));
   await context.route('**/*', route => {
     try {
       if (new URL(route.request().url()).origin === origin) return route.continue();

@@ -115,7 +115,7 @@ void test('one code admits one account, which can come back from another device'
   assert.match(owner, /^k_/);
   assert.equal((await operator({ azione: 'revoca', numero: 1 })).esito, 'non-revocabile');
 
-  // Same person, second device: the same code opens the page again.
+  // Same person, second device, with the code still at hand.
   assert.equal((await login(await cookieFor(codice), START)).headers.get('location'), ORIGIN + '/');
 
   f.setSubject('kp_somebody_else_12345');
