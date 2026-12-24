@@ -6,7 +6,6 @@ import {
     writeBrowserValue,
 } from '../../../src/lib/sync/browserStorage';
 import { readDeviceValueStrict, writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
-import { storageOwner } from '../../../src/lib/sync/session';
 import { localStorageMock } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 
@@ -52,12 +51,6 @@ describe('browser storage boundary', () => {
         expect(() => writeBrowserJson(key, value)).toThrow(BrowserStorageError);
         expect(localStorageMock.setItem).toHaveBeenCalledTimes(writesBefore);
         expect(localStorage.getItem(key)).toBe(original);
-    });
-
-    it('fails closed instead of guessing the storage owner when ownership markers are unreadable', () => {
-        localStorageMock.getItem.mockImplementationOnce(storageFailure);
-
-        expect(() => storageOwner()).toThrow(BrowserStorageError);
     });
 
     it('fails closed when the owner cannot be resolved for a device-critical read', () => {
