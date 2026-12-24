@@ -34,7 +34,7 @@ I sottofile **non sono caricati automaticamente** in tutti gli ambienti: aprirli
 | Storage, versioni, letture cloud, update/reload | [Storage e sync](.agents/rules/storage-and-sync.md) | Crash consistency, cifratura, bozze, account, consenso |
 | Vault device, chiavi cloud, ciphertext e provisioning | [Archivio e cifratura](.agents/rules/secure-storage.md) | Storage, account, consenso |
 | Workout/timer, editor, bozze e testimoni fra schede | [Bozze e stato device](.agents/rules/device-drafts.md) | Storage, cifratura, modello dati, consenso |
-| Nuovi campi, Zod, root e shard mensili | [Modello dati](.agents/rules/data-model-and-zod.md) | Domain Operations, storage, backup, Rules |
+| Nuovi campi, Zod, root e shard mensili | [Modello dati](.agents/rules/data-model-and-zod.md) | Domain Operations, storage, backup |
 | Mutazioni business, reducer e compiler | [Domain Operations](.agents/rules/domain-operations.md) | Modello dati, crash consistency |
 | Backup JSON (solo export), import/export di condivisioni e CSV | [Portabilità](.agents/rules/backup-and-portability.md) | Storage, cifratura, bozze, consenso |
 | Auth, guest→account, logout e cancellazione account | [Ciclo account](.agents/rules/account-lifecycle.md) | Storage, consenso, cifratura |
@@ -157,10 +157,10 @@ Il bump non modifica schema, catalogo o `LEGAL_VERSIONS`.
 Gate locale: `npm run verify:m8`. Su PR: CI canonica, shard, E2E e CodeQL sullo SHA esatto. Rilascio e verifiche Cloudflare sono distinti; dettagli in [Verifica CI](.agents/rules/ci-verification.md).
 
 - **MUST:** registrare l'HEAD candidato prima delle verifiche. Ogni nuovo commit invalida test ed eventuali review del vecchio SHA; subset diagnostici non sostituiscono il gate.
-- **MUST:** non indebolire suite/no-skips, oracle, Emulator, lint/warning baseline, security check, workflow o protezioni GitHub.
+- **MUST:** non indebolire suite/no-skips, oracle, lint/warning baseline, security check, workflow o protezioni GitHub.
 - **MUST:** i test normativi attraversano boundary reali e oracle indipendenti. Il consenso fra agenti non sostituisce evidenze eseguibili.
 - **MUST:** dopo merge autorizzato verificare SHA e CI di `main`, poi separatamente Worker Cloudflare, D1 e smoke pertinenti. Verificare i provider ancora attivi secondo il diff; motivare eventuali skip. Non ripristinare deployment ritirati.
-- **MUST:** non usare Production come sandbox distruttiva. Gli ambienti remoti di test dismessi non vanno ricreati; restano fixture locali, emulatori e CI. Verifiche UI richiedono temi, viewport, overlay e dispositivi pertinenti oppure una limitazione esplicita.
+- **MUST:** non usare Production come sandbox distruttiva. Gli ambienti remoti di test dismessi non vanno ricreati; restano fixture locali e CI. Verifiche UI richiedono temi, viewport, overlay e dispositivi pertinenti oppure una limitazione esplicita.
 - **MUST:** distinguere risultato osservato, ipotesi, test locali, CI PR, merge, CI main, deploy, runtime, configurazioni esterne e rischi residui. Non dichiarare letto, testato o verificato ciò che non è stato osservato.
 - **MUST:** dichiarare COMPLETATO rispetto al perimetro autorizzato solo con analisi, soluzione, regressioni appropriate, gate obbligatori ed eventuali approvazioni effettivamente richieste, senza blocker noti. Se è richiesto il rilascio, servono anche merge, CI main e verifiche Production/runtime applicabili. Se il mandato termina al branch, dichiarare esplicitamente che non è integrato né rilasciato.
 - **MUST:** HANDOFF per blocchi/passaggi: obiettivo, SHA main/branch, PR, diff, contratti, prove, ipotesi escluse, residui. Non richiedere informazioni disponibili. Gate bloccato = PARZIALE/BLOCCATO, branch preservato.

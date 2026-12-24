@@ -26,7 +26,7 @@
 | Envelope in IndexedDB | Commit locale atomico autenticato | Commit remoto o ricevuta cloud |
 | `local-pending` | Per errori di consegna/trasporto serve la prova del batch durevole e riproducibile secondo [Crash consistency](crash-consistency.md); un blocco preliminare del consenso può invece restituire lo stesso status prima di leggere l'envelope | Lo status da solo non prova l'esistenza di pending né l'assenza di una write cloud: il timeout può seguire un commit |
 | Intento cloud confermato | Ricevuta esatta vincolata a ID e hash dell’intento P4 | Integrità di mesi non compresi nella scansione |
-| `replica-fenced` / `update-required` | Integrità o versione non provata | Permesso di reinizializzare o cancellare archivi |
+| `update-required` o errore di integrità | Integrità o versione non provata | Permesso di reinizializzare o cancellare archivi |
 
 **MUST:** non avanzare fra questi stati sulla base di tempo trascorso, segnali UI o sola rete. La prova di commit/ACK e i failure path restano nel contratto specialistico [Crash consistency](crash-consistency.md).
 
@@ -103,7 +103,7 @@ RAW STORAGE
 
 ### Formati supportati e future evoluzioni
 
-Applicare il fresh start di AGENTS. **La replica D1 non deve leggere, tradurre o backfillare dati pre-lancio né adottare vecchi UID, sessioni, KEK/ADK, revisioni di consenso o journal come dati iniziali.** Le fixture di regressione non sono sorgenti dati. Tutti i nuovi writer usano namespace owner-scoped e formati correnti; chiavi globali pre-lancio non sono sorgenti di recupero né target di purge. Non importare backup V1/V2 o migrare Protocol 1/2 ed Envelope 4: il rifiuto conserva gli originali. Recovery dopo crash, consenso e concorrenza della baseline corrente restano obbligatori.
+Applicare il fresh start di AGENTS. **Il server D1 non deve leggere, tradurre o backfillare dati pre-lancio né adottare vecchi UID, sessioni, KEK/ADK, revisioni di consenso o journal come dati iniziali.** Le fixture di regressione non sono sorgenti dati. Tutti i nuovi writer usano namespace owner-scoped e formati correnti; chiavi globali pre-lancio non sono sorgenti di recupero né target di purge. Non importare backup V1/V2 o migrare Protocol 1/2 ed Envelope 4: il rifiuto conserva gli originali. Recovery dopo crash, consenso e concorrenza della baseline corrente restano obbligatori.
 
 Un documento remoto presente senza marker data/sync correnti è incompatibile; non inventare causalità. Ogni documento effettivamente toccato da semantic write porta i marker correnti, senza una scansione dedicata al solo aggiornamento dei marker.
 
@@ -248,22 +248,19 @@ I boundary bulk — bootstrap, trasferimento ospite, import di condivisioni e re
 
 Per lo stato degli intenti e delle ricevute dell'account consultare il [contratto P4](account-online-sync.md).
 
+Lo store dell'ospite restituisce un `SyncResult` (`src/types.ts`). Il realm account usa invece `cloud-acknowledged` (ricevuta verificata) e `local-pending` (intento durevole senza conferma):
+
 | Status | Significato |
 |---|---|
-| `synced` | Tentativo concluso senza pending da consegnare; per un batch account consegnato include conferma remota e ACK locale |
-| `rejected` | `permission-denied`: write rifiutata (autorizzazione, sessione, policy del backend); il client registra il rigetto |
-| `local-pending` | Salvataggio online interrotto o esito ambiguo con operazione completa provata durevole nel journal; oppure blocco preliminare del consenso, senza attestazione implicita di pending. Non concede nuove scritture offline. |
-| `failed` | Errore critico/non sicuro o stato locale incompatibile con un retry affidabile |
+| `synced` | Ospite: archivio cifrato riletto e generazione ancora valida. Non prova una scrittura remota |
+| `local-pending` | Verifica sospesa, per esempio per consenso ospite non scrivibile (`legal-consent-required`). Non è una conferma cloud e non concede scritture offline all'account |
+| `failed` | Errore o stato locale non affidabile |
 
-La classificazione ispeziona solo proprietà proprie degli errori e una catena `cause` limitata. Se restano cause non ispezionate, un codice di rete esterno non basta a classificare l'esito come `local-pending`: serve la prova indipendente del batch ancora durevole, altrimenti l'esito è `failed`. Un `permission-denied` già osservato resta `rejected`, salvo il recupero di un ACK perso con prova indipendente; un rigetto diretto resta sempre `rejected`.
+`update-required` è separato da questi status: indica una versione incompatibile e porta l'intera sessione in fail-closed.
 
-`synced` viene restituito anche per il guest e per un journal già vuoto: da solo non prova una nuova scrittura remota della specifica operazione.
+**MUST:** un salvataggio non confermato non deve mai essere esposto all'utente come riuscito.
 
-`update-required` è intenzionalmente separato da questi status di trasporto: rappresenta incompatibilità di versione e porta l'intera sessione in fail-closed.
-
-**MUST:** una write rifiutata (`rejected`) non deve mai essere esposta all'utente come confermata.
-
-**MUST:** un journal account con dati business non può replicarsi prima di un consenso account valido (`needsLegalUpdate` falso). La sospensione della replica è `local-pending` con motivo `legal-consent-required`, distinto dalla mancanza di rete; eventuali pending già committate restano durevoli; la riapertura segue la riconciliazione trusted e, per pending di una revisione precedente, il recupero separato esplicito previsto da [Consenso salute](health-consent.md). Il consenso della sessione ospite non costituisce consenso dell'account. L'enforcement trusted Worker/D1/Recovery e la revoca server-autorevole richiedono un gate separato e non si considerano risolte da questo controllo client.
+**MUST:** nessun dato business dell'account viene inviato prima di un consenso account valido. Gli intenti già durevoli restano conservati; un cambio di revisione segue la riconciliazione trusted prevista da [Consenso salute](health-consent.md). Il consenso della sessione ospite non costituisce consenso dell'account.
 
 **MUST:** le funzioni di salvataggio devono rigettare se l'accodamento della transazione locale fallisce in maniera critica. Vietato risolvere silenziosamente nel catch.
 
@@ -316,13 +313,11 @@ Gli aggiornamenti PWA sono differibili. Prima del reload: flush delle bozze, att
 
 **MUST (CRITICAL, controllo del reload PWA):** il callback `onNeedReload` di Workbox non deve avviare autonomamente una navigazione quando il nuovo service worker prende il controllo. Soltanto il percorso esplicito dell'utente può ricaricare, dopo attivazione verificata e seconda barriera di persistenza immediatamente prima della navigazione. Un'attivazione lenta non equivale a fallimento; chiudere l'avviso durante l'attesa deve annullare il reload differito, anche se il worker si attiva successivamente. La presa di controllo in altre schede non autorizza a ricaricarle senza i rispettivi controlli di durabilità.
 
-## Merge deterministico (Guest → Cloud)
+## Trasferimento ospite → account
 
-Per il [trasferimento ospite P4](account-online-sync.md) proteggere sorgente ed escrow, confermare l’intero trasferimento e rileggerlo. Un merge locale non prova il completamento né autorizza il fitness.
+Per il [trasferimento ospite P4](account-online-sync.md) proteggere sorgente ed escrow, confermare l’intero trasferimento e rileggerlo. Non esiste un merge fra i due archivi: la destinazione deve essere un account nuovo e vuoto, e una destinazione con dati blocca il trasferimento. Il consenso ospite non autorizza il trattamento account.
 
-La policy business di `mergeUserData()` conserva l'unione deduplicata degli array con ID con priorità guest in collisione, il merge per data/ID dei record giornalieri e i valori scalari guest valorizzati. **Eccezione di sicurezza:** `legalConsent` resta quello dell'account; il guest non autorizza il trattamento account. “Guest wins” non dimostra maggiore recenza: verificare implementazione e test prima di cambiarlo. La pianificazione nutrizionale mantiene il proprio conflitto e le regole di origine in [Modello dati](data-model-and-zod.md).
-
-`pendingConflicts.nutritionPlanning` resta un conflitto di prodotto separato dal generic causal merge e non è cloud-root. Il merge guest adotta questi metadati locali attraverso l'opzione esplicita di `commitLocal`, con la revisione dell'envelope osservato e il guard di sessione verificati nello stesso update IndexedDB. Anche un merge dei soli metadati deve diventare durevole e avanzare la revisione locale, senza inventare sequence, clock o operation cloud. Uno snapshot ordinario conserva invece i conflitti della copia durevole corrente: non può cancellare un'alternativa concorrente o ripristinarne una già risolta.
+`pendingConflicts.nutritionPlanning` è un campo solo locale: se è presente nell'archivio ospite il trasferimento si ferma, e un salvataggio account che lo contiene viene rifiutato. La pianificazione nutrizionale segue le regole di origine in [Modello dati](data-model-and-zod.md).
 
 ## Offline e riconnessione
 
@@ -330,7 +325,7 @@ La policy business di `mergeUserData()` conserva l'unione deduplicata degli arra
 
 - **Guest:** operatività locale offline completa, owner/generazione e consenso locale indipendenti. Nessuna nuova dipendenza da account o rete.
 - **Account:** connessione e readiness trusted per aprire il diario e creare nuove modifiche, anche bozze e import di condivisioni. Disconnessione osservata sospende vista/editor e invalida il permesso di editing; riconnessione richiede nuova prova sessione/consenso/owner e archivio. `navigator.onLine` falso è un rifiuto, vero non prova accessibilità del backend, validità di sessione o ACK. Non promettere rilevazione istantanea di guasti di rete non osservati. Se un salvataggio ammesso online non raggiunge il backend, classificare l'esito con le prove del journal/receipt e sospendere nuovi intenti fino a nuova readiness. Non usare il segnale di rete come prova di assenza di commit.
-- **Durabilità e recovery:** business state e journal cifrato nello stesso commit IndexedDB prima della rete; controllare connessione e fence dentro il commit dei nuovi intenti. Una caduta dopo commit preserva l'intento, le bozze già sigillate, batch immutabile e ricevute. La riconciliazione può essere eseguita solo sotto nuova autorizzazione trusted, usando l'intento esatto; nessuna ripetizione dell'azione utente, ACK fittizio, purge o riscrittura su errore. Restano recuperabili i journal già persistiti dalla baseline precedente, anche quelli creati allora offline. Un eventuale status non-plaintext di salvataggio non concede editing. Revoca locale pending, diritti, erasure, guest handoff e verifica read-only per reload/recovery non sono nuovi intenti fitness.
+- **Durabilità e recovery:** business state e journal cifrato nello stesso commit IndexedDB prima della rete; controllare connessione e fence dentro il commit dei nuovi intenti. Una caduta dopo commit preserva l'intento, le bozze già sigillate, batch immutabile e ricevute. La riconciliazione può essere eseguita solo sotto nuova autorizzazione trusted, usando l'intento esatto; nessuna ripetizione dell'azione utente, ACK fittizio, purge o riscrittura su errore. Nessun recupero di archivi account V5/P3 (fresh start P4). Un eventuale status non-plaintext di salvataggio non concede editing. Revoca locale pending, diritti, erasure, guest handoff e verifica read-only per reload/recovery non sono nuovi intenti fitness.
 - **Account P4, A→B→A:** un nuovo login invalida la sessione precedente; al rientro conservare prove e bozze cifrate, senza reinviare vecchi intenti. Vedi [contratto P4](account-online-sync.md).
 
 ## Gate di regressione

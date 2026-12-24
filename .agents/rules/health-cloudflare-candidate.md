@@ -4,7 +4,7 @@
 
 **Non inferire:** consenso guest, snapshot locale o prova di job non autorizzano il cloud né provano cancellazione completa.
 
-**Autorità:** [Consenso salute](health-consent.md), [`AGENTS.md`](../../AGENTS.md), [Ciclo account](account-lifecycle.md). Per le prove di revoca ed erasure seguire lo scenario GO-2 nel [registro della #1063](https://github.com/gernotfound/logbook/issues/1063#issuecomment-7353479258).
+**Autorità:** [Consenso salute](health-consent.md), [`AGENTS.md`](../../AGENTS.md), [Ciclo account](account-lifecycle.md). Per le prove di revoca ed erasure seguire i [lavori ancora aperti](../../docs/operations/current-guide.md#lavori-ancora-aperti).
 
 **Stato:** contratto Kinde/D1 (nomi candidate storici). Dal cutover del 12/12 la baseline seleziona fitness. Le descrizioni di modalità identity-only e di ingressi chiusi sono checkpoint precedenti o riferimenti alla modalità identity; non autorizzano a cancellare dati Production né attestano il collaudo. Le sezioni datate sono checkpoint; la sezione SEC-3 in fondo prevale sulle precedenti descrizioni limitate alle revisioni 1/2 per la revoca e la riaccettazione; per il rilascio consultare la [guida corrente](../../docs/operations/current-guide.md) e per i gate i [lavori ancora aperti](../../docs/operations/current-guide.md#lavori-ancora-aperti).
 
@@ -143,8 +143,8 @@ variato o uno stato `active` con epoch diversa continuano a fallire chiusi.
 Una risposta `withdrawn` non attesta da sola erasure completa:
 per la finalizzazione occorre la prova SQL esatta, e per il recovery da
 backup resta necessario il guard esterno anti-resurrection CF-08.
-Questi percorsi restano candidati finché Auth/consenso/chiavi e revoca
-sono collaudati sul runtime pubblico previsto.
+Questi percorsi sono montati nella PWA pubblica; il collaudo integrato di
+Auth, consenso, chiavi e revoca resta aperto.
 
 ## Pulizia verificata dell’archivio sanitario locale candidato
 

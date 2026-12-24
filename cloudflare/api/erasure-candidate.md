@@ -45,8 +45,7 @@ cutoff survives an application D1 restore. Only primary terminal evidence
 can advance the independent floor and finish the cutoff's retry record.
 Each tick also reserves at most one due reconciliation. If the primary
 proof is missing or publication fails, the cutoff still blocks rights
-release and a later tick can retry. An unresolved cutoff blocks the
-operator restore census and the API requires both databases before
+release and a later tick can retry. The API requires both databases before
 returning the newer terminal consent generation.
 
 Reissuing `POST /v1/consent/withdraw` while a job is processing returns

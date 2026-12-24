@@ -19,5 +19,3 @@
 - **Trasferimento ospite.** Solo verso una nuova registrazione legata all’intento originale, mai al semplice login. Proteggere copia ospite ed escrow. Per dati trasferiti: ricevuta autentica e rilettura verificata; per ospite vuoto: prova del vuoto, senza ricevuta fittizia. Stato incompleto, divergenza o perdita della risposta non autorizzano reinvio fra sessioni né purge. Dopo receipt, rilettura verificata e sorgente ancora quella trasferita, ritirare soltanto quella copia ospite; escrow e prove account restano. Dettagli nel contratto P4.
 - **Scritture e revoca.** Il server P4 è autorevole. Applicare guard e limiti della singola route; un timeout o un 429 non è una ricevuta. Conservare le bozze precedenti cifrate e in silenzio. Revoca salute, esportazione diritti e cancellazione account sono percorsi distinti: seguire i contratti specialistici.
 - **Prove.** Usare browser e fixture isolati per ingresso, trasferimento, reingresso e bozze. CI o test sintetici non attestano un login reale, Safari su iPhone o un’operazione Production.
-
-Prove di rilascio: [#1063](https://github.com/gernotfound/logbook/issues/1063).

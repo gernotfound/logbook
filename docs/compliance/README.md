@@ -31,7 +31,7 @@ La natura amatoriale o gratuita **non determina un'esenzione GDPR**: l'art. 2, p
 
 **Stato: NON PRONTO per trattare dati reali di terzi.** Questo gate riguarda anche una fase gratuita con una sola persona esterna. L'uso personale del product owner non dimostra che siano soddisfatti gli obblighi applicabili a un servizio offerto ad altre persone.
 
-La PWA gestisce dati potenzialmente rientranti nelle categorie particolari dell'art. 9 GDPR. Il codice prova alcuni comportamenti tecnici; l'identità del titolare e il recapito email sono ora dichiarati dal product owner, mentre le basi giuridiche e la conservazione delle **prove residue** dopo revoca, nonché gli obblighi contrattuali, restano da accertare. Il percorso Kinde/D1 di cancellazione automatica alla revoca richiede ancora accettazione funzionale completa; il rilascio non ne prova l'esito su tutti i dispositivi. Non rimuovere i segnaposto pubblici sostituendoli con dati presunti e non definire una policy legale sulla sola base dei test.
+La PWA gestisce dati potenzialmente rientranti nelle categorie particolari dell'art. 9 GDPR. Il codice prova alcuni comportamenti tecnici; l'identità del titolare e il recapito email sono ora dichiarati dal product owner, mentre le basi giuridiche e la conservazione delle **prove residue** dopo revoca, nonché gli obblighi contrattuali, restano da accertare. Il percorso Kinde/D1 di cancellazione automatica alla revoca richiede ancora accettazione funzionale completa; il rilascio non ne prova l'esito su tutti i dispositivi. Non inserire dati presunti nei testi pubblici e non definire una policy legale sulla sola base dei test.
 
 | Blocco | Fonte interna | Evidenza necessaria per la chiusura |
 |---|---|---|
