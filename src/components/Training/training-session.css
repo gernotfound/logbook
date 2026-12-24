@@ -181,7 +181,7 @@
   padding: .625rem .875rem .625rem 2.75rem;
   box-sizing: border-box;
   outline: none;
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-control);
   background: var(--surface-light);
   color: var(--text-main);

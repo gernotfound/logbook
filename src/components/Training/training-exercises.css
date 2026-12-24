@@ -75,7 +75,7 @@
   box-sizing: border-box;
   margin: 0;
   outline: none;
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-control, .875rem);
   background: var(--surface-color);
   color: var(--text-main);
