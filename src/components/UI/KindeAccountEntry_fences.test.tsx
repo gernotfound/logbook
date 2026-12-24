@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { A, B, REPLACEMENT_CSRF, browserWitness, principal, verified, required, confirmed } from './KindeAccountEntryTestFixture';
 import { KindeAccountEntry } from './KindeAccountEntry';
+// Loaded up front: their first lazy import must not consume a wait.
+import './KindeCandidateFitnessPanel';
+import './KindeCandidateWithdrawalPanel';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 import { readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
-import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
+import { acceptKindeCandidateInitialConsent, acceptKindeCandidateLegalUpdate } from '../../lib/auth/kindeCandidateConsent';
 import { unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 import {
     reconcileKindeCandidateWithdrawal, withdrawKindeCandidateHealthConsent,
@@ -106,6 +109,7 @@ describe('Kinde candidate entry: owner, cookie and consent fences', () => {
         const revoke = await screen.findByRole('button', { name: 'Revoca consenso e avvia cancellazione' });
         expect(revoke).toHaveProperty('disabled', true);
         expect(screen.getByText(/Puoi revocare il consenso senza accettare/)).toBeDefined();
+        expect(screen.getByRole('button', { name: 'Conferma consenso' })).toHaveProperty('disabled', true);
         expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
         expect(withdrawKindeCandidateHealthConsent).not.toHaveBeenCalled();
 
@@ -142,6 +146,54 @@ describe('Kinde candidate entry: owner, cookie and consent fences', () => {
         }));
         expect(withdrawKindeCandidateHealthConsent).not.toHaveBeenCalled();
         expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
+        expect(screen.queryByRole('button', { name: 'Conferma consenso' })).toBeNull();
+        expect(acceptKindeCandidateLegalUpdate).not.toHaveBeenCalled();
+    });
+
+    it('shows the acceptance screen again for new legal texts, then opens the same account', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            kind: 'email-verified', principal: { ...principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue({
+            kind: 'legal-update-required', principal: confirmed.principal,
+        });
+        vi.mocked(acceptKindeCandidateLegalUpdate).mockResolvedValue(confirmed);
+        render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled />);
+        const form = within(await screen.findByRole('region', { name: 'Nuovi testi legali' }));
+        expect(form.getByRole('heading', { name: 'Privacy e Termini sono cambiati' })).toBeDefined();
+        const submit = form.getByRole('button', { name: 'Conferma consenso' });
+        const decisions = form.getAllByRole('checkbox');
+        expect(decisions).toHaveLength(3);
+        for (const decision of decisions) {
+            expect(decision).toHaveProperty('checked', false);
+            expect(submit).toHaveProperty('disabled', true);
+            fireEvent.click(decision);
+        }
+        expect(screen.queryByRole('button', { name: 'Apri impostazioni' })).toBeNull();
+        fireEvent.click(submit);
+        await screen.findByRole('button', { name: 'Apri impostazioni' });
+        expect(screen.queryByRole('region', { name: 'Nuovi testi legali' })).toBeNull();
+        expect(acceptKindeCandidateLegalUpdate).toHaveBeenCalledExactlyOnceWith({
+            decision: { confirmsOver18: true, acceptedTerms: true, acceptedHealthData: true },
+            expectedOwner: expect.objectContaining(confirmed.principal), stillCurrent: expect.any(Function),
+        });
+        expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
+    });
+
+    it('a revocation started while the new texts are on screen wins over their acceptance', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
+            kind: 'email-verified', principal: { ...principal, healthConsentRevision: 1 },
+        });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue({
+            kind: 'legal-update-required', principal: confirmed.principal,
+        });
+        render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled />);
+        const form = within(await screen.findByRole('region', { name: 'Nuovi testi legali' }));
+        for (const checkbox of form.getAllByRole('checkbox')) fireEvent.click(checkbox);
+        localStorage.setItem('logbook:v2:user:' + A + ':health-consent-withdrawal', 'pending:1');
+        fireEvent.click(form.getByRole('button', { name: 'Conferma consenso' }));
+        await screen.findByRole('button', { name: 'Riprova la verifica' });
+        expect(acceptKindeCandidateLegalUpdate).not.toHaveBeenCalled();
     });
 
     it('suspended consent and an old legal version do not expose the initial consent form', async () => {

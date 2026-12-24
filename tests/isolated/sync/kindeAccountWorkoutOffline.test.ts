@@ -236,7 +236,7 @@ describe('permission to open the workout without the server', () => {
         })],
         ['the clock went back', () => alter(({ deadline }) => { deadline.requestWallMs += 6 * 60_000; })],
         ['the legal texts changed', () => alter(grant => {
-            grant.legalConsent = { ...(grant.legalConsent as object), privacyVersion: '0.0.1' };
+            grant.acceptedLegal = { ...(grant.acceptedLegal as object), privacy: '0.0.1' };
         })],
         ['the local key was removed', () => {
             for (const key of deviceKeys()) if (key.startsWith('logbook:v2:' + owner) && key.includes('vault')) localStorage.removeItem(key);
@@ -252,6 +252,13 @@ describe('permission to open the workout without the server', () => {
         await device.close();
         expect(await findKindeWorkoutGrant(browser(fixture).browserCookies)).toBeNull();
         expect(localStorage.getItem(slot)).toBeNull();
+    }));
+
+    it('lasts when the first acceptance is older than the texts accepted last', () => account(async fixture => {
+        const grant = await granted(fixture);
+        alter(stored => { stored.legalConsent = { ...(stored.legalConsent as object), privacyVersion: '0.0.1', termsVersion: '0.0.1' }; });
+        expect(grant.isCurrent()).toBe(true);
+        expect(await findKindeWorkoutGrant(browser(fixture).browserCookies)).not.toBeNull();
     }));
 
     it('needs the cookie of the same session', () => account(async fixture => {

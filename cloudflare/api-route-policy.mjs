@@ -40,6 +40,7 @@ const ROUTES = Object.freeze({
   '/v1/consent/status': withBodyCap(IDENTITY_READ, 0),
   '/v1/consent/initial': withBodyCap(INITIAL_CONSENT, 2_048),
   '/v1/consent/reaccept': withBodyCap(INITIAL_CONSENT, 2_048),
+  '/v1/consent/renew': withBodyCap(INITIAL_CONSENT, 2_048),
   '/v1/consent/withdraw': withBodyCap(IDENTITY_WRITE, 2_048),
   '/v1/cloud-key/rights-export': withBodyCap(IDENTITY_WRITE, 0),
   '/v1/rights/scan': withBodyCap(IDENTITY_WRITE, 256),
@@ -67,5 +68,6 @@ export function candidateApiRoutePolicy(path) {
 export function requiresCandidatePilotAdmission(path) {
   const policy = candidateApiRoutePolicy(path);
   return policy?.public === true
-    && (policy.identityOnly === false || path === '/v1/consent/initial' || path === '/v1/consent/reaccept');
+    && (policy.identityOnly === false || path === '/v1/consent/initial' || path === '/v1/consent/reaccept'
+      || path === '/v1/consent/renew');
 }

@@ -31,7 +31,7 @@ vi.mock(import('../../lib/auth/kindeCandidateClient'), async importOriginal => (
     submitKindeHostedSignIn: vi.fn(),
 }));
 vi.mock('../../lib/auth/kindeCandidateConsent', () => ({
-    acceptKindeCandidateInitialConsent: vi.fn(),
+    acceptKindeCandidateInitialConsent: vi.fn(), acceptKindeCandidateLegalUpdate: vi.fn(),
 }));
 vi.mock('../../lib/sync/secureArchiveSession', () => ({
     unlockVaultForOwner: vi.fn(),

@@ -253,11 +253,16 @@ void test('SEC-3 schema gate pins reviewed SQL and every intermediate migration 
   const invites = evidence(31, 6);
   invites.app.duplicateOwners = [{ duplicateOwners: 0 }];
   assert.equal(verifySec3MigrationSnapshot(invites, 'after-invite-codes').app.migrations, 31);
-  assert.equal(verifySec3MigrationSnapshot(invites, 'release').app.migrations, 31);
+  assert.throws(() => verifySec3MigrationSnapshot(invites, 'release'));
+  assert.equal(verifySec3MigrationSnapshot(invites, 'before-legal-renewals').app.migrations, 31);
+  const renewals = evidence(32, 6);
+  renewals.app.duplicateOwners = [{ duplicateOwners: 0 }];
+  assert.equal(verifySec3MigrationSnapshot(renewals, 'after-legal-renewals').app.migrations, 32);
+  assert.equal(verifySec3MigrationSnapshot(renewals, 'release').app.migrations, 32);
   operator.app.lostErasureDecisions = [{ lostErasureDecisions: 1 }];
   assert.throws(() => verifySec3MigrationSnapshot(operator, 'after-operator-erasure'), /erasure decision/);
   assert.throws(() => verifySec3MigrationSnapshot(online, 'before-online-session'));
-  const badOnline = structuredClone(invites);
+  const badOnline = structuredClone(renewals);
   badOnline.app.schema.find(row => row.name === 'online_sync_account_completion_residue_fence').sql += ' -- altered';
   assert.throws(() => verifySec3MigrationSnapshot(badOnline, 'release'));
   assert.throws(() => verifySec3MigrationSnapshot(inactivity, 'before-inactivity-origin'));

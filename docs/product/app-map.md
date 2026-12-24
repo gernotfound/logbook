@@ -30,7 +30,7 @@
   - accedere a un account esistente, senza codice invito;
   - passare da ospite a un nuovo account portando con sé i dati;
   - uscire dall'account o dalla modalità ospite;
-  - leggere Privacy e Termini, dichiarare di avere almeno 18 anni e dare il consenso sui dati di salute; la conferma si ripete solo quando i testi cambiano in modo sostanziale.
+  - leggere Privacy e Termini, dichiarare di avere almeno 18 anni e dare il consenso sui dati di salute; quando i testi cambiano in modo sostanziale la stessa schermata riappare con quelli nuovi: chi conferma continua con tutti i suoi dati, chi non conferma può revocare.
 - **Non deve:** chiedere il codice invito a chi ha già un account; trasferire i dati dell'ospite in un account già esistente; aprire il diario senza consenso.
 
 ## Home

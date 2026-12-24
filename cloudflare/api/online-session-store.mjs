@@ -1,3 +1,4 @@
+import { acceptedLegalVersionsSql } from '../sql/accepted-legal-versions.mjs';
 import { parseOnlineBatch, onlineBatchHash, parseOnlinePage, parseOnlineDocument, parseOnlineReceiptQuery, parseOnlineBulk } from './online-session-contract.mjs';
 import { activeSessionPredicateSql, activeSessionArgs } from '../auth/session-write-fence.mjs';
 import { requireCurrentIndependentSyncFence } from '../recovery/runtime-sync-fence.mjs';
@@ -29,7 +30,7 @@ async function observe(env, claims, batch, hash, generation) {
     LEFT JOIN online_sync_receipts r ON r.uid=h.uid AND r.batch_id=?
       AND r.consent_revision=s.consent_revision AND r.fence_epoch=s.fence_epoch
     WHERE h.uid=? AND h.write_protocol=4 AND s.consent_revision=? AND s.fence_epoch=?
-      AND c.privacy_version=? AND c.terms_version=? AND ${activeSessionPredicateSql}
+      AND ${acceptedLegalVersionsSql('c')} AND ${activeSessionPredicateSql}
   `).bind(claims.sessionHash,batch.batchId,claims.uid,batch.consentRevision,batch.expectedFenceEpoch,
     env.CONSENT_PRIVACY_VERSION,env.CONSENT_TERMS_VERSION,
     ...activeSessionArgs(claims.sessionHash,claims.uid,claims.fenceEpoch)).first();
@@ -108,7 +109,7 @@ export async function commitOnlineSessionBatch(env, claims, input, expectedGener
       VALUES (?,?,CASE WHEN ${activeSessionPredicateSql}
         AND EXISTS (SELECT 1 FROM auth_sessions t WHERE t.token_hash=? AND t.csrf_hash=?)
         AND EXISTS (SELECT 1 FROM health_consent_acceptances c WHERE c.uid=? AND c.consent_revision=?
-          AND c.privacy_version=? AND c.terms_version=?)
+          AND ${acceptedLegalVersionsSql('c')})
         THEN ? ELSE '' END,?,?,?,?,?,?)`).bind(
       claims.uid,batch.batchId,...activeSessionArgs(claims.sessionHash,claims.uid,claims.fenceEpoch),
       claims.sessionHash,batch.sessionWitness,claims.uid,batch.consentRevision,
@@ -154,7 +155,7 @@ export async function readOnlineSessionPage(env, claims, input) {
       JOIN health_consent_acceptances c ON c.uid=s.uid AND c.consent_revision=s.consent_revision
       JOIN sync_writable_cloud_key k ON k.uid=s.uid AND k.consent_revision=s.consent_revision
       WHERE h.uid=? AND h.write_protocol=4 AND s.consent_revision=? AND s.fence_epoch=?
-        AND c.privacy_version=? AND c.terms_version=? AND ${activeSessionPredicateSql}`)
+        AND ${acceptedLegalVersionsSql('c')} AND ${activeSessionPredicateSql}`)
       .bind(claims.uid,claims.healthConsentRevision,claims.fenceEpoch,
         env.CONSENT_PRIVACY_VERSION,env.CONSENT_TERMS_VERSION,
         ...activeSessionArgs(claims.sessionHash,claims.uid,claims.fenceEpoch)),
@@ -200,7 +201,7 @@ export async function writeOnlineBulk(env,claims,raw,expectedGeneration=null,bef
   const hashSql=`CASE WHEN ${activeSessionPredicateSql}
     AND EXISTS (SELECT 1 FROM auth_sessions t WHERE t.token_hash=? AND t.csrf_hash=?)
     AND EXISTS (SELECT 1 FROM health_consent_acceptances c WHERE c.uid=? AND c.consent_revision=?
-      AND c.privacy_version=? AND c.terms_version=?) THEN ? ELSE '' END`;
+      AND ${acceptedLegalVersionsSql('c')}) THEN ? ELSE '' END`;
   const hashArgs=[...activeSessionArgs(claims.sessionHash,claims.uid,claims.fenceEpoch),
     claims.sessionHash,input.sessionWitness,claims.uid,input.consentRevision,
     env.CONSENT_PRIVACY_VERSION,env.CONSENT_TERMS_VERSION,hash];

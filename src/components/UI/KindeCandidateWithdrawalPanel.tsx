@@ -5,6 +5,7 @@ import {
     readKindeCandidateWithdrawalMarker, type KindeCandidateWithdrawalMarker,
 } from '../../lib/auth/kindeCandidateWithdrawal';
 import { KindeCandidateBackupPanel } from './KindeCandidateBackupPanel';
+import { KindeInitialConsentForm } from './KindeInitialConsentForm';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
 type Phase = 'idle' | 'working' | 'pending' | 'confirmed' | 'error';
@@ -103,6 +104,9 @@ export function KindeCandidateWithdrawalPanel({
     if (!allowWithdrawal && marker === 'none' && !terminalErasure) return null;
     return (
         <section aria-label="Gestione del consenso sanitario">
+            {legalUpdateRequired && allowWithdrawal && marker === 'none' && (
+                <KindeInitialConsentForm legalUpdate busy={inFlight} onAccept={session.acceptConsent} />
+            )}
             {canOfferBackup && <KindeCandidateBackupPanel session={session} />}
             {allowWithdrawal && !allowBackup && !legalUpdateRequired && marker === 'none' && (
                 <p role="status">Senza email verificata non è possibile preparare una copia completa.

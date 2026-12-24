@@ -307,7 +307,8 @@ export function createDocumentApi(handleRetiredSync) {
       }
       return attestCandidatePilot(request, env);
       }
-      if (route === '/v1/consent/status' || route === '/v1/consent/initial' || route === '/v1/consent/reaccept' || route === '/v1/consent/withdraw') {
+      if (route === '/v1/consent/status' || route === '/v1/consent/initial' || route === '/v1/consent/reaccept'
+        || route === '/v1/consent/renew' || route === '/v1/consent/withdraw') {
         return consentWorker.fetch(request, env);
       }
       if (route === '/v1/auth/logout') return logoutWorker.fetch(request, env);

@@ -4,6 +4,7 @@ export const PUBLIC_D1_ROUTES = Object.freeze([
   '/v1/consent/status',
   '/v1/consent/initial',
   '/v1/consent/reaccept',
+  '/v1/consent/renew',
   '/v1/consent/withdraw',
   '/v1/cloud-key/sync',
   '/v1/cloud-key/recovery-inspect',
