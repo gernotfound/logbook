@@ -3,7 +3,7 @@ import type { WorkoutSession } from '../../src/types';
 import { applyDomainOperations } from '../../src/lib/sync/domainOperations';
 import { projectDocuments } from '../../src/lib/sync/documentProjection';
 import { applySemanticOperations } from '../../src/lib/sync/semanticProjection';
-import { base, catalog, compile } from './m8DomainFixture';
+import { base, catalog, compile } from './domainFixture';
 
 describe('M8 Domain Operations V4 — exercise archive and active workout invariants', () => {
     it('keeps the exercise archive deterministically sorted after an upsert', () => {

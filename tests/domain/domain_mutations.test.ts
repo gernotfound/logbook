@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { WorkoutSession } from '../../src/types';
 import { applyDomainOperations } from '../../src/lib/sync/domainOperations';
 import { captureMeasurement } from '../../src/lib/nutrition/measurementHistory';
-import { base, compile } from './m8DomainFixture';
+import { base, compile } from './domainFixture';
 
 describe('M8 Domain Operations V4 — mutations, reordering and patch semantics', () => {
     it('edits only authorable fields of an existing personal exercise', () => {

@@ -2,7 +2,7 @@ import { describe, test, expect, beforeEach } from 'vitest';
 import React from 'react';
 import { screen, act, fireEvent } from '@testing-library/react';
 import { renderWithProviders, emptyUserData } from '../../setup';
-import { Logic } from '../../../src/lib/logic';
+import { getLocalDateString } from '../../../src/lib/utils/date';
 import TrainingRoutines from '../../../src/components/Training/TrainingRoutines';
 import MuscleModel from '../../../src/components/Training/MuscleModel';
 import { useHomeView } from '../../../src/hooks/useHomeView';
@@ -76,7 +76,7 @@ describe('Muscle presentation and home metrics', () => {
       // Workout done 24 hours ago (yesterday)
       const yesterdayWorkout = {
         id: 'w_yesterday',
-        date: Logic.getLocalDateString(new Date(now - 24 * 3600 * 1000)),
+        date: getLocalDateString(new Date(now - 24 * 3600 * 1000)),
         globalStartTime: now - (24 * 3600 * 1000),
         exercises: [
           {

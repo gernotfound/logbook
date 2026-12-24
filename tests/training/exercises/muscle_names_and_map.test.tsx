@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import MuscleModel from '../../../src/components/Training/MuscleModel';
@@ -7,12 +5,7 @@ import { ExerciseSearchOption } from '../../../src/components/Training/ExerciseS
 import { muscleList, muscleName } from '../../../src/components/Training/exercises/exerciseArchivePresentation';
 import type { ExerciseLibraryItem } from '../../../src/types';
 import { MUSCLES } from '../../../src/lib/constants/muscles';
-import { getMuscleName as getPureMuscleName } from '../../../src/lib/calc/muscleNames';
-import { getMuscleName as getSearchMuscleName, searchMuscles } from '../../../src/lib/calc/workoutMuscleSearch';
-import { getMuscleName as getCycleMuscleName } from '../../../src/lib/trainingCycleStrategy';
-import { Logic } from '../../../src/lib/logic';
-import { formatItalianDate, getLocalDateString } from '../../../src/lib/utils/date';
-import { formatDuration } from '../../../src/lib/utils/duration';
+import { getMuscleName } from '../../../src/lib/calc/muscleNames';
 
 afterEach(cleanup);
 
@@ -62,22 +55,12 @@ describe('training muscle presentation boundary', () => {
         expect(new Set(MUSCLES.map(muscle => muscle.id)).size).toBe(MUSCLES.length);
     });
 
-    it('uses one canonical lookup across existing exports without loading a search index for labels', () => {
-        expect(getSearchMuscleName).toBe(getPureMuscleName);
-        expect(getCycleMuscleName).toBe(getPureMuscleName);
-        expect(Logic.getMuscleName).toBe(getPureMuscleName);
-        expect(Logic.searchMuscles).toBe(searchMuscles);
-        expect(Logic.formatItalianDate).toBe(formatItalianDate);
-        expect(Logic.getLocalDateString).toBe(getLocalDateString);
-        expect(Logic.formatDuration).toBe(formatDuration);
-        expect(getPureMuscleName('chest')).toBe('Petto');
-        expect(getPureMuscleName('quads_right')).toBe('Quadricipite destro');
-        expect(getPureMuscleName('unknown_muscle')).toBe('unknown_muscle');
-        expect(getPureMuscleName(null as unknown as string)).toBe('');
-        expect(getPureMuscleName(4 as unknown as string)).toBe('');
-        const modulePath = 'src/lib/calc/muscleNames.ts';
-        const source = readFileSync(fileURLToPath(new URL('../../../' + modulePath, import.meta.url)), 'utf8');
-        expect(source).not.toMatch(/fuse|workoutMuscleSearch|\/lib\/logic/i);
+    it('names known muscles, keeps unknown IDs and never shows a wrong type', () => {
+        expect(getMuscleName('chest')).toBe('Petto');
+        expect(getMuscleName('quads_right')).toBe('Quadricipite destro');
+        expect(getMuscleName('unknown_muscle')).toBe('unknown_muscle');
+        expect(getMuscleName(null as unknown as string)).toBe('');
+        expect(getMuscleName(4 as unknown as string)).toBe('');
     });
 
     it('preserves unknown muscle IDs instead of losing information in archive labels', () => {

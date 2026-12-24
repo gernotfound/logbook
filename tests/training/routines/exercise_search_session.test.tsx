@@ -4,7 +4,7 @@ import { act, fireEvent } from '@testing-library/react';
 import { renderWithReadyGuest } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import TrainingSession from '../../../src/components/Training/TrainingSession';
-import { Logic } from '../../../src/lib/logic';
+import { getLocalDateString } from '../../../src/lib/utils/date';
 import type { WorkoutSession } from '../../../src/types';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { mockLibrary } from './exerciseSearchTestFixture';
@@ -22,7 +22,7 @@ import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepositor
                 id: 'w_test_1',
                 routineId: 'rot_push',
                 routineName: 'Scheda Spinta Base',
-                date: Logic.getLocalDateString(),
+                date: getLocalDateString(),
                 globalStartTime: Date.now(),
                 exercises: [
                     {

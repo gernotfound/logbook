@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import RecoveryBentoCard from '../../../src/components/Home/widgets/RecoveryBentoCard';
 import TrainingPlanning from '../../../src/components/Training/planning/TrainingPlanning';
 import { UserDataSchema } from '../../../src/lib/schema';
-import { Logic } from '../../../src/lib/logic';
+import { searchMuscles } from '../../../src/lib/calc/workoutMuscleSearch';
 import { storageOwner } from '../../../src/lib/sync/session';
 import { useAppStore } from '../../../src/store/useAppStore';
 
@@ -27,7 +27,7 @@ describe('React effect replacement with derived state', () => {
     });
 
     it('gives the muscle pain search an accessible name and exposes toggle state', () => {
-        const muscle = Logic.searchMuscles('pettorali', 8)[0];
+        const muscle = searchMuscles('pettorali', 8)[0];
         expect(muscle).toBeDefined();
         const onTogglePain = vi.fn();
         render(<RecoveryBentoCard

@@ -1,4 +1,4 @@
-import { Logic } from '../logic';
+import { getLocalDateString, parseDateInput } from '../utils/date';
 import { prepareSleepPatch, sleepDraftFromDay, type SleepDraftValues } from '../sleepForm';
 import type { NutritionDay } from '../../types';
 import type { DomainOperation } from '../sync/domainOperations';
@@ -14,7 +14,7 @@ const valuesSchema = z.object({
     sleepAwake: z.string().max(16),
 }).strict();
 const draftInputSchema = z.strictObject({
-    date: z.string().refine(value => Logic.parseDateInput(value) === value),
+    date: z.string().refine(value => parseDateInput(value) === value),
     basis: z.string().max(2048),
     hasExisting: z.boolean(),
     values: valuesSchema,
@@ -51,7 +51,7 @@ export async function openKindeCandidateSleepDraft({
     date: string;
     dayAtDate: (date: string) => NutritionDay | undefined;
 }): Promise<KindeCatalogDraftController<KindeSleepDraft>> {
-    if (Logic.parseDateInput(date) !== date || date > Logic.getLocalDateString()) {
+    if (parseDateInput(date) !== date || date > getLocalDateString()) {
         throw new Error('Data del sonno non valida.');
     }
     const observe = (target: string): StoredSleepDraft => {

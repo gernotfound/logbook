@@ -1,226 +1,64 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { computeWorkoutReport } from './workoutReport';
 import type { WorkoutSession } from '../../types';
 import type { ProgressionExerciseRef } from './progression';
 
-describe('R2: Workout Report Volume & PR Calculation (FNC-REPORT-01)', () => {
-    const mockLibrary = [
-        { id: 'ex-bench', name: 'Panca piana', isBodyweight: false, equipmentWeight: 0 },
-        { id: 'ex-pullup', name: 'Trazioni', isBodyweight: true, equipmentWeight: 0 },
-        { id: 'ex-dips', name: 'Dips alle parallele', isBodyweight: true, equipmentWeight: 0 },
-        { id: 'ex-squat', name: 'Squat con bilanciere', isBodyweight: false, equipmentWeight: 20 },
-    ];
+const libraryMap = new Map<string, ProgressionExerciseRef>([
+    { id: 'ex-bench', name: 'Panca piana', isBodyweight: false, equipmentWeight: 0 },
+    { id: 'ex-pullup', name: 'Trazioni', isBodyweight: true, equipmentWeight: 0 },
+    { id: 'ex-squat', name: 'Squat con bilanciere', isBodyweight: false, equipmentWeight: 20 },
+].map(item => [item.id, item]));
+const userWeight = 80;
+/** Past bodyweight comes from a dated measurement, never from the current weight. */
+const measured = { nutrition: { '2026-08-20': { date: '2026-08-20', weight: 80, kcal: 0, carbs: 0, pro: 0, fat: 0 } } };
 
-    const libraryMap = new Map(mockLibrary.map(item => [item.id, item]));
-    const userWeight = 80;
+type Entry = [exId: string, kg: string, reps: string, rir?: number];
+const session = (id: string, date: string, ...entries: Entry[]): WorkoutSession => ({
+    id, date, routineId: 'upper',
+    exercises: entries.map(([exId, kg, reps, rir], index) => ({ exId, sessionNote: '', sets: [{ id: `${id}-${index}`, kg, reps, rir }] })),
+});
+const report = (current: WorkoutSession, ...history: WorkoutSession[]) => computeWorkoutReport(current, history, libraryMap, userWeight, measured);
 
-    describe('Bodyweight vs Free-weight Volume Math', () => {
-        it('includes bodyweight for bodyweight exercises (isBodyweight: true)', () => {
-            const workout: WorkoutSession = {
-                id: 'w-1',
-                routineId: 'r-upper',
-                date: '2026-09-01',
-                exercises: [
-                    {
-                        exId: 'ex-pullup',
-                        sessionNote: '',
-                        sets: [
-                            { id: 's1', kg: '0', reps: '10' }, // (80 + 0) * 10 = 800
-                            { id: 's2', kg: '10', reps: '6' }  // (80 + 10) * 6 = 540
-                        ]
-                    }
-                ]
-            };
-
-            const report = computeWorkoutReport(workout, [], libraryMap, userWeight);
-            expect(report.totalVolume).toBe(1340); // 800 + 540 = 1340
-        });
-
-        it('does NOT add bodyweight for free-weight exercises (isBodyweight: false / undefined)', () => {
-            const workout: WorkoutSession = {
-                id: 'w-1',
-                routineId: 'r-upper',
-                date: '2026-09-01',
-                exercises: [
-                    {
-                        exId: 'ex-bench',
-                        sessionNote: '',
-                        sets: [
-                            { id: 's1', kg: '80', reps: '10' }, // 80 * 10 = 800 (not 160 * 10)
-                            { id: 's2', kg: '90', reps: '8' }   // 90 * 8 = 720
-                        ]
-                    }
-                ]
-            };
-
-            const report = computeWorkoutReport(workout, [], libraryMap, userWeight);
-            expect(report.totalVolume).toBe(1520); // 800 + 720 = 1520
-        });
-
-        it('correctly calculates mixed workouts with both bodyweight and free-weight exercises', () => {
-            const workout: WorkoutSession = {
-                id: 'w-1',
-                routineId: 'r-upper',
-                date: '2026-09-01',
-                exercises: [
-                    {
-                        exId: 'ex-bench',
-                        sessionNote: '',
-                        sets: [{ id: 's1', kg: '100', reps: '5' }] // 100 * 5 = 500
-                    },
-                    {
-                        exId: 'ex-pullup',
-                        sessionNote: '',
-                        sets: [{ id: 's2', kg: '0', reps: '8' }] // (80 + 0) * 8 = 640
-                    },
-                    {
-                        exId: 'ex-dips',
-                        sessionNote: '',
-                        sets: [{ id: 's3', kg: '15', reps: '6' }] // (80 + 15) * 6 = 570
-                    }
-                ]
-            };
-
-            const report = computeWorkoutReport(workout, [], libraryMap, userWeight);
-            expect(report.totalVolume).toBe(500 + 640 + 570); // 1710
-        });
+describe('workout report', () => {
+    it('adds bodyweight, equipment and drops to the total and to the average load', () => {
+        const drop = (id: string, kg: string, reps: string) => ({ technique: 'dropset' as const, id, kg, reps });
+        const current = session('now', '2026-09-02', ['ex-squat', '60', '10'], ['ex-pullup', '20', '5'], ['ex-bench', '20', '10']);
+        current.exercises[1].sets[0].segments = [drop('p1', '10', '5'), drop('p2', '0', '5')];
+        current.exercises[2].sets[0].segments = [drop('b1', '15', '8'), drop('b2', '10', '8')];
+        const { totalVolume, totalVolumeIsComplete, exerciseComparisons } = report(current);
+        expect(exerciseComparisons.map(item => [item.exName, item.currentVolume, item.currentReps, item.currentAvgWeight])).toEqual([
+            ['Squat con bilanciere', 800, 10, 80], ['Trazioni', 1350, 15, 90], ['Panca piana', 400, 26, 15],
+        ]);
+        expect([totalVolume, totalVolumeIsComplete]).toEqual([2550, true]);
     });
 
-    describe('PR (Personal Record) Baseline Suppression & Award Logic', () => {
-        it('suppresses all PRs on first session of a routine (no previous baseline)', () => {
-            const firstWorkout: WorkoutSession = {
-                id: 'w-1',
-                routineId: 'r-chest',
-                date: '2026-09-01',
-                exercises: [
-                    {
-                        exId: 'ex-bench',
-                        sessionNote: '',
-                        sets: [{ id: 's1', kg: '100', reps: '10' }]
-                    }
-                ]
-            };
+    it('the first time is a starting point, never a record', () => {
+        const first = report(session('now', '2026-09-01', ['ex-bench', '200', '10', 2]));
+        expect(first).toMatchObject({ isFirstSession: true, newPRs: [] });
+        expect(first).not.toHaveProperty('previousTotalVolume');
+        // The same holds for an exercise added to a known routine.
+        const added = report(session('now', '2026-09-01', ['ex-bench', '80', '12', 2], ['ex-pullup', '50', '12', 2]), session('past', '2026-08-25', ['ex-bench', '80', '10', 2]));
+        expect(added.isFirstSession).toBe(false);
+        expect(added.newPRs.map(item => [item.exId, item.volumeDelta])).toEqual([['ex-bench', 160]]);
+        expect(added.exerciseComparisons[1]).toMatchObject({ exId: 'ex-pullup', isPR: false, previousVolume: 0 });
+    });
 
-            const report = computeWorkoutReport(firstWorkout, [], libraryMap, userWeight);
-            expect(report.isFirstSession).toBe(true);
-            expect(report.newPRs).toEqual([]);
-        });
+    it('a record needs more work at the same declared effort', () => {
+        const past = session('past', '2026-08-25', ['ex-bench', '100', '10', 2], ['ex-pullup', '10', '10', 2], ['ex-squat', '30', '10', 2]);
+        const result = (...entries: Entry[]) => report(session('now', '2026-09-01', ...entries), past)
+            .exerciseComparisons.map(item => [item.volumeDelta, item.weightDelta, item.repsDelta, item.isPR]);
+        expect(result(['ex-bench', '100', '11', 2], ['ex-pullup', '15', '10', 2], ['ex-squat', '30', '10', 2]))
+            .toEqual([[100, 0, 1, true], [50, 5, 0, true], [0, 0, 0, false]]);
+        expect(result(['ex-bench', '90', '8', 2], ['ex-pullup', '10', '8', 2], ['ex-squat', '28', '9', 2]))
+            .toEqual([[-280, -10, -2, false], [-180, 0, -2, false], [-68, -2, -1, false]]);
+    });
 
-        it('suppresses PR badge for a new exercise introduced to an existing routine', () => {
-            const prevWorkout: WorkoutSession = {
-                id: 'w-1',
-                routineId: 'r-upper',
-                date: '2026-08-25',
-                exercises: [
-                    {
-                        exId: 'ex-bench',
-                        sessionNote: '',
-                        sets: [{ id: 's1', kg: '80', reps: '10' }]
-                    }
-                ]
-            };
-
-            const currentWorkout: WorkoutSession = {
-                id: 'w-2',
-                routineId: 'r-upper',
-                date: '2026-09-01',
-                exercises: [
-                    {
-                        exId: 'ex-bench',
-                        sessionNote: '',
-                        sets: [{ id: 's1', kg: '80', reps: '10' }]
-                    },
-                    {
-                        // New exercise not present in prevWorkout
-                        exId: 'ex-pullup',
-                        sessionNote: '',
-                        sets: [{ id: 's2', kg: '0', reps: '10' }]
-                    }
-                ]
-            };
-
-            const report = computeWorkoutReport(currentWorkout, [prevWorkout], libraryMap, userWeight);
-            expect(report.isFirstSession).toBe(false);
-
-            const pullupComp = report.exerciseComparisons.find(c => c.exId === 'ex-pullup');
-            expect(pullupComp).toBeDefined();
-            expect(pullupComp?.isPR).toBe(false);
-
-            // newPRs must not contain the first-execution exercise
-            expect(report.newPRs.some(pr => pr.exId === 'ex-pullup')).toBe(false);
-        });
-
-        it('awards a strong PR when output improves at comparable declared RIR', () => {
-            const prevWorkout: WorkoutSession = {
-                id: 'w-1',
-                routineId: 'r-upper',
-                date: '2026-08-25',
-                exercises: [
-                    {
-                        exId: 'ex-bench',
-                        sessionNote: '',
-                        sets: [{ id: 's1', kg: '80', reps: '10', rir: 2 }] // 800 volume
-                    }
-                ]
-            };
-
-            const currentWorkout: WorkoutSession = {
-                id: 'w-2',
-                routineId: 'r-upper',
-                date: '2026-09-01',
-                exercises: [
-                    {
-                        exId: 'ex-bench',
-                        sessionNote: '',
-                        sets: [{ id: 's1', kg: '80', reps: '12', rir: 2 }] // 960 volume (+160)
-                    }
-                ]
-            };
-
-            const report = computeWorkoutReport(currentWorkout, [prevWorkout], libraryMap, userWeight);
-            expect(report.isFirstSession).toBe(false);
-
-            const benchComp = report.exerciseComparisons.find(c => c.exId === 'ex-bench');
-            expect(benchComp?.isPR).toBe(true);
-            expect(report.newPRs).toHaveLength(1);
-            expect(report.newPRs[0].exId).toBe('ex-bench');
-            expect(report.newPRs[0].volumeDelta).toBe(160);
-        });
-
-        it('does NOT award PR when volume and weight are lower than or equal to previous', () => {
-            const prevWorkout: WorkoutSession = {
-                id: 'w-1',
-                routineId: 'r-upper',
-                date: '2026-08-25',
-                exercises: [
-                    {
-                        exId: 'ex-bench',
-                        sessionNote: '',
-                        sets: [{ id: 's1', kg: '100', reps: '10' }] // 1000 volume
-                    }
-                ]
-            };
-
-            const currentWorkout: WorkoutSession = {
-                id: 'w-2',
-                routineId: 'r-upper',
-                date: '2026-09-01',
-                exercises: [
-                    {
-                        exId: 'ex-bench',
-                        sessionNote: '',
-                        sets: [{ id: 's1', kg: '90', reps: '8' }] // 720 volume (-280)
-                    }
-                ]
-            };
-
-            const report = computeWorkoutReport(currentWorkout, [prevWorkout], libraryMap, userWeight);
-            expect(report.isFirstSession).toBe(false);
-
-            const benchComp = report.exerciseComparisons.find(c => c.exId === 'ex-bench');
-            expect(benchComp?.isPR).toBe(false);
-            expect(report.newPRs).toHaveLength(0);
-        });
+    it('compares with the latest earlier session, not with later ones', () => {
+        const past = (id: string, date: string, kg: string) => session(id, date, ['ex-bench', kg, '10', 2]);
+        const { exerciseComparisons, previousTotalVolume, volumeDeltaPercent } = report(past('now', '2026-08-25', '99'),
+            past('later', '2026-09-05', '150'), past('before', '2026-08-15', '90'), past('first', '2026-08-01', '80'));
+        expect(exerciseComparisons[0]).toMatchObject({ previousVolume: 900, currentVolume: 990, volumeDeltaPercent: 10, isPR: true });
+        expect([previousTotalVolume, volumeDeltaPercent]).toEqual([900, 10]);
     });
 
     it('computes overall volume delta only across exercises that have a comparable previous exposure', () => {

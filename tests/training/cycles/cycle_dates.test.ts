@@ -160,6 +160,10 @@ describe('rotation of the routines', () => {
         expect(next()).toBe('push');
         expect(next(done('pull', '2026-09-03'), done('push', '2026-09-01'))).toBe('legs');
         expect(next(done('push', '2026-09-01'), done('pull', 'not a date'))).toBe('pull');
+        // At the same moment the last in the archive counts; removed routines and other cycles do not.
+        const other = { ...done('legs', '2026-10-31'), cycleId: 'different' };
+        expect(next(other, done('push', '2026-09-01'), done('removed', '2026-09-09'), done('pull', '2026-09-01'))).toBe('legs');
+        expect(next(other, done('pull', '2026-09-01'), done('push', '2026-09-01'))).toBe('pull');
     });
 });
 

@@ -5,7 +5,7 @@ import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import React from 'react';
 import { screen, act, fireEvent } from '@testing-library/react';
 import { renderWithReadyGuest } from '../../setup';
-import { Logic } from '../../../src/lib/logic';
+import { validateWorkoutRatings } from '../../../src/lib/calc/workoutSession';
 import WorkoutTimer from '../../../src/components/Training/WorkoutTimer';
 import { readWorkoutTimerSnapshot, resetGlobalWorkoutTimer, writeWorkoutTimerSnapshot } from '../../../src/lib/workoutTimerStorage';
 
@@ -14,7 +14,7 @@ describe('Workout rating validation and owner-scoped timer actions', () => {
 
   describe('1. Optional Session Rating Validation', () => {
     test('validateWorkoutRatings rejects the retired object-shaped rating aliases', () => {
-      const result = Logic.validateWorkoutRatings({ moodRating: 4, pumpRating: 5, fatigueRating: 3 });
+      const result = validateWorkoutRatings({ moodRating: 4, pumpRating: 5, fatigueRating: 3 });
       expect(result.isValid).toBe(false);
       expect(result.mood).toBeNull();
       expect(result.pump).toBeNull();
@@ -23,7 +23,7 @@ describe('Workout rating validation and owner-scoped timer actions', () => {
     });
 
     test('validateWorkoutRatings allows completely empty ratings', () => {
-      const res = Logic.validateWorkoutRatings('', '', '');
+      const res = validateWorkoutRatings('', '', '');
       expect(res.isValid).toBe(true);
       expect(res.mood).toBeNull();
       expect(res.pump).toBeNull();
@@ -34,7 +34,7 @@ describe('Workout rating validation and owner-scoped timer actions', () => {
     });
 
     test('validateWorkoutRatings allows null or undefined ratings', () => {
-      const res = Logic.validateWorkoutRatings(null, undefined, null);
+      const res = validateWorkoutRatings(null, undefined, null);
       expect(res.isValid).toBe(true);
       expect(res.mood).toBeNull();
       expect(res.pump).toBeNull();
@@ -42,7 +42,7 @@ describe('Workout rating validation and owner-scoped timer actions', () => {
     });
 
     test('validateWorkoutRatings allows partial ratings', () => {
-      const res = Logic.validateWorkoutRatings(4, '', null);
+      const res = validateWorkoutRatings(4, '', null);
       expect(res.isValid).toBe(true);
       expect(res.mood).toBe(4);
       expect(res.pump).toBeNull();
@@ -50,7 +50,7 @@ describe('Workout rating validation and owner-scoped timer actions', () => {
     });
 
     test('validateWorkoutRatings rejects out of range numbers', () => {
-      const res = Logic.validateWorkoutRatings(15, 0, -2);
+      const res = validateWorkoutRatings(15, 0, -2);
       expect(res.isValid).toBe(false);
       expect(res.errors.mood).not.toBeNull();
       expect(res.errors.pump).not.toBeNull();
@@ -58,7 +58,7 @@ describe('Workout rating validation and owner-scoped timer actions', () => {
     });
 
     test('validateWorkoutRatings accepts only integer values from 1 to 5', () => {
-      const outOfScale = Logic.validateWorkoutRatings('8', '5.5', 6);
+      const outOfScale = validateWorkoutRatings('8', '5.5', 6);
       expect(outOfScale.isValid).toBe(false);
       expect(outOfScale.mood).toBeNull();
       expect(outOfScale.pump).toBeNull();
@@ -66,7 +66,7 @@ describe('Workout rating validation and owner-scoped timer actions', () => {
       expect(outOfScale.errors.mood).toContain('1 a 5');
 
 
-      const res = Logic.validateWorkoutRatings('1', '5', '3');
+      const res = validateWorkoutRatings('1', '5', '3');
       expect(res.isValid).toBe(true);
       expect(res.mood).toBe(1);
       expect(res.pump).toBe(5);

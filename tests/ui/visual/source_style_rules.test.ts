@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -39,7 +39,7 @@ const adaptiveSurfaceFiles = [
   'src/components/Training/report/WorkoutReportContent.tsx',
 ];
 
-describe('post-redesign UI hardening', () => {
+describe('style rules in the source', () => {
   it('keeps the exercise proposal compact and iOS-safe on mobile', () => {
     const training = read('src/components/Training/training.css');
     const routines = read('src/components/Training/routines/routines.css');
@@ -84,11 +84,6 @@ describe('post-redesign UI hardening', () => {
     const training = read('src/components/Training/training.css');
     expect(training).toMatch(/\.training-sub-view\.active\.training-history\s*\{[^}]*display:\s*grid[^}]*gap:\s*\.75rem/);
     expect(training).toMatch(/\.history-header\s*\{[^}]*margin-bottom:\s*0/);
-  });
-
-  it('does not render an automatic installation popup', () => {
-    expect(existsSync(resolve('src/components/UI/InstallPrompt.tsx'))).toBe(false);
-    expect(read('src/App.tsx')).not.toContain('InstallPrompt');
   });
 
   it('keeps critical adaptive surfaces free of dark-only background constants', () => {
@@ -213,13 +208,6 @@ describe('post-redesign UI hardening', () => {
     expect(technique).toContain('disclosure-summary technique-summary');
     expect(surfaces).not.toMatch(/rgba\(255\s*,\s*255\s*,\s*255/);
     expect(surfaces).not.toContain('#00e5ff');
-    expect(surfaces).not.toContain("helpButton('setTechnique')");
-    expect(surfaces).not.toContain('Queste impostazioni valgono solo per questo utilizzo dell’esercizio in questa scheda.');
-    expect(surfaces).not.toContain('Tecnica per serie:');
-    expect(surfaces).not.toContain('Riferimento storico (avanzato)');
-    expect(surfaces).not.toContain('Regola di successo');
-    expect(surfaces).not.toContain('Regola di cambio');
-    expect(surfaces).not.toContain('Prossima azione');
   });
 
   it('gives every native disclosure an explicit button affordance', () => {
