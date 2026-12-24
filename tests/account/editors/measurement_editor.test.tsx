@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KindeCandidateMeasurementTabs } from '../../../src/components/Data/KindeCandidateMeasurements';
 import { getLocalDateString, shiftDateString } from '../../../src/lib/utils/date';
-import type { NutritionDay } from '../../../src/types';
+import type { NutritionDay, UserData } from '../../../src/types';
 import { accountRealm, confirmed, dayOf, deferred, deviceDraft, dialogs, type Realm } from './accountEditorFixture';
 
 const today = getLocalDateString();
@@ -16,11 +16,11 @@ const emptyValues = {
     biceps: '', thighs: '', calves: '', calculateBf: false,
 };
 
-function fixture(initial: Record<string, unknown> = {}, nutrition: Record<string, NutritionDay> = {}) {
+function fixture(initial: Record<string, unknown> = {}, nutrition: Record<string, NutritionDay> = {}, profile: UserData['profile'] = {}) {
     const draft = deviceDraft({ date: today, hasExisting: false, submitted: false, values: { ...emptyValues }, ...initial });
     const openMeasurementDraft = vi.fn(async (_date: string) => draft);
     const saveMeasurementDraft = vi.fn(async (_draft: unknown): Promise<unknown> => confirmed);
-    const account = accountRealm({ profile: {}, nutrition }, { openMeasurementDraft, saveMeasurementDraft });
+    const account = accountRealm({ profile, nutrition }, { openMeasurementDraft, saveMeasurementDraft });
     return { ...account, draft, openMeasurementDraft, saveMeasurementDraft };
 }
 function renderTabs(realm: Realm, activeTab = 'measurements') {
@@ -53,6 +53,16 @@ describe('account measurement editor', () => {
         fireEvent.click(button(/^Salva/));
         await waitFor(() => expect(screen.queryByRole('region', { name: 'Bozza misurazione account' })).toBeNull());
         expect(saveMeasurementDraft).toHaveBeenCalledTimes(2);
+    });
+
+    it('stores each measure under its own field', async () => {
+        const { realm, draft } = fixture({}, {}, { gender: 'F' });
+        renderTabs(realm);
+        await openEditor();
+        const fields = [['Vita', 'waist', '80'], ['Collo', 'neck', '38'], ['Fianchi', 'hip', '95'], ['Torace', 'chest', '100'],
+            ['Spalle', 'shoulders', '120'], ['Braccia', 'biceps', '36'], ['Cosce', 'thighs', '58'], ['Polpacci', 'calves', '37']];
+        for (const [label, , value] of fields) fireEvent.change(screen.getByLabelText(new RegExp('^' + label)), { target: { value } });
+        expect(draft.write.mock.lastCall![0]).toEqual({ ...emptyValues, ...Object.fromEntries(fields.map(([, field, value]) => [field, value])) });
     });
 
     it('hides the form as soon as the device refuses a keystroke', async () => {
