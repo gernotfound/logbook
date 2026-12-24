@@ -80,7 +80,7 @@ describe('useTrainingHistory deleteWorkout', () => {
                 if (failureMode === 'rejected-result') {
                     dispatch.mockResolvedValueOnce({
                         ok: false,
-                        status: 'rejected',
+                        status: 'failed',
                         error: new Error('Local deletion not committed'),
                     });
                 } else {

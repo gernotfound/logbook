@@ -14,7 +14,7 @@ import { assertGuestTransferDeviceWriteAllowed } from '../../lib/sync/guestKinde
 import { markTabSnapshotClean, markTabSnapshotDirty } from '../../lib/sync/tabSnapshotCausality';
 import { requiredUpdateRecoveryRegistry } from '../../lib/sync/requiredUpdateRecovery';
 
-type SyncHealth = 'saving' | 'synced' | 'local-pending' | 'rejected' | 'failed';
+type SyncHealth = 'saving' | 'synced' | 'local-pending' | 'failed';
 type SyncPresentation = 'normal' | 'quiet-workout';
 type CompatibilityStatus = 'ok' | 'update-required';
 export interface SyncSlice {

@@ -48,12 +48,12 @@ describe('Sync UI — toast', () => {
         expect(querySyncErrorToast(container)).toBeNull();
       });
 
-      test('T1.11b_R3: rejected workout writes still surface even in quiet mode', async () => {
+      test('T1.11b_R3: failed workout writes still surface even in quiet mode', async () => {
         const { container } = await renderSettledApp();
         act(() => {
           useAppStore.setState({
             syncing: false,
-            syncHealth: 'rejected',
+            syncHealth: 'failed',
             syncPresentation: 'quiet-workout',
             saveError: 'Sincronizzazione rifiutata dal server.',
           });
