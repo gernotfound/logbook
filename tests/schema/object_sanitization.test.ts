@@ -37,8 +37,11 @@ describe('values ready to be saved', () => {
     });
 
     it('keeps array positions: missing items become null', () => {
-        // eslint-disable-next-line no-sparse-arrays
-        expect(sanitizeDocumentValues([1, , undefined, [undefined, 2], null])).toStrictEqual([1, null, null, [null, 2], null]);
+        const list: unknown[] = [1];
+        list[2] = undefined;
+        list.push([undefined, 2], null);
+        expect(1 in list).toBe(false);
+        expect(sanitizeDocumentValues(list)).toStrictEqual([1, null, null, [null, 2], null]);
     });
 
     it('leaves dates, bytes, maps and class instances untouched', () => {
