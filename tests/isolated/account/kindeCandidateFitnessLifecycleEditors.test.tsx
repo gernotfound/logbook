@@ -128,3 +128,70 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         expect(fake.submit).toHaveBeenCalledTimes(1);
     });
 });
+
+describe('each account editor reaches only its own archive writer', () => {
+    async function opened() {
+        const fake = mockRealm();
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        const session = confirmed();
+        const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
+        await act(async () => { await result.current.open(); });
+        const methods = fake as unknown as Record<string, ReturnType<typeof vi.fn>>;
+        const hook = () => result.current as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+        const called = () => Object.keys(methods).filter(name => /Draft$/.test(name) && methods[name]!.mock.calls.length);
+        return { fake, result, methods, hook, called };
+    }
+
+    it.each([
+        ['Supplement', []], ['MealPortion', []], ['CustomFood', []], ['Profile', []], ['Planning', []],
+        ['Routine', ['r1']], ['Exercise', ['e1']], ['Measurement', ['2026-12-01']], ['Sleep', ['2026-12-01']],
+        ['Steps', ['2026-12-01']], ['Cardio', ['2026-12-01', 'c1']], ['Cycle', ['c1']],
+        ['Workout', [{ kind: 'free' }, 'raw']], ['HistoryWorkout', ['w1']],
+    ] as const)('opens and saves %s', async (name, args) => {
+        const { methods, hook, called } = await opened();
+        const draft = { close: vi.fn() };
+        methods[`open${name}Draft`]!.mockResolvedValue(draft);
+        expect(await hook()[`open${name}Draft`]!(...args)).toBe(draft);
+        expect(methods[`open${name}Draft`]).toHaveBeenCalledExactlyOnceWith(...args);
+        const saved = { outcome: { kind: 'cloud-acknowledged' }, draftCleared: true };
+        methods[`save${name}Draft`]!.mockResolvedValue(saved);
+        await act(async () => { expect(await hook()[`save${name}Draft`]!(draft)).toBe(saved); });
+        expect(methods[`save${name}Draft`]!.mock.calls[0]![0]).toBe(draft);
+        expect(called()).toEqual([`open${name}Draft`, `save${name}Draft`]);
+    });
+
+    it.each([
+        ['saveSupplementIntakeDraft', { kind: 'intake' }], ['removeMealPortionDraft', undefined], ['closeWorkoutDraft', { kind: 'delete' }],
+    ])('sends %s with its own choice', async (name, choice) => {
+        const { methods, hook, called } = await opened();
+        const draft = {};
+        methods[name]!.mockResolvedValue({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+        await act(async () => { await hook()[name]!(draft, choice); });
+        expect(methods[name]!.mock.calls[0]).toEqual(choice === undefined ? [draft] : [draft, choice]);
+        expect(called()).toEqual([name]);
+    });
+
+    it('refuses a write whose starting data already changed, and leaves the editor open', async () => {
+        const { fake, result } = await opened();
+        const patch = { type: 'profile.patch' as const, patch: { height: '181' } };
+        await expect(result.current.submit(patch, () => false)).rejects.toThrow();
+        expect(fake.submit).not.toHaveBeenCalled();
+        expect(result.current.state.phase).toBe('ready');
+        const basis = vi.fn(() => true);
+        await act(async () => { await result.current.submit(patch, basis); });
+        expect(basis).toHaveBeenCalledWith(snapshot.data);
+        expect(fake.submit).toHaveBeenCalledExactlyOnceWith(patch, basis);
+    });
+
+    it('allows one draft opening at a time', async () => {
+        const { fake, result } = await opened();
+        let finish!: (draft: never) => void;
+        fake.openSleepDraft.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+        const first = result.current.openSleepDraft('2026-12-01');
+        await expect(result.current.openStepsDraft('2026-12-01')).rejects.toThrow();
+        expect(fake.openStepsDraft).not.toHaveBeenCalled();
+        const draft = { close: vi.fn() };
+        finish(draft as never);
+        expect(await first).toBe(draft);
+    });
+});

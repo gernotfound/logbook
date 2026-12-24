@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
-import { get, set } from 'idb-keyval';
+import { del, get, set } from 'idb-keyval';
 import { createHash } from 'node:crypto';
 import { uid, owner, principal, firstPartySession } from './kindeOnlineAccountFixture';
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
@@ -160,6 +160,31 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             expect(await get(escrowKey)).toBe(escrow);
         } finally { f.close(); }
     });
+    it('never trusts a local transfer that belongs to another session, consent or missing escrow', async () => {
+        const f = await createCloudKeyHttpFixture([]);
+        try {
+            const saved = await prepared(f);
+            const expected = { owner, consentRevision: 1, fenceEpoch: 1, current: () => true };
+            const probe = async (change: Partial<typeof expected> = {}) => {
+                const grant = await unlockVaultForOwner(owner);
+                try { return await inspectOnlineGuestLocalAdmission({ ...expected, ...change }); }
+                finally { grant.release(); }
+            };
+            const refused = [{ consentRevision: 2 }, { fenceEpoch: 0 }, { current: () => false }];
+            for (const change of refused) await expect(probe(change)).rejects.toThrow();
+            let checks = 0;
+            await expect(probe({ current: () => ++checks < 3 })).rejects.toThrow();
+            expect((await runKindeOnlineGuestImport(options(f))).kind).toBe('account-import-finalized-guest-preserved');
+            for (const change of refused) await expect(probe(change)).rejects.toThrow();
+            await set(guestKey, saved.changed);
+            expect(await probe()).toBe('guest-source-changed');
+            await del(escrowKey);
+            await expect(probe()).rejects.toThrow();
+            await del(accountKey);
+            expect(await probe()).toBe('absent');
+        } finally { f.close(); }
+    });
+
     it('imports all months with one receipt and full readback; preserves guest and escrow bytes', async () => {
         const f = await createCloudKeyHttpFixture([]);
         try {
@@ -245,7 +270,6 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             expect((await runKindeOnlineGuestImport(options(f))).kind)
                 .toBe('account-import-finalized-guest-preserved');
             localStorage.setItem('logbook:local-purge-fence:v1:guest', 'purge-in-progress:v1');
-            const { del } = await import('idb-keyval');
             await del(guestKey);
             const { resumeInterruptedLocalPurge } = await import('../../../src/lib/db/localPurgeRecovery');
             await resumeInterruptedLocalPurge('guest');

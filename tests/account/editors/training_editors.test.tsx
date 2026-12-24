@@ -323,4 +323,39 @@ describe('account history workout editor', () => {
         expect(draft.write).not.toHaveBeenCalled();
         expect(saveHistoryWorkoutDraft).not.toHaveBeenCalled();
     });
+
+    it('stores each rating on the device', () => {
+        const { draft } = setup();
+        const last = () => draft.write.mock.lastCall![0] as KindeHistoryWorkoutEdit;
+        for (const [label, field] of [['Umore', 'mood'], ['Pump', 'pump'], ['Stanchezza', 'fatigue']] as const) {
+            fireEvent.click(button(`${label}: 4 su 5`));
+            expect(last().ratings[field]).toBe('4');
+        }
+        fireEvent.change(document.getElementById('water-intake')!, { target: { value: '1.5' } });
+        expect(last().ratings).toEqual({ mood: '4', pump: '4', fatigue: '4', water: '1.5' });
+        expect(last().workout.manualDurationStr).toBe('01:00:00');
+    });
+
+    it('rejects an invalid amount of water', async () => {
+        const { saveHistoryWorkoutDraft } = setup({ ratings: { ...edit.ratings, water: '-3' } });
+        await save();
+        expect(screen.getByRole('alert').textContent).toContain('Inserisci una quantità di acqua valida');
+        expect(saveHistoryWorkoutDraft).not.toHaveBeenCalled();
+    });
+
+    it('closes without deleting the draft', () => {
+        const { draft, onClose } = setup();
+        fireEvent.click(button('Chiudi e conserva bozza'));
+        expect(draft.close).toHaveBeenCalledOnce();
+        expect(draft.discard).not.toHaveBeenCalled();
+        expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it('stays open when the draft cannot be discarded', async () => {
+        const { draft, onClose } = setup();
+        draft.discard.mockImplementation(() => { throw new Error('storage'); });
+        await act(async () => { fireEvent.click(button('Annulla modifica')); });
+        expect(screen.getByRole('alert').textContent).toContain('Impossibile scartare la bozza');
+        expect(onClose).not.toHaveBeenCalled();
+    });
 });

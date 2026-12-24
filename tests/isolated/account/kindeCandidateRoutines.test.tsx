@@ -183,4 +183,22 @@ describe('Kinde routine library: verified owner boundary', () => {
         fireEvent.click(screen.getByRole('menuitem', { name: 'Elimina' }));
         expect(remove).toHaveBeenCalledWith(routine.id, expect.any(Object));
     });
+
+    it('explains a routine draft that cannot be opened and closes one that opens too late', async () => {
+        const showAlert = vi.mocked(useDialogStore.getState().showAlert);
+        showAlert.mockReset().mockResolvedValue(undefined);
+        const realm = candidate('ready');
+        let current = true;
+        const close = vi.fn();
+        realm.captureEditWitness = () => ({ owner: account.owner, isCurrent: () => current });
+        realm.openRoutineDraft = vi.fn().mockRejectedValueOnce(new Error('locked'))
+            .mockImplementationOnce(async () => { current = false; return { close }; });
+        render(<KindeCandidateRoutines realm={realm} />);
+        const create = screen.getByRole('button', { name: 'Crea scheda' });
+        await act(async () => { fireEvent.click(create); });
+        expect(showAlert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Impossibile aprire la bozza della scheda'));
+        await act(async () => { fireEvent.click(create); });
+        expect(close).toHaveBeenCalledOnce();
+        expect(screen.getByRole('button', { name: 'Crea scheda' })).toBeDefined();
+    });
 });

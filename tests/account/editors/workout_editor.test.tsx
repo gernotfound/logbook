@@ -34,7 +34,8 @@ function fixture({ started = true, initial = {}, data = {} }: {
         { openWorkoutDraft, saveWorkoutDraft, closeWorkoutDraft });
     return { ...account, draft, openWorkoutDraft, saveWorkoutDraft, closeWorkoutDraft };
 }
-const show = (realm: Realm) => render(<KindeCandidateWorkout realm={realm} />);
+type Props = Omit<Parameters<typeof KindeCandidateWorkout>[0], 'realm'>;
+const show = (realm: Realm, props: Props = {}) => render(<KindeCandidateWorkout realm={realm} {...props} />);
 
 describe('account workout session', () => {
     it('offers a new session only once the archive proved none is open', async () => {
@@ -150,5 +151,113 @@ describe('account workout session', () => {
         expect(draft.close).toHaveBeenCalledOnce();
         expect(draft.write).not.toHaveBeenCalled();
         expect(screen.queryByRole('button', { name: /Termina allenamento/ })).toBeNull();
+    });
+
+    it('prepares a free session or the chosen routine, and only by request', async () => {
+        const { realm, draft, openWorkoutDraft } = fixture({ started: false, data: {
+            routines: [{ id: 'r1', name: 'Spinta', exercises: [] }],
+        } });
+        openWorkoutDraft.mockImplementationOnce(absent);
+        show(realm);
+        const free = await screen.findByRole('button', { name: 'Allenamento libero' });
+        openWorkoutDraft.mockRejectedValueOnce(new Error('locked'));
+        await act(async () => { fireEvent.click(free); });
+        expect(screen.getByRole('alert').textContent).toContain('Impossibile preparare un allenamento');
+        await act(async () => { fireEvent.click(button('Allenamento libero')); });
+        expect(openWorkoutDraft).toHaveBeenLastCalledWith({ kind: 'free' }, undefined);
+        expect(draft.write).toHaveBeenCalledExactlyOnceWith(draft.initial);
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(button('Inizia allenamento')).toBeDefined();
+    });
+
+    it('stores the check-in with the start, and leaves it out when skipped', async () => {
+        const { realm, draft, saveWorkoutDraft } = fixture({ started: false });
+        saveWorkoutDraft.mockRejectedValue(new Error('offline'));
+        show(realm);
+        fireEvent.click(await screen.findByRole('button', { name: 'Energia: 4 su 5' }));
+        fireEvent.click(button('Stress: 2 su 5'));
+        fireEvent.click(button('Stress: 2 su 5'));
+        await act(async () => { fireEvent.click(button('Inizia allenamento')); });
+        const started = draft.write.mock.lastCall![0].workout;
+        expect(started.readiness).toEqual({ capturedAt: started.globalStartTime, energy: 4, stress: undefined });
+
+        cleanup();
+        const skipped = fixture({ started: false, initial: { readiness: { energy: 4 } } });
+        show(skipped.realm);
+        const skip = await screen.findByRole('button', { name: 'Salta check-in e inizia' });
+        await act(async () => { fireEvent.click(skip); });
+        expect(skipped.draft.write.mock.lastCall![0].workout.readiness).toBeUndefined();
+        expect(skipped.saveWorkoutDraft).toHaveBeenCalledOnce();
+    });
+
+    it('stores every change to a set on the device', async () => {
+        const { realm, draft } = fixture();
+        show(realm);
+        await screen.findByRole('button', { name: 'Sincronizza seduta' });
+        fireEvent.click(button(/^Panca piana/));
+        const before = draft.write.mock.calls.length;
+        fireEvent.click(button(/Aggiungi serie/i));
+        expect(draft.write).toHaveBeenCalledTimes(before + 1);
+        expect(draft.write.mock.lastCall![0].workout.exercises[0].sets).toHaveLength(2);
+    });
+
+    it('keeps the final review while the person returns to the session', async () => {
+        const { realm, draft } = fixture();
+        show(realm);
+        fireEvent.click(await screen.findByRole('button', { name: /Termina allenamento/ }));
+        const endedAt = draft.write.mock.lastCall![0].review.endedAt;
+        expect(endedAt).toEqual(expect.any(Number));
+        fireEvent.click(button('Torna all’allenamento'));
+        expect(draft.write.mock.lastCall![0].review).toMatchObject({ endedAt: null, values: { pains: [] } });
+        expect(button('Sincronizza seduta')).toBeDefined();
+    });
+
+    it('shows the report from the confirmed history and saves it as a routine', async () => {
+        const done = { ...workout(true), routineName: 'Allenamento libero' };
+        const onNavigateHome = vi.fn();
+        const { realm, submit, closeWorkoutDraft } = fixture({ data: { history: [done] } });
+        closeWorkoutDraft.mockResolvedValueOnce({ ...confirmed, draftCleared: false });
+        show(realm, { onNavigateHome });
+        fireEvent.click(await screen.findByRole('button', { name: /Termina allenamento/ }));
+        await act(async () => { fireEvent.click(button('Salva e termina')); });
+        expect(screen.getByRole('dialog')).toBeDefined();
+        expect(screen.getByRole('alert').textContent).toContain('Una copia locale resta disponibile');
+        fireEvent.click(button(/Salva come/i));
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Spinta libera' } });
+        await act(async () => { fireEvent.click(button(/^Salva/)); });
+        expect(submit).toHaveBeenCalledExactlyOnceWith({ type: 'routine.create', routine: expect.objectContaining({
+            name: 'Spinta libera', exercises: [expect.objectContaining({ exId: 'bench' })],
+        }) });
+        fireEvent.click(screen.getAllByRole('button', { name: /Chiudi|Continua|Home/ })[0]!);
+        expect(onNavigateHome).toHaveBeenCalledOnce();
+    });
+
+    it('does not reopen a session whose completion is still queued', async () => {
+        const { realm, closeWorkoutDraft, openWorkoutDraft } = fixture();
+        closeWorkoutDraft.mockResolvedValueOnce({ outcome: { kind: 'local-pending' }, draftCleared: false });
+        show(realm);
+        fireEvent.click(await screen.findByRole('button', { name: /Termina allenamento/ }));
+        await act(async () => { fireEvent.click(button('Salva e termina')); });
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(openWorkoutDraft).toHaveBeenCalledTimes(1);
+    });
+
+    it('reopens with the witness of the same person, and probes again on every visit', async () => {
+        const { realm, openWorkoutDraft } = fixture();
+        const resumeHint = { clear: vi.fn(), keepScope: vi.fn(), remember: vi.fn(), take: vi.fn(() => 'raw-copy') };
+        const view = show(realm, { resumeHint });
+        await screen.findByRole('button', { name: 'Sincronizza seduta' });
+        expect(openWorkoutDraft).toHaveBeenCalledExactlyOnceWith(undefined, 'raw-copy');
+        expect(resumeHint.remember).toHaveBeenCalledWith(expect.objectContaining({ uid: expect.any(String) }), null);
+        view.unmount();
+
+        openWorkoutDraft.mockReset().mockRejectedValue(new Error('changed'));
+        const other = show(realm, { resumeHint });
+        expect((await screen.findByRole('alert')).textContent).toContain('Riapertura automatica non verificabile');
+        other.rerender(<KindeCandidateWorkout realm={realm} resumeHint={resumeHint} isActive={false} />);
+        openWorkoutDraft.mockReset().mockImplementation(absent);
+        other.rerender(<KindeCandidateWorkout realm={realm} resumeHint={resumeHint} isActive />);
+        expect(await screen.findByRole('heading', { name: 'Sessione' })).toBeDefined();
+        expect(screen.queryByRole('alert')).toBeNull();
     });
 });
