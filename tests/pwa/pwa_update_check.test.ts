@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyPWAUpdate, checkForWaitingServiceWorker, checkForWaitingReplacement, PWA_UPDATE_DEADLINE_MS } from '../../src/lib/pwaUpdate';
+import { applyPWAUpdate, checkForAvailablePWAUpdate, checkForWaitingServiceWorker, checkForWaitingReplacement, PWA_UPDATE_DEADLINE_MS } from '../../src/lib/pwaUpdate';
 import * as pwaRelease from '../../src/lib/pwaRelease';
 
 class FakeServiceWorker extends EventTarget {
@@ -128,6 +128,34 @@ describe('PWA update settling', () => {
     await expect(checkForWaitingServiceWorker(registration, 50)).rejects.toBe(failure);
   });
 
+});
+
+describe('looking for an update by request', () => {
+  const worker = (state: ServiceWorkerState) => Object.assign(new FakeServiceWorker(), { state });
+  const replaced = { active: worker('activated'), waiting: worker('installed'), installing: null };
+  const alone = { active: worker('activated'), waiting: null, installing: null, update: async () => undefined };
+  type Status = Awaited<ReturnType<typeof pwaRelease.observePublishedRelease>>;
+  it.each<[string, Status['kind'], () => Promise<unknown>, string, number]>([
+    ['a new version is already on the device', 'unknown', async () => replaced, 'available', 1],
+    ['a new version is only published', 'available', async () => alone, 'available', 0],
+    ['nothing is new', 'current', async () => alone, 'current', 0],
+    ['the publication cannot be read', 'unknown', async () => undefined, 'unknown', 0],
+    ['the browser fails but the publication is newer', 'available', async () => { throw new Error('no worker'); }, 'available', 0],
+    ['the browser fails and the publication is the same', 'current', async () => { throw new Error('no worker'); }, 'current', 0],
+  ])('%s', async (_name, kind, getRegistration, expected, notices) => {
+    const published = vi.spyOn(pwaRelease, 'observePublishedRelease').mockResolvedValue({ kind } as Status);
+    vi.stubGlobal('navigator', { serviceWorker: { getRegistration } });
+    const notice = vi.fn();
+    window.addEventListener('logbook:pwa-update-waiting', notice);
+    try {
+      await expect(checkForAvailablePWAUpdate()).resolves.toBe(expected);
+      expect(notice).toHaveBeenCalledTimes(notices);
+    } finally {
+      window.removeEventListener('logbook:pwa-update-waiting', notice);
+      vi.unstubAllGlobals();
+      published.mockRestore();
+    }
+  });
 });
 
 describe('PWA update activation and navigation', () => {

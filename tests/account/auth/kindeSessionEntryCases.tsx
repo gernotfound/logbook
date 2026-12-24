@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { KINDE_ENDED_SESSION_HINT, matchesKindeEndedSession, rememberKindeEndedSession } from '../../../src/lib/auth/kindeEndedSessionHint';
@@ -25,6 +25,23 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         render(<KindeAccountEntry identityOnly />, { wrapper: host });
         expect(await screen.findByText(/Aggiungi alla schermata Home/)).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Installa TheLogBook' })).toBeNull();
+    });
+    it('opens the legal documents over the entry and returns to the link, leaving a new tab to the browser', async () => {
+        render(<KindeAccountEntry identityOnly />, { wrapper: host });
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
+        for (const name of ['Informativa sulla privacy', 'Termini e condizioni']) {
+            const link = screen.getByRole('link', { name });
+            expect(fireEvent.click(link)).toBe(false);
+            const dialog = await screen.findByRole('dialog');
+            expect(dialog.getAttribute('aria-modal')).toBe('true');
+            fireEvent.click(within(dialog).getAllByRole('button', { name: /chiudi/i })[0]);
+            await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+            expect(document.activeElement).toBe(link);
+            const leave = (event: Event) => { expect(event.defaultPrevented).toBe(false); event.preventDefault(); };
+            document.body.addEventListener('click', leave, { once: true });
+            fireEvent.click(link, { ctrlKey: true });
+            expect(screen.queryByRole('dialog')).toBeNull();
+        }
     });
      it('reuses one live session observation between the runtime and the account entry', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue(verified);

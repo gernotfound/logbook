@@ -124,6 +124,22 @@ describe('durable owner-scoped journal: integrity and closure evidence', () => {
         expect(durable?.closedWorkoutIds).toContain(closed.id);
     });
 
+    it('does not complete a deleted workout, nor delete one while another is active', async () => {
+        await prepareOwnerVault('user:a');
+        const session = (id: string) => ({ id, date: '2026-10-09', exercises: [] });
+        const initial = UserDataSchema.parse({ activeWorkout: session('first') }) as unknown as UserData;
+        await initializeLocal('user:a', initial);
+        const remove = (deletedWorkoutId: string) => commitDomainOperations('user:a', { type: 'active-workout.set', workout: null, deletedWorkoutId }, initial);
+        await expect(remove('second')).rejects.toThrow('Allenamento attivo cambiato prima della cancellazione');
+        expect((await readLocal('user:a'))?.data.activeWorkout?.id).toBe('first');
+        await remove('first');
+        const closed = await readLocal('user:a');
+        await expect(commitDomainOperations('user:a', {
+            type: 'workout.complete', workout: session('first'), expectedActiveWorkoutId: 'first', activePains: [],
+        }, initial)).rejects.toThrow('già chiuso');
+        expect(await readLocal('user:a')).toEqual(closed);
+    });
+
     it('rejects malformed closure evidence without overwriting the owner envelope', async () => {
         await prepareOwnerVault('user:a');
         await initializeLocal('user:a', data(170));
