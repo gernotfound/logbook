@@ -168,7 +168,9 @@ test('recovers an encrypted Kinde routine draft after reload, then creates and e
         await editor.getByRole('button', { name: 'Salva', exact: true }).click();
         await expect.poll(() => firstCommitStatuses).toEqual([429]);
         await expect(first.getByRole('button', { name: 'Verifica salvataggio' })).toBeVisible();
-        expect(await first.evaluate(key => localStorage.getItem(key), draftSlot)).toBeNull();
+        // An unverified save keeps its sealed draft; reopening the editor after
+        // the online check releases it.
+        expect(await first.evaluate(key => localStorage.getItem(key), draftSlot)).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
         expect(receipts()).toBe(before);
         allowFirstCommit();
         await first.getByRole('button', { name: 'Verifica salvataggio' }).click();
@@ -403,7 +405,7 @@ test('reads Kinde training history and report without writing another owner\'s d
     }, { planningUi: true });
 });
 
-test('keeps a biometric edit pending until the Kinde journal is verified', async ({ browser }) => {
+test('reopens a biometric draft over newer online data and keeps its save pending until verified', async ({ browser }) => {
     await withKindeReplicaDevices(browser, async ({ first, second, receipts, firstCommitStatuses, allowFirstCommit }) => {
         await first.bringToFront();
         await mountKindePlanning(first);
@@ -425,6 +427,11 @@ test('keeps a biometric edit pending until the Kinde journal is verified', async
         expect(await second.evaluate(() => window.kindeReplicaFixture!.submit({
             type: 'profile.patch', patch: { gender: 'F' },
         }))).toMatchObject({ kind: 'cloud-acknowledged' });
+        await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
+        await expect(first.getByRole('alert')).toContainText('Impossibile verificare l’archivio');
+        expect(firstCommitStatuses).toEqual([]);
+        await first.getByRole('button', { name: 'Riapri il diario' }).click();
+        await expect(height).toHaveValue('184');
         await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
 
         await expect(pending).toBeVisible();
