@@ -126,6 +126,24 @@ void test('a lost answer is settled by the readback, a lost write is not', () =>
   assert.equal(rows(f).length, 1);
 }));
 
+void test('an interrupted first acceptance can be renewed after the texts change', async () => {
+  const f = await fixture();
+  try {
+    f.registry.exec(`CREATE TRIGGER synthetic_no_promote BEFORE UPDATE ON recovery_owner_fences
+      WHEN NEW.status='active' BEGIN SELECT RAISE(ABORT, 'unavailable'); END`);
+    assert.equal((await call(f, '/v1/consent/initial', { body: acceptance })).status, 503);
+    assert.equal(f.registry.prepare('SELECT status FROM recovery_owner_fences').get().status, 'pending');
+    f.registry.exec('DROP TRIGGER synthetic_no_promote');
+    publish(f, NEXT);
+    const old = await call(f, '/v1/consent/status');
+    assert.equal(old.status, 200);
+    assert.equal(old.body.privacyVersion, acceptance.acceptance.privacyVersion);
+    assert.equal(await authorize(f, NEXT), 401, 'the earlier texts still grant nothing');
+    assert.equal((await call(f, '/v1/consent/renew', { body: renewal })).status, 200);
+    assert.equal(await authorize(f, NEXT), 200);
+  } finally { f.close(); }
+});
+
 void test('incomplete, outdated or foreign confirmations never renew', () => outdated(async f => {
   const change = patch => ({ ...renewal, acceptance: { ...renewal.acceptance, ...patch } });
   for (const body of [

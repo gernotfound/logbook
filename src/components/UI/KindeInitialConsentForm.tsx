@@ -30,11 +30,11 @@ export function KindeInitialConsentForm({
                 <h2>Privacy e Termini sono cambiati</h2>
                 <p>Leggi i nuovi testi e conferma per continuare. Il diario e tutti i tuoi dati restano come sono.</p>
             </> : <p>Prima di utilizzare le funzioni fitness, conferma separatamente i seguenti requisiti.</p>}
-            <label><input type="checkbox" checked={over18} disabled={busy}
+            <label className="auth-registration-adult"><input type="checkbox" checked={over18} disabled={busy}
                 onChange={event => setOver18(event.target.checked)} /> Confermo di avere almeno 18 anni.</label>
-            <label><input type="checkbox" checked={terms} disabled={busy}
+            <label className="auth-registration-adult"><input type="checkbox" checked={terms} disabled={busy}
                 onChange={event => setTerms(event.target.checked)} /> Ho letto e accetto i Termini e Condizioni.</label>
-            <label><input type="checkbox" checked={health} disabled={busy}
+            <label className="auth-registration-adult"><input type="checkbox" checked={health} disabled={busy}
                 onChange={event => setHealth(event.target.checked)} /> Acconsento esplicitamente al trattamento dei dati sanitari per il servizio.</label>
             <details ref={privacyDetails}><summary className="disclosure-summary">Leggi l'informativa sulla privacy</summary><PrivacyPolicy onClose={() => { if (privacyDetails.current) privacyDetails.current.open = false; }} /></details>
             <details ref={termsDetails}><summary className="disclosure-summary">Leggi i Termini e Condizioni</summary><TermsAndConditions onClose={() => { if (termsDetails.current) termsDetails.current.open = false; }} /></details>

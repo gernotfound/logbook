@@ -325,6 +325,42 @@ test('a save without connection says so, stays on the device and is retried unti
     });
 });
 
+test('asks again for consent when the legal texts change and keeps the diary', async ({ browser }) => {
+    test.setTimeout(60_000);
+    await withKindeHostedPwa(browser, async ({ first, receipts, publishLegalTexts }) => {
+        const nav = first.getByRole('navigation', { name: 'Navigazione principale' });
+        const save = first.getByRole('button', { name: 'Salva profilo biometrico' });
+        await signIn(first);
+        await acceptHealthConsent(first);
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        await first.getByLabel(/^Altezza/).fill('184');
+        await save.click();
+        await expect.poll(receipts).toBe(1);
+
+        publishLegalTexts('9.9.9');
+        await first.reload();
+        const confirm = first.getByRole('button', { name: 'Conferma consenso' });
+        await expect(confirm).toBeDisabled();
+        await expect(nav).toHaveCount(0);
+        // Each statement starts with its own box: none may trail the previous one.
+        const boxes = await first.getByRole('region', { name: 'Nuovi testi legali' }).getByRole('checkbox')
+            .evaluateAll(items => items.map(item => Math.round(item.getBoundingClientRect().left)));
+        expect(boxes).toHaveLength(3);
+        expect(new Set(boxes).size).toBe(1);
+        await acceptHealthConsent(first);
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        await expect(first.getByLabel(/^Altezza/)).toHaveValue('184');
+        await first.getByLabel(/^Altezza/).fill('185');
+        await save.click();
+        await expect.poll(receipts).toBe(2);
+
+        await first.reload();
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        await expect(first.getByLabel(/^Altezza/)).toHaveValue('185');
+        await expect(confirm).toHaveCount(0);
+    });
+});
+
 test('starts and completes a workout from the styled account PWA', async ({ browser }) => {
     test.setTimeout(60_000);
     await withKindeHostedPwa(browser, async ({ first, second, receipts }) => {

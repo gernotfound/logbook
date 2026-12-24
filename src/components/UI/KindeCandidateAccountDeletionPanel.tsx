@@ -47,7 +47,7 @@ export function KindeCandidateAccountDeletionPanel({ sessionBusy, onStart, onVer
             <summary className="disclosure-summary">{onStart ? 'Cancellazione account' : 'Stato della cancellazione'}</summary>
             {onStart && <>
                 <p>La cancellazione riguarda i dati e l’accesso al tuo account. Per inviare la richiesta dovrai confermare nuovamente la tua identità.</p>
-                <label>
+                <label className="auth-registration-adult">
                     <input type="checkbox" checked={confirmed} disabled={pending || sessionBusy}
                         onChange={event => setConfirmed(event.target.checked)} />
                     Confermo di voler cancellare l’account TheLogBook.
