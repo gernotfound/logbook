@@ -23,13 +23,8 @@ La **responsabilità funzionale** determina la cartella, mentre il **runner** de
 | PWA | `pwa/` | Registrazione, aggiornamenti e lifecycle |
 | Allenamento | `training/` | Cicli, esercizi, sessioni e pianificazione |
 | Interfaccia | `ui/` | Navigazione, temi, accessibilità e impostazioni |
-<<<<<<< HEAD
 | Runner stress | `stress/` | Regole di stile ricavate dal sorgente, selezionate per nome |
-| Runner specializzati | `isolated/`, `emulator/`, `fuzz/`, `hardening/` | Mantengono i propri setup e criteri di discovery |
-=======
-| Runner stress | `stress/` | Test adversarial e di carico selezionati per nome |
 | Runner specializzati | `isolated/`, `cloudflare/`, `fuzz/`, `hardening/` | Mantengono i propri setup e criteri di discovery |
->>>>>>> origin/main
 
 La radice di `tests/` contiene soltanto fixture e setup condivisi: **nessun file `.test.*` o `.spec.*` deve essere collocato direttamente qui**. `test:discovery` verifica anche questo vincolo. I test co-locati in `src/` restano vicini al modulo quando utile. I test browser sono organizzati per funzionalità in `e2e/`; le fixture condivise restano alla radice della stessa directory.
 
