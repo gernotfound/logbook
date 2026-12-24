@@ -54,10 +54,3 @@ export function getRoutineDurationEstimates(
     }
     return result;
 }
-
-export function getRoutineDurationEstimate(
-    routineId: string,
-    history: WorkoutSession[],
-): RoutineDurationEstimate | null {
-    return getRoutineDurationEstimates([routineId], history).get(routineId) ?? null;
-}

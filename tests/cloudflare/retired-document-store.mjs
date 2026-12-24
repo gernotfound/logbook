@@ -1,4 +1,16 @@
-import { activeSessionArgs, activeSessionPredicateSql, sessionFencedRequestHashSql, sessionFencedHashArgs } from '../../cloudflare/auth/session-write-fence.mjs';
+import { activeSessionArgs, activeSessionPredicateSql } from '../../cloudflare/auth/session-write-fence.mjs';
+
+// An expired/revoked session yields an invalid hash, violating its CHECK and
+// rolling back the full D1 write batch. No new migration or silent no-op.
+export const sessionFencedRequestHashSql = `CASE WHEN ${activeSessionPredicateSql} THEN ? ELSE '' END`;
+
+export function sessionFencedHashArgs(sessionHash, uid, fenceEpoch, requestHash) {
+  const args = activeSessionArgs(sessionHash, uid, fenceEpoch);
+  if (typeof requestHash !== 'string' || !/^[a-f0-9]{64}$/.test(requestHash)) {
+    throw new TypeError('invalid-request-hash');
+  }
+  return [...args, requestHash];
+}
 
 // Retired replica SQL, kept only to exercise the applied D1 triggers.
 // D1 transport adapter: SQL has no access to the account data key or business plaintext.

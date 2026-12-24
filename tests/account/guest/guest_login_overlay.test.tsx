@@ -72,7 +72,7 @@ describe('guest login overlay presentation only (useAuth mocked; not a Account l
         authState.isGuest = true;
         authState.logout.mockClear();
         useAppStore.getState().resetStore();
-        useAppStore.getState().setSyncing(false);
+        useAppStore.setState({ syncing: false });
     });
 
     it('mounts only the identity Kinde account entry for unauthenticated visitors', () => {

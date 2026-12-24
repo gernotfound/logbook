@@ -16,10 +16,6 @@ function parseRecoveredExerciseDraft(value: unknown | null): Partial<ExerciseDra
     return parsed.data;
 }
 
-export function readExerciseDraft(owner = storageOwner()): Partial<ExerciseDraft> | null {
-    return readExerciseDraftImage(owner).draft;
-}
-
 export function readExerciseDraftImage(owner = storageOwner()): {
     draft: Partial<ExerciseDraft> | null; raw: string | null;
 } {

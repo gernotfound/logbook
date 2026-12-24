@@ -202,9 +202,6 @@ export function useCycleForm({ initialCycle, routines, onSave, showAlert, draft 
         state: {
             ...value,
             setName: (next: string) => field('name', next),
-            setStartDate: (next: string) => field('startDate', next),
-            setEndDate: (next: string) => field('endDate', next),
-            setDurationWeeks: (next: string) => field('durationWeeks', next),
             setSessionsPerWeek: (next: string) => field('sessionsPerWeek', next),
             setNotes: (next: string) => field('notes', next),
             setProgressionFocus: (next: CycleEditorDraft['progressionFocus']) => field('progressionFocus', next),

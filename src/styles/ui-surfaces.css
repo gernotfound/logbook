@@ -317,7 +317,5 @@
 .ui-reload-prompt-3 { font-size: var(--font-size-body); }
 .ui-reload-prompt-4 { font-size: var(--font-size-body); }
 
-
-.btn-warning { background: var(--warning-color); border-color: var(--warning-color); color: var(--on-warning); }
 .dialog-overlay { padding: max(1rem,env(safe-area-inset-top,0px)) 1rem max(1rem,env(safe-area-inset-bottom,0px)); }
 @media (max-width: 380px) { .nav-item { font-size: var(--font-size-micro); } }

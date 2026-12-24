@@ -1,4 +1,5 @@
-import { activeSessionArgs, activeSessionPredicateSql, sessionFencedRequestHashSql, sessionFencedHashArgs } from '../../cloudflare/auth/session-write-fence.mjs';
+import { activeSessionArgs, activeSessionPredicateSql } from '../../cloudflare/auth/session-write-fence.mjs';
+import { sessionFencedHashArgs, sessionFencedRequestHashSql } from './retired-document-store.mjs';
 
 // Candidate-only D1 membership writer. The caller verifies real Auth/consent,
 // session-bound CSRF and a full AEAD-verified scan before allowing adoption.

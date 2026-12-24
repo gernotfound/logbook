@@ -26,7 +26,6 @@ export interface SyncSlice {
     localPersistenceBlocked: boolean;
     compatibilityStatus: CompatibilityStatus;
     compatibilityError: string | null;
-    setSyncing: (value: boolean) => void;
     setSaveError: (value: string | null) => void;
     setUpdateRequired: (error: unknown) => void;
     saveUserData: (data: UserData | null | ((previous: UserData | null) => UserData | null), options?: { expectedRevision?: number }) => Promise<SyncResult>;
@@ -220,7 +219,6 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
         localPersistenceBlocked: false,
         compatibilityStatus: 'ok',
         compatibilityError: null,
-        setSyncing: value => set({ syncing: value }),
         setSaveError: value => set({ saveError: value }),
         setUpdateRequired: enterUpdateRequired,
         saveUserData: async (dataOrUpdater, options) => {

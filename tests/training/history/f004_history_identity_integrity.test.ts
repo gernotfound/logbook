@@ -3,7 +3,7 @@ import { clear, get, set } from 'idb-keyval';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { CachedGlobalCatalog, UserData, WorkoutSession } from '../../../src/types';
-import { DomainParsers, UserDataSchema } from '../../../src/lib/schema';
+import { UserDataSchema } from '../../../src/lib/schema';
 import { createBackup, verifyBackupBusiness } from '../../../src/lib/backup';
 import { applyDomainOperations } from '../../../src/lib/sync/domainOperations';
 import { applyRemoteDocuments, projectDocuments } from '../../../src/lib/sync/documentProjection';
@@ -56,7 +56,7 @@ describe('F-004 training history identity integrity', () => {
     });
 
     it('quarantines missing, empty, invalid and duplicate workout identities while preserving recoverable records', () => {
-        const parsed = DomainParsers.parseHistory(malformedHistory);
+        const parsed = UserDataSchema.parse({ history: malformedHistory }).history;
         expect(parsed.map(item => item.id)).toEqual(expectedIds);
         expect(parsed.find(item => item.id === 'recoverable')).toMatchObject({
             id: 'recoverable',

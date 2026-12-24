@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calculateCycleSchedule, calculateCycleTimeline, getNextScheduledRoutine } from '../../../src/lib/calc/planning';
-import { DomainParsers } from '../../../src/lib/schema';
+import { UserDataSchema } from '../../../src/lib/schema';
 import { computeEndDate, computeWeeksFromDates } from '../../../src/lib/trainingCycleForm';
 import type { TrainingCycle, WorkoutRoutine } from '../../../src/types';
 
@@ -166,12 +166,12 @@ describe('rotation of the routines', () => {
 describe('stored training cycles', () => {
     it('keeps valid dates and drops only the damaged fields', () => {
         const stored = cycle({ durationWeeks: 6, startDate: '2026-05-01', endDate: '2026-06-11' });
-        const parsed = DomainParsers.parseTrainingCycles([
+        const parsed = UserDataSchema.parse({ trainingCycles: [
             stored,
-            { ...stored, durationWeeks: '6', endDate: null },
-            { ...stored, endDate: { invalid: true }, routines: 'not-an-array' },
+            { ...stored, id: 'cycle-text-weeks', durationWeeks: '6', endDate: null },
+            { ...stored, id: 'cycle-damaged-end', endDate: { invalid: true }, routines: 'not-an-array' },
             { id: 'c', name: 'Ciclo', durationWeeks: 6, routines: [] },
-        ]);
+        ] }).trainingCycles;
         expect(parsed.map(item => [item.durationWeeks, item.startDate, item.endDate, item.routines])).toEqual([
             [6, '2026-05-01', '2026-06-11', []],
             [6, '2026-05-01', undefined, []],
