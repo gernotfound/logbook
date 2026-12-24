@@ -29,6 +29,10 @@
 }
 
 .planning-create-button,
+.planning-create-button:active:not(:disabled) {
+  background: var(--primary-soft);
+}
+
 .planning-close-button {
   min-width: 5.125rem;
   min-height: 2.75rem;
