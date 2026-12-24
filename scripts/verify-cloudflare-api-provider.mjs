@@ -26,8 +26,8 @@ const LEGAL_BINDINGS = [
 // Every legal version bump must move the deployed pair here, or the release stops.
 const PRIOR_LEGAL_BINDINGS = [
   ['API_ORIGIN', 'https://thelogbook.me'],
-  ['CONSENT_PRIVACY_VERSION', '2.4.0'],
-  ['CONSENT_TERMS_VERSION', '2.2.0'],
+  ['CONSENT_PRIVACY_VERSION', '2.3.0'],
+  ['CONSENT_TERMS_VERSION', '2.3.0'],
 ];
 
 // The deploy token is scoped to Workers only. D1 schema and jurisdiction
