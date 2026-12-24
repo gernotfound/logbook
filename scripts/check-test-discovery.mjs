@@ -189,15 +189,13 @@ function commandFiles(script) {
 }
 
 // Every required real-SW journey must be selected exactly once. The existing
-// P3 suite is Chromium-only; both browser engines must run the P4 journeys.
+// guest suite is Chromium-only; both browser engines must run the P4 journeys.
 export function validateUpgradeShardAssignment(shards, project = 'chromium') {
   if (project !== 'chromium' && project !== 'mobile-safari') throw new Error('Unknown Playwright project');
   const failures = [];
   for (const path of [
     'e2e/pwa/pwa-upgrade.spec.ts › two real PWA builds wait, reject unsafe reload, then activate without losing data or reloading another tab',
     'e2e/pwa/pwa-upgrade.spec.ts › network release detects a stale signed-out tab even after another tab activated the new worker',
-    'e2e/pwa/kinde-pwa-upgrade.spec.ts › real two-build PWA update protects an interrupted Kinde journal and confirms its exact D1 receipt once',
-    'e2e/pwa/kinde-pwa-upgrade.spec.ts › preserves the previous release journal while rejecting its obsolete legal proof',
     'e2e/pwa/kinde-online-pwa-upgrade.spec.ts › real P4 PWA update preserves unsaved editor ciphertext and blocks an unverifiable reload',
     'e2e/pwa/kinde-online-pwa-upgrade.spec.ts › real P4 PWA update reconciles a committed lost ACK without resending or clearing other drafts',
   ].filter(path => project === 'chromium' || path.startsWith('e2e/pwa/kinde-online-pwa-upgrade.spec.ts › '))) {

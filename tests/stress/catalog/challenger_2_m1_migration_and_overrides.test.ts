@@ -369,11 +369,7 @@ describe('EMPIRICAL CHALLENGER 2 (Milestone M1): deltaResolver Migration & Overr
         });
     });
 
-    describe('4. Catalog Override Merge Contract', () => {
-
-    });
-
-    describe('5. High-Volume Correctness and Immutability', () => {
+    describe('4. High-Volume Correctness and Immutability', () => {
 
         it('extracts 500 custom exercises and 250 overrides without mutating inputs', () => {
             const largeLegacy: Exercise[] = [];

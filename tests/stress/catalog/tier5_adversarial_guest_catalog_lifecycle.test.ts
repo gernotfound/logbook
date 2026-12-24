@@ -7,6 +7,7 @@ import { clearSyncTimers } from '../../../src/store/slices/createSyncSlice';
 import type { UserData, Exercise, Food } from '../../../src/types';
 import { hasUserData } from '../../../src/lib/userDataPresence';
 import { idbStore } from '../../setup';
+import { startGuestSession } from '../../guestSession';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { activateGuestSession, GUEST_SESSION_KEY } from '../../../src/lib/sync/session';
 
@@ -179,6 +180,7 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
                 // Note: library has NO standard items, customFoods has NO standard items, catalogOverrides is missing
             };
 
+            startGuestSession();
             useAppStore.getState().setUserData(incompleteUserData);
 
             // Simulate loginAsGuest resolution logic when store already has data

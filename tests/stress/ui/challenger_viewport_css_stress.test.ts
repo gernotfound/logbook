@@ -270,8 +270,6 @@ describe('Viewport CSS and source conformance', () => {
     describe('6. Comprehensive Repository-Wide Compliance Audit', () => {
         it('6.1: shared CSS utilities have declarations and JSX consumers', () => {
             const requiredUtilities = [
-                '.border-t',
-                '.p-4',
                 '.p-8',
                 '.p-12',
                 '.pb-10',

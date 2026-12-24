@@ -30,7 +30,7 @@ export function assertNoBundledClientDiagnostics(moduleIds: Iterable<string>): v
 
 // Check Rollup's actual module IDs, not generated filenames: a lazy module can
 // enter an asset upload even when the guest never navigates to it.
-const historicalReplicaFixture = /^tests\/fixtures\/accountReplica\//i;
+const testSource = /^tests\//i;
 const projectRoot = process.cwd().replaceAll('\\', '/').replace(/\/$/, '');
 const privateServerSource = /^(?:api|server)\/[^?]+\.[cm]?[jt]sx?(?:\?|$)/i;
 
@@ -39,7 +39,7 @@ export function assertNoRetiredPublicProviders(moduleIds: Iterable<string>): voi
     const normalized = id.replaceAll('\\', '/');
     const sourcePath = normalized.startsWith(projectRoot + '/')
       ? normalized.slice(projectRoot.length + 1) : normalized;
-    if (historicalReplicaFixture.test(sourcePath) || privateServerSource.test(sourcePath)) {
+    if (testSource.test(sourcePath) || privateServerSource.test(sourcePath)) {
       throw new Error(`Test or private server module forbidden in public Cloudflare bundle: ${normalized}`);
     }
   }

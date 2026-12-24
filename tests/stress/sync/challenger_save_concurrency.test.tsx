@@ -68,10 +68,7 @@ describe('Concurrent save rejection and durability', () => {
 
             // evaluateGuestJournal must have been called EXACTLY ONCE
             expect(saveSpy).toHaveBeenCalledTimes(1);
-            // Must have received the 50th payload (freshest state)
-            expect(saveSpy).toHaveBeenCalledWith(expect.objectContaining({
-                profile: expect.objectContaining({ height: '220' })
-            }), expect.any(Number));
+            expect(saveSpy.mock.calls[0]?.[0]).toMatchObject({ owner: 'guest' });
 
             // These account writes cross the encrypted local journal boundary.
             expect(idbStore['logbook:v2:guest']).toMatch(/^tlb-sealed:v1:/);

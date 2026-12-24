@@ -4,7 +4,7 @@ import { afterEach, beforeEach, vi } from 'vitest';
 import { LEGAL_VERSIONS } from '../legalVersions';
 import { UserDataSchema } from '../schema';
 import type { UserData } from '../../types';
-import { initializeLocal, readLocal } from '../sync/localArchiveBootstrap';
+import { initializeLocal } from '../sync/localArchiveBootstrap';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { lockAllVaults } from '../sync/secureArchiveSession';
 import { activateGuestSession, GUEST_SESSION_KEY } from '../sync/session';

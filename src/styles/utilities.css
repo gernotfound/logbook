@@ -1,10 +1,8 @@
 .bg-card-inner,
 .bg-black-20 { background: var(--surface-light); }
 .border-glass { border: 1px solid var(--glass-border); }
-.border-t { border-top: 1px solid var(--glass-border); }
 .border-b { border-bottom: 1px solid var(--glass-border); }
 .rounded-8 { border-radius: 0.5rem; }
-.p-4 { padding: 0.25rem; }
 .p-8 { padding: 0.5rem; }
 .p-12 { padding: 0.75rem; }
 .pb-10 { padding-bottom: 0.625rem; }
@@ -28,7 +26,6 @@
 .text-sm { font-size: var(--font-size-secondary); }
 .text-md { font-size: var(--font-size-control); }
 .text-base { font-size: var(--font-size-body); }
-.text-lg { font-size: var(--font-size-section); }
 .text-primary { color: var(--primary-color); }
 .text-muted { color: var(--text-muted); }
 .text-danger { color: var(--danger-color); }

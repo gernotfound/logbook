@@ -9,6 +9,7 @@ import { useAppStore } from '../../../src/store/useAppStore';
 import { clearSyncTimers } from '../../../src/store/slices/createSyncSlice';
 import type { UserData, SyncResult } from '../../../src/types';
 import { idbStore } from '../../setup';
+import { startGuestSession } from '../../guestSession';
 
 
 describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
@@ -16,6 +17,7 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
         vi.clearAllMocks();
         clearSyncTimers();
         localStorage.clear();
+        startGuestSession();
         for (const k in idbStore) delete idbStore[k];
         await clearCatalogCache();
         useAppStore.getState().resetStore();

@@ -14,6 +14,7 @@ import { markTabSnapshotClean } from '../../../src/lib/sync/tabSnapshotCausality
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { idbStore } from '../../setup';
+import { startGuestSession } from '../../guestSession';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { AuthContext, defaultAuthContext } from '../../../src/contexts/AuthContextDef';
 import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
@@ -110,6 +111,7 @@ describe('Empirical Challenger: React Hooks, Memoization & Re-render Loop Stress
     beforeEach(() => {
         vi.clearAllMocks();
         localStorage.clear();
+        startGuestSession();
         useAppStore.setState({
             userData: JSON.parse(JSON.stringify(baseUserData)),
             dataOwner: 'guest',
