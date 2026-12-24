@@ -121,7 +121,7 @@ export function KindeCandidateWithdrawalPanel({
                         scaricare un backup per revocare il consenso.</>}</p>
                 {canConfirm && phase !== 'confirmed' && (
                     <>
-                        <label>
+                        <label className="auth-registration-adult">
                             <input type="checkbox" checked={confirmedMarker === marker}
                                 disabled={inFlight}
                                 onChange={event => setConfirmedMarker(event.target.checked ? marker : null)} />

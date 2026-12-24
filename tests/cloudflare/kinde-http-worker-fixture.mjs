@@ -136,8 +136,8 @@ export async function fixture({ publicFitness = false, authGateBudget, issuer = 
       fetch(request) {
         return gate.fetch(request, {
           DB: db, API_ORIGIN: ORIGIN,
-          CONSENT_PRIVACY_VERSION: '2.5.0',
-          CONSENT_TERMS_VERSION: '2.5.0',
+          CONSENT_PRIVACY_VERSION: env.CONSENT_PRIVACY_VERSION,
+          CONSENT_TERMS_VERSION: env.CONSENT_TERMS_VERSION,
           API_RATE_LIMITER: authGateLimiter,
           RECOVERY_DB: env.RECOVERY_DB,
           CF06_RECOVERY_GENERATION: env.CF06_RECOVERY_GENERATION,

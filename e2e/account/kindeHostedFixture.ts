@@ -12,6 +12,7 @@ import {
     CALLBACK, ISSUER, ORIGIN, START, fixture as createKindeHttpFixture,
 } from '../../tests/cloudflare/kinde-http-worker-fixture.mjs';
 import { assertLoopbackE2eUrl } from '../../scripts/e2e-environment.mjs';
+import { LEGAL_VERSIONS } from '../../src/lib/legalVersions';
 import { invitedDevice } from '../invited-device';
 import { buildClient, proxyPwaAsset, startHttpsFixture } from './kindeReplicaFixture';
 
@@ -75,6 +76,7 @@ export async function withKindeHostedPwa<T>(
         additionalDevice: () => Promise<Page>;
         onlineActivationReceipts: () => number;
         switchPwaBuild: () => void;
+        publishLegalTexts: (version: string) => void;
         loseOnlineCommitReply: () => void;
         restoreOnlineReceiptReadback: () => void;
         onlineCommitRequests: readonly string[];
@@ -91,6 +93,7 @@ export async function withKindeHostedPwa<T>(
 ): Promise<T> {
     if (pwaBuilds && guestTransfer) throw new Error('Real P4 upgrade fixture requires the ordinary account origin');
     const client = pwaBuilds ? null : await buildClient('account-app');
+    let legalVersion: string = LEGAL_VERSIONS.privacy;
     let pwaPreview = pwaBuilds ? assertLoopbackE2eUrl(pwaBuilds.previous) : null;
     const nextPwaPreview = pwaBuilds ? assertLoopbackE2eUrl(pwaBuilds.next) : null;
     let loseCommitReply = false;
@@ -170,7 +173,7 @@ export async function withKindeHostedPwa<T>(
                     return;
                 }
                 if (url.pathname === entry && client) {
-                    outgoing.writeHead(200, { 'Content-Type': 'text/javascript' }).end(client.code);
+                    outgoing.writeHead(200, { 'Content-Type': 'text/javascript' }).end(client.code.replaceAll(LEGAL_VERSIONS.privacy, legalVersion));
                     return;
                 }
                 if (url.pathname === stylesheet && client) {
@@ -310,6 +313,15 @@ export async function withKindeHostedPwa<T>(
             switchPwaBuild: () => {
                 if (!nextPwaPreview) throw new Error('No alternate P4 PWA build configured');
                 pwaPreview = nextPwaPreview;
+            },
+            // A substantial change of the texts reaches the app and both Workers
+            // together: same number for Privacy and Terms, as in production.
+            publishLegalTexts: version => {
+                if (!client) throw new Error('Legal update requires the isolated app bundle');
+                legalVersion = version;
+                for (const env of [provider.env, apiEnv]) {
+                    Object.assign(env, { CONSENT_PRIVACY_VERSION: version, CONSENT_TERMS_VERSION: version });
+                }
             },
             loseOnlineCommitReply: () => {
                 if (loseCommitReply || blockReceipt) throw new Error('Cannot arm commit fault');
