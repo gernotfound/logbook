@@ -166,16 +166,15 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
                     throw failed.error;
                 }
                 if (!current()) throw new Error('Sessione cambiata durante il salvataggio');
-                const envelope = await readLocal(session.owner);
-                if (!current()) throw new Error('Sessione cambiata durante il salvataggio');
-                if (!envelope) throw new Error('Copia locale non disponibile');
-                if (get().localPersistenceBlocked) throw localPersistenceFailure();
-                const result = await evaluateGuestJournal(session);
+                // Opening the archive decrypts and validates years of data: the copy
+                // which proves the save also aligns the view, without a second read.
+                let saved: Awaited<ReturnType<typeof readLocal>>;
+                const result = await evaluateGuestJournal(session, async owner => saved = await readLocal(owner));
                 if (get().localPersistenceBlocked) throw localPersistenceFailure();
                 if (!current()) throw new Error('Sessione cambiata durante la sincronizzazione');
                 if (result.ok || result.status === 'local-pending') {
                     // Reconcile only confirmed local outcomes.
-                    const saved = await readLocal(session.owner);
+                    saved ??= await readLocal(session.owner);
                     if (saved && current() && get().syncGeneration === last.generation) {
                         const aligned = saved.data;
                         set({ userData: aligned, dataOwner: session.owner });
