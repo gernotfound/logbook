@@ -198,12 +198,15 @@
 .auth-login-card--workout > :not(.kinde-candidate-app) {
     display: none !important;
 }
+.auth-login-card--workout {
+    text-align: start;
+}
 .workout-save-status:not(:empty) {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     gap: .5rem;
-    padding: .75rem 1rem;
+    margin-bottom: 1rem;
     color: var(--text-muted);
     font-size: var(--font-size-secondary);
 }

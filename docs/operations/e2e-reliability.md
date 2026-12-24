@@ -9,7 +9,7 @@
 
 ### Aggiornamento PWA: build reali con servizi sintetici
 
-Le regressioni ospite con due build Vite/SW girano su Chromium. `kinde-online-pwa-upgrade.spec.ts` usa due build P4 con release e precache distinti, su Chromium e WebKit mobile: verifica aggiornamento, bozze cifrate e risposta di salvataggio persa senza reinvio. Il runner prepara i bundle extra solo negli shard che trovano le prove. `pwa-release-notice.spec.ts` verifica invece il banner con eventi sintetici, senza seconda build.
+Le regressioni ospite con due build Vite/SW girano su Chromium. `kinde-online-pwa-upgrade.spec.ts` usa due build P4 con release e precache distinti, su Chromium e WebKit mobile: verifica aggiornamento, bozze cifrate e risposta di salvataggio persa senza reinvio. `kinde-workout-offline.spec.ts` (Chromium) usa la stessa build con il suo service worker per avviare, riaprire e terminare senza rete un allenamento con account. Il runner prepara i bundle extra solo negli shard che trovano le prove. `pwa-release-notice.spec.ts` verifica invece il banner con eventi sintetici, senza seconda build.
 
 Due build dello stesso codice non provano una migrazione storica. Tutte queste prove usano servizi sintetici: non attestano un ACK D1 Production o un aggiornamento su iPhone installato.
 

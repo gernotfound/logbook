@@ -234,7 +234,8 @@ test('suspends public account editing on disconnect and completes the interrupte
         await expect.poll(() => first.evaluate(() => navigator.onLine)).toBe(false);
         await expect(nav).toHaveCount(0);
         await expect(first.getByLabel(/^Altezza/)).toHaveCount(0);
-        await expect(first.getByText('In attesa della connessione…')).toBeVisible();
+        // Without a connection only the workout is offered.
+        await expect(first.getByText(/^Senza rete\. L’allenamento funziona/)).toBeVisible();
         const reconnect = holdNextForegroundAccess();
         try {
             await first.context().setOffline(false);
@@ -338,11 +339,11 @@ test('starts and completes a workout from the styled account PWA', async ({ brow
         await workout.getByRole('button', { name: 'Allenamento libero', exact: true }).click();
         await workout.getByRole('button', { name: 'Energia: 4 su 5' }).click();
         await workout.getByRole('button', { name: 'Inizia allenamento', exact: true }).click();
-        await expect.poll(receipts).toBe(1);
         await workout.getByRole('button', { name: 'Termina allenamento', exact: true }).click();
         await workout.getByRole('button', { name: 'Umore: 4 su 5' }).click();
+        expect(receipts()).toBe(0);
         await workout.getByRole('button', { name: 'Salva e termina', exact: true }).click();
-        await expect.poll(receipts).toBe(2);
+        await expect.poll(receipts).toBe(1);
         const report = workout.getByRole('dialog');
         await expect(report.getByText('Allenamento completato', { exact: true })).toBeVisible();
         await report.getByRole('button', { name: 'Chiudi e torna alla Home' }).click();
@@ -353,7 +354,38 @@ test('starts and completes a workout from the styled account PWA', async ({ brow
         await signIn(second);
         await openKindeAccountArchive(second, 'training', 'Storico');
         await expect(second.getByText('1 sessione registrata', { exact: true })).toBeVisible();
-        expect(receipts()).toBe(2);
+        expect(receipts()).toBe(1);
+    });
+});
+
+test('keeps an account workout usable while the network is off and saves it once when it returns', async ({ browser }) => {
+    test.setTimeout(60_000);
+    await withKindeHostedPwa(browser, async ({ first, receipts }) => {
+        await signIn(first);
+        await acceptHealthConsent(first);
+        await openKindeAccountArchive(first, 'training', 'Sessione');
+        const nav = first.getByRole('navigation', { name: 'Navigazione principale' });
+        const workout = first.getByRole('region', { name: 'Allenamento account', exact: true });
+        await workout.getByRole('button', { name: 'Allenamento libero', exact: true }).click();
+        await workout.getByRole('button', { name: 'Inizia allenamento', exact: true }).click();
+        await workout.getByRole('button', { name: 'Avvia recupero', exact: true }).click();
+        await first.context().setOffline(true);
+        await expect(first.getByText(/^Senza rete\. L’allenamento funziona/)).toBeVisible();
+        await expect(nav).toHaveCount(0);
+        await expect(workout.getByRole('button', { name: 'Pausa recupero' })).toBeVisible();
+        expect(await first.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await workout.getByRole('button', { name: 'Termina allenamento', exact: true }).click();
+        await workout.getByRole('button', { name: 'Umore: 4 su 5' }).click();
+        await workout.getByRole('button', { name: 'Salva e termina', exact: true }).click();
+        await expect(workout.getByRole('dialog').getByText(/non ancora salvato online/)).toBeVisible();
+        expect(receipts()).toBe(0);
+        await first.context().setOffline(false);
+        await expect.poll(receipts).toBe(1);
+        await expect(first.getByText(/non ancora salvato online/)).toHaveCount(0);
+        await workout.getByRole('dialog').getByRole('button', { name: 'Chiudi e torna alla Home' }).click();
+        await openKindeAccountArchive(first, 'training', 'Storico');
+        await expect(first.getByText('1 sessione registrata', { exact: true })).toBeVisible();
+        expect(receipts()).toBe(1);
     });
 });
 
@@ -703,14 +735,13 @@ test('cross-tab appearance keeps the diary; trusted re-entry restores navigation
             await expect(first.getByRole('tab', { name: 'Alimenti', selected: true })).toBeVisible();
             expect(receipts()).toBe(0);
 
-            // The foreground boundary must recover the durable workout/timer,
-            // not keep an old editor or replay the start operation.
+            // The workout is kept on this device: the foreground boundary closes
+            // the diary around it and never stops its timer.
             await nav.getByRole('button', { name: 'Allenamento', exact: true }).click();
             const workout = first.getByRole('region', { name: 'Allenamento account', exact: true });
             await workout.getByRole('button', { name: 'Allenamento libero', exact: true }).click();
             await workout.getByRole('button', { name: 'Energia: 4 su 5' }).click();
             await workout.getByRole('button', { name: 'Inizia allenamento', exact: true }).click();
-            await expect.poll(receipts).toBe(1);
             await workout.getByRole('button', { name: 'Avvia recupero', exact: true }).click();
             await expect(workout.getByRole('button', { name: 'Pausa recupero' })).toBeVisible();
             const elapsed = async () => {
@@ -728,6 +759,7 @@ test('cross-tab appearance keeps the diary; trusted re-entry restores navigation
                     });
                     await expect.poll(held.observed).toBe(true);
                     await expect(nav).toHaveCount(0);
+                    await expect(workout).toBeVisible();
                 } finally { held.release(); }
                 await expect(nav.getByRole('button', { name: 'Allenamento', exact: true })).toHaveAttribute('aria-current', 'page');
                 await expect(first.getByRole('tab', { name: 'Sessione', selected: true })).toBeVisible();
@@ -743,7 +775,7 @@ test('cross-tab appearance keeps the diary; trusted re-entry restores navigation
             await reenter();
             await expect(workout.getByRole('button', { name: 'Riprendi allenamento' })).toHaveCount(0);
             await expect(workout.getByLabel('Acqua bevuta (litri)')).toHaveValue('1.5');
-            expect(receipts()).toBe(1);
+            expect(receipts()).toBe(0);
         } finally { await writer.close(); }
     });
 });

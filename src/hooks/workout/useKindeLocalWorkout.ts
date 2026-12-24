@@ -16,6 +16,18 @@ export function useKindeLocalWorkout() {
     const [state, setState] = useState<LocalWorkoutState>({ kind: 'checking' });
     const lease = useRef<{ grant: KindeWorkoutGrant; slot: KindeLocalWorkout; stored: StoredWorkout } | null>(null);
     const attempt = useRef(0);
+    const left = useRef(false);
+    const turn = useRef<Promise<unknown>>(Promise.resolve());
+
+    /** One use of the slot at a time: this screen must not find it taken by itself. */
+    const inTurn = useCallback(<T,>(work: () => Promise<T>): Promise<T> => {
+        const next = turn.current.then(() => {
+            if (left.current) throw new Error('Schermata della seduta chiusa.');
+            return work();
+        });
+        turn.current = next.catch(() => {});
+        return next;
+    }, []);
 
     const release = useCallback(async () => {
         attempt.current += 1;
@@ -23,7 +35,13 @@ export function useKindeLocalWorkout() {
         lease.current = null;
         await slot?.close();
     }, []);
-    useEffect(() => () => { void release(); }, [release]);
+    useEffect(() => {
+        left.current = false;
+        return () => {
+            left.current = true;
+            void release();
+        };
+    }, [release]);
 
     const hold = useCallback((grant: KindeWorkoutGrant, slot: KindeLocalWorkout, stored: StoredWorkout) => {
         lease.current = { grant, slot, stored };
@@ -31,7 +49,7 @@ export function useKindeLocalWorkout() {
     }, []);
 
     /** Read the slot again. A workout already open on this screen is left alone. */
-    const open = useCallback(async () => {
+    const open = useCallback(() => inTurn(async () => {
         if (lease.current?.grant.isCurrent()) return;
         await release();
         const token = attempt.current;
@@ -55,7 +73,7 @@ export function useKindeLocalWorkout() {
         }
         await slot.close();
         if (current()) setState(next);
-    }, [release, hold]);
+    }).catch(() => {}), [inTurn, release, hold]);
 
     const close = useCallback(async () => {
         await release();
@@ -63,7 +81,7 @@ export function useKindeLocalWorkout() {
     }, [release]);
 
     /** Take the empty slot for a new workout. */
-    const begin = useCallback(async (grant: KindeWorkoutGrant, prepared: StoredWorkout) => {
+    const begin = useCallback((grant: KindeWorkoutGrant, prepared: StoredWorkout) => inTurn(async () => {
         await release();
         const token = attempt.current;
         const slot = await openKindeLocalWorkout(grant);
@@ -74,7 +92,7 @@ export function useKindeLocalWorkout() {
             await slot.close();
             throw error;
         }
-    }, [release, hold]);
+    }), [inTurn, release, hold]);
 
     const read = useCallback(() => lease.current?.grant.isCurrent() ? lease.current.stored : null, []);
 
@@ -89,7 +107,7 @@ export function useKindeLocalWorkout() {
     }, [hold]);
 
     /** End the editing. Without `closure` nothing has to reach the account. */
-    const finish = useCallback(async (closure: ((stored: StoredWorkout, grant: KindeWorkoutGrant) => StoredWorkout) | null) => {
+    const finish = useCallback((closure: ((stored: StoredWorkout, grant: KindeWorkoutGrant) => StoredWorkout) | null) => inTurn(async () => {
         const current = lease.current;
         if (!current?.grant.isCurrent()) throw new Error('Sessione della seduta cambiata.');
         const stored = closure ? current.slot.write(closure(current.stored, current.grant)) : null;
@@ -97,14 +115,16 @@ export function useKindeLocalWorkout() {
         await release();
         setState(stored ? { kind: 'finished', grant: current.grant, stored } : { kind: 'empty', grant: current.grant });
         return stored;
-    }, [release]);
+    }), [inTurn, release]);
 
     /** The person gives up a copy that cannot be read or delivered. */
     const drop = useCallback(async (grant: KindeWorkoutGrant) => {
-        const slot = await openKindeLocalWorkout(grant);
-        try { slot.discard(); } finally { await slot.close(); }
+        await inTurn(async () => {
+            const slot = await openKindeLocalWorkout(grant);
+            try { slot.discard(); } finally { await slot.close(); }
+        });
         await open();
-    }, [open]);
+    }, [inTurn, open]);
 
-    return { state, open, close, begin, read, write, finish, drop };
+    return { state, inTurn, open, close, begin, read, write, finish, drop };
 }

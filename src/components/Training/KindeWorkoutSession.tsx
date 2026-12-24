@@ -66,7 +66,7 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
     onRetry: () => void;
     onStatus: (status: KindeWorkoutStatus) => void;
 }) {
-    const { state: local, open, close, begin, read, write, finish, drop } = useKindeLocalWorkout();
+    const { state: local, inTurn, open, close, begin, read, write, finish, drop } = useKindeLocalWorkout();
     const online = useOnline();
     const showConfirm = useDialogStore(store => store.showConfirm);
     const [error, setError] = useState<string | null>(null);
@@ -95,7 +95,7 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
         if (refused) {
             forgetKindeWorkoutGrants();
             void close();
-        } else if (!delivering.current) void open();
+        } else void open();
     }, [refused, ready, disconnected, open, close]);
 
     // Restarted without a verified diary: exercises, routines and history come from the encrypted copy.
@@ -127,7 +127,7 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
             return () => window.clearTimeout(timer);
         }
         delivering.current = true;
-        void (async () => {
+        void inTurn(async () => {
             try {
                 await realm.saveWorkoutDraft(await realm.openWorkoutDraft());
                 deliveredId.current = finished.workout.id;
@@ -136,10 +136,9 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
                 else setDeliveryFailed(true);
             } finally {
                 delivering.current = false;
-                await open();
             }
-        })();
-    }, [finished, ready, host, deliveryFailed, deliveryRetry, open]);
+        }).then(open, ignore);
+    }, [finished, ready, host, deliveryFailed, deliveryRetry, inTurn, open]);
 
     const running = local.kind === 'open' && grant!.isCurrent() ? local.stored : null;
     // Follow the diary while it is open; keep its last answer while it is verified again.
@@ -346,19 +345,21 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
             && <p role="status">C’è un allenamento non ancora salvato online su questo dispositivo: accedi per continuare.</p>}
         <section id={standalone ? 'app-container' : undefined} className={standalone ? 'kinde-candidate-app' : undefined}
             aria-label="Sessione di allenamento" hidden={!standalone}>
-            {standalone && <div className="workout-save-status">
-                {host?.state.phase === 'offline-pending' && <KindeCandidateJournalStatus state={host.state} onRetry={ignore} />}
-                {disconnected && !finished && <>
-                    <p role="status">{online ? 'Impossibile raggiungere il diario.' : 'Senza rete.'} L’allenamento funziona
-                        lo stesso e resta su questo dispositivo; il resto del diario torna con la connessione.</p>
-                    {online && <button type="button" className="btn" disabled={busy} onClick={onRetry}>Riprova</button>}
-                </>}
-                {!disconnected && host?.blocked && <>
-                    <p role="status">Il diario non si è riaperto. L’allenamento resta su questo dispositivo.</p>
-                    <button type="button" className="btn" onClick={() => setWanted(false)}>Vai al diario</button>
-                </>}
-            </div>}
-            <div ref={setPage} className="kinde-candidate-app-content" />
+            <div className="view-section active">
+                {standalone && <div className="workout-save-status">
+                    {host?.state.phase === 'offline-pending' && <KindeCandidateJournalStatus state={host.state} onRetry={ignore} />}
+                    {disconnected && !finished && <>
+                        <p role="status">{online ? 'Impossibile raggiungere il diario.' : 'Senza rete.'} L’allenamento funziona
+                            lo stesso e resta su questo dispositivo; il resto del diario torna con la connessione.</p>
+                        {online && <button type="button" className="btn" disabled={busy} onClick={onRetry}>Riprova</button>}
+                    </>}
+                    {!disconnected && host?.blocked && <>
+                        <p role="status">Il diario non si è riaperto. L’allenamento resta su questo dispositivo.</p>
+                        <button type="button" className="btn" onClick={() => setWanted(false)}>Vai al diario</button>
+                    </>}
+                </div>}
+                <div ref={setPage} />
+            </div>
         </section>
         {createPortal(content, surface)}
     </>;

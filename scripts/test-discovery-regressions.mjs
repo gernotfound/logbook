@@ -412,6 +412,7 @@ await test('P4 upgrade builds follow actual selection in both engines and never 
   const guest = '[chromium] › pwa/pwa-upgrade.spec.ts:1:1 › existing update';
   const safariP4 = p4.replace('[chromium]', '[mobile-safari]');
   assert.equal(needsOnlinePwaBuild(p4), true);
+  assert.equal(needsOnlinePwaBuild('[chromium] › pwa/kinde-workout-offline.spec.ts:1:1 › restart'), true);
   assert.equal(needsOnlinePwaBuild(safariP4), true);
   assert.equal(needsAlternatePwaBuild([], safariP4), false);
   assert.equal(needsAlternatePwaBuild([], p4), false);
