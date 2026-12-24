@@ -46,7 +46,7 @@ Il repository è pubblico.
 - **MUST:** il ritiro di un origin che ha ospitato una PWA deve considerare anche i Service Worker già installati: un redirect HTTP del root non basta se un worker legacy può ancora servire l'app shell dalla propria cache.
 - **MUST (fresh start):** non mantenere Service Worker di ritiro per installazioni pre-lancio inesistenti. Nessun provider eliminato è un fallback di rollback; non autorizzare vecchi origin in Kinde/Cloudflare senza una necessità verificata.
 - **MUST:** prima di eliminare una funzione generica di portabilità, dimostrare che sia specifica del provider ritirato. Il supporto generico a base path/subpath non è automaticamente codice legacy di deployment.
-- **VERIFY:** restrizioni referrer API key, origin/redirect OAuth, domini autorizzati dal servizio di identità, domini reCAPTCHA/Fraud Defense e proprietà Search Console sono stato esterno.
+- **VERIFY:** restrizioni referrer API key, origin/redirect OAuth, domini autorizzati dal servizio di identità e proprietà Search Console sono stato esterno.
 
 - **MUST:** per interventi a DNSSEC/DS, HSTS o ripristino del Worker frontend, applicare i controlli in [DNS e recupero frontend](../../docs/operations/current-guide.md#dns-hsts-e-recupero-del-frontend-non-sono-rollback-d1), con GO mirato e verifica provider. Il rollback frontend non autorizza rollback D1, dismissioni o cancellazioni.
 

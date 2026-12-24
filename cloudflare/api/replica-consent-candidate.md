@@ -24,7 +24,7 @@ a private API behind the first-party v2 gateway, not an independent authorizatio
 ## CF-05 rights-only encrypted document read
 
 `POST /v1/rights/scan` is deliberately separate from the active-fitness
-`/v1/sync/scan` endpoint. After the original consent is withdrawn, an
+`/v1/sync/online/page` endpoint. After the original consent is withdrawn, an
 authenticated current Kinde session may retrieve **ciphertext only** while the
 original health-erasure job remains pending/processing and the independent
 `RECOVERY_DB` still authorizes rights without an erasure cutoff. The private
@@ -109,7 +109,7 @@ This API is private; only allowlisted routes are reachable through the first-par
   status 409 or missing receipt is not success. No Kinde identity deletion or
   user-data migration is performed by this SQL.
 - The database contains ciphertext envelopes and public causal metadata only.
-  Root and monthly paths retain the existing cloud cipher v1 / Sync Protocol 3.
+  Root and monthly paths use cloud cipher v1 with P4 metadata.
 - Account identity, consent and epoch remain provisioned only by a separate
   trusted service.
 - AUTH_GATE must be a **private service binding** that verifies an actual

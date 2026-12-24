@@ -24,7 +24,7 @@ Il percorso normativo per una normale azione utente nella baseline è:
 
 M8 non ha introdotto nuove versioni persistite. La fonte eseguibile attuale è `src/lib/schemaEvolution.ts` con `CURRENT_DATA_SCHEMA`, `CURRENT_SYNC_PROTOCOL`, `CURRENT_LOCAL_ENVELOPE` e `CURRENT_BACKUP_SCHEMA`: non derivare questi numeri dalla versione PWA né da questa nota storica.
 
-“Domain Operations V4” è il nome storico del layer di intenti, non una relazione numerica con l'envelope né una quinta versione persistita. Le DomainOperation vengono compilate in `SemanticOperation` prima della persistenza del journal.
+“Domain Operations V4” è il nome storico del layer di intenti, non una relazione numerica con l'envelope né una quinta versione persistita. Le DomainOperation vengono compilate in `SemanticOperation` prima del commit dell'archivio ospite.
 
 **Invariante dei tombstone:** `diffDocuments()` emette le cancellazioni senza proprietà `value` (non `value: null`), in forma identica a `parseSemanticOperation()` nel readback dell'envelope cifrato. Un `null` non-delete resta invece un valore esplicito. Il confronto esatto tra l'intento appena committato e il journal persistito non va indebolito, poiché protegge l'identità dell'intento prima del trasporto cloud. Testare le policy e il roundtrip IndexedDB.
 
@@ -48,8 +48,6 @@ M8 non ha introdotto nuove versioni persistite. La fonte eseguibile attuale è `
 Il percorso snapshot `saveUserData` / `commitLocal` resta ammesso solo quando l'input è per natura un dataset bulk e non una singola intenzione utente:
 
 - bootstrap / inizializzazione envelope;
-- hydration cloud;
-- guest → account merge;
 - import di una condivisione;
 - recovery dei formati supportati;
 - implementazione interna del sync/store necessaria a questi flussi.
@@ -184,10 +182,9 @@ Quando una DomainOperation modifica `activeWorkout` cloud, le SemanticOperation 
 
 M8 eredita integralmente M3:
 
-- business state + journal locale diventano durevoli insieme;
-- lost acknowledgement mantiene il batch replayable;
+- per l'ospite, business state, sequenza e clock diventano durevoli insieme; il journal resta vuoto;
+- per l'account, una risposta persa lascia l'intento V6 verificabile tramite ricevuta;
 - retry della stessa SemanticOperation resta idempotente;
-- una nuova local edit durante remote→ack non viene rimossa dall'ack precedente;
 - restart usa esclusivamente l'envelope persistito.
 
 M8 non introduce memoria volatile come fonte di durabilità.

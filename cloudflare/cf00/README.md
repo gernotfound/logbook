@@ -40,6 +40,6 @@ Il gate canonico esegue `npm run test:cf00` con `test:pwa:m7`. Il [workflow PR-o
   regressioni locali/CI e un'accettazione integrata autorizzata.
 - Better Auth è stato sostituito da Kinde: questo prototipo non prova la
   sicurezza o la disponibilità dei flussi Kinde attuali. Le verifiche aperte
-  appartengono alle issue CF, non a un nuovo ambiente CF-00.
+  sono nei [lavori ancora aperti](../../docs/operations/current-guide.md#lavori-ancora-aperti), non in un nuovo ambiente CF-00.
 
 Fonti: [D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/), [D1 sviluppo locale](https://developers.cloudflare.com/d1/best-practices/local-development/), [limiti Workers](https://developers.cloudflare.com/workers/platform/limits/), [limiti Durable Objects](https://developers.cloudflare.com/durable-objects/platform/limits/), [OWASP password](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html). Tracking: [lavori ancora aperti](../../docs/operations/current-guide.md#lavori-ancora-aperti), fase di fattibilità Free.

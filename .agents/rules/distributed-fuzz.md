@@ -63,7 +63,7 @@ Il sottogate storico M2 è:
 npm run verify:m2
 ```
 
-Include, nell'ordine: lint, suite base, isolated, fuzz, stress/challenger, emulator/rules, no-skips e build TypeScript/Vite.
+Include, nell'ordine: lint, suite base, isolated, fuzz, stress/challenger, no-skips e build TypeScript/Vite.
 
 Il gate canonico corrente è `npm run verify:m8` o la CI equivalente exact-SHA in [Verifica CI](ci-verification.md). `verify:m0` e `verify:m2` sono subset/storico e non certificano il candidato attuale.
 

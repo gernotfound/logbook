@@ -34,8 +34,8 @@ La matrice descrive invarianti di prodotto; per stati esatti, guard e ricevute K
 
 | Stato | Fitness locale | Cloud e diritti |
 |---|---|---|
-| Primo consenso account non confermato dal backend trusted | Bloccato | Nessuna replica; informativa e diritti applicabili disponibili |
-| Consenso account attivo, vault e sessione coerenti | Disponibile solo online dopo readiness trusted; sospesa durante disconnessione | Replica e recupero dei journal già durevoli solo con guard sessione/consenso correnti |
+| Primo consenso account non confermato dal backend trusted | Bloccato | Nessun dato inviato; informativa e diritti applicabili disponibili |
+| Consenso account attivo, vault e sessione coerenti | Disponibile solo online dopo readiness trusted; sospesa durante disconnessione | Salvataggio e recupero degli intenti già durevoli solo con guard sessione/consenso correnti |
 | Consenso account attivo con documenti legali aggiornati | Bloccato | La sessione verificata consente di chiedere la revoca e verificarne lo stato senza accettare i documenti aggiornati |
 | Revoca locale pendente | Sospeso | Nessuna nuova scrittura fitness; la revoca cloud e il job si riconciliano al ritorno online |
 | Revoca confermata | Sospeso | Job di cancellazione accodato atomicamente; esportazione completa non garantita durante il job |
@@ -56,16 +56,16 @@ Applicare le invarianti locali; per stati, revisioni, ricevute e retry server fa
 
 **MUST (revoca con cancellazione):** il dispositivo registra il marker di revoca prima di qualsiasi I/O e interrompe subito mutazioni e sync. Una revoca locale pending non autorizza cancellazione cloud né una riaccettazione offline di dati da eliminare. Il backend registra revoca ed erasure job **nella stessa transazione**; GET/retry/cron gestiscono la ripresa. La scrittura cloud resta vietata durante la cancellazione, anche dopo ritorno online. La PWA non propone riaccettazione dei dati precedenti: nuovo consenso solo dopo prova trusted `complete` e cancellazione/assenza locale verificata. Dopo la retention del job, il GET trusted può ricostruire tale prova soltanto dal consenso server ancora `withdrawn`, con `revision = erasedBeforeRevision + 1`, UID coerente e chiave cloud assente; non basta un marker del client.
 
-Nessun account ottiene riattivazione fitness offline, neppure con consenso già attestato; primo consenso, nuova identità, revisione o versioni legali non attendibili non concedono accesso. Una revoca più recente da un altro dispositivo sospende l'accesso; un'accettazione più recente richiede una scelta esplicita. Per le scelte esplicite `KEEP`, `WITHDRAW` e `REACCEPT`, l'UID invariato non dimostra continuità della sessione: una transizione Auth A→B→A durante GET o adozione IndexedDB deve invalidare la scelta precedente prima di modificare il journal o inviare il POST.
+Nessun account ottiene riattivazione fitness offline, neppure con consenso già attestato; primo consenso, nuova identità, revisione o versioni legali non attendibili non concedono accesso. Una revoca più recente da un altro dispositivo sospende l'accesso; un'accettazione più recente richiede una scelta esplicita. Per le scelte esplicite sul consenso, l'UID invariato non dimostra continuità della sessione: una transizione Auth A→B→A durante GET o adozione IndexedDB deve invalidare la scelta precedente prima di modificare il journal o inviare il POST.
 
 Durante una revoca locale pending, journal e ciphertext restano protetti dai fence fino alla prova trusted del completamento; non possono essere ripubblicati. Dopo il completamento della cancellazione sono eliminati con un purge owner-scoped verificato, compresi device-critical e altri archivi riconosciuti. Non esiste recupero di dati fitness della generazione cancellata. I dati account senza origine verificabile non sono caricati automaticamente.
 
-Anche una copia IndexedDB senza pending può contenere dati cancellati dal server: se il limite trusted `erasedBeforeRevision` include la revisione dell'envelope esistente, la transizione alla nuova revisione rimane bloccata **dentro la transazione locale**, conservando l'originale senza autorizzare accesso fitness o replica. Questo stato è distinto dal recupero dei journal già durevoli: i dati cancellati non possono essere reimportati automaticamente. La cancellazione locale richiede la prova server protetta e non può essere sostituita da un logout ordinario che conservi copie vecchie.
+Anche una copia IndexedDB senza pending può contenere dati cancellati dal server: se il limite trusted `erasedBeforeRevision` include la revisione dell'envelope esistente, la transizione alla nuova revisione rimane bloccata **dentro la transazione locale**, conservando l'originale senza autorizzare accesso fitness o invio. Questo stato è distinto dal recupero dei journal già durevoli: i dati cancellati non possono essere reimportati automaticamente. La cancellazione locale richiede la prova server protetta e non può essere sostituita da un logout ordinario che conservi copie vecchie.
 
 ## Sessione e compensazione
 
 
-**MUST (owner e consenso asincroni):** risposte trusted e scelte esplicite del consenso non possono pubblicare revisioni o modificare IndexedDB dopo un cambio UID; ricontrollare identità/decisione dopo le attese e nel commit locale. Il drenaggio del journal deve verificare l'UID anche dopo la lettura IndexedDB prima del flush globale.
+**MUST (owner e consenso asincroni):** risposte trusted e scelte esplicite del consenso non possono pubblicare revisioni o modificare IndexedDB dopo un cambio UID; ricontrollare identità/decisione dopo le attese e nel commit locale.
 
 **MUST (export vs cancellazione):** il backup JSON facoltativo va proposto prima della revoca; non può essere richiesto come condizione per revocare. Per Kinde/D1, il backup ordinario e l'export rights-only seguono [CF-05](health-cloudflare-candidate.md): owner, sessione, revisione, stato di erasure e fence Recovery sono verificati ai boundary pertinenti. L'export rights-only non attesta la completezza dell'archivio originario; rifiutare checkpoint incompleti o incoerenti. Non bypassare il fence per salvare una copia parziale dichiarata completa.
 
@@ -74,7 +74,7 @@ Anche una copia IndexedDB senza pending può contenere dati cancellati dal serve
 ## Relazioni e limiti delle verifiche
 
 - [Ciclo account](account-lifecycle.md): verifica email, guest→account, revoca globale sessioni, logout e account deletion sono failure path distinti.
-- [Storage e sync](storage-and-sync.md): journal atomico, hydration, epoch e replica; [Bozze e stato device](device-drafts.md): provenienza anche per modifiche non ancora nel journal.
+- [Storage e sync](storage-and-sync.md): commit atomico, letture cloud e reload; [Bozze e stato device](device-drafts.md): provenienza anche per modifiche non ancora nel journal.
 - [Portabilità](backup-and-portability.md): backup normale, copia device-only e export rights-only restano percorsi separati.
 - [Archivio e cifratura](secure-storage.md): nessuna distruzione anticipata della chiave cloud o locale.
 - [Decisione e gate](../../docs/compliance/health-consent-release-gate.md), [protocollo distribuito](../../docs/compliance/health-consent-technical-protocol.md) e [pacchetto compliance](../../docs/compliance/README.md) distinguono contratto tecnico, prove storiche e revisione legale/manuale ancora da eseguire. Non certificano conformità o runtime.

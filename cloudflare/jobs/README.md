@@ -4,10 +4,10 @@
 
 **Stato:** runner Production privato, cinque flag e tre cron configurati e riletti l'11/12/2026; l'avanzamento dei checkpoint account e inattività non prova cancellazione completa. Il manifesto `wrangler.isolated.jsonc` resta inerte: la configurazione operativa e il relativo mandato sono esterni. Consultare il runbook CF-06 per readback, policy, limiti delle prove e sospensione; non ripetere il provisioning.
 
-La conferma manuale candidata in `kinde-manual-erasure-confirmation.mjs`
+La conferma manuale in `kinde-manual-erasure-confirmation.mjs`
 compone il callback Kinde monouso con intento e deny nelle due D1, vincolata
-a un pin Recovery trusted. Non è una route: nessun pulsante o endpoint pubblico
-invoca ancora questo modulo; `accepted` significa richiesta recintata, non
+a un pin Recovery trusted. La invoca il callback di cancellazione del Worker
+Kinde, avviato dalle impostazioni account della PWA; `accepted` significa richiesta recintata, non
 cancellazione terminata. Un intento durevole dopo un ACK incerto si riprende
 dal runner, senza ritentare il callback OAuth consumato.
 
