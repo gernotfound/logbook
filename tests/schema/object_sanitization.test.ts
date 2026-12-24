@@ -1,376 +1,102 @@
-import { describe, it, expect } from 'vitest';
-import { sanitizeDocumentValues, isPlainObject } from '../../src/lib/utils/object';
-import { rootDocument } from '../../src/lib/sync/documentProjection';
+import { describe, expect, it } from 'vitest';
+import { getSeedCatalog } from '../../src/lib/catalog/catalogService';
+import { projectDocuments, rootDocument } from '../../src/lib/sync/documentProjection';
+import { isPlainObject, sanitizeDocumentValues, setOwnDataProperty } from '../../src/lib/utils/object';
 import type { UserData } from '../../src/types';
 
-describe('R3: Object Sanitization & sanitizeDocumentValues Suite', () => {
-    describe('isPlainObject', () => {
-        it('returns true for literal object {} and Object.create(null)', () => {
-            expect(isPlainObject({})).toBe(true);
-            expect(isPlainObject({ a: 1, b: 'test' })).toBe(true);
-            expect(isPlainObject(Object.create(null))).toBe(true);
-        });
+class Custom { constructor(public value: unknown = undefined) {} }
 
-        it('returns false for primitives, null, and undefined', () => {
-            expect(isPlainObject(null)).toBe(false);
-            expect(isPlainObject(undefined)).toBe(false);
-            expect(isPlainObject(123)).toBe(false);
-            expect(isPlainObject('string')).toBe(false);
-            expect(isPlainObject(true)).toBe(false);
-            expect(isPlainObject(Symbol('sym'))).toBe(false);
-        });
-
-        it('returns false for arrays, Dates, RegExps, Maps, Sets, and class instances', () => {
-            expect(isPlainObject([])).toBe(false);
-            expect(isPlainObject(new Date())).toBe(false);
-            expect(isPlainObject(/abc/g)).toBe(false);
-            expect(isPlainObject(new Map())).toBe(false);
-            expect(isPlainObject(new Set())).toBe(false);
-
-            class CustomClass {
-                constructor(public name: string) {}
-            }
-            expect(isPlainObject(new CustomClass('custom'))).toBe(false);
-        });
+describe('plain objects', () => {
+    it.each<[string, unknown, boolean]>([
+        ['{}', {}, true], ['a dictionary without prototype', Object.create(null), true],
+        ['null', null, false], ['undefined', undefined, false], ['a string', 'x', false], ['a function', () => {}, false],
+        ['an array', [], false], ['a Date', new Date(), false], ['a Map', new Map(), false], ['a class instance', new Custom(), false],
+    ])('%s', (_name, value, expected) => {
+        expect(isPlainObject(value)).toBe(expected);
     });
 
-    describe('Primitives & Falsy Values', () => {
-        it('returns primitives and falsy values as-is', () => {
-            expect(sanitizeDocumentValues(null)).toBe(null);
-            expect(sanitizeDocumentValues(undefined)).toBe(undefined);
-            expect(sanitizeDocumentValues(0)).toBe(0);
-            expect(sanitizeDocumentValues(-0)).toBe(-0);
-            expect(sanitizeDocumentValues(NaN)).toBeNaN();
-            expect(sanitizeDocumentValues(Infinity)).toBe(Infinity);
-            expect(sanitizeDocumentValues('')).toBe('');
-            expect(sanitizeDocumentValues(false)).toBe(false);
-            expect(sanitizeDocumentValues(true)).toBe(true);
-            expect(sanitizeDocumentValues('valid string')).toBe('valid string');
-            expect(sanitizeDocumentValues(12345)).toBe(12345);
-        });
+    it('stores inherited names as plain data', () => {
+        const target: Record<string, unknown> = {};
+        setOwnDataProperty(target, '__proto__', { polluted: true });
+        expect(Object.keys(target)).toEqual(['__proto__']);
+        expect(target.polluted).toBeUndefined();
+    });
+});
+
+describe('values ready to be saved', () => {
+    it.each([null, undefined, 0, -0, NaN, '', false, 10n])('returns %s as it is', value => {
+        expect(sanitizeDocumentValues(value)).toBe(value);
     });
 
-    describe('Plain Objects Sanitization', () => {
-        it('removes top-level undefined properties and keeps null, false, 0, and strings', () => {
-            const input = {
-                keepNumber: 0,
-                keepNull: null,
-                keepBool: false,
-                keepEmptyStr: '',
-                keepStr: 'LogBook',
-                dropUndefined: undefined,
-                dropAnotherUndefined: undefined
-            };
-
-            const result = sanitizeDocumentValues(input);
-
-            expect(result).toEqual({
-                keepNumber: 0,
-                keepNull: null,
-                keepBool: false,
-                keepEmptyStr: '',
-                keepStr: 'LogBook'
-            });
-            expect('dropUndefined' in result).toBe(false);
-            expect('dropAnotherUndefined' in result).toBe(false);
-        });
-
-        it('recursively cleans deeply nested objects', () => {
-            const input = {
-                level1: {
-                    keep1: 'a',
-                    drop1: undefined,
-                    level2: {
-                        keep2: 42,
-                        drop2: undefined,
-                        level3: {
-                            keep3: true,
-                            drop3: undefined
-                        }
-                    }
-                }
-            };
-
-            const result = sanitizeDocumentValues(input);
-
-            expect(result).toEqual({
-                level1: {
-                    keep1: 'a',
-                    level2: {
-                        keep2: 42,
-                        level3: {
-                            keep3: true
-                        }
-                    }
-                }
-            });
-            expect('drop1' in result.level1).toBe(false);
-            expect('drop2' in result.level1.level2).toBe(false);
-            expect('drop3' in result.level1.level2.level3).toBe(false);
-        });
-
-        it('supports Object.create(null) dictionary objects', () => {
-            const dict = Object.create(null);
-            dict.name = 'bench press';
-            dict.notes = undefined;
-            dict.weight = 80;
-
-            const result = sanitizeDocumentValues(dict);
-
-            expect(result.name).toBe('bench press');
-            expect(result.weight).toBe(80);
-            expect('notes' in result).toBe(false);
-        });
+    it('drops undefined fields at any depth and keeps every other falsy value', () => {
+        const input = { a: undefined, b: null, c: 0, d: '', e: false, f: { g: undefined, h: [{ i: undefined, j: 1 }] }, k: {} };
+        const before = structuredClone(input);
+        const result = sanitizeDocumentValues(input);
+        expect(result).toStrictEqual({ b: null, c: 0, d: '', e: false, f: { h: [{ j: 1 }] }, k: {} });
+        expect(input).toStrictEqual(before);
     });
 
-    describe('Arrays Sanitization', () => {
-        it('preserves array of primitives without undefined values', () => {
-            const input = [1, 'two', null, false, 0, ''];
-            const result = sanitizeDocumentValues(input);
-
-            expect(result).toEqual([1, 'two', null, false, 0, '']);
-        });
-
-        it('converts undefined array items to null to preserve document index positions', () => {
-            const input = [1, undefined, 'three', undefined, null];
-            const result = sanitizeDocumentValues(input);
-
-            expect(result).toEqual([1, null, 'three', null, null]);
-        });
-
-        it('recursively cleans objects within arrays', () => {
-            const input = [
-                { id: '1', name: 'Squat', notes: undefined, sets: 4 },
-                { id: '2', name: 'Deadlift', notes: 'heavy', rpe: undefined }
-            ];
-
-            const result = sanitizeDocumentValues(input);
-
-            expect(result).toEqual([
-                { id: '1', name: 'Squat', sets: 4 },
-                { id: '2', name: 'Deadlift', notes: 'heavy' }
-            ]);
-            expect('notes' in result[0]).toBe(false);
-            expect('rpe' in result[1]).toBe(false);
-        });
-
-        it('recursively cleans nested multi-dimensional arrays', () => {
-            const input = [
-                [1, undefined, 2],
-                [{ key: 'val', bad: undefined }, undefined]
-            ];
-
-            const result = sanitizeDocumentValues(input);
-
-            expect(result).toEqual([
-                [1, null, 2],
-                [{ key: 'val' }, null]
-            ]);
-        });
+    it('keeps array positions: missing items become null', () => {
+        // eslint-disable-next-line no-sparse-arrays
+        expect(sanitizeDocumentValues([1, , undefined, [undefined, 2], null])).toStrictEqual([1, null, null, [null, 2], null]);
     });
 
-    describe('Special & Non-Plain Objects Preservation', () => {
-        it('preserves Date instances without converting them to strings', () => {
-            const date = new Date('2026-08-17T10:00:00Z');
-            const input = {
-                timestamp: date,
-                nested: { createdAt: date },
-                dropMe: undefined
-            };
-
-            const result = sanitizeDocumentValues(input);
-
-            expect(result.timestamp).toBeInstanceOf(Date);
-            expect(result.timestamp.getTime()).toBe(date.getTime());
-            expect(result.nested.createdAt).toBeInstanceOf(Date);
-            expect('dropMe' in result).toBe(false);
-        });
-
-        it('preserves custom class instances and simulated Documenti FieldValue objects', () => {
-            class MockServerTimestamp {
-                readonly _type = 'FieldValue';
-                toDocumenti() { return 'server_timestamp'; }
-            }
-
-            const mockTimestamp = new MockServerTimestamp();
-            const input = {
-                updatedAt: mockTimestamp,
-                meta: { field: mockTimestamp },
-                missing: undefined
-            };
-
-            const result = sanitizeDocumentValues(input);
-
-            expect(result.updatedAt).toBe(mockTimestamp);
-            expect(result.meta.field).toBe(mockTimestamp);
-            expect(result.updatedAt).toBeInstanceOf(MockServerTimestamp);
-            expect('missing' in result).toBe(false);
-        });
-
-        it('preserves Uint8Array, RegExp, and Map objects', () => {
-            const reg = /^test$/i;
-            const uint = new Uint8Array([1, 2, 3]);
-            const map = new Map([['k', 'v']]);
-
-            const input = {
-                reg,
-                uint,
-                map,
-                bad: undefined
-            };
-
-            const result = sanitizeDocumentValues(input);
-
-            expect(result.reg).toBe(reg);
-            expect(result.uint).toBe(uint);
-            expect(result.map).toBe(map);
-            expect('bad' in result).toBe(false);
-        });
+    it('leaves dates, bytes, maps and class instances untouched', () => {
+        const values = [new Date(0), new Uint8Array([1]), new Map([[1, undefined]]), new Set([1]), /x/, new Custom()];
+        const result = sanitizeDocumentValues({ values });
+        result.values.forEach((value, index) => expect(value).toBe(values[index]));
     });
 
-    describe('Circular References Protection', () => {
-        it('rejects circular objects without leaking unsanitized references', () => {
-            const cyclicObj: any = { name: 'cyclic', omit: undefined };
-            cyclicObj.self = cyclicObj;
-
-            expect(() => sanitizeDocumentValues(cyclicObj)).toThrow('Riferimento circolare');
-            expect(cyclicObj.self).toBe(cyclicObj);
-        });
-
-        it('rejects circular arrays before persistence', () => {
-            const cyclicArr: any = [1, undefined];
-            cyclicArr.push(cyclicArr);
-
-            expect(() => sanitizeDocumentValues(cyclicArr)).toThrow('Riferimento circolare');
-            expect(cyclicArr[1]).toBeUndefined();
-        });
-
-        it('rejects cyclic user profile fields at the actual root document projection', () => {
-            const profile: any = { height: '180', omit: undefined };
-            profile.loop = profile;
-            const userData = { profile } as unknown as UserData;
-            expect(() => rootDocument(userData)).toThrow('Riferimento circolare');
-            expect(profile.loop).toBe(profile);
-            expect(Object.hasOwn(profile, 'omit')).toBe(true);
-        });
-
-        it('sanitizes shared references consistently without mutating either branch', () => {
-            const shared = { id: 'same', omit: undefined, nested: [undefined, { hidden: undefined, saved: 1 }] };
-            const result = sanitizeDocumentValues({ first: shared, second: shared });
-            expect(result.first).toBe(result.second);
-            expect(result).toEqual({
-                first: { id: 'same', nested: [null, { saved: 1 }] },
-                second: { id: 'same', nested: [null, { saved: 1 }] },
-            });
-            expect(Object.hasOwn(shared, 'omit')).toBe(true);
-            expect(shared.nested[0]).toBeUndefined();
-        });
-
-        it('preserves own __proto__ keys as data without prototype pollution', () => {
-            const input = JSON.parse('{"__proto__":{"keep":1,"drop":null},"missing":null}');
-            const result = sanitizeDocumentValues(input);
-            expect(Object.hasOwn(result, '__proto__')).toBe(true);
-            expect((result as any).__proto__).toEqual({ keep: 1, drop: null });
-            expect(({} as any).keep).toBeUndefined();
-        });
+    it('reads computed fields and ignores symbols and hidden fields', () => {
+        const input = Object.defineProperties({ get full() { return 'a'; }, get empty() { return undefined; }, [Symbol('s')]: 1 },
+            { hidden: { value: 1, enumerable: false } });
+        expect(sanitizeDocumentValues(input)).toStrictEqual({ full: 'a' });
     });
 
-    describe('Complex Real-World Documenti Payload Simulation', () => {
-        it('sanitizes a comprehensive userDocData and history/nutrition structure', () => {
-            const fullUserData = {
-                profile: {
-                    displayName: 'Mario Rossi',
-                    gender: 'male',
-                    weight: 75,
-                    height: 178,
-                    bodyFat: undefined,
-                    activityLevel: 'moderate'
-                },
-                library: [
-                    {
-                        id: 'ex_1',
-                        name: 'Panca piana',
-                        muscle: 'chest',
-                        secondaryMuscles: ['triceps', 'shoulders'],
-                        equipment: 'barbell',
-                        notes: undefined,
-                        trackingType: 'weight_reps'
-                    }
-                ],
-                routines: [
-                    {
-                        id: 'routine_1',
-                        name: 'Push A',
-                        exercises: [
-                            {
-                                exerciseId: 'ex_1',
-                                sets: 4,
-                                targetReps: 8,
-                                rpe: undefined,
-                                restTime: 120
-                            }
-                        ]
-                    }
-                ],
-                activeWorkout: {
-                    id: 'sess_1',
-                    name: 'Push A',
-                    date: '2026-08-17',
-                    globalStartTime: 1786960000000,
-                    exercises: [
-                        {
-                            exerciseId: 'ex_1',
-                            sets: [
-                                { setNumber: 1, weight: 80, reps: 8, completed: true, rpe: undefined },
-                                { setNumber: 2, weight: 80, reps: 7, completed: true, dropset: undefined }
-                            ]
-                        }
-                    ],
-                    notes: undefined
-                },
-                nutrition: {
-                    '2026-08-17': {
-                        date: '2026-08-17',
-                        weight: 75.2,
-                        measurements: {
-                            waist: 82,
-                            neck: 38,
-                            hips: undefined,
-                            chest: undefined
-                        },
-                        meals: [
-                            {
-                                id: 'm1',
-                                name: 'Colazione',
-                                foods: [
-                                    { id: 'f1', name: 'Avena', grams: 80, note: undefined }
-                                ]
-                            }
-                        ]
-                    }
-                }
-            };
+    it('keeps dictionaries and "__proto__" keys as data', () => {
+        const dictionary = Object.assign(Object.create(null) as Record<string, unknown>, { a: 1, b: undefined });
+        expect(sanitizeDocumentValues(dictionary)).toEqual({ a: 1 });
+        const result = sanitizeDocumentValues(JSON.parse('{"__proto__":{"keep":1}}') as Record<string, unknown>);
+        expect(Object.getOwnPropertyDescriptor(result, '__proto__')?.value).toEqual({ keep: 1 });
+        expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+    });
 
-            const sanitized = sanitizeDocumentValues(fullUserData);
+    it('cleans a shared object once and reuses the copy', () => {
+        const shared = { id: 'same', omit: undefined };
+        const result = sanitizeDocumentValues({ first: shared, second: [shared] });
+        expect(result.first).toBe(result.second[0]);
+        expect(result.first).toStrictEqual({ id: 'same' });
+        expect(Object.hasOwn(shared, 'omit')).toBe(true);
+    });
 
-            // Assertions for deep undefined removal
-            expect('bodyFat' in sanitized.profile).toBe(false);
-            expect('notes' in sanitized.library[0]).toBe(false);
-            expect('rpe' in sanitized.routines[0].exercises[0]).toBe(false);
-            expect('rpe' in sanitized.activeWorkout.exercises[0].sets[0]).toBe(false);
-            expect('dropset' in sanitized.activeWorkout.exercises[0].sets[1]).toBe(false);
-            expect('notes' in sanitized.activeWorkout).toBe(false);
-            expect('hips' in sanitized.nutrition['2026-08-17'].measurements).toBe(false);
-            expect('chest' in sanitized.nutrition['2026-08-17'].measurements).toBe(false);
-            expect('note' in sanitized.nutrition['2026-08-17'].meals[0].foods[0]).toBe(false);
+    it('refuses circular data instead of saving part of it', () => {
+        const object: Record<string, unknown> = { b: {} };
+        (object.b as Record<string, unknown>).c = [object];
+        const array: unknown[] = [];
+        array.push({ array });
+        expect(() => sanitizeDocumentValues(object)).toThrow('Riferimento circolare');
+        expect(() => sanitizeDocumentValues(array)).toThrow('Riferimento circolare');
+        expect(() => rootDocument({ profile: object } as unknown as UserData)).toThrow('Riferimento circolare');
+    });
 
-            // Assertions that valid data is intact
-            expect(sanitized.profile.displayName).toBe('Mario Rossi');
-            expect(sanitized.profile.weight).toBe(75);
-            expect(sanitized.library[0].name).toBe('Panca piana');
-            expect(sanitized.routines[0].exercises[0].restTime).toBe(120);
-            expect(sanitized.activeWorkout.exercises[0].sets[0].weight).toBe(80);
-            expect(sanitized.nutrition['2026-08-17'].measurements.waist).toBe(82);
-        });
+    it('accepts data nested 100 levels deep', () => {
+        const build = (extra: object) => {
+            let value: Record<string, unknown> = { end: 1, ...extra };
+            for (let level = 0; level < 100; level++) value = { level, value, ...extra };
+            return value;
+        };
+        expect(sanitizeDocumentValues(build({ omit: undefined }))).toStrictEqual(build({}));
+    });
+
+    it('never puts undefined in the account documents', () => {
+        const documents = projectDocuments({
+            profile: { height: '175', birthDate: undefined },
+            routines: [{ id: 'r', name: 'Scheda', exercises: [], notes: undefined }],
+            history: [{ id: 'w', date: '2026-10-18', exercises: [], notes: undefined }],
+            nutrition: { '2026-10-18': { date: '2026-10-18', kcal: 2100, carbs: 210, pro: 150, fat: 70, weight: undefined } },
+        } as unknown as UserData, getSeedCatalog());
+        expect([...documents.keys()].sort()).toEqual(['', 'history_months/2026-10', 'nutrition_months/2026-10']);
+        for (const document of documents.values()) expect(JSON.parse(JSON.stringify(document))).toStrictEqual(document);
+        expect(documents.get('history_months/2026-10')).toMatchObject({ w: { id: 'w' } });
     });
 });
