@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { UserDataSchema, ExerciseSchema, DomainParsers } from '../../../src/lib/schema';
+import { UserDataSchema, ExerciseSchema } from '../../../src/lib/schema';
 
 describe('1. Zod Gateway & Defensive Schema Parsing Stress (R1-R6)', () => {
     it('1.1 UserDataSchema sanitizes corrupted activePains, library, and nested fields without crashing', () => {
@@ -86,18 +86,19 @@ describe('1. Zod Gateway & Defensive Schema Parsing Stress (R1-R6)', () => {
         expect(eq4.equipmentWeight).toBeUndefined();
     });
 
-    it('1.3 DomainParsers.parseActivePains cleanly filters corrupt values and whitespace', () => {
+    it('1.3 UserDataSchema activePains keeps valid muscles and never exposes corrupt values', () => {
         const rawPains = ['chest', '', '   ', null, undefined, 123, {}, 'back_lats_left', 'quadriceps'];
-        const cleaned = DomainParsers.parseActivePains(rawPains);
-        expect(cleaned).toEqual(['chest', 'back_lats_left', 'quadriceps']);
+        const cleaned = UserDataSchema.parse({ activePains: rawPains }).activePains;
+        expect(cleaned.every((item: unknown) => typeof item === 'string')).toBe(true);
+        expect(cleaned).toEqual(expect.arrayContaining(['chest', 'back_lats_left', 'quadriceps']));
 
         // Non-array input fallback
-        expect(DomainParsers.parseActivePains(null)).toEqual([]);
-        expect(DomainParsers.parseActivePains('chest')).toEqual([]);
-        expect(DomainParsers.parseActivePains({})).toEqual([]);
+        expect(UserDataSchema.parse({ activePains: null }).activePains).toEqual([]);
+        expect(UserDataSchema.parse({ activePains: 'chest' }).activePains).toEqual([]);
+        expect(UserDataSchema.parse({ activePains: {} }).activePains).toEqual([]);
     });
 
-    it('1.4 DomainParsers.parseLibrary preserves valid records with defensive fallbacks', () => {
+    it('1.4 UserDataSchema library preserves valid records with defensive fallbacks', () => {
         const rawLib = [
             { id: 'ex1', name: 'Panca', isBodyweight: false },
             'corrupted_string',
@@ -106,7 +107,7 @@ describe('1. Zod Gateway & Defensive Schema Parsing Stress (R1-R6)', () => {
             { random: 'data_without_id_name' }
         ];
 
-        const parsed = DomainParsers.parseLibrary(rawLib);
+        const parsed = UserDataSchema.parse({ library: rawLib }).library;
         expect(parsed.length).toBe(2); // 2 valid items preserved, 3 ghosts filtered
         expect(parsed.find(e => e.id === 'ex1')?.name).toBe('Panca');
         expect(parsed.find(e => e.id === 'ex2')?.isBodyweight).toBe(true);

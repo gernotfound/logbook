@@ -12,7 +12,7 @@ describe('PWA beforeunload guard', () => {
   describe('R3: Sync Lock (beforeunload Event Listener)', () => {
     test('beforeunload listener prevents leaving the page while syncing is true', () => {
       // Set syncing to true
-      useAppStore.getState().setSyncing(true);
+      useAppStore.setState({ syncing: true });
 
       const event = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
       const preventDefaultSpy = vi.spyOn(event, 'preventDefault');
@@ -29,7 +29,7 @@ describe('PWA beforeunload guard', () => {
     });
 
     test('removes the beforeunload guard on unmount even when the store is still syncing', () => {
-      useAppStore.getState().setSyncing(true);
+      useAppStore.setState({ syncing: true });
       const view = render(<App />);
 
       const mountedEvent = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
@@ -47,7 +47,7 @@ describe('PWA beforeunload guard', () => {
 
     test('beforeunload listener does NOT prevent default when syncing is false', () => {
       // Set syncing to false
-      useAppStore.getState().setSyncing(false);
+      useAppStore.setState({ syncing: false });
 
       const event = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
       const preventDefaultSpy = vi.spyOn(event, 'preventDefault');

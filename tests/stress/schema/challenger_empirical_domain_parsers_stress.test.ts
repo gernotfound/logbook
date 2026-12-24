@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { DomainParsers, WorkoutSessionSchema } from '../../../src/lib/schema';
+import { UserDataSchema, WorkoutSessionSchema } from '../../../src/lib/schema';
 
-describe('Empirical Challenger: DomainParsers malformed-input stress suite', () => {
-    describe('3. DomainParsers Adversarial & Malformed Input Stress Suite', () => {
+describe('Empirical Challenger: UserDataSchema malformed-input stress suite', () => {
+    describe('3. UserDataSchema Adversarial & Malformed Input Stress Suite', () => {
         it('3.1: parseProfile handles adversarial types (NaN, boolean, array, symbols, nested garbage, prototype keys)', () => {
             const attackVectors = [
                 NaN,
@@ -17,14 +17,14 @@ describe('Empirical Challenger: DomainParsers malformed-input stress suite', () 
             ];
 
             attackVectors.forEach(vector => {
-                const parsed = DomainParsers.parseProfile(vector);
+                const parsed = UserDataSchema.parse({ profile: vector }).profile;
                 expect(parsed).toBeDefined();
                 expect(typeof parsed).toBe('object');
                 expect(parsed).not.toBeNull();
             });
 
             // Specific conversion assertions
-            const transformed = DomainParsers.parseProfile({ height: 180, waist: '85', dob: 20000101 });
+            const transformed = UserDataSchema.parse({ profile: { height: 180, waist: '85', dob: 20000101 } }).profile;
             expect(transformed.height).toBe('180');
             expect(transformed.waist).toBe('85');
             expect(transformed.dob).toBe('20000101');
@@ -89,7 +89,7 @@ describe('Empirical Challenger: DomainParsers malformed-input stress suite', () 
                 12345
             ];
 
-            const parsed = DomainParsers.parseHistory(rawHistory);
+            const parsed = UserDataSchema.parse({ history: rawHistory }).history;
             expect(parsed).toHaveLength(2);
             expect(parsed[0].id).toBe('h_valid');
             expect(parsed[1].id).toBe('999');
@@ -118,7 +118,7 @@ describe('Empirical Challenger: DomainParsers malformed-input stress suite', () 
                 }
             };
 
-            const parsed = DomainParsers.parseNutrition(rawNutrition);
+            const parsed = UserDataSchema.parse({ nutrition: rawNutrition }).nutrition;
             expect(parsed['2026-08-16'].kcal).toBe(2400);
             expect(parsed['2026-08-16'].carbs).toBe(0);
             expect(parsed['2026-08-16'].pro).toBe(180.5);
@@ -139,7 +139,7 @@ describe('Empirical Challenger: DomainParsers malformed-input stress suite', () 
                 { id: 'ex_4', name: 'Invalid Type', setsCount: 2, trackingType: 'unsupported_mode' }
             ];
 
-            const parsed = DomainParsers.parseLibrary(rawLibrary);
+            const parsed = UserDataSchema.parse({ library: rawLibrary }).library;
             expect(parsed).toHaveLength(4);
             expect(parsed[0].setsCount).toBe(4);
             expect(parsed[0].trackingType).toBe('weight_reps');
@@ -164,7 +164,7 @@ describe('Empirical Challenger: DomainParsers malformed-input stress suite', () 
                 }
             ];
 
-            const parsed = DomainParsers.parseCustomFoods(rawFoods);
+            const parsed = UserDataSchema.parse({ customFoods: rawFoods }).customFoods;
             expect(parsed).toHaveLength(1);
             expect(parsed[0].kcal).toBe(208);
             expect(parsed[0].pro).toBe(20.4);
@@ -193,7 +193,7 @@ describe('Empirical Challenger: DomainParsers malformed-input stress suite', () 
                 }
             ];
 
-            const parsed = DomainParsers.parseTrainingCycles(rawCycles);
+            const parsed = UserDataSchema.parse({ trainingCycles: rawCycles }).trainingCycles;
             expect(parsed).toHaveLength(2);
             expect(parsed[0].durationWeeks).toBe(6);
             expect(parsed[0].progressionMode).toBe('fixed');
@@ -205,7 +205,7 @@ describe('Empirical Challenger: DomainParsers malformed-input stress suite', () 
             const rawSupplements = [
                 { id: 's1', name: 'Vitamina D3', unit: 'UI', target: '2000', portion: '1000' }
             ];
-            const parsedSups = DomainParsers.parseSupplements(rawSupplements);
+            const parsedSups = UserDataSchema.parse({ supplements: rawSupplements }).supplements;
             expect(parsedSups[0].target).toBe(2000);
             expect(parsedSups[0].portion).toBe(1000);
 
@@ -217,7 +217,7 @@ describe('Empirical Challenger: DomainParsers malformed-input stress suite', () 
                 normocalorica: { kcal: '2500', carbs: '300', pro: '160', fat: '70' }
             };
 
-            const parsedPlanning = DomainParsers.parseNutritionPlanning(rawPlanning);
+            const parsedPlanning = UserDataSchema.parse({ nutritionPlanning: rawPlanning }).nutritionPlanning;
             if (!parsedPlanning) throw new Error('La pianificazione valida non deve essere null');
             expect(parsedPlanning.weight).toBe(82.5);
             expect(parsedPlanning.onDaysCount).toBe(4);

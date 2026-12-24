@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import SessionExerciseAccordion from '../../../src/components/Training/session/SessionExerciseAccordion';
 import SessionExerciseCard from '../../../src/components/Training/session/SessionExerciseCard';
 import SessionSetRow from '../../../src/components/Training/session/SessionSetRow';
-import { getRoutineDurationEstimate, getRoutineDurationEstimates } from '../../../src/components/Training/session/sessionDurationEstimate';
+import { getRoutineDurationEstimates } from '../../../src/components/Training/session/sessionDurationEstimate';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import type { WorkoutSession } from '../../../src/types';
 import { sessionSetHasMeaningfulData } from '../../../src/lib/workoutSetData';
@@ -216,7 +216,7 @@ describe('training session redesign', () => {
             completedWorkout('routine-b', 300, 7),
         ];
 
-        expect(getRoutineDurationEstimate('routine-a', history)).toEqual({
+        expect(getRoutineDurationEstimates(['routine-a'], history).get('routine-a')).toEqual({
             minutes: 40,
             sampleSize: 5,
         });
@@ -242,7 +242,7 @@ describe('training session redesign', () => {
             ['a', { minutes: 40, sampleSize: 5 }],
             ['b', { minutes: 40, sampleSize: 3 }],
         ]);
-        expect(getRoutineDurationEstimate('a', history)).toEqual({ minutes: 40, sampleSize: 5 });
+        expect(getRoutineDurationEstimates(['a'], history).get('a')).toEqual({ minutes: 40, sampleSize: 5 });
         expect(estimates.has('missing')).toBe(false);
     });
 
@@ -258,6 +258,6 @@ describe('training session redesign', () => {
             } satisfies WorkoutSession,
         ];
 
-        expect(getRoutineDurationEstimate('routine-a', history)).toBeNull();
+        expect(getRoutineDurationEstimates(['routine-a'], history).has('routine-a')).toBe(false);
     });
 });

@@ -88,19 +88,6 @@ export function updateStorageMarker(timestamp: number = Date.now(), customStorag
 }
 
 /**
- * Clears the owner-scoped storage marker (e.g. on logout or cache deletion).
- */
-export function clearStorageMarker(customStorage?: Storage, owner?: string): void {
-  try {
-    const storage = customStorage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
-    if (!storage) return;
-    storage.removeItem(getStorageMarkerKey(owner));
-  } catch {
-    // Ignore removal errors
-  }
-}
-
-/**
  * Explicitly evaluates the IndexedDB storage read outcome against 5 states:
  * - 'read_error': IndexedDB throw/rejection
  * - 'missing': Cache is null/undefined

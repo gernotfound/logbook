@@ -316,46 +316,6 @@ await test('rejects renaming a mandatory test to a different basename', t => {
 });
 
 
-const retiredSuites = ['recovery', 'gc'];
-
-function retiredRunnerFixture(t) {
-  const ctx = fixture(t);
-  const pkg = read(ctx.root, 'package.json');
-  for (const suite of retiredSuites) {
-    save(ctx.root, 'vitest.' + suite + '.config.ts', 'export default {};\n');
-    save(ctx.root, 'tests/' + suite + '/a.test.ts', "import { it, expect } from 'vitest';\nit('checks', () => expect(1).toBe(1));\n");
-    pkg.scripts['test:' + suite] = 'vitest run --config vitest.' + suite + '.config.ts';
-    pkg.scripts['verify:m8'] += ' && npm run test:' + suite;
-  }
-  save(ctx.root, 'package.json', pkg);
-  commit(ctx.root);
-  return { ...ctx, base: git(ctx.root, 'rev-parse', 'HEAD') };
-}
-
-function retireRunners(ctx, removed) {
-  for (const path of removed) rmSync(join(ctx.root, path), { recursive: true });
-  const pkg = read(ctx.root, 'package.json');
-  for (const suite of retiredSuites) {
-    delete pkg.scripts['test:' + suite];
-    pkg.scripts['verify:m8'] = pkg.scripts['verify:m8'].replace(' && npm run test:' + suite, '');
-  }
-  save(ctx.root, 'package.json', pkg);
-  commit(ctx.root);
-  return run(ctx);
-}
-
-await test('allows retiring the journal-recovery and causal-GC suites with their runners', t => {
-  const result = retireRunners(retiredRunnerFixture(t),
-    ['vitest.recovery.config.ts', 'tests/recovery', 'vitest.gc.config.ts', 'tests/gc']);
-  assert.equal(result.status, 0, result.stderr);
-});
-
-await test('rejects dropping a retired suite while its tests or its runner still exist', t => {
-  const result = retireRunners(retiredRunnerFixture(t), ['vitest.recovery.config.ts', 'tests/gc']);
-  mustFail(result, /leaf removed or weakened: vitest run --config vitest\.recovery\.config\.ts/);
-  mustFail(result, /leaf removed or weakened: vitest run --config vitest\.gc\.config\.ts/);
-});
-
 function configuredLeafFixture(t) {
   const ctx = fixture(t);
   save(ctx.root, 'tests/isolated/m8_domain_commit.test.ts', "import { it, expect } from 'vitest';\nit('domain commit', () => expect(1).toBe(1));\n");

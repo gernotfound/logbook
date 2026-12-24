@@ -6,7 +6,7 @@ import type { WorkoutSession } from '../../../src/types';
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict, writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
 import { captureSession } from '../../../src/lib/sync/session';
 import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
-import { readWorkoutRecoveryDraft, writeWorkoutRecoveryDraft } from '../../../src/lib/sync/workoutRecoveryDraft';
+import { readWorkoutRecoveryDraftImage, writeWorkoutRecoveryDraft } from '../../../src/lib/sync/workoutRecoveryDraft';
 import PreSessionCheckIn from '../../../src/components/Training/PreSessionCheckIn';
 
 import { useWorkoutSession } from '../../../src/hooks/useWorkoutSession';
@@ -215,7 +215,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
             name, consentRevision: 3, data: { energy: 2 },
         });
         writeDeviceValue(name, raw, owner);
-        expect(() => readWorkoutRecoveryDraft(name, owner)).toThrow('Metadati');
+        expect(() => readWorkoutRecoveryDraftImage(name, owner)).toThrow('Metadati');
         expect(() => writeWorkoutRecoveryDraft(name, owner, { energy: 5 })).toThrow('Metadati');
         expect(readDeviceValueStrict(name, owner)).toBe(raw);
     });

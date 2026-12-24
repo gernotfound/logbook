@@ -6,13 +6,9 @@ import { ordinaryDatedDraftStorage } from './datedDraftStorage';
 
 export { DatedDraftConflictError, UnverifiedDatedDraftEpochError, type DatedDraftImage } from './datedDraftRecord';
 
+/** Copies from revoked generations are evidence, not current editing state. */
 export function readFencedDatedDraftImage(name: string, owner: string) {
     return read(name, owner, ordinaryDatedDraftStorage(owner));
-}
-
-/** Copies from revoked generations are evidence, not current editing state. */
-export function readFencedDatedDraft(name: string, owner: string) {
-    return readFencedDatedDraftImage(name, owner).values;
 }
 
 export function writeFencedDatedDraft(

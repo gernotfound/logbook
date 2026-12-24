@@ -4,7 +4,7 @@ describe('dialog request serialization', () => {
   it('keeps the first confirmation active until answered and then displays queued alerts', async () => {
     const { useDialogStore } = await vi.importActual<typeof import('./useDialogStore')>('./useDialogStore');
     const store = useDialogStore.getState();
-    store.closeDialog();
+    store.cancelAll();
 
     const confirmation = store.showConfirm('Conferma cancellazione');
     const notice = store.showAlert('Recupero ancora in corso');

@@ -4,7 +4,7 @@ import { prepareUnlockedTestArchive } from '../../../tests/secureVaultFixture';
 import {
   clearExerciseDraft,
   persistExerciseDraft,
-  readExerciseDraft,
+  readExerciseDraftImage,
   type ExerciseDraft,
 } from './exerciseDraft';
 
@@ -24,7 +24,7 @@ describe('guest exercise draft storage', () => {
     const key = deviceKey('draft_exercise', owner);
     const raw = JSON.stringify(draft);
     localStorage.setItem(key, raw);
-    expect(() => readExerciseDraft(owner)).toThrow('Archivio locale cifrato non valido');
+    expect(() => readExerciseDraftImage(owner).draft).toThrow('Archivio locale cifrato non valido');
     expect(() => persistExerciseDraft({ ...draft, notes: 'Changed' }, owner)).toThrow('Archivio locale cifrato non valido');
     expect(() => clearExerciseDraft(owner)).toThrow('Archivio locale cifrato non valido');
     expect(localStorage.getItem(key)).toBe(raw);
@@ -42,7 +42,7 @@ describe('guest exercise draft storage', () => {
     const key = protectedDeviceKey('draft_exercise', owner);
     const original = localStorage.getItem(key);
     expect(original).toMatch(/^tlb-sealed:v1:/);
-    expect(() => readExerciseDraft(owner)).toThrow('Bozza esercizio non valida');
+    expect(() => readExerciseDraftImage(owner).draft).toThrow('Bozza esercizio non valida');
     expect(() => persistExerciseDraft(draft, owner)).toThrow('Bozza esercizio non valida');
     expect(() => clearExerciseDraft(owner)).toThrow('Bozza esercizio non valida');
     expect(localStorage.getItem(key)).toBe(original);
@@ -52,12 +52,12 @@ describe('guest exercise draft storage', () => {
     const owner = 'guest';
     await prepareUnlockedTestArchive(owner);
     persistExerciseDraft(draft, owner);
-    expect(readExerciseDraft(owner)).toMatchObject(draft);
+    expect(readExerciseDraftImage(owner).draft).toMatchObject(draft);
     expect(readDeviceValueStrict('draft_exercise', owner)).toBe(JSON.stringify(draft));
     expect(localStorage.getItem(protectedDeviceKey('draft_exercise', owner))).toMatch(/^tlb-sealed:v1:/);
     expect(localStorage.getItem(deviceKey('draft_exercise', owner))).toBeNull();
     clearExerciseDraft(owner);
-    expect(readExerciseDraft(owner)).toBeNull();
+    expect(readExerciseDraftImage(owner).draft).toBeNull();
     expect(localStorage.getItem(protectedDeviceKey('draft_exercise', owner))).toBeNull();
   });
 });

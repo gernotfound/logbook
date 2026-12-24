@@ -82,9 +82,9 @@ describe('Empirical Challenger: M1 Background Sync & Error Toast Stress Suite', 
       // without consuming an excessive real-time budget.
       for (let i = 0; i < 10; i++) {
         await act(async () => {
-          useAppStore.getState().setSyncing(true);
+          useAppStore.setState({ syncing: true });
           await Promise.resolve();
-          useAppStore.getState().setSyncing(false);
+          useAppStore.setState({ syncing: false });
           await Promise.resolve();
         });
       }
