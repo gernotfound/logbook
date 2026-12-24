@@ -86,7 +86,7 @@ export function useGuestLogin({
         // logout, account switch or other tab may revoke this generation
         // before the vault is ready. Never promote a stale guest into Zustand.
         if (!activation.session || activation.session.owner !== 'guest' || !isCurrentSession(activation.session)) return;
-        const guestSession = activation.session;
+        let guestSession = activation.session;
         // The initiating Kinde/host action can expire while vault or catalog
         // readiness awaits, even if the guest generation itself remains active.
         const canPublishGuest = () => isOriginalAttemptCurrent()
@@ -98,6 +98,8 @@ export function useGuestLogin({
         // An ownerless/foreign snapshot must not seed a new guest generation.
         if ((previous.userData !== null || previous.localWorkout !== null) && previous.dataOwner !== 'guest') {
             previous.resetStore();
+            // The reset also advances the epoch of this same, just verified guest.
+            guestSession = captureSession();
         }
         const currentData = useAppStore.getState().userData;
         let nextData: UserData | null = null;
