@@ -7,7 +7,7 @@ import { generateId } from '../lib/utils/date';
 import { buildExerciseDuplicateOperation } from '../lib/exerciseDuplicateIntent';
 import { captureSession, isCurrentSession } from '../lib/sync/session';
 import { getCachedCatalog } from '../lib/catalog/catalogService';
-import { filterMuscles } from './trainingExercises/muscleSelection';
+import { searchMuscles } from '../lib/calc/workoutMuscleSearch';
 import { toggleExerciseMuscle, removeExerciseMuscle, resolveExerciseMuscles } from './trainingExercises/exerciseMuscleEditor';
 import { hasDuplicateExerciseName, buildExerciseSavePayload, exerciseDraftProblem } from '../lib/exerciseEditorModel';
 import {
@@ -97,7 +97,7 @@ export function useTrainingExercises() {
         equipmentWeight, editingExId, draftOwner, draftSession, initialRecovery.error,
         localPersistenceBlocked, assertCurrentDraft]);
 
-    const filteredMuscles = useMemo(() => filterMuscles(muscleSearch), [muscleSearch]);
+    const filteredMuscles = useMemo(() => searchMuscles(muscleSearch), [muscleSearch]);
 
     const toggleMuscle = (muscle: MuscleDef) => {
         if (!muscle || !muscle.id) return;
