@@ -186,6 +186,17 @@ describe('account meal portion draft', () => {
         expect(dialog.alert).toHaveBeenLastCalledWith('Impossibile chiudere la bozza. Copia conservata.');
         expect(result.current.input?.values.quantity).toBe('150');
     });
+
+    it('confirms only a cleared draft and stays silent when the session ends during the save', async () => {
+        const { result, saveMealPortionDraft, endSession } = setup({ active: activeOf('150') });
+        await waitFor(() => expect(result.current.ready).toBe(true));
+        expect(result.current.stale).toBe(false);
+        saveMealPortionDraft.mockResolvedValueOnce({ ...confirmed, draftCleared: false });
+        await act(async () => { expect(await result.current.save()).toBe(false); });
+        saveMealPortionDraft.mockImplementationOnce(async () => { endSession(); throw new Error('closed'); });
+        await act(async () => { expect(await result.current.save()).toBe(false); });
+        expect(dialog.alert).not.toHaveBeenCalled();
+    });
 });
 
 describe('account custom food draft', () => {
@@ -342,6 +353,15 @@ describe('account custom food draft', () => {
         act(() => { start('archive'); close(); setValues(values); });
         await act(async () => { expect(await save()).toBe(false); });
         for (const call of [draft.start, draft.write, draft.discardPristine, select, saveCustomFoodDraft]) expect(call).not.toHaveBeenCalled();
+    });
+
+    it('stays silent when the session ends during the save', async () => {
+        const { result, saveCustomFoodDraft, endSession } = setup({ active: activeOf('archive') });
+        await waitFor(() => expect(result.current.ready).toBe(true));
+        expect(result.current.stale).toBe(false);
+        saveCustomFoodDraft.mockImplementationOnce(async () => { endSession(); throw new Error('closed'); });
+        await act(async () => { expect(await result.current.save()).toBe(false); });
+        expect(dialog.alert).not.toHaveBeenCalled();
     });
 });
 
@@ -530,5 +550,34 @@ describe('account supplement drafts', () => {
         await act(async () => { await editor.save(); await editor.recordIntake(creatine); await discardForm(); });
         for (const call of [draft.writeForm, draft.writeIntake, draft.closePristineForm, draft.ensureIntake, draft.discardForm,
             saveSupplementDraft, saveSupplementIntakeDraft, dialog.confirm]) expect(call).not.toHaveBeenCalled();
+    });
+
+    it('never confuses the amounts of two supplements or two days', async () => {
+        const magnesium: Supplement = { id: 's2', name: 'Magnesio', unit: 'mg', portion: 300 };
+        const changed = { ...intake('7'), id: 'i-changed', basis: { id: 's2', name: 'Magnesio', unit: 'g' } };
+        const { result, draft, saveSupplementIntakeDraft } = setup(
+            { intakes: [intake('9', '2026-11-19'), changed, intake('3')] }, [creatine, magnesium]);
+        await waitFor(() => expect(result.current.ready).toBe(true));
+        expect(result.current.editor.quickInputs).toEqual({ s1: '3' });
+        expect([result.current.intakeDisabled('s1'), result.current.intakeDisabled('s2')]).toEqual([false, true]);
+        await act(async () => { await result.current.discardIntake('i-changed'); });
+        expect(draft.discardIntake).toHaveBeenCalledExactlyOnceWith(changed);
+        await act(async () => { await result.current.discardIntake('i-missing'); });
+        expect(draft.discardIntake).toHaveBeenCalledOnce();
+        expect(saveSupplementIntakeDraft).not.toHaveBeenCalled();
+    });
+
+    it('stays silent when the session ends during a save', async () => {
+        const saving = setup({ form: form() });
+        await waitFor(() => expect(saving.result.current.ready).toBe(true));
+        saving.saveSupplementDraft.mockImplementationOnce(async () => { saving.endSession(); throw new Error('closed'); });
+        await act(async () => { await saving.result.current.editor.save(); });
+        expect(saving.saveSupplementDraft).toHaveBeenCalledOnce();
+        const recording = setup();
+        await waitFor(() => expect(recording.result.current.ready).toBe(true));
+        recording.saveSupplementIntakeDraft.mockImplementationOnce(async () => { recording.endSession(); throw new Error('closed'); });
+        await act(async () => { await recording.result.current.editor.recordIntake(creatine); });
+        expect(recording.saveSupplementIntakeDraft).toHaveBeenCalledOnce();
+        expect(dialog.alert).not.toHaveBeenCalled();
     });
 });
