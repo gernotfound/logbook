@@ -31,11 +31,11 @@ export function KindeExerciseEditor({ draft, library, isCurrent, onClose, onSave
     const filteredMuscles = useMemo(() => searchMuscles(muscleSearch), [muscleSearch]);
     const showAlert = useDialogStore(state => state.showAlert);
     const showConfirm = useDialogStore(state => state.showConfirm);
-    const { editingId, submitted } = draft.initial;
+    const { editingId } = draft.initial;
     const isDuplicateName = hasDuplicateExerciseName(library, editingId, values.name);
 
     const update = (patch: Partial<ExerciseDraft>) => {
-        if (busy.current || blocked.current || submitted || !isCurrent()) return;
+        if (busy.current || blocked.current || !isCurrent()) return;
         const next = { ...current.current, ...patch };
         try {
             draft.write(next);
@@ -82,7 +82,7 @@ export function KindeExerciseEditor({ draft, library, isCurrent, onClose, onSave
         onClose();
     });
     const save = () => run(async () => {
-        if (blocked.current || submitted) return;
+        if (blocked.current) return;
         const problem = exerciseDraftProblem(library, editingId, current.current);
         if (problem) { await showAlert(problem); return; }
         await onSave();
@@ -90,7 +90,6 @@ export function KindeExerciseEditor({ draft, library, isCurrent, onClose, onSave
 
     return (
         <section aria-label="Bozza esercizio account">
-            {submitted && <p role="status">Verifica l’esercizio nell’archivio. Questa bozza contiene un salvataggio già tentato.</p>}
             <ExerciseEditorForm
                 hook={{
                     editingExId: editingId,
@@ -105,17 +104,12 @@ export function KindeExerciseEditor({ draft, library, isCurrent, onClose, onSave
                     handleToggleMuscleById: id => { const muscle = musclesById.get(id); if (muscle) toggleMuscle(muscle); },
                     removeMuscleById: removeById,
                 }}
-                isSaving={waiting || submitted}
-                preview={submitted}
+                isSaving={waiting}
                 onClose={close}
                 onCancel={() => { void discard(); }}
                 onSave={save}
             />
-            {submitted && <>
-                <button type="button" className="btn" disabled={waiting} onClick={close}>Chiudi</button>
-                <button type="button" className="btn" disabled={waiting} onClick={() => { void discard(); }}>Elimina bozza</button>
-            </>}
-            {failed && <p role="alert">Impossibile confermare la bozza. Chiudi e riapri per verificare la copia sul dispositivo.</p>}
+            {failed && <p role="alert">Salvataggio non riuscito. La bozza è conservata: chiudi e riapri l’esercizio.</p>}
         </section>
     );
 }

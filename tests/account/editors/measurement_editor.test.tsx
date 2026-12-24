@@ -71,17 +71,9 @@ describe('account measurement editor', () => {
         renderTabs(realm);
         await openEditor();
         fireEvent.change(weight(), { target: { value: '80.5' } });
-        expect((await screen.findByRole('alert')).textContent).toContain('La bozza non è stata confermata');
+        expect((await screen.findByRole('alert')).textContent).toContain('Modifica non conservata sul dispositivo');
         expect(screen.queryByLabelText(/^Peso/)).toBeNull();
         expect(saveMeasurementDraft).not.toHaveBeenCalled();
-    });
-
-    it('offers no form for a save already attempted', async () => {
-        const { realm } = fixture({ submitted: true });
-        renderTabs(realm);
-        await openEditor();
-        expect(screen.getByRole('status').textContent).toContain('Un salvataggio è già stato tentato');
-        expect(screen.queryByLabelText(/^Peso/)).toBeNull();
     });
 
     it('ignores typing and saving after the session ended', async () => {

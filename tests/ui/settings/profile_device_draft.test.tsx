@@ -7,16 +7,14 @@ import type { ProfileDraftInput } from '../../../src/lib/profileDraft';
 const showAlert = vi.fn(async () => {});
 const dispatch = vi.fn(async () => {});
 const write = vi.fn();
-const matchesBasis = vi.fn(() => true);
 
 beforeEach(() => {
     vi.resetAllMocks();
-    matchesBasis.mockReturnValue(true);
 });
 
 const mount = (initial: Partial<ProfileDraftInput['initial']> = {}) => renderHook(() => useProfileEditor({
     owner: 'user:a', profile: { height: '180', gender: 'M' }, capture: () => ({ owner: 'user:a', isCurrent: () => true }), dispatch,
-    deviceDraft: { initial: { edits: {}, submitted: false, ...initial }, write, matchesBasis },
+    deviceDraft: { initial: { edits: {}, submitted: false, ...initial }, write },
 }, showAlert)).result;
 
 it('sends only the edited fields, including those recovered from the device', async () => {
@@ -43,22 +41,7 @@ it('an edit the device cannot keep is not shown as kept', () => {
     expect(showAlert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Impossibile conservare'));
 });
 
-it('does not overwrite a profile that has changed on the server', async () => {
-    matchesBasis.mockReturnValue(false);
-    const editor = mount({ edits: { height: { value: '181' } } });
-    await act(() => editor.current.handleSaveProfile());
-    expect(dispatch).not.toHaveBeenCalled();
-    expect(editor.current.height).toBe('181');
-    expect(showAlert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('cambiato sul server'));
-});
-
-it('a profile already sent, or being sent, is neither edited nor sent twice', async () => {
-    const submitted = mount({ edits: { height: { value: '181' } }, submitted: true });
-    act(() => submitted.current.setHeight('182'));
-    await act(() => submitted.current.handleSaveProfile());
-    expect(write).not.toHaveBeenCalled();
-    expect(dispatch).not.toHaveBeenCalled();
-
+it('a profile being sent is neither edited nor sent twice', async () => {
     let finish!: () => void;
     dispatch.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
     const editor = mount({ edits: { height: { value: '181' } } });

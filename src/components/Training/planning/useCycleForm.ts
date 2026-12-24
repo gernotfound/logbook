@@ -13,7 +13,6 @@ export type CycleFormPersistence =
         onSave?: undefined;
         draft: {
             values: CycleEditorDraft;
-            canEdit: boolean;
             write: (values: CycleEditorDraft) => void;
             save: () => Promise<void>;
         };
@@ -36,7 +35,7 @@ export function useCycleForm({ initialCycle, routines, onSave, showAlert, draft 
     const observed = useRef(value);
     const [showSchedulePreview, setShowSchedulePreview] = useState(false);
     const { name, startDate, endDate, durationWeeks, sessionsPerWeek, cycleRoutines } = value;
-    const canEdit = () => !saving.current && !failedWrite.current && draft?.canEdit !== false;
+    const canEdit = () => !saving.current && !failedWrite.current;
 
     const update = (change: (previous: CycleEditorDraft) => Partial<CycleEditorDraft> | null) => {
         if (!canEdit()) return;

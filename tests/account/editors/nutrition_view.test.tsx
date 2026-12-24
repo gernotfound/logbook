@@ -19,7 +19,7 @@ function setup(tab: Tab, { food = null, portion = null, supplements = {}, submit
     food?: unknown; portion?: unknown; supplements?: Record<string, unknown>; submitted?: boolean; foodFailures?: number; data?: Partial<UserData>;
 } = {}) {
     const foodDraft = { ...deviceDraft({ active: food, submitted }), start: vi.fn(() => food), matchesBasis: () => true, discardPristine: () => false };
-    const portionDraft = { ...deviceDraft({ active: portion, submitted }), start: vi.fn(), matchesBasis: () => true, discardPristine: () => false };
+    const portionDraft = { ...deviceDraft({ active: portion, submitted }), start: vi.fn(), discardPristine: () => false };
     const record = { form: null, intakes: [], submitted, ...supplements };
     const supplementDraft = {
         ...deviceDraft(record),
@@ -73,19 +73,6 @@ describe('account nutrition view', () => {
         expect(portionDraft.discard).toHaveBeenCalledOnce();
     });
 
-    it('offers no edit for a portion or a food whose save must be verified', async () => {
-        setup('meals', {
-            submitted: true,
-            portion: { date: TODAY, basis: rice, values: { quantity: '150', meal: 'Pranzo' } },
-            food: { location: 'meals', basis: null, id: 'f1', values: emptyCustomFoodDraft() },
-        });
-        expect(await screen.findByText('Salvataggio porzione da verificare. Bozza conservata.')).toBeDefined();
-        expect(screen.getByText('Salvataggio alimento da verificare. Bozza conservata.')).toBeDefined();
-        for (const name of ['Elimina bozza porzione', 'Elimina bozza locale', 'Riprendi bozza alimento']) {
-            expect(screen.queryByRole('button', { name })).toBeNull();
-        }
-    });
-
     it('finds a food draft again from the other tab', async () => {
         const { foodDraft } = setup('archive', {
             food: { location: 'meals', basis: null, id: 'f1', values: { ...emptyCustomFoodDraft(), name: 'Pane' } },
@@ -106,12 +93,6 @@ describe('account nutrition view', () => {
         const discard = screen.getAllByRole('button', { name: 'Elimina bozza quantità' });
         await act(async () => { fireEvent.click(discard[1]!); });
         expect(supplementDraft.discardIntake).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'b' }));
-    });
-
-    it('locks supplement drafts whose save must be verified', async () => {
-        setup('supplements', { submitted: true, supplements: { intakes: [{ id: 'a', date: TODAY, basis: creatine, amount: '5' }] } });
-        expect(await screen.findByText('Salvataggio integratore da verificare. Bozze conservate.')).toBeDefined();
-        expect(screen.queryByRole('button', { name: 'Elimina bozza quantità' })).toBeNull();
     });
 
     it('opens the chosen day of the history in the diary', async () => {

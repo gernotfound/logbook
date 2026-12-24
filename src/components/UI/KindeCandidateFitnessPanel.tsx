@@ -370,7 +370,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                         setSettingsStartSection('data');
                         setSettingsFromDiary(false);
                         setSettingsOpen(true);
-                    }}>Apri impostazioni e recupero</button>
+                    }}>Apri impostazioni</button>
                 </>
             )}
         </section>

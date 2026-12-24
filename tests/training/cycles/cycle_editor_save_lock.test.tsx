@@ -31,7 +31,7 @@ describe('CycleEditor durable save boundaries', () => {
             .mockImplementationOnce(() => { throw new Error('draft unavailable'); });
         const save = vi.fn().mockResolvedValue(undefined);
         const { container, getByRole } = render(<CycleEditor initialCycle={initialCycle} routines={routines}
-            draft={{ values: initialCycleForm(initialCycle), canEdit: true, write, save }} onCancel={vi.fn()} />);
+            draft={{ values: initialCycleForm(initialCycle), write, save }} onCancel={vi.fn()} />);
         const start = container.querySelector<HTMLInputElement>('#cycle-start-date')!;
         const form = container.querySelector<HTMLFormElement>('#cycle-editor-form')!;
         fireEvent.change(start, { target: { value: '05/11/2026' } });
@@ -40,7 +40,7 @@ describe('CycleEditor durable save boundaries', () => {
         expect(start.value).toBe('05/11/2026');
         fireEvent.change(start, { target: { value: '07/11/2026' } });
         expect(start.value).toBe('05/11/2026');
-        expect(getByRole('alert').textContent).toContain('Bozza da verificare');
+        expect(getByRole('alert').textContent).toContain('Modifica non conservata sul dispositivo');
         fireEvent.submit(form);
         expect(save).not.toHaveBeenCalled();
     });

@@ -1,4 +1,4 @@
-import type { NutritionPlanning, UserData } from '../../types';
+import type { NutritionPlanning } from '../../types';
 import { parseFiniteNumericInput } from '../calc/nutrition';
 import { createDefaultNutritionPlanning, normalizeOnDaysCount, parseOnDaysCount } from '../nutritionDefaults';
 
@@ -16,7 +16,6 @@ export type NutritionPlanningDraft = Omit<NutritionPlanning, 'weight' | 'onDaysC
 export type PlanningDraftInput = {
     initial: { values: NutritionPlanningDraft; submitted: boolean; dirty: boolean };
     write: (values: NutritionPlanningDraft) => void;
-    matchesBasis: (data: Pick<UserData, 'nutritionPlanning' | 'nutritionPlanningOrigin'>) => boolean;
 };
 
 export function numericInput(value: unknown, fallback = 0): number {

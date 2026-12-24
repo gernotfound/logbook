@@ -99,7 +99,6 @@ export async function openKindeCandidateProfileDraft(scope: KindeDraftScope, dat
                     device.persist({ ...current, edits: { ...current.edits, [name]: { value, basis } } });
                 },
                 reviewRecovery: () => review(device.editable().edits, data.profile),
-                matchesBasis: current => eligible(device.current().edits, current).length > 0,
                 close: device.close, discard: device.discard,
             },
             prepare: current => prepare(current),

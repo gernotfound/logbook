@@ -41,7 +41,7 @@ export function useProfileEditor(
         const witness = source.capture();
         if (!witness || witness.owner !== source.owner || !witness.isCurrent()) return;
         if (source.deviceDraft) {
-            if (saving.current || source.deviceDraft.initial.submitted) return;
+            if (saving.current) return;
             try {
                 source.deviceDraft.write(field, value);
                 persistedRef.current = { ...persistedRef.current, [field]: { value } };
@@ -70,11 +70,7 @@ export function useProfileEditor(
                 throw new Error('Profilo non attribuito alla sessione corrente.');
             }
             if (source.deviceDraft) {
-                if (saving.current || source.deviceDraft.initial.submitted || !Object.keys(persistedRef.current).length) return;
-                if (!source.deviceDraft.matchesBasis(source.profile)) {
-                    await showAlert('Il profilo è cambiato sul server. La bozza cifrata è conservata, senza sovrascrivere i dati correnti.');
-                    return;
-                }
+                if (saving.current || !Object.keys(persistedRef.current).length) return;
                 saving.current = true;
                 try {
                     const patch: Partial<UserProfile> = {};

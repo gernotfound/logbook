@@ -53,17 +53,6 @@ describe('account training cycles', () => {
         expect(saveCycleDraft).toHaveBeenCalledTimes(2);
     });
 
-    it.each([
-        [{ submitted: true }, /Salvataggio già tentato/],
-    ])('locks a draft that needs verification: %j', async (initial, message) => {
-        const { realm, draft } = fixture(initial);
-        await openEditor(realm);
-        expect(screen.getByText(message)).toBeDefined();
-        fireEvent.change(screen.getByLabelText(/^Nome/), { target: { value: 'Altro' } });
-        expect(draft.write).not.toHaveBeenCalled();
-        expect(button('Salva modifiche').disabled).toBe(true);
-    });
-
     it('stops editing and saving after the session ended', async () => {
         const { realm, draft, saveCycleDraft, endSession } = fixture();
         await openEditor(realm);
@@ -187,7 +176,7 @@ describe('account routine draft editor', () => {
         const { draft, onSave } = setup();
         draft.write.mockImplementation(() => { throw new Error('quota'); });
         fireEvent.change(name(), { target: { value: 'Tirata' } });
-        expect(screen.getByRole('alert').textContent).toContain('L’ultima copia verificata è conservata');
+        expect(screen.getByRole('alert').textContent).toContain('La bozza è conservata');
         expect(name().value).toBe('Spinta');
         await act(async () => { fireEvent.click(button('Salva modifiche')); });
         expect(onSave).not.toHaveBeenCalled();
@@ -216,17 +205,6 @@ describe('account routine draft editor', () => {
         await act(async () => { fireEvent.click(button('Salva modifiche')); });
         expect(draft.write).not.toHaveBeenCalled();
         expect(onSave).not.toHaveBeenCalled();
-    });
-
-    it('shows a save already attempted as a read-only preview', async () => {
-        const { draft, onClose } = setup({ submitted: true });
-        expect(screen.getByRole<HTMLFieldSetElement>('group', { name: 'Valori della bozza' }).disabled).toBe(true);
-        dialog.confirm.mockResolvedValueOnce(false);
-        await act(async () => { fireEvent.click(button('Elimina bozza')); });
-        expect(draft.discard).not.toHaveBeenCalled();
-        await act(async () => { fireEvent.click(button('Elimina bozza')); });
-        expect(draft.discard).toHaveBeenCalledOnce();
-        expect(onClose).toHaveBeenCalledOnce();
     });
 });
 
@@ -367,17 +345,6 @@ describe('account history workout editor', () => {
         expect(screen.getByRole('alert').textContent).toContain('Modifica non salvata sul dispositivo');
         await save();
         expect(saveHistoryWorkoutDraft).not.toHaveBeenCalled();
-    });
-
-    it.each([{ stale: true }, { submitted: true }])('offers only discard for a draft that needs verification: %j', async initial => {
-        const { draft, onClose } = setup(initial);
-        expect(screen.queryByRole('button', { name: 'Salva modifiche' })).toBeNull();
-        dialog.confirm.mockResolvedValueOnce(false);
-        await act(async () => { fireEvent.click(button('Scarta bozza dello storico')); });
-        expect(draft.discard).not.toHaveBeenCalled();
-        await act(async () => { fireEvent.click(button('Scarta bozza dello storico')); });
-        expect(draft.discard).toHaveBeenCalledOnce();
-        expect(onClose).toHaveBeenCalledOnce();
     });
 
     it('ignores edits and saving after the session ended', async () => {

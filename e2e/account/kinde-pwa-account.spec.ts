@@ -627,7 +627,7 @@ test('P4 opens the verified archive on a new login without replica registration'
     });
 });
 
-test('P4 Settings keep recovery copies without a manual interrupted-save chooser', async ({ browser }) => {
+test('P4 Settings offer the personal backup without recovery files or an interrupted-save chooser', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeHostedPwa(browser, async ({ first }) => {
         await signIn(first);
@@ -638,8 +638,8 @@ test('P4 Settings keep recovery copies without a manual interrupted-save chooser
         await first.getByRole('button', { name: /Dati e backup/ }).click();
         await expect(first.getByRole('heading', { name: 'Recupera modifiche interrotte' })).toHaveCount(0);
         await expect(first.getByRole('button', { name: 'Verifica modifiche da recuperare' })).toHaveCount(0);
-        await expect(first.getByRole('heading', { name: 'Copia di recupero' })).toBeVisible();
-        await expect(first.getByRole('button', { name: 'Prepara copia di recupero' })).toBeVisible();
+        await expect(first.getByRole('heading', { name: 'Backup personale' })).toBeVisible();
+        await expect(first.getByText(/copia di recupero/i)).toHaveCount(0);
     });
 });
 

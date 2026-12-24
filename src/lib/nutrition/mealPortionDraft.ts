@@ -5,7 +5,7 @@ import { getLoggedMealPortion } from './calculateLoggedMealTotals';
 
 export type MealPortionValues = { quantity: string | number; meal: string };
 export type MealPortionInput = {
-    values: MealPortionValues; submitted: boolean; readOnly?: boolean;
+    values: MealPortionValues; readOnly?: boolean;
     write: (values: MealPortionValues) => void;
 };
 

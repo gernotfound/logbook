@@ -36,7 +36,7 @@ describe('account steps editor', () => {
         await openSteps(realm);
         typeSteps('8200');
         submitSteps();
-        expect((await screen.findByRole('alert')).textContent).toContain('Bozza da verificare');
+        expect((await screen.findByRole('alert')).textContent).toContain('Chiudi e riapri il giorno per riprovare.');
         expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile salvare i passi. La bozza cifrata resta sul dispositivo.');
         expect(draft.write).toHaveBeenLastCalledWith('8200');
         expect(draft.discard).not.toHaveBeenCalled();
@@ -66,21 +66,14 @@ describe('account steps editor', () => {
         expect(saveStepsDraft).not.toHaveBeenCalled();
     });
 
-    it('offers only verification for a save already attempted', async () => {
-        const { realm } = stepsFixture({ submitted: true });
-        await openSteps(realm);
-        expect(screen.getByRole('status').textContent).toContain('Salvataggio già tentato');
-        expect(screen.queryByLabelText('Numero di passi')).toBeNull();
-    });
-
-    it('warns when the save is confirmed but the recovery copy remains', async () => {
+    it('closes without warnings when the save is confirmed but the device copy remains', async () => {
         const { realm, saveStepsDraft } = stepsFixture();
         saveStepsDraft.mockResolvedValueOnce({ ...confirmed, draftCleared: false });
         await openSteps(realm);
         typeSteps('1');
         submitSteps();
-        await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Passi salvati. Verifica la copia di recupero sul dispositivo.'));
         await waitFor(() => expect(screen.queryByRole('form', { name: 'Bozza passi account' })).toBeNull());
+        expect(dialog.alert).not.toHaveBeenCalled();
     });
 
     it('releases a draft that finishes opening after the session ended', async () => {
@@ -100,7 +93,7 @@ describe('account steps editor', () => {
         openStepsDraft.mockRejectedValueOnce(new Error('locked'));
         render(<KindeCandidateActivity realm={realm} />);
         fireEvent.click(button('Modifica o riprendi passi'));
-        await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Impossibile aprire i passi. Verifica la copia di recupero.'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Impossibile aprire i passi. Riprova.'));
         fireEvent.click(button('Modifica o riprendi passi'));
         expect(await screen.findByRole('form', { name: 'Bozza passi account' })).toBeDefined();
     });
@@ -234,23 +227,12 @@ describe('account cardio editor', () => {
         expect(saveCardioDraft).not.toHaveBeenCalled();
     });
 
-    it.each([
-        [{ submitted: true }, 'Salvataggio già tentato'],
-    ])('locks a draft that needs verification: %j', async (initial, message) => {
-        const { realm, draft } = cardioFixture(initial);
-        await openCardio(realm);
-        expect(screen.getByText(new RegExp(message))).toBeDefined();
-        expect(button('Salva cardio').disabled).toBe(true);
-        fireEvent.change(screen.getByLabelText('Durata (min)'), { target: { value: '99' } });
-        expect(draft.write).not.toHaveBeenCalled();
-    });
-
     it('stops editing as soon as the device refuses a keystroke', async () => {
         const { realm, draft } = cardioFixture();
         draft.write.mockImplementation(() => { throw new Error('quota'); });
         await openCardio(realm);
         fireEvent.change(screen.getByLabelText('Durata (min)'), { target: { value: '45' } });
-        expect(screen.getByText(/Bozza da verificare/)).toBeDefined();
+        expect(screen.getByText(/Modifica non conservata sul dispositivo/)).toBeDefined();
         expect(screen.getByLabelText<HTMLInputElement>('Durata (min)').value).toBe('30');
         expect(button('Salva cardio').disabled).toBe(true);
     });
@@ -310,17 +292,16 @@ describe('account cardio editor', () => {
     });
 
     it.each([
-        [confirmed, 0],
-        [{ ...confirmed, draftCleared: false }, 1],
-        [{ outcome: { kind: 'local-pending' }, draftCleared: false }, 0],
-    ])('closes after %j and warns %i times about the recovery copy', async (outcome, warnings) => {
+        confirmed,
+        { ...confirmed, draftCleared: false },
+        { outcome: { kind: 'local-pending' }, draftCleared: false },
+    ])('closes without warnings after %j', async outcome => {
         const { realm, saveCardioDraft } = cardioFixture();
         saveCardioDraft.mockResolvedValueOnce(outcome);
         await openCardio(realm);
         fireEvent.click(button('Salva cardio'));
         await waitFor(() => expect(screen.queryByRole('button', { name: 'Salva cardio' })).toBeNull());
-        expect(dialog.alert).toHaveBeenCalledTimes(warnings);
-        if (warnings) expect(dialog.alert).toHaveBeenCalledWith('Sessione salvata. Verifica la copia di recupero sul dispositivo.');
+        expect(dialog.alert).not.toHaveBeenCalled();
     });
 
     it('does not delete a session when the session ends during confirmation', async () => {

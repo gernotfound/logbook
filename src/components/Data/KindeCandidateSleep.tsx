@@ -19,7 +19,7 @@ function SleepDraftEditor({ editor, realm, onClose }: {
     onClose: () => void;
 }) {
     const { draft, isCurrent } = editor;
-    const { date, hasExisting, submitted } = draft.initial;
+    const { date, hasExisting } = draft.initial;
     const [values, setValues] = useState<SleepDraftValues>(draft.initial.values);
     const latest = useRef(values);
     const busy = useRef(false);
@@ -30,7 +30,7 @@ function SleepDraftEditor({ editor, realm, onClose }: {
     const showAlert = useDialogStore(state => state.showAlert);
 
     const update = (field: 'sleepHours' | 'sleepDeep' | 'sleepLight' | 'sleepRem' | 'sleepAwake', value: string) => {
-        if (busy.current || blocked.current || submitted || !isCurrent()) return;
+        if (busy.current || blocked.current || !isCurrent()) return;
         const next: SleepDraftValues = { ...latest.current, [field]: value };
         try {
             draft.write(next);
@@ -64,14 +64,11 @@ function SleepDraftEditor({ editor, realm, onClose }: {
     };
     const save = async (event?: { preventDefault(): void }) => {
         event?.preventDefault();
-        if (busy.current || blocked.current || submitted || !isCurrent()) return false;
+        if (busy.current || blocked.current || !isCurrent()) return false;
         busy.current = true;
         setWorking(true);
         try {
-            const saved = await realm.saveSleepDraft(draft);
-            if (saved.outcome.kind !== 'local-pending' && !saved.draftCleared && isCurrent()) {
-                await showAlert('Dati salvati, ma la copia di recupero richiede una verifica.');
-            }
+            await realm.saveSleepDraft(draft);
             onClose();
             return true;
         } catch {
@@ -86,15 +83,12 @@ function SleepDraftEditor({ editor, realm, onClose }: {
     return (
         <section aria-label="Bozza sonno account">
             <p>Bozza del {date}. I valori inseriti restano cifrati sul dispositivo.</p>
-            {submitted && (
-                <p role="status">Salvataggio già tentato: verifica l’archivio prima di eliminare la bozza.</p>
-            )}
             <div className="data-action-row">
                 <button type="button" className="btn" disabled={working} onClick={close}>Chiudi e conserva bozza</button>
                 <button type="button" className="btn btn-danger" disabled={working}
                     onClick={() => { void discard(); }}>Elimina bozza</button>
             </div>
-            {!submitted && !blockedUi && (
+            {!blockedUi && (
                 <DataSleep
                     selectedDate={date}
                     sleepHook={{
@@ -112,7 +106,7 @@ function SleepDraftEditor({ editor, realm, onClose }: {
             )}
             {working && <p role="status">Salvataggio in corso…</p>}
             {blockedUi && (
-                <p role="alert">Bozza non confermata. Chiudi e riapri l’archivio per verificare la copia cifrata.</p>
+                <p role="alert">Modifica non conservata sul dispositivo. Chiudi e riapri il sonno.</p>
             )}
         </section>
     );

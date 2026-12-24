@@ -20,7 +20,6 @@ import { createOnlineSessionTransport } from '../sync/onlineSessionTransport';
 import { observeOnlineWriteProtocol } from '../sync/onlineSessionConversion';
 
 type Options = Parameters<typeof readPinnedKindeFitnessAccess>[0];
-type Mode = 'portable' | 'separate-evidence' | 'device-evidence';
 const MAX_JSON_BYTES = 64 * 1024 * 1024;
 type ExportResult = { filename: string; json: string };
 
@@ -59,12 +58,11 @@ function serialize(payload: unknown) {
     return json;
 }
 
-/** Explicit, read-only export. Borrow the already-unlocked DEK and acquire
- * only an existing ADK (recovery-inspect). Never bootstrap, refresh, claim,
- * resume a pending write or manufacture a complete backup from local evidence.
- * Local-only evidence can be saved independently of an unavailable cloud scan,
- * but still requires current trusted account consent and the original vault. */
-async function prepareOnlineExport(options: Options, mode: Mode): Promise<ExportResult> {
+/** Explicit, read-only personal backup. Borrow the already-unlocked DEK and
+ * acquire only an existing ADK (recovery-inspect). Never bootstrap, refresh,
+ * claim, resume a pending write or manufacture a complete backup from local
+ * evidence. */
+export async function prepareKindeOnlinePortableBackupJson(options: Options): Promise<ExportResult> {
     return withKindeOnlineEditConnection(async connected => {
         const expected = { ...options.expected };
         const owner = userOwner(expected.uid);
@@ -99,20 +97,7 @@ async function prepareOnlineExport(options: Options, mode: Mode): Promise<Export
         };
         const local = { envelope: before.record?.value ?? null, recovery: before.device, guestEscrow: before.escrow };
         const exportedAt = new Date().toISOString();
-        const evidence = {
-            format: 'thelogbook-online-recovery-evidence', version: 1, syncProtocolVersion: 4,
-            owner, exportedAt, coverage: { scope: mode === 'device-evidence' ? 'device-only' : 'separate-cloud-and-device-evidence',
-                restorableBackup: false, atomicAcrossSources: false },
-            device: local,
-        };
-        if (mode === 'device-evidence') {
-            if (!before.record && !before.escrow && !Object.keys(before.device).length) fail();
-            const json = serialize(evidence);
-            await recheck();
-            await assertStable();
-            return { filename: 'thelogbook_recupero_dispositivo_' + exportedAt.slice(0, 10) + '.json', json };
-        }
-        if (mode === 'portable') assertNoUnresolvedIntent(before);
+        assertNoUnresolvedIntent(before);
         const accountKey = await acquireCloudflareAccountKeyCandidate({
             expected: { uid: scope.uid, fenceEpoch: scope.fenceEpoch, consentRevision: scope.consentRevision },
             purpose: 'recovery-inspect', stillCurrent: scope.current, csrfToken: () => scope.csrfToken, send,
@@ -126,46 +111,29 @@ async function prepareOnlineExport(options: Options, mode: Mode): Promise<Export
             const cloud = { revision: snapshot.revision, fenceEpoch: scope.fenceEpoch,
                 consentRevision: scope.consentRevision, recoveryGeneration: scope.recoveryGeneration,
                 documents: snapshot.documents };
-            let json: string;
-            if (mode === 'portable') {
-                if (before.online && (before.online.serverRevision !== snapshot.revision
-                    || !equal([...before.online.documents].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
-                        snapshot.documents))) fail();
-                const catalog = await getCachedCatalog();
-                check();
-                const data = onlineBusiness(snapshot, access.legalConsent, catalog);
-                const months = [...new Set(snapshot.documents.filter(doc => doc.path !== '').map(doc => doc.path.split('/')[1]))].sort();
-                const backup = createBackup(data, owner, {
-                    scope: 'cloud-and-device', months, readStartedAt: startedAt, readCompletedAt: new Date().toISOString(),
-                }, { envelope: local.envelope, device: local.recovery, guestEscrow: local.guestEscrow,
-                    cloudDocuments: Object.fromEntries(snapshot.documents.map(doc => [doc.path, doc])),
-                    cloudCheckpoint: { revision: cloud.revision, fenceEpoch: cloud.fenceEpoch,
-                        consentRevision: cloud.consentRevision, recoveryGeneration: cloud.recoveryGeneration },
-                }, 4);
-                if (!equal(comparablePortableBusiness(verifyBackupBusiness(backup)), comparablePortableBusiness(data))) fail();
-                json = serialize(backup);
-            } else {
-                json = serialize({ ...evidence, cloud, coverage: { ...evidence.coverage, cloudCompleteAtObservedRevision: true } });
-            }
+            if (before.online && (before.online.serverRevision !== snapshot.revision
+                || !equal([...before.online.documents].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
+                    snapshot.documents))) fail();
+            const catalog = await getCachedCatalog();
+            check();
+            const data = onlineBusiness(snapshot, access.legalConsent, catalog);
+            const months = [...new Set(snapshot.documents.filter(doc => doc.path !== '').map(doc => doc.path.split('/')[1]))].sort();
+            const backup = createBackup(data, owner, {
+                scope: 'cloud-and-device', months, readStartedAt: startedAt, readCompletedAt: new Date().toISOString(),
+            }, { envelope: local.envelope, device: local.recovery, guestEscrow: local.guestEscrow,
+                cloudDocuments: Object.fromEntries(snapshot.documents.map(doc => [doc.path, doc])),
+                cloudCheckpoint: { revision: cloud.revision, fenceEpoch: cloud.fenceEpoch,
+                    consentRevision: cloud.consentRevision, recoveryGeneration: cloud.recoveryGeneration },
+            }, 4);
+            if (!equal(comparablePortableBusiness(verifyBackupBusiness(backup)), comparablePortableBusiness(data))) fail();
+            const json = serialize(backup);
             // Pin the observed head again after serialization. A concurrent
             // server edit or Recovery generation change invalidates this file.
             await recheck();
             const head = await observeOnlineWriteProtocol(scope, transport);
             if (head.writeProtocol !== 4 || head.revision !== snapshot.revision) fail();
             await assertStable();
-            return { filename: (mode === 'portable' ? 'thelogbook_backup_' : 'thelogbook_recupero_')
-                + exportedAt.slice(0, 10) + '.json', json };
+            return { filename: 'thelogbook_backup_' + exportedAt.slice(0, 10) + '.json', json };
         } finally { accountKey.fill(0); }
     });
 }
-
-export function prepareKindeOnlinePortableBackupJson(options: Options) {
-    return prepareOnlineExport(options, 'portable');
-}
-export function prepareKindeOnlineRecoveryEvidenceJson(options: Options) {
-    return prepareOnlineExport(options, 'separate-evidence');
-}
-export function prepareKindeOnlineDeviceEvidenceJson(options: Options) {
-    return prepareOnlineExport(options, 'device-evidence');
-}
-

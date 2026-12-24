@@ -7,7 +7,7 @@
 
 **Nessun ripristino da file (PO 23/12/2026):** il backup JSON del diario è una copia da consultare, per ospite e account. Nessun percorso può ricaricarlo, neppure in parte o dallo stesso owner; non reintrodurre restore, merge di backup o recupero di bozze/allenamenti da file. L'unico file importabile è la condivisione (`type: share`). Resta distinto il [ripristino d’emergenza D1](../../docs/operations/cloudflare-d1-recovery.md#ripristino-demergenza-della-d1-applicativa).
 
-**Account pubblici:** [P4](account-online-sync.md), backup Schema 3/sync 4. Verificare contro il server; copie non confermate in un file di recupero separato. Il recupero di intenti non è rollback D1.
+**Account pubblici:** [P4](account-online-sync.md), backup Schema 3/sync 4. Verificare contro il server. Con un salvataggio non ancora confermato il backup è rifiutato: prima l’app lo completa. Nessun file di recupero separato (PO 24/12/2026).
 
 **Inventario device:** usare l'elenco condiviso `ACCOUNT_EDITOR_DRAFT_KEYS` per i record account, inclusi misure, sonno e cicli; i testimoni account restano evidenze raw, non formati importabili. Conservare i guard owner/vault e la doppia scansione stabile.
 
@@ -31,7 +31,7 @@ Un'immagine obsoleta può perdere sessioni, documenti e ricevute di un altro own
 
 | Percorso | Prova di completezza | Cosa non autorizza |
 |---|---|---|
-| Backup JSON account P4 | Scansione D1 completa con verifica AEAD, revisione e generazione Recovery attestate, rilettura stabile delle copie locali, Schema 3/sync 4 | Gli intenti irrisolti appartengono al recupero separato |
+| Backup JSON account P4 | Scansione D1 completa con verifica AEAD, revisione e generazione Recovery attestate, rilettura stabile delle copie locali, Schema 3/sync 4 | Rifiutato finché resta un intento irrisolto |
 | Recupero protetto con UI bloccata | Prove owner-scoped stabili; file marcato **parziale** | Non abilita hydration, upload o reimport |
 | Export diritti dopo revoca Kinde (candidato) | Sessione e rights-only Worker, ADK esistente, verifica AEAD e checkpoint dei documenti **ancora disponibili** | Non riattiva fitness o sincronizzazione; non è un backup completo; l'erasure può già aver rimosso documenti |
 | Import di una condivisione | Validazione lossless e commit con esito `SyncResult` | `local-pending` non è ACK cloud; i backup del diario sono rifiutati |
@@ -45,8 +45,6 @@ La copia cloud automatica non costituisce un backup indipendente dalla custodia 
 
 
 `src/lib/backup.ts` usa il formato corrente `logbook-backup` **Backup Schema 3**, con owner, data di esportazione, copertura, `UserData`, versioni data/sync e recovery locale. `src/lib/db/deviceBackupSnapshot.ts` gestisce l'esportazione **device-only**. Per gli account pubblici, backup ed esportazione seguono il [contratto P4](account-online-sync.md). L’esportazione dopo la revoca è separata e non è un backup completo. Nessuna richiesta cloud per l’ospite né fallback in assenza di consenso o autorizzazione.
-
-L'esame in sola lettura delle testimonianze `draft:buffered-intent:*` e `draft:dated-intent:*` del dispositivo è disponibile solo su azione esplicita, con consenso e sessione corrente. Mostra le copie ma non recupera valori nel business state, non ripristina bozze da backup, non elimina gli originali e non sostituisce l'esportazione JSON.
 
 Il backup completo rifiuta documenti mancanti o causalmente obsoleti rispetto alla copia locale, o una barriera cloud ancora attiva. Resta disponibile l'esportazione limitata al dispositivo. **MUST:** se il recupero cloud fallisce e non esistono né un envelope locale leggibile né dati validi già presenti nello stato dell'owner corrente, la UI NON deve fabbricare un backup device-only usando valori predefiniti vuoti. Deve segnalare l'assenza di una fonte locale, mantenendo invece possibile l'esportazione rights/cloud riuscita anche in assenza dell'envelope locale.
 
@@ -91,9 +89,9 @@ I consensi importati non autorizzano il cloud o il trattamento account; leggere 
 
 Dopo la revoca, `kindeCandidateRightsExport.ts` esporta solo i documenti cloud ancora leggibili, dopo verifica di sessione, CSRF, revisione e AEAD. Il JSON `thelogbook-cloud-rights-export` non attesta completezza, esclude bozze e journal locali e non è ripristinabile. I limiti cumulativo di scansione e finale del file (64 MiB ciascuno) bloccano senza troncare; il download non prova il salvataggio. La revoca non dipende dal backup.
 
-## CF-05 — evidenze distinte prima della revoca Kinde (candidato 19/11/2026)
+## CF-05 — backup account di sola lettura
 
-L’export esplicito P4 pre-revoca è di sola lettura e non ripristinabile. Entrambi i percorsi richiedono connessione, sessione e consenso validi e vault locale già sbloccato. **Solo dispositivo:** serve almeno una fonte locale reale; nessuna lettura dei documenti cloud o chiave ADK. **Cloud + dispositivo:** usare solo ADK `recovery-inspect` già emessa e conservare le fonti separate, senza fusione né atomicità tra loro. Riverificare l’accesso e la stabilità delle fonti dopo la serializzazione. Niente provisioning, commit, ACK o replay. Limite JSON 64 MiB senza troncare; lo stesso limite si applica alla scansione quando si legge dal cloud. Il file può contenere dati salute leggibili.
+Il backup P4 è di sola lettura e non ripristinabile. Richiede connessione, sessione e consenso validi, vault locale già sbloccato e solo ADK `recovery-inspect` già emessa. Riverificare l’accesso e la stabilità delle fonti dopo la serializzazione. Niente provisioning, commit, ACK o replay. Limite JSON 64 MiB senza troncare, anche per la scansione cloud. Il file può contenere dati salute leggibili.
 
 ## CF-05 — preparazione di un Backup Schema 3 Kinde prima della revoca (candidato 19/11/2026)
 
