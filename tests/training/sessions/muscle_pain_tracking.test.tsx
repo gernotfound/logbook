@@ -8,7 +8,7 @@ import { Logic } from '../../../src/lib/logic';
 import { UserDataSchema, WorkoutSessionSchema } from '../../../src/lib/schema';
 import SessionRatings from '../../../src/components/Training/session/SessionRatings';
 import MuscleModel from '../../../src/components/Training/MuscleModel';
-import { mergeActivePainsContract } from '../../domainCalculationContracts';
+import { mergeActivePains as mergeActivePainsContract } from '../../../src/lib/calc/workoutSession';
 
 describe('Muscle pain tracking, UI and persistence', () => {
     describe('Feature coverage', () => {
