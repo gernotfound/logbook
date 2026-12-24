@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KindeCandidateActivity } from '../../../src/components/Data/KindeCandidateActivity';
+import { KindeDraftDiscarded } from '../../../src/lib/auth/kindeCandidateCatalogDraft';
 import { EMPTY_CARDIO_DRAFT } from '../../../src/lib/activityCardioForm';
 import { getLocalDateString, shiftDateString } from '../../../src/lib/utils/date';
 import type { CardioSession, NutritionDay } from '../../../src/types';
@@ -139,6 +140,49 @@ describe('account steps editor', () => {
         await act(async () => { answer.resolve(true); });
         expect(submit).not.toHaveBeenCalled();
     });
+
+    it('deletes the draft once confirmed and frees the day for a new edit', async () => {
+        const { realm, draft } = stepsFixture();
+        await openSteps(realm);
+        fireEvent.click(button('Elimina bozza'));
+        await waitFor(() => expect(screen.queryByRole('form', { name: 'Bozza passi account' })).toBeNull());
+        expect(draft.discard).toHaveBeenCalledOnce();
+        expect(button('Aggiungi o riprendi cardio').disabled).toBe(false);
+        expect(button('Modifica o riprendi passi').disabled).toBe(false);
+    });
+
+    it('keeps the draft on screen when the device cannot delete it', async () => {
+        const { realm, draft } = stepsFixture();
+        draft.discard.mockImplementation(() => { throw new Error('quota'); });
+        await openSteps(realm);
+        fireEvent.click(button('Elimina bozza'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile eliminare la bozza. Copia conservata.'));
+        expect(screen.getByRole('form', { name: 'Bozza passi account' })).toBeDefined();
+    });
+
+    it('reports a refused removal and stays silent for a save still to be sent', async () => {
+        const { realm, submit, saveStepsDraft } = stepsFixture({ day: { steps: 4321 } });
+        submit.mockRejectedValueOnce(new Error('conflict'));
+        render(<KindeCandidateActivity realm={realm} />);
+        fireEvent.click(button('Rimuovi passi registrati'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile rimuovere i passi. Verifica il dato corrente.'));
+        await waitFor(() => expect(button('Modifica o riprendi passi').disabled).toBe(false));
+        fireEvent.click(button('Modifica o riprendi passi'));
+        await screen.findByRole('form', { name: 'Bozza passi account' });
+        saveStepsDraft.mockResolvedValueOnce({ outcome: { kind: 'local-pending' }, draftCleared: false });
+        submitSteps();
+        await waitFor(() => expect(screen.queryByRole('form', { name: 'Bozza passi account' })).toBeNull());
+        expect(dialog.alert).toHaveBeenCalledOnce();
+    });
+
+    it('stays silent when the session ends during a save', async () => {
+        const { realm, saveStepsDraft, endSession } = stepsFixture({ day: { steps: 1 } });
+        saveStepsDraft.mockImplementationOnce(async () => { endSession(); throw new Error('closed'); });
+        await openSteps(realm);
+        submitSteps();
+        expect(await screen.findByRole('alert')).toBeDefined();
+        expect(dialog.alert).not.toHaveBeenCalled();
+    });
 });
 
 const walk: CardioSession = { id: 'walk', modality: 'walk', durationMinutes: 30, intensity: 'low' };
@@ -222,6 +266,72 @@ describe('account cardio editor', () => {
             type: 'cardio-session.delete', date: today, sessionId: 'walk', expected: walk,
         }));
         await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Impossibile rimuovere la sessione cardio. Verifica il dato corrente.'));
+    });
+
+    it('explains a failed opening, except when the person chose to discard the draft', async () => {
+        const { realm, openCardioDraft } = cardioFixture();
+        openCardioDraft.mockRejectedValueOnce(new KindeDraftDiscarded());
+        render(<KindeCandidateActivity realm={realm} />);
+        fireEvent.click(button('Aggiungi o riprendi cardio'));
+        await waitFor(() => expect(button('Aggiungi o riprendi cardio').disabled).toBe(false));
+        expect(dialog.alert).not.toHaveBeenCalled();
+        openCardioDraft.mockRejectedValueOnce(new Error('locked'));
+        fireEvent.click(button('Aggiungi o riprendi cardio'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Impossibile aprire la sessione.')));
+        await waitFor(() => expect(button('Modifica o riprendi passi').disabled).toBe(false));
+    });
+
+    it('releases a draft that finishes opening after the session ended', async () => {
+        const { realm, draft, openCardioDraft, endSession } = cardioFixture();
+        const opening = deferred<typeof draft>();
+        openCardioDraft.mockReturnValueOnce(opening.promise);
+        render(<KindeCandidateActivity realm={realm} />);
+        fireEvent.click(button('Aggiungi o riprendi cardio'));
+        endSession();
+        await act(async () => { opening.resolve(draft); });
+        expect(draft.close).toHaveBeenCalledOnce();
+        expect(screen.queryByRole('button', { name: 'Salva cardio' })).toBeNull();
+    });
+
+    it('deletes the draft only after confirmation and keeps it when the device refuses', async () => {
+        const { realm, draft } = cardioFixture();
+        await openCardio(realm);
+        dialog.confirm.mockResolvedValueOnce(false);
+        fireEvent.click(button('Elimina bozza cardio'));
+        await act(async () => {});
+        expect(draft.discard).not.toHaveBeenCalled();
+        draft.discard.mockImplementationOnce(() => { throw new Error('quota'); });
+        fireEvent.click(button('Elimina bozza cardio'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile eliminare la bozza. Copia conservata.'));
+        expect(button('Salva cardio')).toBeDefined();
+        fireEvent.click(button('Elimina bozza cardio'));
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Salva cardio' })).toBeNull());
+        expect(draft.discard).toHaveBeenCalledTimes(2);
+        expect(button('Modifica o riprendi passi').disabled).toBe(false);
+    });
+
+    it.each([
+        [confirmed, 0],
+        [{ ...confirmed, draftCleared: false }, 1],
+        [{ outcome: { kind: 'local-pending' }, draftCleared: false }, 0],
+    ])('closes after %j and warns %i times about the recovery copy', async (outcome, warnings) => {
+        const { realm, saveCardioDraft } = cardioFixture();
+        saveCardioDraft.mockResolvedValueOnce(outcome);
+        await openCardio(realm);
+        fireEvent.click(button('Salva cardio'));
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Salva cardio' })).toBeNull());
+        expect(dialog.alert).toHaveBeenCalledTimes(warnings);
+        if (warnings) expect(dialog.alert).toHaveBeenCalledWith('Sessione salvata. Verifica la copia di recupero sul dispositivo.');
+    });
+
+    it('does not delete a session when the session ends during confirmation', async () => {
+        const { realm, submit, endSession } = cardioFixture();
+        dialog.confirm.mockImplementationOnce(async () => { endSession(); return true; });
+        render(<KindeCandidateActivity realm={realm} />);
+        fireEvent.click(within(screen.getAllByRole('article')[1]).getByRole('button', { name: /^Elimina/ }));
+        await waitFor(() => expect(dialog.confirm).toHaveBeenCalledWith('Eliminare questa sessione cardio?'));
+        await act(async () => {});
+        expect(submit).not.toHaveBeenCalled();
     });
 });
 
