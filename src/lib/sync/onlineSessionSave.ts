@@ -11,7 +11,7 @@ import { sanitizeDocumentValues } from '../utils/object';
 import { mergeLastWrites, stampEditTimes } from './lastWriteMerge';
 import { OnlineDocumentCapacityError } from './cloudDocumentCipher';
 import {
-    onlineDraftTarget, readOnlineDraftTarget, prepareOnlineDraftAttempt, newOnlineAttemptId,
+    onlineDraftTarget, readOnlineDraftTarget, prepareOnlineDraftAttempt, settleOnlineDraftAttempt, newOnlineAttemptId,
     type RegisterOnlineDraftAttempt, type OnlineDraftEffect,
 } from './onlineDraftAttempt';
 import {
@@ -63,20 +63,14 @@ export type OnlineFitnessWriteGuard = (current: Readonly<{
     owner: string; consentRevision: number; data: UserData;
 }>, register: RegisterOnlineDraftAttempt) => boolean;
 
-/** Reuse the domain reducer and full root/month projection. No semantic
- * clocks, actor slots or auto-rebase: one CAS covers all affected documents,
- * including an empty shard when its last entry is removed or moved. */
-export async function submitOnlineDomainOperations(
-    scope: Scope, expectedRevision: number, operation: DomainOperationBatch,
-    legalConsent: LegalConsent, catalog: CachedGlobalCatalog, accountKey: Uint8Array,
-    transport: OnlineSessionTransport, beforeCommit?: OnlineFitnessWriteGuard,
-    { writtenAt, shown }: { writtenAt?: number; shown?: UserData } = {},
-): Promise<OnlineSaveOutcome> {
-    checkOnline(scope);
+type WriteContext = { writtenAt?: number; shown?: UserData };
+
+/** What an operation changes, computed locally on the data its editor showed. */
+async function projectOperations(scope: Scope, archive: Archive, operation: DomainOperationBatch,
+    legalConsent: LegalConsent, catalog: CachedGlobalCatalog, { writtenAt, shown }: WriteContext, withEffect: boolean) {
     const operations = normalizeDomainOperationBatch(structuredClone(operation));
     if (operations.some(op => op.type === 'legal-consent.set')) fail();
-    const archive = await readOnlineLocalArchive(scope);
-    if (!sameScope(archive, scope) || archive.pending || archive.serverRevision !== expectedRevision) fail();
+    if (!sameScope(archive, scope) || archive.pending || archive.unsent) fail();
     const current = onlineBusiness(archive, legalConsent, catalog);
     // Another tab of this session may have saved after this one was shown. The
     // operation then applies to what the user saw, and only its own data moves.
@@ -87,12 +81,80 @@ export async function submitOnlineDomainOperations(
     const desired = seen === current ? written : onlineBusiness({ documents: mergedDocuments(archive, {
         original: timed(projectDocuments(seen, catalog)), proposed: projectDocuments(written, catalog), writtenAt: time,
     }) }, legalConsent, catalog);
-    const target = beforeCommit && onlineDraftTarget(operations);
+    const target = withEffect ? onlineDraftTarget(operations) : undefined;
     const value = target && readOnlineDraftTarget(desired, target);
-    const effect = target && value !== null && value !== undefined
+    const effect: OnlineDraftEffect | undefined = target && value !== null && value !== undefined
         ? { target, digest: await digest(canonical(sanitizeDocumentValues(value))) } : undefined;
+    return { current, seen, desired, closedWorkoutIds, time, effect };
+}
+
+/** A genuinely empty account needs its root/consent alongside the first
+ * monthly change. Never split one domain action across cloud commits. */
+function changedDocuments(archive: Archive, current: UserData, desired: UserData, catalog: CachedGlobalCatalog) {
+    const before = projectDocuments(current, catalog);
+    const after = projectDocuments(desired, catalog);
+    const replacements: Change[] = [];
+    for (const path of new Set([...before.keys(), ...after.keys()])) {
+        const next = after.get(path) ?? {};
+        if (!equal(before.get(path) ?? {}, next)) replacements.push({ path, business: next });
+    }
+    if (replacements.length && !archive.documents.length && !replacements.some(doc => doc.path === '')) {
+        const root = after.get('');
+        if (!root) fail();
+        replacements.unshift({ path: '', business: root });
+    }
+    if (replacements.length > MAX_ONLINE_DOCUMENTS) fail();
+    return { before, replacements };
+}
+
+/** Reuse the domain reducer and full root/month projection. No semantic
+ * clocks, actor slots or auto-rebase: one CAS covers all affected documents,
+ * including an empty shard when its last entry is removed or moved. */
+export async function submitOnlineDomainOperations(
+    scope: Scope, expectedRevision: number, operation: DomainOperationBatch,
+    legalConsent: LegalConsent, catalog: CachedGlobalCatalog, accountKey: Uint8Array,
+    transport: OnlineSessionTransport, beforeCommit?: OnlineFitnessWriteGuard,
+    context: WriteContext = {},
+): Promise<OnlineSaveOutcome> {
+    checkOnline(scope);
+    const archive = await readOnlineLocalArchive(scope);
+    if (archive.serverRevision !== expectedRevision) fail();
+    const { current, seen, desired, closedWorkoutIds, time, effect } =
+        await projectOperations(scope, archive, operation, legalConsent, catalog, context, !!beforeCommit);
     return commitOnlineProjectedSnapshot(scope, expectedRevision, archive, current, desired, legalConsent, catalog, accountKey,
         transport, closedWorkoutIds, { beforeCommit, effect, writtenAt: time, shown: seen });
+}
+
+/** The connection failed before anything could be sent: keep the write in the
+ * encrypted archive. The next verified opening merges and delivers it. */
+export async function keepUnsentDomainOperations(scope: Scope, operation: DomainOperationBatch,
+    legalConsent: LegalConsent, catalog: CachedGlobalCatalog, beforeCommit?: OnlineFitnessWriteGuard,
+    context: WriteContext = {}): Promise<'pending' | 'unchanged'> {
+    const archive = await readOnlineLocalArchive(scope);
+    const { current, seen, desired, closedWorkoutIds, time, effect } =
+        await projectOperations(scope, archive, operation, legalConsent, catalog, context, !!beforeCommit);
+    const { replacements } = changedDocuments(archive, current, desired, catalog);
+    if (!replacements.length) return 'unchanged';
+    const base = new Map(archive.documents.map(({ path, ...previous }) => [path, previous]));
+    const requestHash = await digest(canonical(replacements));
+    await withOnlineSaveLock(scope, () => updateArchiveRecord<unknown>(scope.owner, raw => {
+        checkCurrent(scope);
+        if (archive.revision >= Number.MAX_SAFE_INTEGER || !equal(parseArchive(raw, scope.owner), archive)) fail();
+        const attemptId = newOnlineAttemptId();
+        const attempt = prepareOnlineDraftAttempt(archive.draftAttempts, attemptId, requestHash, effect);
+        if (beforeCommit && !beforeCommit({ owner: scope.owner, consentRevision: scope.consentRevision,
+            data: structuredClone(seen) }, attempt.register)) fail();
+        checkCurrent(scope);
+        // Not sent, so never confirmed by a receipt: the outcome of the draft
+        // is read from the data once the merge has been delivered.
+        const draftAttempts = settleOnlineDraftAttempt(attempt.result(), { batch: { batchId: attemptId }, requestHash }, 'recovery');
+        return parseArchive({ ...archive, revision: archive.revision + 1, ...(draftAttempts ? { draftAttempts } : {}),
+            unsent: { writtenAt: time, changes: replacements,
+                baseDocuments: replacements.map(({ path }) => ({ path, previous: base.get(path) ?? null })),
+                ...(closedWorkoutIds.length ? { closedWorkoutIds } : {}) } }, scope.owner);
+    }));
+    checkCurrent(scope);
+    return 'pending';
 }
 
 type OnlineSaveOutcome = 'unchanged' | 'acknowledged' | 'pending' | 'recovery-only' | 'acknowledged-refresh-required';
@@ -107,14 +169,7 @@ async function commitOnlineProjectedSnapshot(
     } = {},
 ): Promise<OnlineSaveOutcome> {
     if (!equal(desired.legalConsent, legalConsent)) fail();
-    const before = projectDocuments(current, catalog);
-    const after = projectDocuments(desired, catalog);
-    const replacements: Change[] = [];
-    for (const path of new Set([...before.keys(), ...after.keys()])) {
-        const previous = before.get(path) ?? {};
-        const next = after.get(path) ?? {};
-        if (!equal(previous, next)) replacements.push({ path, business: next });
-    }
+    const { before, replacements } = changedDocuments(archive, current, desired, catalog);
     const guard = (register: RegisterOnlineDraftAttempt) => !beforeCommit || beforeCommit({
         owner: scope.owner, consentRevision: scope.consentRevision, data: structuredClone(shown),
     }, register);
@@ -142,14 +197,6 @@ async function commitOnlineProjectedSnapshot(
         }
         return 'unchanged';
     }
-    // A genuinely empty account needs its root/consent alongside the first
-    // monthly change. Never split one domain action across cloud commits.
-    if (!archive.documents.length && !replacements.some(doc => doc.path === '')) {
-        const root = after.get('');
-        if (!root) fail();
-        replacements.unshift({ path: '', business: root });
-    }
-    if (replacements.length > MAX_ONLINE_DOCUMENTS) fail();
     const times = stampEditTimes(new Map([...before].map(([path, business]) =>
         [path, { business, edits: archive.documents.find(doc => doc.path === path)?.edits }])),
     new Map(replacements.map(entry => [entry.path, entry.business])), writtenAt);

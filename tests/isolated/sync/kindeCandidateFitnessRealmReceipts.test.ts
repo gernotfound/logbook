@@ -172,7 +172,7 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
         } finally { fixture.close(); }
     });
 
-    it('refuses a new local commit when connectivity disappears during the catalog await', async () => {
+    it('keeps the save on the device when connectivity disappears before sending, then delivers it', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
             await fixture.consent(uid);
@@ -185,15 +185,21 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
                     online = false;
                     return catalog;
                 });
-            await expect(realm.submit({ type: 'profile.patch', patch: { height: '181' } })).rejects.toThrow();
+            await expect(realm.submit({ type: 'profile.patch', patch: { height: '181' } }))
+                .resolves.toEqual({ kind: 'local-pending', pendingCount: 1 });
             expect(reachedCommit).toBe(true);
             expect(realm.snapshot()).toBeNull();
-            expect(await get('logbook:v2:' + owner)).toBe(before);
+            expect(realm.isOfflinePendingCurrent()).toBe(true);
+            expect(isVaultUnlocked(owner)).toBe(false);
+            const kept = await get('logbook:v2:' + owner);
+            expect(kept).toMatch(/^tlb-sealed:v1:/);
+            expect(kept).not.toBe(before);
             expect(client.paths).not.toContain('/v1/sync/online/commit');
             expect(fixture.count('online_sync_receipts', uid)).toBe(0);
             online = true;
             expect(realm.snapshot()).toBeNull();
-            expect((await realm.refresh()).data.profile?.height).toBeUndefined();
+            expect((await realm.refresh()).data.profile?.height).toBe('181');
+            expect(fixture.count('online_sync_receipts', uid)).toBe(1);
             realm.close();
         } finally { fixture.close(); }
     });

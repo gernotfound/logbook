@@ -252,7 +252,7 @@ test('suspends public account editing on disconnect and completes the interrupte
         await first.route('**/v1/sync/online/commit', route => route.abort('failed'));
         await first.getByLabel(/^Altezza/).fill('185');
         await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
-        await expect(first.getByText('Salvataggio online non confermato')).toBeVisible();
+        await expect(first.getByText(/^Salvataggio non riuscito/)).toBeVisible();
         expect(await first.evaluate(() => navigator.onLine)).toBe(true);
         expect(receipts()).toBe(1);
         await expect(nav).toHaveCount(0);
@@ -286,6 +286,40 @@ test('suspends public account editing on disconnect and completes the interrupte
         await first.reload();
         await openKindeAccountArchive(first, 'data', 'Biometria');
         await expect(first.getByLabel(/^Altezza/)).toHaveValue('185');
+        expect(receipts()).toBe(2);
+    });
+});
+
+test('a save without connection says so, stays on the device and is retried until it is online', async ({ browser }) => {
+    test.setTimeout(90_000);
+    await withKindeHostedPwa(browser, async ({ first, receipts }) => {
+        await signIn(first);
+        await acceptHealthConsent(first);
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        const height = first.getByLabel(/^Altezza/);
+        const save = first.getByRole('button', { name: 'Salva profilo biometrico' });
+        const failed = first.getByText(/^Salvataggio non riuscito/);
+
+        // Nothing reaches the server, not even the check that precedes a save.
+        await first.route('**/v1/**', route => route.abort('failed'));
+        await height.fill('184');
+        await save.click();
+        await expect(failed).toBeVisible();
+        expect(receipts()).toBe(0);
+        await first.getByRole('button', { name: 'Riprova' }).click();
+        await expect(failed).toBeVisible();
+        await first.unroute('**/v1/**');
+        await first.getByRole('button', { name: 'Riprova' }).click();
+        await expect(height).toHaveValue('184');
+        await expect.poll(receipts).toBe(1);
+
+        // Without touching anything, the app completes the next one by itself.
+        await first.route('**/v1/**', route => route.abort('failed'));
+        await height.fill('185');
+        await save.click();
+        await expect(failed).toBeVisible();
+        await first.unroute('**/v1/**');
+        await expect(height).toHaveValue('185', { timeout: 20_000 });
         expect(receipts()).toBe(2);
     });
 });

@@ -253,14 +253,10 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                 </div>)
             ) : (
                 <>
-                    {phase === 'opening' && (autoOpenDiary ? <KindeDiaryLoading /> : <BrandLoadingScreen variant="content" label="Verifica dell’archivio in corso" />)}
+                    {phase === 'opening' && !realm.state.saving && (autoOpenDiary ? <KindeDiaryLoading /> : <BrandLoadingScreen variant="content" label="Verifica dell’archivio in corso" />)}
                     {phase === 'suspended' && (autoOpenDiary ? <KindeDiaryLoading /> : <button type="button" className="btn btn-primary"
                         disabled={session.busy} onClick={retryDiary}>Riapri il diario</button>)}
-                    {phase === 'recheck-required' && (
-                        <button type="button" className="btn btn-primary" onClick={() => run(realm.recheck)}>
-                            Verifica salvataggio
-                        </button>
-                    )}
+                    <KindeCandidateJournalStatus state={realm.state} onRetry={() => run(realm.recheck)} />
                     {(phase === 'refresh-required' || phase === 'unavailable') && <button type="button" className="btn btn-primary"
                         disabled={session.busy} onClick={retryDiary}>Riapri il diario</button>}
                     {phase !== 'opening' && phase !== 'ready' && phase !== 'suspended' && (
@@ -269,7 +265,6 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             closeDiary();
                         }}>Torna alla gestione account</button>
                     )}
-                    <KindeCandidateJournalStatus state={realm.state} />
                     {phase === 'ready' && (
                         <div>
                             <div className="kinde-candidate-app-content" style={{ display: settingsOpen ? 'none' : 'block' }}>

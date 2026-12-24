@@ -110,7 +110,7 @@ function SleepDraftEditor({ editor, realm, onClose }: {
                     }}
                 />
             )}
-            {working && <p role="status">Verifica salvataggio in corso…</p>}
+            {working && <p role="status">Salvataggio in corso…</p>}
             {blockedUi && (
                 <p role="alert">Bozza non confermata. Chiudi e riapri l’archivio per verificare la copia cifrata.</p>
             )}
