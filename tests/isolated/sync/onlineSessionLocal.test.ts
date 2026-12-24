@@ -9,7 +9,14 @@ import { LEGAL_VERSIONS } from '../../../src/lib/legalVersions';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { rootDocument, projectDocuments } from '../../../src/lib/sync/documentProjection';
 import type { UserData, CachedGlobalCatalog, LegalConsent } from '../../../src/types';
-import { captureOnlineLocalSession, readOnlineLocalArchive, stageOnlineLocalSave, resumeOnlineLocalSave, refreshOnlineLocalArchive as refreshArchive, readOnlineFitnessSnapshot, submitOnlineDomainOperations, type OnlineSessionTransport } from '../../../src/lib/sync/onlineSessionLocal';
+import {
+    captureOnlineLocalSession, readOnlineLocalArchive, type OnlineSessionTransport,
+} from '../../../src/lib/sync/onlineSessionLocal';
+import { stageOnlineLocalSave, resumeOnlineLocalSave } from '../../../src/lib/sync/onlineSessionDelivery';
+import {
+    refreshOnlineLocalArchive as refreshArchive, readOnlineFitnessSnapshot,
+} from '../../../src/lib/sync/onlineSessionRefresh';
+import { submitOnlineDomainOperations } from '../../../src/lib/sync/onlineSessionSave';
 import { newOnlineDraftLedger, newOnlineAttemptId, prepareOnlineDraftAttempt, classifyOnlineDraftAttempt, type OnlineDraftAttempt } from '../../../src/lib/sync/onlineDraftAttempt';
 import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { onlineBatchHash, parseOnlineBatch } from '../../../cloudflare/api/online-session-contract.mjs';

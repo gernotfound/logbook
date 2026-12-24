@@ -11,8 +11,12 @@ import { userOwner } from '../sync/owner';
 import { requireUnlockedLocalKey } from '../sync/secureArchiveSession';
 import { observeArchiveRecord } from '../sync/secureArchiveRepository';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
-import { captureOnlineLocalSession, comparablePortableBusiness, onlineBusiness,
-    parseOnlineRecoveryArchive, readCompleteOnlineSnapshot, assertOnlineRecoveryDecided, type OnlineSessionScope } from '../sync/onlineSessionLocal';
+import {
+    captureOnlineLocalSession, parseOnlineRecoveryArchive, type OnlineSessionScope,
+} from '../sync/onlineSessionLocal';
+import { comparablePortableBusiness, onlineBusiness } from '../sync/onlineSessionBusiness';
+import { readCompleteOnlineSnapshot } from '../sync/onlineSessionRefresh';
+import { assertOnlineRecoveryDecided } from '../sync/onlineSessionRecovery';
 import { createOnlineSessionTransport } from '../sync/onlineSessionTransport';
 import { observeOnlineWriteProtocol } from '../sync/onlineSessionConversion';
 

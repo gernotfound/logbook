@@ -11,10 +11,14 @@ import type { DomainOperation } from '../../../src/lib/sync/domainOperations';
 import type { OnlineDraftAttempt } from '../../../src/lib/sync/onlineDraftAttempt';
 import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import {
-    assertOnlineLocalArchiveDurable, captureOnlineLocalSession, inspectOnlineDraftAttempt, OnlineDeliveryUnavailableError,
-    prepareOnlineFitnessArchive, readCompleteOnlineSnapshot, readOnlineFitnessSnapshot, readOnlineLocalArchive,
-    stageOnlineLocalSave, submitOnlineDomainOperations, submitOnlinePortableSnapshot, type OnlineSessionTransport,
+    assertOnlineLocalArchiveDurable, captureOnlineLocalSession, OnlineDeliveryUnavailableError, readOnlineLocalArchive, type OnlineSessionTransport,
 } from '../../../src/lib/sync/onlineSessionLocal';
+import { inspectOnlineDraftAttempt } from '../../../src/lib/sync/onlineSessionRecovery';
+import {
+    prepareOnlineFitnessArchive, readCompleteOnlineSnapshot, readOnlineFitnessSnapshot,
+} from '../../../src/lib/sync/onlineSessionRefresh';
+import { stageOnlineLocalSave } from '../../../src/lib/sync/onlineSessionDelivery';
+import { submitOnlineDomainOperations, submitOnlinePortableSnapshot } from '../../../src/lib/sync/onlineSessionSave';
 import type { CachedGlobalCatalog, LegalConsent, UserData, WorkoutSession } from '../../../src/types';
 
 type Pending = Awaited<ReturnType<typeof stageOnlineLocalSave>>;
