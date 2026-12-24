@@ -5,7 +5,7 @@ import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { captureSession } from '../../../src/lib/sync/session';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { useAppStore } from '../../../src/store/useAppStore';
-import { Logic } from '../../../src/lib/logic';
+import { calculateCycleSchedule } from '../../../src/lib/calc/planningSchedule';
 import { useWorkoutSession } from '../../../src/hooks/useWorkoutSession';
 import { CycleEditor } from '../../../src/components/Training/planning/CycleEditor';
 import type { WorkoutRoutine, TrainingCycle, Exercise } from '../../../src/types';
@@ -218,7 +218,7 @@ describe('LogBook PWA Enhancements Integration Suite (Requirements R1 - R6)', ()
             expect(savedCycle.routines.length).toBe(4);
 
             // Compute schedule
-            const schedule = Logic.calculateCycleSchedule(savedCycle, routines);
+            const schedule = calculateCycleSchedule(savedCycle, routines);
             expect(schedule.totalSessions).toBe(48); // 12 weeks * 4 sessions/week
             expect(schedule.weeks.length).toBe(12);
         });

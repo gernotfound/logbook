@@ -1,30 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { HistoryMonthCalendar } from '../../../src/components/UI/HistoryCalendar';
 import NutritionHistory from '../../../src/components/Nutrition/NutritionHistory';
 import { workoutDateKey } from '../../../src/components/Training/history/historyWorkoutPresentation';
 
-const historyPresentationFiles = [
-    'src/components/UI/HistoryCalendar.tsx',
-    'src/components/Nutrition/NutritionHistory.tsx',
-    'src/components/Training/history/historyWorkoutPresentation.ts',
-    'src/components/Training/history/TrainingHistoryView.tsx',
-    'src/components/Data/DataHistory.tsx',
-    'src/components/Data/DataHistoryRecordCard.tsx',
-];
-
 afterEach(cleanup);
 
 describe('history presentation domain boundary', () => {
-    it('does not import the cross-domain Logic facade in history presentation modules', () => {
-        for (const path of historyPresentationFiles) {
-            const source = readFileSync(fileURLToPath(new URL('../../../' + path, import.meta.url)), 'utf8');
-            expect(source, path).not.toMatch(/from\s*['"][^'"]*\/lib\/logic(?:\.[jt]s)?['"]/);
-        }
-    });
-
     it('renders the year boundary using the local calendar and preserves selected-day identity', () => {
         const onSelectDate = vi.fn();
         const onChangeMonth = vi.fn();

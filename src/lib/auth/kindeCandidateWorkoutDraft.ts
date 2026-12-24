@@ -4,7 +4,7 @@ import {
     type WorkoutCompletionDraft,
 } from '../workoutSessionPreparation';
 import type { UserData, WorkoutReadiness, WorkoutSession } from '../../types';
-import { Logic } from '../logic';
+import { mergeActivePains } from '../calc/workoutSession';
 import type { DomainOperation } from '../sync/domainOperations';
 import { requireDate } from '../sync/domainOperations/validation';
 import { equivalentWorkoutSnapshot } from '../sync/workoutSnapshotEquality';
@@ -108,7 +108,7 @@ function prepareClosure({ workout, review }: KindeWorkoutEdit, closure: KindeWor
     const { finishedWorkout, sessionPains } = prepareCompletedWorkout(reviewed, closure.endedAt);
     return {
         type: 'workout.complete', workout: finishedWorkout, expectedActiveWorkoutId: id,
-        activePains: Logic.mergeActivePains(activePains, sessionPains),
+        activePains: mergeActivePains(activePains, sessionPains),
     };
 }
 

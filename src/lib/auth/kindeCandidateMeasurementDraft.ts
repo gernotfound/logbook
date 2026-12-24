@@ -1,4 +1,5 @@
-import { Logic } from '../logic';
+import { calculateBodyFatByMethod } from '../calc/bodyFat';
+import { getLocalDateString, parseDateInput } from '../utils/date';
 import { captureMeasurement } from '../nutrition/measurementHistory';
 import { hasMeasurementData } from '../nutrition/measurementPresence';
 import { parseMeasurementNumber, prepareBodyMeasurements, type BodyMeasurementDraft } from '../nutrition/measurementInput';
@@ -20,7 +21,7 @@ const valueSchema = z.object({
 }).strict();
 
 const draftInputSchema = z.strictObject({
-    date: z.string().refine(value => Logic.parseDateInput(value) === value),
+    date: z.string().refine(value => parseDateInput(value) === value),
     basis: z.string().max(8192),
     profileBasis: z.string().max(2048),
     hasExisting: z.boolean(),
@@ -82,7 +83,7 @@ function measurementPatch(values: KindeMeasurementValues, profile?: UserProfile)
         if (!measures.waist || !measures.neck || (gender === 'F' && !measures.hip)) {
             throw new Error('Inserisci le circonferenze richieste per il metodo US Navy.');
         }
-        const result = Logic.calculateBodyFatByMethod(gender === 'F' ? 'navy_female' : 'navy_male', {
+        const result = calculateBodyFatByMethod(gender === 'F' ? 'navy_female' : 'navy_male', {
             gender, height, waist: measures.waist, neck: measures.neck,
             hip: gender === 'F' ? measures.hip : undefined,
         });
@@ -112,7 +113,7 @@ export async function openKindeCandidateMeasurementDraft({
     dayAtDate: (date: string) => NutritionDay | undefined;
     profile?: UserProfile;
 }): Promise<KindeCatalogDraftController<KindeMeasurementDraft>> {
-    if (Logic.parseDateInput(date) !== date || date > Logic.getLocalDateString()) {
+    if (parseDateInput(date) !== date || date > getLocalDateString()) {
         throw new Error('Data di misurazione non valida.');
     }
     const observe = (target: string): RecordDraft => {

@@ -6,7 +6,9 @@ import { captureSession } from '../../../src/lib/sync/session';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { idbStore } from '../../setup';
-import { Logic } from '../../../src/lib/logic';
+import { getNextScheduledRoutine } from '../../../src/lib/calc/planningSchedule';
+import { calculateCycleTimeline } from '../../../src/lib/calc/planningTimeline';
+import { getLocalDateString } from '../../../src/lib/utils/date';
 import { Exporter } from '../../../src/lib/export';
 import { useSleepMeasurements } from '../../../src/hooks/useSleepMeasurements';
 import { useWorkoutSetMutations } from '../../../src/hooks/workout/useWorkoutSetMutations';
@@ -117,13 +119,13 @@ describe('LogBook PWA Enhancements Integration Suite (Requirements R1 - R6)', ()
             };
 
             // 1. Calculate Timeline
-            const timeline = Logic.calculateCycleTimeline(cycle);
+            const timeline = calculateCycleTimeline(cycle);
             expect(timeline.totalWeeks).toBe(4);
             expect(timeline.startDate).toBe('2026-08-01');
             expect(timeline.endDate).toBe('2026-08-28');
 
             // 2. Calculate Next Scheduled Routine (0 sessions completed -> Push Routine)
-            const next1 = Logic.getNextScheduledRoutine(cycle, routines, []);
+            const next1 = getNextScheduledRoutine(cycle, routines, []);
             expect(next1?.nextRoutine?.id).toBe('r_push');
             expect(next1?.nextSessionIndex).toBe(1);
 
@@ -131,7 +133,7 @@ describe('LogBook PWA Enhancements Integration Suite (Requirements R1 - R6)', ()
             const mockHistory: WorkoutSession[] = [
                 { id: 'w1', cycleId: 'c_rot', routineId: 'r_push', date: '2026-08-02', exercises: [] }
             ];
-            const next2 = Logic.getNextScheduledRoutine(cycle, routines, mockHistory);
+            const next2 = getNextScheduledRoutine(cycle, routines, mockHistory);
             expect(next2?.nextRoutine?.id).toBe('r_pull');
             expect(next2?.nextSessionIndex).toBe(2);
         });
@@ -361,7 +363,7 @@ describe('LogBook PWA Enhancements Integration Suite (Requirements R1 - R6)', ()
                 await sleepHook.current.saveSleep();
             });
 
-            const today = Logic.getLocalDateString();
+            const today = getLocalDateString();
             expect(useAppStore.getState().userData?.nutrition?.[today]?.sleepHours).toBe('08:00');
             expect((await readLocal(owner))?.data.nutrition?.[today]?.sleepHours).toBe('08:00');
             expect((await readLocal(owner))?.data.history).toHaveLength(1);

@@ -32,11 +32,11 @@ La radice di `tests/` contiene soltanto fixture e setup condivisi: **nessun file
 ## Sottocartelle per i gruppi numerosi
 
 - `training/`: `cycles/`, `sessions/`, `routines/`, `exercises/`, `history/` e `shared/`.
-- `ui/`: `navigation/`, `home/`, `data/`, `settings/`, `visual/` e `lifecycle/`.
+- `ui/`: `navigation/`, `home/`, `data/`, `history/`, `settings/`, `visual/` e `lifecycle/`.
 - `storage/`: `archive/`, `drafts/`, `recovery/`, `sync/` e `state/`.
-- `system/`: `integration/` e `regressions/`. Conservare soltanto flussi che attraversano più domini e verifiche comuni di tolleranza agli errori; i test di una sola funzionalità appartengono al dominio corrispondente.
+- `system/`: solo `integration/`, con i flussi che attraversano più domini e le viste comuni senza dati; i test di una sola funzionalità appartengono al dominio corrispondente.
 - `isolated/` e `stress/` conservano i runner specializzati, ma distinguono anche i domini funzionali nelle sottocartelle. In `stress/` resta solo `stress/ui/`: le altre prove sono diventate casi mirati nelle cartelle della rispettiva funzionalità, dove vanno aggiunti anche i nuovi casi limite. I test `.tsx` isolati continuano a usare jsdom; le suite `.ts` Node mantengono il proprio setup.
-- Le vecchie raccolte per milestone (`R1–R6`, `M1–M4`, `Worker`) sono state ricollocate per funzionalità, mantenendo i nomi dei singoli casi per la tracciabilità. Non ricreare nuovi raggruppamenti storici.
+- Un file prende il nome da ciò che prova, non dal lavoro che lo ha introdotto (milestone, audit, redesign, sigle di correzioni). Fanno eccezione i file `m7_*`, `m8_*` e `cfNN-*` citati uno per uno dai comandi obbligatori.
 - `e2e/`: `account/`, `health/`, `storage/`, `pwa/` e `ui/`. `fixtures.ts`, `pwa-upgrade-fixtures.ts`, `guest-onboarding.ts` e `storage-write-barrier.ts` restano condivisi nella radice di `e2e/`.
 
 Le suite native Cloudflare `cf02-documents*.node.mjs` separano ricevute, commit/documenti, validazione HTTP/SQL e confini di autorizzazione. La fixture `cf02-documents-fixture.mjs` applica **tutte le migrazioni correnti** di D1 applicativa e del registro indipendente a database sintetici; una regressione verifica anche i trigger di revoca preliminare (`0003`) e cutoff di cancellazione (`0004`): non va sostituita con uno schema ridotto. Ogni file `.node.mjs` deve comparire in `test:pwa:m7`, così `test:discovery` ne verifica l'assegnazione e nessun gruppo viene omesso dal runner.

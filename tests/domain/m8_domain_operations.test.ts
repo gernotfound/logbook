@@ -9,7 +9,7 @@ import {
     CURRENT_LOCAL_ENVELOPE,
     CURRENT_SYNC_PROTOCOL,
 } from '../../src/lib/schemaEvolution';
-import { base, catalog, compile } from './m8DomainFixture';
+import { base, catalog, compile } from './domainFixture';
 
 function deepFreeze<T>(value: T): T {
     if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {

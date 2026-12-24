@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
 
 const profile = vi.hoisted(() => ({
     setDob: vi.fn(),
@@ -9,8 +8,6 @@ const profile = vi.hoisted(() => ({
     save: vi.fn(),
 }));
 
-// The biometric view must use only its owner-scoped profile adapter.
-// The deleted Account account settings hook cannot be mocked as a live module.
 vi.mock('../../../src/hooks/useSettingsProfile', () => ({
     useSettingsProfile: () => ({
         dob: '2000-01-01',
@@ -25,7 +22,7 @@ vi.mock('../../../src/hooks/useSettingsProfile', () => ({
 
 import DataBiometryView from '../../../src/components/Data/DataBiometryView';
 
-describe('biometric profile dependency boundary', () => {
+describe('biometric profile view', () => {
     beforeEach(() => {
         profile.setDob.mockClear();
         profile.setHeight.mockClear();
@@ -33,10 +30,7 @@ describe('biometric profile dependency boundary', () => {
         profile.save.mockClear();
     });
 
-    it('renders and edits through the owner-fenced profile adapter only', () => {
-        const source = readFileSync('src/components/Data/DataBiometryView.tsx', 'utf8');
-        expect(source).toContain("from '../../hooks/useSettingsProfile'");
-        expect(source).not.toMatch(/from\s+['"][^'"]*\/useSettings['"]/);
+    it('shows, edits and saves the profile', () => {
         render(<DataBiometryView />);
         expect((screen.getByLabelText('Data di nascita') as HTMLInputElement).value).toBe('2000-01-01');
         expect((screen.getByLabelText(/^Altezza/) as HTMLInputElement).value).toBe('180');

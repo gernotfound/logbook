@@ -3,7 +3,7 @@ import type { CachedGlobalCatalog, WorkoutSession } from '../../src/types';
 import { applyDomainOperations, compileDomainOperations, type DomainOperation } from '../../src/lib/sync/domainOperations';
 import { applySemanticOperations } from '../../src/lib/sync/semanticProjection';
 import { projectDocuments, type DocumentProjectionScope } from '../../src/lib/sync/documentProjection';
-import { base, catalog } from './m8DomainFixture';
+import { base, catalog } from './domainFixture';
 
 describe('Batched history lookup and semantic projection', () => {
     it('preserves moved, deleted and untouched workouts across monthly documents', () => {

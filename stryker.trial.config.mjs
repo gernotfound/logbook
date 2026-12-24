@@ -33,7 +33,7 @@ export const trialCases = {
     ],
     "testFiles": [
       "tests/portability/csv_export_builder.test.ts",
-      "tests/portability/sec01_csv_injection.test.tsx"
+      "tests/portability/csv_injection.test.tsx"
     ]
   },
   "meal-totals": {
@@ -75,7 +75,7 @@ export const trialCases = {
       "src/lib/calc/cycleLimits.ts"
     ],
     "testFiles": [
-      "tests/training/cycles/training_cycle_limits_regression.test.ts"
+      "tests/training/cycles/training_cycle_limits.test.ts"
     ]
   },
   "sync-batching": {

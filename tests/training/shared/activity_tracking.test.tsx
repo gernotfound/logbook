@@ -8,7 +8,7 @@ import { projectDocuments } from '../../../src/lib/sync/documentProjection';
 import { createBackup, verifyBackupBusiness } from '../../../src/lib/backup';
 import { computeWeeklyActivitySeries } from '../../../src/lib/calc/analytics';
 import { cardioDraftKind, localDateTimeToTimestamp } from '../../../src/lib/activity';
-import { Logic } from '../../../src/lib/logic';
+import { getLocalDateString } from '../../../src/lib/utils/date';
 import * as workoutVolume from '../../../src/lib/calc/workoutVolume';
 import { Exporter } from '../../../src/lib/export';
 import { useDialogStore } from '../../../src/store/useDialogStore';
@@ -178,7 +178,7 @@ describe('activity export and local-day behavior', () => {
     it('combines an optional cardio start time with the selected local business date', () => {
         const timestamp = localDateTimeToTimestamp('2026-09-24', '18:30');
         expect(timestamp).toBeDefined();
-        expect(Logic.getLocalDateString(timestamp!)).toBe('2026-09-24');
+        expect(getLocalDateString(timestamp!)).toBe('2026-09-24');
         expect(localDateTimeToTimestamp('2026-09-24', '25:00')).toBeUndefined();
     });
     it('rolls activity to the next local day at midnight without turning missing steps into zero', async () => {

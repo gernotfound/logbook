@@ -3,7 +3,8 @@ import { act, screen, fireEvent } from '@testing-library/react';
 import { renderWithProviders } from '../../setup';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { captureSession } from '../../../src/lib/sync/session';
-import { Logic } from '../../../src/lib/logic';
+import { calculateCycleSchedule } from '../../../src/lib/calc/planningSchedule';
+import { calculateCycleTimeline } from '../../../src/lib/calc/planningTimeline';
 import { TrainingCycleSchema } from '../../../src/lib/schema';
 import { CycleEditor } from '../../../src/components/Training/planning/CycleEditor';
 import type { WorkoutRoutine } from '../../../src/types';
@@ -43,14 +44,14 @@ describe('Training cycle end date', () => {
             });
 
 
-            it('T1.5.3: Logic.calculateCycleSchedule distributes sessions across computed timeline', () => {
+            it('T1.5.3: calculateCycleSchedule distributes sessions across computed timeline', () => {
                 const routines: WorkoutRoutine[] = [
                     { id: 'r1', name: 'Push', exercises: [] },
                     { id: 'r2', name: 'Pull', exercises: [] },
                     { id: 'r3', name: 'Legs', exercises: [] }
                 ];
 
-                const schedule = Logic.calculateCycleSchedule(
+                const schedule = calculateCycleSchedule(
                     {
                         id: 'c1',
                         name: 'PPL 6 Settimane',
@@ -153,7 +154,7 @@ describe('Training cycle end date', () => {
 
             it('T2.5.4: Cycle with 0 routines handles timeline calculation defensively without error', () => {
                 expect(() => {
-                    const timeline = Logic.calculateCycleTimeline({
+                    const timeline = calculateCycleTimeline({
                         id: 'c_empty',
                         name: 'Empty Cycle',
                         durationWeeks: 4,
@@ -165,7 +166,7 @@ describe('Training cycle end date', () => {
             });
 
             it('T2.5.5: High training frequency (e.g. 6 sessions/week) computes total sessions correctly', () => {
-                const schedule = Logic.calculateCycleSchedule(
+                const schedule = calculateCycleSchedule(
                     {
                         id: 'c_high_freq',
                         name: 'Alta Frequenza',

@@ -5,8 +5,7 @@ import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { captureSession } from '../../../src/lib/sync/session';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
-import { Logic } from '../../../src/lib/logic';
-import { shiftDateString } from '../../../src/lib/utils/date';
+import { shiftDateString, formatItalianDate, parseDateInput } from '../../../src/lib/utils/date';
 import { UserDataSchema, NutritionDaySchema } from '../../../src/lib/schema';
 import DataMeasurements from '../../../src/components/Data/DataMeasurements';
 import { useNutritionMeasurements } from '../../../src/hooks/useNutritionMeasurements';
@@ -223,7 +222,7 @@ describe('Measurement date navigation', () => {
 
             it('T1.3.7: formatItalianDate displays canonical Italian sentence date', () => {
                 const dateStr = '2026-08-20';
-                const formatted = Logic.formatItalianDate(dateStr);
+                const formatted = formatItalianDate(dateStr);
                 expect(formatted).toBe('20/08/2026');
             });
         });
@@ -335,9 +334,9 @@ describe('Measurement date navigation', () => {
             });
 
             it('T2.3.6: parseDateInput handles YYYY-MM-DD, DD/MM/YYYY, and single digit dates', () => {
-                expect(Logic.parseDateInput('2026-08-20')).toBe('2026-08-20');
-                expect(Logic.parseDateInput('20/08/2026')).toBe('2026-08-20');
-                expect(Logic.parseDateInput('1/9/2026')).toBe('2026-09-01');
+                expect(parseDateInput('2026-08-20')).toBe('2026-08-20');
+                expect(parseDateInput('20/08/2026')).toBe('2026-08-20');
+                expect(parseDateInput('1/9/2026')).toBe('2026-09-01');
             });
         });
     });

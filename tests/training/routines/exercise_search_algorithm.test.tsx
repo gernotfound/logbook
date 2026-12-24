@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mockLibrary } from './exerciseSearchTestFixture';
-import { normalizeStem } from '../../../src/lib/logic';
+import { normalizeStem } from '../../../src/lib/calc/searchNormalization';
 import { createExerciseLibrarySearcher, searchMuscles } from '../../../src/lib/calc/workout';
 
     describe('1. createExerciseLibrarySearcher Algorithm & Typo Tolerance', () => {
