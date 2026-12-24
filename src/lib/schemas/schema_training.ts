@@ -34,8 +34,6 @@ export const ExerciseSchema = z.object({
     return { id: '', name: '', setsCount: 0, muscles: [], secondaryMuscles: [], sets: [] };
 }).default({ id: '', name: '', setsCount: 0, muscles: [], secondaryMuscles: [], sets: [] });
 
-export const ExerciseLibraryItemSchema = ExerciseSchema;
-
 const SetTechniqueSchema = z.enum(['straight', 'dropset', 'rest_pause', 'cluster', 'rep_match', 'diminishing']);
 const SetTargetSchema = z.object({
     type: z.literal('reps'),
@@ -98,8 +96,6 @@ export const WorkoutRoutineSchema = z.object({
 }).passthrough().catch(() => {
     return { id: '', name: '', exercises: [] };
 }).default({ id: '', name: '', exercises: [] });
-
-export const RoutineSchema = WorkoutRoutineSchema;
 
 const SessionSetSegmentSchema = z.object({
     id: z.string().trim().min(1).max(160).refine(id => normalizeBusinessId(id) !== null, 'Identificativo segmento non valido'),

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { DomainParsers, UserDataSchema, WorkoutSessionSchema } from '../../../src/lib/schema';
+import { UserDataSchema, WorkoutSessionSchema } from '../../../src/lib/schema';
 
-describe('Challenger 2: DomainParsers Adversarial Stress Testing', () => {
+describe('Challenger 2: UserDataSchema Adversarial Stress Testing', () => {
     describe('1. parseProfile', () => {
         it('handles valid full and partial profile payloads', () => {
             const validProfile = {
@@ -17,7 +17,7 @@ describe('Challenger 2: DomainParsers Adversarial Stress Testing', () => {
                 thighs: '60',
                 calves: '38'
             };
-            const result = DomainParsers.parseProfile(validProfile);
+            const result = UserDataSchema.parse({ profile: validProfile }).profile;
             expect(result).toMatchObject(validProfile);
         });
 
@@ -35,7 +35,7 @@ describe('Challenger 2: DomainParsers Adversarial Stress Testing', () => {
 
             corruptedPayloads.forEach(payload => {
                 expect(() => {
-                    const parsed = DomainParsers.parseProfile(payload);
+                    const parsed = UserDataSchema.parse({ profile: payload }).profile;
                     expect(typeof parsed).toBe('object');
                     expect(parsed).not.toBeNull();
                 }).not.toThrow();
@@ -43,7 +43,7 @@ describe('Challenger 2: DomainParsers Adversarial Stress Testing', () => {
         });
 
         it('transforms numeric inputs into string representations defensively', () => {
-            const parsed = DomainParsers.parseProfile({ height: 178, weight: 75 });
+            const parsed = UserDataSchema.parse({ profile: { height: 178, weight: 75 } }).profile;
             expect((parsed as any).height).toBe('178');
         });
     });
@@ -138,7 +138,7 @@ describe('Challenger 2: DomainParsers Adversarial Stress Testing', () => {
                 { id: 'h1', date: '2026-08-01', globalStartTime: 1722470400000, exercises: [] },
                 { id: 'h2', date: '2026-08-03', globalStartTime: 1722643200000, exercises: [] }
             ];
-            const parsed = DomainParsers.parseHistory(history);
+            const parsed = UserDataSchema.parse({ history: history }).history;
             expect(parsed).toHaveLength(2);
             expect(parsed[0].id).toBe('h1');
         });
@@ -151,7 +151,7 @@ describe('Challenger 2: DomainParsers Adversarial Stress Testing', () => {
                 12345,
                 null
             ];
-            const parsed = DomainParsers.parseHistory(dirtyHistory);
+            const parsed = UserDataSchema.parse({ history: dirtyHistory }).history;
             expect(parsed).toHaveLength(1);
             expect(parsed[0].id).toBe('h1');
             expect(Array.isArray(parsed[0].exercises)).toBe(true);
@@ -159,10 +159,10 @@ describe('Challenger 2: DomainParsers Adversarial Stress Testing', () => {
 
         it('returns empty array (defensive fallback) when non-array is passed to parseHistory', () => {
             // New defensive behavior: instead of throwing, returns [] and logs a warning
-            expect(DomainParsers.parseHistory('not an array')).toEqual([]);
-            expect(DomainParsers.parseHistory(null)).toEqual([]);
-            expect(DomainParsers.parseHistory(12345)).toEqual([]);
-            expect(DomainParsers.parseHistory({ history: [] })).toEqual([]);
+            expect(UserDataSchema.parse({ history: 'not an array' }).history).toEqual([]);
+            expect(UserDataSchema.parse({ history: null }).history).toEqual([]);
+            expect(UserDataSchema.parse({ history: 12345 }).history).toEqual([]);
+            expect(UserDataSchema.parse({ history: { history: [] } }).history).toEqual([]);
         });
     });
 
@@ -186,7 +186,7 @@ describe('Challenger 2: DomainParsers Adversarial Stress Testing', () => {
                 }
             };
 
-            const parsed = DomainParsers.parseNutrition(nutritionMap);
+            const parsed = UserDataSchema.parse({ nutrition: nutritionMap }).nutrition;
             expect(parsed['2026-08-15'].kcal).toBe(2450);
             expect(parsed['2026-08-15'].meals).toHaveLength(1);
             expect(parsed['2026-08-15'].supplementsIntake).toHaveLength(1);
@@ -205,7 +205,7 @@ describe('Challenger 2: DomainParsers Adversarial Stress Testing', () => {
                 }
             };
 
-            const parsed = DomainParsers.parseNutrition(dirtyNutrition);
+            const parsed = UserDataSchema.parse({ nutrition: dirtyNutrition }).nutrition;
             expect(parsed['2026-08-16'].kcal).toBe(2500);
             expect(parsed['2026-08-16'].carbs).toBe(0); // NaN falls back to 0
             expect(parsed['2026-08-16'].pro).toBe(180.5);
@@ -216,9 +216,9 @@ describe('Challenger 2: DomainParsers Adversarial Stress Testing', () => {
 
         it('returns empty object (defensive fallback) on non-object inputs for parseNutrition', () => {
             // New defensive behavior: instead of throwing, returns {} and logs a warning
-            expect(DomainParsers.parseNutrition(null)).toEqual({});
-            expect(DomainParsers.parseNutrition('invalid')).toEqual({});
-            expect(DomainParsers.parseNutrition([1, 2, 3])).toEqual({});
+            expect(UserDataSchema.parse({ nutrition: null }).nutrition).toEqual({});
+            expect(UserDataSchema.parse({ nutrition: 'invalid' }).nutrition).toEqual({});
+            expect(UserDataSchema.parse({ nutrition: [1, 2, 3] }).nutrition).toEqual({});
         });
     });
 
@@ -247,7 +247,7 @@ describe('Challenger 2: DomainParsers Adversarial Stress Testing', () => {
                 }
             ];
 
-            const parsed = DomainParsers.parseLibrary(library);
+            const parsed = UserDataSchema.parse({ library: library }).library;
             expect(parsed).toHaveLength(3);
             expect(parsed[0].trackingType).toBe('weight_reps');
             expect(parsed[1].trackingType).toBe('time');
@@ -258,7 +258,7 @@ describe('Challenger 2: DomainParsers Adversarial Stress Testing', () => {
             const dirtyLibrary = [
                 { id: 'custom', name: 'Unknown tracking', trackingType: 'invalid_type' }
             ];
-            const parsed = DomainParsers.parseLibrary(dirtyLibrary);
+            const parsed = UserDataSchema.parse({ library: dirtyLibrary }).library;
             expect(parsed[0].trackingType).toBeUndefined();
         });
     });
@@ -281,7 +281,7 @@ describe('Challenger 2: DomainParsers Adversarial Stress Testing', () => {
                 }
             ];
 
-            const parsed = DomainParsers.parseCustomFoods(customFoods);
+            const parsed = UserDataSchema.parse({ customFoods: customFoods }).customFoods;
             expect(parsed).toHaveLength(1);
             expect(parsed[0].name).toBe('Petto di pollo');
             expect(parsed[0].pro).toBe(23.5);
@@ -302,7 +302,7 @@ describe('Challenger 2: DomainParsers Adversarial Stress Testing', () => {
                 }
             ];
 
-            const parsed = DomainParsers.parseCustomFoods(dirtyFoods);
+            const parsed = UserDataSchema.parse({ customFoods: dirtyFoods }).customFoods;
             expect(parsed[0].kcal).toBe(350);
             expect(parsed[0].carbs).toBe(72);
             expect(parsed[0].satFat).toBeNull();
@@ -323,7 +323,7 @@ describe('Challenger 2: DomainParsers Adversarial Stress Testing', () => {
                 }
             ];
 
-            const parsed = DomainParsers.parseRoutines(routines);
+            const parsed = UserDataSchema.parse({ routines: routines }).routines;
             expect(parsed).toHaveLength(1);
             expect(parsed[0].exercises[0].defaultTechnique).toBe('dropset');
             expect(parsed[0].exercises[1].defaultTechnique).toBe('isometrics');
@@ -347,7 +347,7 @@ describe('Challenger 2: DomainParsers Adversarial Stress Testing', () => {
                 }
             ];
 
-            const parsed = DomainParsers.parseTrainingCycles(cycles);
+            const parsed = UserDataSchema.parse({ trainingCycles: cycles }).trainingCycles;
             expect(parsed).toHaveLength(1);
             expect(parsed[0].durationWeeks).toBe(6);
             expect(parsed[0].progressionMode).toBe('sequential');
@@ -363,7 +363,7 @@ describe('Challenger 2: DomainParsers Adversarial Stress Testing', () => {
                 { id: 'omega3', name: 'Omega 3', unit: 'cps', target: 3, portion: 1 }
             ];
 
-            const parsed = DomainParsers.parseSupplements(supplements);
+            const parsed = UserDataSchema.parse({ supplements: supplements }).supplements;
             expect(parsed).toHaveLength(3);
             expect(parsed[0].unit).toBe('g');
             expect(parsed[2].unit).toBe('cps');
@@ -380,7 +380,7 @@ describe('Challenger 2: DomainParsers Adversarial Stress Testing', () => {
                 normocalorica: { kcal: 2600, carbs: 320, pro: 170, fat: 75 }
             };
 
-            const parsed = DomainParsers.parseNutritionPlanning(planning);
+            const parsed = UserDataSchema.parse({ nutritionPlanning: planning }).nutritionPlanning;
             if (!parsed) throw new Error('Parser must return planning for this valid/fallback case');
             expect(parsed.weight).toBe(82);
             expect(parsed.onDaysCount).toBe(4);
@@ -396,7 +396,7 @@ describe('Challenger 2: DomainParsers Adversarial Stress Testing', () => {
                 normocalorica: null
             };
 
-            const parsed = DomainParsers.parseNutritionPlanning(dirtyPlanning);
+            const parsed = UserDataSchema.parse({ nutritionPlanning: dirtyPlanning }).nutritionPlanning;
             if (!parsed) throw new Error('Parser must return planning for this valid/fallback case');
             expect(parsed.weight).toBeUndefined(); // safeOptionalNumber returns undefined on invalid
             expect(parsed.avgMacros?.carbsPerKg).toBe(0);

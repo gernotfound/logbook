@@ -9,16 +9,6 @@ import {
     type ProgressionExerciseRef,
 } from './progression';
 
-interface SetEffortComparison {
-    setNumber: number;
-    currentKg: string;
-    previousKg: string;
-    currentReps: string;
-    previousReps: string;
-    currentRir?: number;
-    previousRir?: number;
-}
-
 interface ExerciseComparison {
     exId: string;
     exName: string;
@@ -32,7 +22,6 @@ interface ExerciseComparison {
     currentAvgWeight: number;
     previousAvgWeight: number;
     weightDelta: number | null;
-    setEffortComparisons: SetEffortComparison[];
     isPR: boolean;
     progression: ExerciseProgressionAnalysis;
 }
@@ -95,33 +84,6 @@ function sumExerciseVolumes(
     return { total, complete };
 }
 
-function stringifyMetric(value: number | undefined): string {
-    return value === undefined ? '' : String(value);
-}
-
-function buildSetEffortComparisons(progression: ExerciseProgressionAnalysis): SetEffortComparison[] {
-    const currentSets = progression.current.sets;
-    const previousSets = progression.previousComparable?.sets || [];
-    const length = Math.max(currentSets.length, previousSets.length);
-    const comparisons: SetEffortComparison[] = [];
-
-    for (let index = 0; index < length; index++) {
-        const current = currentSets[index];
-        const previous = previousSets[index];
-        if (current?.rir === undefined && previous?.rir === undefined) continue;
-        comparisons.push({
-            setNumber: index + 1,
-            currentKg: stringifyMetric(current?.kg),
-            previousKg: stringifyMetric(previous?.kg),
-            currentReps: stringifyMetric(current?.reps),
-            previousReps: stringifyMetric(previous?.reps),
-            ...(current?.rir !== undefined ? { currentRir: current.rir } : {}),
-            ...(previous?.rir !== undefined ? { previousRir: previous.rir } : {}),
-        });
-    }
-    return comparisons;
-}
-
 export function computeWorkoutReport(
     currentWorkout: WorkoutSession,
     history: WorkoutSession[] = [],
@@ -177,7 +139,6 @@ export function computeWorkoutReport(
             currentAvgWeight,
             previousAvgWeight,
             weightDelta: rawWeightDelta === null ? null : roundFinite(rawWeightDelta, 10),
-            setEffortComparisons: buildSetEffortComparisons(progression),
             isPR: progression.isRecord,
             progression,
         };

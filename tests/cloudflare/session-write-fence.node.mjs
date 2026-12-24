@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { activeSessionArgs, sessionFencedHashArgs, sessionFencedRequestHashSql }
-  from '../../cloudflare/auth/session-write-fence.mjs';
+import { activeSessionArgs } from '../../cloudflare/auth/session-write-fence.mjs';
+import { sessionFencedHashArgs, sessionFencedRequestHashSql } from './retired-document-store.mjs';
 
 const HASH = 'b'.repeat(64);
 const REQUEST = 'd'.repeat(64);

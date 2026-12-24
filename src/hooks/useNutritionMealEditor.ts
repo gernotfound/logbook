@@ -124,16 +124,6 @@ export function useNutritionMealEditor(targetDateStr: string, source: {
         }
     };
 
-    const clearDay = async () => {
-        const session = capture();
-        if (!session?.isCurrent()) return;
-        try {
-            await persistNutrition({ type: 'nutrition-day.delete', date: targetDateStr });
-        } catch {
-            if (session.isCurrent()) void showAlert("Errore durante la pulizia della giornata.");
-        }
-    };
-
     const saveCustomFood = async (): Promise<boolean> => {
         const session = capture();
         if (!session?.isCurrent()) return false;
@@ -167,7 +157,6 @@ export function useNutritionMealEditor(targetDateStr: string, source: {
         targetDateStr,
         todayNutrition, dailyTarget, isDayOn, setDayType,
         searchQuery, setSearchQuery, handleSearch, searchResults, clearSearch,
-        clearDay,
         showCustomModal, setShowCustomModal,
         editingFoodId, setEditingFoodId, startEditCustomFood, cancelCustomFood,
         cfData, setCfData, saveCustomFood,

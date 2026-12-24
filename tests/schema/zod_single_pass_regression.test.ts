@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CachedGlobalCatalog, UserData } from '../../src/types';
-import { DomainParsers, UserDataSchema, WorkoutSessionSchema } from '../../src/lib/schema';
+import { UserDataSchema, WorkoutSessionSchema } from '../../src/lib/schema';
 import { hasUserData } from '../../src/lib/userDataPresence';
 import { assertCloudBusinessPreserved, CloudDataIntegrityError } from '../../src/lib/sync/cloudBusinessIntegrity';
 import { projectDocuments, projectValidatedDomainDocuments, type DocumentProjectionScope } from '../../src/lib/sync/documentProjection';
@@ -168,7 +168,7 @@ describe('Zod single-pass parsing with preserved business invariants', () => {
         const parseSpy = vi.spyOn(WorkoutSessionSchema, 'parse');
         const history = (() => {
             try {
-                const parsed = DomainParsers.parseHistory(raw);
+                const parsed = UserDataSchema.parse({ history: raw }).history;
                 // Only the first unique valid ID is parsed; duplicates and
                 // invalid IDs cannot introduce an additional Zod pass.
                 expect(parseSpy).toHaveBeenCalledTimes(1);

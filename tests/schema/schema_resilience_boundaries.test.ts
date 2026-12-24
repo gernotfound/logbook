@@ -3,9 +3,9 @@ import { prepareUnlockedTestArchive } from '../secureVaultFixture';
 import { readDeviceValueStrict, writeDeviceValue } from '../../src/lib/sync/deviceStorage';
 import { DeviceWorkoutCorruptError, getInitialLocalWorkout } from '../../src/store/slices/createWorkoutSlice';
 import {
-    UserDataSchema, MacroTargetSchema, MacroRatioSchema, MacroBoostSchema,
+    UserDataSchema, MacroRatioSchema, MacroBoostSchema,
     PartialMacroTargetSchema, ExerciseSetSchema, RoutineExerciseSchema,
-    WorkoutSessionSchema, MealSchema, RoutineSchema, ExerciseLibraryItemSchema,
+    WorkoutSessionSchema,
     SupplementSchema, SupplementIntakeSchema, NutritionDaySchema, FoodSchema,
     TrainingCycleRoutineItemSchema, TrainingCycleSchema, defaultUserDataFallback,
 } from '../../src/lib/schema';
@@ -44,13 +44,7 @@ describe('Zod Schema Resilience & Defensive Catches', () => {
     });
 
     describe('Individual Schema Export Checks', () => {
-        it('validates MacroTargetSchema, MacroRatioSchema, MacroBoostSchema, PartialMacroTargetSchema', () => {
-            expect(MacroTargetSchema.parse({ kcal: '2000', carbs: '250', pro: '150', fat: '60' })).toEqual({
-                kcal: 2000,
-                carbs: 250,
-                pro: 150,
-                fat: 60
-            });
+        it('validates MacroRatioSchema, MacroBoostSchema, PartialMacroTargetSchema', () => {
             expect(MacroRatioSchema.parse({ carbsPerKg: '3.0', proPerKg: '2.0', fatPerKg: '1.0' })).toEqual({
                 carbsPerKg: 3.0,
                 proPerKg: 2.0,
@@ -65,12 +59,6 @@ describe('Zod Schema Resilience & Defensive Catches', () => {
                 kcal: 2200
             });
 
-            expect(MacroTargetSchema.parse({ kcal: -1, carbs: -2, pro: -3, fat: -4 })).toEqual({
-                kcal: 0,
-                carbs: 0,
-                pro: 0,
-                fat: 0
-            });
             expect(MacroRatioSchema.parse({ carbsPerKg: -1, proPerKg: -2, fatPerKg: -3 })).toEqual({
                 carbsPerKg: 0,
                 proPerKg: 0,
@@ -96,12 +84,6 @@ describe('Zod Schema Resilience & Defensive Catches', () => {
                 maxReps: 12
             });
 
-        });
-
-        it('validates MealSchema, RoutineSchema, ExerciseLibraryItemSchema alias exports', () => {
-            expect(MealSchema.parse({ id: 'm1', name: 'Uova', meal: 'colazione', quantity: 2, kcal: 180, carbs: 1, pro: 14, fat: 12 })).toBeDefined();
-            expect(RoutineSchema.parse({ id: 'r1', name: 'Upper', exercises: [] })).toBeDefined();
-            expect(ExerciseLibraryItemSchema.parse({ id: 'ex1', name: 'Trazioni', setsCount: 4, sets: [] })).toBeDefined();
         });
 
         it('validates SupplementSchema, SupplementIntakeSchema, TrainingCycleRoutineItemSchema', () => {

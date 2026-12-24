@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   STORAGE_MARKER_VERSION, StorageMarkerReadError, getStorageMarker, getStorageMarkerKey,
-  updateStorageMarker, clearStorageMarker, diagnoseStorageState,
+  updateStorageMarker, diagnoseStorageState,
 } from '../../../src/lib/storageIntegrity';
 
 describe('Owner-scoped storage integrity markers', () => {
   beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); });
   afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
 
-  it('creates, updates and clears a marker only for its owner', () => {
+  it('creates and updates a marker only for its owner', () => {
     expect(getStorageMarker(undefined, 'user:a')).toBeNull();
     expect(updateStorageMarker(1000, undefined, 'user:a')).toEqual({
       version: STORAGE_MARKER_VERSION, timestamp: 1000, schemaVersion: 1,
@@ -16,9 +16,6 @@ describe('Owner-scoped storage integrity markers', () => {
     updateStorageMarker(2000, undefined, 'user:b');
     updateStorageMarker(3000, undefined, 'user:a');
     expect(getStorageMarker(undefined, 'user:a')?.timestamp).toBe(3000);
-    expect(getStorageMarker(undefined, 'user:b')?.timestamp).toBe(2000);
-    clearStorageMarker(undefined, 'user:a');
-    expect(getStorageMarker(undefined, 'user:a')).toBeNull();
     expect(getStorageMarker(undefined, 'user:b')?.timestamp).toBe(2000);
   });
 
@@ -29,19 +26,17 @@ describe('Owner-scoped storage integrity markers', () => {
     localStorage.setItem(key, JSON.stringify({ version: '1', timestamp: 1 }));
     expect(() => getStorageMarker(undefined, 'user:a')).toThrow(StorageMarkerReadError);
     localStorage.setItem('logbook_storage_marker', JSON.stringify({ version: 1, timestamp: 5 }));
-    clearStorageMarker(undefined, 'user:a');
-    expect(localStorage.getItem('logbook_storage_marker')).not.toBeNull();
+    localStorage.removeItem(key);
+    expect(getStorageMarker(undefined, 'user:a')).toBeNull();
   });
 
   it('does not treat unavailable browser storage as an existing marker', () => {
     const unavailable = {
       getItem: vi.fn(() => { throw new Error('blocked'); }),
       setItem: vi.fn(() => { throw new Error('blocked'); }),
-      removeItem: vi.fn(() => { throw new Error('blocked'); }),
     } as unknown as Storage;
     expect(() => getStorageMarker(unavailable)).toThrow(StorageMarkerReadError);
     expect(updateStorageMarker(1, unavailable)).toBeNull();
-    expect(() => clearStorageMarker(unavailable)).not.toThrow();
   });
 
   it('never mistakes an empty or incompatible present marker for a first-run guest', () => {

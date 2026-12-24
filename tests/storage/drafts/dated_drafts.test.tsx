@@ -6,7 +6,7 @@ import { storageOwner } from '../../../src/lib/sync/session';
 import { deviceKey, protectedDeviceKey, writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import {
-    DatedDraftConflictError, readFencedDatedDraft, readFencedDatedDraftImage, writeFencedDatedDraft,
+    DatedDraftConflictError, readFencedDatedDraftImage, writeFencedDatedDraft,
 } from '../../../src/lib/sync/datedDraftEpoch';
 import { readDatedWriterEvidence } from '../../../src/lib/sync/datedDraftWriterIntent';
 import { withdrawGuestHealthConsent } from '../../../src/lib/healthConsent';
@@ -57,7 +57,7 @@ it('rejects an altered owner in a stamped draft without replacing it', async () 
     });
     writeDeviceValue(name, original, owner);
     const originalCiphertext = localStorage.getItem(key);
-    expect(() => readFencedDatedDraft('draft:measurement:2026-09-11', owner))
+    expect(() => readFencedDatedDraftImage('draft:measurement:2026-09-11', owner).values)
         .toThrow('Provenienza della bozza locale non valida');
     expect(() => writeFencedDatedDraft('draft:measurement:2026-09-11', owner, { weight: '81' }))
         .toThrow('Provenienza della bozza locale non valida');
@@ -73,7 +73,7 @@ it('preserves unsupported pre-launch V1 and unwrapped drafts without reading or 
         JSON.stringify({ weight: '70' }),
     ]) {
         localStorage.setItem(key, original);
-        expect(() => readFencedDatedDraft(name, owner)).toThrow('Archivio locale cifrato non valido');
+        expect(() => readFencedDatedDraftImage(name, owner).values).toThrow('Archivio locale cifrato non valido');
         expect(() => writeFencedDatedDraft(name, owner, { weight: '71' }))
             .toThrow('Archivio locale cifrato non valido');
         expect(localStorage.getItem(key)).toBe(original);
@@ -139,7 +139,7 @@ it('uses a new revision even when identical values are written again', async () 
     expect(second).not.toBe(first);
     expect(() => writeFencedDatedDraft(name, owner, { weight: '76' }, first))
         .toThrow(DatedDraftConflictError);
-    expect(readFencedDatedDraft(name, owner)).toEqual({ weight: '75' });
+    expect(readFencedDatedDraftImage(name, owner).values).toEqual({ weight: '75' });
     expect(localStorage.getItem(sealedKey)).toMatch(/^tlb-sealed:v1:/);
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
 });

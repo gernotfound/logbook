@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { UserDataSchema, NutritionDaySchema, DomainParsers } from '../schema';
+import { UserDataSchema, NutritionDaySchema } from '../schema';
 
 describe('UserDataSchema', () => {
     it('should fallback to defaults when completely empty or invalid', () => {
@@ -50,15 +50,15 @@ describe('NutritionDaySchema (Type coercion & Dates)', () => {
     });
 });
 
-describe('DomainParsers', () => {
+describe('UserDataSchema', () => {
     it('parseHistory should return empty array if given non-array', () => {
-        const history = DomainParsers.parseHistory('invalid');
+        const history = UserDataSchema.parse({ history: 'invalid' }).history;
         expect(history).toEqual([]);
     });
 
     it('parseLibrary should filter out items without IDs', () => {
         const data = [{ id: '1', name: 'Valid' }, { name: 'Invalid' }];
-        const library = DomainParsers.parseLibrary(data);
+        const library = UserDataSchema.parse({ library: data }).library;
         expect(library).toHaveLength(1);
         expect(library[0].id).toBe('1');
     });
