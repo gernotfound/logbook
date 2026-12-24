@@ -61,6 +61,8 @@ Per il completamento funzionale leggere **prima la [guida breve](docs/operations
 
 **MUST (PO 12/12 — frontend):** preservare grafica, UX e funzioni pre-migrazione approvate; riusare la presentazione guest/account con controller e writer separati. Correggere difformità effettive, non ricostruire le pagine. Nuove superfici solo se necessarie, cambi UX sostanziali solo su decisione PO. [Design System](.agents/rules/design-system.md); riferimento grafico, non rollback provider/gate.
 
+**MUST (PO 24/12 — funzioni):** leggere la [mappa dell'app](docs/product/app-map.md) prima di toccare pagine o funzioni. Nessuna funzione si aggiunge, toglie o cambia in modo sostanziale senza il sì esplicito del PO; dopo il sì, aggiornare la mappa nella stessa PR.
+
 **PO 11–12/12:** niente chiusura registrazioni; revisione legale separata. Catalogo globale alimenti/esercizi: progetto futuro del PO, fuori dalla migrazione/#1063 (SYNC-4). Preservare librerie personali e predisposizione esistente; nessun lavoro sul catalogo in questo mandato. [Guida](docs/operations/current-guide.md).
 
 **Fresh start (PO):** migrare funzioni/contratti, non utenti, password, sessioni, chiavi/ADK, consensi, journal o dati salute pre-lancio. Vietati bridge, dual-write, backfill, import automatici e compatibilità pre-lancio. Archivi post-cutover non sacrificabili per questo motivo. **PO 15/12 — account P4:** nessun archivio V5/P3 da migrare: V6/P4 nuovo, niente copie, convertitori o recupero legacy. Rifiutare archivi inattesi senza modificarli. Preservare guest, nuovi dati e import/export supportati; fixture SQL sintetiche locali/CI, nessuna D1 remota di collaudo.

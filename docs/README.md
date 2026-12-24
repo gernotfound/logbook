@@ -9,6 +9,7 @@ L'inventario va ricavato dall'albero GitHub di `main` a ogni audit, includendo i
 | Famiglia | Dove iniziare | Ruolo e limite |
 |---|---|---|
 | Istruzioni e contratti normativi | [`AGENTS.md`](../AGENTS.md), [`.agents/rules/`](../.agents/rules/account-lifecycle.md) tramite la mappa in AGENTS | Processo e invarianti, non prove di implementazione |
+| Pagine e funzioni dell'app | [mappa dell'app](product/app-map.md) | Funzioni volute dal PO; cambiano solo con il suo sì |
 | Architettura e operazioni | [ADR](architecture/cloudflare-provider-seams.md), [guida corrente](operations/current-guide.md), [registro dei servizi](operations/external-services-register.md) | Decisioni tecniche vs checkpoint datati; il provider live resta indipendente |
 | Contratti dei Worker e dei prototipi | [API privata](../cloudflare/api/README.md), [job CF-06](../cloudflare/jobs/README.md), [banco CF-00](../cloudflare/cf00/README.md) | Specifiche del candidato e test, non permessi di esercizio |
 | Compliance e testi pubblici | [indice completo del dossier](compliance/README.md), [confronto informative/runtime](compliance/public-notice-runtime-reconciliation.md) | Bozze e decisioni da approvare; pagine pubbliche verificate nel codice e runtime |
