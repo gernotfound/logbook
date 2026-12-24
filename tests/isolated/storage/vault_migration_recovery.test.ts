@@ -12,6 +12,9 @@ import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigrat
 import { isLocalPurgePending } from '../../../src/lib/sync/localPurgeFence';
 import { vaultControlMirrorId } from '../../../src/lib/sync/secureArchiveControlRecovery';
 import { deviceVaultKeyId } from '../../../src/lib/sync/secureArchiveKeys';
+import { guestKindeAccountEscrowStorageKey } from '../../../src/lib/sync/guestKindeAccountEscrowRecord';
+import { readDeviceValueStrict, writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
+import { deviceKey, protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
 import { LocalVaultLockedError, lockVault, readVaultControl, vaultControlKey } from '../../../src/lib/sync/secureArchiveSession';
 import { BrowserStorageError } from '../../../src/lib/sync/browserStorage';
 import { OWNER_UI_PREFERENCES, ownerUiPreferenceKey } from '../../../src/lib/uiPreferenceKeys';
@@ -89,6 +92,47 @@ describe('vault control recovery and concurrency', () => {
         expect(readVaultControl(owner)?.phase).toBe('active');
         await initializeLocal(owner, base());
         expect((await readLocal(owner))?.data.nutrition?.[day]?.weight).toBe(75);
+    });
+
+    it('resumes an interrupted activation only if every sealed copy can be read, and never changes them', async () => {
+        const account = 'user:k_' + 'M'.repeat(43);
+        const archive = 'logbook:v2:' + account;
+        const draft = protectedDeviceKey('draft_exercise', account);
+        await createAndMigrateVault(account);
+        await initializeLocal(account, base());
+        writeDeviceValue('draft_exercise', '{"name":"Panca"}', account);
+        const interrupted = { ...readVaultControl(account)!, phase: 'migrating' as const };
+        const sealedArchive = await get<string>(archive);
+        const sealedDraft = localStorage.getItem(draft)!;
+        const resume = async () => {
+            lockVault(account);
+            localStorage.setItem(vaultControlKey(account), JSON.stringify(interrupted));
+            await set(vaultControlMirrorId(account), interrupted);
+            return createAndMigrateVault(account);
+        };
+        const cut = (sealed: string) => sealed.slice(0, -8);
+        const escrow = guestKindeAccountEscrowStorageKey(account);
+        const damages: Array<[() => unknown, () => unknown]> = [
+            [() => set(archive, cut(sealedArchive!)), () => set(archive, sealedArchive)],
+            [() => set(archive, { data: base() }), () => set(archive, sealedArchive)],
+            [() => localStorage.setItem(draft, cut(sealedDraft)), () => localStorage.setItem(draft, sealedDraft)],
+            [() => localStorage.setItem(deviceKey('draft_exercise', account), '{}'), () => localStorage.removeItem(deviceKey('draft_exercise', account))],
+            [() => set(escrow, 'plain'), () => del(escrow)],
+            [() => set(escrow, sealedArchive), () => del(escrow)],
+        ];
+        for (const [damage, repair] of damages) {
+            await damage();
+            const evidence = [await get(archive), localStorage.getItem(draft), await get(escrow)];
+            await expect(resume()).rejects.toThrow();
+            expect(readVaultControl(account)?.phase).toBe('migrating');
+            expect([await get(archive), localStorage.getItem(draft), await get(escrow)]).toEqual(evidence);
+            await repair();
+        }
+        await resume();
+        expect(readVaultControl(account)?.phase).toBe('active');
+        expect([await get(archive), localStorage.getItem(draft)]).toEqual([sealedArchive, sealedDraft]);
+        expect(readDeviceValueStrict('draft_exercise', account)).toBe('{"name":"Panca"}');
+        expect((await readLocal(account))?.data.nutrition?.[day]?.weight).toBe(75);
     });
 
     it('refuses to overwrite malformed primary control even with a good mirror', async () => {

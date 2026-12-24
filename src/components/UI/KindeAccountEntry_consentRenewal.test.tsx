@@ -2,6 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { A, principal, confirmed } from './KindeAccountEntryTestFixture';
 import { KindeAccountEntry } from './KindeAccountEntry';
+// Loaded up front: the page opens these panels lazily and their first import must not consume a wait.
+import './KindeCandidateAccountDeletionPanel';
+import './KindeCandidateFitnessPanel';
+import './KindeCandidateGuestImportProgressGate';
+import './KindeCandidateRightsPanel';
+import './KindeCandidateShareImportPanel';
+import './KindeCandidateWithdrawalPanel';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 import { readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
 import { withdrawKindeCandidateHealthConsent } from '../../lib/auth/kindeCandidateWithdrawal';
@@ -21,7 +28,7 @@ describe('public fitness consent revocation page', () => {
             return { kind: 'withdrawal-recorded', deletionStatus: 'pending' };
         });
         render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled />);
-        fireEvent.click(await screen.findByRole('button', { name: 'Apri impostazioni' }, { timeout: 5000 }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Apri impostazioni' }));
         fireEvent.click(await screen.findByRole('button', { name: /Privacy/ }));
         await screen.findByRole('heading', { name: 'Revoca del consenso sanitario' });
         expect(screen.queryByText(/clic sul download/i)).toBeNull();

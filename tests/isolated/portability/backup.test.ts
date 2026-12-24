@@ -80,10 +80,37 @@ describe('versioned backup and share import', () => {
         expect(decodeShareImport(accountShare).library).toEqual(data.library);
     });
 
-    it.each([{ history: {} }, { routines: [null] }, { nutrition: { '2026-02-30': {} } }, { library: [{ id: 'a' }, { id: 'a' }] }, { customFoods: [{ name: 'lost' }] }])('rejects malformed current-format identities/containers without mutation: %j', data => {
-        const payload = createBackup(parse({}), 'guest') as any;
-        payload.userData = data;
-        expect(() => verifyBackupBusiness(payload)).toThrow();
+    it.each<[string, object, string]>([
+        ['a collection that is not a list', { library: {} }, 'library: atteso un elenco'],
+        ['an entry without an ID', { customFoods: [{ name: 'lost' }] }, 'customFoods: identificativo non valido'],
+        ['an entry that is not a record', { routines: [null] }, 'routines: identificativo non valido'],
+        ['the same ID twice', { library: [{ id: 'a' }, { id: 'a' }] }, 'library: identificativo duplicato a'],
+        ['a workout without a date', { history: [{ id: 'w', exercises: [] }] }, 'history.w'],
+        ['the same set twice in a workout', { history: [{ id: 'w', date: '2026-09-01', exercises: [{ id: 'e', exId: 'x', sets: [{ id: 's' }, { id: 's' }] }] }] }, 'history.w'],
+        ['a routine without a list', { routines: [{ id: 'r', exercises: {} }] }, 'routines.0.exercises: atteso un elenco'],
+        ['a damaged exercise in a routine', { routines: [{ id: 'r', exercises: [null] }] }, 'routines.0.exercises: elemento'],
+        ['a routine exercise without an ID', { routines: [{ id: 'r', exercises: [{}] }] }, 'routines.0.exercises: esercizio'],
+        ['the same exercise twice in a routine', { routines: [{ id: 'r', exercises: [{ exId: 'x' }, { exId: 'x' }] }] }, 'routines.0.exercises: identificativo duplicato x'],
+        ['a cycle without a list', { trainingCycles: [{ id: 'c', routines: {} }] }, 'trainingCycles.0.routines: atteso un elenco'],
+        ['a damaged routine in a cycle', { trainingCycles: [{ id: 'c', routines: [null] }] }, 'trainingCycles.0.routines: elemento'],
+        ['a cycle routine without an ID', { trainingCycles: [{ id: 'c', routines: [{}] }] }, 'trainingCycles.0.routines: routine'],
+        ['the same routine twice in a cycle', { trainingCycles: [{ id: 'c', routines: [{ routineId: 'r' }, { routineId: 'r' }] }] }, 'trainingCycles.0.routines: identificativo duplicato r'],
+        ['a profile that is a list', { profile: [] }, 'profile: atteso un oggetto'],
+        ['a day that does not exist', { nutrition: { '2026-02-30': { date: '2026-02-30' } } }, 'Giornata nutrizione non valida o incoerente: 2026-02-30'],
+        ['a day under another date', { nutrition: { '2026-09-01': { date: '2026-09-02' } } }, 'Giornata nutrizione non valida o incoerente: 2026-09-01'],
+        ['the same meal twice', { nutrition: { '2026-09-01': { date: '2026-09-01', meals: [{ id: 'm' }, { id: 'm' }] } } }, 'nutrition.2026-09-01.meals: identificativo duplicato m'],
+        ['an intake of no supplement', { nutrition: { '2026-09-01': { date: '2026-09-01', supplementsIntake: [{ id: 'i' }] } } }, 'integratore senza identificativo valido'],
+    ])('refuses %s, in an export and in a shared file, and says where', (_name, userData, message) => {
+        const damaged = { ...createBackup(parse({}), 'guest'), userData } as unknown as Parameters<typeof verifyBackupBusiness>[0];
+        expect(() => verifyBackupBusiness(damaged)).toThrow(message);
+        expect(() => decodeShareImport({ ...damaged, owner: null, type: 'share' })).toThrow(message);
+    });
+
+    it.each<[string, unknown]>([
+        ['a list', []], ['nothing', null], ['text', 'logbook-backup'],
+        ['another format', { ...createShareBackup(parse({})), format: 'other' }], ['another type', { ...createShareBackup(parse({})), type: 'other' }],
+    ])('does not import %s', (_name, payload) => {
+        expect(() => decodeShareImport(payload)).toThrow('non valido o non supportato');
     });
 
     it('accepts a current-version share while selecting only shareable collections', () => {

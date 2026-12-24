@@ -41,6 +41,13 @@ describe('shared custom-food draft conversions', () => {
         expect(validateCustomFood(customFoodValidationInput(draft)).cleanData).toMatchObject({ baseQty: 50, kcal: 215 });
     });
 
+    it('leaves missing values empty and drops an unusable reference quantity', () => {
+        const bare = { id: 'bare', name: 'Riso' } as Food;
+        expect(customFoodDraftFrom(bare)).toEqual({ ...emptyCustomFoodDraft(), name: 'Riso' });
+        expect(customFoodDraftFrom(food).brand).toBe('Marca');
+        for (const baseQty of [100, 0, -5, Number.NaN]) expect(customFoodDraftFrom({ ...food, baseQty })).not.toHaveProperty('baseQty');
+    });
+
     it('does not invent piece weight and leaves bad numeric text for strict validation', () => {
         const missing = customFoodValidationInput({ ...emptyCustomFoodDraft(), unit: 'pezzo', pieceWeight: '' });
         expect(validateCustomFood(missing).isValid).toBe(false);

@@ -113,6 +113,21 @@ describe('Domain Operations projection scope regressions', () => {
         });
     });
 
+    it('never files a workout or a day under a month it does not belong to', () => {
+        const day = (date: string) => ({ date, kcal: 0, carbs: 0, pro: 0, fat: 0, meals: [], supplementsIntake: [] });
+        const monthly = (path: string, ...ids: string[]): DocumentProjectionScope => ({ rootKeys: new Set(), monthly: new Map([[path, new Set(ids)]]) });
+        for (const [key, value] of [['2026-02-30', '2026-02-30'], ['2026-09-30', '2026-10-01'], ['settembre', 'settembre']]) {
+            const damaged = base({ nutrition: { [key]: day(value) } });
+            expect(() => projectDocuments(damaged, catalog)).toThrow('Data nutrizione non valida');
+            expect(() => projectDocuments(damaged, catalog, monthly('nutrition_months/2026-09', key))).toThrow('Data nutrizione non valida');
+        }
+        for (const path of ['history_months/2026-13', 'history_months/2026-09/x', 'other_months/2026-09', 'history_months']) {
+            expect(() => projectDocuments(before, catalog, monthly(path, 'w1'))).toThrow('Scope mensile non valido');
+        }
+        expect(projectDocuments(before, catalog, monthly('history_months/2026-08', 'w1')).get('history_months/2026-08')).toEqual({});
+        expect(projectDocuments(before, catalog, monthly('nutrition_months/2026-08', '2026-09-30')).get('nutrition_months/2026-08')).toEqual({});
+    });
+
     it('preserves month transfer tombstones and does not emit unrelated paths', () => {
         const operation: DomainOperation = {
             type: 'history.upsert',
