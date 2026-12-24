@@ -75,7 +75,7 @@ export async function openKindeCandidateExerciseDraft({ owner, revision, permitt
     });
     try {
         let draft = device.current();
-        if (verifyDraftView && !draft.submitted) {
+        if (!draft.submitted) {
             const diverged = !draft.evidenceOnly && !matchesBasis(draft, library);
             const onlineRetained = draft.onlineRetained?.filter(record => matchesBasis(record, library));
             if (diverged || onlineRetained?.length !== draft.onlineRetained?.length) {
@@ -85,7 +85,7 @@ export async function openKindeCandidateExerciseDraft({ owner, revision, permitt
             }
         }
         const diverges = (record: AccountExerciseDraft) => !record.evidenceOnly && !matchesBasis(record, library);
-        const showCurrent = !!resolveAttempt && !draft.submitted && (draft.evidenceOnly || diverges(draft));
+        const showCurrent = !draft.submitted && (draft.evidenceOnly || diverges(draft));
         if (exercise && (draft.id !== exercise.id || !draft.basis) && !showCurrent) {
             throw new Error('Riprendi la bozza in corso prima di aprire un altro esercizio.');
         }
@@ -95,10 +95,9 @@ export async function openKindeCandidateExerciseDraft({ owner, revision, permitt
         return {
             handle: {
                 initial: { values: structuredClone(current.values), editingId: current.basis ? current.id : null, submitted: current.submitted },
-                hasRetainedInput: !!resolveAttempt && Boolean(draft.onlineRetained?.length || showCurrent),
+                hasRetainedInput: Boolean(draft.onlineRetained?.length || showCurrent),
                 write: values => {
                     const active = device.editable();
-                    if (!resolveAttempt) { device.persist({ ...active, values }); return; }
                     const diverged = diverges(active);
                     const retained = [...(active.onlineRetained ?? [])];
 
@@ -110,7 +109,7 @@ export async function openKindeCandidateExerciseDraft({ owner, revision, permitt
             },
             prepare: ({ library: archive = [] }) => {
                 const submitted = device.editable();
-                if (resolveAttempt && (submitted.evidenceOnly || diverges(submitted))) {
+                if (submitted.evidenceOnly || diverges(submitted)) {
                     throw new KindeDraftConflictError('Esercizio cambiato nel frattempo. La bozza è stata conservata.');
                 }
                 const fields = buildExerciseEditorFields(submitted.values);

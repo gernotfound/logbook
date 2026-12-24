@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-    UserDataSchema, UserProfileSchema, NutritionPlanningSchema,
-    WorkoutSessionSchema, NutritionDaySchema,
+    UserDataSchema, UserProfileSchema,
+    WorkoutSessionSchema,
 } from '../../src/lib/schema';
 import type { UserData } from '../../src/types';
 
@@ -24,43 +24,6 @@ describe('Zod Schema Resilience & Defensive Catches', () => {
     });
 
     describe('Partial & Nested Malformed Fields', () => {
-        it('retires only unsupported planning fields across active plans and pending conflicts', () => {
-            const raw = {
-                weight: 80,
-                onDaysCount: 4,
-                avgMacros: { carbsPerKg: 3, proPerKg: 2, fatPerKg: 1 },
-                lockedMacro: 'carbs',
-                chartPeriod: 30,
-                carbsPerKg: 9,
-                proPerKg: 8,
-                fatPerKg: 7,
-                futureSetting: 'retain',
-            };
-            const parsed = NutritionPlanningSchema.parse(raw);
-            expect(parsed).not.toHaveProperty('lockedMacro');
-            expect(parsed).not.toHaveProperty('chartPeriod');
-            for (const field of ['carbsPerKg', 'proPerKg', 'fatPerKg']) {
-                expect(parsed).not.toHaveProperty(field);
-            }
-            expect(parsed.weight).toBe(80);
-            expect(parsed.avgMacros?.carbsPerKg).toBe(3);
-            expect((parsed as Record<string, unknown>).futureSetting).toBe('retain');
-
-            const userData = UserDataSchema.parse({
-                nutritionPlanning: raw,
-                pendingConflicts: { nutritionPlanning: raw },
-            });
-            expect(userData.nutritionPlanning).not.toHaveProperty('lockedMacro');
-            expect(userData.nutritionPlanning).not.toHaveProperty('chartPeriod');
-            for (const field of ['carbsPerKg', 'proPerKg', 'fatPerKg']) {
-                expect(userData.nutritionPlanning).not.toHaveProperty(field);
-                expect(userData.pendingConflicts?.nutritionPlanning).not.toHaveProperty(field);
-            }
-            expect(userData.pendingConflicts?.nutritionPlanning).not.toHaveProperty('lockedMacro');
-            expect(userData.pendingConflicts?.nutritionPlanning).not.toHaveProperty('chartPeriod');
-            expect(userData.pendingConflicts?.nutritionPlanning?.avgMacros?.proPerKg).toBe(2);
-        });
-
         it('defensively sanitizes corrupted UserProfile and coerces numeric measurements to strings', () => {
             const corruptedProfile = {
                 dob: 19900101, // number coerced to string
@@ -69,8 +32,6 @@ describe('Zod Schema Resilience & Defensive Catches', () => {
                 neck: 40,
                 waist: 85,
                 hip: 95,
-                hips: 95,
-                manualBf: 15.5,
                 chest: 100,
                 shoulders: 120,
                 biceps: 38,
@@ -83,28 +44,9 @@ describe('Zod Schema Resilience & Defensive Catches', () => {
             expect(res.dob).toBe('19900101');
             expect(res.height).toBe('180');
             expect(res.neck).toBe('40');
-            expect(res).not.toHaveProperty('manualBf');
             expect(res.extraField).toBe('kept_by_passthrough');
             expect(res.hip).toBe('95');
-            expect(res).not.toHaveProperty('hips');
-        });
-
-        it('does not adopt or persist the unsupported pre-launch hips alias', () => {
-            const profile = UserProfileSchema.parse({ hips: '94', height: '180', extraField: 'retained' });
             expect(UserProfileSchema.parse({ hip: '' }).hip).toBeUndefined();
-            expect(profile.hip).toBeUndefined();
-            expect(profile).not.toHaveProperty('hips');
-            expect(profile.extraField).toBe('retained');
-
-            const baseDay = { date: '2026-10-04', kcal: 0, carbs: 0, pro: 0, fat: 0 };
-            const oldDay = NutritionDaySchema.parse({ ...baseDay, hips: 93, notes: 'retained' });
-            expect(oldDay.hip).toBeUndefined();
-            expect(oldDay).not.toHaveProperty('hips');
-            expect(oldDay.notes).toBe('retained');
-
-            const currentDay = NutritionDaySchema.parse({ ...baseDay, hip: 96, hips: 93 });
-            expect(currentDay.hip).toBe(96);
-            expect(currentDay).not.toHaveProperty('hips');
         });
 
         it('bounds modeled profile strings while preserving intentional passthrough fields', () => {

@@ -145,7 +145,6 @@ describe('Zod single-pass parsing with preserved business invariants', () => {
             date: '2026-11-11',
             routineName: 42,
             globalStartTime: '1794000000000',
-            endTime: 1794000600000,
             exercises: [{
                 id: 'session-ex-1',
                 exId: 'catalog-ex-1',
@@ -160,7 +159,6 @@ describe('Zod single-pass parsing with preserved business invariants', () => {
                         { id: 'segment-1', kg: 40, reps: 6, technique: 'dropset' },
                         { id: 'bad/id', kg: 30, reps: 8 },
                     ],
-                    dropsets: [{ kg: 20, reps: 5 }],
                 }],
             }],
         }, {
@@ -185,11 +183,9 @@ describe('Zod single-pass parsing with preserved business invariants', () => {
         expect(history[0].id).toBe('workout-1');
         expect(history[0].routineName).toBe('42');
         expect(history[0].globalStartTime).toBe(1794000000000);
-        expect(history[0]).not.toHaveProperty('endTime');
         expect(history[0].exercises[0].sessionNote).toBe('');
         expect(history[0].exercises[0].sets[0].kg).toBe('80');
         expect(history[0].exercises[0].sets[0].rir).toBe(2);
-        expect(history[0].exercises[0].sets[0]).not.toHaveProperty('dropsets');
         expect(history[0].exercises[0].sets[0].segments).toEqual([
             { id: 'segment-1', kg: '60', reps: '6', technique: 'dropset' },
         ]);

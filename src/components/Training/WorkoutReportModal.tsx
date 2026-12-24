@@ -13,7 +13,7 @@ interface WorkoutReportModalProps {
     fromEndWorkout?: boolean;
 }
 
-/** Guest/legacy adapter: the shared report receives its writer and context explicitly. */
+/** Guest adapter: the shared report receives its writer and context explicitly. */
 const WorkoutReportModal = (props: WorkoutReportModalProps) => {
     const nutrition = useAppStore(state => state.userData?.nutrition);
     const dispatchDomainOperation = useAppStore(state => state.dispatchDomainOperation);

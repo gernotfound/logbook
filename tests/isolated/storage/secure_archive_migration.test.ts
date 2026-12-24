@@ -44,7 +44,7 @@ describe('durable vault bootstrap and fail-closed controls', () => {
         const next = await commitDomainOperations(owner, { type: 'profile.patch', patch: { height: '171' } }, initial);
         expect(next.operations).toHaveLength(1);
         expect((await readLocal(owner))?.data.profile?.height).toBe('171');
-        expect((await readLocal(owner))?.pending).toEqual(next.operations);
+        expect((await readLocal(owner))?.pending).toEqual([]);
         expect((await get<string>('logbook:v2:' + owner))?.startsWith(SEALED_LOCAL_PREFIX)).toBe(true);
 
         lockVault(owner);
@@ -92,8 +92,8 @@ describe('durable vault bootstrap and fail-closed controls', () => {
         await createAndMigrateVault(owner);
         await initializeLocal(owner, base());
         writeDeviceValue('draft_exercise', '{"name":"recoverable"}', owner);
-        const pendingResult = await commitDomainOperations(owner, { type: 'profile.patch', patch: { height: '173' } }, base());
-        expect(pendingResult.operations).toHaveLength(1);
+        const committed = await commitDomainOperations(owner, { type: 'profile.patch', patch: { height: '173' } }, base());
+        expect(committed.operations).toHaveLength(1);
         const ciphertext = await get<string>('logbook:v2:' + owner);
         const sealedDevice = localStorage.getItem(protectedDeviceKey('draft_exercise', owner));
         localStorage.removeItem(vaultControlKey(owner));
@@ -106,7 +106,6 @@ describe('durable vault bootstrap and fail-closed controls', () => {
         const recovered = await readLocal(owner);
         expect(recovered?.data.nutrition?.[day]?.weight).toBe(75);
         expect(recovered?.data.profile?.height).toBe('173');
-        expect(recovered?.pending).toEqual(pendingResult.operations);
         expect(readDeviceValueStrict('draft_exercise', owner)).toBe('{"name":"recoverable"}');
         expect(await get('logbook:v2:' + owner)).toEqual(ciphertext);
         expect(localStorage.getItem(protectedDeviceKey('draft_exercise', owner))).toBe(sealedDevice);

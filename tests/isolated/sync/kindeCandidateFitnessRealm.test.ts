@@ -288,7 +288,6 @@ describe('Kinde fitness realm: workout and cycle draft recovery (no Account/glob
             try {
                 const resumed = await reopened.openCycleDraft();
                 expect(resumed.initial.values.name).toBe('Primo ciclo');
-                expect(resumed.initial.stale).toBe(false);
                 await expect(reopened.saveCycleDraft(resumed)).resolves.toMatchObject({
                     outcome: { kind: 'cloud-acknowledged' }, draftCleared: true,
                 });

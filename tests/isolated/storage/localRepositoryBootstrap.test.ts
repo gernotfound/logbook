@@ -29,7 +29,7 @@ describe('durable owner-scoped journal: bootstrap and version fences', () => {
         await commitDomainOperations('user:a', { type: 'profile.patch', patch: { height: '171' } }, normalized.data);
         const changed = (await readLocal('user:a'))!;
         expect(changed.data.profile?.height).toBe('171');
-        expect(changed.pending.length).toBeGreaterThan(0);
+        expect(changed.revision).toBeGreaterThan(0);
     });
 
     it('writes independent current envelope/data/sync versions', async () => {
@@ -51,19 +51,19 @@ describe('durable owner-scoped journal: bootstrap and version fences', () => {
         await initializeLocal('guest', initial);
         await commitLocal('guest', data(180), initial);
         const durable = await readLocal('guest');
-        expect(durable?.pending).toEqual([]); // Guest operations have no cloud journal.
+        expect(durable?.pending).toEqual([]);
         await initializeLocal('guest', data(160));
         expect((await readLocal('guest'))?.data.profile?.height).toBe('180');
         expect((await readLocal('guest'))?.revision).toBe(durable?.revision);
     });
 
-    it('keeps an existing pending journal and owner metadata unchanged during competing bootstrap', async () => {
+    it('keeps an existing commit and owner metadata unchanged during competing bootstrap', async () => {
         await prepareOwnerVault('user:a');
         const initial = data(170);
         await initializeLocal('user:a', initial, ['2026-09']);
         await commitLocal('user:a', data(171), initial);
         const durable = await readLocal('user:a');
-        expect(durable?.pending.length).toBeGreaterThan(0);
+        expect(durable?.revision).toBeGreaterThan(0);
 
         await initializeLocal('user:a', data(199), ['2026-10']);
         expect(await readLocal('user:a')).toEqual(durable);
@@ -199,10 +199,10 @@ describe('durable owner-scoped journal: bootstrap and version fences', () => {
 
     it('rejects a pending operation whose causal dot is not covered by its operation clock', async () => {
         await prepareOwnerVault('user:a');
-        await commitLocal('a', data(171), data(170));
+        const operations = await commitLocal('a', data(171), data(170));
         await updateArchiveRecord<any>('user:a', raw => ({
             ...raw,
-            pending: raw.pending.map((op: any, index: number) => index === 0 ? { ...op, clock: {} } : op),
+            pending: operations.map((op, index) => index === 0 ? { ...op, clock: {} } : op),
         }));
         const sealed = await get<string>('logbook:v2:user:a');
         await expect(readLocal('a')).rejects.toThrow();

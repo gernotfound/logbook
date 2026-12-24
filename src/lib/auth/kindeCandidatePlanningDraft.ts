@@ -63,7 +63,6 @@ function reviewPlanning(draft: RecordDraft, data: UserData): PlanningRecoveryRev
 /** Raw inputs, including incomplete numeric strings, are device evidence.
  * Only the shared form normalizer can turn them into a business intent. */
 export async function openKindeCandidatePlanningDraft(scope: KindeDraftScope, data: UserData): Promise<KindePlanningController> {
-    if (!scope.resolveAttempt) throw new Error('Pianificazione online non disponibile.');
     const initialize = (): RecordDraft => ({
         version: 1, basis: basisFor(data), values: valuesSchema.parse(planningEditorValues(
             data.nutritionPlanning, getLatestUserWeight(data.nutrition))),
