@@ -1,6 +1,6 @@
 import equal from 'fast-deep-equal';
 import {
-    captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
+    captureKindeCandidateSessionFence, KindeCandidateBoundaryError, KindeCandidateIncompleteBodyError,
     readPinnedKindeFitnessAccess, type KindeCandidateAccess,
 } from './kindeCandidateClient';
 import { isKindeSessionDeadlineCurrent, kindeServerNow, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
@@ -15,11 +15,11 @@ import { assertGuestKindeSourceCiphertextUnchanged, assertGuestKindeTransferredS
 import { createGuestKindeD1ReadFence } from './kindeCandidateGuestTransferD1ReadFence';
 import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransferPreflight';
 import {
-    captureOnlineLocalSession, parseOnlineRecoveryArchive, type OnlineSessionScope,
+    captureOnlineLocalSession, OnlineDeliveryUnavailableError, parseOnlineRecoveryArchive, type OnlineSessionScope,
 } from '../sync/onlineSessionLocal';
 import { prepareOnlineFitnessArchive, readOnlineFitnessSnapshot } from '../sync/onlineSessionRefresh';
 import {
-    submitOnlineDomainOperations, submitOnlinePortableSnapshot, type OnlineFitnessWriteGuard,
+    keepUnsentDomainOperations, submitOnlineDomainOperations, submitOnlinePortableSnapshot, type OnlineFitnessWriteGuard,
 } from '../sync/onlineSessionSave';
 import {
     runOnlineGuestImport, inspectOnlineGuestTransferReadback, type OnlineGuestImportOutcome, type OnlineGuestRestartWitness,
@@ -27,7 +27,7 @@ import {
 import { inspectOnlineDraftAttempt } from '../sync/onlineSessionRecovery';
 import type { DomainOperationBatch } from '../sync/domainOperations';
 import type { OnlineDraftAttempt, OnlineDraftOutcome } from '../sync/onlineDraftAttempt';
-import type { CachedGlobalCatalog, UserData } from '../../types';
+import type { CachedGlobalCatalog, LegalConsent, UserData } from '../../types';
 import { createOnlineSessionTransport } from '../sync/onlineSessionTransport';
 import { activateFreshOnlineAccount, observeOnlineWriteProtocol } from '../sync/onlineSessionConversion';
 import { userOwner } from '../sync/owner';
@@ -254,21 +254,64 @@ export function withKindeOnlineFitnessReadiness<T>(
     }, undefined, initializeFresh);
 }
 
+/** Remembers whether the server was not reached, or ended this session because
+ * of a login elsewhere. Any other refusal concerns the save itself. */
+function observeConnection(send: typeof fetch = fetch) {
+    let failed = false;
+    const observed: typeof fetch = async (input, init) => {
+        try {
+            const response = await send(input, init);
+            if ([401, 408, 429].includes(response.status) || response.status >= 500) failed = true;
+            return response;
+        } catch (error) {
+            failed = true;
+            throw error;
+        }
+    };
+    return { send: observed, failed: (error: unknown) => failed || navigator.onLine === false
+        || error instanceof KindeCandidateIncompleteBodyError || error instanceof OnlineDeliveryUnavailableError };
+}
+
+async function keepUnsentIntent<T>({ expected, stillCurrent, browserCookies }: Options, base: EditorBase,
+    writtenAt: number | undefined, keep: (scope: OnlineSessionScope) => Promise<T>) {
+    const grant = await unlockVaultForOwner(userOwner(expected.uid), stillCurrent);
+    try {
+        // Purely local: no connection is needed, only the session that wrote it.
+        const scope = await captureOnlineLocalSession({ ...expected, recoveryGeneration: base.recoveryGeneration },
+            () => stillCurrent() && grant.isCurrent(), browserCookies, () => true, writtenAt === undefined ? undefined : () => writtenAt);
+        if (scope.sessionWitness !== base.sessionWitness) throw new KindeCandidateBoundaryError();
+        return await keep(scope);
+    } finally { grant.release(); }
+}
+
 /** A revision can recur after Recovery; the editor's session and generation
  * must also match before readiness can hydrate or retry any pending work.
  * Readiness-pending means no new intent was submitted by this invocation. */
 export async function submitKindeOnlineDomainIntent({
-    expectedBase, operation, beforeCommit, shown, writtenAt, ...options
+    expectedBase, operation, beforeCommit, shown, writtenAt, legalConsent, ...options
 }: Options & { expectedBase: EditorBase; operation: DomainOperationBatch; beforeCommit?: OnlineFitnessWriteGuard;
     /** What the editor was showing, when its input depends on it. A direct
      * command applies to the current data, with its own expected values. */
-    shown?: UserData; writtenAt?: number }) {
+    shown?: UserData; writtenAt?: number;
+    /** Verified consent of the open diary. With it, a save that the connection
+     * stops before sending is kept on the device instead of being lost. */
+    legalConsent?: LegalConsent }) {
     const base = { ...expectedBase };
     const captured = structuredClone(operation);
-    const result = await withKindeOnlineArchive(options, async ({ scope, snapshot, access, catalog, accountKey, transport }) => {
-        return submitOnlineDomainOperations(scope, snapshot.revision, captured, access.legalConsent,
-            catalog, accountKey, transport, beforeCommit, { shown, writtenAt });
-    }, base);
+    const context = { shown, writtenAt };
+    const connection = observeConnection(options.send);
+    let result: Awaited<ReturnType<typeof withKindeOnlineArchive<Awaited<ReturnType<typeof submitOnlineDomainOperations>>>>>;
+    try {
+        result = await withKindeOnlineArchive({ ...options, send: connection.send }, ({ scope, snapshot, access, catalog, accountKey, transport }) =>
+            submitOnlineDomainOperations(scope, snapshot.revision, captured, access.legalConsent,
+                catalog, accountKey, transport, beforeCommit, context), base);
+    } catch (error) {
+        if (!legalConsent || !connection.failed(error)) throw error;
+        return { kind: await keepUnsentIntent(options, base, writtenAt, scope =>
+            getCachedCatalog().then(catalog => keepUnsentDomainOperations(scope, captured, legalConsent, catalog, beforeCommit, context)))
+            // The save may already be durable, or no longer be applicable: the first failure explains it.
+            .catch(() => { throw error; }) };
+    }
     return result.kind === 'pending' ? { kind: 'readiness-pending' as const } : { kind: result.value };
 }
 

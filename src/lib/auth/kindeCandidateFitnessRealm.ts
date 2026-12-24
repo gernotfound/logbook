@@ -336,6 +336,7 @@ export async function openKindeOnlineFitnessRealm({
         if (busy || !viewPermitted() || needsReconciliation) throw new KindeCandidateBoundaryError();
         busy = true;
         const writtenAt = sessionPermit ? kindeServerNow(sessionPermit) : undefined;
+        const legalConsent = visible?.data.legalConsent;
         // The previous plaintext snapshot becomes stale as soon as this
         // operation starts, including when the remote response is lost.
         visible = null;
@@ -345,8 +346,8 @@ export async function openKindeOnlineFitnessRealm({
             const proof = readiness;
             if (!proof) throw new KindeCandidateBoundaryError();
             const delivered = await submitKindeOnlineDomainIntent({
-                ...request, stillCurrent: permitted, expectedBase: proof, operation, shown, writtenAt,
-                beforeCommit: (record, register) => viewPermitted() && (!beforeCommit || beforeCommit(record, register)),
+                ...request, stillCurrent: permitted, expectedBase: proof, operation, shown, writtenAt, legalConsent,
+                beforeCommit: (record, register) => permitted() && (!beforeCommit || beforeCommit(record, register)),
             });
             if (delivered.kind === 'acknowledged' || delivered.kind === 'acknowledged-refresh-required') result = { kind: 'cloud-acknowledged' };
             else if (delivered.kind === 'unchanged') result = { kind: 'local-only' };

@@ -35,7 +35,7 @@ describe('account share import entry', () => {
     it.each([
         [{ kind: 'cancelled' }, /annullata/],
         [{ kind: 'already-current' }, /nessuna modifica necessaria/],
-        [{ kind: 'local-pending', pendingCount: 1 }, /non confermato/],
+        [{ kind: 'local-pending', pendingCount: 1 }, /^Non ancora salvato/],
     ] as const)('reports %j without claiming success', async (outcome, message) => {
         const ui = mount(vi.fn<Session['importCandidateShare']>().mockResolvedValue(outcome));
         fireEvent.change(ui.file, { target: { files: [selected('{}')] } });

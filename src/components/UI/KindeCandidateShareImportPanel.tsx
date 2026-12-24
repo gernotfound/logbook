@@ -83,7 +83,7 @@ export function KindeCandidateShareImportPanel({ session }: { session: Session }
             {phase === 'cancelled' && <p role="status">Importazione annullata: nessun dato modificato.</p>}
             {phase === 'cloud-acknowledged' && <p role="status">Importazione completata e salvata online.</p>}
             {phase === 'already-current' && <p role="status">Hai già tutti gli elementi del file: nessuna modifica necessaria.</p>}
-            {phase === 'local-pending' && <p role="status">Salvataggio online non confermato: verifica i dati prima di importare di nuovo.</p>}
+            {phase === 'local-pending' && <p role="status">Non ancora salvato. L’importazione verrà completata quando la connessione è di nuovo disponibile: non serve ripeterla.</p>}
             {phase === 'document-too-large' && (
                 <p role="alert">I dati risultanti superano la dimensione consentita. I dati dell’account sono conservati.</p>
             )}

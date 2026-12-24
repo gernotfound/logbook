@@ -99,7 +99,7 @@ test('Kinde history deletion retains the original pending journal after HTTP 429
 
         // Wait for the actual 429, not the temporary opening state after the dialog.
         await expect.poll(() => firstCommitStatuses, { timeout: 20_000 }).toEqual([429]);
-        await expect(first.getByRole('button', { name: 'Verifica salvataggio' })).toBeVisible();
+        await expect(first.getByRole('button', { name: 'Riprova' })).toBeVisible();
         await expect(first.getByRole('heading', { name: 'Storico allenamenti' })).toHaveCount(0);
         expect(receipts()).toBe(before);
         const beforeRecovery = await second.evaluate(async () =>
@@ -108,7 +108,7 @@ test('Kinde history deletion retains the original pending journal after HTTP 429
         expect(beforeRecovery).toHaveLength(2);
 
         allowFirstCommit();
-        await first.getByRole('button', { name: 'Verifica salvataggio' }).click();
+        await first.getByRole('button', { name: 'Riprova' }).click();
         await expect.poll(() => firstCommitStatuses, { timeout: 20_000 }).toEqual([429, 200]);
         await expect.poll(() => receipts(), { timeout: 20_000 }).toBe(before + 1);
         await expect(first.getByRole('heading', { name: 'Storico allenamenti' })).toBeVisible();

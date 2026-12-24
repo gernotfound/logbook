@@ -4,7 +4,7 @@ import { abortMarkedArchiveWrite, editBase, firstPartySession, owner, principal,
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
 import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
-import { lockAllVaults, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
+import { isVaultUnlocked, lockAllVaults, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineDeviceEvidenceJson } from '../../../src/lib/auth/kindeOnlineExport';
 import { decodeCloudAccountKey } from '../../../src/lib/sync/cloudAccountKeyMaterial';
@@ -651,6 +651,8 @@ describe('online account: interrupted saves and replaced sessions', () => {
 });
 
 describe('an interrupted save after a new login', () => {
+    beforeEach(serializeAccountLocks);
+
     const date = '2026-12-10';
     async function login(f: Fixture) {
         const issued = await issueVerifiedSession(f.db, uid);
@@ -716,6 +718,57 @@ describe('an interrupted save after a new login', () => {
                 const backup = JSON.parse((await prepareKindeOnlinePortableBackupJson(options)).json);
                 expect(backup.userData).toMatchObject(merged);
             } finally { grant.release(); }
+        } finally { f.close(); }
+    });
+
+    it('keeps a save the connection stopped before sending and joins it at the next login', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switchedAccount(f);
+            let connected = true;
+            const client = firstPartySession(f, (_path, _init, response) => response);
+            const send: typeof fetch = (input, init) => connected
+                ? client.send(input, init) : Promise.reject(Error('no network'));
+            const phone = await openKindeOnlineFitnessRealm({ ...client, send, expected: principal });
+            const draft = await phone.openMeasurementDraft(date);
+            draft.write({ ...draft.initial.values, weight: '80', waist: '88' });
+            connected = false;
+            expect(await phone.saveMeasurementDraft(draft)).toMatchObject({ outcome: { kind: 'local-pending' }, draftCleared: false });
+            phone.close();
+            expect(isVaultUnlocked(owner)).toBe(false);
+            expect(f.count('online_sync_receipts', uid)).toBe(0);
+            await onAnotherDevice(async () => {
+                expect(await submitKindeOnlineDomainIntent({ ...await login(f), expectedBase: await editBase(f, 1), operation: [
+                    { type: 'nutrition-day.patch', date, patch: { weight: 79 } },
+                    { type: 'activity-steps.set', date, steps: 3000, capturedAt: 300 },
+                ] })).toEqual({ kind: 'acknowledged' });
+            });
+
+            const reopened = await openKindeOnlineFitnessRealm(await login(f));
+            try {
+                // The weight written later elsewhere wins; the waist was written only here.
+                expect(reopened.snapshot()?.data.nutrition?.[date]).toMatchObject({ weight: 79, waist: 88, steps: 3000 });
+                expect((await reopened.openMeasurementDraft(date)).initial.values).toMatchObject({ weight: '79', waist: '88' });
+                expect(localStorage.getItem(protectedDeviceKey('draft_measurement', owner))).toBeNull();
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+            } finally { reopened.close(); }
+        } finally { f.close(); }
+    });
+
+    it('does not keep a save the server refused for another reason', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switchedAccount(f);
+            let refuse = false;
+            const client = firstPartySession(f, (_path, _init, response) => response);
+            const send: typeof fetch = (input, init) => refuse
+                ? Promise.resolve(new Response('{}', { status: 403 })) : client.send(input, init);
+            const realm = await openKindeOnlineFitnessRealm({ ...client, send, expected: principal });
+            const before = await get('logbook:v2:' + owner);
+            refuse = true;
+            await expect(realm.submit({ type: 'profile.patch', patch: { height: '180' } })).rejects.toThrow();
+            expect(await get('logbook:v2:' + owner)).toBe(before);
+            realm.close();
         } finally { f.close(); }
     });
 

@@ -91,7 +91,7 @@ test('reads and switches the active Kinde cycle with a verified second-device re
         expect(receipts()).toBe(before);
 
         allowFirstCommit();
-        await first.getByRole('button', { name: 'Verifica salvataggio' }).click();
+        await first.getByRole('button', { name: 'Riprova' }).click();
         await expect(newCycle.getByText('Ciclo attivo', { exact: true })).toBeVisible();
         await expect(oldCycle.getByText('Ciclo attivo', { exact: true })).toHaveCount(0);
         expect(receipts()).toBe(before + 1);

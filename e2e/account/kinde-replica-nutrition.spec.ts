@@ -25,14 +25,14 @@ test('reconciles nutrition planning from the Kinde form and replicates it to a s
         await expect(shareImport).toHaveCount(0);
         await first.getByRole('textbox', { name: /Note/ }).fill('Pianificazione sintetica');
         await save.click();
-        const pending = first.getByText('Salvataggio online non confermato');
+        const pending = first.getByText(/^Salvataggio non riuscito/);
         await expect(pending).toBeVisible();
         await expect(save).toHaveCount(0);
         expect(firstCommitStatuses).toEqual([429]);
         expect(receipts()).toBe(1);
 
         allowFirstCommit();
-        await first.getByRole('button', { name: 'Verifica salvataggio' }).click();
+        await first.getByRole('button', { name: 'Riprova' }).click();
         await expect(first.getByRole('textbox', { name: /Note/ })).toHaveValue('Pianificazione sintetica');
         await expect(pending).toHaveCount(0);
         expect(firstCommitStatuses).toEqual([429, 200]);
@@ -75,14 +75,14 @@ test('adds, edits and removes a meal through the Kinde diary on the selected day
         await diary.getByRole('searchbox', { name: 'Cerca alimento' }).fill(foodName);
         await diary.getByRole('button', { name: `Aggiungi ${foodName} a Pranzo` }).click();
 
-        const pending = first.getByText('Salvataggio online non confermato');
+        const pending = first.getByText(/^Salvataggio non riuscito/);
         await expect(pending).toBeVisible();
         await expect(diary).toHaveCount(0);
         expect(firstCommitStatuses).toEqual([429]);
         expect(receipts()).toBe(1);
 
         allowFirstCommit();
-        await first.getByRole('button', { name: 'Verifica salvataggio' }).click();
+        await first.getByRole('button', { name: 'Riprova' }).click();
         const edit = diary.getByRole('button', { name: `Modifica porzione di ${foodName}` });
         await expect(edit).toBeVisible();
         await expect(pending).toHaveCount(0);
@@ -167,14 +167,14 @@ test('manages supplements and dated intakes through the Kinde archive', async ({
         await panel.getByLabel('Nome integratore').fill('Creatina fixture');
         await panel.getByLabel('Dose singola (opzionale)').fill('3');
         await panel.getByRole('button', { name: 'Salva', exact: true }).click();
-        const pending = first.getByText('Salvataggio online non confermato');
+        const pending = first.getByText(/^Salvataggio non riuscito/);
         await expect(pending).toBeVisible();
         await expect(diary).toHaveCount(0);
         expect(firstCommitStatuses).toEqual([429]);
         expect(receipts()).toBe(1);
 
         allowFirstCommit();
-        await first.getByRole('button', { name: 'Verifica salvataggio' }).click();
+        await first.getByRole('button', { name: 'Riprova' }).click();
         const creatine = panel.getByRole('article', { name: 'Creatina fixture', exact: true });
         await expect(creatine).toBeVisible();
         await expect(magnesiumInput).toHaveValue('200');
@@ -243,14 +243,14 @@ test('edits and removes a Kinde archive food without removing its logged meal', 
         await openEdit();
         await mealsPanel.getByLabel('Kcal', { exact: true }).fill('360');
         await mealsPanel.getByRole('button', { name: 'Salva modifiche' }).click();
-        const pending = first.getByText('Salvataggio online non confermato');
+        const pending = first.getByText(/^Salvataggio non riuscito/);
         await expect(pending).toBeVisible();
         await expect(diary).toHaveCount(0);
         expect(receipts()).toBe(1);
         expect(firstCommitStatuses).toEqual([429]);
 
         allowFirstCommit();
-        await first.getByRole('button', { name: 'Verifica salvataggio' }).click();
+        await first.getByRole('button', { name: 'Riprova' }).click();
         await expect(pending).toHaveCount(0);
         await diary.getByRole('tab', { name: 'Alimenti' }).click();
         await expect(row.getByText('360 kcal')).toBeVisible();

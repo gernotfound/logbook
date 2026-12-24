@@ -213,7 +213,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
         await act(async () => { await result.current.open(); });
-        expect(result.current.state).toMatchObject({ phase: 'ready', hasPendingJournal: false });
+        expect(result.current.state).toMatchObject({ phase: 'ready' });
         await act(async () => {
             await result.current.submit({ type: 'profile.patch', patch: { height: '181' } });
         });
@@ -221,11 +221,11 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         expect(result.current.captureEditWitness()).toBeNull();
     });
 
-    it('closes a failed reconciliation and permits a fresh trusted realm opening', async () => {
+    it('keeps a failed delivery visible and retries it through a fresh trusted realm', async () => {
         const fake = mockRealm();
         fake.submit.mockResolvedValueOnce({ kind: 'local-pending', pendingCount: 1 } as never);
         fake.snapshot.mockReturnValueOnce(snapshot);
-        fake.refresh.mockRejectedValueOnce(new Error('consent no longer trusted'));
+        fake.refresh.mockRejectedValueOnce(new Error('servizio non raggiungibile'));
         vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
@@ -234,12 +234,13 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
             await result.current.submit({ type: 'profile.patch', patch: { height: '185' } });
         });
         await act(async () => {
-            await expect(result.current.recheck()).rejects.toThrow('consent no longer trusted');
+            await result.current.recheck();
         });
-        expect(result.current.state.phase).toBe('unavailable');
+        expect(result.current.state).toEqual({ phase: 'recheck-required', view: session.view, attempt: 1 });
         expect(fake.close).toHaveBeenCalledTimes(1);
         expect(fake.submit).toHaveBeenCalledTimes(1);
-        await act(async () => { await result.current.open(); });
+        await act(async () => { await result.current.recheck(); });
+        expect(fake.submit).toHaveBeenCalledTimes(1);
         expect(result.current.state.phase).toBe('ready');
         expect(openKindeOnlineFitnessRealm).toHaveBeenCalledTimes(2);
     });

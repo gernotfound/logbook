@@ -25,7 +25,7 @@ const account: KindeCandidateFitnessSnapshot = {
 function candidate(phase: 'ready' | 'closed') {
     return {
         state: phase === 'ready'
-            ? { phase, snapshot: account, view: {}, hasPendingJournal: false }
+            ? { phase, snapshot: account, view: {} }
             : { phase },
         submit: vi.fn().mockResolvedValue({ kind: 'cloud-acknowledged' }),
         captureEditWitness: () => phase === 'ready'
