@@ -82,6 +82,20 @@ describe('invite code', () => {
         expect(submitKindeHostedSignIn).toHaveBeenLastCalledWith(document, expect.any(Function), 'login');
     });
 
+    it.each([
+        ['richiesto', /Il codice non è più valido su questo dispositivo/],
+        ['altro', null],
+    ])('explains only the refusals it knows: %s', async (reason, message) => {
+        window.history.replaceState(null, '', '/?invito=' + reason);
+        backend(() => new Response(null, { status: 204 }));
+        render(<KindeAccountEntry identityOnly />);
+        if (message) expect((await screen.findByRole('alert')).textContent).toMatch(message);
+        else {
+            await screen.findByRole('button', { name: 'Accedi al tuo account' });
+            expect(screen.queryByRole('alert')).toBeNull();
+        }
+    });
+
     it('lets a person refused with the wrong credentials choose other ones', async () => {
         window.history.replaceState(null, '', '/?invito=non-associato');
         render(<KindeAccountEntry identityOnly />);

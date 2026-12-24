@@ -86,6 +86,17 @@ describe('Kinde candidate sleep UI', () => {
         }
     });
 
+    it('stores every phase of the night under its own field', async () => {
+        const { draft, realm } = fixture();
+        render(<KindeCandidateSleep realm={realm} chosenDate="2026-11-20" onChooseDate={vi.fn()} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Inserisci o riprendi sonno' }));
+        await screen.findByLabelText('Ore di sonno totali');
+        const fields = [['Ore di sonno totali', 'sleepHours', '07:30'], ['Sonno profondo', 'sleepDeep', '01:10'],
+            ['Sonno leggero', 'sleepLight', '04:20'], ['Sonno REM', 'sleepRem', '02:00'], ['Tempo sveglio', 'sleepAwake', '00:15']];
+        for (const [label, , value] of fields) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+        expect(vi.mocked(draft.write).mock.lastCall![0]).toEqual(Object.fromEntries(fields.map(([, field, value]) => [field, value])));
+    });
+
     it('hides all account sleep controls without ready consent and does not adopt guest data', () => {
         const { realm } = fixture();
         const closed = { ...realm, state: { phase: 'closed' } } as ReturnType<typeof useKindeCandidateFitnessLifecycle>;
@@ -106,6 +117,21 @@ describe('Kinde candidate sleep UI', () => {
         expect(draft.write).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Salva sonno' }));
         expect(realm.saveSleepDraft).not.toHaveBeenCalled();
+    });
+
+    it('returns to the day once the night is saved or its draft is deleted', async () => {
+        vi.mocked(useDialogStore.getState().showConfirm).mockReset().mockResolvedValue(true);
+        const { draft, realm } = fixture();
+        render(<SleepHarness realm={realm} />);
+        const press = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
+        for (const leave of ['Salva sonno', 'Elimina bozza', 'Chiudi e conserva bozza']) {
+            await press('Inserisci o riprendi sonno');
+            expect(screen.getByRole('region', { name: 'Bozza sonno account' })).toBeDefined();
+            await press(leave);
+            expect(screen.queryByRole('region', { name: 'Bozza sonno account' })).toBeNull();
+        }
+        expect(realm.saveSleepDraft).toHaveBeenCalledOnce();
+        expect(draft.discard).toHaveBeenCalledOnce();
     });
 
     describe('when something goes wrong', () => {

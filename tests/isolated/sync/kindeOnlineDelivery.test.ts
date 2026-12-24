@@ -773,6 +773,34 @@ describe('an interrupted save after a new login', () => {
         } finally { f.close(); }
     });
 
+    it('keeps the diary usable when the interrupted save no longer fits beside newer data', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            const recorded = (id: string) => ({ type: 'history.upsert' as const, workout: {
+                id, date, routineName: id, exercises: [{ id: 'e-' + id, exId: 'bench', sets: [], sessionNote: 'x'.repeat(450_000) }],
+            } });
+            await switchedAccount(f);
+            const first = firstPartySession(f, (_path, _init, response) => response);
+            const blocked: typeof fetch = (input, init) => String(input) === '/v1/sync/online/commit'
+                ? Promise.reject(Error('not delivered')) : first.send(input, init);
+            expect(await submitKindeOnlineDomainIntent({ ...first, send: blocked, expected: principal,
+                expectedBase: await editBase(f, 1), operation: recorded('phone') })).toEqual({ kind: 'pending' });
+            await onAnotherDevice(async () => {
+                expect(await submitKindeOnlineDomainIntent({ ...await login(f), expectedBase: await editBase(f, 1),
+                    operation: recorded('tablet') })).toEqual({ kind: 'acknowledged' });
+            });
+            const ids = async () => {
+                const state = await withKindeOnlineFitnessReadiness(await login(f), async ({ snapshot }) => snapshot);
+                if (state.kind !== 'ready') return state;
+                return state.value.data.history?.map(workout => workout.id);
+            };
+            expect(await ids()).toEqual(['tablet']);
+            expect(await ids()).toEqual(['tablet']);
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+        } finally { warned.mockRestore(); f.close(); }
+    });
+
     it('delivers the interrupted save once and accepts a later change', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {

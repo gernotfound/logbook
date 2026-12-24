@@ -20,7 +20,7 @@ export function accountRealm(data: Partial<UserData>, methods: Record<string, un
                 data,
             },
         },
-        captureEditWitness: () => ({ isCurrent: () => current }),
+        captureEditWitness: () => ({ owner: 'user:k_' + 'X'.repeat(43), isCurrent: () => current }),
         submit,
         ...methods,
     } as unknown as Realm;

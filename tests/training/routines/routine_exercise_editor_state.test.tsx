@@ -46,6 +46,19 @@ describe('routine exercise editor state', () => {
         expect(result.current.routineExercises[1]).toEqual(original[1]);
     });
 
+    it('keeps the valid target while a number is incomplete, and accepts no rest at all', () => {
+        const { result } = renderHook(() => useRoutineExerciseEditor(structuredClone(original)));
+        act(() => result.current.handleUpdateReps(1, 'minReps', '8.5'));
+        act(() => result.current.handleUpdateReps(1, 'minReps', '8e2'));
+        expect(result.current.routineExercises[1].minReps).toBe(6);
+        act(() => result.current.handleUpdateSetPlanField(0, 0, 'segmentCount', '4.5'));
+        act(() => result.current.handleUpdateSetPlanField(0, 0, 'restSeconds', '0'));
+        expect(result.current.routineExercises[0].setPlans?.[0]).toEqual({ technique: 'dropset', segmentCount: 3, restSeconds: 0 });
+        act(() => result.current.handleUpdateSetPlanField(0, 0, 'restSeconds', '-5'));
+        act(() => result.current.handleUpdateSetPlanField(0, 0, 'segmentCount', '0'));
+        expect(result.current.routineExercises[0].setPlans?.[0]).toEqual({ technique: 'dropset' });
+    });
+
     it('updates exercise metadata, positions and removal without mutating the original draft', () => {
         const input = structuredClone(original);
         const { result } = renderHook(() => useRoutineExerciseEditor(input));
