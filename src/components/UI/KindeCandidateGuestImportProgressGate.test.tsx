@@ -228,6 +228,24 @@ describe('Kinde candidate guest import progress gate', () => {
         expect(unlockVaultForOwner).not.toHaveBeenCalled();
     });
 
+    it('keeps the diary mounted when the user returns after its first archive was created here', async () => {
+        mount(undefined, undefined, true);
+        const editor = await screen.findByText('Editor fitness account');
+        await set('logbook:v2:' + OWNER, 'tlb-sealed:v1:first-account-archive');
+        for (const event of ['focus', 'pageshow']) {
+            act(() => { window.dispatchEvent(new Event(event)); });
+            expect(editor.isConnected).toBe(true);
+            await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+            expect(editor.isConnected).toBe(true);
+        }
+        expect(unlockVaultForOwner).not.toHaveBeenCalled();
+        // The repeated check still closes the diary over a guest copy.
+        await set(GUEST_KEY, 'tlb-sealed:v1:late-guest');
+        act(() => { window.dispatchEvent(new Event('focus')); });
+        expect(await screen.findByText(/Sul dispositivo esiste ancora un archivio ospite/)).toBeTruthy();
+        expect(editor.isConnected).toBe(false);
+    });
+
     it('fails closed on unreadable owner bytes without creating a fresh account', async () => {
         const original = 'tlb-sealed:v1:unreadable-owner';
         await set('logbook:v2:' + OWNER, original);

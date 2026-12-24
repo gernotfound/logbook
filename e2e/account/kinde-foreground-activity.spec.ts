@@ -57,6 +57,9 @@ test('records a trusted candidate interaction once per session across identity r
         await renewFirstSession();
         await expect(first.locator('.kinde-candidate-app')).toHaveCount(0);
         expect(receipts()).toBe(receiptsBeforeRotation);
+        // The rotation starts its own check: an event during it is covered by
+        // that read and sends no further request for refresh() to observe.
+        await expect(ready).toBeVisible();
         await refresh();
         expect(await observe()).toEqual({ outcome: 'observed' });
         expect(requests).toEqual(['{}', '{}']);
