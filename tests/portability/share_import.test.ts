@@ -1,23 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { Exporter } from '../../../src/lib/export';
-import { createBackup } from '../../../src/lib/backup';
-import { useAppStore } from '../../../src/store/useAppStore';
-import { useDialogStore } from '../../../src/store/useDialogStore';
-import { readLocal } from '../../../src/lib/sync/localRepository';
-import type { UserData } from '../../../src/types';
+import { Exporter } from '../../src/lib/export';
+import { createBackup } from '../../src/lib/backup';
+import { useAppStore } from '../../src/store/useAppStore';
+import { useDialogStore } from '../../src/store/useDialogStore';
+import { readLocal } from '../../src/lib/sync/localRepository';
+import type { UserData } from '../../src/types';
 
-vi.mock('../../../src/store/useAppStore', () => ({
+vi.mock('../../src/store/useAppStore', () => ({
     useAppStore: {
         getState: vi.fn(),
     }
 }));
 
-vi.mock('../../../src/lib/sync/localRepository', () => ({
+vi.mock('../../src/lib/sync/localRepository', () => ({
     readLocal: vi.fn(),
 }));
 
-vi.mock('../../../src/lib/sync/session', async () => {
-    const actual = await vi.importActual('../../../src/lib/sync/session');
+vi.mock('../../src/lib/sync/session', async () => {
+    const actual = await vi.importActual('../../src/lib/sync/session');
     return {
         ...actual,
         captureSession: () => ({ owner: 'user:my_user_id', epoch: 0 }),
@@ -32,7 +32,7 @@ const sharePayload = (userData: Record<string, unknown>) => ({
     userData,
 });
 
-describe('Adversarial Import/Export Logic', () => {
+describe('import of shared routines and exercises', () => {
     let saveUserDataMock: any;
     let mockUserData: UserData;
 

@@ -41,13 +41,7 @@ import {
     getNextScheduledRoutine,
 } from './calc/planning';
 
-export {
-    formatSleepTime,
-    parseSleepInput,
-    isSleepTimeValid,
-
-    normalizeStem
-};
+export { normalizeStem };
 
 export const Logic = {
     // Constants

@@ -6,6 +6,7 @@ import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 import { createDefaultNutritionPlanning } from '../../../src/lib/nutritionDefaults';
 import { readLocal } from '../../../src/lib/sync/localRepository';
 import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
+import { idbStore } from '../../setup';
 
 describe('R3: Zustand saveUserData Error Rejection & Debouncing Suite', () => {
     const mockUserData1: UserData = {
@@ -196,5 +197,42 @@ describe('R3: Zustand saveUserData Error Rejection & Debouncing Suite', () => {
             expect((await readLocal('guest'))?.data.profile?.height).toBe('180');
         });
 
+        it('rejects every grouped save and keeps the previous data when the device refuses the write', async () => {
+            const first = useAppStore.getState().saveUserData(mockUserData1);
+            await vi.advanceTimersByTimeAsync(1100);
+            await first;
+            const key = 'logbook:v2:guest';
+            const previous = idbStore[key];
+            const refused = new Error('Device storage full');
+            Object.defineProperty(idbStore, key, {
+                configurable: true, enumerable: true, get: () => previous, set: () => { throw refused; },
+            });
+            try {
+                const calls = Promise.allSettled([mockUserData2, mockUserData3].map(data => useAppStore.getState().saveUserData(data)));
+                await vi.advanceTimersByTimeAsync(1100);
+                expect(await calls).toEqual([{ status: 'rejected', reason: refused }, { status: 'rejected', reason: refused }]);
+                expect(useAppStore.getState()).toMatchObject({ saveError: refused.message, syncHealth: 'failed', syncing: false });
+            } finally {
+                delete idbStore[key];
+                idbStore[key] = previous;
+            }
+            expect((await readLocal('guest'))?.data.profile?.height).toBe('175');
+        });
+
+        it('cancels a pending save on exit, without showing the data again later', async () => {
+            const pending = Promise.allSettled([useAppStore.getState().saveUserData(mockUserData1)]);
+            await vi.advanceTimersByTimeAsync(500);
+            useAppStore.getState().resetStore();
+            await vi.advanceTimersByTimeAsync(1500);
+            expect((await pending)[0].status).toBe('rejected');
+            expect(useAppStore.getState()).toMatchObject({ userData: null, syncing: false });
+        });
+
+        it('keeps the workout in progress when other data arrive', () => {
+            const localWorkout = { id: 'live', exercises: [{ id: 'one', exId: 'ex1', sessionNote: '', sets: [{ id: 's1', kg: '90', reps: '8' }] }] };
+            useAppStore.setState({ localWorkout, dataOwner: 'guest' });
+            useAppStore.getState().setUserData({ ...mockUserData1, activeWorkout: null });
+            expect(useAppStore.getState().localWorkout).toEqual(localWorkout);
+        });
     });
 });
