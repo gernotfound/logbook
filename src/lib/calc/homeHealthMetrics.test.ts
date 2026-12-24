@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { NutritionDay } from '../../types';
-import { calculateHomeWeightSeries, selectLatestHomeMeasurements, summarizeHomeNutrition } from './homeHealthMetrics';
+import { buildHomeWeightChart, calculateHomeWeightSeries, selectLatestHomeMeasurements, summarizeHomeNutrition } from './homeHealthMetrics';
 
 const day = (date: string, weight?: string, bf?: string): NutritionDay => ({
     date, kcal: 0, carbs: 0, pro: 0, fat: 0, weight, bf,
@@ -59,5 +59,32 @@ describe('Home health metrics selectors', () => {
             kcalTarget: 0, userWeight: 79.5, bf: '18.5',
         });
         expect(summarizeHomeNutrition(today, { normocalorica: { kcal: Number.POSITIVE_INFINITY } }, latest).kcalTarget).toBe(0);
+    });
+
+    it('never shows a change from fewer than two weights, nor a week without weights', () => {
+        const series = (weights: Record<string, string>, period: '30d' | '180d' = '30d') => calculateHomeWeightSeries(
+            Object.fromEntries(Object.entries(weights).map(([date, weight]) => [date, day(date, weight)])), period, '2026-10-10').stats;
+        expect(series({})).toMatchObject({ hasDataInPeriod: false, firstWeight: null, latestWeight: null, minWeight: null, maxWeight: null, weightDelta: null, recentWeeklyAverages: [] });
+        expect(series({ '2026-10-10': '80' })).toMatchObject({ firstWeight: 80, latestWeight: 80, weightDelta: null });
+        const averages = series({ '2026-08-24': '90', '2026-08-31': '86', '2026-09-07': '85', '2026-09-21': '84', '2026-10-05': '82', '2026-10-06': '84' }, '180d').recentWeeklyAverages;
+        expect(averages.map(point => point.averageWeightKg)).toEqual([86, 85, 84, 83]);
+    });
+
+    it('adds the year to the chart only when the period is longer than six months', () => {
+        const chart = (period: '7d' | '365d') => buildHomeWeightChart(calculateHomeWeightSeries({ '2026-10-10': day('2026-10-10', '80') }, period, '2026-10-10'));
+        expect(chart('7d').labels.at(-1)).toBe('10/10');
+        expect(chart('365d').labels.at(-1)).toBe('10/10/26');
+        expect(chart('7d').datasets[0].data).toEqual([null, null, null, null, null, null, 80]);
+    });
+
+    it('shows what was eaten today, and body fat from today first, with its origin', () => {
+        const latest = selectLatestHomeMeasurements({ '2026-10-09': day('2026-10-09', undefined, '18,5') });
+        const today = { ...day('2026-10-10', '80', '17'), kcal: 2100, carbs: 250, pro: 150, fat: 60, bfProvenance: undefined };
+        expect(summarizeHomeNutrition(today, undefined, latest)).toEqual({
+            kcalEaten: 2100, carbs: 250, pro: 150, fat: 60, kcalTarget: 0, userWeight: 80, bf: '17.0', bfSource: 'Origine non disponibile',
+        });
+        expect(summarizeHomeNutrition(undefined, { weight: 72 }, selectLatestHomeMeasurements({}))).toEqual({
+            kcalEaten: 0, carbs: 0, pro: 0, fat: 0, kcalTarget: 0, userWeight: 72, bf: '--', bfSource: null,
+        });
     });
 });

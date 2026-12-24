@@ -43,6 +43,18 @@ describe('completed workout to reusable routine', () => {
         ]);
     });
 
+    it('does not extend the technique of one set to the whole exercise', () => {
+        const hold = { technique: 'isometry' as const, id: 'iso', kg: '20', reps: '', time: '30' };
+        const drop = { technique: 'dropset' as const, id: 'drop', kg: '15', reps: '4' };
+        const workout: WorkoutSession = { exercises: [
+            { exId: 'one-hold', sessionNote: '', sets: [{ id: 'a', kg: '20', reps: '8' }, { id: 'b', kg: '20', reps: '8', segments: [hold] }] },
+            { exId: 'hold-and-drop', sessionNote: '', sets: [{ id: 'a', kg: '20', reps: '8', segments: [hold, drop] }] },
+        ] };
+        const [first, second] = routineFromWorkout(workout, 'r', 'Una').exercises;
+        expect(first).toEqual({ exId: 'one-hold', setsCount: 2, minReps: 8, maxReps: 8 });
+        expect(second).toEqual({ exId: 'hold-and-drop', setsCount: 1, minReps: 8, maxReps: 8 });
+    });
+
     it('preserves representable advanced set plans in their original order', () => {
         const workout: WorkoutSession = { exercises: [{ exId: 'press', sessionNote: '', sets: [
             { id: 'a', kg: '70', reps: '8', technique: 'rest_pause', segments: [
