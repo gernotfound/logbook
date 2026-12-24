@@ -57,15 +57,7 @@ export const NutritionPlanningSchema = z.object({
     offMacros: optionalMacroRatio,
     notes: safeOptionalString(),
     normocalorica: PartialMacroTargetSchema.optional().catch(undefined),
-}).passthrough().transform(({
-    totalKcal: _retiredTotalKcal,
-    lockedMacro: _retiredLockedMacro,
-    chartPeriod: _retiredChartPeriod,
-    carbsPerKg: _retiredCarbsPerKg,
-    proPerKg: _retiredProPerKg,
-    fatPerKg: _retiredFatPerKg,
-    ...planning
-}) => planning).catch(() => {
+}).passthrough().catch(() => {
     return {};
 }).default({});
 
@@ -219,9 +211,8 @@ export const NutritionDaySchema = z.object({
     stepsCapturedAt: z.number().finite().nonnegative().optional().catch(undefined),
     cardioSessions: z.unknown().transform(sanitizeCardioSessions).default([]),
 }).passthrough().transform((day) => {
-    const { hips: _unsupportedHips, ...canonicalDay } = day;
-    if (canonicalDay.steps !== undefined) return canonicalDay;
-    const { stepsSource: _source, stepsCapturedAt: _capturedAt, ...withoutStepMetadata } = canonicalDay;
+    if (day.steps !== undefined) return day;
+    const { stepsSource: _source, stepsCapturedAt: _capturedAt, ...withoutStepMetadata } = day;
     return withoutStepMetadata;
 }).catch(() => {
     return { date: '', kcal: 0, carbs: 0, pro: 0, fat: 0, meals: [], supplementsIntake: [], cardioSessions: [] };

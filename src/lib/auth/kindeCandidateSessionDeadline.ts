@@ -5,10 +5,8 @@ export type KindeSessionDeadline = Readonly<{
     requestMonotonicMs: number;
 }>;
 
-export function isKindeSessionDeadlineCurrent(
-    proof: KindeSessionDeadline, replicaLeaseUntilMs = proof.expiresAtMs,
-): boolean {
-    const deadline = Math.min(proof.expiresAtMs, replicaLeaseUntilMs);
+export function isKindeSessionDeadlineCurrent(proof: KindeSessionDeadline): boolean {
+    const deadline = proof.expiresAtMs;
     const wallElapsed = Date.now() - proof.requestWallMs;
     const monotonicElapsed = performance.now() - proof.requestMonotonicMs;
     if (!Number.isSafeInteger(deadline) || !Number.isFinite(wallElapsed) || wallElapsed < 0

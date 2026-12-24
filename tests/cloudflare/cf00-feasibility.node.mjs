@@ -8,8 +8,8 @@ import { commitSyntheticBatch, prepareFixture, readReceipt, readSyntheticState }
 import worker, { PasswordProbe } from '../../cloudflare/cf00/probe-worker.mjs';
 import { calculateCapacity, formatCapacityTable, FREE_LIMITS_2026_12_01, estimateMonthlyAccountFlows, estimateFullScanSensitivity } from '../../scripts/cf00-capacity-model.mjs';
 import { applyCurrentD1Schema } from './current-d1-schema.mjs';
-import { readDocumentPage, readReplicaControl, readReceiptState } from '../../cloudflare/api/d1-document-store.mjs';
-import { readReplicaMutationReceipt, readPublicCheckpointClock } from '../../cloudflare/api/replica-maintenance.mjs';
+import { readDocumentPage, readReplicaControl, readReceiptState } from './retired-document-store.mjs';
+import { readReplicaMutationReceipt, readPublicCheckpointClock } from './retired-replica-maintenance.mjs';
 
 class LocalD1Statement {
   constructor(db, sql, bindings = []) { this.db = db; this.sql = sql; this.bindings = bindings; }

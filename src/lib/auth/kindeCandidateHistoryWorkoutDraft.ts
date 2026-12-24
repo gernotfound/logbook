@@ -3,9 +3,7 @@ import {
 } from '../workoutSessionPreparation';
 import type { UserData, WorkoutSession } from '../../types';
 import { requireDate, requireId } from '../sync/domainOperations/validation';
-import { requiredUpdateRecoveryRegistry } from '../sync/requiredUpdateRecovery';
 import { equivalentWorkoutSnapshot } from '../sync/workoutSnapshotEquality';
-import { draftRegistry } from '../utils/draftRegistry';
 import { parseManualDuration } from '../utils/duration';
 import { z } from '../zod';
 import { KindeDraftConflictError, KindeDraftDiscarded, openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
@@ -49,7 +47,7 @@ export async function openKindeCandidateHistoryWorkoutDraft({
     workoutId?: string;
 }): Promise<KindeCatalogDraftController<KindeHistoryWorkoutDraft>> {
     const requested = workoutId ? history?.find(workout => workout.id === workoutId) : undefined;
-    if (resolveAttempt && workoutId !== undefined && !requested) throw new Error('Seduta dello storico non disponibile.');
+    if (workoutId !== undefined && !requested) throw new Error('Seduta dello storico non disponibile.');
     const observed = (source: WorkoutSession): StoredHistoryDraft => ({
         version: 1, submitted: false, expected: source,
         edit: {
@@ -74,7 +72,7 @@ export async function openKindeCandidateHistoryWorkoutDraft({
     });
     try {
         let draft = device.current();
-        if (verifyDraftView && !draft.submitted) {
+        if (!draft.submitted) {
             const diverged = !draft.evidenceOnly && !matchesBasis(draft, history);
             const onlineRetained = draft.onlineRetained?.filter(record => matchesBasis(record, history));
             if (diverged || onlineRetained?.length !== draft.onlineRetained?.length) {
@@ -88,7 +86,7 @@ export async function openKindeCandidateHistoryWorkoutDraft({
             }
         }
         const diverges = (record: StoredHistoryDraft) => !record.evidenceOnly && !matchesBasis(record, history);
-        const showCurrent = !!resolveAttempt && !draft.submitted && (draft.evidenceOnly || diverges(draft));
+        const showCurrent = !draft.submitted && (draft.evidenceOnly || diverges(draft));
         if (workoutId !== undefined && draft.expected.id !== workoutId && !showCurrent) {
             throw new Error('Riprendi prima la bozza dello storico già presente.');
         }
@@ -99,35 +97,25 @@ export async function openKindeCandidateHistoryWorkoutDraft({
             if (stale) throw new Error('La seduta originale è cambiata. Copia sul dispositivo conservata.');
             return device.editable();
         };
-        const verify = () => { device.current(); };
-        draftRegistry.register(verify);
-        const unregisterRecovery = requiredUpdateRecoveryRegistry.register(verify);
-        const close = () => {
-            draftRegistry.unregister(verify);
-            unregisterRecovery();
-            device.close();
-        };
-        const discard = () => { device.discard(); close(); };
         return {
             handle: {
                 initial: { ...structuredClone(current.edit), stale, submitted: current.submitted },
-                hasRetainedInput: !!resolveAttempt && Boolean(draft.onlineRetained?.length || (showCurrent && existing)),
+                hasRetainedInput: Boolean(draft.onlineRetained?.length || (showCurrent && existing)),
                 write: ({ workout, ratings }) => {
                     const active = editable();
                     const edit = { workout, ratings };
-                    if (!resolveAttempt) { device.persist({ ...active, edit }); return; }
                     const diverged = diverges(active);
                     const retained = [...(active.onlineRetained ?? [])];
                     const basis = active.evidenceOnly || diverged ? current : active;
                     device.persist({ version: 1, expected: basis.expected, edit, submitted: false,
                         ...(retained.length ? { onlineRetained: retained } : {}) });
                 },
-                discard,
-                close,
+                discard: device.discard,
+                close: device.close,
             },
             prepare: () => {
                 const draft = editable();
-                if (resolveAttempt && (draft.evidenceOnly || diverges(draft))) {
+                if (draft.evidenceOnly || diverges(draft)) {
                     throw new KindeDraftConflictError('La seduta originale è cambiata. Copia sul dispositivo conservata.');
                 }
                 const { workout, ratings } = draft.edit;
@@ -139,12 +127,11 @@ export async function openKindeCandidateHistoryWorkoutDraft({
                 const id = requireId(draft.expected.id, 'Seduta nello storico');
                 const edited = prepareHistoricalWorkoutForSave(workout, id, ratings, ratings.water, duration);
                 requireDate(edited.date ?? '');
-                const prepared = device.prepareCommit(draft, { type: 'history.upsert', workout: edited }, envelope => {
+                return device.prepareCommit(draft, { type: 'history.upsert', workout: edited }, envelope => {
                     if (!matchesBasis(draft, envelope.data.history)) {
                         throw new KindeDraftConflictError('La seduta originale è cambiata. Copia sul dispositivo conservata.');
                     }
                 });
-                return { ...prepared, clearAfterCommit: () => { prepared.clearAfterCommit(); close(); } };
             },
         };
     } catch (error) {

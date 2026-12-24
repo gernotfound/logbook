@@ -95,7 +95,7 @@ async function withKindeOnlineScope<T>(
             if (editorBase && scope.sessionWitness !== editorBase.sessionWitness) throw new KindeCandidateBoundaryError();
             // Reject unsupported local account formats before obtaining a cloud
             // key or invoking any fitness/guest writer. The shared vault is
-            // still used for key provisioning, not legacy archive adoption.
+            // still used for key provisioning.
             const existing = await getArchiveRecord<unknown>(owner);
             requireOnline(scope.current);
             if (existing !== undefined) parseOnlineRecoveryArchive(existing, scope);

@@ -201,7 +201,7 @@ describe('Empirical Challenger: DomainParsers malformed-input stress suite', () 
             expect(parsed[1].progressionMode).toBeUndefined();
         });
 
-        it('3.8: parseSupplements & parseNutritionPlanning handle nested ratios, boosts and unsupported pre-launch fields', () => {
+        it('3.8: parseSupplements & parseNutritionPlanning handle nested ratios and boosts', () => {
             const rawSupplements = [
                 { id: 's1', name: 'Vitamina D3', unit: 'UI', target: '2000', portion: '1000' }
             ];
@@ -214,7 +214,6 @@ describe('Empirical Challenger: DomainParsers malformed-input stress suite', () 
                 onDaysCount: '4',
                 avgMacros: { carbsPerKg: '4.0', proPerKg: '2.2', fatPerKg: '1.0' },
                 onBoost: { carbsPercent: '20', proPercent: '0', fatPercent: '-10' },
-                lockedMacro: 'carbs',
                 normocalorica: { kcal: '2500', carbs: '300', pro: '160', fat: '70' }
             };
 
@@ -225,7 +224,6 @@ describe('Empirical Challenger: DomainParsers malformed-input stress suite', () 
             expect(parsedPlanning.avgMacros?.carbsPerKg).toBe(4);
             expect(parsedPlanning.onBoost?.carbsPercent).toBe(20);
             expect(parsedPlanning.onBoost?.fatPercent).toBe(-10);
-            expect(parsedPlanning).not.toHaveProperty('lockedMacro');
             expect(parsedPlanning.normocalorica?.kcal).toBe(2500);
         });
 

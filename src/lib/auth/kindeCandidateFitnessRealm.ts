@@ -324,7 +324,7 @@ export async function openKindeOnlineFitnessRealm({
         await load();
 
         // The public identity-only entry has no fitness realm. Once the candidate
-        // opens, its owner vault is independent of the legacy Zustand session;
+        // opens, its owner vault is independent of the guest Zustand session;
         // a PWA reload must prove the archived ciphertext is still readable.
         releaseReloadGuard = registerKindeCandidateReloadGuard({
             current: () => !busy && !closed && permitted(),
@@ -420,7 +420,6 @@ export async function openKindeOnlineFitnessRealm({
         busy = true;
         try {
             const draftCurrent = () => viewPermitted() && !needsReconciliation;
-            const scope: KindeDraftScope = { owner, revision: principal.healthConsentRevision, permitted: draftCurrent };
             const withVerifiedDraftView = async <T>(visit: (ready: {
                 inspectDraftAttempt: (name: string, marker: OnlineDraftAttempt) => Promise<OnlineDraftAttemptState>;
             }) => Promise<T>) => {
@@ -439,8 +438,8 @@ export async function openKindeOnlineFitnessRealm({
                 if (result.kind !== 'ready' || !draftCurrent() || readiness !== proof) throw new KindeCandidateBoundaryError();
                 return result.value;
             };
-            scope.verifyDraftView = () => withVerifiedDraftView(async () => {});
-            scope.resolveAttempt = async (name, marker, freshlyLoaded) => {
+            const verifyDraftView = () => withVerifiedDraftView(async () => {});
+            const resolveAttempt: KindeDraftScope['resolveAttempt'] = async (name, marker, freshlyLoaded) => {
                 if (!freshlyLoaded) return withVerifiedDraftView(ready => ready.inspectDraftAttempt(name, marker));
                 const proof = readiness;
                 const observed = visible;
@@ -456,6 +455,8 @@ export async function openKindeOnlineFitnessRealm({
                     return result;
                 } finally { grant.release(); }
             };
+            const scope: KindeDraftScope = { owner, revision: principal.healthConsentRevision,
+                permitted: draftCurrent, verifyDraftView, resolveAttempt };
             let opened: C;
             try {
                 opened = await create(visible.data, scope);

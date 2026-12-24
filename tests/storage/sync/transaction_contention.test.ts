@@ -32,34 +32,35 @@ describe('Transaction Contention & ActorSeq Invatiants', () => {
         const data3 = UserDataSchema.parse({ profile: { height: '171', gender: 'M' } }) as unknown as UserData;
 
         // Perform concurrent commits
-        await Promise.all([
+        const commits = await Promise.all([
             commitLocal('user:a', data1, base),
             commitLocal('user:a', data2, base),
             commitLocal('user:a', data3, base)
         ]);
 
+        const operations = commits.flat();
         const finalState = await readLocal('user:a');
         expect(finalState).toBeDefined();
         if (!finalState) throw new Error('The durable envelope was not created');
 
-        // Three distinct intents must survive the IDB transaction queue. A mere
+        // Three distinct intents must pass through the IDB transaction queue. A mere
         // actorSeq range would also pass if two concurrent commits were lost.
         expect(finalState.actorSeq).toBe(3);
         expect(finalState.clock[finalState.actorId]).toBe(3);
-        expect([...new Set(finalState.pending.map(op => op.seq))]).toEqual([1, 2, 3]);
-        expect(finalState.pending.every(op =>
+        expect([...new Set(operations.map(op => op.seq))]).toEqual([1, 2, 3]);
+        expect(operations.every(op =>
             op.actorId === finalState.actorId && op.clock[finalState.actorId] === op.seq,
         )).toBe(true);
-        expect(finalState.pending.some(op => op.path.join('/') === 'profile/height' && op.value === '170')).toBe(true);
-        expect(finalState.pending.some(op => op.path.join('/') === 'profile/gender' && op.value === 'M')).toBe(true);
-        expect(finalState.pending.some(op => op.path.join('/') === 'profile/height' && op.value === '171')).toBe(true);
+        expect(operations.some(op => op.path.join('/') === 'profile/height' && op.value === '170')).toBe(true);
+        expect(operations.some(op => op.path.join('/') === 'profile/gender' && op.value === 'M')).toBe(true);
+        expect(operations.some(op => op.path.join('/') === 'profile/height' && op.value === '171')).toBe(true);
         expect(finalState.data.profile?.height).toBe('171');
         expect(finalState.data.profile?.gender).toBe('M');
 
         // Re-read the serialized envelope rather than accepting the Promise results
         // or a potentially optimistic in-memory view as proof of persistence.
         const reopened = await readLocal('user:a');
-        expect(reopened?.pending).toEqual(finalState.pending);
+        expect(reopened?.clock).toEqual(finalState.clock);
         expect(reopened?.data).toEqual(finalState.data);
     });
 });

@@ -31,7 +31,7 @@ interface LocalEnvelopeV5 {
     revision: number;
     consentRevision?: number;
     // Owner-scoped closure evidence committed with the business mutation.
-    // Older V5 envelopes legitimately omit this field.
+    // Absent until the first workout is closed.
     lastClosedWorkoutId?: string;
     // Owner-local closure ledger fences snapshots from suspended old tabs.
     closedWorkoutIds?: string[];
