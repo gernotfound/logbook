@@ -26,6 +26,15 @@ Guest: consenso e revoca sono locali alla generazione del dispositivo. Account: 
 
 **Decisione PO 23/12/2026:** Privacy e Termini sono testi definitivi, versioni in `src/lib/legalVersions.ts`, senza segnaposto né indicazioni di bozza, in vigore dal 24 dicembre 2026; sostituisce il mandato del 16/12. Non esistono account: nessuna compatibilità, migrazione o rinnovo speciale. Le versioni precedenti non autorizzano accesso; client e Worker restano allineati. Non riscrivere prove già registrate, non eliminare account o dati senza mandato specifico. Per ogni versione successiva applicare il rinnovo non distruttivo sopra descritto. La versione definitiva dei testi non attesta revisione professionale, DPIA, adesione al DPA Kinde o GO per utenti reali, che restano da documentare. [Riconciliazione](../../docs/compliance/public-notice-runtime-reconciliation.md).
 
+**MUST (PO 24/12/2026 — versione o revisione):** non chiedere nuove accettazioni per modifiche che non toccano dati o diritti. Privacy e Termini restano due documenti, accettati in un'unica schermata; il consenso salute resta una scelta distinta (art. 7 e 9 GDPR).
+
+- **Sostanziale → nuova versione in `LEGAL_VERSIONS`, nuova accettazione:** nuove categorie di dati, finalità, basi giuridiche, destinatari, fornitori o trasferimenti; cambio del titolare; dati prima solo locali inviati online; conservazione più lunga; minore protezione; ambito più ampio del consenso salute; diritti ridotti o esercitati in modo diverso; nuovi obblighi, costi o requisiti di accesso nei Termini.
+- **Minore → stessa versione, `Revisione N del <data>` incrementata nelle coppie HTML/React:** correzioni, chiarimenti, riordino, descrizione di funzioni che non cambia quali dati si trattano, perché, dove, per quanto e con chi. Nessuna modifica a client, Worker o preflight.
+- **Nel dubbio è sostanziale.** La PR motiva la classificazione. Raggruppare le modifiche sostanziali in una sola versione; mai rimandare la correzione di un testo non più vero.
+- **Redazione:** descrivere dati, luoghi, destinatari, durate ed effetti per la persona, non il funzionamento tecnico delle singole funzioni. La prova di accettazione conserva versione e istante; il testo esatto si ricava da revisione e storia Git.
+
+Limite attuale: un account con consenso attivo e versione precedente può soltanto revocare; il rinnovo descritto sopra non è implementato. Realizzarlo prima di pubblicare una nuova versione con utenti reali. Fonti: [WP260 rev.01, parr. 29–31](https://www.edpb.europa.eu/system/files/2023-09/wp260rev01_en.pdf), [EDPB 05/2020, parr. 81, 84 e 110](https://www.edpb.europa.eu/documents/215_en).
+
 Fonti: `src/lib/guestHealthConsent.ts` (gate generazione e consenso guest), `src/lib/sync/guestJournalStatus.ts` (prova durevole). Per endpoint, ricevute, SQL e client Kinde leggere CF-05/06.
 
 ## Matrice sintetica delle autorizzazioni
