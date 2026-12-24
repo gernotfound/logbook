@@ -18,7 +18,7 @@ import { ownerUiPreferenceKey } from '../../../src/lib/uiPreferenceKeys';
 import { subscribeHealthConsent } from '../../../src/lib/healthConsent';
 const accountTabKey = ownerUiPreferenceKey('guest', LOCAL_STORAGE_ACTIVE_TAB);
 
-describe('R4: Tab Zod Schema & LocalStorage Fallback Resilience (ARCH-05)', () => {
+describe('Tab Zod Schema & LocalStorage Fallback Resilience (ARCH-05)', () => {
     beforeEach(() => {
         window.localStorage.clear();
         vi.clearAllMocks();

@@ -15,7 +15,7 @@ describe('PWA reload integration, accessibility and failures', () => {
   beforeEach(setupReloadPromptTest);
   afterEach(teardownReloadPromptTest);
 
-  test('R3: the global ReloadPrompt coexists with App and renders the update banner', async () => {
+  test('the global ReloadPrompt coexists with App and renders the update banner', async () => {
     vi.mocked(useRegisterSW).mockReturnValue({
       needRefresh: [true, mockSetNeedRefresh],
       offlineReady: [false, vi.fn()],

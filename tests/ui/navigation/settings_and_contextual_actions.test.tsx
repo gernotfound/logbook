@@ -10,7 +10,7 @@ import type { WorkoutSession } from '../../../src/types';
 describe('Settings and contextual UI actions', () => {
   beforeEach(() => { localStorage.clear(); });
 
-  describe('5. SettingsView CSV Export Button Location', () => {
+  describe('SettingsView CSV Export Button Location', () => {
     test('Esporta Dati CSV button is directly present in SettingsView', () => {
       renderWithProviders(<SettingsView />);
 
@@ -22,7 +22,7 @@ describe('Settings and contextual UI actions', () => {
     });
   });
 
-  describe('7. ContextMenu Integration (TrainingHistory, TrainingExercises, FoodItemRow)', () => {
+  describe('ContextMenu Integration (TrainingHistory, TrainingExercises, FoodItemRow)', () => {
     test('TrainingHistory ContextMenu provides "Vedi report", "Modifica allenamento" and "Elimina allenamento"', async () => {
       const mockHistory: WorkoutSession[] = [
         {

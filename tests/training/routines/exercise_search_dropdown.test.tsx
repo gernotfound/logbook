@@ -5,8 +5,8 @@ import { mockLibrary } from './exerciseSearchTestFixture';
 import { ExerciseSearchDropdown } from '../../../src/components/Training/ExerciseSearchDropdown';
 import type { ExerciseLibraryItem } from '../../../src/types';
 
-    describe('2. ExerciseSearchDropdown Component Interactions', () => {
-        it('2.1: Renders input with 16px font-size and Italian sentence case placeholder', () => {
+    describe('ExerciseSearchDropdown Component Interactions', () => {
+        it('Renders input with 16px font-size and Italian sentence case placeholder', () => {
             const onSelect = vi.fn();
             const { container } = render(
                 <ExerciseSearchDropdown
@@ -29,7 +29,7 @@ import type { ExerciseLibraryItem } from '../../../src/types';
             expect(screen.getByRole('combobox', { name: 'Cerca esercizio' })).toBeDefined();
         });
 
-        it('2.2: Focusing/clicking input opens floating dropdown list', () => {
+        it('Focusing/clicking input opens floating dropdown list', () => {
             const onSelect = vi.fn();
             const { container } = render(
                 <ExerciseSearchDropdown
@@ -47,7 +47,7 @@ import type { ExerciseLibraryItem } from '../../../src/types';
             expect(items.length).toBe(mockLibrary.length);
         });
 
-        it('2.3: Typing in input filters dropdown items in real-time', () => {
+        it('Typing in input filters dropdown items in real-time', () => {
             const onSelect = vi.fn();
             const { container } = render(
                 <ExerciseSearchDropdown
@@ -64,7 +64,7 @@ import type { ExerciseLibraryItem } from '../../../src/types';
             expect(items[0].textContent).toContain('Squat con Bilanciere');
         });
 
-        it('2.4: Renders tracking badges (Cardio, Tempo, Muscle category)', () => {
+        it('Renders tracking badges (Cardio, Tempo, Muscle category)', () => {
             const onSelect = vi.fn();
             const { container } = render(
                 <ExerciseSearchDropdown
@@ -82,7 +82,7 @@ import type { ExerciseLibraryItem } from '../../../src/types';
             expect(container.textContent).toContain('Dorso');
         });
 
-        it('2.5: Clicking an item calls onSelectExercise, clears input, and closes dropdown', () => {
+        it('Clicking an item calls onSelectExercise, clears input, and closes dropdown', () => {
             const onSelect = vi.fn();
             const { container } = render(
                 <ExerciseSearchDropdown
@@ -103,7 +103,7 @@ import type { ExerciseLibraryItem } from '../../../src/types';
             expect(container.querySelector('[role="listbox"]')).toBeNull();
         });
 
-        it('2.6: Clear button (✕) empties input and resets search', () => {
+        it('Clear button (✕) empties input and resets search', () => {
             const onSelect = vi.fn();
             const { container } = render(
                 <ExerciseSearchDropdown
@@ -143,7 +143,7 @@ import type { ExerciseLibraryItem } from '../../../src/types';
             expect(onSelect).not.toHaveBeenCalled();
         });
 
-        it('2.7: Keyboard navigation: ArrowDown, ArrowUp, Enter to select', () => {
+        it('Keyboard navigation: ArrowDown, ArrowUp, Enter to select', () => {
             const onSelect = vi.fn();
             const { container } = render(
                 <ExerciseSearchDropdown
@@ -166,7 +166,7 @@ import type { ExerciseLibraryItem } from '../../../src/types';
             expect(container.querySelector('[role="listbox"]')).toBeNull();
         });
 
-        it('2.8: Escape key closes the dropdown and blurs input', () => {
+        it('Escape key closes the dropdown and blurs input', () => {
             const onSelect = vi.fn();
             const { container } = render(
                 <ExerciseSearchDropdown
@@ -186,7 +186,7 @@ import type { ExerciseLibraryItem } from '../../../src/types';
             expect(document.activeElement).not.toBe(input);
         });
 
-        it('2.9: Clicking outside closes the dropdown', () => {
+        it('Clicking outside closes the dropdown', () => {
             const onSelect = vi.fn();
             const { container } = render(
                 <div>
@@ -208,7 +208,7 @@ import type { ExerciseLibraryItem } from '../../../src/types';
             expect(container.querySelector('[role="listbox"]')).toBeNull();
         });
 
-        it('2.10: Empty state message rendered when no matches found', () => {
+        it('Empty state message rendered when no matches found', () => {
             const onSelect = vi.fn();
             const { container } = render(
                 <ExerciseSearchDropdown
@@ -223,7 +223,7 @@ import type { ExerciseLibraryItem } from '../../../src/types';
             expect(container.textContent).toContain('Nessun esercizio trovato');
         });
 
-        it('2.11: ExcludeIds prop filters out specified exercises from dropdown', () => {
+        it('ExcludeIds prop filters out specified exercises from dropdown', () => {
             const onSelect = vi.fn();
             const { container } = render(
                 <ExerciseSearchDropdown
@@ -241,7 +241,7 @@ import type { ExerciseLibraryItem } from '../../../src/types';
             expect(container.textContent).not.toContain('Panca Piana Bilanciere');
             expect(container.textContent).not.toContain('Squat con Bilanciere');
         });
-        it('2.12: renders a bounded list and reveals the remaining results only on scroll', () => {
+        it('renders a bounded list and reveals the remaining results only on scroll', () => {
             const largeLibrary: ExerciseLibraryItem[] = Array.from({ length: 95 }, (_, index) => ({
                 id: `large-${index + 1}`,
                 name: index === 94 ? 'Speciale corpo libero' : `Esercizio ${String(index + 1).padStart(3, '0')}`,
@@ -275,7 +275,7 @@ import type { ExerciseLibraryItem } from '../../../src/types';
             expect(listbox.querySelectorAll('[role="option"]')).toHaveLength(40);
         });
 
-        it('2.13: keyboard wrap expands the list before referring to the last option', () => {
+        it('keyboard wrap expands the list before referring to the last option', () => {
             const largeLibrary: ExerciseLibraryItem[] = Array.from({ length: 95 }, (_, index) => ({
                 id: `key-${index + 1}`,
                 name: `Esercizio ${String(index + 1).padStart(3, '0')}`,
@@ -298,7 +298,7 @@ import type { ExerciseLibraryItem } from '../../../src/types';
             expect(onSelect).toHaveBeenCalledExactlyOnceWith('key-95');
         });
 
-        it('2.14: clears stale keyboard selection if the catalog changes while open', () => {
+        it('clears stale keyboard selection if the catalog changes while open', () => {
             const onSelect = vi.fn();
             const firstLibrary: ExerciseLibraryItem[] = [
                 { id: 'original-a', name: 'Alzate laterali', muscles: [], setsCount: 3, sets: [] },
@@ -328,7 +328,7 @@ import type { ExerciseLibraryItem } from '../../../src/types';
             expect(onSelect).toHaveBeenCalledExactlyOnceWith('replacement-a');
         });
 
-        it('2.15: clears stale keyboard selection when exclusions change without replacing the library', () => {
+        it('clears stale keyboard selection when exclusions change without replacing the library', () => {
             const onSelect = vi.fn();
             const { rerender } = render(
                 <ExerciseSearchDropdown library={mockLibrary} onSelectExercise={onSelect} />
@@ -347,7 +347,7 @@ import type { ExerciseLibraryItem } from '../../../src/types';
             fireEvent.keyDown(input, { key: 'Enter' });
             expect(onSelect).not.toHaveBeenCalled();
         });
-        it('2.16: retains a highlighted exercise identity when catalog results reorder', () => {
+        it('retains a highlighted exercise identity when catalog results reorder', () => {
             const original: ExerciseLibraryItem[] = [
                 { id: 'item-a', name: 'Alzate', muscles: [], setsCount: 3, sets: [] },
                 { id: 'item-b', name: 'Panca', muscles: [], setsCount: 3, sets: [] },
@@ -376,7 +376,7 @@ import type { ExerciseLibraryItem } from '../../../src/types';
             expect(onSelect).toHaveBeenCalledExactlyOnceWith('item-b');
         });
 
-        it('2.17: only the keyboard scrolls the list, to the highlighted exercise', () => {
+        it('only the keyboard scrolls the list, to the highlighted exercise', () => {
             const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
             const scrolled = vi.fn();
             Element.prototype.scrollIntoView = function (options) { scrolled((this as Element).id, options); };
@@ -393,7 +393,7 @@ import type { ExerciseLibraryItem } from '../../../src/types';
             }
         });
 
-        it('2.18: two searches on the same page control their own list', () => {
+        it('two searches on the same page control their own list', () => {
             render(<>
                 <ExerciseSearchDropdown library={mockLibrary} onSelectExercise={vi.fn()} placeholder="Cerca uno" />
                 <ExerciseSearchDropdown library={mockLibrary} onSelectExercise={vi.fn()} placeholder="Cerca due" />

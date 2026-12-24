@@ -123,6 +123,32 @@ it('an extra exercise starts with one empty set', () => {
         { id: expect.any(String), exId, sessionNote: '', sets: [set(expect.any(String))] })));
 });
 
+describe('reordering', () => {
+    beforeEach(() => { workout!.exercises.push(exercise('c', [set('c1', { time: '20', distance: '3.5' })], { sessionNote: 'nota' })); });
+
+    it('moves whole exercises, one change after the other', () => {
+        const [a, b, c] = workout!.exercises;
+        const edit = mount();
+        edit.reorderExercises(0, 2);
+        expect(workout!.exercises).toEqual([b, c, a]);
+        edit.reorderExercises(1, 0);
+        expect(workout!.exercises).toEqual([c, b, a]);
+        edit.moveExercise(0, 'down');
+        expect(ids()).toEqual(['b', 'c', 'a']);
+        edit.moveExercise(2, 'up');
+        expect(ids()).toEqual(['b', 'a', 'c']);
+    });
+
+    it('ignores moves outside the list', () => {
+        const edit = mount();
+        const before = workout;
+        edit.moveExercise(0, 'up');
+        edit.moveExercise(2, 'down');
+        for (const [from, to] of [[1, 1], [-1, 0], [3, 0], [0, 3]]) edit.reorderExercises(from, to);
+        expect(workout).toBe(before);
+    });
+});
+
 describe('removing the last set', () => {
     it('asks only when it holds data', async () => {
         const edit = mount();

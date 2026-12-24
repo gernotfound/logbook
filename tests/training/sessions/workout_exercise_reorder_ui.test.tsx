@@ -14,10 +14,10 @@ import { installWorkoutReorderFixture, mockLibrary } from './workoutReorderFixtu
 describe('Workout reorder UI, accordion and muscle summary', () => {
     beforeEach(installWorkoutReorderFixture);
 
-    describe('3. SessionExerciseCard UI Controls & Dynamic Muscle Badges', () => {
+    describe('SessionExerciseCard UI Controls & Dynamic Muscle Badges', () => {
         const dummyPast = [{ date: '2026-08-15', sets: [{ kg: '90', reps: '6' }], note: 'Buone sensazioni' }];
 
-        it('3.1: Position dropdown renders #N label, opens on click, and calls onMoveToPosition when a target is selected', () => {
+        it('Position dropdown renders #N label, opens on click, and calls onMoveToPosition when a target is selected', () => {
             const onMoveToPosition = vi.fn();
             const exItem = { id: 'se_1', exId: 'ex_bench', sets: [{ id: 's1', kg: '80', reps: '8' }], sessionNote: '' };
             const libDef = mockLibrary[0];
@@ -72,7 +72,7 @@ describe('Workout reorder UI, accordion and muscle summary', () => {
         });
 
 
-        it('3.3: Accordion omits unknown muscles and restores the real summary when the catalog definition arrives', () => {
+        it('Accordion omits unknown muscles and restores the real summary when the catalog definition arrives', () => {
             const cardProps = {
                 exItem: { id: 'se_deleted', exId: 'ex_deleted_id', sets: [], sessionNote: '' },
                 exIndex: 0,
@@ -113,7 +113,7 @@ describe('Workout reorder UI, accordion and muscle summary', () => {
             expect(container.textContent).not.toContain('Esercizio rimosso');
         });
 
-        it('3.4: memoized exercise card updates position controls and callbacks when props change', () => {
+        it('memoized exercise card updates position controls and callbacks when props change', () => {
             const exItem = { id: 'se_1', exId: 'ex_bench', sets: [], sessionNote: '' };
             const originalMove = vi.fn();
             const latestMove = vi.fn();
@@ -161,8 +161,21 @@ describe('Workout reorder UI, accordion and muscle summary', () => {
         });
     });
 
-    describe('4. TrainingSession View Integration & Accordion Synchronization', () => {
-        it('4.1: Moving an exercise updates its position in TrainingSession UI', async () => {
+    describe('TrainingSession View Integration & Accordion Synchronization', () => {
+        it('exercise names follow the archive, matched by exact id', () => {
+            const library = (first: string, second: string) => [{ ...mockLibrary[0], id: 'ex1', name: first }, { ...mockLibrary[0], id: 'ex10', name: second }];
+            const userData = { ...useAppStore.getState().userData!, library: library('Panca', 'Curl 45° & "Pro"') };
+            const { container } = renderWithReadyGuest(<TrainingSession />, {
+                userData,
+                localWorkout: { id: 'w', globalStartTime: 1, exercises: ['ex10', 'ex1', 'gone'].map(exId => ({ id: `se_${exId}`, exId, sessionNote: '', sets: [] })) },
+            });
+            const names = () => Array.from(container.querySelectorAll('h2'), heading => heading.textContent).slice(0, 3);
+            expect(names()).toEqual(['Curl 45° & "Pro"', 'Panca', 'Esercizio rimosso']);
+            act(() => { useAppStore.setState({ userData: { ...userData, library: library('Panca con fermo', 'Curl') } }); });
+            expect(names()).toEqual(['Curl', 'Panca con fermo', 'Esercizio rimosso']);
+        });
+
+        it('Moving an exercise updates its position in TrainingSession UI', async () => {
             const owner = captureSession().owner;
             const activeWorkout: WorkoutSession = {
                 id: 'ws_active_1',
@@ -213,7 +226,7 @@ describe('Workout reorder UI, accordion and muscle summary', () => {
             expect(state.localWorkout?.exercises[1].id).toBe('se_1');
         });
 
-        it('4.2: Accordion panel (Storico/Setup) index synchronizes when exercise is moved', async () => {
+        it('Accordion panel (Storico/Setup) index synchronizes when exercise is moved', async () => {
             const owner = captureSession().owner;
             const activeWorkout: WorkoutSession = {
                 id: 'ws_active_1',

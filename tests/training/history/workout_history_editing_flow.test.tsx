@@ -13,7 +13,7 @@ import type { WorkoutSession, TrainingSubTab } from '../../../src/types';
 describe('Historical workout editing flow', () => {
   beforeEach(() => { localStorage.clear(); });
 
-  describe('4. Historical Workout Editing Flow', () => {
+  describe('Historical Workout Editing Flow', () => {
     test('TrainingHistory renders edit button and triggers onEditWorkout callback', () => {
       let editedWorkout: WorkoutSession | null = null;
 

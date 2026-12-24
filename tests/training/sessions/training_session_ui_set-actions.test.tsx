@@ -7,7 +7,7 @@ import { setupTrainingSessionUiFixture } from './trainingSessionUiFixture';
 describe('set actions', () => {
     beforeEach(setupTrainingSessionUiFixture);
 
-    describe('R2: Set Button Layout & Functionality', () => {
+    describe('Set Button Layout & Functionality', () => {
         it('R2.1: Renders two side-by-side buttons for "Rimuovi serie" and "Aggiungi serie"', () => {
             const exItem = {
                 id: 'item_1',

@@ -12,12 +12,12 @@ import { UserDataSchema } from '../../../src/lib/schema';
 import { captureSession } from '../../../src/lib/sync/session';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 
-    describe('4. TrainingSession Ad-Hoc Extra Exercise Integration', () => {
+    describe('TrainingSession Ad-Hoc Extra Exercise Integration', () => {
         beforeEach(async () => {
             await prepareUnlockedTestArchive('guest');
         });
 
-        it('4.1: TrainingSession renders ExerciseSearchDropdown for extra exercises', async () => {
+        it('TrainingSession renders ExerciseSearchDropdown for extra exercises', async () => {
             const activeWorkout: WorkoutSession = {
                 id: 'w_test_1',
                 routineId: 'rot_push',

@@ -8,7 +8,7 @@ import { readLocal } from '../../../src/lib/sync/localRepository';
 import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
 import { idbStore } from '../../setup';
 
-describe('R3: Zustand saveUserData Error Rejection & Debouncing Suite', () => {
+describe('Zustand saveUserData Error Rejection & Debouncing Suite', () => {
     const mockUserData1: UserData = {
         profile: { height: '175' },
         library: [{ id: 'ex1', name: 'Bench Press', setsCount: 3, sets: [] }],

@@ -8,6 +8,8 @@ import { getRoutineDurationEstimates } from '../../../src/components/Training/se
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import type { WorkoutSession } from '../../../src/types';
 import { sessionSetHasMeaningfulData } from '../../../src/lib/workoutSetData';
+import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
+import { renderWithReadyGuest } from '../../setup';
 
 const baseExerciseProps = {
     exItem: {
@@ -65,7 +67,24 @@ function completedWorkout(
     };
 }
 
-describe('training session redesign', () => {
+describe('training session cards', () => {
+    it('shows the notes kept in the exercise archive when the setup is open', () => {
+        const { container } = render(<SessionExerciseCard {...baseExerciseProps} isSetupOpen libDef={{ ...baseExerciseProps.libDef, notes: 'Cuscino 3, presa prona' } as typeof baseExerciseProps.libDef} />);
+        expect(container.querySelector<HTMLInputElement>('#setup-session-exercise-1')?.defaultValue).toBe('Cuscino 3, presa prona');
+    });
+
+    it('derives the cardio speed from the saved distance and the new time', async () => {
+        await prepareUnlockedTestArchive('guest');
+        const onUpdateSet = vi.fn();
+        renderWithReadyGuest(<SessionExerciseCard {...baseExerciseProps} onUpdateSet={onUpdateSet}
+            libDef={{ ...baseExerciseProps.libDef, trackingType: 'cardio' } as unknown as typeof baseExerciseProps.libDef}
+            exItem={{ ...baseExerciseProps.exItem, sets: [{ id: 'set-1', kg: '', reps: '', time: '', distance: '3.5', speed: '' }] } as unknown as typeof baseExerciseProps.exItem} />);
+        const time = screen.getByPlaceholderText('es. 30');
+        fireEvent.change(time, { target: { value: '30' } });
+        fireEvent.blur(time);
+        expect(onUpdateSet.mock.calls).toEqual([[0, 'set-1', 'time', '30'], [0, 'set-1', 'speed', '7.00']]);
+    });
+
     it('keeps exercise cards collapsed initially and exposes real expansion state', () => {
         render(
             <SessionExerciseAccordion

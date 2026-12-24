@@ -12,8 +12,8 @@ import { installWorkoutReorderFixture } from './workoutReorderFixture';
 describe('Workout session identity and device snapshot integrity', () => {
     beforeEach(installWorkoutReorderFixture);
 
-    describe('1. Schema & Data Model: SessionExercise ID Stability', () => {
-        it('1.1: SessionExerciseSchema parses and preserves id', () => {
+    describe('Schema & Data Model: SessionExercise ID Stability', () => {
+        it('SessionExerciseSchema parses and preserves id', () => {
             const raw = {
                 id: 'se_12345',
                 exId: 'ex_bench',
@@ -25,7 +25,7 @@ describe('Workout session identity and device snapshot integrity', () => {
             expect(parsed.exId).toBe('ex_bench');
         });
 
-        it('1.2: SessionExerciseSchema gracefully handles missing id with undefined', () => {
+        it('SessionExerciseSchema gracefully handles missing id with undefined', () => {
             const raw = {
                 exId: 'ex_bench',
                 sessionNote: '',
@@ -36,7 +36,7 @@ describe('Workout session identity and device snapshot integrity', () => {
             expect(parsed.exId).toBe('ex_bench');
         });
 
-        it('1.3: startWorkout automatically generates stable id (se_...) for each exercise', async () => {
+        it('startWorkout automatically generates stable id (se_...) for each exercise', async () => {
             const owner = captureSession().owner;
             const initialData = UserDataSchema.parse(useAppStore.getState().userData);
             await initializeLocal(owner, initialData);
@@ -64,7 +64,7 @@ describe('Workout session identity and device snapshot integrity', () => {
             expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();
         });
 
-        it('1.4: addExtraExercise assigns new unique id (se_...)', async () => {
+        it('addExtraExercise assigns new unique id (se_...)', async () => {
             const owner = captureSession().owner;
             const initialWorkout: WorkoutSession = {
                 id: 'ws_1',
@@ -100,7 +100,7 @@ describe('Workout session identity and device snapshot integrity', () => {
             expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();
         });
 
-        it('1.5: startEditHistoricalWorkout ensures all exercises have id', async () => {
+        it('startEditHistoricalWorkout ensures all exercises have id', async () => {
             const historicalWorkout: WorkoutSession = {
                 id: 'w_hist_1',
                 date: '2026-08-10',

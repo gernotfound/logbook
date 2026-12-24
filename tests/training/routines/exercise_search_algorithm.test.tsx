@@ -3,21 +3,21 @@ import { mockLibrary } from './exerciseSearchTestFixture';
 import { normalizeStem } from '../../../src/lib/calc/searchNormalization';
 import { createExerciseLibrarySearcher, searchMuscles } from '../../../src/lib/calc/workout';
 
-    describe('1. createExerciseLibrarySearcher Algorithm & Typo Tolerance', () => {
-        it('1.1: Exact name matching returns exercise', () => {
+    describe('createExerciseLibrarySearcher Algorithm & Typo Tolerance', () => {
+        it('Exact name matching returns exercise', () => {
             const results = createExerciseLibrarySearcher(mockLibrary)('Panca Piana Bilanciere');
             expect(results.length).toBeGreaterThanOrEqual(1);
             expect(results[0].id).toBe('ex_bench');
         });
 
-        it('1.2: Substring matching is case-insensitive', () => {
+        it('Substring matching is case-insensitive', () => {
             const results = createExerciseLibrarySearcher(mockLibrary)('panca');
             expect(results.length).toBe(2);
             expect(results.map(r => r.id)).toContain('ex_bench');
             expect(results.map(r => r.id)).toContain('ex_incline');
         });
 
-        it('1.3: Fuzzy typo-tolerance matches misspelled exercise names', () => {
+        it('Fuzzy typo-tolerance matches misspelled exercise names', () => {
             // "pancca" -> Panca Piana Bilanciere / Panca Inclinata
             const typoPanca = createExerciseLibrarySearcher(mockLibrary)('pancca');
             expect(typoPanca.length).toBeGreaterThanOrEqual(1);
@@ -34,7 +34,7 @@ import { createExerciseLibrarySearcher, searchMuscles } from '../../../src/lib/c
             expect(typoTrazioni[0].id).toBe('ex_pullup');
         });
 
-        it('1.4: Search by Italian primary muscle group matches mapped exercises', () => {
+        it('Search by Italian primary muscle group matches mapped exercises', () => {
             // "petto" -> Panca Piana, Panca Inclinata
             const chestExercises = createExerciseLibrarySearcher(mockLibrary)('petto');
             expect(chestExercises.length).toBeGreaterThanOrEqual(2);
@@ -47,7 +47,7 @@ import { createExerciseLibrarySearcher, searchMuscles } from '../../../src/lib/c
             expect(backExercises.map(r => r.id)).toContain('ex_pullup');
         });
 
-        it('1.5: Search by Italian secondary muscle matches exercises', () => {
+        it('Search by Italian secondary muscle matches exercises', () => {
             // "bicipiti" -> Trazioni alla Sbarra (secondary muscle biceps)
             const bicepsExercises = createExerciseLibrarySearcher(mockLibrary)('bicipiti');
             expect(bicepsExercises.length).toBeGreaterThanOrEqual(1);
@@ -59,13 +59,13 @@ import { createExerciseLibrarySearcher, searchMuscles } from '../../../src/lib/c
             expect(tricepsExercises.map(r => r.id)).toContain('ex_bench');
         });
 
-        it('1.6: Multi-token combined search matches multiple criteria', () => {
+        it('Multi-token combined search matches multiple criteria', () => {
             const results = createExerciseLibrarySearcher(mockLibrary)('petto bilanciere');
             expect(results.length).toBeGreaterThanOrEqual(1);
             expect(results[0].id).toBe('ex_bench');
         });
 
-        it('1.7: Tracking type keyword search finds cardio and time exercises', () => {
+        it('Tracking type keyword search finds cardio and time exercises', () => {
             const cardioResults = createExerciseLibrarySearcher(mockLibrary)('cardio');
             expect(cardioResults.length).toBeGreaterThanOrEqual(1);
             expect(cardioResults.map(r => r.id)).toContain('ex_treadmill');
@@ -75,7 +75,7 @@ import { createExerciseLibrarySearcher, searchMuscles } from '../../../src/lib/c
             expect(timeResults.map(r => r.id)).toContain('ex_plank');
         });
 
-        it('1.8: Empty query returns full library sorted alphabetically', () => {
+        it('Empty query returns full library sorted alphabetically', () => {
             const results = createExerciseLibrarySearcher(mockLibrary)('');
             expect(results.length).toBe(mockLibrary.length);
             const names = results.map(r => r.name);
@@ -83,12 +83,12 @@ import { createExerciseLibrarySearcher, searchMuscles } from '../../../src/lib/c
             expect(names).toEqual(sortedNames);
         });
 
-        it('1.9: Regex metacharacters are literal and never match unknown exercises', () => {
+        it('Regex metacharacters are literal and never match unknown exercises', () => {
             const results = createExerciseLibrarySearcher(mockLibrary)('.*+?^${}()|[]\\');
             expect(results).toEqual([]);
         });
 
-        it('1.10: Empty library or non-array returns empty array safely', () => {
+        it('Empty library or non-array returns empty array safely', () => {
             expect(createExerciseLibrarySearcher([])('panca')).toEqual([]);
             expect(createExerciseLibrarySearcher(null as any)('panca')).toEqual([]);
             expect(createExerciseLibrarySearcher(undefined as any)('panca')).toEqual([]);
@@ -119,7 +119,7 @@ import { createExerciseLibrarySearcher, searchMuscles } from '../../../src/lib/c
             expect(searchMuscles(query)).toEqual([]);
         });
 
-        it('1.11: normalizeStem helper handles Italian muscle suffixes properly', () => {
+        it('normalizeStem helper handles Italian muscle suffixes properly', () => {
             expect(normalizeStem('pettorali')).toBe('petto');
             expect(normalizeStem('deltoidi')).toBe('deltoid');
             expect(normalizeStem('bicipiti')).toBe('bicipit');
