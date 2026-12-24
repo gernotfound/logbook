@@ -4,6 +4,7 @@ import { KindeWorkoutSession, type KindeWorkoutHost, type KindeWorkoutStatus } f
 import { KindeDraftDiscarded } from '../../../src/lib/auth/kindeCandidateCatalogDraft';
 import { parseStoredWorkout, type StoredWorkout } from '../../../src/lib/auth/kindeCandidateWorkoutDraft';
 import { KindeLocalWorkoutUnreadableError } from '../../../src/lib/auth/kindeLocalWorkout';
+import { resetWorkoutClockGuard, sampleWorkoutClock } from '../../../src/lib/workoutClockGuard';
 import { stoppedWorkoutTimer } from '../../../src/lib/workoutTimerSnapshot';
 import { getLocalDateString } from '../../../src/lib/utils/date';
 import type { Exercise, UserData, WorkoutSession } from '../../../src/types';
@@ -12,12 +13,12 @@ import { accountRealm, confirmed, deferred, dialogs } from './accountEditorFixtu
 /** The encrypted slot of this device: it outlives every render of the session. */
 const device = vi.hoisted(() => ({
     raw: null as string | null, locked: false, refusesWrites: false, granted: true,
-    diary: null as unknown, forgotten: 0,
+    diary: null as unknown, forgotten: 0, owner: '',
 }));
 vi.mock('../../../src/lib/auth/kindeWorkoutGrant', () => ({
     deviceKeys: () => [],
     findKindeWorkoutGrant: async () => device.granted ? {
-        owner: 'user:k_' + 'X'.repeat(43), fenceEpoch: 1, healthConsentRevision: 1, recoveryGeneration: 1,
+        owner: device.owner, fenceEpoch: 1, healthConsentRevision: 1, recoveryGeneration: 1,
         sessionWitness: 'w', legalConsent: {}, isCurrent: () => device.granted, serverNow: () => Date.now(),
     } : null,
     forgetKindeWorkoutGrants: () => { device.forgotten += 1; device.granted = false; },
@@ -60,7 +61,8 @@ beforeEach(() => {
     dialog = dialogs();
     connected = true;
     vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => connected);
-    Object.assign(device, { raw: null, locked: false, refusesWrites: false, granted: true, diary: null, forgotten: 0 });
+    Object.assign(device, { raw: null, locked: false, refusesWrites: false, granted: true, diary: null, forgotten: 0,
+        owner: 'user:k_' + 'X'.repeat(43) });
 });
 afterEach(() => {
     cleanup();
@@ -343,6 +345,149 @@ describe('the one save at the end', () => {
         expect(await screen.findByRole('heading', { name: 'Sessione' })).toBeDefined();
         expect(account.saveWorkoutDraft).not.toHaveBeenCalled();
         expect(screen.queryByRole('alert')).toBeNull();
+    });
+});
+
+describe('what the person reads and can still do', () => {
+    const finished = (patch: Partial<StoredWorkout> = {}) => keep(true, {
+        workout: { ...workout(true), globalEndTime: Date.now() }, closure: { kind: 'complete', writtenAt: Date.now() }, ...patch });
+
+    it('lets the session go on once the device accepts changes again', async () => {
+        keep(false);
+        show(fixture());
+        const start = await screen.findByRole('button', { name: 'Inizia allenamento' });
+        device.refusesWrites = true;
+        fireEvent.click(button('Energia: 4 su 5'));
+        expect(screen.getByRole('alert').textContent).toContain('Impossibile salvare la bozza');
+        device.refusesWrites = false;
+        await act(async () => { fireEvent.click(start); });
+        expect(stored().workout.globalStartTime).toBeUndefined();
+        fireEvent.click(button('Energia: 4 su 5'));
+        expect(screen.queryByRole('alert')).toBeNull();
+        await act(async () => { fireEvent.click(start); });
+        expect(stored().workout).toMatchObject({ globalStartTime: expect.any(Number), readiness: { energy: 4 } });
+    });
+
+    it('asks once when the button is pressed twice', async () => {
+        keep();
+        show(fixture());
+        const remove = await screen.findByRole('button', { name: 'Elimina' });
+        const answer = deferred<boolean>();
+        dialog.confirm.mockReturnValue(answer.promise);
+        fireEvent.click(remove);
+        fireEvent.click(remove);
+        expect(dialog.confirm).toHaveBeenCalledOnce();
+        await act(async () => { answer.resolve(false); });
+        expect(stored().closure).toBeNull();
+    });
+
+    it('tries again by itself after a refusal when the access is verified again', async () => {
+        finished();
+        const account = fixture();
+        account.saveWorkoutDraft.mockRejectedValueOnce(new Error('refused'));
+        const view = show(account);
+        await screen.findByText(/l’invio non è riuscito/);
+        await act(async () => { view.update({ phase: 'checking' }, false); });
+        await act(async () => { view.update({}, true); });
+        await waitFor(() => expect(account.saveWorkoutDraft).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(device.raw).toBeNull());
+    });
+
+    it('asks the diary to verify itself again when its view expired', async () => {
+        finished();
+        const account = fixture();
+        const recheck = vi.mocked(account.realm.recheck);
+        account.saveWorkoutDraft.mockRejectedValue(new Error('refused'));
+        const slot = document.body.appendChild(document.createElement('div'));
+        const host = (phase: string) => ({ slot, visible: true, blocked: false, toPlanning: vi.fn(), toHome: vi.fn(),
+            state: phase === 'ready' ? account.realm.state : { phase }, realm: () => account.realm }) as unknown as KindeWorkoutHost;
+        const retry = vi.fn();
+        const element = (phase: string) => <KindeWorkoutSession phase="consent-confirmed" host={host(phase)} onRetry={retry} onStatus={() => {}} />;
+        const view = render(element('ready'));
+        await screen.findByText(/l’invio non è riuscito/);
+        act(() => setConnected(false));
+        view.rerender(element('recheck-required'));
+        fireEvent.click(button('Riprova'));
+        expect(recheck).toHaveBeenCalledOnce();
+        expect(retry).not.toHaveBeenCalled();
+        slot.remove();
+    });
+
+    it('waits for another editor that is opening its copy before it sends the workout', async () => {
+        finished();
+        const account = fixture();
+        let free = false;
+        account.realm.captureEditWitness = () => ({ owner: device.owner, isCurrent: () => free });
+        show(account);
+        expect(await screen.findByText('Salvataggio dell’allenamento in corso…')).toBeDefined();
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)); });
+        expect(account.openWorkoutDraft).not.toHaveBeenCalled();
+        free = true;
+        await waitFor(() => expect(account.saveWorkoutDraft).toHaveBeenCalledOnce());
+    });
+
+    it('explains a deletion that has not reached the account yet', async () => {
+        keep(true, { online: true });
+        connected = false;
+        device.diary = diary();
+        show(null, { phase: 'unavailable' });
+        const remove = await screen.findByRole('button', { name: 'Elimina' });
+        await act(async () => { fireEvent.click(remove); });
+        expect(await screen.findByText(/non ancora dall’account\. L’eliminazione parte da sola/)).toBeDefined();
+        expect(stored().closure).toMatchObject({ kind: 'delete' });
+    });
+
+    it('does not end the workout when the clock of the device changed', async () => {
+        keep();
+        show(fixture());
+        fireEvent.click(await screen.findByRole('button', { name: /Termina allenamento/ }));
+        const now = Date.now();
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 3_600_000);
+        sampleWorkoutClock('w1', stored().workout.globalStartTime!);
+        await act(async () => { fireEvent.click(button('Salva e termina')); });
+        clock.mockRestore();
+        expect(screen.getByRole('alert').textContent).toContain('L’orologio del dispositivo è cambiato');
+        expect(stored().closure).toBeNull();
+        resetWorkoutClockGuard('w1');
+    });
+
+    it('closes the report when the server ends the access', async () => {
+        keep();
+        const view = show(fixture());
+        await endSession();
+        expect(await screen.findByRole('dialog')).toBeDefined();
+        await act(async () => { view.update({ phase: 'signed-out', host: null }); });
+        device.granted = true;
+        await act(async () => { view.update({}, true); });
+        await screen.findByRole('heading', { name: 'Sessione' });
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('never shows the routines of the previous account', async () => {
+        const view = show(fixture());
+        await screen.findByRole('button', { name: /Spinta/ });
+        device.owner = 'user:k_' + 'Y'.repeat(43);
+        await act(async () => { view.update({ phase: 'signed-out', host: null }); });
+        device.granted = true;
+        connected = false;
+        await act(async () => { view.update({ phase: 'unavailable', host: null }); });
+        expect(await screen.findByText(/apri il diario una volta con la rete/)).toBeDefined();
+        expect(screen.queryByRole('button', { name: /Spinta/ })).toBeNull();
+    });
+
+    it('offers the diary when it did not open again under a running workout', async () => {
+        keep();
+        const account = fixture();
+        const slot = document.createElement('div');
+        let status!: KindeWorkoutStatus;
+        const host = { slot, visible: true, blocked: true, state: { phase: 'suspended' }, realm: () => account.realm,
+            toPlanning: vi.fn(), toHome: vi.fn() } as unknown as KindeWorkoutHost;
+        device.diary = diary();
+        render(<KindeWorkoutSession phase="consent-confirmed" host={host} onRetry={vi.fn()} onStatus={value => { status = value; }} />);
+        await screen.findByText(/Il diario non si è riaperto/);
+        expect(status.standalone).toBe(true);
+        fireEvent.click(button('Vai al diario'));
+        expect(status).toMatchObject({ standalone: false, running: { routineName: 'Spinta' } });
     });
 });
 

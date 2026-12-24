@@ -106,6 +106,100 @@ describe('last written value wins, different data are joined', () => {
         expect(merge(new Map(), first, new Map(), 200)).toEqual(first);
     });
 
+    it('joins different profile fields, even when the online profile is still missing', () => {
+        const base = save(new Map(), root({ profile: { height: '170', sex: 'M' } }), 100);
+        const online = save(base, root({ profile: { height: '180', sex: 'M' } }), 300);
+        expect(merge(base, root({ profile: { height: '170', sex: 'F' } }), online, 200)[''].profile).toEqual({ height: '180', sex: 'F' });
+        const empty = save(new Map(), { '': { routines: [], activeWorkout: null } }, 100);
+        expect(merge(empty, root({ profile: { height: '175' } }), empty, 200)[''].profile).toEqual({ height: '175' });
+    });
+
+    it('joins the catalog items hidden or changed on two devices', () => {
+        const overrides = (hidden: string[], patches: Record<string, unknown>) =>
+            root({ catalogOverrides: { hiddenExerciseIds: hidden, exercises: patches } });
+        const base = save(new Map(), overrides(['a'], { squat: { notes: 'prima' } }), 100);
+        const online = save(base, overrides(['a', 'b'], { squat: { notes: 'prima' }, bench: { notes: 'altrove' } }), 300);
+        expect(merge(base, overrides(['c'], { squat: { notes: 'qui' } }), online, 200)[''].catalogOverrides).toEqual({
+            hiddenExerciseIds: ['b', 'c'], exercises: { squat: { notes: 'qui' }, bench: { notes: 'altrove' } } });
+        expect(merge(base, overrides(['a'], {}), online, 200)[''].catalogOverrides).toEqual({
+            hiddenExerciseIds: ['a', 'b'], exercises: { bench: { notes: 'altrove' } } });
+        const empty = save(new Map(), root({}), 100);
+        expect(merge(empty, overrides(['a'], { squat: { notes: 'qui' } }), empty, 200)[''].catalogOverrides).toEqual({
+            hiddenExerciseIds: ['a'], exercises: { squat: { notes: 'qui' } } });
+    });
+
+    it('replaces the nutrition plan together with its origin', () => {
+        const plan = (kcal: number, origin: string) => root({ nutritionPlanning: { kcal }, nutritionPlanningOrigin: origin });
+        const base = save(new Map(), plan(2000, 'manuale'), 100);
+        const online = save(base, plan(2500, 'calcolata'), 300);
+        expect(merge(base, plan(1800, 'manuale'), online, 200)['']).toMatchObject({ nutritionPlanning: { kcal: 2500 }, nutritionPlanningOrigin: 'calcolata' });
+        expect(merge(base, plan(1800, 'manuale'), online, 400)['']).toMatchObject({ nutritionPlanning: { kcal: 1800 }, nutritionPlanningOrigin: 'manuale' });
+        const removed = root({ nutritionPlanning: null, nutritionPlanningOrigin: null });
+        expect(merge(base, removed, base, 200)['']).toMatchObject({ nutritionPlanning: null, nutritionPlanningOrigin: null });
+    });
+
+    it('keeps the later of two whole lists when an entry cannot be identified', () => {
+        const list = (...names: string[]) => root({ routines: names.map(name => ({ name })) });
+        const base = save(new Map(), list('a'), 100);
+        const online = save(base, list('a', 'altrove'), 300);
+        expect(merge(base, list('a', 'qui'), online, 200)[''].routines).toEqual([{ name: 'a' }, { name: 'altrove' }]);
+        expect(merge(base, list('a', 'qui'), online, 400)[''].routines).toEqual([{ name: 'a' }, { name: 'qui' }]);
+        const meals = (...names: string[]) => day({ meals: names.map(name => ({ name, kcal: 10, carbs: 0, pro: 0, fat: 0 })) });
+        const dayBase = save(new Map(), meals('a'), 100);
+        const dayOnline = save(dayBase, meals('a', 'altrove'), 300);
+        const kept = merge(dayBase, meals('a', 'qui'), dayOnline, 200)[NUTRITION][DAY] as { meals: { name: string }[] };
+        expect(kept.meals.map(item => item.name)).toEqual(['a', 'altrove']);
+    });
+
+    it('never mixes the phases of two different nights', () => {
+        const base = save(new Map(), day({ sleepHours: 6, sleepDeep: 1, sleepRem: 1 }), 100);
+        const online = save(base, day({ sleepHours: 8, sleepLight: 5 }), 300);
+        const mine = day({ sleepHours: 7, sleepDeep: 2 });
+        const later = merge(base, mine, online, 400)[NUTRITION][DAY];
+        expect(later).toMatchObject({ sleepHours: 7, sleepDeep: 2 });
+        expect(later).not.toHaveProperty('sleepLight');
+        expect(later).not.toHaveProperty('sleepRem');
+        expect(merge(base, mine, online, 200)[NUTRITION][DAY]).toEqual(online.get(NUTRITION)!.business[DAY]);
+    });
+
+    it('treats the totals typed by hand as one value and clears them together', () => {
+        const typed = { kcal: 2000, carbs: 200, pro: 150, fat: 60 };
+        const base = save(new Map(), day(typed), 100);
+        const online = save(base, day({ ...typed, weight: 80 }), 300);
+        const edited = { kcal: 1800, carbs: 180, pro: 140, fat: 50 };
+        expect(merge(base, day(edited), online, 200)[NUTRITION][DAY]).toMatchObject({ ...edited, weight: 80 });
+        expect(merge(base, day({ weight: 79 }), base, 200)[NUTRITION][DAY]).toMatchObject({ kcal: 0, carbs: 0, pro: 0, fat: 0, weight: 79 });
+    });
+
+    it('creates a complete day when the online month does not have it yet', () => {
+        const base = save(new Map(), { [NUTRITION]: {} }, 100);
+        expect(merge(base, day({ weight: 80 }), base, 200)).toEqual(day({ weight: 80 }));
+        expect(merge(new Map(), day({ steps: 10 }), new Map(), 200)).toEqual(day({ steps: 10 }));
+    });
+
+    it('keeps an emptied day that was not removed', () => {
+        const base = save(new Map(), day({ weight: 80 }), 100);
+        expect(merge(base, day({}), base, 200)).toEqual(day({}));
+    });
+
+    it('edits an entry in place without duplicating it', () => {
+        const items = (first: string) => root({ routines: [{ id: 'a', name: first }, { id: 'b', name: 'b' }] });
+        const base = save(new Map(), items('prima'), 100);
+        expect(merge(base, items('dopo'), base, 200)[''].routines).toEqual([{ id: 'a', name: 'dopo' }, { id: 'b', name: 'b' }]);
+    });
+
+    it('removes a workout from the history without touching the others', () => {
+        const month = 'history_months/2026-12';
+        const base = save(new Map(), { [month]: { w1: { id: 'w1' }, w2: { id: 'w2' } } }, 100);
+        expect(merge(base, { [month]: { w2: { id: 'w2' } } }, base, 200)).toEqual({ [month]: { w2: { id: 'w2' } } });
+    });
+
+    it('saves the active workout while only other workouts are closed', () => {
+        const active = (note: string) => root({ activeWorkout: { id: 'w2', note } });
+        const base = save(new Map(), { ...active('inizio'), 'history_months/2026-12': { w1: { id: 'w1' } } }, 100);
+        expect(merge(base, active('dopo'), base, 200)['']).toMatchObject({ activeWorkout: { id: 'w2', note: 'dopo' } });
+    });
+
     it('records the time of touched data only and never moves it back', () => {
         const base = save(new Map(), day({ weight: 80, steps: 1 }), 500);
         const times = stampEditTimes(base, map(day({ weight: 81, steps: 1 })), 900).get(NUTRITION)!;

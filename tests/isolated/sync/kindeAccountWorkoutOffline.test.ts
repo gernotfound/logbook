@@ -13,9 +13,11 @@ import {
 } from '../../../src/lib/auth/kindeLocalWorkout';
 import { deviceKeys, findKindeWorkoutGrant, forgetKindeWorkoutGrants } from '../../../src/lib/auth/kindeWorkoutGrant';
 import { deviceKey, protectedDeviceKey, WORKOUT_GRANT_NAME } from '../../../src/lib/sync/deviceStorageKeys';
+import { beginLocalPurge } from '../../../src/lib/sync/localPurgeFence';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
+import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
 import type { UserData, WorkoutSession } from '../../../src/types';
-import { browser, expected, owner, registerKindeCandidateFitnessRealmTestSetup, uid } from './kindeCandidateFitnessRealmFixture';
+import { browser, expected, otherUid, owner, registerKindeCandidateFitnessRealmTestSetup, uid } from './kindeCandidateFitnessRealmFixture';
 
 let online: boolean;
 registerKindeCandidateFitnessRealmTestSetup(catalogSource, () => online, () => { online = true; });
@@ -200,6 +202,41 @@ describe('account workout kept on the device', () => {
         });
     }));
 
+    it('saves the workout even when the exercise of its note was deleted elsewhere', () => account(async fixture => {
+        const { workout } = await train(fixture, stored => ({ ...stored, notes: { squat: { base: squat.notes, value: 'Foro 10' } } }));
+        await withRealm(fixture, async realm => {
+            await realm.submit([{ type: 'routine.delete', id: routine.id }, { type: 'exercise.delete', id: squat.id }]);
+            await expect(deliver(realm)).resolves.toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+            expect(realm.snapshot()?.data.history).toMatchObject([{ id: workout.id }]);
+            expect(realm.snapshot()?.data.library?.some(item => item.id === squat.id)).toBe(false);
+        });
+    }));
+
+    it('has nothing to delete online when the account no longer holds the workout', () => account(async fixture => {
+        await onDevice(fixture, device => {
+            const adopted = device.write(adoptAccountWorkout({ id: 'gone', date: '2026-12-01', routineName: 'Altrove', exercises: [] }));
+            device.write({ ...adopted, closure: { kind: 'delete', writtenAt: Date.now() } });
+        });
+        await withRealm(fixture, async realm => {
+            await expect(realm.openWorkoutDraft()).rejects.toBeInstanceOf(KindeDraftDiscarded);
+        });
+        expect(localStorage.getItem(slot)).toBeNull();
+        expect(receipts(fixture)).toBe(1);
+    }));
+
+    it('leaves the exercise notes as they were when the workout is deleted', () => account(async fixture => {
+        await withRealm(fixture, async realm => {
+            await realm.submit({ type: 'active-workout.set', workout: { id: 'w', date: '2026-12-01', routineName: 'Gambe', exercises: [] } });
+            await onDevice(fixture, device => {
+                device.write({ ...adoptAccountWorkout(realm.snapshot()!.data.activeWorkout!),
+                    notes: { squat: { base: squat.notes, value: 'Foro 10' } }, closure: { kind: 'delete', writtenAt: Date.now() } });
+            });
+            await deliver(realm);
+            expect(realm.snapshot()?.data.activeWorkout).toBeNull();
+            expect(realm.snapshot()?.data.library?.find(item => item.id === 'squat')?.notes).toBe(squat.notes);
+        });
+    }));
+
     it('tells an unreadable copy from an empty device and lets its owner drop it', () => account(async fixture => {
         await onDevice(fixture, device => { device.write(prepareKindeWorkout({} as UserData, { kind: 'free' })); });
         const raw = localStorage.getItem(slot)!;
@@ -212,6 +249,29 @@ describe('account workout kept on the device', () => {
             expect(device.read()).toBeNull();
         });
         expect(localStorage.getItem(slot)).toBeNull();
+    }));
+
+    it('does not count other records as a stored workout', () => account(async fixture => {
+        expect(hasStoredKindeWorkout()).toBe(false);
+        localStorage.setItem('logbook:v2:guest:sealed:draft:active-workout', 'x');
+        localStorage.setItem(protectedDeviceKey('draft:sleep', owner), 'x');
+        expect(hasStoredKindeWorkout()).toBe(false);
+        await onDevice(fixture, device => { device.write(prepareKindeWorkout({} as UserData, { kind: 'free' })); });
+        expect(hasStoredKindeWorkout()).toBe(true);
+    }));
+
+    it('stops a reload or an update when the copy on the device is not the one on screen', () => account(async fixture => {
+        const device = await openKindeLocalWorkout(await granted(fixture));
+        const first = device.write(prepareKindeWorkout({} as UserData, { kind: 'free' }));
+        const saved = localStorage.getItem(slot)!;
+        expect(() => draftRegistry.flushAll({ strict: true })).not.toThrow();
+        device.write(startKindeWorkout(first, null, Date.now()));
+        localStorage.setItem(slot, saved);
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        expect(() => draftRegistry.flushAll({ strict: true })).toThrow();
+        expect(() => device.write(first)).toThrow();
+        await device.close();
+        expect(() => draftRegistry.flushAll({ strict: true })).not.toThrow();
     }));
 
     it('refuses a second tab while the first one edits', () => account(async fixture => {
@@ -238,6 +298,13 @@ describe('permission to open the workout without the server', () => {
         ['the legal texts changed', () => alter(grant => {
             grant.acceptedLegal = { ...(grant.acceptedLegal as object), privacy: '0.0.1' };
         })],
+        ['only the terms changed', () => alter(grant => {
+            grant.acceptedLegal = { ...(grant.acceptedLegal as object), terms: '0.0.1' };
+        })],
+        ['another session took its place', () => alter(grant => { grant.sessionWitness = 'a'.repeat(64); })],
+        ['a deletion of the local data has begun', () => {
+            beginLocalPurge(owner);
+        }],
         ['the local key was removed', () => {
             for (const key of deviceKeys()) if (key.startsWith('logbook:v2:' + owner) && key.includes('vault')) localStorage.removeItem(key);
         }],
@@ -260,6 +327,43 @@ describe('permission to open the workout without the server', () => {
         expect(grant.isCurrent()).toBe(true);
         expect(await findKindeWorkoutGrant(browser(fixture).browserCookies)).not.toBeNull();
     }));
+
+    it.each(['fenceEpoch', 'healthConsentRevision', 'recoveryGeneration'])('ends when a later opening changes %s', name => account(async fixture => {
+        const grant = await granted(fixture);
+        alter(stored => { stored[name] = Number(stored[name]) + 1; });
+        expect(grant.isCurrent()).toBe(false);
+    }));
+
+    it('ends as soon as the cookie changes', () => account(async fixture => {
+        const client = browser(fixture);
+        const grant = await findKindeWorkoutGrant(client.browserCookies);
+        expect(grant?.isCurrent()).toBe(true);
+        client.rotate();
+        expect(grant?.isCurrent()).toBe(false);
+    }));
+
+    it('ignores a permission stored under another account', () => account(async fixture => {
+        const raw = localStorage.getItem(grantKey)!;
+        localStorage.removeItem(grantKey);
+        localStorage.setItem(deviceKey(WORKOUT_GRANT_NAME, 'user:' + otherUid), raw);
+        expect(await findKindeWorkoutGrant(browser(fixture).browserCookies)).toBeNull();
+    }));
+
+    it('leaves everything else on the device when the server refuses the session', () => account(async fixture => {
+        await train(fixture);
+        const others = deviceKeys().filter(key => key !== grantKey).sort();
+        forgetKindeWorkoutGrants();
+        expect(deviceKeys().sort()).toEqual(others);
+        expect(others).toContain(slot);
+    }));
+
+    it.each(['sessionWitness', 'fenceEpoch', 'healthConsentRevision', 'recoveryGeneration'])(
+        'does not read the diary of an opening with another %s', name => account(async fixture => {
+            const grant = await granted(fixture);
+            expect(await readKindeLocalDiary(grant)).not.toBeNull();
+            const other = name === 'sessionWitness' ? 'a'.repeat(64) : 99;
+            expect(await readKindeLocalDiary({ ...grant, [name]: other })).toBeNull();
+        }));
 
     it('needs the cookie of the same session', () => account(async fixture => {
         const client = browser(fixture);
