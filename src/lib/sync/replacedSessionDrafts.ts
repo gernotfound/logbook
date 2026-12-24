@@ -55,7 +55,7 @@ export async function discardUnsentDraftsOfReplacedSession({
             if (current.raw === null || current.plaintext === null) continue;
             if (!decodeWorkoutRecoveryDraft(current.plaintext, name, owner).onlineAttempt) device.replace(current.raw, null);
         } finally {
-            device.close();
+            await device.close();
         }
     }
 }

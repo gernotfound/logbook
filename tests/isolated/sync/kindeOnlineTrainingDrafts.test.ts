@@ -1,14 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { abortMarkedArchiveWrite, editBase, firstPartySession, owner, principal, serializeAccountLocks, switchedAccount, uid } from './kindeOnlineAccountFixture';
+import { editBase, firstPartySession, owner, principal, serializeAccountLocks, switchedAccount, uid } from './kindeOnlineAccountFixture';
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { submitKindeOnlineDomainIntent } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
 import { unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { deviceCopies } from './deviceCopiesFixture';
-import type { UserData } from '../../../src/types';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
 import { KindeDraftDiscarded } from '../../../src/lib/auth/kindeCandidateCatalogDraft';
-import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
 
 describe('online account: routines, exercises and cycles', () => {
     beforeEach(serializeAccountLocks);

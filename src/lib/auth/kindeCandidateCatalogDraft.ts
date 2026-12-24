@@ -120,7 +120,7 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
         const close = () => {
             draftRegistry.unregister(verify);
             unregisterRecovery();
-            device.close();
+            void device.close();
         };
         const persist = (next: T, onlineAttempt?: OnlineDraftAttempt) => {
             const validated = parse(next);
@@ -184,7 +184,7 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
             }),
         };
     } catch (error) {
-        device.close();
+        void device.close();
         throw error;
     }
 }

@@ -57,7 +57,7 @@ const storedSchema = z.strictObject({
     }
 });
 export type StoredWorkout = z.infer<typeof storedSchema>;
-export type KindeWorkoutReview = { endedAt: number | null; values: WorkoutCompletionDraft } | null;
+type KindeWorkoutReview = { endedAt: number | null; values: WorkoutCompletionDraft } | null;
 export type KindeWorkoutEdit = {
     workout: WorkoutSession;
     readiness: Omit<WorkoutReadiness, 'capturedAt'>;
