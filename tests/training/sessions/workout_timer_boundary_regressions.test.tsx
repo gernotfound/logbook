@@ -5,7 +5,7 @@ import { renderWithAuthenticatedTestOwner, renderWithProviders, emptyUserData } 
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import TrainingSession from '../../../src/components/Training/TrainingSession';
 import WorkoutTimer from '../../../src/components/Training/WorkoutTimer';
-import { readWorkoutTimerSnapshot, stoppedWorkoutTimer, writeWorkoutTimerSnapshot } from '../../../src/lib/utils/timer';
+import { readWorkoutTimerSnapshot, stoppedWorkoutTimer, writeWorkoutTimerSnapshot } from '../../../src/lib/workoutTimerStorage';
 import { storageOwner } from '../../../src/lib/sync/session';
 import { useAuth } from '../../../src/hooks/useAuth';
 

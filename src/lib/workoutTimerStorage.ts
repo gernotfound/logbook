@@ -1,7 +1,7 @@
-import { readDeviceValueStrict, writeDeviceValue } from '../sync/deviceStorage';
-import { storageOwner } from '../sync/session';
-import { normalizeTimerSnapshot, stoppedWorkoutTimer, type WorkoutTimerSnapshot } from '../workoutTimerSnapshot';
-export { stoppedWorkoutTimer, type WorkoutTimerSnapshot } from '../workoutTimerSnapshot';
+import { readDeviceValueStrict, writeDeviceValue } from './sync/deviceStorage';
+import { storageOwner } from './sync/session';
+import { normalizeTimerSnapshot, stoppedWorkoutTimer, type WorkoutTimerSnapshot } from './workoutTimerSnapshot';
+export { stoppedWorkoutTimer, type WorkoutTimerSnapshot } from './workoutTimerSnapshot';
 
 const TIMER_STORAGE_KEY = 'timer';
 

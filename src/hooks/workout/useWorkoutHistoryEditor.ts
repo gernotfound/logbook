@@ -7,7 +7,7 @@ import type { WorkoutSession } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useDialogStore } from '../../store/useDialogStore';
 import { assertHistoryEditorContextEpoch, claimHistorySave, HISTORY_EDITOR_CONTEXT, isHistorySavePending, releaseHistorySave, restoreSessionAfterHistoryEdit } from './historyEditorContext';
-import { prepareHistoricalWorkoutForEditing, prepareHistoricalWorkoutForSave } from './workoutSessionPreparation';
+import { prepareHistoricalWorkoutForEditing, prepareHistoricalWorkoutForSave } from '../../lib/workoutSessionPreparation';
 import { parseManualDuration } from '../../lib/utils/date';
 
 type EditorDependencies = {

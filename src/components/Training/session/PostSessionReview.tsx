@@ -2,7 +2,7 @@ import { formatDuration } from '../../../lib/utils/duration';
 import { BufferedWorkoutScope } from '../../UI/bufferedWorkoutScope';
 import SessionRatings from './SessionRatings';
 import type { WorkoutSession } from '../../../types';
-import type { WorkoutCompletionDraft } from '../../../hooks/workout/workoutSessionPreparation';
+import type { WorkoutCompletionDraft } from '../../../lib/workoutSessionPreparation';
 
 interface PostSessionReviewProps {
     workout: WorkoutSession;

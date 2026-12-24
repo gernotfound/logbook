@@ -10,7 +10,7 @@ import {
     sampleWorkoutClock,
     WorkoutClockAnomalyError,
 } from '../../../src/lib/workoutClockGuard';
-import { prepareCompletedWorkout } from '../../../src/hooks/workout/workoutSessionPreparation';
+import { prepareCompletedWorkout } from '../../../src/lib/workoutSessionPreparation';
 import type { WorkoutSession } from '../../../src/types';
 
 describe('workout clock guard', () => {

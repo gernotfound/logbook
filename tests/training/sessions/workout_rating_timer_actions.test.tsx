@@ -7,7 +7,7 @@ import { screen, act, fireEvent } from '@testing-library/react';
 import { renderWithAuthenticatedTestOwner } from '../../setup';
 import { Logic } from '../../../src/lib/logic';
 import WorkoutTimer from '../../../src/components/Training/WorkoutTimer';
-import { readWorkoutTimerSnapshot, resetGlobalWorkoutTimer, writeWorkoutTimerSnapshot } from '../../../src/lib/utils/timer';
+import { readWorkoutTimerSnapshot, resetGlobalWorkoutTimer, writeWorkoutTimerSnapshot } from '../../../src/lib/workoutTimerStorage';
 
 describe('Workout rating validation and owner-scoped timer actions', () => {
   beforeEach(() => { localStorage.clear(); });

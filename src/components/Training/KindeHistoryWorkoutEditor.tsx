@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KindeHistoryWorkoutDraft, KindeHistoryWorkoutEdit } from '../../lib/auth/kindeCandidateHistoryWorkoutDraft';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { useWorkoutSetMutations } from '../../hooks/workout/useWorkoutSetMutations';
-import { parseOptionalWaterLiters } from '../../hooks/workout/workoutSessionPreparation';
+import { parseOptionalWaterLiters } from '../../lib/workoutSessionPreparation';
 import { parseManualDuration } from '../../lib/utils/duration';
 import { useDialogStore } from '../../store/useDialogStore';
 import type { WorkoutSession } from '../../types';

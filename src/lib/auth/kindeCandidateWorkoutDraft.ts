@@ -2,7 +2,7 @@ import equal from 'fast-deep-equal';
 import {
     applyWorkoutCompletionDraft, buildFreeWorkout, buildRoutineWorkout, prepareCompletedWorkout,
     type WorkoutCompletionDraft,
-} from '../../hooks/workout/workoutSessionPreparation';
+} from '../workoutSessionPreparation';
 import type { UserData, WorkoutReadiness, WorkoutSession } from '../../types';
 import { Logic } from '../logic';
 import type { DomainOperation } from '../sync/domainOperations';
