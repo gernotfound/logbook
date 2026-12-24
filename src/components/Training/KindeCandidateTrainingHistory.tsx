@@ -5,7 +5,6 @@ import { TrainingHistoryView } from './history/TrainingHistoryView';
 import { WorkoutReportView } from './report/WorkoutReportView';
 import { KindeDraftDiscarded } from '../../lib/auth/kindeCandidateCatalogDraft';
 import type { KindeHistoryWorkoutDraft } from '../../lib/auth/kindeCandidateHistoryWorkoutDraft';
-import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
 import { KindeHistoryWorkoutEditor } from './KindeHistoryWorkoutEditor';
 import './training-history.css';
 import './training-overview.css';
@@ -30,7 +29,6 @@ export function KindeCandidateTrainingHistory({ realm, isActive = true }: { real
         try {
             draft = await realm.openHistoryWorkoutDraft(id);
             if (!witness.isCurrent()) { draft.close(); return; }
-            if (ACCOUNT_FITNESS_PROTOCOL === 3 && !draft.initial.stale && !draft.initial.submitted) draft.write(draft.initial);
             setEditor({ draft, isCurrent: witness.isCurrent });
         } catch (reason) {
             draft?.close();

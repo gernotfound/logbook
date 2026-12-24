@@ -49,9 +49,6 @@ vi.mock('../../lib/auth/kindeCandidateGuestOwnerSwitchPreflight', () => ({
 vi.mock('../../lib/auth/kindeCandidateGuestOwnerModeHandoff', () => ({
     selectKindeGuestAccountModeCandidate: vi.fn(),
 }));
-vi.mock('../../lib/auth/kindeCandidateGuestReconciliationInspection', () => ({
-    inspectKindeGuestReconciliationCandidate: vi.fn(),
-}));
 vi.mock('../../lib/auth/kindeCandidateIdentity', () => ({
     readKindeCandidateIdentity: vi.fn(),
 }));

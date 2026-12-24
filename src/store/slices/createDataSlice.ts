@@ -1,13 +1,12 @@
 import type { StateCreator } from 'zustand';
 import equal from 'fast-deep-equal';
 import { DomainParsers, UserDataSchema } from '../../lib/schema';
-import type { ResolveNutritionConflictInput, SyncResult, UserData } from '../../types';
+import type { UserData } from '../../types';
 import type { AppState } from '../useAppStore';
-import { getNutritionConflictFingerprint } from '../../lib/utils/object';
 
 import { updateStorageMarker } from '../../lib/storageIntegrity';
-import { commitLocal, initializeLocal, clearNutritionConflict, readLocal, StaleLocalRevisionError } from '../../lib/sync/localRepository';
-import { persistPlainWorkoutSnapshot } from '../../lib/sync/workoutDeviceIntent';
+import { commitLocal, initializeLocal, readLocal, StaleLocalRevisionError } from '../../lib/sync/localRepository';
+import { persistWorkoutSnapshot } from '../../lib/sync/workoutDeviceSnapshot';
 import { captureSession, isCurrentSession } from '../../lib/sync/session';
 import { markTabSnapshotClean, markTabSnapshotDirty } from '../../lib/sync/tabSnapshotCausality';
 import { isUpdateRequiredError } from '../../lib/schemaEvolution';
@@ -17,7 +16,6 @@ export interface DataSlice {
     userData: UserData | null;
     dataOwner: string | null;
     setUserData: (data: UserData | null | ((prev: UserData | null) => UserData | null)) => void;
-    resolveNutritionConflict: (input: ResolveNutritionConflictInput) => Promise<SyncResult>;
 }
 
 export const parseInitialUserData = (data: unknown): UserData | null => {
@@ -135,7 +133,7 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (set, 
         const aligned = alignActiveWorkout(rawNextData.activeWorkout, state.localWorkout);
         if (aligned.local !== state.localWorkout) {
             try {
-                persistPlainWorkoutSnapshot(aligned.local, session.owner);
+                persistWorkoutSnapshot(aligned.local, session.owner);
             } catch (error) {
                 console.error('Allineamento device-critical del workout fallito:', error);
                 set({
@@ -185,58 +183,4 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (set, 
                 });
             });
     },
-
-    resolveNutritionConflict: async ({ resolution, expectedUid, expectedConflictFingerprint }) => {
-        const state = get();
-        if (state.compatibilityStatus === 'update-required') {
-            return { ok: false, status: 'failed', error: new Error(state.compatibilityError ?? 'Aggiornamento richiesto.') };
-        }
-        const userData = state.userData;
-
-        // 1. Check if conflict exists
-        if (!userData || !userData.pendingConflicts?.nutritionPlanning) {
-            return { ok: false, status: 'failed', error: new Error("conflict-resolved-elsewhere") };
-        }
-
-        const session = captureSession();
-        if (!expectedUid || session.owner !== `user:${expectedUid}`) {
-            return { ok: false, status: 'failed', error: new Error('Sessione utente non corrispondente') };
-        }
-        if (state.dataOwner !== session.owner) {
-            return { ok: false, status: 'failed', error: new Error('Dati locali non allineati con la sessione corrente.') };
-        }
-
-        const currentFingerprint = getNutritionConflictFingerprint(userData.pendingConflicts.nutritionPlanning);
-
-        if (!currentFingerprint || !expectedConflictFingerprint) {
-            return { ok: false, status: 'failed', error: new Error("Nutrition conflict is missing or invalid") };
-        }
-
-        if (currentFingerprint !== expectedConflictFingerprint) {
-            return { ok: false, status: 'failed', error: new Error("Stale conflict data.") };
-        }
-
-        // Keep the recoverable alternative visible and durable until both saves succeed.
-        if (resolution === 'local') {
-            const localPlan = userData.pendingConflicts.nutritionPlanning;
-            const result = await state.dispatchDomainOperation({
-                type: 'nutrition-planning.replace',
-                value: localPlan,
-                origin: 'user-edited',
-            });
-            if (!result.ok || !isCurrentSession(session)) return result;
-        }
-        if (!isCurrentSession(session)) throw new Error('Sessione cambiata durante la risoluzione');
-        const currentData = get().userData;
-        if (!currentData) throw new Error('Dati utente non disponibili');
-        await clearNutritionConflict(session.owner, expectedConflictFingerprint, () => isCurrentSession(session));
-        if (!isCurrentSession(session)) throw new Error('Sessione cambiata durante la risoluzione');
-        set(draft => {
-            if (!draft.userData || getNutritionConflictFingerprint(draft.userData.pendingConflicts?.nutritionPlanning) !== expectedConflictFingerprint) return draft;
-            const { nutritionPlanning: _resolved, ...remaining } = draft.userData.pendingConflicts ?? {};
-            const { pendingConflicts: _old, ...rest } = draft.userData;
-            return { userData: Object.keys(remaining).length ? { ...rest, pendingConflicts: remaining } : rest };
-        });
-        return { ok: true, status: 'synced' };
-    }
 });

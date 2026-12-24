@@ -10,7 +10,7 @@ import { draftRegistry } from '../../lib/utils/draftRegistry';
 import { captureSession, isCurrentSession } from '../../lib/sync/session';
 import { readWorkoutRecoveryDraftImage, writeWorkoutRecoveryDraft } from '../../lib/sync/workoutRecoveryDraft';
 import { requiredUpdateRecoveryRegistry } from '../../lib/sync/requiredUpdateRecovery';
-import type { WorkoutCompletionDraft } from '../../hooks/workout/workoutSessionPreparation';
+import type { WorkoutCompletionDraft } from '../../lib/workoutSessionPreparation';
 import { createPostSessionDraft, parsePostSessionRecovery, type PostSessionDraft } from './session/postSessionDraft';
 import { useAppStore } from '../../store/useAppStore';
 
@@ -66,7 +66,6 @@ const TrainingSession = ({ onNavigateToHistory, onNavigateToPlanning, isActive =
                 postSessionRecoveryName,
                 session.owner,
                 { pendingEndTime: endTime, draft },
-                session.consentGeneration,
                 postSessionRawRef.current,
             );
         } catch (error) {
@@ -81,7 +80,7 @@ const TrainingSession = ({ onNavigateToHistory, onNavigateToPlanning, isActive =
             if (!isCurrentSession(savedSession)) throw new Error('Sessione cambiata prima della pulizia della valutazione finale.');
             writeWorkoutRecoveryDraft(
                 postSessionRecoveryName, savedSession.owner, null,
-                savedSession.consentGeneration, savedRaw,
+                savedRaw,
             );
             // Completion can unmount this editor before cleanup; do not mutate a newer editor's baseline.
             if (postSessionRawRef.current === savedRaw) postSessionRawRef.current = null;

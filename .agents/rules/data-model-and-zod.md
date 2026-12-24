@@ -112,7 +112,6 @@ Le identità correnti di pasti registrati (`LoggedMealItem.id`) e assunzioni di 
 Il controllo è applicato da `cloudMergeEngine.ts` nel candidato D1; le fixture del trasporto isolato conservano la stessa invariante. Le conversioni scalari comprovabilmente reversibili restano consentite.
 - **MUST:** dopo il merge semantico, `cloudMergeEngine.ts` verifica nuovamente con `assertCloudBusinessPreserved()` che la normalizzazione finale non perda o sostituisca valori business. Validare il remoto iniziale non prova la validità del risultato delle operazioni. Un fallimento impedisce l'intero commit business/control; il journal locale non viene acknowledged.
 
-- **MUST:** `TransactionOutcome.documents` restituisce **in memoria e in chiaro** il business normalizzato che è stato passato a `sealCloudDocument()` e cifrato nella transazione; non contiene ciphertext remoto. I metadati causali scritti sono restituiti separatamente in `TransactionOutcome.syncMeta`. L'ACK deve usare questi stessi documenti normalizzati e metadati; lo snapshot precedente alla normalizzazione non è una prova valida.
 - **MUST:** un `activeWorkout` cloud non nullo ma privo di identità valida è un errore di integrità, mai un'autorizzazione a cancellare la sessione corrente.
 - **Versioni future:** fail-closed / `update-required` secondo `storage-and-sync.md`.
 
@@ -144,7 +143,7 @@ Per ogni nuovo campo business del root cifrato verificare e aggiornare, dove app
 
 6. preservare le regressioni dei contratti condivisi ancora obbligatorie, inclusi i test isolati se il campo modifica il loro protocollo;
 
-7. merge/import/export e backup (`src/lib/merge.ts`, `src/lib/export.ts` e moduli correlati);
+7. merge/import/export e backup (`src/lib/export.ts` e moduli correlati);
 
 8. semantic projection/path ownership se il campo è mutabile tramite Domain Operations;
 
@@ -167,7 +166,7 @@ Il mese deriva dalla data locale della registrazione. Hydration parziale/complet
 
 `src/lib/sync/monthlyIntegrity.ts` è il boundary di validazione dei mesi; verificare i chiamanti effettivi, inclusi i reader e le fixture che esercitano scansione completa e letture per finestra.
 
-- **MUST:** ogni shard cloud corrente viene prima autenticato e decifrato mediante `readAccountCloudDocument()` → `openCloudDocument()` usando la ADK dell'account e la verifica di versione AEAD, poi validato con gli schema e con `requireCompleteHistoryMonthDocument()` / `requireCompleteNutritionMonthDocument()`. Il precedente percorso di normalizzazione plaintext `normalizeCloudDocument()` non è un'alternativa ammessa per la lettura cloud corrente. Versioni future o incompatibili falliscono chiuse, non diventano mesi vuoti.
+- **MUST:** ogni shard cloud corrente viene prima autenticato e decifrato mediante `readAccountCloudDocument()` → `openCloudDocument()` usando la ADK dell'account e la verifica di versione AEAD, poi validato con gli schema e con `requireCompleteHistoryMonthDocument()` / `requireCompleteNutritionMonthDocument()`. Versioni future o incompatibili falliscono chiuse, non diventano mesi vuoti.
 - **MUST:** `sanitizeHistoryMonthDocument()` ammette solo record con chiave e ID business validi/coerenti e data canonica appartenente al mese richiesto; `sanitizeNutritionMonthDocument()` ammette solo giornate con chiave data canonica del mese e `day.date` identica alla chiave.
 
 Le voci invalide sono scartate, senza inventare identità o spostare silenziosamente dati tra mesi.

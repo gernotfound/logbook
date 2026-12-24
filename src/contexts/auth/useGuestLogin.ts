@@ -9,7 +9,6 @@ import { getResolvedDefaultUserData } from './defaultUserData';
 import { activateGuestSession, captureSession, isCurrentSession, type SessionSnapshot, GUEST_REVOCATION_KEY, GUEST_SESSION_KEY } from '../../lib/sync/session';
 import { withGuestLifecycleLock } from '../../lib/sync/guestLifecycleLock';
 import { readBrowserValueStrict, removeBrowserValue, writeBrowserValue } from '../../lib/sync/browserStorage';
-import { clearAuthenticatedOwnerHint } from '../../lib/sync/authOwnerHint';
 import { ensureLocalVaultReady } from '../../lib/sync/secureArchiveUnlockFlow';
 import { isVaultUnlocked } from '../../lib/sync/secureArchiveSession';
 import { assertNoPendingKindeGuestTransferForLifecycle, GuestKindeTransferFrozenError } from '../../lib/sync/guestKindeTransferMutationFence';
@@ -25,20 +24,13 @@ export function isGuestVaultReadinessCurrent(
     return session.owner === 'guest' && isCurrentSession(session) && vaultReady('guest');
 }
 
-type GuestMigrationStatus = 'idle' | 'pending' | 'failed';
 type GuestLoginDependencies = {
-    // The host provider supplies its opaque session object (never just a UID).
-    // Equality after async locks rejects an account swap, including A→B→A.
-    readAuthIdentity: () => unknown;
     purgeGuest: () => Promise<unknown>;
-    // Kinde-first enforces encrypted orphan inspection before a new guest
-    // generation. Legacy Auth must not require an unlocked vault before its
-    // first activation; both modes still reject a pending reservation.
-    guardGuestActivation?: () => Promise<void>;
+    // Encrypted orphan inspection precedes every new guest generation.
+    guardGuestActivation: () => Promise<void>;
     authRunRef: RefObject<number>;
     isGuestRef: RefObject<boolean>;
     setIsGuest: Dispatch<SetStateAction<boolean>>;
-    setGuestMigrationStatus: Dispatch<SetStateAction<GuestMigrationStatus>>;
     setUserData: ReturnType<typeof useAppStore.getState>['setUserData'];
     setSaveError: ReturnType<typeof useAppStore.getState>['setSaveError'];
 };
@@ -46,17 +38,15 @@ type GuestLoginDependencies = {
 // The provider owns Auth state. This hook preserves the guest generation lock,
 // archive cleanup and vault readiness before publishing guest data.
 export function useGuestLogin({
-    authRunRef, isGuestRef, setIsGuest, setGuestMigrationStatus, setUserData, setSaveError,
-    readAuthIdentity, purgeGuest, guardGuestActivation,
+    authRunRef, isGuestRef, setIsGuest, setUserData, setSaveError,
+    purgeGuest, guardGuestActivation,
 }: GuestLoginDependencies) {
     const loginAsGuest = useCallback(async (stillCurrent: () => boolean = () => true) => {
-        const originalUser = readAuthIdentity();
         const authRun = authRunRef.current;
         // Guest cleanup cancels store syncs and advances their epoch. That
         // expected reset must not invalidate a queued guest login, whereas
-        // any Auth generation change (including null -> account -> null) must.
-        const isOriginalAttemptCurrent = () => stillCurrent()
-            && readAuthIdentity() === originalUser && authRunRef.current === authRun;
+        // any session generation change must.
+        const isOriginalAttemptCurrent = () => stillCurrent() && authRunRef.current === authRun;
         const activation: { session: SessionSnapshot | null } = { session: null };
         try {
             // Serialize the entire cleanup-to-activation transition across tabs.
@@ -66,14 +56,13 @@ export function useGuestLogin({
                 // An unfinished guest→account transfer owns this exact
                 // generation. Never mint a fresh guest ID over its escrow.
                 assertNoPendingKindeGuestTransferForLifecycle();
-                if (guardGuestActivation) await guardGuestActivation();
-                clearAuthenticatedOwnerHint();
+                await guardGuestActivation();
                 if (readBrowserValueStrict(GUEST_REVOCATION_KEY) !== null) {
                     await purgeGuest();
                     if (!isOriginalAttemptCurrent()) return;
                     // This realm might still hold the revoked guest's snapshot.
                     // Do not seed the new generation with data from that session.
-                    useAppStore.getState().resetStore({ force: true });
+                    useAppStore.getState().resetStore();
                 }
                 const bytes = crypto.getRandomValues(new Uint8Array(16));
                 const id = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
@@ -108,7 +97,7 @@ export function useGuestLogin({
         const previous = useAppStore.getState();
         // An ownerless/foreign snapshot must not seed a new guest generation.
         if ((previous.userData !== null || previous.localWorkout !== null) && previous.dataOwner !== 'guest') {
-            previous.resetStore({ force: true });
+            previous.resetStore();
         }
         const currentData = useAppStore.getState().userData;
         let nextData: UserData | null = null;
@@ -138,9 +127,8 @@ export function useGuestLogin({
         if (!canPublishGuest()) return;
         isGuestRef.current = true;
         setIsGuest(true);
-        setGuestMigrationStatus('idle');
         if (nextData) setUserData(nextData);
-    }, [authRunRef, isGuestRef, setIsGuest, setGuestMigrationStatus, setSaveError, setUserData, readAuthIdentity, purgeGuest, guardGuestActivation]);
+    }, [authRunRef, isGuestRef, setIsGuest, setSaveError, setUserData, purgeGuest, guardGuestActivation]);
 
     return loginAsGuest;
 }

@@ -2,7 +2,6 @@ import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError, readKin
 import { isActiveConsentRevision, parseLocalConsentGeneration, parseLocalWithdrawal } from './kindeConsentRevision';
 import { userOwner } from '../sync/owner';
 import { readBrowserValueStrict, removeBrowserValue, writeBrowserValue } from '../sync/browserStorage';
-import { isAccountDeletionPending } from '../sync/accountGate';
 import { isLocalPurgeIncomplete, readLocalPurgeScope } from '../sync/localPurgeFence';
 import { purgeOwnerLocalData } from '../db/ownerLocalPurge';
 import { assertPurgeIdentitySafe } from '../db/ownerPurgeIdentityFence';
@@ -32,7 +31,7 @@ export async function prepareKindeCandidateRenewedDevice({
     const withdrawalKey = `logbook:v2:${owner}:health-consent-withdrawal`;
     const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
     const safeIdentity = () => {
-        if (!fence.stillCurrent() || isAccountDeletionPending(owner)
+        if (!fence.stillCurrent()
             || (readBrowserValueStrict('logbook_is_guest') ?? 'false') !== 'false') {
             throw new KindeCandidateBoundaryError();
         }

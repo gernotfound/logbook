@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AuthContext, defaultAuthContext, type AuthContextType } from './AuthContextDef';
+import { AuthContext, type AuthContextType } from './AuthContextDef';
 import { GUEST_KEY, useGuestLogin } from './auth/useGuestLogin';
 import { logoutActiveGuestSession } from './auth/logoutActiveGuestSession';
 import { purgeGuestLocalData } from '../lib/db/guestLocalPurge';
@@ -13,10 +13,6 @@ import { readBrowserValueStrict } from '../lib/sync/browserStorage';
 import { cancelLocalVaultReadiness } from '../lib/sync/secureArchiveUnlockFlow';
 import { lockVault } from '../lib/sync/secureArchiveSession';
 
-const legacyAccountUnavailable = async (): Promise<never> => {
-    throw new Error('L’accesso account è gestito da Kinde. Questa azione non è disponibile.');
-};
-
 function readActiveLocalGuest(): boolean {
     return readBrowserValueStrict(GUEST_KEY) === 'true'
         && readBrowserValueStrict(GUEST_REVOCATION_KEY) === null
@@ -26,8 +22,6 @@ function readActiveLocalGuest(): boolean {
 /**
  * This provider manages only the device-scoped guest. The authenticated P4
  * account realm is handled separately by KindeAccountSessionProvider.
- * Never synthesize a Account User or install an account owner from an
- * identity-only Kinde status.
  */
 export function GuestOnlyAuthProvider({ children }: { children: ReactNode }) {
     const [initialGuest] = useState(readActiveLocalGuest);
@@ -35,7 +29,6 @@ export function GuestOnlyAuthProvider({ children }: { children: ReactNode }) {
     const isGuestRef = useRef(initialGuest);
     const authRunRef = useRef(0);
     const logoutBusy = useRef(false);
-    const [guestMigrationStatus, setGuestMigrationStatus] = useState<'idle' | 'pending' | 'failed'>('idle');
     const setUserData = useAppStore(state => state.setUserData);
     const setSaveError = useAppStore(state => state.setSaveError);
 
@@ -51,8 +44,7 @@ export function GuestOnlyAuthProvider({ children }: { children: ReactNode }) {
             invalidateSession();
             isGuestRef.current = false;
             setIsGuest(false);
-            setGuestMigrationStatus('idle');
-            useAppStore.getState().resetStore({ force: true });
+            useAppStore.getState().resetStore();
         };
         const onStorage = (event: StorageEvent) => {
             // Storage.clear() notifies other tabs with key=null; the guest's
@@ -75,10 +67,9 @@ export function GuestOnlyAuthProvider({ children }: { children: ReactNode }) {
         };
     }, []);
 
-    const readNoAuthenticatedIdentity = useCallback(() => null, []);
     const loginAsGuest = useGuestLogin({
-        authRunRef, isGuestRef, setIsGuest, setGuestMigrationStatus,
-        setUserData, setSaveError, readAuthIdentity: readNoAuthenticatedIdentity,
+        authRunRef, isGuestRef, setIsGuest,
+        setUserData, setSaveError,
         purgeGuest: purgeGuestLocalData,
         guardGuestActivation: assertNoOrphanedGuestKindeHandoff,
     });
@@ -96,14 +87,13 @@ export function GuestOnlyAuthProvider({ children }: { children: ReactNode }) {
                 useDialogStore.getState().cancelAll();
                 isGuestRef.current = false;
                 setIsGuest(false);
-                setGuestMigrationStatus('idle');
-                useAppStore.getState().resetStore({ force: true });
+                useAppStore.getState().resetStore();
                 return;
             }
             if (!isActiveGuestSession()) return;
             await logoutActiveGuestSession({
                 skipConfirm: options?.skipConfirm,
-                isGuestRef, setIsGuest, setGuestMigrationStatus,
+                isGuestRef, setIsGuest,
                 purgeGuest: purgeGuestLocalData,
             });
         } finally {
@@ -111,24 +101,7 @@ export function GuestOnlyAuthProvider({ children }: { children: ReactNode }) {
         }
     }, []);
 
-    const value = useMemo<AuthContextType>(() => ({
-        ...defaultAuthContext,
-        currentUser: null,
-        loading: false,
-        isGuest,
-        guestMigrationStatus,
-        emailVerificationRequired: false,
-        loginAsGuest,
-        logout,
-        login: legacyAccountUnavailable,
-        linkGoogleAccount: legacyAccountUnavailable,
-        retryGuestMigration: legacyAccountUnavailable,
-        loginWithEmail: legacyAccountUnavailable,
-        registerWithEmail: legacyAccountUnavailable,
-        resendEmailVerification: legacyAccountUnavailable,
-        refreshEmailVerification: legacyAccountUnavailable,
-        continueUnverifiedLocally: legacyAccountUnavailable,
-    }), [isGuest, guestMigrationStatus, loginAsGuest, logout]);
+    const value = useMemo<AuthContextType>(() => ({ isGuest, loginAsGuest, logout }), [isGuest, loginAsGuest, logout]);
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

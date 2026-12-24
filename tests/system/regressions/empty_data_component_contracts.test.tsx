@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, test, expect, beforeEach } from 'vitest';
 import { act, screen } from '@testing-library/react';
-import { renderWithAuthenticatedTestOwner, emptyUserData } from '../../setup';
+import { renderWithReadyGuest, emptyUserData } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import HomeView from '../../../src/components/Home/HomeView';
 import TrainingSession from '../../../src/components/Training/TrainingSession';
@@ -15,7 +15,7 @@ describe('Cross-module minimal data UI fail-safe', () => {
   beforeEach(async () => { await prepareUnlockedTestArchive(); });
 
     test('Home mostra un contenuto osservabile con dati vuoti', async () => {
-      const view = renderWithAuthenticatedTestOwner(<HomeView onNavigate={() => {}} />, { userData: emptyUserData });
+      const view = renderWithReadyGuest(<HomeView onNavigate={() => {}} />, { userData: emptyUserData });
       expect(view.container.querySelector('#view-home')).not.toBeNull();
       await act(async () => {
         await Promise.all([
@@ -29,32 +29,32 @@ describe('Cross-module minimal data UI fail-safe', () => {
     const emptyViews = [
       {
         name: 'Impostazioni',
-        render: () => renderWithAuthenticatedTestOwner(<SettingsView />, { userData: emptyUserData }),
+        render: () => renderWithReadyGuest(<SettingsView />, { userData: emptyUserData }),
         assertVisible: () => expect(document.querySelector('#view-settings')).not.toBeNull(),
       },
       {
         name: 'Pianificazione nutrizionale',
-        render: () => renderWithAuthenticatedTestOwner(<NutritionPlanning />, { userData: emptyUserData }),
+        render: () => renderWithReadyGuest(<NutritionPlanning />, { userData: emptyUserData }),
         assertVisible: () => expect(screen.getByRole('button', { name: 'Salva pianificazione' })).not.toBeNull(),
       },
       {
         name: 'Sessione allenamento',
-        render: () => renderWithAuthenticatedTestOwner(<TrainingSession />, { userData: emptyUserData }),
+        render: () => renderWithReadyGuest(<TrainingSession />, { userData: emptyUserData }),
         assertVisible: () => expect(screen.getByRole('button', { name: 'Allenamento libero' })).not.toBeNull(),
       },
       {
         name: 'Schede allenamento',
-        render: () => renderWithAuthenticatedTestOwner(<TrainingRoutines />, { userData: emptyUserData }),
+        render: () => renderWithReadyGuest(<TrainingRoutines />, { userData: emptyUserData }),
         assertVisible: () => expect(screen.getByText('Nessuna scheda creata.')).not.toBeNull(),
       },
       {
         name: 'Storico allenamenti',
-        render: () => renderWithAuthenticatedTestOwner(<TrainingHistory />, { userData: emptyUserData }),
+        render: () => renderWithReadyGuest(<TrainingHistory />, { userData: emptyUserData }),
         assertVisible: () => expect(screen.getByRole('heading', { name: 'Storico allenamenti' })).not.toBeNull(),
       },
       {
         name: 'Libreria esercizi',
-        render: () => renderWithAuthenticatedTestOwner(<TrainingExercises />, { userData: emptyUserData }),
+        render: () => renderWithReadyGuest(<TrainingExercises />, { userData: emptyUserData }),
         assertVisible: () => expect(screen.getByRole('heading', { name: 'Esercizi' })).not.toBeNull(),
       },
     ];
@@ -73,7 +73,7 @@ describe('Cross-module minimal data UI fail-safe', () => {
           avgMacros: { carbsPerKg: 3.5, proPerKg: 2.0, fatPerKg: 1.0 },
         },
       };
-      renderWithAuthenticatedTestOwner(<NutritionPlanning />, { userData: incompleteUserData });
+      renderWithReadyGuest(<NutritionPlanning />, { userData: incompleteUserData });
       expect(screen.getByRole('heading', { name: /TDEE \(normocalorica\)/ })).toBeDefined();
       expect(screen.getByRole('button', { name: 'Salva pianificazione' })).toBeDefined();
     });

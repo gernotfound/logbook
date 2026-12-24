@@ -17,7 +17,7 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'html',
   use: {
     baseURL: testBaseURL,
-    // Journeys start on a device that already passed the invite page;
+    // Journeys start on a device that already accepted an invite code;
     // e2e/account/invite-gate.spec.ts starts without this.
     storageState: invitedDevice(testBaseURL),
     trace: 'on-first-retry',

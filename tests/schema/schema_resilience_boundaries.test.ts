@@ -1,10 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { documentMockStore } from '../setup';
-import { getDocFromServer } from '../fixtures/localDocumentStore';
 import { prepareUnlockedTestArchive } from '../secureVaultFixture';
 import { readDeviceValueStrict, writeDeviceValue } from '../../src/lib/sync/deviceStorage';
 import { DeviceWorkoutCorruptError, getInitialLocalWorkout } from '../../src/store/slices/createWorkoutSlice';
-import { sealTestCloudFixture, testCloudKey } from '../testUtils';
 import {
     UserDataSchema, MacroTargetSchema, MacroRatioSchema, MacroBoostSchema,
     PartialMacroTargetSchema, ExerciseSetSchema, RoutineExerciseSchema,
@@ -14,7 +11,6 @@ import {
 } from '../../src/lib/schema';
 import type { UserData } from '../../src/types';
 
-vi.unmock('../fixtures/accountReplica/db');
 // The static catalog is intentionally unpublished in these Account-root
 // fixtures. Keep its missing-asset behavior offline without weakening the
 // authoritative Documenti root/month read oracle.
@@ -24,7 +20,6 @@ vi.mock('../../src/lib/catalog/staticCatalogAdapter', () => ({
         return { catalog: await getCachedCatalog(), updated: false };
     }),
 }));
-import { DB } from '../fixtures/accountReplica/db';
 
 describe('Zod Schema Resilience & Defensive Catches', () => {
     describe('Runtime Gateway in DB.loadCloudPayload', () => {
@@ -46,31 +41,6 @@ describe('Zod Schema Resilience & Defensive Catches', () => {
             expect(parsed.activeWorkout).toBeNull();
         });
 
-        it('rejects lossy Documenti root data during real DB.loadCloudPayload', async () => {
-            const rootPath = 'users/test-user-id';
-            const original = documentMockStore[rootPath];
-            const cloudRoot = {
-                _schemaVersion: 1,
-                _sync: {
-                    protocolVersion: 3, clock: {}, fields: {},
-                    writer: { slot: 's00', replicaId: 'replica-test', generation: 1, seq: 0 },
-                },
-                profile: { height: 175 },
-                routines: 'corrupted string',
-            };
-            const encryptedRoot = sealTestCloudFixture(cloudRoot);
-            documentMockStore[rootPath] = encryptedRoot;
-            try {
-                await expect(DB.loadCloudPayload({ cloudKey: testCloudKey() })).rejects.toThrow(/dati cloud non validi/i);
-                expect(vi.mocked(getDocFromServer).mock.calls.some(([ref]) =>
-                    (ref as { path?: string }).path === rootPath
-                )).toBe(true);
-                expect(documentMockStore[rootPath]).toBe(encryptedRoot);
-            } finally {
-                if (original === undefined) delete documentMockStore[rootPath];
-                else documentMockStore[rootPath] = original;
-            }
-        });
     });
 
     describe('Individual Schema Export Checks', () => {
@@ -214,7 +184,7 @@ describe('Zod Schema Resilience & Defensive Catches', () => {
         });
 
         it('fails closed on malformed encrypted device workout and preserves original bytes', async () => {
-            const owner = 'user:test-user-id';
+            const owner = 'guest';
             await prepareUnlockedTestArchive(owner);
             const original = '{invalid-workout-json';
             writeDeviceValue('workout', original, owner);

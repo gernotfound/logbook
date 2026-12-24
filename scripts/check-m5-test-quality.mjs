@@ -3,9 +3,9 @@ import path from 'node:path';
 import { findDisabledTests } from './test-declaration-check.mjs';
 
 const fixedFiles = [
-  'tests/account/auth/logout_protection.test.ts',
-  'tests/account/guest/guest_bootstrap_lifecycle.test.tsx',
-  'tests/account/guest/guest_account_migration_v3.test.tsx',
+  'tests/account/auth/kinde_session_runtime_boundary.test.tsx',
+  'tests/account/guest/kinde_first_guest_provider.test.tsx',
+  'tests/account/guest/guest_login_session_fence.test.tsx',
   'tests/catalog/catalog_resolution_pipeline.test.ts',
   'tests/hardening/nutrition_guest_flow.test.tsx',
 ];

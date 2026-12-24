@@ -7,13 +7,13 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Account pubblici:** seguire [P4](account-online-sync.md): sessione e revisione correnti, bozze cifrate e scarto silenzioso solo dopo conflitto verificato, nessun replay fra sessioni. Conservare prove, timer e guard di pulizia. Replay e journal causale sotto: guest e regressioni P3.
+**Account pubblici:** seguire [P4](account-online-sync.md): sessione e revisione correnti, bozze cifrate e scarto silenzioso solo dopo conflitto verificato, nessun replay fra sessioni. Conservare prove, timer e guard di pulizia.
 
 ## Boundary corrente
 
 I salvataggi passano dal vault [cifrato](secure-storage.md) owner-scoped, anche per il guest. Un payload guest testuale significa contenuto interno non avvolto dal record di consenso account: **non** autorizza plaintext at-rest o scritture senza vault attivo. `localWorkout` device e `activeWorkout` cloud restano distinti.
 
-Fonti principali: `src/lib/sync/workoutDeviceIntent.ts`, `workoutRecoveryDraft.ts`, `bufferedDraftEpoch.ts`, `bufferedDraftWriterIntent.ts`, `datedDraftEpoch.ts`, `datedDraftWriterIntent.ts`; hook, componenti e test chiamanti vanno cercati per ogni intervento.
+Fonti principali: `src/lib/sync/workoutRecoveryDraft.ts`, `bufferedDraftEpoch.ts`, `bufferedDraftWriterIntent.ts`, `datedDraftEpoch.ts`, `datedDraftWriterIntent.ts`; hook, componenti e test chiamanti vanno cercati per ogni intervento.
 
 ## Mappa delle copie device e delle relative prove
 
@@ -183,7 +183,7 @@ la base della bozza è cambiata. Una sessione eliminata può essere seguita
 da una nuova sessione con un nuovo ID e solo dopo un nuovo input. Il
 precedente tentativo di modifica resta nel recupero cifrato, anche dopo
 un salvataggio confermato. Il commit ricontrolla la sessione e la bozza
-osservate. Il percorso Protocollo 3 blocca il commit del record obsoleto.
+osservate.
 
 **MUST (annullamento in UI):** la vista Misurazioni può uscire dalla modifica e navigare allo Storico solo quando `draft.clear()` conferma la pulizia della copia device; un errore o un esito `false` conservano il form e la bozza persistente, senza segnalare falsamente l'annullamento.
 
@@ -224,7 +224,7 @@ transazione. Il Protocollo 4 riapre la seduta verificata dopo una modifica
 della base. Il nuovo edit mantiene la bozza precedente come prova cifrata.
 Una seduta eliminata non può essere ripubblicata. L’editor può aprire
 un’altra seduta esistente, mantenendo la bozza precedente se viene scritta
-una nuova modifica. Il Protocollo 3 continua a bloccare il commit obsoleto.
+una nuova modifica.
 La chiusura o la pulizia della bozza dello storico lascia intatta la
 seduta attiva, insieme al suo cronometro.
 

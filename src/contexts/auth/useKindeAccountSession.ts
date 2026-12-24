@@ -8,7 +8,6 @@ import {
 import { createKindeCandidateActivityReporter } from '../../lib/auth/kindeCandidateActivityReporter';
 import { matchesKindeEndedSession } from '../../lib/auth/kindeEndedSessionHint';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
-import { CloudReplicaTransportError } from '../../lib/sync/cloudReplicaTransport';
 import { isKindeAccountLocalFitnessClear } from '../../lib/sync/kindeOwnerLocalFitnessFence';
 import { userOwner } from '../../lib/sync/owner';
 import { requiresKindeStorageRecheck } from '../../lib/auth/kindeBrowserLifecycle';
@@ -16,7 +15,6 @@ import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidat
 import {
     withKindeCandidateActionLock, type KindeSessionActionContext, type KindeSessionView as View,
 } from './kindeSessionActionContext';
-import { useKindeCandidateReplicaSessionActions } from './kindeCandidateReplicaSessionActions';
 import { useKindeCandidatePortableSessionActions } from './kindeCandidatePortableSessionActions';
 import { useKindeCandidateLifecycleSessionActions } from './kindeCandidateLifecycleSessionActions';
 
@@ -30,8 +28,7 @@ type ForegroundContinuity = { view: View; retain: () => boolean; verify: () => P
 const COOKIE_CHECK_MS = 1000;
 
 const isSessionDenial = (error: unknown) =>
-    (error instanceof KindeCandidateBoundaryError || error instanceof CloudReplicaTransportError)
-    && error.status === 401;
+    error instanceof KindeCandidateBoundaryError && error.status === 401;
 
 export function useKindeAccountSession({
     guestArchivePresent, identityOnly, candidatePreparationEnabled = false,
@@ -301,8 +298,7 @@ export function useKindeAccountSession({
                         });
                     } catch { /* No local witness can authorize a fallback. */ }
                     publish({ phase: 'unavailable', generation: token, allowLocalGuest: false,
-                        rateLimited: (error instanceof KindeCandidateBoundaryError
-                            || error instanceof CloudReplicaTransportError) && error.status === 429 });
+                        rateLimited: error instanceof KindeCandidateBoundaryError && error.status === 429 });
                 }).finally(() => {
                     if (quiet === attempt) quiet = null;
                     flush();
@@ -460,7 +456,7 @@ export function useKindeAccountSession({
         }
     };
 
-    const signIn = (mode: 'login' | 'register' = 'login', shortcut?: 'training' | 'nutrition') => {
+    const signIn = (mode: 'login' | 'register' | 'other-account' = 'login', shortcut?: 'training' | 'nutrition') => {
         if (!canAct() || (view.phase !== 'signed-out' && !(identityOnly && view.phase === 'unavailable'))) return;
         try {
             if (view.phase === 'signed-out' && !observed.current?.stillCurrent()) {
@@ -549,7 +545,6 @@ export function useKindeAccountSession({
             await refresh();
         });
     };
-    const replicaActions = useKindeCandidateReplicaSessionActions(candidateContext);
     const portableActions = useKindeCandidatePortableSessionActions(candidateContext);
     const lifecycleActions = useKindeCandidateLifecycleSessionActions(candidateContext);
 
@@ -567,7 +562,7 @@ export function useKindeAccountSession({
 
     return {
         view, busy, registerForegroundContinuity, reportInteraction, signIn, enterGuest, acceptConsent, logout, prepareRenewedDevice, recheckSessionDenial,
-        ...replicaActions, ...portableActions, ...lifecycleActions,
+        ...portableActions, ...lifecycleActions,
         retry: async () => { if (canAct()) await refresh(); },
     };
 }

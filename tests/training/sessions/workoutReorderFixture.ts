@@ -41,7 +41,6 @@ export async function installWorkoutReorderFixture() {
         localStorage.clear();
         useAppStore.getState().resetStore();
         const owner = captureSession().owner;
-        if (owner.startsWith('user:')) localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
         await prepareUnlockedTestArchive(owner);
         useAppStore.setState({
             dataOwner: captureSession().owner,

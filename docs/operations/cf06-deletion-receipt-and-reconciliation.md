@@ -114,7 +114,7 @@ Cloudflare → Workflows → `thelogbook-elimina-account` → avvio manuale, inc
 | `{"azione":"controlla","utente":"kp_…"}` | Sola lettura: stato, email mascherata, numero di documenti cifrati e richiesta già pronta con il codice. `utente` accetta l'ID Kinde o l'ID interno `k_…`, mai l'email. |
 | `{"azione":"residui"}` | Sola lettura: account con dati ma assenti da Kinde, 16 per volta (`dopo` per continuare). |
 | `{"azione":"elimina","utente":"…","codice":"…","motivo":"…"}` | Blocca subito l'accesso e programma l'eliminazione. Motivi: `richiesta-utente` (nessuna attesa), `violazione` e `altro` (7 giorni). Per i residui il motivo è automatico. |
-| `{"azione":"annulla","utente":"…"}` | Prima dell'avvio: riapre l'accesso, nessun dato cancellato. |
+| `{"azione":"annulla","utente":"…"}` | Prima dell'avvio: riapre l'accesso, nessun dato cancellato. Se l'account era già in cancellazione, annulla solo l'ordine: la decisione precedente resta valida. |
 | `{"azione":"riprendi","utente":"…"}` | Segue di nuovo un'eliminazione già ordinata, se l'istanza si è fermata. |
 | `{"azione":"registro"}` | Ultimi 100 ordini: motivo, date, esito. |
 

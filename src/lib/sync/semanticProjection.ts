@@ -1,5 +1,4 @@
 export type {
-    FieldStamp,
     SemanticOperation,
     SyncMeta,
     VectorClock,

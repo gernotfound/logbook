@@ -26,8 +26,8 @@ jobs:
       matrix:
         include:
           - id: core
-            label: Static and recovery
-            command: "npm run test:ci-production-secrets && npm run test:install-scripts && npm audit --audit-level=high && npm run test:security-static && npm run lint && npm run lint:a11y && npm run lint:type-aware && npm run lint:baseline && npm run test:quality-guardrails && npm run test:typecheck-coverage && npm run test:typecheck:m5 && npm run test:quality:m5 && npm run test:repo-hygiene && npm run test:version-bump && npm run test:ci-contract && npm run test:discovery && npm run test:dead-code && npm run test:no-skips && npm run test:fuzz && npm run test:recovery && npm run test:gc"
+            label: Static and fuzz
+            command: "npm run test:ci-production-secrets && npm run test:install-scripts && npm audit --audit-level=high && npm run test:security-static && npm run lint && npm run lint:a11y && npm run lint:type-aware && npm run lint:baseline && npm run test:quality-guardrails && npm run test:typecheck-coverage && npm run test:typecheck:m5 && npm run test:quality:m5 && npm run test:repo-hygiene && npm run test:version-bump && npm run test:ci-contract && npm run test:discovery && npm run test:dead-code && npm run test:no-skips && npm run test:fuzz"
             java: false
           - id: isolated
             label: Isolated Node suites
@@ -55,7 +55,7 @@ jobs:
             java: false
           - id: m7-m8
             label: Build and M7-M8
-            command: "npm run build && npm run test:typecheck:m7 && npm run test:typecheck:cloudflare && npm run test:m7 && npm run test:pwa:m7 && npm run test:smoke:m7 && npm run test:m8 && npm run test:domain-boundary:m8"
+            command: "npm run build && npm run test:typecheck:cloudflare && npm run test:m7 && npm run test:pwa:m7 && npm run test:smoke:m7 && npm run test:m8 && npm run test:domain-boundary:m8"
             java: false
           - id: critical-coverage
             label: Critical module coverage

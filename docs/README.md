@@ -82,7 +82,7 @@ La tabella seguente evidenzia **solo i principali punti di ingresso**, non è il
 
 ## Guide delle suite
 
-Le guide [tests/README.md](../tests/README.md), [fuzz](../tests/fuzz/README.md), [recovery](../tests/recovery/README.md), [GC](../tests/gc/README.md) e [hardening](../tests/hardening/README.md) spiegano suite e oracle. I comandi `verify:m2`–`verify:m5` restano sottogate diagnostici inclusi nella catena corrente: non sostituiscono `verify:m8` o la CI equivalente exact-SHA.
+Le guide [tests/README.md](../tests/README.md), [fuzz](../tests/fuzz/README.md) e [hardening](../tests/hardening/README.md) spiegano suite e oracle. I comandi `verify:m2`–`verify:m5` restano sottogate diagnostici inclusi nella catena corrente: non sostituiscono `verify:m8` o la CI equivalente exact-SHA.
 
 ## Regole per la manutenzione
 

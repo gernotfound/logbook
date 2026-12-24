@@ -170,8 +170,6 @@ describe('Milestone 2 Challenger Suite: PWA and Offline Workout Stress Tests', (
   // =========================================================================
   describe('2. Offline Workout Lifecycle with 0 Exercises & Corrupted Structures', () => {
     it('handles starting and saving a workout with 0 exercises without throwing or crashing', async () => {
-      const ownerForConsent = captureSession().owner;
-      if (ownerForConsent.startsWith('user:')) localStorage.setItem(`logbook:v2:${ownerForConsent}:health-consent-generation`, '1');
 
       const emptyRoutineUserData: UserData = {
         ...emptyUserData,
@@ -232,7 +230,7 @@ describe('Milestone 2 Challenger Suite: PWA and Offline Workout Stress Tests', (
       } as unknown as UserData;
 
       useAppStore.setState({
-        dataOwner: 'user:test-user-id',
+        dataOwner: 'guest',
         userData: baseUserData,
         localWorkout: {
           id: 'w_corrupt_1',
@@ -258,7 +256,6 @@ describe('Milestone 2 Challenger Suite: PWA and Offline Workout Stress Tests', (
 
     it('handles workout with invalid ratings and non-numeric water values safely', async () => {
       const ownerForConsent = captureSession().owner;
-      if (ownerForConsent.startsWith('user:')) localStorage.setItem(`logbook:v2:${ownerForConsent}:health-consent-generation`, '1');
       await prepareUnlockedTestArchive(captureSession().owner);
 
       const currentSession = {
@@ -275,7 +272,7 @@ describe('Milestone 2 Challenger Suite: PWA and Offline Workout Stress Tests', (
       await initializeLocal(ownerForConsent, baseUserData);
 
       useAppStore.setState({
-        dataOwner: 'user:test-user-id',
+        dataOwner: 'guest',
         userData: baseUserData,
         localWorkout: {
           id: 'w_bad_ratings',
@@ -313,7 +310,6 @@ describe('Milestone 2 Challenger Suite: PWA and Offline Workout Stress Tests', (
   describe('3. Historical Workout Editing & Pain Persistence Stress', () => {
     it('handles startEditHistoricalWorkout with missing sets/segments safely', async () => {
       const owner = captureSession().owner;
-      if (owner.startsWith('user:')) localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
       await prepareUnlockedTestArchive(owner);
       const { result } = renderHook(() => useWorkoutSession());
 
@@ -343,7 +339,7 @@ describe('Milestone 2 Challenger Suite: PWA and Offline Workout Stress Tests', (
       // An editor must be opened from an item that still exists in the
       // owner's history; corrupted legacy fields are normalized at the editor boundary.
       useAppStore.setState({
-        dataOwner: 'user:test-user-id',
+        dataOwner: 'guest',
         userData: {
           profile: { name: 'Stress' },
           history: [malformedHistorical],
@@ -372,7 +368,7 @@ describe('Milestone 2 Challenger Suite: PWA and Offline Workout Stress Tests', (
       const { result } = renderHook(() => useWorkoutSession());
 
       useAppStore.setState({
-        dataOwner: 'user:test-user-id',
+        dataOwner: 'guest',
         userData: {
           profile: { name: 'Test' },
           history: [],
@@ -404,7 +400,7 @@ describe('Milestone 2 Challenger Suite: PWA and Offline Workout Stress Tests', (
   describe('4. SettingsView UI & Storage Resilience Stress Tests', () => {
     it('handles rapid privacy navigation without a usage tracking toggle and checks updates', async () => {
       useAppStore.setState({
-        dataOwner: 'user:test-user-id',
+        dataOwner: 'guest',
         userData: {
           profile: { name: 'Settings Tester' },
           routines: [],

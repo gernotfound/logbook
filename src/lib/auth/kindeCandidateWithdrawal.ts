@@ -5,7 +5,6 @@ import {
 import { readKindeCandidateIdentity } from './kindeCandidateIdentity';
 import { readBrowserValueStrict, writeBrowserValue } from '../sync/browserStorage';
 import { userOwner } from '../sync/owner';
-import { isAccountDeletionPending } from '../sync/accountGate';
 import { purgeOwnerLocalData } from '../db/ownerLocalPurge';
 import { assertPurgeIdentitySafe } from '../db/ownerPurgeIdentityFence';
 
@@ -362,7 +361,6 @@ export async function finalizeKindeCandidateHealthLocalErasure({
     const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
     const checkIdentity = () => {
         if (!fence.stillCurrent() || !localRevisionMatches(owner, expected.healthConsentRevision)
-            || isAccountDeletionPending(owner)
             || (readBrowserValueStrict('logbook_is_guest') ?? 'false') !== 'false') {
             throw new KindeCandidateBoundaryError();
         }

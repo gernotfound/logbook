@@ -1,9 +1,9 @@
+import { GuestOnlyAuthProvider } from '../../../src/contexts/GuestOnlyAuthProvider';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import TrainingHistory from '../../../src/components/Training/TrainingHistory';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { createMockUserData, renderWithProviders } from '../../setup';
-import { AuthProvider } from '../../fixtures/LocalAccountProvider';
 import * as dateUtils from '../../../src/lib/utils/date';
 import type { WorkoutSession } from '../../../src/types';
 
@@ -141,10 +141,10 @@ describe('TrainingHistory calendar', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Apri il dettaglio di Seconda sessione' }));
     expect(screen.getByRole('dialog', { name: 'Seconda sessione' })).toBeDefined();
-    rerender(<AuthProvider><TrainingHistory isActive={false} /></AuthProvider>);
+    rerender(<GuestOnlyAuthProvider><TrainingHistory isActive={false} /></GuestOnlyAuthProvider>);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(fireEvent.keyDown(document, { key: 'Escape' })).toBe(true);
-    rerender(<AuthProvider><TrainingHistory isActive /></AuthProvider>);
+    rerender(<GuestOnlyAuthProvider><TrainingHistory isActive /></GuestOnlyAuthProvider>);
     expect(screen.getByRole('dialog', { name: 'Seconda sessione' })).toBeDefined();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();

@@ -1,6 +1,5 @@
 import { KindeCandidateBoundaryError } from './kindeCandidateClient';
 import { formatKindeCandidateExportDocuments } from './kindeCandidateExportDocuments';
-import { requestKindeCandidateJsonDownload } from './kindeCandidateJsonDownload';
 import { withKindeCandidateRightsCheckpoint } from './kindeCandidateRightsCheckpoint';
 
 type Options = Omit<Parameters<typeof withKindeCandidateRightsCheckpoint>[0], 'consumeCheckpoint'>;
@@ -63,19 +62,5 @@ export async function prepareKindeCandidateRightsJson({
                 json, documentCount: documents.length, cloudRevision: snapshot.revision,
             };
         },
-    });
-}
-
-/**
- * The browser controls whether the user actually saves the file. A click on
- * a temporary object URL is not evidence of a successful saved backup.
- */
-export async function requestKindeCandidateRightsJsonDownload(options: Options): Promise<void> {
-    const browserCookies = options.browserCookies ?? (() => document.cookie);
-    return requestKindeCandidateJsonDownload({
-        browserCookies, stillCurrent: options.stillCurrent,
-        prepare: current => prepareKindeCandidateRightsJson({
-            ...options, browserCookies, stillCurrent: current,
-        }),
     });
 }

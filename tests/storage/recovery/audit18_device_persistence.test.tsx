@@ -1,15 +1,13 @@
-import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { UserDataSchema } from '../../../src/lib/schema';
 import type { UserData, WorkoutSession } from '../../../src/types';
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
-import { persistPlainWorkoutSnapshot, unwrapWorkoutDeviceSnapshot } from '../../../src/lib/sync/workoutDeviceIntent';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
-import { writeWorkoutTimerSnapshot } from '../../../src/lib/utils/timer';
+import { writeWorkoutTimerSnapshot } from '../../../src/lib/workoutTimerStorage';
 import { getInitialLocalWorkout } from '../../../src/store/slices/createWorkoutSlice';
-import { readWorkoutTimerSnapshot } from '../../../src/lib/utils/timer';
+import { readWorkoutTimerSnapshot } from '../../../src/lib/workoutTimerStorage';
 import { BrowserStorageError } from '../../../src/lib/sync/browserStorage';
 import { localStorageMock } from '../../setup';
 import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
@@ -17,6 +15,7 @@ import PreSessionCheckIn from '../../../src/components/Training/PreSessionCheckI
 import { useWorkoutSession } from '../../../src/hooks/useWorkoutSession';
 import { captureSession } from '../../../src/lib/sync/session';
 import { initializeLocal } from '../../../src/lib/sync/localRepository';
+import { persistWorkoutSnapshot } from '../../../src/lib/sync/workoutDeviceSnapshot';
 
 const parseUserData = (value: unknown): UserData => UserDataSchema.parse(value) as unknown as UserData;
 let owner: string;
@@ -42,7 +41,6 @@ describe('Audit 18 device-critical persistence', () => {
         localStorage.clear();
         owner = captureSession().owner;
         await prepareUnlockedTestArchive(owner);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         vi.clearAllMocks();
         useAppStore.setState({
             userData: parseUserData({ activeWorkout: workout('w-current') }),
@@ -90,7 +88,7 @@ describe('Audit 18 device-critical persistence', () => {
     it('does not let a one-shot read failure replace a newer device workout with an older IndexedDB fallback', () => {
         const key = deviceKey('workout', owner);
         const sealedKey = protectedDeviceKey('workout', owner);
-        persistPlainWorkoutSnapshot(workout('device-new', '10'), owner);
+        persistWorkoutSnapshot(workout('device-new', '10'), owner);
         const originalCiphertext = localStorage.getItem(sealedKey);
         expect(originalCiphertext).toMatch(/^tlb-sealed:v1:/);
         localStorageMock.setItem.mockClear();
@@ -105,7 +103,7 @@ describe('Audit 18 device-critical persistence', () => {
         expect(localStorageMock.setItem).not.toHaveBeenCalled();
         expect(localStorage.getItem(sealedKey)).toBe(originalCiphertext);
         expect(localStorage.getItem(key)).toBeNull();
-        expect(unwrapWorkoutDeviceSnapshot(JSON.parse(readDeviceValueStrict('workout', owner)!), owner).workout)
+        expect(JSON.parse(readDeviceValueStrict('workout', owner)!))
             .toEqual(workout('device-new', '10'));
     });
 
@@ -206,25 +204,19 @@ describe('Audit 18 device-critical persistence', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Energia: 4 su 5' }));
         expect(writes()).toHaveLength(1);
         expect(writes()[0]).toMatch(/^tlb-sealed:v1:/);
-        expect(JSON.parse(readDeviceValueStrict(name, owner)!)).toMatchObject({
-            __logbookWorkoutRecoveryDraft: 1, owner, name, consentRevision: 3, data: { energy: 4 },
-        });
+        expect(JSON.parse(readDeviceValueStrict(name, owner)!)).toMatchObject({ energy: 4 });
 
         fireEvent.click(screen.getByRole('button', { name: 'Stress: 3 su 5' }));
         expect(writes()).toHaveLength(2);
         expect(writes()[1]).toMatch(/^tlb-sealed:v1:/);
         expect(writes()[1]).not.toBe(writes()[0]);
-        expect(JSON.parse(readDeviceValueStrict(name, owner)!)).toMatchObject({
-            consentRevision: 3, data: { energy: 4, stress: 3 },
-        });
+        expect(JSON.parse(readDeviceValueStrict(name, owner)!)).toMatchObject({ energy: 4, stress: 3 });
 
         fireEvent.click(screen.getByRole('button', { name: 'Energia: 5 su 5' }));
         expect(writes()).toHaveLength(3);
         expect(writes()[2]).toMatch(/^tlb-sealed:v1:/);
         expect(writes()[2]).not.toBe(writes()[1]);
-        expect(JSON.parse(readDeviceValueStrict(name, owner)!)).toMatchObject({
-            consentRevision: 3, data: { energy: 5, stress: 3 },
-        });
+        expect(JSON.parse(readDeviceValueStrict(name, owner)!)).toMatchObject({ energy: 5, stress: 3 });
         expect(localStorage.getItem(key)).toBe(writes()[2]);
         expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
     });
@@ -324,7 +316,7 @@ describe('Audit 18 device-critical persistence', () => {
 
     it('persists the workout produced by a synchronous draft flush, not its previous snapshot', () => {
         const updated = workout('w-current', '12');
-        persistPlainWorkoutSnapshot(workout('w-current'), owner);
+        persistWorkoutSnapshot(workout('w-current'), owner);
         const flushDraft = () => { useAppStore.setState({ localWorkout: updated }); };
         draftRegistry.register(flushDraft);
         try {
@@ -334,7 +326,7 @@ describe('Audit 18 device-critical persistence', () => {
             expect(sealed).toMatch(/^tlb-sealed:v1:/);
             const raw = readDeviceValueStrict('workout', owner);
             expect(raw).not.toBeNull();
-            expect((unwrapWorkoutDeviceSnapshot(JSON.parse(raw!), owner).workout as WorkoutSession)
+            expect((JSON.parse(raw!) as WorkoutSession)
                 .exercises[0].sets[0].reps).toBe('12');
             expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();
             expect(useAppStore.getState().localPersistenceBlocked).toBe(false);
@@ -347,7 +339,7 @@ describe('Audit 18 device-critical persistence', () => {
         const latest = workout('w-current', '14');
         // This tab still has reps=8 while another tab published reps=14.
         const key = protectedDeviceKey('workout', owner);
-        persistPlainWorkoutSnapshot(latest, owner);
+        persistWorkoutSnapshot(latest, owner);
         const originalCiphertext = localStorage.getItem(key);
         expect(originalCiphertext).toMatch(/^tlb-sealed:v1:/);
         const staleDraft = () => useAppStore.setState({ localWorkout: workout('w-current', '12') });
@@ -356,7 +348,7 @@ describe('Audit 18 device-critical persistence', () => {
             Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
             document.dispatchEvent(new Event('visibilitychange'));
             expect(localStorage.getItem(key)).toBe(originalCiphertext);
-            expect(unwrapWorkoutDeviceSnapshot(JSON.parse(readDeviceValueStrict('workout', owner)!), owner).workout)
+            expect(JSON.parse(readDeviceValueStrict('workout', owner)!))
                 .toEqual(latest);
             expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();
             expect(useAppStore.getState().localPersistenceBlocked).toBe(true);

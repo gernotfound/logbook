@@ -1,5 +1,5 @@
 import type { WorkoutSession } from '../../../types';
-import type { WorkoutCompletionDraft } from '../../../hooks/workout/workoutSessionPreparation';
+import type { WorkoutCompletionDraft } from '../../../lib/workoutSessionPreparation';
 
 // These values can be read from a protected device draft but must still be
 // checked against the current workout before they are presented or committed.

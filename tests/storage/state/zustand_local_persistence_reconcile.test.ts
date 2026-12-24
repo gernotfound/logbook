@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { update as idbUpdate } from 'idb-keyval';
-import { DB } from '../../fixtures/accountReplica/db';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { captureSession } from '../../../src/lib/sync/session';
 import { useAppStore } from '../../../src/store/useAppStore';
@@ -8,6 +7,7 @@ import type { UserData } from '../../../src/types';
 import { emptyUserData, idbStore } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
+import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
 
 const baseData = (): UserData => structuredClone({
     ...emptyUserData,
@@ -37,12 +37,12 @@ async function seedDurableState(data: UserData): Promise<string> {
 describe('optimistic Zustand state vs local IndexedDB durability', () => {
     beforeEach(() => {
         vi.useFakeTimers();
-        useAppStore.getState().resetStore({ force: true });
+        useAppStore.getState().resetStore();
         vi.clearAllMocks();
     });
 
     afterEach(() => {
-        useAppStore.getState().resetStore({ force: true });
+        useAppStore.getState().resetStore();
         lockAllVaults();
         vi.useRealTimers();
     });
@@ -52,7 +52,7 @@ describe('optimistic Zustand state vs local IndexedDB durability', () => {
         const owner = await seedDurableState(data);
         const localError = new Error('IndexedDB write failed');
         vi.mocked(idbUpdate).mockRejectedValueOnce(localError);
-        const cloudSpy = vi.spyOn(DB, 'saveUserData');
+        const cloudSpy = vi.mocked(evaluateGuestJournal);
 
         const result = useAppStore.getState().dispatchDomainOperation({
             type: 'profile.patch',
@@ -102,7 +102,7 @@ describe('optimistic Zustand state vs local IndexedDB durability', () => {
 
         const localError = new Error('IndexedDB write failed');
         vi.mocked(idbUpdate).mockRejectedValueOnce(localError);
-        const cloudSpy = vi.spyOn(DB, 'saveUserData');
+        const cloudSpy = vi.mocked(evaluateGuestJournal);
 
         const first = useAppStore.getState().dispatchDomainOperation({
             type: 'profile.patch',

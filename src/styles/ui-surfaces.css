@@ -20,13 +20,6 @@
 .ui-global-dialog-1 { background-color: var(--bg-color); backdrop-filter: none; }
 .ui-global-dialog-2 { background: var(--surface-color); border: 1px solid var(--glass-border); box-shadow: none; border-radius: 1rem; }
 .ui-global-dialog-3 { color: var(--text-main); }
-.ui-global-dialog-4 { color: var(--success-color); }
-.ui-global-dialog-5 { background: var(--success-color); color: var(--on-success); }
-.ui-global-dialog-6 { background: transparent; color: var(--text-main); }
-.ui-global-dialog-7 { color: var(--text-muted); }
-.ui-global-dialog-8 { background: var(--surface-light); color: var(--text-main); }
-.ui-global-dialog-9 { color: var(--danger-color); border-color: var(--danger-color); }
-.ui-global-dialog-10 { background: transparent; color: var(--text-main); }
 .ui-global-dialog-11 { color: var(--text-muted); }
 .ui-global-dialog-12 { background: var(--surface-light); color: var(--text-main); }
 .auth-entry { display: flex; flex: 0 0 auto; flex-direction: column; align-items: center; width: 100%; min-width: 0; }

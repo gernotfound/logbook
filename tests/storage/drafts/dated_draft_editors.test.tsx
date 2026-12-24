@@ -8,6 +8,7 @@ import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { invalidateSession, storageOwner } from '../../../src/lib/sync/session';
 import { deviceKey, protectedDeviceKey } from '../../../src/lib/sync/deviceStorage';
+import { localStorageMock } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { readFencedDatedDraft, readFencedDatedDraftImage, writeFencedDatedDraft } from '../../../src/lib/sync/datedDraftEpoch';
 import { readDatedWriterEvidence } from '../../../src/lib/sync/datedDraftWriterIntent';
@@ -233,11 +234,14 @@ it('stays in the measurement editor when draft cancellation fails and navigates 
 it('keeps the in-memory draft and blocks strict reload when storage writes fail', async () => {
     await prepareUnlockedTestArchive(storageOwner());
     const hook = renderHook(() => useNutritionMeasurements('2026-09-11'));
-    vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('quota'); });
-    act(() => hook.result.current.setWeight('75'));
-    expect(hook.result.current.weight).toBe('75');
-    expect(useAppStore.getState().saveError).toContain('solo in memoria');
-    expect(() => draftRegistry.flushAll({ strict: true })).toThrow('bozze');
+    const write = localStorageMock.setItem.getMockImplementation()!;
+    localStorageMock.setItem.mockImplementation(() => { throw new Error('quota'); });
+    try {
+        act(() => hook.result.current.setWeight('75'));
+        expect(hook.result.current.weight).toBe('75');
+        expect(useAppStore.getState().saveError).toContain('solo in memoria');
+        expect(() => draftRegistry.flushAll({ strict: true })).toThrow('bozze');
+    } finally { localStorageMock.setItem.mockImplementation(write); }
 });
 it('rejects invalid and nonfinite numbers without saving or deleting the draft', async () => {
     const owner = storageOwner();

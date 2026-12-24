@@ -1,38 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useAppStore } from '../../src/store/useAppStore';
-import { CURRENT_DATA_SCHEMA, CURRENT_SYNC_PROTOCOL, FutureVersionError, normalizeCloudDocument } from '../../src/lib/schemaEvolution';
+import { CURRENT_DATA_SCHEMA, CURRENT_LOCAL_ENVELOPE, CURRENT_SYNC_PROTOCOL, FutureVersionError, normalizeLocalEnvelopeRecord } from '../../src/lib/schemaEvolution';
 import { requiredUpdateRecoveryRegistry } from '../../src/lib/sync/requiredUpdateRecovery';
 
-describe('health consent writer metadata during cloud normalization', () => {
-    const cloudDocument = (consentRevision?: unknown) => ({
-        _schemaVersion: CURRENT_DATA_SCHEMA,
-        profile: { height: '178' },
-        _sync: {
-            protocolVersion: CURRENT_SYNC_PROTOCOL,
-            clock: {},
-            fields: {},
-            writer: {
-                slot: 's00', replicaId: 'health-consent-device', generation: 1, seq: 0,
-                ...(consentRevision === undefined ? {} : { consentRevision }),
-            },
-        },
-    });
-
-    it('loads a post-reacceptance server writer without losing the consent epoch', () => {
-        expect(normalizeCloudDocument(cloudDocument(2))).toMatchObject({
-            business: { profile: { height: '178' } },
-            sync: { writer: { slot: 's00', generation: 1, seq: 0, consentRevision: 2 } },
-        });
-        expect(normalizeCloudDocument(cloudDocument()).sync).toMatchObject({
-            writer: { slot: 's00', generation: 1, seq: 0 },
-        });
-    });
-
-    it('rejects invalid writer consent epochs instead of silently stripping them', () => {
-        for (const revision of [-1, 1.5, '2', null, Number.NaN, Number.MAX_SAFE_INTEGER + 1]) {
-            expect(() => normalizeCloudDocument(cloudDocument(revision))).toThrow();
-        }
-    });
+const envelope = (changes: Record<string, unknown>) => ({
+    version: CURRENT_LOCAL_ENVELOPE, dataSchemaVersion: CURRENT_DATA_SCHEMA,
+    syncProtocolVersion: CURRENT_SYNC_PROTOCOL, ...changes,
 });
 
 describe('runtime update-required compatibility signal', () => {
@@ -47,11 +20,8 @@ describe('runtime update-required compatibility signal', () => {
         });
     });
 
-    it('enters fail-closed state for a future root data schema', () => {
-        expect(() => normalizeCloudDocument({
-            _schemaVersion: CURRENT_DATA_SCHEMA + 1,
-            profile: { name: 'future' },
-        }, 'Documenti root data schema')).toThrow(FutureVersionError);
+    it('enters fail-closed state for a future local data schema', () => {
+        expect(() => normalizeLocalEnvelopeRecord(envelope({ dataSchemaVersion: CURRENT_DATA_SCHEMA + 1 }))).toThrow(FutureVersionError);
 
         expect(useAppStore.getState().compatibilityStatus).toBe('update-required');
         expect(useAppStore.getState().compatibilityError).toContain('aggiorna TheLogBook');
@@ -62,10 +32,7 @@ describe('runtime update-required compatibility signal', () => {
             throw new Error('quota');
         });
         try {
-            expect(() => normalizeCloudDocument({
-                _schemaVersion: CURRENT_DATA_SCHEMA + 1,
-                profile: { name: 'future' },
-            }, 'Documenti root data schema')).toThrow(FutureVersionError);
+            expect(() => normalizeLocalEnvelopeRecord(envelope({ dataSchemaVersion: CURRENT_DATA_SCHEMA + 1 }))).toThrow(FutureVersionError);
 
             expect(useAppStore.getState().compatibilityStatus).toBe('ok');
             expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
@@ -75,11 +42,8 @@ describe('runtime update-required compatibility signal', () => {
         }
     });
 
-    it('also enters fail-closed state for a future monthly sync protocol regardless of diagnostic label', () => {
-        expect(() => normalizeCloudDocument({
-            _schemaVersion: CURRENT_DATA_SCHEMA,
-            _sync: { protocolVersion: CURRENT_SYNC_PROTOCOL + 1, clock: {}, fields: {} },
-        }, 'history_months/2026-09 data schema')).toThrow(FutureVersionError);
+    it('also enters fail-closed state for a future local sync protocol', () => {
+        expect(() => normalizeLocalEnvelopeRecord(envelope({ syncProtocolVersion: CURRENT_SYNC_PROTOCOL + 1 }))).toThrow(FutureVersionError);
 
         expect(useAppStore.getState().compatibilityStatus).toBe('update-required');
         expect(useAppStore.getState().compatibilityError).toContain('sync protocol');

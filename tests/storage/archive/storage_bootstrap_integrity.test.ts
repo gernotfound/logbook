@@ -26,7 +26,7 @@ vi.mock('react-dom/client', () => ({
 describe('Storage bootstrap and owner integrity checks', () => {
   beforeEach(() => {
     localStorage.clear();
-    localStorage.setItem('logbook_authenticated_owner', 'user:test-user-id');
+    localStorage.setItem('logbook_authenticated_owner', 'guest');
     useAppStore.setState({
       userData: null,
       localWorkout: null,
@@ -82,11 +82,11 @@ describe('Storage bootstrap and owner integrity checks', () => {
       customFoods: [],
       catalogOverrides: { exercises: {}, foods: {}, hiddenExerciseIds: [], hiddenFoodIds: [] }
     };
-    vi.spyOn(idbKeyval, 'get').mockImplementation(async key => key === 'logbook:v2:user:test-user-id' ? {
+    vi.spyOn(idbKeyval, 'get').mockImplementation(async key => key === 'logbook:v2:guest' ? {
       version: CURRENT_LOCAL_ENVELOPE,
       dataSchemaVersion: CURRENT_DATA_SCHEMA,
       syncProtocolVersion: CURRENT_SYNC_PROTOCOL,
-      owner: 'user:test-user-id',
+      owner: 'guest',
       actorId: 'actor', actorSeq: 0, clock: {}, data: validData, baseline: validData,
       pending: [], syncMetaByDocument: {}, completeMonths: [], revision: 0
     } : undefined);
@@ -94,7 +94,7 @@ describe('Storage bootstrap and owner integrity checks', () => {
 
     await initApp();
 
-    expect(ownerRead.mock.calls.some(([key]) => key === 'logbook:v2:user:test-user-id')).toBe(false);
+    expect(ownerRead.mock.calls.some(([key]) => key === 'logbook:v2:guest')).toBe(false);
     // Account has not verified this hint. The owner data is inaccessible here.
     expect('__INITIAL_USER_DATA__' in window).toBe(false);
     expect(useAppStore.getState().userData).toBeNull();
@@ -108,7 +108,7 @@ describe('Storage bootstrap and owner integrity checks', () => {
     await initApp();
 
     expect('__INITIAL_USER_DATA__' in window).toBe(false);
-    expect(vi.mocked(idbKeyval.get).mock.calls.some(([key]) => key === 'logbook:v2:user:test-user-id')).toBe(false);
+    expect(vi.mocked(idbKeyval.get).mock.calls.some(([key]) => key === 'logbook:v2:guest')).toBe(false);
     expect(getStorageMarker()?.timestamp).toBe(1000);
     expect(useAppStore.getState().localPersistenceBlocked).toBe(false);
     expect(useAppStore.getState().syncHealth).toBe('synced');
@@ -118,7 +118,7 @@ describe('Storage bootstrap and owner integrity checks', () => {
   it('Flow 2b: account version cannot be inspected before verified authentication', async () => {
     vi.spyOn(idbKeyval, 'get').mockResolvedValue({
       version: CURRENT_LOCAL_ENVELOPE + 1,
-      ownerV2: 'user:test-user-id',
+      ownerV2: 'guest',
     } as any);
 
     await initApp();

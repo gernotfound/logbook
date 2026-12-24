@@ -9,7 +9,6 @@ import { unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 import {
     reconcileKindeCandidateWithdrawal, withdrawKindeCandidateHealthConsent,
 } from '../../lib/auth/kindeCandidateWithdrawal';
-import { prepareKindeCandidateOwner } from '../../lib/sync/kindeCandidateOwnerBootstrap';
 
 describe('Kinde candidate entry: owner, cookie and consent fences', () => {
     it('never starts vault preparation for public identity-only, missing consent or guest sessions', async () => {
@@ -29,7 +28,6 @@ describe('Kinde candidate entry: owner, cookie and consent fences', () => {
         candidate.unmount();
         render(<KindeAccountEntry guestArchivePresent candidateMode="preparation" />);
         await screen.findByText(/archivio ospite/);
-        expect(prepareKindeCandidateOwner).not.toHaveBeenCalled();
     });
 
     it('discards consent checked before a replacement cookie even for the same account', async () => {

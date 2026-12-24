@@ -4,12 +4,10 @@ import { acceptKindeReplicaInitialConsent, loadKindeReplica, mountKindePlanning,
 test('verifies first Kinde consent, interrupted encrypted journal, exact D1 receipt, a second profile and withdrawal', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeReplicaDevices(browser, async ({
-        first, second, receipts, replicaCount, firstCommitStatuses, allowFirstCommit,
+        first, second, receipts, firstCommitStatuses, allowFirstCommit,
     }) => {
         expect(receipts()).toBe(0);
-        expect(replicaCount()).toBe(0);
         await expect(loadKindeReplica(first)).rejects.toThrow();
-        expect(replicaCount()).toBe(0);
 
         await mountKindePlanning(first);
         const confirmConsent = first.getByRole('button', { name: 'Conferma consenso' });
@@ -21,11 +19,9 @@ test('verifies first Kinde consent, interrupted encrypted journal, exact D1 rece
         await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
         await confirmConsent.click();
         await expect(first.getByRole('button', { name: 'Apri archivio account' })).toBeVisible();
-        expect(replicaCount()).toBe(0);
         expect(receipts()).toBe(0);
         await loadKindeReplica(first);
         await loadKindeReplica(second);
-        expect(replicaCount()).toBe(2);
         const vaultControlKey = 'logbook:v2:user:k_' + 'T'.repeat(43) + ':secure-vault-control';
         const firstVault = await first.evaluate(key => localStorage.getItem(key), vaultControlKey);
         const secondVault = await second.evaluate(key => localStorage.getItem(key), vaultControlKey);
@@ -87,7 +83,7 @@ test('verifies first Kinde consent, interrupted encrypted journal, exact D1 rece
     }, { initialConsent: false, planningUi: true });
 });
 
-test('fences the old Kinde session while preserving and recovering its encrypted pending edit after same-owner reauthentication', async ({ browser }) => {
+test('fences the old Kinde session and never replays its interrupted edit after same-owner reauthentication', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeReplicaDevices(browser, async ({
         first, second, receipts, firstCommitStatuses, allowFirstCommit, renewFirstSession, renewSecondSession,
@@ -118,21 +114,17 @@ test('fences the old Kinde session while preserving and recovering its encrypted
         expect(await readKindeSealedArchive(first)).toBe(sealed);
         expect(receipts()).toBe(0);
 
-        // The replacement session must revalidate consent/ADK, then replay
-        // the saved journal rather than recreating the previous UI intent.
+        // The replacement session shows the verified online archive. The edit
+        // of the revoked session was never confirmed and must not be sent.
         allowFirstCommit();
         await loadKindeReplica(first);
-        expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile))
-            .toMatchObject({ height: '187' });
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile?.height)).toBeUndefined();
         await expect(second.evaluate(async () => window.kindeReplicaFixture!.refresh())).rejects.toThrow();
         await renewSecondSession();
         await loadKindeReplica(second);
-        expect(await second.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile))
-            .toMatchObject({ height: '187' });
-        expect(firstCommitStatuses).toEqual([429, 200]);
-        expect(receipts()).toBe(1);
-        expect(await second.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile?.neck))
-            .toBeUndefined();
+        expect(await second.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile?.height)).toBeUndefined();
+        expect(firstCommitStatuses).toEqual([429]);
+        expect(receipts()).toBe(0);
     }, { initialConsent: false });
 });
 
@@ -219,7 +211,7 @@ test('recovers the original D1 receipt after both the commit reply and immediate
         // original semantic operation after its receipt has been recovered.
         expect(await first.evaluate(() => window.kindeReplicaFixture!.submit({
             type: 'profile.patch', patch: { neck: '38' },
-        }))).toEqual({ kind: 'cloud-acknowledged', operations: 1 });
+        }))).toEqual({ kind: 'cloud-acknowledged' });
         expect(receipts()).toBe(2);
         expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile))
             .toMatchObject({ height: '186', neck: '38' });

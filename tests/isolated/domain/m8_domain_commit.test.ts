@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clear, del, get } from 'idb-keyval';
+import { clear, get } from 'idb-keyval';
 import { UserDataSchema } from '../../../src/lib/schema';
 import type { CachedGlobalCatalog, UserData } from '../../../src/types';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
@@ -45,7 +45,6 @@ describe('M8 domain commit durability', () => {
         const facade = await import('../../../src/lib/sync/localRepository');
         const domain = await import('../../../src/lib/sync/localDomainCommit');
         expect(facade.commitDomainOperations).toBe(domain.commitDomainOperations);
-        expect(facade.WorkoutIntentConflictError).toBe(domain.WorkoutIntentConflictError);
     });
 
     it('rejects a session-invalidated no-op domain patch without changing durable journal', async () => {
@@ -56,12 +55,6 @@ describe('M8 domain commit durability', () => {
         await expect(commitDomainOperations('user:a', { type: 'profile.patch', patch: { height: '170' } }, initial, () => false))
             .rejects.toThrow('Commit locale invalidato dal cambio sessione');
         expect(await readLocal('user:a')).toEqual(before);
-    });
-
-    it('preserves the public identity of the extracted nutrition conflict resolver', async () => {
-        const facade = await import('../../../src/lib/sync/localRepository');
-        const extracted = await import('../../../src/lib/sync/localNutritionConflict');
-        expect(facade.clearNutritionConflict).toBe(extracted.clearNutritionConflict);
     });
 
     it('persists history deletion as an identical canonical encrypted tombstone', async () => {
@@ -225,70 +218,6 @@ describe('M8 domain commit durability', () => {
         expect(stored?.data.profile?.dob).toBe('1990-01-01');
         expect(stored?.actorSeq).toBe(2);
         expect(new Set(stored?.pending.map(op => op.path.join('/')))).toEqual(new Set(['profile/height', 'profile/dob']));
-    });
-
-    it('preserves a pending nutrition conflict and fingerprint through an unrelated domain commit until explicit CAS clear', async () => {
-        const { initializeLocal, commitDomainOperations, readLocal, clearNutritionConflict } = await import('../../../src/lib/sync/localRepository');
-        const { getNutritionConflictFingerprint } = await import('../../../src/lib/utils/object');
-        const initial = UserDataSchema.parse({
-            profile: { height: '170', gender: 'M' },
-            nutritionPlanning: { normocalorica: { kcal: 2500 }, onDaysCount: 3 },
-            pendingConflicts: {
-                nutritionPlanning: { normocalorica: { kcal: 3000 }, onDaysCount: 4 },
-            },
-        }) as unknown as UserData;
-        const fingerprint = getNutritionConflictFingerprint(initial.pendingConflicts?.nutritionPlanning);
-        await initializeLocal('user:a', initial);
-
-        const result = await commitDomainOperations('user:a', {
-            type: 'profile.patch',
-            patch: { height: '171' },
-        }, initial);
-        const committed = await readLocal('user:a');
-
-        expect(result.data.profile?.height).toBe('171');
-        expect(result.data.nutritionPlanning?.normocalorica?.kcal).toBe(2500);
-        expect(getNutritionConflictFingerprint(committed?.data.pendingConflicts?.nutritionPlanning)).toBe(fingerprint);
-
-        await clearNutritionConflict('user:a', fingerprint);
-        const cleared = await readLocal('user:a');
-
-        expect(cleared?.data.profile?.height).toBe('171');
-        expect(cleared?.data.nutritionPlanning?.normocalorica?.kcal).toBe(2500);
-        expect(cleared?.data.pendingConflicts?.nutritionPlanning).toBeUndefined();
-    });
-
-    it('fences stale-session conflict clearing inside the IndexedDB transaction and preserves the journal', async () => {
-        const { initializeLocal, commitDomainOperations, clearNutritionConflict, readLocal } = await import('../../../src/lib/sync/localRepository');
-        const { getNutritionConflictFingerprint } = await import('../../../src/lib/utils/object');
-        const initial = UserDataSchema.parse({
-            pendingConflicts: { nutritionPlanning: { normocalorica: { kcal: 3000 }, onDaysCount: 4 } },
-        }) as unknown as UserData;
-        const fingerprint = getNutritionConflictFingerprint(initial.pendingConflicts?.nutritionPlanning);
-        await initializeLocal('user:a', initial);
-        await commitDomainOperations('user:a', { type: 'profile.patch', patch: { height: '171' } }, initial);
-        const before = await readLocal('user:a');
-
-        let sessionActive = true;
-        const clearing = clearNutritionConflict('user:a', fingerprint, () => sessionActive);
-        sessionActive = false;
-        await expect(clearing).rejects.toThrow(/invalidata dal cambio sessione/i);
-        expect(await readLocal('user:a')).toEqual(before);
-    });
-
-    it('does not recreate a missing owner archive from an obsolete nutrition conflict', async () => {
-        const { initializeLocal, clearNutritionConflict, readLocal } = await import('../../../src/lib/sync/localRepository');
-        const { getNutritionConflictFingerprint } = await import('../../../src/lib/utils/object');
-        const initial = UserDataSchema.parse({
-            pendingConflicts: { nutritionPlanning: { normocalorica: { kcal: 3000 }, onDaysCount: 4 } },
-        }) as unknown as UserData;
-        const fingerprint = getNutritionConflictFingerprint(initial.pendingConflicts?.nutritionPlanning);
-        await initializeLocal('user:a', initial);
-        await del('logbook:v2:user:a');
-
-        await expect(clearNutritionConflict('user:a', fingerprint, () => true))
-            .rejects.toThrow(/archivio locale assente/i);
-        expect(await readLocal('user:a')).toBeUndefined();
     });
 
     it('keeps offline activity durable with semantic operations ready for later synchronization', async () => {

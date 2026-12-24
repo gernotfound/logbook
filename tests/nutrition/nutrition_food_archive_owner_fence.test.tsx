@@ -5,7 +5,7 @@ import NutritionFoodArchive from '../../src/components/Nutrition/NutritionFoodAr
 import { useAppStore } from '../../src/store/useAppStore';
 import { useDialogStore } from '../../src/store/useDialogStore';
 import { invalidateSession } from '../../src/lib/sync/session';
-import { createMockUserData, renderWithAuthenticatedTestOwner } from '../setup';
+import { createMockUserData, renderWithReadyGuest } from '../setup';
 import type { SyncResult } from '../../src/types';
 import { prepareUnlockedTestArchive } from '../secureVaultFixture';
 
@@ -25,7 +25,7 @@ describe('nutrition food archive owner isolation', () => {
         });
 
         try {
-            renderWithAuthenticatedTestOwner(<NutritionFoodArchive />, { userData: data });
+            renderWithReadyGuest(<NutritionFoodArchive />, { userData: data });
             fireEvent.click(screen.getByRole('button', { name: 'Opzioni' }));
             await act(async () => {
                 fireEvent.click(screen.getByRole('menuitem', { name: 'Elimina' }));
@@ -48,7 +48,7 @@ describe('nutrition food archive owner isolation', () => {
         showAlert.mockClear();
         useAppStore.setState({ dispatchDomainOperation: dispatch });
         try {
-            renderWithAuthenticatedTestOwner(<NutritionFoodArchive />, {
+            renderWithReadyGuest(<NutritionFoodArchive />, {
                 userData: createMockUserData({ customFoods: [food] }),
             });
             fireEvent.click(screen.getByRole('button', { name: 'Opzioni' }));
@@ -76,7 +76,7 @@ describe('nutrition food archive owner isolation', () => {
         useAppStore.setState({ dispatchDomainOperation: dispatch });
 
         try {
-            renderWithAuthenticatedTestOwner(<NutritionFoodArchive />, {
+            renderWithReadyGuest(<NutritionFoodArchive />, {
                 userData: createMockUserData({ customFoods: [food] }),
             });
             fireEvent.click(screen.getByRole('button', { name: 'Opzioni' }));
@@ -104,7 +104,7 @@ describe('nutrition food archive owner isolation', () => {
         showAlert.mockClear();
         useAppStore.setState({ dispatchDomainOperation: dispatch });
         try {
-            renderWithAuthenticatedTestOwner(<NutritionFoodArchive />, {
+            renderWithReadyGuest(<NutritionFoodArchive />, {
                 userData: createMockUserData({ customFoods: [food] }),
             });
             fireEvent.click(screen.getByRole('button', { name: 'Opzioni' }));

@@ -6,7 +6,6 @@ import type { UserData } from '../../types';
 import { initializeLocal, readLocal } from '../sync/localArchiveBootstrap';
 import { cancelKindeGuestTransferSafely } from './kindeCandidateGuestTransferCancellation';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
-import { importRecordForEscrow } from '../sync/guestKindeAccountImportRecord';
 import { updateArchiveRecord, GuestKindeTransferFrozenError } from '../sync/secureArchiveRepository';
 import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { retireStagedKindeGuestHandoffExplicitly } from './kindeCandidateGuestTransferHandoff';
@@ -131,22 +130,18 @@ describe('guest→Kinde escrow: cancellation and source preservation (candidate 
         expect((await readLocal('guest'))?.data).toEqual(seed());
     });
 
-    it('blocks escrow cancellation after the first local account import witness', async () => {
+    it('blocks escrow cancellation once an account archive exists on the device', async () => {
         const intent = await stageGuestMarker();
-        const staged = await stageKindeGuestAccountEscrow(escrowRequest());
+        await stageKindeGuestAccountEscrow(escrowRequest());
         const accountGrant = await createAndMigrateVault(OWNER);
         try {
             await initializeLocal(OWNER, UserDataSchema.parse({}) as UserData);
-            await updateArchiveRecord<LocalEnvelope>(OWNER, record => {
-                if (!record) throw new Error('Account vault missing');
-                return { ...record, guestKindeImport: importRecordForEscrow(staged) };
-            });
         } finally { accountGrant.release(); }
         const original = await get(ESCROW_KEY);
         await expect(retireKindeGuestAccountEscrowExplicitly({
             intentId: intent.id, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
-        })).rejects.toThrow(/già importati localmente/);
+        })).rejects.toThrow(/Archivio account già presente/);
         expect(await get(ESCROW_KEY)).toBe(original);
         expect((await readLocal('guest'))?.guestKindeHandoff?.intentId).toBe(intent.id);
     });

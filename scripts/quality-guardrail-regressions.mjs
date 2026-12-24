@@ -45,7 +45,6 @@ function fixture(t) {
   });
   save(root, 'tsconfig.json', { compilerOptions: { strict: true, noEmit: true } });
   save(root, 'tsconfig.m5-tests.json', { extends: './tsconfig.json', compilerOptions: { noEmit: true } });
-  save(root, 'tsconfig.m7-server.json', { compilerOptions: { strict: true, noEmit: true } });
   save(root, 'src/App.tsx', 'export const safe = true;\n');
   const scripts = {
     build: 'tsc --noEmit && vite build',
@@ -56,7 +55,6 @@ function fixture(t) {
     'test:ci-contract': 'node scripts/check-ci-contract.mjs',
     'test:typecheck-coverage': 'node scripts/check-typecheck-coverage.mjs',
     'test:typecheck:m5': 'tsc --noEmit -p tsconfig.m5-tests.json',
-    'test:typecheck:m7': 'tsc --noEmit -p tsconfig.m7-server.json',
     'test:quality:m5': 'node scripts/check-m5-test-quality.mjs',
     'test:dead-code': 'knip',
     'test:repo-hygiene': 'node scripts/check-repo-hygiene.mjs',
@@ -318,6 +316,46 @@ await test('rejects renaming a mandatory test to a different basename', t => {
 });
 
 
+const retiredSuites = ['recovery', 'gc'];
+
+function retiredRunnerFixture(t) {
+  const ctx = fixture(t);
+  const pkg = read(ctx.root, 'package.json');
+  for (const suite of retiredSuites) {
+    save(ctx.root, 'vitest.' + suite + '.config.ts', 'export default {};\n');
+    save(ctx.root, 'tests/' + suite + '/a.test.ts', "import { it, expect } from 'vitest';\nit('checks', () => expect(1).toBe(1));\n");
+    pkg.scripts['test:' + suite] = 'vitest run --config vitest.' + suite + '.config.ts';
+    pkg.scripts['verify:m8'] += ' && npm run test:' + suite;
+  }
+  save(ctx.root, 'package.json', pkg);
+  commit(ctx.root);
+  return { ...ctx, base: git(ctx.root, 'rev-parse', 'HEAD') };
+}
+
+function retireRunners(ctx, removed) {
+  for (const path of removed) rmSync(join(ctx.root, path), { recursive: true });
+  const pkg = read(ctx.root, 'package.json');
+  for (const suite of retiredSuites) {
+    delete pkg.scripts['test:' + suite];
+    pkg.scripts['verify:m8'] = pkg.scripts['verify:m8'].replace(' && npm run test:' + suite, '');
+  }
+  save(ctx.root, 'package.json', pkg);
+  commit(ctx.root);
+  return run(ctx);
+}
+
+await test('allows retiring the journal-recovery and causal-GC suites with their runners', t => {
+  const result = retireRunners(retiredRunnerFixture(t),
+    ['vitest.recovery.config.ts', 'tests/recovery', 'vitest.gc.config.ts', 'tests/gc']);
+  assert.equal(result.status, 0, result.stderr);
+});
+
+await test('rejects dropping a retired suite while its tests or its runner still exist', t => {
+  const result = retireRunners(retiredRunnerFixture(t), ['vitest.recovery.config.ts', 'tests/gc']);
+  mustFail(result, /leaf removed or weakened: vitest run --config vitest\.recovery\.config\.ts/);
+  mustFail(result, /leaf removed or weakened: vitest run --config vitest\.gc\.config\.ts/);
+});
+
 function configuredLeafFixture(t) {
   const ctx = fixture(t);
   save(ctx.root, 'tests/isolated/m8_domain_commit.test.ts', "import { it, expect } from 'vitest';\nit('domain commit', () => expect(1).toBe(1));\n");
@@ -430,8 +468,8 @@ await test('blocks weakening existing rule options without a policy review', t =
 
 await test('blocks noCheck even when strict and noEmit remain true', t => {
   const ctx = fixture(t);
-  save(ctx.root, 'tsconfig.m7-server.json', {
-    compilerOptions: { strict: true, noEmit: true, noCheck: true },
+  save(ctx.root, 'tsconfig.m5-tests.json', {
+    extends: './tsconfig.json', compilerOptions: { noEmit: true, noCheck: true },
   });
   commit(ctx.root);
   mustFail(run(ctx), /full checking disabled by noCheck/);

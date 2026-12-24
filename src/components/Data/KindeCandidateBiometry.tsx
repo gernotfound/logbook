@@ -1,7 +1,5 @@
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
-import { useKindeCandidateProfile } from '../../hooks/profile/useKindeCandidateProfile';
 import { useProfileEditor } from '../../hooks/profile/useProfileEditor';
-import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
 import type { KindeProfileDraft } from '../../lib/auth/kindeCandidateProfileDraft';
 import { useDialogStore } from '../../store/useDialogStore';
 import { KindeOnlineEditor } from '../UI/KindeOnlineEditor';
@@ -10,11 +8,6 @@ import DataBiometry from './DataBiometry';
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type Snapshot = Extract<Realm['state'], { phase: 'ready' }>['snapshot'];
 type DraftSave = Awaited<ReturnType<Realm['saveProfileDraft']>>;
-
-function OrdinaryBiometry({ realm }: { realm: Realm }) {
-    const editor = useKindeCandidateProfile(realm);
-    return realm.state.phase === 'ready' ? <DataBiometry editor={editor} /> : null;
-}
 
 function PersistedBiometry({ realm, snapshot, draft, save, discard }: {
     realm: Realm; snapshot: Snapshot; draft: KindeProfileDraft;
@@ -39,7 +32,6 @@ function PersistedBiometry({ realm, snapshot, draft, save, discard }: {
 
 /** The verified realm owns both the visible profile and its writer. */
 export function KindeCandidateBiometry({ realm, isActive = true }: { realm: Realm; isActive?: boolean }) {
-    if (ACCOUNT_FITNESS_PROTOCOL !== 4) return <OrdinaryBiometry realm={realm} />;
     if (!isActive || realm.state.phase !== 'ready') return null;
     const { snapshot } = realm.state;
     return <KindeOnlineEditor realm={realm} snapshot={snapshot} label="il profilo biometrico"

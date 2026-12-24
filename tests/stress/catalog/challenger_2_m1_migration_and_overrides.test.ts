@@ -1,20 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
-    extractCustomExercisesAndOverrides,
-    extractCustomFoodsAndOverrides,
-
-    resolveEffectiveExercises,
-    resolveEffectiveFoods,
-
-    mergeCatalogOverrides
+    extractCustomExercisesAndOverrides, extractCustomFoodsAndOverrides, resolveEffectiveExercises, resolveEffectiveFoods,
 } from '../../../src/lib/catalog/deltaResolver';
-import type {
-    CatalogExercise,
-    CatalogFood,
-    CatalogOverrides,
-    Exercise,
-    Food
-} from '../../../src/types';
+import type { CatalogExercise, CatalogFood, Exercise, Food } from '../../../src/types';
 
 describe('EMPIRICAL CHALLENGER 2 (Milestone M1): deltaResolver Migration & Override Stress Suite', () => {
 
@@ -381,46 +369,7 @@ describe('EMPIRICAL CHALLENGER 2 (Milestone M1): deltaResolver Migration & Overr
         });
     });
 
-    describe('4. Catalog Override Merge Contract', () => {
-
-        it('merges catalog overrides without dropping independent changes', () => {
-            const o1: CatalogOverrides = {
-                exercises: { ex1: { name: 'Ex1 Custom' } },
-                foods: { f1: { kcal: 100 } },
-                hiddenExerciseIds: ['ex_h_1'],
-                hiddenFoodIds: ['f_h_1']
-            };
-
-            const o2: CatalogOverrides = {
-                exercises: { ex2: { notes: 'Ex2 Notes' } },
-                foods: { f2: { brand: 'Brand 2' } },
-                hiddenExerciseIds: ['ex_h_2', 'ex_h_1'],
-                hiddenFoodIds: ['f_h_2']
-            };
-
-            const merged = mergeCatalogOverrides(o1, o2);
-            expect(merged.exercises?.ex1?.name).toBe('Ex1 Custom');
-            expect(merged.exercises?.ex2?.notes).toBe('Ex2 Notes');
-            expect(merged.foods?.f1?.kcal).toBe(100);
-            expect(merged.foods?.f2?.brand).toBe('Brand 2');
-            expect(merged.hiddenExerciseIds).toHaveLength(2);
-            expect(merged.hiddenExerciseIds).toEqual(expect.arrayContaining(['ex_h_1', 'ex_h_2']));
-            expect(merged.hiddenFoodIds).toHaveLength(2);
-            expect(merged.hiddenFoodIds).toEqual(expect.arrayContaining(['f_h_1', 'f_h_2']));
-
-            // Handles null / undefined inputs
-            expect(mergeCatalogOverrides(null, o1)).toEqual(o1);
-            expect(mergeCatalogOverrides(o1, undefined)).toEqual(o1);
-            expect(mergeCatalogOverrides(null, null)).toEqual({
-                exercises: {},
-                foods: {},
-                hiddenExerciseIds: [],
-                hiddenFoodIds: []
-            });
-        });
-    });
-
-    describe('5. High-Volume Correctness and Immutability', () => {
+    describe('4. High-Volume Correctness and Immutability', () => {
 
         it('extracts 500 custom exercises and 250 overrides without mutating inputs', () => {
             const largeLegacy: Exercise[] = [];

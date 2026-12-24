@@ -198,25 +198,18 @@ await test('rejects Playwright sharding loss and duplicate test identities', () 
 await test('all required real PWA upgrade journeys are discovered exactly once regardless of Chromium shard', () => {
   const guest = 'e2e/pwa/pwa-upgrade.spec.ts › two real PWA builds wait, reject unsafe reload, then activate without losing data or reloading another tab';
   const stale = 'e2e/pwa/pwa-upgrade.spec.ts › network release detects a stale signed-out tab even after another tab activated the new worker';
-  const kinde = 'e2e/pwa/kinde-pwa-upgrade.spec.ts › real two-build PWA update protects an interrupted Kinde journal and confirms its exact D1 receipt once';
-  const transition = 'e2e/pwa/kinde-pwa-upgrade.spec.ts › preserves the previous release journal while rejecting its obsolete legal proof';
   const online0 = 'e2e/pwa/kinde-online-pwa-upgrade.spec.ts › real P4 PWA update preserves unsaved editor ciphertext and blocks an unverifiable reload';
   const online1 = 'e2e/pwa/kinde-online-pwa-upgrade.spec.ts › real P4 PWA update reconciles a committed lost ACK without resending or clearing other drafts';
   assert.deepEqual(validateUpgradeShardAssignment({
-    'chromium-1': [kinde], 'chromium-2': [guest, stale, online0], 'chromium-3': [transition], 'chromium-4': [online1],
+    'chromium-2': [guest, stale, online0], 'chromium-4': [online1],
   }), []);
   assert.deepEqual(validateUpgradeShardAssignment({
-    'chromium-1': [guest, online1], 'chromium-2': [stale], 'chromium-3': [transition, online0], 'chromium-4': [kinde],
+    'chromium-1': [guest, online1], 'chromium-2': [stale], 'chromium-3': [online0],
   }), []);
-  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, stale, transition] }).join('\n'), /kinde-pwa-upgrade.*none/);
-  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, stale, kinde] }).join('\n'), /preserves the previous release journal.*none/);
-  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, stale, kinde, transition, transition] }).join('\n'), /preserves the previous release journal.*chromium-1, chromium-1/);
-  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, kinde] }).join('\n'), /network release detects.*none/);
-  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [kinde], 'chromium-2': [guest, guest, stale] }).join('\n'), /pwa-upgrade.*chromium-2, chromium-2/);
-  assert.match(validateUpgradeShardAssignment({ 'mobile-safari-1': [guest], 'chromium-2': [kinde, stale] }).join('\n'), /pwa-upgrade.*mobile-safari/);
-  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, kinde, stale + ' unrelated'] }).join('\n'), /network release detects.*none/);
-  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, stale, kinde, transition, online0] }).join('\n'), /kinde-online-pwa-upgrade.*lost ACK.*none/);
-  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, stale, kinde, transition, online0, online0, online1] }).join('\n'), /kinde-online-pwa-upgrade.*unsaved.*chromium-1, chromium-1/);
+  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, stale, online1] }).join('\n'), /preserves unsaved editor ciphertext.*none/);
+  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest, stale, online0, online1, online1] }).join('\n'), /committed lost ACK.*chromium-1, chromium-1/);
+  assert.match(validateUpgradeShardAssignment({ 'chromium-1': [guest] }).join('\n'), /network release detects.*none/);
+  assert.match(validateUpgradeShardAssignment({ 'chromium-2': [guest, guest, stale] }).join('\n'), /pwa-upgrade.*chromium-2, chromium-2/);
 });
 
 await test('both real P4 upgrade journeys must run exactly once on WebKit', () => {
@@ -307,7 +300,8 @@ await test('mutation diagnostic selection rejects missing, duplicate and misrout
   assert.match(validateMutationSelection({ one: { mutate: ['src/x.ts'], testFiles: ['tests/schema/missing.test.ts'] } }, tracked).join('\n'), /missing\/invalid mutation test/);
   assert.match(validateMutationSelection({ one: { mutate: ['src/x.ts'], testFiles: ['tests/schema/a.test.ts', 'tests/schema/a.test.ts'] } }, tracked).join('\n'), /duplicate mutation test/);
   assert.match(validateMutationSelection({ one: { mutate: ['src/x.ts'], testFiles: ['tests/isolated/b.test.ts'] } }, tracked).join('\n'), /generic runner mismatch/);
-  assert.match(validateMutationSelection({ one: { runner: 'gc', mutate: ['src/x.ts'], testFiles: ['tests/isolated/b.test.ts'] } }, tracked).join('\n'), /gc runner mismatch/);
+  assert.match(validateMutationSelection({ one: { runner: 'gc', mutate: ['src/x.ts'], testFiles: ['tests/isolated/b.test.ts'] } }, tracked).join('\n'), /unknown mutation runner gc/);
+  assert.match(validateMutationSelection({ one: { runner: 'isolated', mutate: ['src/x.ts'], testFiles: ['tests/schema/a.test.ts'] } }, tracked).join('\n'), /isolated runner mismatch/);
   assert.match(validateMutationSelection({ one: { mutate: ['src/missing.ts'], testFiles: ['tests/schema/a.test.ts'] } }, tracked).join('\n'), /missing mutation target/);
   assert.match(validateMutationSelection({ one: { mutate: ['src/x.ts'], testFiles: [] } }, tracked).join('\n'), /no mutation test files/);
 });
@@ -399,64 +393,6 @@ await test('isolated runner rejects unsafe Account configuration before executin
   assert.match(probe.stderr + probe.stdout, /Configurazione test non isolata: VITE_ACCOUNT_PROJECT_ID/);
 });
 
-await test('gc runner preserves causal test discovery and rejects external client endpoints', async () => {
-  const root = fileURLToPath(new URL('..', import.meta.url));
-  const gc = await loadConfigFromFile({ command: 'serve', mode: 'test' }, resolve(root, 'vitest.gc.config.ts'));
-  assert.ok(gc?.config.test);
-  assert.equal(gc.config.test.environment, 'node');
-  assert.deepEqual(gc.config.test.setupFiles, ['./tests/isolated/browserStorageSetup.ts']);
-  assert.deepEqual(gc.config.test.include, ['tests/gc/**/*.test.ts']);
-  assert.equal(gc.config.test.maxWorkers, 1);
-  assert.equal(gc.config.test.testTimeout, 30000);
-
-  const { spawnSync } = await import('node:child_process');
-  for (const [key, value] of [
-    ['VITE_ACCOUNT_PROJECT_ID', 'unapproved-gc-project'],
-    ['VITE_ACCOUNT_DELETION_API_ORIGIN', 'https://unapproved-gc.example.invalid'],
-  ]) {
-    const probe = spawnSync(process.execPath, ['--input-type=module', '-e',
-      "import { loadConfigFromFile } from 'vite'; await loadConfigFromFile({ command: 'serve', mode: 'test' }, 'vitest.gc.config.ts');",
-    ], {
-      cwd: root,
-      encoding: 'utf8',
-      env: { ...process.env, [key]: value },
-    });
-    if (probe.error) throw probe.error;
-    assert.notEqual(probe.status, 0, key + ' must be rejected before GC tests load');
-    assert.match(probe.stderr + probe.stdout, /Configurazione test non isolata/);
-  }
-});
-
-await test('recovery runner rejects inherited Account and backend endpoints before loading tests', async () => {
-  const root = fileURLToPath(new URL('..', import.meta.url));
-  const recovery = await loadConfigFromFile({ command: 'serve', mode: 'test' }, resolve(root, 'vitest.recovery.config.ts'));
-  assert.ok(recovery?.config.test);
-  assert.equal(recovery.config.test.environment, 'node');
-  assert.deepEqual(recovery.config.test.setupFiles, ['./tests/isolated/browserStorageSetup.ts']);
-  assert.deepEqual(recovery.config.test.include, ['tests/recovery/**/*.test.ts']);
-  assert.equal(recovery.config.test.maxWorkers, 1);
-  assert.equal(recovery.config.test.testTimeout, 15000);
-  assert.equal(recovery.config.test.env.VITE_ACCOUNT_DELETION_API_ORIGIN, 'http://127.0.0.1:9');
-
-  const { spawnSync } = await import('node:child_process');
-  for (const [key, value] of [
-    ['VITE_ACCOUNT_PROJECT_ID', 'external-recovery-project'],
-    ['VITE_ACCOUNT_DELETION_API_ORIGIN', 'https://external-recovery.example.invalid'],
-    ['VITE_RECAPTCHA_ENTERPRISE_SITE_KEY', 'unexpected-recovery-site-key'],
-  ]) {
-    const probe = spawnSync(process.execPath, ['--input-type=module', '-e',
-      "import { loadConfigFromFile } from 'vite'; await loadConfigFromFile({ command: 'serve', mode: 'test' }, 'vitest.recovery.config.ts');",
-    ], {
-      cwd: root,
-      encoding: 'utf8',
-      env: { ...process.env, [key]: value },
-    });
-    if (probe.error) throw probe.error;
-    assert.notEqual(probe.status, 0, key + ' must be rejected before recovery tests load');
-    assert.match(probe.stderr + probe.stdout, /Configurazione test non isolata/);
-  }
-});
-
 await test('jsdom runner rejects unsafe client endpoints before UI test setup', async () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const base = await loadConfigFromFile({ command: 'serve', mode: 'test' }, resolve(root, 'vitest.config.ts'));
@@ -485,16 +421,16 @@ await test('jsdom runner rejects unsafe client endpoints before UI test setup', 
   }
 });
 
-await test('P4 upgrade builds follow actual selection in both engines and never replace the P3 bundle', () => {
+await test('P4 upgrade builds follow actual selection in both engines and never replace the guest bundle', () => {
   const p4 = '[chromium] › pwa/kinde-online-pwa-upgrade.spec.ts:1:1 › P4 update';
-  const p3 = '[chromium] › pwa/kinde-pwa-upgrade.spec.ts:1:1 › existing update';
+  const guest = '[chromium] › pwa/pwa-upgrade.spec.ts:1:1 › existing update';
   const safariP4 = p4.replace('[chromium]', '[mobile-safari]');
   assert.equal(needsOnlinePwaBuild(p4), true);
   assert.equal(needsOnlinePwaBuild(safariP4), true);
   assert.equal(needsAlternatePwaBuild([], safariP4), false);
   assert.equal(needsAlternatePwaBuild([], p4), false);
-  assert.equal(needsOnlinePwaBuild(p3), false);
-  assert.equal(needsAlternatePwaBuild([], p3), true);
-  assert.equal(needsOnlinePwaBuild(p3 + '\n' + p4), true);
+  assert.equal(needsOnlinePwaBuild(guest), false);
+  assert.equal(needsAlternatePwaBuild([], guest), true);
+  assert.equal(needsOnlinePwaBuild(guest + '\n' + p4), true);
   assert.throws(() => needsOnlinePwaBuild(''), /--list/);
 });

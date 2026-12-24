@@ -9,9 +9,9 @@
 
 ### Aggiornamento PWA: build reali con servizi sintetici
 
-Le regressioni ospite e Kinde P3 con due build Vite/SW girano su Chromium. `kinde-online-pwa-upgrade.spec.ts` usa due build P4 con release e precache distinti, su Chromium e WebKit mobile: verifica aggiornamento, bozze cifrate e risposta di salvataggio persa senza reinvio. Il runner prepara i bundle extra solo negli shard che trovano le prove. `pwa-release-notice.spec.ts` verifica invece il banner con eventi sintetici, senza seconda build.
+Le regressioni ospite con due build Vite/SW girano su Chromium. `kinde-online-pwa-upgrade.spec.ts` usa due build P4 con release e precache distinti, su Chromium e WebKit mobile: verifica aggiornamento, bozze cifrate e risposta di salvataggio persa senza reinvio. Il runner prepara i bundle extra solo negli shard che trovano le prove. `pwa-release-notice.spec.ts` verifica invece il banner con eventi sintetici, senza seconda build.
 
-Due build dello stesso codice non provano una migrazione storica. Una regressione legacy separata usa la release 2.1035.0 in un worktree isolato e controlla che una prova legale obsoleta non consumi il journal precedente. Non è un percorso di importazione P3→P4. Tutte queste prove usano servizi sintetici: non attestano un ACK D1 Production o un aggiornamento su iPhone installato.
+Due build dello stesso codice non provano una migrazione storica. Tutte queste prove usano servizi sintetici: non attestano un ACK D1 Production o un aggiornamento su iPhone installato.
 
 ## Qualità e inventario dei test
 - `npm run test:discovery` confronta i test tracciati da Git con i file realmente trovati dalle configurazioni Vitest (incluse le suite dedicate) e con tutti i test Playwright in Chromium e Mobile Safari divisi negli shard. Le regressioni negative verificano che omissioni, duplicazioni e file estranei falliscano.
@@ -19,7 +19,7 @@ Due build dello stesso codice non provano una migrazione storica. Una regression
 
 ## Scenari autenticati e di recupero — stato dopo la dismissione
 
-- **Si continuano a eseguire** prove deterministiche di isolamento owner, consenso e revisioni, logout protetto, guest→account, replica, reload, offline, errori di autorizzazione e recovery tramite Vitest, suite Node Cloudflare e Playwright locali.
+- **Si continuano a eseguire** prove deterministiche di isolamento owner, consenso e revisioni, logout protetto, guest→account, reload, offline, errori di autorizzazione e recovery tramite Vitest, suite Node Cloudflare e Playwright locali.
 - **Durante lo sviluppo**, su Production sono ammissibili solo smoke mirati e non distruttivi già autorizzati: autenticazione normale, navigazione, letture e verifica di asset/errori/deploy. Annotare SHA/release, browser, dispositivo ed esito. Non fare stress, reset, restore, fault injection distruttiva o scritture conflittuali sui database in uso.
 - **Per il GO finale**, i [lavori ancora aperti](current-guide.md#lavori-ancora-aperti) richiedono **un solo percorso integrato** sulla normale PWA con un owner espressamente autorizzato e dati fittizi, dopo i gate pertinenti: consenso, ADK, journal, ricevute, secondo dispositivo, revoca e diritti. Cancellazione sanitaria/account e altre operazioni irreversibili richiedono GO specifico e verifica dell'impatto; la scelta di Production non le autorizza implicitamente. Errori di rete, crash, quota, restore e altri casi distruttivi rimangono nelle fixture locali/CI.
 - Guest offline, sospensione account/disconnessione, recupero intenti già durevoli, multi-dispositivo, Safari/iOS e garanzie di erasure richiedono prove distinte CI e runtime. Lo stato exact-SHA e i collaudi ancora necessari sono nei [lavori ancora aperti](current-guide.md#lavori-ancora-aperti). CI verde o un vecchio collaudo non sono prove di funzionamento Production. Non ricreare una D1 o un origin condiviso di collaudo.

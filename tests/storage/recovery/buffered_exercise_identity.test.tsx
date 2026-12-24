@@ -1,4 +1,3 @@
-import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook } from '@testing-library/react';
 import { BufferedWorkoutScope } from '../../../src/components/UI/bufferedWorkoutScope';
@@ -43,7 +42,6 @@ describe('advanced workout segment identity across removal and draft recovery', 
             localPersistenceBlocked: false, syncHealth: 'synced',
             syncPresentation: 'normal', saveError: null,
         });
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '3');
     });
     afterEach(() => {
         useAppStore.setState({ localWorkout: null });
@@ -68,7 +66,7 @@ describe('advanced workout segment identity across removal and draft recovery', 
         const bRaw = localStorage.getItem(keyB);
         expect(bRaw).toMatch(/^tlb-sealed:v1:/);
         expect(localStorage.getItem(deviceKey(nameB, owner))).toBeNull();
-        expect(JSON.parse(readDeviceValueStrict(nameB, owner)!)).toMatchObject({ value: '77', name: nameB });
+        expect(readDeviceValueStrict(nameB, owner)).toBe('77');
 
         view.rerender(row({ ...initialSet, segments: [segmentB] }));
         const surviving = view.container.querySelector('#seg-kg-set-identity-seg-b') as HTMLInputElement;
@@ -222,7 +220,6 @@ describe('cardio set identity and buffered draft recovery', () => {
         vi.clearAllMocks();
         useAppStore.setState({ localWorkout: { id: workoutId } as WorkoutSession,
             localPersistenceBlocked: false, syncHealth: 'synced', saveError: null });
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '3');
     });
     afterEach(() => {
         useAppStore.setState({ localWorkout: null });
@@ -306,7 +303,6 @@ describe('F-001 — stable exercise instance recovery with shared catalog editor
             localPersistenceBlocked: false, syncHealth: 'synced',
             syncPresentation: 'normal', saveError: null,
         });
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '3');
     });
     afterEach(() => {
         useAppStore.setState({ localWorkout: null });
@@ -326,9 +322,7 @@ describe('F-001 — stable exercise instance recovery with shared catalog editor
         ] as const;
         for (const [id, value] of values) fireEvent.change(input(view.container, id), { target: { value } });
         for (const [id, value] of values) {
-            expect(JSON.parse(draft(id)!)).toMatchObject({
-                name: draftName(id), value,
-            });
+            expect(draft(id)).toBe(value);
             expect(sealedDraft(id)).toMatch(/^tlb-sealed:v1:/);
             expect(localStorage.getItem(deviceKey(draftName(id), captureSession().owner))).toBeNull();
         }
@@ -344,7 +338,7 @@ describe('F-001 — stable exercise instance recovery with shared catalog editor
         const reopened = render(cards());
         for (const [index, [id, value]] of values.entries()) {
             expect(input(reopened.container, id).value).toBe(value);
-            expect(JSON.parse(draft(id)!)).toMatchObject({ value });
+            expect(draft(id)).toBe(value);
             expect(sealedDraft(id)).toBe(sealedBeforeRemount[index]);
         }
         expect(useAppStore.getState().localPersistenceBlocked).toBe(false);
@@ -361,7 +355,7 @@ describe('F-001 — stable exercise instance recovery with shared catalog editor
         fireEvent.blur(firstSetup);
         const sharedRaw = draft('setup-bench');
         const sharedCiphertext = sealedDraft('setup-bench');
-        expect(JSON.parse(sharedRaw!)).toMatchObject({ value: 'Catalog change 1' });
+        expect(sharedRaw).toBe('Catalog change 1');
         expect(sharedCiphertext).toMatch(/^tlb-sealed:v1:/);
         expect(localStorage.getItem(deviceKey(draftName('setup-bench'), captureSession().owner))).toBeNull();
         expect(onUpdateSetupNote).toHaveBeenCalledExactlyOnceWith('bench', 'Catalog change 1');

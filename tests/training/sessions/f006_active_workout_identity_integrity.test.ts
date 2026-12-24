@@ -10,11 +10,11 @@ import { applyRemoteDocuments, projectDocuments } from '../../../src/lib/sync/do
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict, writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
 import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
-import { persistPlainWorkoutSnapshot, unwrapWorkoutDeviceSnapshot } from '../../../src/lib/sync/workoutDeviceIntent';
 import { captureSession } from '../../../src/lib/sync/session';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { DeviceWorkoutCorruptError, getInitialLocalWorkout } from '../../../src/store/slices/createWorkoutSlice';
 import { useAppStore } from '../../../src/store/useAppStore';
+import { persistWorkoutSnapshot } from '../../../src/lib/sync/workoutDeviceSnapshot';
 
 const catalog: CachedGlobalCatalog = {
     manifest: {
@@ -52,7 +52,6 @@ const invalidActiveWorkouts: unknown[] = [
 describe('F-006 active workout persisted business identity', () => {
     beforeEach(async () => {
         await clear();
-        localStorage.clear();
         useAppStore.setState({ userData: null, localWorkout: null });
     });
 
@@ -74,9 +73,6 @@ describe('F-006 active workout persisted business identity', () => {
     it('preserves malformed encrypted active workouts and separately enforces device-local identity', async () => {
         const base = UserDataSchema.parse({}) as unknown as UserData;
         const owner = captureSession().owner;
-        if (owner.startsWith('user:')) {
-            localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
-        }
         await prepareUnlockedTestArchive(owner);
         await initializeLocal(owner, base);
 
@@ -101,84 +97,24 @@ describe('F-006 active workout persisted business identity', () => {
         expect((await readLocal(owner))?.data.activeWorkout).toMatchObject(validWorkout);
 
         const sealedKey = protectedDeviceKey('workout', owner);
-        // Malformed current-format workout: the epoch is valid, but the
-        // business identity must still be quarantined independently.
-        writeDeviceValue('workout', JSON.stringify({
-            __logbookWorkoutSnapshot: 1, owner, consentRevision: 1,
-            workout: { date: '2026-09-29', exercises: [] },
-        }), owner);
+        writeDeviceValue('workout', JSON.stringify({ date: '2026-09-29', exercises: [] }), owner);
         const invalidCiphertext = localStorage.getItem(sealedKey);
         expect(invalidCiphertext).toMatch(/^tlb-sealed:v1:/);
         expect(() => getInitialLocalWorkout(owner)).toThrow(DeviceWorkoutCorruptError);
         expect(localStorage.getItem(sealedKey)).toBe(invalidCiphertext);
 
-        // A routine writer must not silently replace the malformed ciphertext.
-        expect(() => persistPlainWorkoutSnapshot(validWorkout, owner)).toThrow('identificativi non validi');
-        expect(localStorage.getItem(sealedKey)).toBe(invalidCiphertext);
 
         // Explicitly retire only this test's quarantined fixture before seeding
         // a separate valid workout lifecycle; normal boot never does this.
         writeDeviceValue('workout', null, owner);
-        persistPlainWorkoutSnapshot(validWorkout, owner);
+        persistWorkoutSnapshot(validWorkout, owner);
         expect(getInitialLocalWorkout(owner)).toMatchObject(validWorkout);
         expect(localStorage.getItem(sealedKey)).toMatch(/^tlb-sealed:v1:/);
         expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();
     });
 
-    it.each([
-        ['duplicated set ID', [
-            { id: 's-1', kg: '80', reps: '8' },
-            { id: 's-1', kg: '75', reps: '10' },
-        ]],
-        ['missing set ID', [
-            { kg: '80', reps: '8' },
-        ]],
-    ])('preserves authenticated device ciphertext with a %s instead of silently repairing the ID', async (_case, sets) => {
-        const owner = 'user:nested-identity-recovery';
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
-        await prepareUnlockedTestArchive(owner);
-        const corrupted = {
-            ...validWorkout,
-            exercises: [{ id: 'se-1', exId: 'bench', sessionNote: '', sets }],
-        };
-        const protectedKey = protectedDeviceKey('workout', owner);
-        expect(() => persistPlainWorkoutSnapshot(corrupted as WorkoutSession, owner))
-            .toThrow('identificativo');
-        expect(localStorage.getItem(protectedKey)).toBeNull();
-        // A malformed ciphertext must be injected at the storage boundary,
-        // never through the production writer that is under test.
-        writeDeviceValue('workout', JSON.stringify({
-            __logbookWorkoutSnapshot: 1, owner, consentRevision: 1, workout: corrupted,
-        }), owner);
-        const ciphertext = localStorage.getItem(protectedKey);
-        const original = readDeviceValueStrict('workout', owner);
-        expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
-
-        expect(() => getInitialLocalWorkout(owner)).toThrow(DeviceWorkoutCorruptError);
-        expect(() => persistPlainWorkoutSnapshot(validWorkout, owner)).toThrow('identificativi non validi');
-        expect(localStorage.getItem(protectedKey)).toBe(ciphertext);
-        expect(readDeviceValueStrict('workout', owner)).toBe(original);
-    });
-
-    it('does not synthesize missing business IDs from an authenticated durable fallback', async () => {
-        const owner = 'user:malformed-account-fallback';
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
-        await prepareUnlockedTestArchive(owner);
-        const malformed = {
-            ...validWorkout,
-            exercises: [{ exId: 'bench', sessionNote: '', sets: [{ kg: '60', reps: '8' }] }],
-        } as WorkoutSession;
-
-        expect(() => getInitialLocalWorkout(owner, malformed)).toThrow(DeviceWorkoutCorruptError);
-        expect(readDeviceValueStrict('workout', owner)).toBeNull();
-        expect(localStorage.getItem(protectedDeviceKey('workout', owner))).toBeNull();
-    });
-
     it('does not adopt or persist a malformed remote active workout into runtime state', async () => {
         const owner = captureSession().owner;
-        if (owner.startsWith('user:')) {
-            localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
-        }
         await prepareUnlockedTestArchive(owner);
         const base = UserDataSchema.parse({}) as unknown as UserData;
         useAppStore.getState().setUserData({
@@ -195,7 +131,7 @@ describe('F-006 active workout persisted business identity', () => {
         expect(useAppStore.getState().userData?.activeWorkout).toMatchObject(validWorkout);
         expect(useAppStore.getState().localWorkout).toMatchObject(validWorkout);
         expect(localStorage.getItem(protectedDeviceKey('workout', owner))).toMatch(/^tlb-sealed:v1:/);
-        const recovered = unwrapWorkoutDeviceSnapshot(JSON.parse(readDeviceValueStrict('workout', owner)!), owner).workout;
+        const recovered = JSON.parse(readDeviceValueStrict('workout', owner)!);
         expect(recovered).toMatchObject(validWorkout);
         expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();
     });

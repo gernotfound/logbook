@@ -50,7 +50,6 @@ describe('UI Alignments - R3 & R4', () => {
     beforeEach(async () => {
         localStorage.clear();
         useAppStore.getState().resetStore();
-        localStorage.setItem(`logbook:v2:${storageOwner()}:health-consent-generation`, '1');
         await prepareUnlockedTestArchive(storageOwner());
         useAppStore.setState({
             dataOwner: storageOwner(),

@@ -1,7 +1,6 @@
-import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, fireEvent, renderHook, cleanup } from '@testing-library/react';
-import { renderWithAuthenticatedTestOwner, emptyUserData, idbStore } from '../../setup';
+import { renderWithReadyGuest, emptyUserData, idbStore } from '../../setup';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { captureSession } from '../../../src/lib/sync/session';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
@@ -15,8 +14,6 @@ import { protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync
 describe('Ad-hoc workout exercises', () => {
     describe('Feature coverage', () => {
     beforeEach(async () => {
-        window.localStorage.clear();
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '1');
         useAppStore.getState().resetStore();
         useAppStore.setState({ dataOwner: captureSession().owner });
         vi.clearAllMocks();
@@ -24,7 +21,6 @@ describe('Ad-hoc workout exercises', () => {
 
     afterEach(() => {
         cleanup();
-        window.localStorage.clear();
         useAppStore.getState().resetStore();
         vi.restoreAllMocks();
     });
@@ -112,7 +108,7 @@ describe('Ad-hoc workout exercises', () => {
             });
 
             it('T1.6.4: Completing workout (endWorkout) saves ad-hoc exercises into history', async () => {
-                await prepareUnlockedTestArchive('user:test-user-id');
+                await prepareUnlockedTestArchive('guest');
                 const initialRoutines: WorkoutRoutine[] = [
                     { id: 'r1', name: 'Upper Pure', exercises: [{ exId: 'ex_bench', setsCount: 3 }] }
                 ];
@@ -172,7 +168,7 @@ describe('Ad-hoc workout exercises', () => {
             });
 
             it('T1.6.5: Original routine blueprint in userData.routines remains strictly unchanged after session ends with ad-hoc exercises', async () => {
-                await prepareUnlockedTestArchive('user:test-user-id');
+                await prepareUnlockedTestArchive('guest');
                 const originalRoutines: WorkoutRoutine[] = [
                     { id: 'r1', name: 'Upper Pure', exercises: [{ exId: 'ex_bench', setsCount: 3 }] }
                 ];
@@ -224,8 +220,6 @@ describe('Ad-hoc workout exercises', () => {
 
     describe('Boundaries and corner cases', () => {
     beforeEach(async () => {
-        window.localStorage.clear();
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '1');
         useAppStore.getState().resetStore();
         useAppStore.setState({ dataOwner: captureSession().owner });
         vi.clearAllMocks();
@@ -233,7 +227,6 @@ describe('Ad-hoc workout exercises', () => {
 
     afterEach(() => {
         cleanup();
-        window.localStorage.clear();
         useAppStore.getState().resetStore();
         vi.restoreAllMocks();
     });
@@ -316,8 +309,7 @@ describe('Ad-hoc workout exercises', () => {
             });
 
             it('T2.6.4: Cardio input derives speed from stored distance and edited time', async () => {
-                await prepareUnlockedTestArchive('user:test-user-id');
-                localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '3');
+                await prepareUnlockedTestArchive('guest');
                 const libDef = { id: 'ex_bike', name: 'Cyclette', trackingType: 'cardio' as const };
                 const exItem = {
                     exId: 'ex_bike',
@@ -327,7 +319,7 @@ describe('Ad-hoc workout exercises', () => {
 
                 const onUpdateSet = vi.fn();
 
-                const { container } = renderWithAuthenticatedTestOwner(
+                const { container } = renderWithReadyGuest(
                     <SessionExerciseCard
                         exItem={exItem}
                         exIndex={0}
@@ -362,7 +354,7 @@ describe('Ad-hoc workout exercises', () => {
             });
 
             it('T2.6.5: Cancelling history edit (cancelHistoryEdit) discards ad-hoc edits cleanly', async () => {
-                await prepareUnlockedTestArchive('user:test-user-id');
+                await prepareUnlockedTestArchive('guest');
                 const originalHistory: WorkoutSession[] = [
                     {
                         id: 'w_saved',
@@ -373,9 +365,6 @@ describe('Ad-hoc workout exercises', () => {
 
                 const owner = captureSession().owner;
                 const initialData = { ...emptyUserData, history: originalHistory, activeWorkout: null };
-                if (owner.startsWith('user:')) {
-                    localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
-                }
                 await initializeLocal(owner, initialData);
                 const persistedHistoryBefore = (await readLocal(owner))?.data.history;
                 useAppStore.setState({ userData: initialData, dataOwner: owner, localWorkout: null });

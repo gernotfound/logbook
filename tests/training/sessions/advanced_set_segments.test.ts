@@ -3,7 +3,7 @@ import { UserDataSchema } from '../../../src/lib/schema';
 import { canRepresentSetAsRoutinePlan, getRoutineSetPlan, getSetTechnique } from '../../../src/lib/advancedSets';
 import { assertCloudBusinessPreserved } from '../../../src/lib/sync/cloudBusinessIntegrity';
 import { calculateSetVolume } from '../../../src/lib/calc/workout';
-import { buildRoutineWorkout, prepareHistoricalWorkoutForEditing } from '../../../src/hooks/workout/workoutSessionPreparation';
+import { buildRoutineWorkout, prepareHistoricalWorkoutForEditing } from '../../../src/lib/workoutSessionPreparation';
 import type { UserData, WorkoutRoutine, WorkoutSession } from '../../../src/types';
 
 const runtime = (() => {

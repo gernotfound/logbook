@@ -2,9 +2,6 @@ import 'fake-indexeddb/auto';
 import { clear } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../fixtures/accountReplica/accountClient', () => {
-    throw new Error('Device-only backup must not initialize Account');
-});
 
 const readGate = vi.hoisted(() => ({
     entered: null as null | (() => void),
@@ -56,14 +53,14 @@ afterEach(() => {
 describe('Device-only backup without Account', () => {
     it('exports an encrypted guest archive and recovery witness with device-only coverage', async () => {
         await initializeLocal('guest', data);
-        writeDeviceValue('workout-intent:' + 'a'.repeat(32), '{"sequence":1}', 'guest');
+        writeDeviceValue('draft:measurement:writer:' + 'a'.repeat(32), '{"sequence":1}', 'guest');
 
         const snapshot = await collectDeviceBackupSnapshot(data);
         expect(snapshot.owner).toBe('guest');
         expect(snapshot.data.profile?.height).toBe('174');
         expect(snapshot.coverage).toMatchObject({ scope: 'device' });
         expect(snapshot.recovery.cloudDocuments).toEqual({});
-        expect(snapshot.recovery.device).toMatchObject({ ['workout-intent:' + 'a'.repeat(32)]: '{"sequence":1}' });
+        expect(snapshot.recovery.device).toMatchObject({ ['draft:measurement:writer:' + 'a'.repeat(32)]: '{"sequence":1}' });
         expect(snapshot.recovery.envelope?.data.profile?.height).toBe('174');
     });
 

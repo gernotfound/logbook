@@ -1,13 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { auth } from '../fixtures/accountReplica/accountClient';
 import { useAppStore } from '../../src/store/useAppStore';
 import { defaultMockUserData } from '../setup';
 
-describe('unowned business data cannot be relabelled by the next account', () => {
+describe('unowned business data cannot be relabelled by the current guest', () => {
   beforeEach(() => {
-    (auth as any).currentUser = { uid: 'account-b' };
-    localStorage.clear();
-    useAppStore.getState().resetStore({ force: true });
+    useAppStore.getState().resetStore();
     useAppStore.setState({ userData: structuredClone(defaultMockUserData),
       dataOwner: null, localWorkout: null, localPersistenceBlocked: false });
   });
@@ -19,7 +16,7 @@ describe('unowned business data cannot be relabelled by the next account', () =>
     expect(useAppStore.getState().localWorkout).toBeNull();
   });
 
-  it('does not optimistically commit business operations under B without an owner', async () => {
+  it('does not optimistically commit business operations without an owner', async () => {
     const previous = useAppStore.getState().userData;
     await expect(useAppStore.getState().dispatchDomainOperation({
       type: 'profile.patch', patch: { height: '180' },

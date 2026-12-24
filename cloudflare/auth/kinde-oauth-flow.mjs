@@ -5,7 +5,7 @@ import { createKindeDeletionReauthVerifier } from './kinde-login-proof.mjs';
 import { consumeKindeDeletionAttempt, saveKindeDeletionAttempt } from './kinde-deletion-attempts.mjs';
 import { CALLBACK_FAILURE_PHASE_HEADER, isCallbackFailurePhase } from './kinde-callback-failure.mjs';
 import { inviteIsOpen, requestInviteHash } from './invite-codes.mjs';
-import { isKindeEntryShortcut, readKindeEntryShortcut } from './kinde-entry-navigation.mjs';
+import { isKindeAccountChoice, isKindeEntryShortcut, readKindeEntryShortcut } from './kinde-entry-navigation.mjs';
 
 const START_PATH = '/api/auth/kinde/start';
 const REGISTER_PATH = '/api/auth/kinde/register';
@@ -373,7 +373,7 @@ export function createKindeOAuthFlow(configuration, {
       if (await recoveryGeneration() !== generation) throw new KindeOAuthError();
 
       const authorize = authorizeUrl(config, { state, nonce, codeChallenge },
-        url.pathname === REGISTER_PATH ? 'create' : null);
+        url.pathname === REGISTER_PATH ? 'create' : isKindeAccountChoice(url) ? 'login' : null);
       const headers = noStoreHeaders();
       headers.set('Location', authorize.href);
       headers.append('Set-Cookie', OAUTH_COOKIE + '=' + browser +

@@ -25,7 +25,7 @@ const SettingsView = ({ onClose, onGuestAccount }: SettingsViewProps) => {
         handleExportCSV, handleExportShare, handleExportBackup, handleImportFile, importingData, exportingData,
         handleDeleteAccount
     } = useGuestSettings();
-    const { isGuest, currentUser, logout } = useAuth();
+    const { isGuest, logout } = useAuth();
     const { isInstallable, isIOSInstallable, promptInstall } = usePWAInstall();
     const [isOffline, setIsOffline] = useState(!navigator.onLine);
     const [showPrivacy, setShowPrivacy] = useState(false);
@@ -76,7 +76,7 @@ const SettingsView = ({ onClose, onGuestAccount }: SettingsViewProps) => {
 
     const handleWithdrawHealthConsent = async () => {
         if (withdrawingRef.current) return;
-        if (!isGuest || currentUser) return;
+        if (!isGuest) return;
         withdrawingRef.current = true;
         setWithdrawing(true);
         let revoked = false;

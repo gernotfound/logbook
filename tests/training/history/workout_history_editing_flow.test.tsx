@@ -3,7 +3,7 @@ import { captureSession } from '../../../src/lib/sync/session';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import React from 'react';
 import { screen, act, fireEvent } from '@testing-library/react';
-import { renderWithProviders, renderWithAuthenticatedTestOwner, emptyUserData } from '../../setup';
+import { renderWithProviders, renderWithReadyGuest, emptyUserData } from '../../setup';
 import { parseManualDuration } from '../../../src/lib/utils/date';
 import TrainingSession from '../../../src/components/Training/TrainingSession';
 import TrainingHistory from '../../../src/components/Training/TrainingHistory';
@@ -79,16 +79,13 @@ describe('Historical workout editing flow', () => {
 
     test('history duration input preserves the draft while editing and on invalid blur', async () => {
       const owner = captureSession().owner;
-      if (owner.startsWith('user:')) {
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
-      }
       await prepareUnlockedTestArchive(owner);
       const editingSession = {
         id: 'duration-draft', originalHistoryId: 'duration-draft', isEditingHistory: true,
         date: '2026-08-01', routineName: 'Durata',
         globalDurationStr: '00:45:00', manualDurationStr: '00:45:00', exercises: [],
       } as WorkoutSession;
-      const { container } = renderWithAuthenticatedTestOwner(<TrainingSession />, {
+      const { container } = renderWithReadyGuest(<TrainingSession />, {
         localWorkout: editingSession, userData: { ...emptyUserData } as any, dataOwner: owner,
       });
       const input = container.querySelector('#workout-manual-duration') as HTMLInputElement;
@@ -144,7 +141,6 @@ describe('Historical workout editing flow', () => {
 
     test('TrainingView full integration: edit from history switches sub-tab to session in edit mode', async () => {
       const owner = captureSession().owner;
-      if (owner.startsWith('user:')) localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
       await prepareUnlockedTestArchive(owner);
       const mockHistory: WorkoutSession[] = [
         {

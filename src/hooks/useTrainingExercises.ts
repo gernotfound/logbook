@@ -89,7 +89,7 @@ export function useTrainingExercises() {
                 secondaryMuscles,
                 isBodyweight,
                 equipmentWeight,
-            }, draftOwner, draftSession.consentGeneration, draftRaw.current);
+            }, draftOwner, draftRaw.current);
         } catch (error) {
             blockExerciseDraft(error, draftSession);
         }
@@ -155,7 +155,7 @@ export function useTrainingExercises() {
     const handleCancelEdit = () => {
         try {
             assertCurrentDraft();
-            draftRaw.current = clearExerciseDraft(draftOwner, draftSession.consentGeneration, draftRaw.current);
+            draftRaw.current = clearExerciseDraft(draftOwner, draftRaw.current);
         } catch (error) {
             blockExerciseDraft(error, draftSession);
             return false;

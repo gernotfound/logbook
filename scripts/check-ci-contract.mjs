@@ -48,15 +48,8 @@ if (!existsSync('config/lint-warning-baseline.json')) {
 // The umbrella gate retains its leaf commands but partitions their discovery.
 // Focused test:m7, test:m8 and test:hardening must still execute the dedicated files.
 const dedicatedUnitFiles = [
-  "tests/account/auth/logout_protection.test.ts",
-  "tests/account/guest/guest_bootstrap_lifecycle.test.tsx",
-  "tests/account/guest/guest_account_migration_v3.test.tsx",
   "tests/catalog/catalog_resolution_pipeline.test.ts",
   "tests/hardening/**/*.test.{ts,tsx}",
-  "tests/account/deletion/m7_account_deletion_job_store.test.ts",
-  "tests/account/deletion/m7_account_deletion_fairness.test.ts",
-  "tests/account/deletion/m7_account_deletion_retention.test.ts",
-  "tests/account/deletion/m7_account_deletion_runner.test.ts",
   "tests/account/deletion/m7_account_deletion_api.test.ts",
   "tests/account/deletion/m7_account_deletion_http_auth.test.ts",
   "tests/account/deletion/m7_account_deletion_device.test.ts",

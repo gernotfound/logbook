@@ -4,12 +4,10 @@ import { useAppStore } from '../../store/useAppStore';
 import { draftRegistry } from '../utils/draftRegistry';
 import { commitLocal, readLocal } from './localRepository';
 import { captureSession, isActiveGuestSession, isCurrentSession } from './session';
-import { authenticatedIdentitySource } from './authenticatedIdentitySource';
-import { currentHealthConsentStatus, getGuestHealthConsentStatus } from '../healthConsent';
+import { getGuestHealthConsentStatus } from '../healthConsent';
 import { readBrowserValueStrict } from './browserStorage';
 import { persistOwnerBoundWorkoutSnapshot } from './deviceCriticalState';
 import { readDeviceValueStrict } from './deviceStorage';
-import { readWorkoutDeviceIntent, unwrapWorkoutDeviceSnapshot } from './workoutDeviceIntent';
 import { equivalentWorkoutSnapshot } from './workoutSnapshotEquality';
 import type { WorkoutSession } from '../../types';
 import { UserDataSchema } from '../schema';
@@ -23,7 +21,7 @@ function isUnauthenticatedReloadSession(session: ReturnType<typeof captureSessio
         const state = useAppStore.getState();
         // The login screen has no active guest generation. No in-memory business
         // state can be attributed to it, so a reload leaves stored archives intact.
-        if (authenticatedIdentitySource.readUid() !== null || readBrowserValueStrict('logbook_is_guest') === 'true'
+        if (readBrowserValueStrict('logbook_is_guest') === 'true'
             || isActiveGuestSession() || state.userData != null || state.localWorkout != null
             || state.dataOwner != null || state.syncing || state.localPersistenceBlocked) return false;
         return equal(captureSession(), session);
@@ -34,7 +32,7 @@ function isUnauthenticatedReloadSession(session: ReturnType<typeof captureSessio
 
 export function isReloadSessionCurrent(session: ReturnType<typeof captureSession> & { kindeReloadEpoch?: number }): boolean {
     const { kindeReloadEpoch, ...identitySession } = session;
-    // The Kinde reload generation is a document-local guard, not a legacy
+    // The Kinde reload generation is a document-local guard, not a
     // SessionSnapshot field. Keep the existing identity comparison exact.
     return isKindeCandidateReloadCurrent(kindeReloadEpoch)
         && (isUnauthenticatedReloadSession(identitySession) || isCurrentSession(identitySession));
@@ -61,22 +59,14 @@ export class UnverifiedTabSnapshotError extends Error {
 
 type ReloadOptions = { discardUnverifiedInMemoryData?: boolean };
 
-function isConsentSuspended(owner: string): boolean {
-    const status = owner === 'guest'
-        ? getGuestHealthConsentStatus()
-        : currentHealthConsentStatus(owner.slice(5));
-    // A generic verification error or first-consent screen is NOT proof that
-    // the person deliberately withdrew consent.
-    return status === 'withdrawn' || status === 'pending'
-        || status === 'reaccepting' || status === 'recovery-required'
-        || status === 'erasure-required' || status === 'stale-request';
-}
+/** An unreadable marker is NOT proof that the person withdrew consent. */
+const isConsentSuspended = (): boolean => getGuestHealthConsentStatus() === 'withdrawn';
 
 export async function prepareForReload(options: ReloadOptions = {}): Promise<ReturnType<typeof captureSession> & { kindeReloadEpoch?: number }> {
     const session = captureSession();
     flushSync(() => draftRegistry.flushAll({ strict: true }));
-    // Kinde fitness owns a separate encrypted journal and does not install a
-    // legacy identity reader. Prove its vault before the unauthenticated fast path.
+    // Kinde fitness owns a separate encrypted journal and does not use
+    // the guest session. Prove its vault before the unauthenticated fast path.
     const kindeReloadEpoch = await verifyKindeCandidateReload();
     const reloadSession = { ...session, kindeReloadEpoch };
     if (useAppStore.getState().localPersistenceBlocked) {
@@ -96,7 +86,7 @@ export async function prepareForReload(options: ReloadOptions = {}): Promise<Ret
     if (state.userData && envelope && !equal(UserDataSchema.parse(envelope.data), UserDataSchema.parse(state.userData))) {
         const tabSnapshot = readTabSnapshotState(session);
         if (!tabSnapshot && !(options.discardUnverifiedInMemoryData === true
-            && state.dataOwner === session.owner && isConsentSuspended(session.owner))) {
+            && state.dataOwner === session.owner && isConsentSuspended())) {
             throw new UnverifiedTabSnapshotError();
         }
 
@@ -125,19 +115,13 @@ export async function prepareForReload(options: ReloadOptions = {}): Promise<Ret
     }
     if (state.userData && envelope) markTabSnapshotClean(session, state.userData);
     if (useAppStore.getState().localPersistenceBlocked) throw new Error('Persistenza locale bloccata: aggiornamento sospeso.');
-    if (isConsentSuspended(session.owner)) {
+    if (isConsentSuspended()) {
         // A withdrawn consent does not authorize writing device-critical data.
         // Authenticate the existing copies, but NEVER replace them with the
         // possibly stale suspended-screen RAM snapshot (especially null).
         const stored = readDeviceValueStrict('workout', session.owner);
-        const intent = session.owner.startsWith('user:')
-            ? readWorkoutDeviceIntent(session.owner)
-            : null;
-        // This read is diagnostic during suspension, not an authorization to
-        // replay the saved snapshot into the newly accepted consent epoch.
-        const durableWorkout: WorkoutSession | null = intent?.workout
-            ?? (stored === null ? null
-                : unwrapWorkoutDeviceSnapshot(JSON.parse(stored) as unknown, session.owner).workout as WorkoutSession);
+        // This read is diagnostic during suspension, not an authorization to replay.
+        const durableWorkout = stored === null ? null : JSON.parse(stored) as WorkoutSession;
         if (state.localWorkout && !equivalentWorkoutSnapshot(state.localWorkout, durableWorkout)
             && options.discardUnverifiedInMemoryData !== true) {
             throw new UnverifiedTabSnapshotError();

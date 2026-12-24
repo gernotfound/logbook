@@ -1,11 +1,9 @@
 import { captureSession } from '../../../src/lib/sync/session';
-import React from 'react';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBackup, verifyBackupBusiness } from '../../../src/lib/backup';
 import { computeWorkoutReport } from '../../../src/lib/calc/workoutReport';
 import { Exporter } from '../../../src/lib/export';
-import { mergeUserData } from '../../../src/lib/merge';
 import { UserDataSchema, WorkoutSessionSchema } from '../../../src/lib/schema';
 import { SessionExerciseSetSchema } from '../../../src/lib/schemas/schema_training';
 import {
@@ -19,14 +17,13 @@ import {
     prepareCompletedWorkout,
     prepareHistoricalWorkoutForEditing,
     prepareHistoricalWorkoutForSave,
-} from '../../../src/hooks/workout/workoutSessionPreparation';
+} from '../../../src/lib/workoutSessionPreparation';
 import SessionSetRow from '../../../src/components/Training/session/SessionSetRow';
 import SessionExerciseCard from '../../../src/components/Training/session/SessionExerciseCard';
 import TrainingHistory from '../../../src/components/Training/TrainingHistory';
 import { getInitialLocalWorkout } from '../../../src/store/slices/createWorkoutSlice';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
-import { unwrapWorkoutDeviceSnapshot } from '../../../src/lib/sync/workoutDeviceIntent';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { applyDomainOperations, compileDomainOperations } from '../../../src/lib/sync/domainOperations';
 import { projectDocuments } from '../../../src/lib/sync/documentProjection';
@@ -172,9 +169,6 @@ describe('RIR reale per singola serie', () => {
     it('persiste RIR nel draft locale cifrato e lo recupera senza convertire 0 in assenza', async () => {
         const owner = captureSession().owner;
         await prepareUnlockedTestArchive(owner);
-        if (owner.startsWith('user:')) {
-            localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
-        }
         vi.useFakeTimers();
         useAppStore.getState().setLocalWorkout(session(0));
         await act(async () => { vi.runAllTimers(); });
@@ -183,7 +177,7 @@ describe('RIR reale per singola serie', () => {
         expect(localStorage.getItem(sealedKey)).toMatch(/^tlb-sealed:v1:/);
         expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();
         const deviceRecord = JSON.parse(readDeviceValueStrict('workout', owner)!);
-        const saved = unwrapWorkoutDeviceSnapshot(deviceRecord, owner).workout as WorkoutSession;
+        const saved = deviceRecord as WorkoutSession;
         expect(saved.exercises[0].sets[0].rir).toBe(0);
         expect(getInitialLocalWorkout(owner)?.exercises[0].sets[0].rir).toBe(0);
         expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();
@@ -229,7 +223,7 @@ describe('RIR reale per singola serie', () => {
         expect(saved.exercises[0].sets[0].rir).toBe(1);
     });
 
-    it('round-trip backup/import e merge preservano RIR senza inventarlo negli allenamenti vecchi', () => {
+    it('round-trip backup preserva RIR senza inventarlo negli allenamenti vecchi', () => {
         const active = session(0);
         active.exercises[0].sets[0].segments = [
             { id: 'drop-backup', technique: 'dropset', kg: '80', reps: '5' },
@@ -241,11 +235,6 @@ describe('RIR reale per singola serie', () => {
         expect(restored.history?.[0].exercises[0].sets[0].rir).toBe(0);
         expect(restored.history?.[0].exercises[0].sets[0].segments).toEqual(active.exercises[0].sets[0].segments);
         expect(restored.history?.[1].exercises[0].sets[0]).not.toHaveProperty('rir');
-
-        const merged = mergeUserData(parseUserData({ history: [] }), data);
-        expect(merged.history?.find(w => w.id === 'w-rir')?.exercises[0].sets[0].rir).toBe(0);
-        expect(merged.history?.find(w => w.id === 'w-rir')?.exercises[0].sets[0].segments)
-            .toEqual(active.exercises[0].sets[0].segments);
     });
 
     it('esporta CSV con RIR subito dopo le ripetizioni, vuoto se assente e vuoto per dropset/isometrie', async () => {

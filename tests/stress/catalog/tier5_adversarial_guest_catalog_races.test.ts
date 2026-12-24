@@ -1,56 +1,25 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { set as idbSet } from 'idb-keyval';
-import { doc } from '../../fixtures/localDocumentStore';
 
-vi.unmock('../../fixtures/accountReplica/db');
-import { ConsentedTestDB as DB } from '../../testUtils';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { getCachedCatalog, clearCatalogCache } from '../../../src/lib/catalog/catalogService';
 import { storageOwner } from '../../../src/lib/sync/session';
-import { mergeUserData } from '../../../src/lib/merge';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { clearSyncTimers } from '../../../src/store/slices/createSyncSlice';
 import type { UserData, SyncResult } from '../../../src/types';
 import { idbStore } from '../../setup';
+import { startGuestSession } from '../../guestSession';
 
-vi.mock('../../fixtures/accountReplica/accountClient', () => ({
-    auth: {
-        currentUser: { uid: 'test-user-id', email: 'test@example.com' },
-        signOut: vi.fn().mockResolvedValue(undefined),
-    },
-    db: { type: 'document_mock' },
-    getDb: vi.fn().mockReturnValue({}),
-    ensureAppCheck: vi.fn().mockResolvedValue(undefined),
-    waitForPendingWrites: vi.fn().mockResolvedValue(undefined),
-    deleteUser: vi.fn().mockResolvedValue(undefined),
-    isAppCheckFallbackOffline: vi.fn().mockReturnValue(false),
-}));
-
-vi.mock('../../../src/lib/sync/session', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/lib/sync/session')>('../../../src/lib/sync/session');
-    return {
-        ...actual,
-        storageOwner: () => {
-            let guest = false;
-            try { guest = localStorage.getItem('logbook_is_guest') === 'true'; } catch {}
-            return !guest ? 'user:test-user-id' : 'guest';
-        }
-    };
-});
 
 describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
     beforeEach(async () => {
         vi.clearAllMocks();
         clearSyncTimers();
         localStorage.clear();
+        startGuestSession();
         for (const k in idbStore) delete idbStore[k];
-        vi.mocked(doc).mockImplementation((_db: any, ...parts: string[]) => ({
-            path: parts.join('/'),
-            toString: () => parts.join('/')
-        } as any));
         await clearCatalogCache();
-        DB.resetCache();
         useAppStore.getState().resetStore();
     });
 
@@ -199,58 +168,6 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
                 delete idbStore[key];
                 idbStore[key] = previousEnvelope;
             }
-        });
-
-        it('T5.5.4: Pure guest/cloud merge uses the freshest supplied guest snapshot', () => {
-            const cloudData: UserData = {
-                profile: { height: '173' },
-                library: [{ id: 'cloud_ex_1', name: 'Cloud Ex', setsCount: 3, sets: [], isDefault: false }],
-                customFoods: [],
-                catalogOverrides: {},
-                routines: [],
-                history: [],
-                nutrition: {},
-                trainingCycles: [],
-                activeCycleId: null,
-                supplements: [],
-                activeWorkout: null
-            };
-
-            // Guest performs multiple state updates in memory
-            const initialGuestState: UserData = {
-                profile: { height: '174' },
-                library: [{ id: 'guest_ex_1', name: 'Guest Ex Initial', setsCount: 3, sets: [], isDefault: false }],
-                customFoods: [{ id: 'guest_food_1', name: 'Guest Food Initial', kcal: 100, pro: 10, carbs: 10, fat: 2, isCustom: true }],
-                catalogOverrides: {},
-                routines: [],
-                history: [],
-                nutrition: {},
-                trainingCycles: [],
-                activeCycleId: null,
-                supplements: [],
-                activeWorkout: null
-            };
-
-            useAppStore.getState().setUserData(initialGuestState);
-
-            // Latest in-flight mutation in memory before link completes
-            const freshestGuestState: UserData = {
-                ...initialGuestState,
-                library: [
-                    { id: 'guest_ex_1', name: 'Guest Ex Updated In-Flight', setsCount: 4, sets: [], isDefault: false },
-                    { id: 'guest_ex_2', name: 'Guest Ex Added Last Second', setsCount: 3, sets: [], isDefault: false }
-                ]
-            };
-            useAppStore.getState().setUserData(freshestGuestState);
-
-            // Account link captures the latest in-memory state
-            const capturedGuestData = useAppStore.getState().userData;
-            const merged = mergeUserData(cloudData, capturedGuestData);
-
-            expect(merged.library).toHaveLength(3);
-            expect(merged.library?.find(e => e.id === 'guest_ex_1')?.name).toBe('Guest Ex Updated In-Flight');
-            expect(merged.library?.find(e => e.id === 'guest_ex_2')).toBeDefined();
-            expect(merged.library?.find(e => e.id === 'cloud_ex_1')).toBeDefined();
         });
 
         it('T5.5.5: resetStore cancels pending store save promises and clears the UI without late republishing', async () => {

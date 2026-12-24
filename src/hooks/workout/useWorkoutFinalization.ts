@@ -1,12 +1,11 @@
 import { useCallback, useRef } from 'react';
 import { mergeActivePains } from '../../lib/calc/workoutSession';
-import { authenticatedIdentitySource } from '../../lib/sync/authenticatedIdentitySource';
 import { draftRegistry } from '../../lib/utils/draftRegistry';
-import { resetGlobalWorkoutTimer } from '../../lib/utils/timer';
+import { resetGlobalWorkoutTimer } from '../../lib/workoutTimerStorage';
 import { readWorkoutRecoveryDraftImage, writeWorkoutRecoveryDraft } from '../../lib/sync/workoutRecoveryDraft';
 import { captureSession, isCurrentSession } from '../../lib/sync/session';
 import { isWorkoutClockAnomalyError, resetWorkoutClockGuard } from '../../lib/workoutClockGuard';
-import { applyWorkoutCompletionDraft, prepareCompletedWorkout, type WorkoutCompletionDraft } from './workoutSessionPreparation';
+import { applyWorkoutCompletionDraft, prepareCompletedWorkout, type WorkoutCompletionDraft } from '../../lib/workoutSessionPreparation';
 import type { WorkoutSession } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useDialogStore } from '../../store/useDialogStore';
@@ -33,18 +32,6 @@ export function useWorkoutFinalization({
         if (endingRef.current) return null;
         endingRef.current = true;
         try {
-        // This reader is installed only by a mounted account provider. Guest
-        // workouts can still be finalized without initializing Account Auth.
-        let expectedUid: string | null;
-        try {
-            expectedUid = authenticatedIdentitySource.readUid();
-        } catch {
-            return null;
-        }
-        const identityIsCurrent = () => {
-            try { return authenticatedIdentitySource.readUid() === expectedUid; }
-            catch { return false; }
-        };
         const expectedId = useAppStore.getState().localWorkout?.id;
         if (!expectedId) return null;
         let session: ReturnType<typeof captureSession>;
@@ -58,7 +45,7 @@ export function useWorkoutFinalization({
             return null;
         }
         if (confirmEnd && !(await showConfirm("Terminare l'allenamento?"))) return null;
-        // A-B-A authentication must not let an earlier completion act on a new session.
+        // An earlier completion must not act on a new session.
         if (!isCurrentSession(session)) return null;
         try {
             draftRegistry.flushAll({ strict: true });
@@ -70,14 +57,13 @@ export function useWorkoutFinalization({
                 syncPresentation: 'normal',
                 saveError: 'Impossibile mettere al sicuro le ultime modifiche del workout. La sessione non verrà terminata.',
             });
-            if (isCurrentSession(session) && identityIsCurrent()) {
+            if (isCurrentSession(session)) {
                 await showAlert('Le ultime modifiche non sono ancora al sicuro sul dispositivo. Riprova dopo aver risolto il problema di storage.');
             }
             return null;
         }
         const currentWorkout = useAppStore.getState().localWorkout;
-        if (!isCurrentSession(session) || !currentWorkout || currentWorkout.id !== expectedId
-            || !identityIsCurrent()) return null;
+        if (!isCurrentSession(session) || !currentWorkout || currentWorkout.id !== expectedId) return null;
 
         const endTime = requestedEndTime ?? new Date().getTime();
         const workoutForCompletion = completionDraft
@@ -99,7 +85,7 @@ export function useWorkoutFinalization({
                 activePains: finalActivePains,
             });
             if (!result.ok && result.status !== 'local-pending') return null;
-            if (!isCurrentSession(session) || !identityIsCurrent()
+            if (!isCurrentSession(session)
                 || useAppStore.getState().localWorkout?.id !== expectedId) return null;
             // IndexedDB already contains the completed workout. If device cleanup
             // fails, startup reconciles the stale snapshot against durable history.
@@ -120,7 +106,7 @@ export function useWorkoutFinalization({
             resetWorkoutClockGuard(expectedId);
             return useAppStore.getState().userData?.history?.find(item => item.id === expectedId) ?? finishedWorkout;
         } catch (error) {
-            if (isCurrentSession(session) && identityIsCurrent()) {
+            if (isCurrentSession(session)) {
                 await showAlert(
                     isWorkoutClockAnomalyError(error)
                         ? 'L’orologio del dispositivo è cambiato durante l’allenamento. Correggi data e ora, riapri TheLogBook e poi termina la sessione.'
@@ -158,8 +144,7 @@ export function useWorkoutFinalization({
             // This draft belongs exclusively to the deleted session, not a new
             // workout. Failed best-effort cleanup must not undo a durable deletion.
             try {
-                writeWorkoutRecoveryDraft(finalDraftName, expectedSession.owner, null,
-                    expectedSession.consentGeneration, observedFinalDraft);
+                writeWorkoutRecoveryDraft(finalDraftName, expectedSession.owner, null, observedFinalDraft);
             } catch (error) {
                 console.warn('Impossibile pulire la bozza finale di una sessione eliminata:', error);
                 useAppStore.getState().setSaveError('Sessione eliminata, ma una copia locale della valutazione finale non è stata rimossa.');
