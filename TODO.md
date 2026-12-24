@@ -74,7 +74,7 @@ I percorsi che iniziano con `Training/` o `Data/` sono relativi a `src/component
 
 - [ ] Mantieni `src/styles/global.css` come punto di ingresso. Definisci in `tokens.css` le variabili comuni per superfici, testo, azioni, focus, messaggi, spazi, raggi, altezze, livelli di sovrapposizione e navigazione. Mantieni separati grafici, anatomia e stati. Riusa la scala tipografica e le varianti di pulsante già valide.
 - [ ] Assegna ogni stile al componente che lo usa. Mantieni globali soltanto basi e strutture trasversali. Sposta griglia Home, messaggi di aggiornamento e regole della barra fuori dalle utilità generiche quando l’ordine di caricamento lo consente. Mantieni `SubNav` e il suo foglio come riferimento unico delle sottosezioni.
-- [ ] Deriva lo spazio inferiore per i tre avvisi da altezza barra, area sicura e distanza. Verifica separatamente aggiornamento, stato di sincronizzazione ed errore. Non cambiare precedenze o interazioni.
+- [x] Deriva lo spazio inferiore per i tre avvisi da altezza barra, area sicura e distanza. Verifica separatamente aggiornamento, stato di sincronizzazione ed errore. Non cambiare precedenze o interazioni.
 - [ ] Sostituisci le classi numerate con nomi funzionali. Accorpa i due stili identici dei link del consenso lasciando distinte azioni, testi e finestre. Conserva `GlobalDialog`, la restituzione del focus e lo scorrimento corretto.
 - [ ] Lascia inline valori realmente dinamici come progressi, posizioni, geometria e visibilità delle schede mantenute montate sotto Suspense. Conserva le eccezioni iOS per i campi a 16 px. Evita accorpamenti basati sulla sola coincidenza numerica.
 
