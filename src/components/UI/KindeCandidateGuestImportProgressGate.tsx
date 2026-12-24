@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { get } from 'idb-keyval';
-import type { OnlineGuestRestartWitness } from '../../lib/sync/onlineSessionLocal';
+import type { OnlineGuestRestartWitness } from '../../lib/sync/onlineGuestImport';
 import KindeDiaryLoading from './KindeDiaryLoading';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { reopenKindeOnlineGuestViewForReconciliation } from '../../lib/auth/kindeCandidateGuestModeRecovery';
@@ -114,7 +114,7 @@ export function KindeCandidateGuestImportProgressGate({
                 };
                 const grant = isVaultUnlocked(owner) ? null : await unlockVaultForOwner(owner, current);
                 try {
-                    const { inspectOnlineGuestLocalAdmission } = await import('../../lib/sync/onlineSessionLocal');
+                    const { inspectOnlineGuestLocalAdmission } = await import('../../lib/sync/onlineGuestImport');
                     if (!current()) throw new Error('Sessione cambiata.');
                     const state = await inspectOnlineGuestLocalAdmission({ owner, consentRevision: pinned.healthConsentRevision,
                         fenceEpoch: pinned.fenceEpoch, current });

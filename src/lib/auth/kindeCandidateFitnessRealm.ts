@@ -1,7 +1,8 @@
 import equal from 'fast-deep-equal';
 import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError, type KindeCandidateAccess } from './kindeCandidateClient';
 import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent } from './kindeOnlineFitnessReadiness';
-import { assertOnlineLocalArchiveDurable, inspectOnlineDraftAttempt } from '../sync/onlineSessionLocal';
+import { assertOnlineLocalArchiveDurable } from '../sync/onlineSessionLocal';
+import { inspectOnlineDraftAttempt } from '../sync/onlineSessionRecovery';
 import type { OnlineDraftAttempt, OnlineDraftAttemptState } from '../sync/onlineDraftAttempt';
 import { isKindeSessionDeadlineCurrent, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
 import { openKindeCandidateSupplementDraft, type KindeSupplementDraft, type KindeSupplementController, type SupplementIntakeSelection, type SupplementRecoveryReview } from './kindeCandidateSupplementDraft';

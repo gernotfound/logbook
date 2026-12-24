@@ -18,7 +18,7 @@ import { commitDomainOperations } from '../../../src/lib/sync/localDomainCommit'
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
 import { lockAllVaults, requireUnlockedLocalKey, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
 import { getArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
-import { inspectOnlineGuestLocalAdmission } from '../../../src/lib/sync/onlineSessionLocal';
+import { inspectOnlineGuestLocalAdmission } from '../../../src/lib/sync/onlineGuestImport';
 import { retireTransferredGuestCopyAfterVerifiedImport } from '../../../src/lib/auth/kindeCandidateGuestTransferredCopyRetirement';
 import { guestKindeAccountEscrowStorageKey } from '../../../src/lib/sync/guestKindeAccountEscrowRecord';
 import { sealLocalJson } from '../../../src/lib/sync/secureArchiveCipher';

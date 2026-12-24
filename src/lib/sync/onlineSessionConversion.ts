@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { readCompleteOnlineSnapshot, withOnlineSaveLock, type OnlineSessionScope, type OnlineSessionRefreshTransport } from './onlineSessionLocal';
+import { readCompleteOnlineSnapshot } from './onlineSessionRefresh';
+import { withOnlineSaveLock, type OnlineSessionScope, type OnlineSessionRefreshTransport } from './onlineSessionLocal';
 
 type ActivationScope = {
     conversionId: string; expectedRevision: 0; expectedFenceEpoch: number;

@@ -4,7 +4,7 @@ import { get, set } from 'idb-keyval';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { isVaultUnlocked, unlockVaultForOwner } from '../../lib/sync/secureArchiveSession';
 import { LocalCiphertextError } from '../../lib/sync/secureArchiveCipher';
-import { inspectOnlineGuestLocalAdmission } from '../../lib/sync/onlineSessionLocal';
+import { inspectOnlineGuestLocalAdmission } from '../../lib/sync/onlineGuestImport';
 import { runKindeOnlineGuestImport } from '../../lib/auth/kindeOnlineFitnessReadiness';
 import { reopenKindeOnlineGuestViewForReconciliation } from '../../lib/auth/kindeCandidateGuestModeRecovery';
 import { retireTransferredGuestCopyAfterVerifiedImport } from '../../lib/auth/kindeCandidateGuestTransferredCopyRetirement';
@@ -14,7 +14,7 @@ vi.mock('../../lib/sync/secureArchiveSession', () => ({
     unlockVaultForOwner: vi.fn(),
     isVaultUnlocked: vi.fn(),
 }));
-vi.mock('../../lib/sync/onlineSessionLocal', () => ({ inspectOnlineGuestLocalAdmission: vi.fn() }));
+vi.mock('../../lib/sync/onlineGuestImport', () => ({ inspectOnlineGuestLocalAdmission: vi.fn() }));
 vi.mock('../../lib/auth/kindeOnlineFitnessReadiness', () => ({ runKindeOnlineGuestImport: vi.fn() }));
 
 vi.mock('../../lib/auth/kindeCandidateGuestModeRecovery', () => ({
