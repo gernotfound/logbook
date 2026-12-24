@@ -96,7 +96,7 @@ describe('Kinde fitness realm: durable drafts for exercise and routine editors',
                 type: 'routine.create', routine: { id: 'new-reference', name: 'Nuova scheda', exercises: [{ exId: id, setsCount: 4 }] },
             });
             await expect(first.submit({ type: 'exercise.delete', id, expectedRoutineIds: [] }))
-                .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+                .rejects.toThrow('schede collegate');
             expect(fixture.count('online_sync_receipts', uid)).toBe(2);
             const { data } = await second.refresh();
             expect(data.library?.map(exercise => exercise.id)).toEqual([id]);
@@ -212,7 +212,7 @@ describe('Kinde fitness realm: durable drafts for exercise and routine editors',
         } finally { fixture.close(); }
     });
 
-    it('preserves the newer committed routine when an editor starts from older values', async () => {
+    it('saves the last written routine when the editor started from older values', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
             await fixture.consent(uid);
@@ -224,13 +224,14 @@ describe('Kinde fitness realm: durable drafts for exercise and routine editors',
             const editor = await first.openRoutineDraft(id);
             editor.write({ name: 'Nome dalla bozza vecchia', exercises: [] });
             const slot = protectedDeviceKey('draft_routine', owner);
-            const raw = localStorage.getItem(slot);
             await second.submit({ type: 'routine.edit', id, name: 'Nome già confermato', exercises: [] });
-            await expect(first.saveRoutineDraft(editor)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
-            expect(localStorage.getItem(slot)).toBe(raw);
+            await expect(first.saveRoutineDraft(editor)).resolves.toMatchObject({
+                outcome: { kind: 'cloud-acknowledged' }, draftCleared: true,
+            });
+            expect(localStorage.getItem(slot)).toBeNull();
             const observed = await second.refresh();
-            expect(observed.data.routines).toEqual([{ id, name: 'Nome già confermato', exercises: [] }]);
-            expect(fixture.count('online_sync_receipts', uid)).toBe(2);
+            expect(observed.data.routines).toEqual([{ id, name: 'Nome dalla bozza vecchia', exercises: [] }]);
+            expect(fixture.count('online_sync_receipts', uid)).toBe(3);
             first.close();
             second.close();
         } finally { fixture.close(); }

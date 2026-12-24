@@ -405,7 +405,7 @@ test('reads Kinde training history and report without writing another owner\'s d
     }, { planningUi: true });
 });
 
-test('reopens a biometric draft over newer online data and keeps its save pending until verified', async ({ browser }) => {
+test('joins a biometric edit with newer online data and keeps its save pending until verified', async ({ browser }) => {
     await withKindeReplicaDevices(browser, async ({ first, second, receipts, firstCommitStatuses, allowFirstCommit }) => {
         await first.bringToFront();
         await mountKindePlanning(first);
@@ -427,11 +427,6 @@ test('reopens a biometric draft over newer online data and keeps its save pendin
         expect(await second.evaluate(() => window.kindeReplicaFixture!.submit({
             type: 'profile.patch', patch: { gender: 'F' },
         }))).toMatchObject({ kind: 'cloud-acknowledged' });
-        await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
-        await expect(first.getByRole('alert')).toContainText('Impossibile verificare l’archivio');
-        expect(firstCommitStatuses).toEqual([]);
-        await first.getByRole('button', { name: 'Riapri il diario' }).click();
-        await expect(height).toHaveValue('184');
         await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
 
         await expect(pending).toBeVisible();

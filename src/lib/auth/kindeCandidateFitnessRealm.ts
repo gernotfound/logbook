@@ -3,8 +3,8 @@ import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError, type Ki
 import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent } from './kindeOnlineFitnessReadiness';
 import { assertOnlineLocalArchiveDurable } from '../sync/onlineSessionLocal';
 import { inspectOnlineDraftAttempt } from '../sync/onlineSessionRecovery';
-import type { OnlineDraftAttempt, OnlineDraftAttemptState } from '../sync/onlineDraftAttempt';
-import { isKindeSessionDeadlineCurrent, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
+import type { OnlineDraftAttempt, OnlineDraftOutcome } from '../sync/onlineDraftAttempt';
+import { isKindeSessionDeadlineCurrent, kindeServerNow, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
 import { openKindeCandidateSupplementDraft, type KindeSupplementDraft, type KindeSupplementController, type SupplementIntakeSelection, type SupplementRecoveryReview } from './kindeCandidateSupplementDraft';
 import { openKindeCandidateMealPortionDraft, type KindeMealPortionDraft, type KindeMealPortionController, type MealPortionRecoveryReview } from './kindeCandidateMealPortionDraft';
 import { openKindeCandidateCustomFoodDraft, type KindeCustomFoodDraft, type KindeCustomFoodController, type CustomFoodRecoveryReview } from './kindeCandidateCustomFoodDraft';
@@ -43,7 +43,6 @@ export type KindeCandidateFitnessSnapshot = Readonly<{
     owner: string;
     principal: Readonly<Principal>;
     data: UserData;
-    recoveryCount?: number;
 }>;
 
 type MutationOutcome = { kind: 'cloud-acknowledged' } | { kind: 'local-only' } | { kind: 'local-pending'; pendingCount: number };
@@ -221,8 +220,7 @@ export async function openKindeOnlineFitnessRealm({
             if (!ready.isCurrent() || ready.owner !== owner || !permit || !isKindeSessionDeadlineCurrent(permit)
                 || ready.access.recoveryGeneration === undefined || vault?.phase !== 'active') throw new KindeCandidateBoundaryError();
             return {
-                snapshot: { owner, principal: { ...principal }, data: structuredClone(ready.snapshot.data),
-                    recoveryCount: ready.snapshot.recoveryCount },
+                snapshot: { owner, principal: { ...principal }, data: structuredClone(ready.snapshot.data) },
                 permit, localReadiness: { vault, revision: ready.snapshot.revision,
                     recoveryGeneration: ready.access.recoveryGeneration, sessionWitness: ready.sessionWitness },
             };
@@ -270,7 +268,6 @@ export async function openKindeOnlineFitnessRealm({
                         || ready.sessionWitness !== previous.sessionWitness
                         || ready.access.recoveryGeneration !== previous.recoveryGeneration
                         || ready.snapshot.revision !== previous.revision
-                        || ready.snapshot.recoveryCount !== visible.recoveryCount
                         || !equal(ready.snapshot.data, visible.data)) return null;
                     return permit;
                 });
@@ -335,9 +332,10 @@ export async function openKindeOnlineFitnessRealm({
         throw error;
     }
 
-    const submit = async (operation: DomainOperationBatch, beforeCommit?: KindeDraftWriteGuard, saved?: () => Promise<void>) => {
+    const submit = async (operation: DomainOperationBatch, beforeCommit?: KindeDraftWriteGuard, saved?: () => Promise<void>, shown?: UserData) => {
         if (busy || !viewPermitted() || needsReconciliation) throw new KindeCandidateBoundaryError();
         busy = true;
+        const writtenAt = sessionPermit ? kindeServerNow(sessionPermit) : undefined;
         // The previous plaintext snapshot becomes stale as soon as this
         // operation starts, including when the remote response is lost.
         visible = null;
@@ -347,7 +345,7 @@ export async function openKindeOnlineFitnessRealm({
             const proof = readiness;
             if (!proof) throw new KindeCandidateBoundaryError();
             const delivered = await submitKindeOnlineDomainIntent({
-                ...request, stillCurrent: permitted, expectedBase: proof, operation,
+                ...request, stillCurrent: permitted, expectedBase: proof, operation, shown, writtenAt,
                 beforeCommit: (record, register) => viewPermitted() && (!beforeCommit || beforeCommit(record, register)),
             });
             if (delivered.kind === 'acknowledged' || delivered.kind === 'acknowledged-refresh-required') result = { kind: 'cloud-acknowledged' };
@@ -401,7 +399,7 @@ export async function openKindeOnlineFitnessRealm({
         try {
             const draftCurrent = () => viewPermitted() && !needsReconciliation;
             const withVerifiedDraftView = async <T>(visit: (ready: {
-                inspectDraftAttempt: (name: string, marker: OnlineDraftAttempt) => Promise<OnlineDraftAttemptState>;
+                inspectDraftAttempt: (name: string, marker: OnlineDraftAttempt) => Promise<OnlineDraftOutcome>;
             }) => Promise<T>) => {
                 const proof = readiness;
                 const observed = visible;
@@ -468,7 +466,8 @@ export async function openKindeOnlineFitnessRealm({
         if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
         const active = Object.values(drafts).find(draft => draft.handle === handle);
         if (busy || !visible || !viewPermitted() || !active) throw new KindeCandidateBoundaryError();
-        const prepared = (prepare ?? active.prepare)(visible.data);
+        const shown = visible.data;
+        const prepared = (prepare ?? active.prepare)(shown);
         const { operation, beforeCommit, clearAfterCommit, verifyConfirmed } = prepared;
         let draftCleared = false;
         try {
@@ -479,7 +478,7 @@ export async function openKindeOnlineFitnessRealm({
                     clearAfterCommit(); draftCleared = true;
                 }
                 catch { /* The business save is durable even if the exact draft cannot be cleared. */ }
-            });
+            }, shown);
             return { outcome, draftCleared };
         } finally { closeDrafts(); }
     };

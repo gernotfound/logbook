@@ -58,7 +58,6 @@ describe('online account: supplements, meals and foods', () => {
                 expect(recovered.initial.form).toBeNull();
                 expect(recovered.initial.intakes).toEqual([]);
                 expect(localStorage.getItem(slot)).toBeNull();
-                expect(next.snapshot()?.recoveryCount).toBe(0);
                 expect(next.snapshot()?.data.nutrition?.[day]?.supplementsIntake).toEqual([expect.objectContaining({ id: selected.id, supplementId: a.id, amount: 3 })]);
                 expect(next.snapshot()?.data.nutrition?.[otherDay]).toBeUndefined();
                 expect(f.count('online_sync_receipts', uid)).toBe(3);

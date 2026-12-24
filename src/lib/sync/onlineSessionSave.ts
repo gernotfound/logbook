@@ -1,16 +1,15 @@
-/** Salvataggi dell'account: operazioni di dominio, importazioni e scelte di recupero. */
+/** Salvataggi dell'account: operazioni di dominio, importazioni e unione di quelli interrotti. */
 import equal from 'fast-deep-equal';
 import { updateArchiveRecord } from './secureArchiveRepository';
-import { projectDocuments } from './documentProjection';
+import { projectDocuments, type DocumentData } from './documentProjection';
 import { normalizeDomainOperationBatch, applyDomainOperations, type DomainOperationBatch } from './domainOperations';
 import { UserDataSchema } from '../schema';
 import type { UserData, LegalConsent, CachedGlobalCatalog } from '../../types';
 import { findLossyNormalization } from './businessNormalizationIntegrity';
 import { requireBusinessId } from '../businessIdentity';
 import { sanitizeDocumentValues } from '../utils/object';
-import {
-    recoveryChoicesSchema, applyRecoveryChoices, recoverySelectionSchema, type RecoverySelection,
-} from './onlineSelectiveRecovery';
+import { mergeLastWrites, stampEditTimes } from './lastWriteMerge';
+import { OnlineDocumentCapacityError } from './cloudDocumentCipher';
 import {
     onlineDraftTarget, readOnlineDraftTarget, prepareOnlineDraftAttempt, newOnlineAttemptId,
     type RegisterOnlineDraftAttempt, type OnlineDraftEffect,
@@ -22,7 +21,6 @@ import {
 } from './onlineSessionLocal';
 import { onlineBusiness, comparablePortableBusiness } from './onlineSessionBusiness';
 import { stageOnlineLocalSave, resumeLocked } from './onlineSessionDelivery';
-import { previewOnlineRecovery, type RecoveryPreview } from './onlineSessionRecovery';
 
 /** A stale device draft cannot start or complete an ID already closed on
  * this device or in server history. The current server-active ID is still
@@ -72,6 +70,7 @@ export async function submitOnlineDomainOperations(
     scope: Scope, expectedRevision: number, operation: DomainOperationBatch,
     legalConsent: LegalConsent, catalog: CachedGlobalCatalog, accountKey: Uint8Array,
     transport: OnlineSessionTransport, beforeCommit?: OnlineFitnessWriteGuard,
+    { writtenAt, shown }: { writtenAt?: number; shown?: UserData } = {},
 ): Promise<OnlineSaveOutcome> {
     checkOnline(scope);
     const operations = normalizeDomainOperationBatch(structuredClone(operation));
@@ -79,14 +78,21 @@ export async function submitOnlineDomainOperations(
     const archive = await readOnlineLocalArchive(scope);
     if (!sameScope(archive, scope) || archive.pending || archive.serverRevision !== expectedRevision) fail();
     const current = onlineBusiness(archive, legalConsent, catalog);
-    const closedWorkoutIds = workoutClosures(archive, current, operations);
-    const desired = applyDomainOperations(current, operations);
+    // Another tab of this session may have saved after this one was shown. The
+    // operation then applies to what the user saw, and only its own data moves.
+    const seen = shown && !equal(shown, current) ? shown : current;
+    const closedWorkoutIds = workoutClosures(archive, seen, operations);
+    const written = applyDomainOperations(seen, operations);
+    const time = Math.min(writtenAt ?? scope.serverNow(), scope.serverNow());
+    const desired = seen === current ? written : onlineBusiness({ documents: mergedDocuments(archive, {
+        original: timed(projectDocuments(seen, catalog)), proposed: projectDocuments(written, catalog), writtenAt: time,
+    }) }, legalConsent, catalog);
     const target = beforeCommit && onlineDraftTarget(operations);
     const value = target && readOnlineDraftTarget(desired, target);
     const effect = target && value !== null && value !== undefined
         ? { target, digest: await digest(canonical(sanitizeDocumentValues(value))) } : undefined;
-    return commitOnlineProjectedSnapshot(scope, expectedRevision, archive, current, desired,
-        legalConsent, catalog, accountKey, transport, closedWorkoutIds, beforeCommit, effect);
+    return commitOnlineProjectedSnapshot(scope, expectedRevision, archive, current, desired, legalConsent, catalog, accountKey,
+        transport, closedWorkoutIds, { beforeCommit, effect, writtenAt: time, shown: seen });
 }
 
 type OnlineSaveOutcome = 'unchanged' | 'acknowledged' | 'pending' | 'recovery-only' | 'acknowledged-refresh-required';
@@ -94,8 +100,11 @@ type OnlineSaveOutcome = 'unchanged' | 'acknowledged' | 'pending' | 'recovery-on
 async function commitOnlineProjectedSnapshot(
     scope: Scope, expectedRevision: number, archive: Archive, current: UserData, desired: UserData,
     legalConsent: LegalConsent, catalog: CachedGlobalCatalog, accountKey: Uint8Array,
-    transport: OnlineSessionTransport, closedWorkoutIds: readonly string[], beforeCommit?: OnlineFitnessWriteGuard,
-    draftEffect?: OnlineDraftEffect, recoverySelection?: RecoverySelection,
+    transport: OnlineSessionTransport, closedWorkoutIds: readonly string[],
+    { beforeCommit, effect, writtenAt = scope.serverNow(), shown = current, resolvesUnsent = false }: {
+        beforeCommit?: OnlineFitnessWriteGuard; effect?: OnlineDraftEffect; writtenAt?: number;
+        shown?: UserData; resolvesUnsent?: boolean;
+    } = {},
 ): Promise<OnlineSaveOutcome> {
     if (!equal(desired.legalConsent, legalConsent)) fail();
     const before = projectDocuments(current, catalog);
@@ -107,29 +116,27 @@ async function commitOnlineProjectedSnapshot(
         if (!equal(previous, next)) replacements.push({ path, business: next });
     }
     const guard = (register: RegisterOnlineDraftAttempt) => !beforeCommit || beforeCommit({
-        owner: scope.owner, consentRevision: scope.consentRevision, data: structuredClone(current),
+        owner: scope.owner, consentRevision: scope.consentRevision, data: structuredClone(shown),
     }, register);
     if (!replacements.length) {
         if (!equal(current, desired)) fail();
         const ledger = closureLedger(archive.closedWorkoutIds, closedWorkoutIds);
         const ledgerChanged = ledger.length !== (archive.closedWorkoutIds?.length ?? 0);
-        if (beforeCommit || ledgerChanged || recoverySelection) {
+        if (beforeCommit || ledgerChanged || resolvesUnsent) {
             // A draft's business witness must still match inside the local
             // transaction even for a no-op; unchanged is not a cloud ACK.
             await withOnlineSaveLock(scope, () => updateArchiveRecord<unknown>(scope.owner, raw => {
                 checkOnline(scope);
                 if (!equal(parseArchive(raw, scope.owner), archive)) fail();
-                const attempt = prepareOnlineDraftAttempt(archive.draftAttempts, newOnlineAttemptId(), null, draftEffect);
+                const attempt = prepareOnlineDraftAttempt(archive.draftAttempts, newOnlineAttemptId(), null, effect);
                 if (!guard(attempt.register)) fail();
                 checkCurrent(scope);
                 const draftAttempts = attempt.result();
-                if (!ledgerChanged && draftAttempts === archive.draftAttempts && !recoverySelection) return raw;
+                if (!ledgerChanged && draftAttempts === archive.draftAttempts && !resolvesUnsent) return raw;
                 if (archive.revision >= Number.MAX_SAFE_INTEGER) fail();
-                return parseArchive({ ...archive, revision: archive.revision + 1, closedWorkoutIds: ledger,
-                    ...(draftAttempts ? { draftAttempts } : {}),
-                    ...(recoverySelection ? { recoveryResolutions: [...(archive.recoveryResolutions ?? []), {
-                        ...recoverySelection, result: { kind: 'unchanged', revision: expectedRevision },
-                    }] } : {}) }, scope.owner);
+                const { unsent: _merged, ...rest } = archive;
+                return parseArchive({ ...(resolvesUnsent ? rest : archive), revision: archive.revision + 1, closedWorkoutIds: ledger,
+                    ...(draftAttempts ? { draftAttempts } : {}) }, scope.owner);
             }));
             checkCurrent(scope);
         }
@@ -143,6 +150,10 @@ async function commitOnlineProjectedSnapshot(
         replacements.unshift({ path: '', business: root });
     }
     if (replacements.length > MAX_ONLINE_DOCUMENTS) fail();
+    const times = stampEditTimes(new Map([...before].map(([path, business]) =>
+        [path, { business, edits: archive.documents.find(doc => doc.path === path)?.edits }])),
+    new Map(replacements.map(entry => [entry.path, entry.business])), writtenAt);
+    for (const entry of replacements) entry.edits = times.get(entry.path);
     const projected = new Map(archive.documents.map(doc => [doc.path, doc]));
     for (const change of replacements) projected.set(change.path, { ...change, revision: expectedRevision + 1 });
     const reconstructed = onlineBusiness({ documents: [...projected.values()] }, legalConsent, catalog);
@@ -151,8 +162,9 @@ async function commitOnlineProjectedSnapshot(
     // refresh/resume in another tab cannot consume this intent or replace it
     // with an unrelated pending record before the originating caller sees ACK.
     return withOnlineSaveLock(scope, async () => {
-        const intent = await stageOnlineLocalSave(scope, expectedRevision, replacements, accountKey,
-            (record, register) => equal(record, archive) && guard(register), closedWorkoutIds, undefined, draftEffect, recoverySelection);
+        const intent = await stageOnlineLocalSave(scope, expectedRevision, replacements, accountKey, {
+            beforeCommit: (record, register) => equal(record, archive) && guard(register),
+            closedWorkoutIds, draftEffect: effect, writtenAt, resolvesUnsent });
         try {
             const result = await resumeLocked(scope, accountKey, transport, undefined, intent);
             if (result === 'idle') fail();
@@ -175,13 +187,12 @@ async function commitOnlineProjectedSnapshot(
 async function submitOnlineSnapshot(
     scope: Scope, expectedRevision: number, previewBase: UserData, desiredInput: UserData,
     legalConsent: LegalConsent, catalog: CachedGlobalCatalog, accountKey: Uint8Array,
-    transport: OnlineSessionTransport, recoverySelection?: RecoverySelection, expectedArchive?: Archive,
+    transport: OnlineSessionTransport,
 ): Promise<OnlineSaveOutcome> {
     checkOnline(scope);
     const desired = sanitizeDocumentValues(structuredClone(desiredInput));
     const archive = await readOnlineLocalArchive(scope);
-    if (!sameScope(archive, scope) || archive.pending || archive.serverRevision !== expectedRevision
-        || (expectedArchive && !equal(archive, expectedArchive))) fail();
+    if (!sameScope(archive, scope) || archive.pending || archive.serverRevision !== expectedRevision) fail();
     const current = onlineBusiness(archive, legalConsent, catalog);
     if (!equal(current, previewBase) || !equal(desired.legalConsent, legalConsent)
         || desired.pendingConflicts !== undefined) fail();
@@ -211,7 +222,7 @@ async function submitOnlineSnapshot(
     if (previousActive && previousActive !== nextActive) closed.add(previousActive);
     const next = equal(comparablePortableBusiness(current), comparablePortableBusiness(normalized)) ? current : normalized;
     return commitOnlineProjectedSnapshot(scope, expectedRevision, archive, current, next,
-        legalConsent, catalog, accountKey, transport, [...closed], () => true, undefined, recoverySelection);
+        legalConsent, catalog, accountKey, transport, [...closed], { beforeCommit: () => true });
 }
 
 export function submitOnlinePortableSnapshot(
@@ -221,32 +232,54 @@ export function submitOnlinePortableSnapshot(
     return submitOnlineSnapshot(scope, expectedRevision, previewBase, desiredInput, legalConsent, catalog, accountKey, transport);
 }
 
-export async function submitOnlineRecoverySelection(scope: Scope, expectedRevision: number, preview: RecoveryPreview,
-    choicesInput: unknown, legalConsent: LegalConsent, catalog: CachedGlobalCatalog,
-    accountKey: Uint8Array, transport: OnlineSessionTransport) {
-    const choices = recoveryChoicesSchema.parse(choicesInput);
-    const observed = await previewOnlineRecovery(scope, expectedRevision, legalConsent, catalog, accountKey);
-    const source = observed.sources.find(item => item.sourceId === preview.sourceId);
-    if (!source || !equal(source, preview)) fail();
-    const currentDocuments = projectDocuments(observed.current, catalog);
-    const patched = applyRecoveryChoices(currentDocuments, source.units, choices);
-    const selection = recoverySelectionSchema.parse({ sourceId: source.sourceId, sourceHash: source.sourceHash, choices });
-    if (patched.size === currentDocuments.size && [...patched].every(([path, value]) => equal(value, currentDocuments.get(path)))) {
-        // A keep-current choice or exact equivalent content must never
-        // materialize a synthetic empty root or normalize unrelated data.
-        return commitOnlineProjectedSnapshot(scope, expectedRevision, observed.archive, observed.current, observed.current,
-            legalConsent, catalog, accountKey, transport, [], undefined, undefined, selection);
+const timed = (documents: ReadonlyMap<string, DocumentData>) =>
+    new Map([...documents].map(([path, business]) => [path, { business }]));
+
+function mergedDocuments(archive: Archive, write: Pick<Parameters<typeof mergeLastWrites>[0], 'original' | 'proposed' | 'writtenAt'>) {
+    const current = new Map(archive.documents.map(doc => [doc.path, doc]));
+    return [...mergeLastWrites({ ...write, current })].map(([path, business]) => ({ path, business,
+        revision: current.get(path)?.revision ?? archive.serverRevision + 1 }));
+}
+
+/** Finish a save that never reached the server. Data written elsewhere in the
+ * meantime stays unless this write is later; nothing is asked to the user.
+ * The result is an ordinary new intent under the current session. */
+export async function deliverUnsentSave(scope: Scope, legalConsent: LegalConsent, catalog: CachedGlobalCatalog,
+    accountKey: Uint8Array, transport: OnlineSessionTransport): Promise<OnlineSaveOutcome | 'idle'> {
+    checkOnline(scope);
+    const archive = await readOnlineLocalArchive(scope);
+    const unsent = archive.unsent;
+    if (!unsent) return 'idle';
+    if (!sameScope(archive, scope) || archive.pending) fail();
+    const current = onlineBusiness(archive, legalConsent, catalog);
+    // A clock moved forward must not make this write win over later ones.
+    const writtenAt = Math.min(unsent.writtenAt, scope.serverNow());
+    const discard = () => commitOnlineProjectedSnapshot(scope, archive.serverRevision, archive, current, current,
+        legalConsent, catalog, accountKey, transport, [], { resolvesUnsent: true });
+    let desired: UserData;
+    try {
+        const documents = mergedDocuments(archive, {
+            original: new Map(unsent.baseDocuments.map(({ path, previous }) => [path, previous ?? { business: {} }])),
+            proposed: new Map(unsent.changes.map(entry => [entry.path, entry.business])), writtenAt,
+        });
+        const merged = onlineBusiness({ documents }, legalConsent, catalog);
+        const active = merged.activeWorkout?.id;
+        // A workout closed on this device is not reopened by an older save.
+        desired = active !== undefined && active !== current.activeWorkout?.id && archive.closedWorkoutIds?.includes(String(active))
+            ? { ...merged, activeWorkout: current.activeWorkout ?? null } : merged;
+    } catch (error) {
+        // An impossible combination must never lock the diary: the verified
+        // server state stays, as for any older write.
+        console.warn('Unione del salvataggio interrotto non applicabile:', error);
+        return discard();
     }
-    const documents = [...patched].map(([path, business]) => ({
-        path, business: validatedBusiness(path, business), revision: expectedRevision + 1,
-    }));
-    const desired = onlineBusiness({ documents }, legalConsent, catalog);
-    const projected = projectDocuments(desired, catalog);
-    // Compare the entire reconstructed projection, including the untouched
-    // values: tolerant normalization must not silently expand the selection.
-    for (const path of new Set([...patched.keys(), ...projected.keys()])) {
-        if (!equal(validatedBusiness(path, patched.get(path) ?? {}), validatedBusiness(path, projected.get(path) ?? {}))) fail();
+    const stillActive = desired.activeWorkout?.id;
+    const closures = (unsent.closedWorkoutIds ?? []).filter(id => id !== String(stillActive));
+    try {
+        return await commitOnlineProjectedSnapshot(scope, archive.serverRevision, archive, current, desired,
+            legalConsent, catalog, accountKey, transport, closures, { writtenAt, resolvesUnsent: true });
+    } catch (error) {
+        if (!(error instanceof OnlineDocumentCapacityError)) throw error;
+        return discard();
     }
-    return submitOnlineSnapshot(scope, expectedRevision, observed.current, desired, legalConsent, catalog,
-        accountKey, transport, selection, observed.archive);
 }

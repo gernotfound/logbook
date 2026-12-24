@@ -217,7 +217,7 @@ test('a late successful logout response does not erase a replacement login in th
     });
 });
 
-test('suspends public account editing on disconnect and never replays the interrupted intent after a new login', async ({ browser }) => {
+test('suspends public account editing on disconnect and completes the interrupted save after a new login', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeHostedPwa(browser, async ({ first, second, receipts, tokenExchanges, holdNextForegroundAccess }) => {
         await signIn(first);
@@ -279,13 +279,10 @@ test('suspends public account editing on disconnect and never replays the interr
 
         await signIn(first);
         await openKindeAccountArchive(first, 'data', 'Biometria');
-        // The verified online value wins over the unconfirmed one.
-        await expect(first.getByLabel(/^Altezza/)).toHaveValue('184');
-        expect(receipts()).toBe(1);
+        // The last written value is saved without asking anything.
+        await expect(first.getByLabel(/^Altezza/)).toHaveValue('185');
+        expect(receipts()).toBe(2);
         expect(tokenExchanges()).toBe(3);
-        await first.getByLabel(/^Altezza/).fill('185');
-        await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
-        await expect.poll(receipts).toBe(2);
         await first.reload();
         await openKindeAccountArchive(first, 'data', 'Biometria');
         await expect(first.getByLabel(/^Altezza/)).toHaveValue('185');

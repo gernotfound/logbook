@@ -18,3 +18,11 @@ export function isKindeSessionDeadlineCurrent(proof: KindeSessionDeadline): bool
     // for sleep on browsers where the monotonic clock pauses while suspended.
     return Math.ceil(Math.max(wallElapsed, monotonicElapsed)) < deadline - proof.observedAtMs;
 }
+
+/** Server time now, from the last observation plus the time elapsed since its
+ * request. A device clock that is simply wrong has no effect; the wall delta
+ * only covers browsers whose monotonic clock pauses while suspended. */
+export function kindeServerNow(proof: KindeSessionDeadline): number {
+    const elapsed = Math.max(Date.now() - proof.requestWallMs, performance.now() - proof.requestMonotonicMs, 0);
+    return Math.floor(proof.observedAtMs + elapsed);
+}

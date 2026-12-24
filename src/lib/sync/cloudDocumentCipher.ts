@@ -3,6 +3,7 @@ import { CURRENT_DATA_SCHEMA } from '../schemaEvolution';
 import { calculateDocSizeBytes, checkDocSize, DOC_SIZE_LIMIT_BYTES } from '../checkDocSize';
 import { decodeBase64url, encodeBase64url } from './base64url';
 import type { DocumentData } from './documentProjection';
+import type { EditTimes, TimedDocument } from './lastWriteMerge';
 
 /**
  * Versioned, self-authenticating cloud DOCUMENT envelope.
@@ -100,7 +101,16 @@ function onlineAssociatedData(uid: string, path: string, metadata: OnlineMetadat
 
 function assertOnlineBusiness(value: unknown): asserts value is DocumentData {
     if (!record(value) || Object.hasOwn(value, '_sync') || Object.hasOwn(value, '_schemaVersion')
-        || Object.hasOwn(value, '_sealed')) throw new CloudCiphertextError();
+        || Object.hasOwn(value, '_sealed') || Object.hasOwn(value, EDITS_FIELD)) throw new CloudCiphertextError();
+}
+
+/** Edit times travel inside the ciphertext, beside the business data: the
+ * server must not learn when each health value was written. */
+const EDITS_FIELD = '_edits';
+function assertEditTimes(value: unknown): asserts value is EditTimes {
+    if (!record(value) || !Object.values(value).every(time => Number.isSafeInteger(time) && (time as number) > 0)) {
+        throw new CloudCiphertextError();
+    }
 }
 
 export class OnlineDocumentCapacityError extends Error {
@@ -113,13 +123,14 @@ export class OnlineDocumentCapacityError extends Error {
 /** The caller must pass the complete validated document, not a patch. */
 export function sealOnlineCloudDocument(
     key: Uint8Array, uid: string, path: string, business: DocumentData,
-    revision: number, consentRevision: number,
+    revision: number, consentRevision: number, edits?: EditTimes,
 ): SealedOnlineCloudDocument {
     checkKey(key);
     assertIdentity(uid, path);
     assertOnlineBusiness(business);
     const metadata = onlineMetadata(revision, consentRevision);
-    const payload = textEncoder.encode(canonical(business));
+    if (edits) assertEditTimes(edits);
+    const payload = textEncoder.encode(canonical(edits ? { ...business, [EDITS_FIELD]: edits } : business));
     const nonce = crypto.getRandomValues(new Uint8Array(NONCE_SIZE));
     const document: SealedOnlineCloudDocument = {
         _schemaVersion: CURRENT_DATA_SCHEMA, _sync: metadata,
@@ -134,10 +145,10 @@ export function sealOnlineCloudDocument(
 }
 
 /** expectedRevision is the document row revision, not the account head. */
-export function openOnlineCloudDocument(
+export function openTimedCloudDocument(
     key: Uint8Array, uid: string, path: string, raw: unknown,
     expectedRevision: number, expectedConsentRevision: number,
-): DocumentData {
+): TimedDocument {
     checkKey(key);
     assertIdentity(uid, path);
     const metadata = onlineMetadata(expectedRevision, expectedConsentRevision);
@@ -156,10 +167,19 @@ export function openOnlineCloudDocument(
         const ciphertext = unbase64url(raw._sealed.ciphertext, MAX_CIPHERTEXT_SIZE);
         if (nonce.length !== NONCE_SIZE || ciphertext.length < AUTH_TAG_SIZE) throw new CloudCiphertextError();
         const plaintext = xchacha20poly1305(key, nonce, onlineAssociatedData(uid, path, metadata)).decrypt(ciphertext);
-        const business: unknown = JSON.parse(textDecoder.decode(plaintext));
+        const content: unknown = JSON.parse(textDecoder.decode(plaintext));
+        if (!record(content)) throw new CloudCiphertextError();
+        const { [EDITS_FIELD]: edits, ...business } = content;
         assertOnlineBusiness(business);
-        return business;
+        if (edits === undefined) return { business };
+        assertEditTimes(edits);
+        return { business, edits };
     } catch {
         throw new CloudCiphertextError();
     }
+}
+
+/** Business data only, for readers that do not write (rights, evidence). */
+export function openOnlineCloudDocument(...args: Parameters<typeof openTimedCloudDocument>): DocumentData {
+    return openTimedCloudDocument(...args).business;
 }

@@ -63,7 +63,7 @@ describe('Kinde fitness realm: workout and cycle draft recovery (no Account/glob
         } finally { fixture.close(); }
     });
 
-    it('refuses a history draft when another realm deletes its entry before commit', async () => {
+    it('keeps the last written history entry after another realm deleted it', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         const slot = protectedDeviceKey('draft:history-workout', owner);
         try {
@@ -74,14 +74,15 @@ describe('Kinde fitness realm: workout and cycle draft recovery (no Account/glob
                     routineName: 'Seduta da conservare come bozza', exercises: [] } });
                 const editor = await first.openHistoryWorkoutDraft('historical-race');
                 editor.write({ ...editor.initial, workout: { ...editor.initial.workout, manualDurationStr: '20 min' } });
-                const raw = localStorage.getItem(slot);
                 const second = await openKindeOnlineFitnessRealm({ ...browser(fixture), expected });
                 try {
                     await second.submit({ type: 'history.delete', id: 'historical-race' });
-                    await expect(first.saveHistoryWorkoutDraft(editor)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
-                    expect(localStorage.getItem(slot)).toBe(raw);
-                    expect(second.snapshot()?.data.history).toEqual([]);
-                    expect(fixture.count('online_sync_receipts', uid)).toBe(2);
+                    await expect(first.saveHistoryWorkoutDraft(editor)).resolves.toMatchObject({
+                        outcome: { kind: 'cloud-acknowledged' }, draftCleared: true,
+                    });
+                    expect(localStorage.getItem(slot)).toBeNull();
+                    expect((await second.refresh()).data.history).toMatchObject([{ id: 'historical-race', manualDurationStr: '00:20:00' }]);
+                    expect(fixture.count('online_sync_receipts', uid)).toBe(3);
                 } finally { second.close(); }
             } finally { first.close(); }
         } finally { fixture.close(); }
@@ -208,9 +209,8 @@ describe('Kinde fitness realm: workout and cycle draft recovery (no Account/glob
         } finally { fixture.close(); }
     });
 
-    it('refuses a prepared cycle workout when another realm changes the active cycle before its start', async () => {
+    it('starts a prepared cycle workout even if another realm just changed the active cycle', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
-        const slot = protectedDeviceKey('draft:active-workout', owner);
         try {
             await fixture.consent(uid);
             const first = await openKindeOnlineFitnessRealm({ ...browser(fixture), expected });
@@ -223,22 +223,21 @@ describe('Kinde fitness realm: workout and cycle draft recovery (no Account/glob
                 ]);
                 const draft = await first.openWorkoutDraft({ kind: 'routine', routineId: 'routine-in-cycle', cycleId: 'cycle-selected' });
                 draft.write({ ...draft.initial, workout: { ...draft.initial.workout, globalStartTime: Date.now() } });
-                const raw = localStorage.getItem(slot);
                 const second = await openKindeOnlineFitnessRealm({ ...browser(fixture), expected });
                 try {
                     await second.submit({ type: 'active-cycle.switch', id: null, expectedActiveId: 'cycle-selected' });
-                    await expect(first.saveWorkoutDraft(draft)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
-                    expect(localStorage.getItem(slot)).toBe(raw);
-                    expect(fixture.count('online_sync_receipts', uid)).toBe(2);
-                    expect(second.snapshot()?.data.activeWorkout).toBeNull();
+                    await expect(first.saveWorkoutDraft(draft)).resolves.toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+                    expect(fixture.count('online_sync_receipts', uid)).toBe(3);
+                    const { data } = await second.refresh();
+                    expect(data.activeWorkout).toMatchObject({ routineId: 'routine-in-cycle', cycleId: 'cycle-selected' });
+                    expect(data.activeCycleId).toBeNull();
                 } finally { second.close(); }
             } finally { first.close(); }
         } finally { fixture.close(); }
     });
 
-    it('keeps a newer shared workout instead of an older active draft', async () => {
+    it('saves the last written active workout over an earlier concurrent one', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
-        const slot = protectedDeviceKey('draft:active-workout', owner);
         try {
             await fixture.consent(uid);
             const first = await openKindeOnlineFitnessRealm({ ...browser(fixture), expected });
@@ -247,18 +246,16 @@ describe('Kinde fitness realm: workout and cycle draft recovery (no Account/glob
                 await first.submit({ type: 'active-workout.set', workout: shared });
                 const draft = await first.openWorkoutDraft();
                 draft.write({ ...draft.initial, workout: { ...draft.initial.workout, routineName: 'Bozza sul dispositivo' } });
-                const raw = localStorage.getItem(slot);
                 const second = await openKindeOnlineFitnessRealm({ ...browser(fixture), expected });
                 try {
                     await second.submit({ type: 'active-workout.set', workout: { ...shared, routineName: 'Modifica concorrente' } });
-                    await expect(first.saveWorkoutDraft(draft)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
-                    expect(localStorage.getItem(slot)).toBe(raw);
-                    expect(fixture.count('online_sync_receipts', uid)).toBe(2);
-                    // The verified shared workout wins; the older device draft is not offered again.
+                    await expect(first.saveWorkoutDraft(draft)).resolves.toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
+                    expect(fixture.count('online_sync_receipts', uid)).toBe(3);
+                    await second.refresh();
                     expect((await second.openWorkoutDraft()).initial).toMatchObject({
-                        stale: false, workout: { routineName: 'Modifica concorrente' },
+                        stale: false, submitted: false, workout: { routineName: 'Bozza sul dispositivo' },
                     });
-                    expect(second.snapshot()?.data.activeWorkout?.routineName).toBe('Modifica concorrente');
+                    expect(second.snapshot()?.data.activeWorkout?.routineName).toBe('Bozza sul dispositivo');
                 } finally { second.close(); }
             } finally { first.close(); }
         } finally { fixture.close(); }

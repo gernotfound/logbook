@@ -83,7 +83,7 @@ test('verifies first Kinde consent, interrupted encrypted journal, exact D1 rece
     }, { initialConsent: false, planningUi: true });
 });
 
-test('fences the old Kinde session and never replays its interrupted edit after same-owner reauthentication', async ({ browser }) => {
+test('fences the old Kinde session and completes its interrupted edit once after same-owner reauthentication', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeReplicaDevices(browser, async ({
         first, second, receipts, firstCommitStatuses, allowFirstCommit, renewFirstSession, renewSecondSession,
@@ -114,17 +114,16 @@ test('fences the old Kinde session and never replays its interrupted edit after 
         expect(await readKindeSealedArchive(first)).toBe(sealed);
         expect(receipts()).toBe(0);
 
-        // The replacement session shows the verified online archive. The edit
-        // of the revoked session was never confirmed and must not be sent.
+        // The replacement session finishes the edit with its own new intent.
         allowFirstCommit();
         await loadKindeReplica(first);
-        expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile?.height)).toBeUndefined();
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile?.height)).toBe('187');
         await expect(second.evaluate(async () => window.kindeReplicaFixture!.refresh())).rejects.toThrow();
         await renewSecondSession();
         await loadKindeReplica(second);
-        expect(await second.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile?.height)).toBeUndefined();
-        expect(firstCommitStatuses).toEqual([429]);
-        expect(receipts()).toBe(0);
+        expect(await second.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile?.height)).toBe('187');
+        expect(firstCommitStatuses).toEqual([429, 200]);
+        expect(receipts()).toBe(1);
     }, { initialConsent: false });
 });
 

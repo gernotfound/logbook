@@ -5,7 +5,7 @@ import type { ACCOUNT_EDITOR_DRAFT_KEYS } from '../sync/deviceStorageKeys';
 import { decodeWorkoutRecoveryDraft, encodeAccountWorkoutRecoveryDraft } from '../sync/workoutRecoveryDraftRecord';
 import type { DomainOperation } from '../sync/domainOperations';
 import type { UserData } from '../../types';
-import { onlineDraftAttemptSchema, type OnlineDraftAttempt, type OnlineDraftAttemptState,
+import { onlineDraftAttemptSchema, type OnlineDraftAttempt, type OnlineDraftOutcome,
     type RegisterOnlineDraftAttempt, type ResolveOnlineDraftAttempt } from '../sync/onlineDraftAttempt';
 
 // A known editor validation/conflict before staging is not an Auth failure.
@@ -29,7 +29,7 @@ export async function recoverOnlineDatedDraft(name: string, draft: {
     if (values.submitted !== 'yes') throw new Error('Tentativo bozza non verificabile.');
     const marker = onlineDraftAttemptSchema.parse(JSON.parse(values.onlineAttempt));
     const status = await resolveAttempt(name, marker);
-    if (status === 'equivalent' || status === 'kept-current') {
+    if (status !== 'aborted') {
         const remaining = afterResolution?.(values);
         if (remaining) {
             if (Object.hasOwn(remaining, 'onlineAttempt') || remaining.submitted === 'yes') {
@@ -39,7 +39,6 @@ export async function recoverOnlineDatedDraft(name: string, draft: {
         } else draft.clear();
         return;
     }
-    if (status !== 'aborted') return;
     const { onlineAttempt: _marker, ...original } = values;
     draft.replace({ ...original, submitted: 'no' });
 }
@@ -83,7 +82,7 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
         }
         let raw = initial.raw;
         let draft: T;
-        let attemptStatus: OnlineDraftAttemptState | undefined;
+        let attemptStatus: OnlineDraftOutcome | undefined;
         let marker: OnlineDraftAttempt | undefined;
         if (initial.plaintext === null) draft = initialize();
         else {
@@ -96,7 +95,7 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
                 attemptStatus = await resolveAttempt(key, marker);
                 // A continuing workout has device-only timer/check-in state.
                 // Reconcile it in its own controller, never delete that copy.
-                if ((attemptStatus === 'equivalent' || (attemptStatus === 'kept-current' && key !== 'draft:active-workout')) && expectedRaw === undefined
+                if (attemptStatus !== 'aborted' && expectedRaw === undefined
                     && (key !== 'draft:active-workout' || ('closing' in draft && draft.closing === true))) {
                     const remaining = afterResolution?.(draft) ?? null;
                     const next = remaining === null ? null : parse(remaining);
@@ -165,7 +164,7 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
                 draft = validated;
                 return true;
             },
-            mayReconcileSubmitted: attemptStatus === 'equivalent',
+            mayReconcileSubmitted: attemptStatus !== undefined && attemptStatus !== 'aborted',
             captureRaw: () => { current(); return raw; },
             editable: () => {
                 const value = current();
@@ -188,7 +187,7 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
                 clearAfterCommit: clearConfirmed,
                 verifyConfirmed: async () => {
                     current();
-                    return Boolean(marker && await resolveAttempt(key, marker, true) === 'equivalent');
+                    return Boolean(marker && await resolveAttempt(key, marker, true) !== 'aborted');
                 },
             }),
         };
