@@ -24,11 +24,11 @@ const cycle: TrainingCycle = {
 } as TrainingCycle;
 
 describe('account training cycles', () => {
-    function fixture(initial: Record<string, unknown> = {}) {
+    function fixture(initial: Record<string, unknown> = {}, trainingCycles = [cycle]) {
         const draft = deviceDraft({ cycle, values: initialCycleForm(cycle), submitted: false, ...initial });
         const openCycleDraft = vi.fn(async (_id?: string) => draft);
         const saveCycleDraft = vi.fn(async (_draft: unknown): Promise<unknown> => confirmed);
-        const account = accountRealm({ trainingCycles: [cycle], activeCycleId: 'c1', routines: [routine], library: [bench], history: [] },
+        const account = accountRealm({ trainingCycles, activeCycleId: 'c1', routines: [routine], library: [bench], history: [] },
             { openCycleDraft, saveCycleDraft });
         return { ...account, draft, openCycleDraft, saveCycleDraft };
     }
@@ -136,6 +136,39 @@ describe('account training cycles', () => {
         expect(operation.id).not.toBe('c1');
         expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile duplicare il ciclo. Verifica il ciclo e le schede collegate.');
     });
+
+    it('opens the chosen cycle and keeps its draft when closed', async () => {
+        const { realm, draft, openCycleDraft } = fixture();
+        openCycleDraft.mockRejectedValueOnce(new Error('locked'));
+        render(<KindeCandidateTrainingCycles realm={realm} />);
+        await chooseCycleAction('Modifica');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile aprire il ciclo. Usa “+ Crea” per verificare la bozza.');
+        await chooseCycleAction('Modifica');
+        expect(openCycleDraft).toHaveBeenLastCalledWith('c1');
+        fireEvent.click(button('Chiudi e conserva bozza'));
+        expect(draft.close).toHaveBeenCalledOnce();
+        expect(draft.discard).not.toHaveBeenCalled();
+        expect(button('Crea ciclo')).toBeDefined();
+    });
+
+    it('switches off the active cycle only after confirmation', async () => {
+        const { realm, submit } = fixture();
+        render(<KindeCandidateTrainingCycles realm={realm} />);
+        dialog.confirm.mockResolvedValueOnce(false);
+        await act(async () => { fireEvent.click(button('Disattiva ciclo')); });
+        expect(submit).not.toHaveBeenCalled();
+        await act(async () => { fireEvent.click(button('Disattiva ciclo')); });
+        expect(submit).toHaveBeenCalledExactlyOnceWith({ type: 'active-cycle.switch', id: null, expectedActiveId: 'c1' });
+    });
+
+    it('activates another cycle against the one shown as active', async () => {
+        const { realm, submit } = fixture({}, [cycle, { ...cycle, id: 'c2', name: 'Blocco B', isActive: false }]);
+        render(<KindeCandidateTrainingCycles realm={realm} />);
+        fireEvent.click(button(/Blocco B/));
+        await act(async () => { fireEvent.click(button('Imposta come ciclo attivo')); });
+        expect(submit).toHaveBeenCalledExactlyOnceWith({ type: 'active-cycle.switch', id: 'c2', expectedActiveId: 'c1' });
+        expect(dialog.confirm).not.toHaveBeenCalled();
+    });
 });
 
 describe('account routine draft editor', () => {
@@ -218,6 +251,38 @@ describe('account exercise draft editor', () => {
         expect(draft.write).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Panca inclinata' }));
         await save();
         expect(onSave).toHaveBeenCalledOnce();
+    });
+
+    it('stores every field of the exercise', () => {
+        const { draft } = setup();
+        fireEvent.change(screen.getByLabelText('Note di setup'), { target: { value: 'Sedile 4' } });
+        fireEvent.click(screen.getByLabelText(/corpo libero/));
+        fireEvent.change(screen.getByLabelText(/^Peso attrezzo/), { target: { value: '20' } });
+        fireEvent.click(button('Tempo'));
+        expect(draft.write.mock.lastCall![0]).toEqual({ ...values, notes: 'Sedile 4', isBodyweight: true, equipmentWeight: '20', trackingType: 'time' });
+    });
+
+    it('adds and removes muscles without touching one this version does not know', () => {
+        const unknown = { id: 'futuro', name: 'Futuro' };
+        const { draft } = setup({ values: { ...values, selectedMuscles: [unknown] } });
+        const ids = () => {
+            const { selectedMuscles, secondaryMuscles } = draft.write.mock.lastCall![0];
+            return [selectedMuscles, secondaryMuscles].map(list => list.map((muscle: { id: string }) => muscle.id));
+        };
+        const search = screen.getByLabelText(/Seleziona muscoli/);
+        const pick = (text: string) => {
+            fireEvent.focus(search);
+            fireEvent.change(search, { target: { value: text } });
+            fireEvent.click(screen.getAllByRole('button', { name: new RegExp(text, 'i') }).find(item => item.hasAttribute('aria-pressed'))!);
+        };
+        pick('gran dorsale');
+        const [added] = ids()[0].filter((id: string) => id !== 'futuro');
+        expect(added).toEqual(expect.any(String));
+        expect(ids()).toEqual([[added, 'futuro'], []]);
+        fireEvent.click(button(/^Rimuovi gran dorsale/i));
+        expect(ids()).toEqual([['futuro'], []]);
+        fireEvent.click(button('Rimuovi Futuro dai muscoli primari'));
+        expect(ids()).toEqual([[], []]);
     });
 
     it('keeps the last stored value when the device refuses a keystroke', async () => {
@@ -334,6 +399,36 @@ describe('account history workout editor', () => {
         fireEvent.change(document.getElementById('water-intake')!, { target: { value: '1.5' } });
         expect(last().ratings).toEqual({ mood: '4', pump: '4', fatigue: '4', water: '1.5' });
         expect(last().workout.manualDurationStr).toBe('01:00:00');
+    });
+
+    it('keeps a chosen pain in the draft until it is removed', async () => {
+        const { draft } = setup();
+        const pains = () => (draft.write.mock.lastCall![0] as KindeHistoryWorkoutEdit).workout.pains;
+        fireEvent.click(button(/^Dolori muscolari/));
+        fireEvent.change(screen.getByPlaceholderText(/Cerca muscolo dolorante/), { target: { value: 'petto destro' } });
+        fireEvent.click(await screen.findByRole('button', { name: /^Petto destro.*Aggiungi$/ }));
+        expect(pains()).toEqual(['chest_right']);
+        fireEvent.click(button(/^Rimuovi dolore/));
+        expect(pains()).toEqual([]);
+    });
+
+    it('saves the exercise note in the library, and keeps the draft when it fails', async () => {
+        const { submit, onClose, draft } = setup();
+        const saveNote = async () => {
+            const note = screen.getByLabelText('Note esercizio');
+            fireEvent.change(note, { target: { value: 'Sedile 4' } });
+            await act(async () => { fireEvent.blur(note); });
+        };
+        fireEvent.click(button('Setup'));
+        submit.mockRejectedValueOnce(new Error('offline'));
+        await saveNote();
+        expect(screen.getByRole('alert').textContent).toContain('Impossibile salvare la nota');
+        expect(onClose).not.toHaveBeenCalled();
+        expect(draft.discard).not.toHaveBeenCalled();
+        fireEvent.change(screen.getByLabelText('Note esercizio'), { target: { value: '' } });
+        await saveNote();
+        expect(submit).toHaveBeenLastCalledWith({ type: 'exercise.edit', id: 'bench', fields: { notes: 'Sedile 4' } });
+        expect(onClose).toHaveBeenCalledOnce();
     });
 
     it('rejects an invalid amount of water', async () => {

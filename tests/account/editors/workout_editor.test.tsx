@@ -115,6 +115,33 @@ describe('account workout session', () => {
         expect(draft.discard).not.toHaveBeenCalled();
     });
 
+    it('leaves the session after a confirmed deletion', async () => {
+        const { realm, closeWorkoutDraft } = fixture();
+        show(realm);
+        const remove = await screen.findByRole('button', { name: 'Elimina' });
+        await act(async () => { fireEvent.click(remove); });
+        expect(closeWorkoutDraft).toHaveBeenCalledExactlyOnceWith(expect.anything(), { kind: 'delete' });
+        expect(screen.queryByRole('button', { name: /Termina allenamento/ })).toBeNull();
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it.each([
+        { isDefault: false, operation: { type: 'exercise.edit', id: 'bench', fields: { notes: 'Sedile 4' } } },
+        { isDefault: true, operation: { type: 'catalog.exercise.patch', id: 'bench', patch: { notes: 'Sedile 4' } } },
+    ])('saves the exercise note in the library and reopens the session: %j', async ({ isDefault, operation }) => {
+        const { realm, submit, openWorkoutDraft } = fixture({ data: { library: [{ ...bench, isDefault }] } });
+        show(realm);
+        fireEvent.click(await screen.findByRole('button', { name: /^Panca piana/ }));
+        fireEvent.click(button(/^Setup/));
+        const note = screen.getByLabelText('Note esercizio');
+        fireEvent.change(note, { target: { value: 'Sedile 4' } });
+        await act(async () => { fireEvent.blur(note); });
+        expect(submit).toHaveBeenCalledExactlyOnceWith(operation);
+        expect(openWorkoutDraft).toHaveBeenCalledTimes(2);
+        expect(await screen.findByRole('button', { name: /Termina allenamento/ })).toBeDefined();
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+
     it('keeps the device copy when deletion fails', async () => {
         const { realm, closeWorkoutDraft } = fixture();
         closeWorkoutDraft.mockRejectedValueOnce(new Error('offline'));
@@ -210,6 +237,21 @@ describe('account workout session', () => {
         fireEvent.click(button('Torna all’allenamento'));
         expect(draft.write.mock.lastCall![0].review).toMatchObject({ endedAt: null, values: { pains: [] } });
         expect(button('Sincronizza seduta')).toBeDefined();
+    });
+
+    it('keeps ratings and pains of the review on the device', async () => {
+        const { realm, draft } = fixture();
+        show(realm);
+        fireEvent.click(await screen.findByRole('button', { name: /Termina allenamento/ }));
+        const values = () => draft.write.mock.lastCall![0].review.values;
+        fireEvent.click(button('Umore: 4 su 5'));
+        fireEvent.click(button('Stanchezza: 2 su 5'));
+        fireEvent.click(button(/^Dolori muscolari/));
+        fireEvent.change(screen.getByPlaceholderText(/Cerca muscolo dolorante/), { target: { value: 'petto destro' } });
+        fireEvent.click(await screen.findByRole('button', { name: /^Petto destro.*Aggiungi$/ }));
+        expect(values()).toEqual({ mood: '4', pump: '', fatigue: '2', water: '', pains: ['chest_right'] });
+        fireEvent.click(button(/^Rimuovi dolore/));
+        expect(values()).toEqual({ mood: '4', pump: '', fatigue: '2', water: '', pains: [] });
     });
 
     it('shows the report from the confirmed history and saves it as a routine', async () => {

@@ -312,6 +312,16 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             const pending = await get(accountKey);
             expect(await archive()).toMatchObject({ guestImport: { state: 'staged' }, pending: {} });
             await expect(withKindeOnlineFitnessReadiness(options(f), async ready => ready.snapshot)).rejects.toThrow();
+            // Reopening the app still finds the transfer to finish, and only over the exact guest it froze.
+            const probe = async () => {
+                const grant = await unlockVaultForOwner(owner);
+                try { return await inspectOnlineGuestLocalAdmission({ owner, consentRevision: 1, fenceEpoch: 1, current: () => true }); }
+                finally { grant.release(); }
+            };
+            expect(await probe()).toBe('escrow-present');
+            await set(guestKey, saved.changed);
+            await expect(probe()).rejects.toThrow();
+            await set(guestKey, saved.guestBytes);
             expect(await get(accountKey)).toBe(pending);
             // A plain login is not permission to finish a guest handoff.
             await session(f);
