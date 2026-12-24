@@ -304,7 +304,7 @@ describe('UI Alignments - R3 & R4', () => {
             const originalDispatch = useAppStore.getState().dispatchDomainOperation;
             const rejectedDispatch = vi.fn().mockResolvedValue({
                 ok: false,
-                status: 'rejected',
+                status: 'failed',
                 error: new Error('Local commit rejected'),
             });
             useAppStore.setState({ dispatchDomainOperation: rejectedDispatch });

@@ -275,7 +275,7 @@ describe('Empirical Challenger: React Hooks, Memoization & Re-render Loop Stress
             const originalDispatch = useAppStore.getState().dispatchDomainOperation;
             const showAlertSpy = vi.spyOn(useDialogStore.getState(), 'showAlert').mockResolvedValue();
             useAppStore.setState({
-                dispatchDomainOperation: vi.fn(async () => ({ ok: false as const, status: 'rejected' as const, error: new Error('Rejected write') })),
+                dispatchDomainOperation: vi.fn(async () => ({ ok: false as const, status: 'failed' as const, error: new Error('Rejected write') })),
             });
             try {
                 const { result } = renderHook(() => useNutritionPlanning());

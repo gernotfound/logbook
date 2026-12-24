@@ -156,7 +156,7 @@ describe('biometric profile draft persistence', () => {
     it('retains an unsaved biometric edit after a rejected durable result and allows retry', async () => {
         state.dispatch.mockResolvedValueOnce({
             ok: false,
-            status: 'rejected',
+            status: 'failed',
             error: new Error('Local journal unavailable'),
         });
         const { result, rerender } = renderHook(() => useSettingsProfile());
