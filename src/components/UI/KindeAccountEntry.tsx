@@ -9,7 +9,6 @@ import { useSharedKindeAccountSession } from '../../contexts/auth/kindeAccountSe
 import { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateBackupPanel } from './KindeCandidateBackupPanel';
 import { KindeCandidateJsonPanel } from './KindeCandidateJsonPanel';
-import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { KindeInitialConsentForm } from './KindeInitialConsentForm';
 import { readBrowserValueStrict } from '../../lib/sync/browserStorage';
@@ -17,14 +16,13 @@ import type { KindeDiaryEntryFailure, KindeDiaryNavigation } from './KindeCandid
 import KindeDiaryLoading from './KindeDiaryLoading';
 import { KindeInviteGate } from './KindeInviteGate';
 import { consumeInviteRefusal, hasEnteredInvite, readInviteRefusal } from '../../lib/auth/inviteAccess';
-import { createKindeArchiveContinuity } from '../../lib/sync/kindeArchiveContinuity';
 import { createKindeWorkoutResumeHint } from '../../lib/auth/kindeWorkoutResumeHint';
 const KindeCandidateWithdrawalPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateWithdrawalPanel')).KindeCandidateWithdrawalPanel }));
 const KindeCandidateAccountDeletionPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateAccountDeletionPanel')).KindeCandidateAccountDeletionPanel }));
-const KindeCandidateRestorePanel = lazy(async () =>
-    ({ default: (await import('./KindeCandidateRestorePanel')).KindeCandidateRestorePanel }));
+const KindeCandidateShareImportPanel = lazy(async () =>
+    ({ default: (await import('./KindeCandidateShareImportPanel')).KindeCandidateShareImportPanel }));
 const KindeCandidateRightsPanel = lazy(async () =>
     ({ default: (await import('./KindeCandidateRightsPanel')).KindeCandidateRightsPanel }));
 const KindeCandidateFitnessPanel = lazy(async () =>
@@ -118,23 +116,14 @@ function KindeAccountEntryView({
     const [inviteRefusal] = useState(readInviteRefusal);
     const [invited, setInvited] = useState(() => inviteRefusal === null && hasEnteredInvite());
     useEffect(() => { if (inviteRefusal !== null) consumeInviteRefusal(); }, [inviteRefusal]);
-    // Guest entry and a verified session need no code: only sign-in and registration do.
-    const inviteRequired = phase === 'signed-out' && !invited;
-    const [continuity] = useState(createKindeArchiveContinuity);
     const [workoutResume] = useState(createKindeWorkoutResumeHint);
     useEffect(() => {
         if (phase !== 'checking') workoutResume.keepScope(view.phase === 'consent-confirmed' ? view.principal : null);
     }, [phase, view, workoutResume]);
     useEffect(() => () => workoutResume.clear(), [workoutResume]);
-    useEffect(() => {
-        const proof = continuity.peek();
-        if (!proof || phase === 'checking') return;
-        if (view.phase !== 'consent-confirmed' || view.principal.uid !== proof.principal.uid
-            || view.principal.fenceEpoch !== proof.principal.fenceEpoch
-            || view.principal.healthConsentRevision !== proof.principal.healthConsentRevision) continuity.clear();
-    }, [view, phase, continuity]);
-    useEffect(() => () => continuity.clear(), [continuity]);
-    const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+    const [authMode, setAuthMode] = useState<'login' | 'register'>(inviteRefusal === null ? 'login' : 'register');
+    // Only a new account needs a code: login and guest entry never ask for one.
+    const inviteRequired = phase === 'signed-out' && authMode === 'register' && !invited;
     const [startupDestination, setStartupDestination] = useState(startupTab ?? null);
     const consumeStartupDestination = useCallback(() => {
         setStartupDestination(null);
@@ -213,16 +202,15 @@ function KindeAccountEntryView({
                 onVerify={session.verifyCandidateAccountDeletion} />
         </Suspense>
     );
-    const restorePanel = <Suspense fallback={<p role="status">Caricamento ripristino backup…</p>}>
-        <KindeCandidateRestorePanel session={session} />
+    const shareImportPanel = <Suspense fallback={<p role="status">Caricamento importazione…</p>}>
+        <KindeCandidateShareImportPanel session={session} />
     </Suspense>;
-    const onlineAccount = ACCOUNT_FITNESS_PROTOCOL === 4;
-    const onlineRecoveryPanels = onlineAccount ? <>
+    const onlineRecoveryPanels = <>
         <div className="settings-detail-card">
             <KindeCandidateJsonPanel label="Copia di recupero" sessionBusy={busy}
                     prepareFile={session.prepareOnlineRecoveryEvidence} prepareLabel="Prepara copia di recupero"
                     downloadLabel="Scarica copia di recupero" errorMessage="Non è stato possibile verificare tutte le fonti della copia.">
-                    <h2>Copia di recupero</h2><p>Conserva separatamente i dati del server e le copie locali, comprese le modifiche non confermate. Non è un backup ripristinabile.</p>
+                    <h2>Copia di recupero</h2><p>Conserva separatamente i dati del server e le copie locali, comprese le modifiche non confermate. Non può essere ricaricata nel diario.</p>
                 </KindeCandidateJsonPanel>
                 <KindeCandidateJsonPanel label="Copia locale di recupero" sessionBusy={busy}
                     prepareFile={session.prepareOnlineDeviceEvidence} prepareLabel="Prepara copia dal dispositivo"
@@ -230,7 +218,7 @@ function KindeAccountEntryView({
                     <p>Se non puoi leggere l’archivio cloud, puoi salvare le sole copie locali verificabili. Il file è parziale e contiene dati sanitari in chiaro.</p>
                 </KindeCandidateJsonPanel>
             </div>
-    </> : null;
+    </>;
     const management = {
         account: null,
         accountDeletion,
@@ -241,11 +229,11 @@ function KindeAccountEntryView({
             : <KindeCandidateBackupPanel session={session} />,
         data: <>
             <div className="settings-detail-card"><KindeCandidateBackupPanel session={session} purpose="personal" /></div>
-            <div className="settings-detail-card">{restorePanel}</div>
+            <div className="settings-detail-card">{shareImportPanel}</div>
             {onlineRecoveryPanels}
         </>,
     };
-    const managementPanels = <>{accountDeletion}{management.privacy}{restorePanel}{onlineRecoveryPanels}</>;
+    const managementPanels = <>{accountDeletion}{management.privacy}{shareImportPanel}{onlineRecoveryPanels}</>;
 
     const guestEntry = onLocalGuest && (
         <>
@@ -282,21 +270,14 @@ function KindeAccountEntryView({
             className={`auth-login-card ui-login-box-card${phase === 'signed-out' ? ' auth-login-card--signed-out' : ''}`}
             data-fitness-ready={showFitnessEntry ? 'true' : undefined}
             aria-labelledby={titleId}>
-            <h2 id={titleId}>{inviteRequired ? 'Accesso su invito' : phase === 'signed-out' ? 'Il tuo diario fitness' : 'Il tuo account'}</h2>
+            <h2 id={titleId}>{phase === 'signed-out' ? 'Il tuo diario fitness' : 'Il tuo account'}</h2>
             {phase === 'checking' && (ordinaryDiaryEntry
                 ? <KindeDiaryLoading />
                 : <p role="status">Verifica della sessione…</p>)}
             {phase === 'guest-blocked' && (
                 <p role="alert">È presente un archivio ospite. Il trasferimento verso Kinde non è ancora abilitato: i tuoi dati locali sono conservati. Resta nella modalità locale.</p>
             )}
-            {inviteRequired && (
-                <KindeInviteGate refusal={inviteRefusal} onAccepted={() => setInvited(true)}>
-                    {guestEntry}
-                    <KindeInstallEntry />
-                    <KindeEntryLegalLinks />
-                </KindeInviteGate>
-            )}
-            {phase === 'signed-out' && !inviteRequired && (
+            {phase === 'signed-out' && (
                 <>
                     {view.phase === 'signed-out' && view.sessionEnded && (
                         <p role="status">La sessione è terminata. Accedi nuovamente per continuare.</p>
@@ -308,27 +289,38 @@ function KindeAccountEntryView({
                         <button type="button" aria-pressed={authMode === 'register'} disabled={busy}
                             onClick={() => { setAuthMode('register'); setConfirmedAdultForRegistration(false); }}>Registrati</button>
                     </div>
-                    <p className="auth-method-description">{authMode === 'login'
-                        ? 'Accedi con email e password oppure con Google.'
-                        : 'Crea un account con email e password oppure con Google.'}</p>
-                    {authMode === 'register' && (
-                        <label className="auth-registration-adult">
-                            <input type="checkbox" checked={confirmedAdultForRegistration}
-                                onChange={event => setConfirmedAdultForRegistration(event.target.checked)} />
-                            <span>Dichiaro di avere almeno 18 anni.</span>
-                        </label>
-                    )}
-                    <button type="button" className="btn btn-primary"
-                        disabled={busy || (authMode === 'register' && !confirmedAdultForRegistration)}
-                        onClick={() => {
-                            if (authMode !== 'login' && !confirmedAdultForRegistration) return;
-                            const shortcut = startupDestination === 'training' || startupDestination === 'nutrition'
-                                ? startupDestination : undefined;
-                            void signIn(authMode, shortcut);
-                        }}>
-                        {authMode === 'login' ? 'Accedi al tuo account' : 'Crea account'}
-                    </button>
-                    <p className="auth-provider-note">Le credenziali vengono gestite dal fornitore di autenticazione, non da TheLogBook.</p>
+                    {inviteRequired ? (
+                        <KindeInviteGate refusal={inviteRefusal} onAccepted={() => {
+                            setInvited(true);
+                            // Kinde already knows this person: a login completes the account.
+                            if (inviteRefusal === 'non-associato') setAuthMode('login');
+                        }} />
+                    ) : <>
+                        <p className="auth-method-description">{authMode === 'login'
+                            ? 'Accedi con email e password oppure con Google.'
+                            : 'Crea un account con email e password oppure con Google.'}</p>
+                        {authMode === 'register' && (
+                            <label className="auth-registration-adult">
+                                <input type="checkbox" checked={confirmedAdultForRegistration}
+                                    onChange={event => setConfirmedAdultForRegistration(event.target.checked)} />
+                                <span>Dichiaro di avere almeno 18 anni.</span>
+                            </label>
+                        )}
+                        <button type="button" className="btn btn-primary"
+                            disabled={busy || (authMode === 'register' && !confirmedAdultForRegistration)}
+                            onClick={() => {
+                                if (authMode !== 'login' && !confirmedAdultForRegistration) return;
+                                const shortcut = startupDestination === 'training' || startupDestination === 'nutrition'
+                                    ? startupDestination : undefined;
+                                // Kinde still remembers the refused identity: without a code
+                                // for it, the only useful login is with another one.
+                                const otherAccount = authMode === 'login' && inviteRefusal === 'non-associato' && !invited;
+                                void signIn(otherAccount ? 'other-account' : authMode, shortcut);
+                            }}>
+                            {authMode === 'login' ? 'Accedi al tuo account' : 'Crea account'}
+                        </button>
+                        <p className="auth-provider-note">Le credenziali vengono gestite dal fornitore di autenticazione, non da TheLogBook.</p>
+                    </>}
                     {guestEntry}
                     <KindeInstallEntry />
                     <KindeEntryLegalLinks />
@@ -352,7 +344,7 @@ function KindeAccountEntryView({
                     {showFitnessEntry ? (
                         <Suspense fallback={ordinaryDiaryEntry ? <KindeDiaryLoading /> : <p role="status">Controllo trasferimento ospite…</p>}>
                             <KindeCandidateGuestImportProgressGate session={session} management={managementPanels} ordinaryEntry={ordinaryDiaryEntry}>
-                                <KindeCandidateFitnessPanel session={session} management={management} continuity={continuity}
+                                <KindeCandidateFitnessPanel session={session} management={management}
                                     workoutResume={ordinaryDiaryEntry ? workoutResume : undefined}
                                     startupTab={startupDestination}
                                     initialNavigation={diaryRoute?.scope === diaryScope ? diaryRoute?.navigation : undefined}

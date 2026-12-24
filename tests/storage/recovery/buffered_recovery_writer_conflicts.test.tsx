@@ -32,8 +32,6 @@ describe.each(['input', 'textarea'] as const)('concurrent same-workout %s drafts
             localPersistenceBlocked: false, syncHealth: 'synced',
             syncPresentation: 'normal', saveError: null,
         });
-        const owner = captureSession().owner;
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
     });
     afterEach(() => {
         useAppStore.setState({ localWorkout: null });
@@ -53,7 +51,7 @@ describe.each(['input', 'textarea'] as const)('concurrent same-workout %s drafts
         const originalCiphertext = localStorage.getItem(sealedKey);
         expect(originalCiphertext).toMatch(/^tlb-sealed:v1:/);
         const contender = createBufferedWriterIntentName();
-        writeBufferedWriterIntent(contender, owner, draftName, 'Competing private copy', null, '3');
+        writeBufferedWriterIntent(contender, owner, draftName, 'Competing private copy', null);
         const competingKey = protectedDeviceKey(contender, owner);
         const competingCiphertext = localStorage.getItem(competingKey);
         expect(competingCiphertext).toMatch(/^tlb-sealed:v1:/);
@@ -85,10 +83,7 @@ describe.each(['input', 'textarea'] as const)('concurrent same-workout %s drafts
         const ciphertext = localStorage.getItem(sealedKey);
         expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
         expect(localStorage.getItem(key)).toBeNull();
-        expect(JSON.parse(original!)).toMatchObject({
-            __logbookBufferedDraft: 1, owner, name: draftName,
-            consentRevision: 3, value: 'First author private value',
-        });
+        expect(original).toBe('First author private value');
         fireEvent.change(edited(second), { target: { value: 'Stale author conflicting value' } });
         expect(readBufferedDraftSnapshot(draftName, owner).raw).toBe(original);
         expect(localStorage.getItem(sealedKey)).toBe(ciphertext);
@@ -129,7 +124,7 @@ describe.each(['input', 'textarea'] as const)('concurrent same-workout %s drafts
         const newerCiphertext = localStorage.getItem(sealedKey);
         expect(newerCiphertext).toMatch(/^tlb-sealed:v1:/);
         expect(localStorage.getItem(key)).toBeNull();
-        expect(JSON.parse(newerRaw!)).toMatchObject({ value: 'Newer value' });
+        expect(newerRaw).toBe('Newer value');
         oldView.rerender(
             <BufferedWorkoutScope.Provider value={workoutId}>
                 {field(kind, olderCallback, 'Old value')}
@@ -161,7 +156,7 @@ describe.each(['input', 'textarea'] as const)('concurrent same-workout %s drafts
         expect(secondCiphertext).toMatch(/^tlb-sealed:v1:/);
         expect(secondCiphertext).not.toBe(firstCiphertext);
         expect(localStorage.getItem(key)).toBeNull();
-        expect(JSON.parse(raw!)).toMatchObject({ value: 'B' });
+        expect(raw).toBe('B');
         fireEvent.blur(edited(view));
         expect(update).toHaveBeenCalledExactlyOnceWith('B');
         view.rerender(

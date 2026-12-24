@@ -58,7 +58,7 @@ void test('a verified session without consent may read status but cannot use syn
         'x-original-method': 'POST', 'x-original-route': '/v1/sync/control',
       },
     }), {
-      DB: f.db, API_ORIGIN: ORIGIN, CONSENT_PRIVACY_VERSION: '2.2.0', CONSENT_TERMS_VERSION: '2.1.0', API_RATE_LIMITER: { limit: async () => ({ success: true }) },
+      DB: f.db, API_ORIGIN: ORIGIN, CONSENT_PRIVACY_VERSION: '2.3.0', CONSENT_TERMS_VERSION: '2.3.0', API_RATE_LIMITER: { limit: async () => ({ success: true }) },
     });
     assert.equal(denied.status, 401);
     assert.equal(count(f.sqlite, 'sync_subjects'), 0);
@@ -126,7 +126,7 @@ void test('consent status returns the exact trusted SQL owner for all five state
     ).get(f.uid).accepted_at_ms;
     const active = { ...expected('active', 1),
       acceptedAt: new Date(acceptedAtMs).toISOString(),
-      privacyVersion: '2.2.0', termsVersion: '2.1.0' };
+      privacyVersion: '2.3.0', termsVersion: '2.3.0' };
     const status = await call(f, '/v1/consent/status');
     const lastObserved = f.sqlite.prepare('SELECT ' + D1_NOW_MS + ' AS now').get().now;
     for (const { observedAtMs, ...body } of [accepted.body, status.body]) {
@@ -213,11 +213,11 @@ void test('accepted consent from superseded legal versions cannot authorize sync
     );
     // This read-only sync route uses trusted Auth and consent; the
     // per-session CSRF token is additionally required for mutations.
-    assert.equal((await authorize('2.2.0', '2.1.0')).status, 200);
-    assert.equal((await authorize('1.3.10', '2.1.0')).status, 401);
-    assert.equal((await authorize('2.2.0', '1.2.6')).status, 401);
+    assert.equal((await authorize('2.3.0', '2.3.0')).status, 200);
+    assert.equal((await authorize('1.3.10', '2.3.0')).status, 401);
+    assert.equal((await authorize('2.3.0', '1.2.6')).status, 401);
     assert.equal((await authorize('1.3.10', '1.2.6')).status, 401);
-    assert.equal((await authorize('2.2.0', '2.1.0')).status, 200);
+    assert.equal((await authorize('2.3.0', '2.3.0')).status, 200);
     // Status remains visible so the account can be directed to the
     // explicit legal-update flow; a read does not grant cloud writes.
     assert.equal((await call(f, '/v1/consent/status')).body.status, 'active');

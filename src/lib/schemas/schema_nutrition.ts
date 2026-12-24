@@ -22,26 +22,19 @@ const optionalPositiveNumber = () =>
 const macroBoostNumber = () =>
     safeNumber(0).pipe(z.number().min(-100)).catch(0);
 
-export const MacroTargetSchema = z.object({
-    kcal: nonNegativeNumber(0),
-    carbs: nonNegativeNumber(0),
-    pro: nonNegativeNumber(0),
-    fat: nonNegativeNumber(0),
-}).passthrough().catch({ kcal: 0, carbs: 0, pro: 0, fat: 0 }).default({ kcal: 0, carbs: 0, pro: 0, fat: 0 });
-
-export const MacroRatioSchema = z.object({
+const MacroRatioSchema = z.object({
     carbsPerKg: nonNegativeNumber(0),
     proPerKg: nonNegativeNumber(0),
     fatPerKg: nonNegativeNumber(0),
 }).passthrough().catch({ carbsPerKg: 0, proPerKg: 0, fatPerKg: 0 }).default({ carbsPerKg: 0, proPerKg: 0, fatPerKg: 0 });
 
-export const MacroBoostSchema = z.object({
+const MacroBoostSchema = z.object({
     carbsPercent: macroBoostNumber(),
     proPercent: macroBoostNumber(),
     fatPercent: macroBoostNumber(),
 }).passthrough().catch({ carbsPercent: 0, proPercent: 0, fatPercent: 0 }).default({ carbsPercent: 0, proPercent: 0, fatPercent: 0 });
 
-export const PartialMacroTargetSchema = z.object({
+const PartialMacroTargetSchema = z.object({
     kcal: optionalNonNegativeNumber(),
     carbs: optionalNonNegativeNumber(),
     pro: optionalNonNegativeNumber(),
@@ -64,15 +57,7 @@ export const NutritionPlanningSchema = z.object({
     offMacros: optionalMacroRatio,
     notes: safeOptionalString(),
     normocalorica: PartialMacroTargetSchema.optional().catch(undefined),
-}).passthrough().transform(({
-    totalKcal: _retiredTotalKcal,
-    lockedMacro: _retiredLockedMacro,
-    chartPeriod: _retiredChartPeriod,
-    carbsPerKg: _retiredCarbsPerKg,
-    proPerKg: _retiredProPerKg,
-    fatPerKg: _retiredFatPerKg,
-    ...planning
-}) => planning).catch(() => {
+}).passthrough().catch(() => {
     return {};
 }).default({});
 
@@ -96,8 +81,6 @@ export const LoggedMealItemSchema = z.object({
     foodId: z.union([z.string(), z.number()]).optional().catch(undefined),
     brand: safeOptionalString(),
 }).passthrough();
-
-export const MealSchema = LoggedMealItemSchema;
 
 export const SupplementSchema = z.object({
     id: safeString(''),
@@ -228,9 +211,8 @@ export const NutritionDaySchema = z.object({
     stepsCapturedAt: z.number().finite().nonnegative().optional().catch(undefined),
     cardioSessions: z.unknown().transform(sanitizeCardioSessions).default([]),
 }).passthrough().transform((day) => {
-    const { hips: _unsupportedHips, ...canonicalDay } = day;
-    if (canonicalDay.steps !== undefined) return canonicalDay;
-    const { stepsSource: _source, stepsCapturedAt: _capturedAt, ...withoutStepMetadata } = canonicalDay;
+    if (day.steps !== undefined) return day;
+    const { stepsSource: _source, stepsCapturedAt: _capturedAt, ...withoutStepMetadata } = day;
     return withoutStepMetadata;
 }).catch(() => {
     return { date: '', kcal: 0, carbs: 0, pro: 0, fat: 0, meals: [], supplementsIntake: [], cardioSessions: [] };

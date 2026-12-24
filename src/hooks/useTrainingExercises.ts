@@ -7,7 +7,7 @@ import { generateId } from '../lib/utils/date';
 import { buildExerciseDuplicateOperation } from '../lib/exerciseDuplicateIntent';
 import { captureSession, isCurrentSession } from '../lib/sync/session';
 import { getCachedCatalog } from '../lib/catalog/catalogService';
-import { filterMuscles } from './trainingExercises/muscleSelection';
+import { searchMuscles } from '../lib/calc/workoutMuscleSearch';
 import { toggleExerciseMuscle, removeExerciseMuscle, resolveExerciseMuscles } from './trainingExercises/exerciseMuscleEditor';
 import { hasDuplicateExerciseName, buildExerciseSavePayload, exerciseDraftProblem } from '../lib/exerciseEditorModel';
 import {
@@ -89,7 +89,7 @@ export function useTrainingExercises() {
                 secondaryMuscles,
                 isBodyweight,
                 equipmentWeight,
-            }, draftOwner, draftSession.consentGeneration, draftRaw.current);
+            }, draftOwner, draftRaw.current);
         } catch (error) {
             blockExerciseDraft(error, draftSession);
         }
@@ -97,7 +97,7 @@ export function useTrainingExercises() {
         equipmentWeight, editingExId, draftOwner, draftSession, initialRecovery.error,
         localPersistenceBlocked, assertCurrentDraft]);
 
-    const filteredMuscles = useMemo(() => filterMuscles(muscleSearch), [muscleSearch]);
+    const filteredMuscles = useMemo(() => searchMuscles(muscleSearch), [muscleSearch]);
 
     const toggleMuscle = (muscle: MuscleDef) => {
         if (!muscle || !muscle.id) return;
@@ -155,7 +155,7 @@ export function useTrainingExercises() {
     const handleCancelEdit = () => {
         try {
             assertCurrentDraft();
-            draftRaw.current = clearExerciseDraft(draftOwner, draftSession.consentGeneration, draftRaw.current);
+            draftRaw.current = clearExerciseDraft(draftOwner, draftRaw.current);
         } catch (error) {
             blockExerciseDraft(error, draftSession);
             return false;

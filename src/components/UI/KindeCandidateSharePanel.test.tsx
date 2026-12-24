@@ -4,7 +4,7 @@ import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useK
 import type { KindeCandidateFitnessSnapshot } from '../../lib/auth/kindeCandidateFitnessRealm';
 import { KindeCandidateSharePanel } from './KindeCandidateSharePanel';
 import { createKindeCandidatePreparedJson } from '../../lib/auth/kindeCandidatePreparedJson';
-import { decodeImport } from '../../lib/backup';
+import { decodeShareImport } from '../../lib/backup';
 
 vi.mock('../../store/useAppStore', () => ({
     useAppStore: () => { throw new Error('Account share cannot read guest business data'); },
@@ -83,7 +83,7 @@ describe('Kinde selective share export', () => {
         expect(payload.userData.library.map((item: { id: string }) => item.id)).toEqual(['ex-1']);
         expect(payload.userData.routines.map((item: { id: string }) => item.id)).toEqual(['r-1']);
         expect(payload.userData.trainingCycles.map((item: { id: string }) => item.id)).toEqual(['c-1']);
-        expect(decodeImport(payload, 'user:k_' + 'Y'.repeat(43)).share).toBe(true);
+        expect(() => decodeShareImport(payload)).not.toThrow();
     });
 
     it('invalidates prepared files when selection, snapshot or session changes', () => {

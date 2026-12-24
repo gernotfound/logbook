@@ -3,8 +3,6 @@
 // browser tests or the dedicated Documenti Emulator suite.
 const localRepositorySuites = [
   "tests/isolated/storage/localRepository.test.ts",
-  "tests/isolated/storage/localRepository.hydration.test.ts",
-  "tests/isolated/storage/localRepository.acknowledgement.test.ts",
   "tests/isolated/storage/localRepository.commits.test.ts",
 ];
 
@@ -29,18 +27,13 @@ export const trialCases = {
     "testFiles": [...localRepositorySuites, "tests/isolated/storage/localArchiveBootstrap.test.ts"],
     "runner": "isolated"
   },
-  "consent-reconciliation": {
-    "mutate": ["src/lib/sync/localConsentReconciliation.ts"],
-    "testFiles": [...localRepositorySuites, "tests/isolated/health/audit_03_rejected_consent.test.ts", "tests/isolated/health/localConsentReconciliation.test.ts"],
-    "runner": "isolated"
-  },
   "csv": {
     "mutate": [
       "src/lib/csvExport.ts:7-25"
     ],
     "testFiles": [
       "tests/portability/csv_export_builder.test.ts",
-      "tests/portability/sec01_csv_injection.test.tsx"
+      "tests/portability/csv_injection.test.tsx"
     ]
   },
   "meal-totals": {
@@ -82,15 +75,7 @@ export const trialCases = {
       "src/lib/calc/cycleLimits.ts"
     ],
     "testFiles": [
-      "tests/training/cycles/training_cycle_limits_regression.test.ts"
-    ]
-  },
-  "password-policy": {
-    "mutate": [
-      "tests/fixtures/accountSession/passwordPolicy.ts"
-    ],
-    "testFiles": [
-      "tests/fixtures/accountSession/passwordPolicy.test.ts"
+      "tests/training/cycles/training_cycle_limits.test.ts"
     ]
   },
   "sync-batching": {
@@ -98,69 +83,9 @@ export const trialCases = {
     "testFiles": ["tests/isolated/sync/syncBatching.test.ts"],
     "runner": "isolated"
   },
-  "journal-retry": {
-    "mutate": ["src/lib/sync/journalRetry.ts"],
-    "testFiles": ["tests/isolated/sync/journalRetry.test.ts", "tests/isolated/sync/cloudKeyJournalRecovery.test.ts"],
-    "runner": "isolated"
-  },
-  "replica-checkpoint": {
-    "mutate": ["src/lib/sync/localReplicaCheckpoint.ts"],
-    // Check the encrypted D1 claim and its recovery through the callers that
-    // pass expectedCloudflareClaimId, in addition to direct checkpoint adoption.
-    "testFiles": [
-      "tests/isolated/sync/localReplicaCheckpoint.test.ts",
-      "tests/isolated/sync/cloudReplicaClaimRecovery_clock.test.ts",
-      "tests/isolated/sync/cloudReplicaClaimRecovery_fences.test.ts",
-      "tests/isolated/sync/cloudReplicaClaimRecovery_historical.test.ts",
-      "tests/isolated/sync/cloudReplicaClaimRecovery_rebase.test.ts",
-      "tests/isolated/sync/cloudReplicaClaimRecovery_staging.test.ts",
-      "tests/isolated/sync/cloudReplicaDurableDelivery.test.ts",
-      "tests/isolated/sync/cloudReplicaRetirementGuards.test.ts",
-    ],
-    "runner": "isolated"
-  },
-  "cloud-integrity": {
-    "mutate": ["src/lib/sync/localCloudIntegrity.ts"],
-    "testFiles": ["tests/isolated/sync/localCloudIntegrity.test.ts"],
-    "runner": "isolated"
-  },
-  "cloud-hydration": {
-    "mutate": ["src/lib/sync/localCloudHydration.ts"],
-    "testFiles": [
-      ...localRepositorySuites,
-      "tests/isolated/health/consentEpochRecovery.test.ts",
-      "tests/isolated/sync/localCloudHydration.test.ts",
-      "tests/isolated/sync/localCloudKindeCheckpoint.test.ts",
-    ],
-    "runner": "isolated"
-  },
-  "journal-acknowledgement": {
-    "mutate": ["src/lib/sync/localJournalAcknowledgement.ts"],
-    "testFiles": [...localRepositorySuites, "tests/isolated/sync/lateCommit.test.ts", "tests/isolated/sync/storeJournal.test.ts", "tests/isolated/sync/localJournalAcknowledgement.test.ts", "tests/isolated/sync/cloudReplicaDurableDelivery.test.ts"],
-    "runner": "isolated"
-  },
-  "consent-journal-recovery": {
-    "mutate": ["src/lib/sync/localConsentJournalRecovery.ts"],
-    "testFiles": ["tests/isolated/health/consentEpochRecovery.test.ts", "tests/isolated/health/localConsentJournalRecovery.test.ts"],
-    "runner": "isolated"
-  },
-  "nutrition-conflict": {
-    "mutate": ["src/lib/sync/localNutritionConflict.ts"],
-    "testFiles": ["tests/isolated/storage/secure_archive_indexeddb.test.ts", "tests/isolated/sync/localSnapshotMergeMetadata.test.ts", "tests/isolated/domain/m8_domain_commit.test.ts", "tests/isolated/sync/storeJournal.test.ts", "tests/isolated/sync/localNutritionConflict.test.ts"],
-    "runner": "isolated"
-  },
-  "pending-sequences": {
-    "mutate": ["src/lib/sync/localPendingSequences.ts"],
-    "testFiles": ["tests/isolated/sync/localPendingSequences.test.ts"],
-    "runner": "isolated"
-  },
-  "sync-failure": {
-    "mutate": ["src/lib/sync/syncFailure.ts"],
-    "testFiles": ["tests/sync/guest_merge_failure_classification.test.ts"]
-  },
   "monthly-tombstones": {
     "mutate": ["src/lib/sync/monthlyEntityTombstones.ts"],
-    "testFiles": ["tests/isolated/sync/monthlyEntityTombstones.test.ts", "tests/isolated/sync/monthlyEntityTombstoneReplay.test.ts"],
+    "testFiles": ["tests/isolated/sync/monthlyEntityTombstones.test.ts"],
     "runner": "isolated"
   },
   "business-normalization": {
@@ -168,15 +93,6 @@ export const trialCases = {
     "testFiles": ["tests/isolated/domain/businessNormalizationIntegrity.test.ts"],
     "runner": "isolated"
   },
-  "causal-compaction": {
-    "mutate": ["src/lib/sync/causalCompaction.ts"],
-    "testFiles": [
-      "tests/gc/causalCompaction.test.ts",
-      "tests/gc/causalCompactionFrontier.test.ts",
-      "tests/gc/causalCompactionReplay.test.ts",
-    ],
-    "runner": "gc"
-  }
 };
 const area = process.env.STRYKER_AREA ?? 'csv';
 

@@ -4,77 +4,29 @@ import { captureSession } from '../../../src/lib/sync/session';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import React from 'react';
 import { screen, act, fireEvent } from '@testing-library/react';
-import { renderWithAuthenticatedTestOwner } from '../../setup';
-import { Logic } from '../../../src/lib/logic';
+import { renderWithReadyGuest } from '../../setup';
+import { validateWorkoutRatings } from '../../../src/lib/calc/workoutSession';
 import WorkoutTimer from '../../../src/components/Training/WorkoutTimer';
-import { readWorkoutTimerSnapshot, resetGlobalWorkoutTimer, writeWorkoutTimerSnapshot } from '../../../src/lib/utils/timer';
+import { readWorkoutTimerSnapshot, resetGlobalWorkoutTimer, writeWorkoutTimerSnapshot } from '../../../src/lib/workoutTimerStorage';
 
 describe('Workout rating validation and owner-scoped timer actions', () => {
   beforeEach(() => { localStorage.clear(); });
 
-  describe('1. Optional Session Rating Validation', () => {
-    test('validateWorkoutRatings rejects the retired object-shaped rating aliases', () => {
-      const result = Logic.validateWorkoutRatings({ moodRating: 4, pumpRating: 5, fatigueRating: 3 });
-      expect(result.isValid).toBe(false);
-      expect(result.mood).toBeNull();
-      expect(result.pump).toBeNull();
-      expect(result.fatigue).toBeNull();
-      expect(result.errors.mood).not.toBeNull();
-    });
-
-    test('validateWorkoutRatings allows completely empty ratings', () => {
-      const res = Logic.validateWorkoutRatings('', '', '');
-      expect(res.isValid).toBe(true);
-      expect(res.mood).toBeNull();
-      expect(res.pump).toBeNull();
-      expect(res.fatigue).toBeNull();
-      expect(res.errors.mood).toBeNull();
-      expect(res.errors.pump).toBeNull();
-      expect(res.errors.fatigue).toBeNull();
-    });
-
-    test('validateWorkoutRatings allows null or undefined ratings', () => {
-      const res = Logic.validateWorkoutRatings(null, undefined, null);
-      expect(res.isValid).toBe(true);
-      expect(res.mood).toBeNull();
-      expect(res.pump).toBeNull();
-      expect(res.fatigue).toBeNull();
-    });
-
-    test('validateWorkoutRatings allows partial ratings', () => {
-      const res = Logic.validateWorkoutRatings(4, '', null);
-      expect(res.isValid).toBe(true);
-      expect(res.mood).toBe(4);
-      expect(res.pump).toBeNull();
-      expect(res.fatigue).toBeNull();
-    });
-
-    test('validateWorkoutRatings rejects out of range numbers', () => {
-      const res = Logic.validateWorkoutRatings(15, 0, -2);
-      expect(res.isValid).toBe(false);
-      expect(res.errors.mood).not.toBeNull();
-      expect(res.errors.pump).not.toBeNull();
-      expect(res.errors.fatigue).not.toBeNull();
-    });
-
-    test('validateWorkoutRatings accepts only integer values from 1 to 5', () => {
-      const outOfScale = Logic.validateWorkoutRatings('8', '5.5', 6);
-      expect(outOfScale.isValid).toBe(false);
-      expect(outOfScale.mood).toBeNull();
-      expect(outOfScale.pump).toBeNull();
-      expect(outOfScale.fatigue).toBeNull();
-      expect(outOfScale.errors.mood).toContain('1 a 5');
-
-
-      const res = Logic.validateWorkoutRatings('1', '5', '3');
-      expect(res.isValid).toBe(true);
-      expect(res.mood).toBe(1);
-      expect(res.pump).toBe(5);
-      expect(res.fatigue).toBe(3);
-    });
+  test.each<[string, unknown[], boolean, unknown[]]>([
+    ['nothing', ['', null, undefined], true, [null, null, null]],
+    ['only some', [4, ' ', null], true, [4, null, null]],
+    ['both ends of the scale, as text', ['1', '5', ' 3 '], true, [1, 5, 3]],
+    ['numbers outside the scale', [15, 0, -2], false, [null, null, null]],
+    ['one fraction', ['5,5', 5, 1], false, [null, 5, 1]],
+    ['text or objects', ['bene', { mood: 4 }, 2], false, [null, null, 2]],
+  ])('ratings are optional and go from 1 to 5: %s', (_name, input, isValid, values) => {
+    const result = validateWorkoutRatings(...input as [unknown, unknown, unknown]);
+    expect(result.isValid).toBe(isValid);
+    expect([result.mood, result.pump, result.fatigue]).toEqual(values);
+    expect(Object.values(result.errors).some(error => error?.includes('da 1 a 5'))).toBe(!isValid);
   });
 
-  describe('2. Top Timer Reset on Session Actions', () => {
+  describe('Top Timer Reset on Session Actions', () => {
     test('ignores a reset event for another owner without falsifying the displayed timer', async () => {
       const owner = captureSession().owner;
       await prepareUnlockedTestArchive(owner);
@@ -83,7 +35,7 @@ describe('Workout rating validation and owner-scoped timer actions', () => {
         startTime: Date.now() - 70000, accumulated: 0,
       };
       writeWorkoutTimerSnapshot(running, owner);
-      const { container } = renderWithAuthenticatedTestOwner(<WorkoutTimer />, { dataOwner: owner });
+      const { container } = renderWithReadyGuest(<WorkoutTimer />, { dataOwner: owner });
       expect(container.textContent).toContain('01:10');
 
       act(() => {
@@ -99,7 +51,7 @@ describe('Workout rating validation and owner-scoped timer actions', () => {
       const owner = captureSession().owner;
       await prepareUnlockedTestArchive(owner);
       writeWorkoutTimerSnapshot({ version: 1, state: 'stopped', startTime: 0, accumulated: 0 }, owner);
-      renderWithAuthenticatedTestOwner(<WorkoutTimer />, { dataOwner: owner });
+      renderWithReadyGuest(<WorkoutTimer />, { dataOwner: owner });
       expect(screen.getByRole('button', { name: 'Avvia recupero' })).toBeDefined();
 
       // Another tab wrote this state without notifying the mounted React component.
@@ -131,7 +83,7 @@ describe('Workout rating validation and owner-scoped timer actions', () => {
       expect(before).toMatch(/^tlb-sealed:v1:/);
       expect(localStorage.getItem(deviceKey('timer', owner))).toBeNull();
 
-      const { container } = renderWithAuthenticatedTestOwner(<WorkoutTimer />);
+      const { container } = renderWithReadyGuest(<WorkoutTimer />);
       expect(readWorkoutTimerSnapshot(owner)).toEqual(running);
 
       act(() => {

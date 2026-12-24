@@ -5,11 +5,10 @@ import { NutritionDaySchema } from '../../../src/lib/schemas/schema_nutrition';
 import { applyDomainOperations, compileDomainOperations, type DomainOperation } from '../../../src/lib/sync/domainOperations';
 import { applySemanticOperations } from '../../../src/lib/sync/semanticProjection';
 import { projectDocuments } from '../../../src/lib/sync/documentProjection';
-import { mergeNutrition } from '../../../src/lib/merge';
-import { createBackup, decodeImport, prepareImport } from '../../../src/lib/backup';
+import { createBackup, verifyBackupBusiness } from '../../../src/lib/backup';
 import { computeWeeklyActivitySeries } from '../../../src/lib/calc/analytics';
 import { cardioDraftKind, localDateTimeToTimestamp } from '../../../src/lib/activity';
-import { Logic } from '../../../src/lib/logic';
+import { getLocalDateString } from '../../../src/lib/utils/date';
 import * as workoutVolume from '../../../src/lib/calc/workoutVolume';
 import { Exporter } from '../../../src/lib/export';
 import { useDialogStore } from '../../../src/store/useDialogStore';
@@ -119,22 +118,15 @@ describe('activity semantic merge concurrency', () => {
         expect(nutritionDayFromDocs(first).cardioSessions).toEqual([]);
         expect(nutritionDayFromDocs(second).cardioSessions).toEqual([]);
     });
-});describe('activity guest merge, backup and analytics', () => {
-    it('merges cardio by ID and keeps step provenance tied to the winning value during guest→account merge', () => {
-        const cloud = { '2026-09-24': { date: '2026-09-24', steps: 9000, stepsSource: 'imported', stepsCapturedAt: 10, cardioSessions: [cardio('a', 20)] } } as any;
-        const guest = { '2026-09-24': { date: '2026-09-24', steps: 0, stepsSource: 'manual', stepsCapturedAt: 20, cardioSessions: [cardio('a', 25), cardio('b', 30)] } } as any;
-        const day = mergeNutrition(cloud, guest)['2026-09-24'];
-        expect(day).toMatchObject({ steps: 0, stepsSource: 'manual', stepsCapturedAt: 20 });
-        expect(new Map(day.cardioSessions?.map(item => [item.id, item.durationMinutes]))).toEqual(new Map([['a', 25], ['b', 30]]));
-    });
+});describe('activity backup and analytics', () => {
 
     it('round-trips activity through the versioned backup/import boundary', () => {
         const data = parse({ nutrition: { '2026-09-24': { date: '2026-09-24', steps: 8421, stepsSource: 'manual', stepsCapturedAt: 123, cardioSessions: [cardio('c1', 35)] } } });
         const payload = JSON.parse(JSON.stringify(createBackup(data, 'user:a')));
-        const restored = prepareImport(parse({}), decodeImport(payload, 'user:a').data, 'restore').data;
+        const restored = verifyBackupBusiness(payload);
         expect(restored.nutrition?.['2026-09-24']).toMatchObject({ steps: 8421, stepsSource: 'manual', stepsCapturedAt: 123, cardioSessions: [cardio('c1', 35)] });
         payload.userData.nutrition['2026-09-24'].cardioSessions = [{ modality: 'bike', durationMinutes: 20 }];
-        expect(() => decodeImport(payload, 'user:a')).toThrow(/identificativo/);
+        expect(() => verifyBackupBusiness(payload)).toThrow(/identificativo/);
     });    it('computes weekly steps from recorded days only and reports week-to-date completeness', () => {
         const nutrition = {
             '2026-09-21': { date: '2026-09-21', steps: 10000 },
@@ -186,7 +178,7 @@ describe('activity export and local-day behavior', () => {
     it('combines an optional cardio start time with the selected local business date', () => {
         const timestamp = localDateTimeToTimestamp('2026-09-24', '18:30');
         expect(timestamp).toBeDefined();
-        expect(Logic.getLocalDateString(timestamp!)).toBe('2026-09-24');
+        expect(getLocalDateString(timestamp!)).toBe('2026-09-24');
         expect(localDateTimeToTimestamp('2026-09-24', '25:00')).toBeUndefined();
     });
     it('rolls activity to the next local day at midnight without turning missing steps into zero', async () => {
@@ -214,5 +206,4 @@ describe('activity export and local-day behavior', () => {
         expect(hook.result.current.cardioForm.durationMinutes).toBe('42');
         expect(hook.result.current.cardioForm.notes).toBe('existing');
     });
-
 });

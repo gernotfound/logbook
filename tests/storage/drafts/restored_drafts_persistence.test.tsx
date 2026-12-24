@@ -1,8 +1,8 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { useTrainingExercises } from '../../../src/hooks/useTrainingExercises';
 import { useTrainingRoutines } from '../../../src/hooks/useTrainingRoutines';
-import { deviceKey, protectedDeviceKey, readDeviceValueStrict, writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
+import { deviceKey, protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
 import { writeWorkoutRecoveryDraft } from '../../../src/lib/sync/workoutRecoveryDraft';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { localStorageMock } from '../../setup';
@@ -20,7 +20,6 @@ describe('restored owner-scoped drafts', () => {
         localStorageMock.setItem.mockImplementation(initialStorageWrite);
         localStorage.clear();
         await prepareUnlockedTestArchive(storageOwner());
-        localStorage.setItem(`logbook:v2:${storageOwner()}:health-consent-generation`, '3');
         const initial = UserDataSchema.parse({}) as UserData;
         await initializeLocal(storageOwner(), initial);
         useAppStore.setState({
@@ -44,10 +43,7 @@ describe('restored owner-scoped drafts', () => {
             expect(result.current.exName).toBe('Draft exercise');
             expect(localStorage.getItem(key)).toBeNull();
             expect(localStorage.getItem(protectedDeviceKey('draft_exercise', storageOwner()))).toMatch(/^tlb-sealed:v1:/);
-            expect(JSON.parse(readDeviceValueStrict('draft_exercise', storageOwner())!)).toMatchObject({
-                __logbookWorkoutRecoveryDraft: 1, owner: storageOwner(), name: 'draft_exercise',
-                consentRevision: 3, data: JSON.parse(draft),
-            });
+            expect(JSON.parse(readDeviceValueStrict('draft_exercise', storageOwner())!)).toEqual(JSON.parse(draft));
             expect(remove).not.toHaveBeenCalledWith(protectedDeviceKey('draft_exercise', storageOwner()));
             unmount();
         } finally {
@@ -65,7 +61,7 @@ describe('restored owner-scoped drafts', () => {
                 trackingType: 'weight_reps', selectedMuscles: [], secondaryMuscles: [],
                 isBodyweight: false, equipmentWeight: '',
             } : { name: 'Unchanged routine', exercises: [] };
-            const initialRaw = writeWorkoutRecoveryDraft(name, owner, payload, '3');
+            const initialRaw = writeWorkoutRecoveryDraft(name, owner, payload);
             const key = protectedDeviceKey(name, owner);
             const originalSealed = localStorage.getItem(key);
             const editor = kind === 'exercise'
@@ -74,15 +70,9 @@ describe('restored owner-scoped drafts', () => {
             editor.rerender();
             expect(readDeviceValueStrict(name, owner)).toBe(initialRaw);
             expect(localStorage.getItem(key)).toBe(originalSealed);
-            expect(writeWorkoutRecoveryDraft(name, owner, payload, '3', initialRaw)).toBe(initialRaw);
+            expect(writeWorkoutRecoveryDraft(name, owner, payload, initialRaw)).toBe(initialRaw);
             expect(localStorage.getItem(key)).toBe(originalSealed);
             editor.unmount();
-
-            // An equal payload from an old epoch must still fail closed.
-            localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '4');
-            expect(() => writeWorkoutRecoveryDraft(name, owner, payload, '3', initialRaw))
-                .toThrow();
-            expect(localStorage.getItem(key)).toBe(originalSealed);
         },
     );
 
@@ -96,10 +86,7 @@ describe('restored owner-scoped drafts', () => {
             expect(result.current.routineName).toBe('Draft routine');
             expect(localStorage.getItem(key)).toBeNull();
             expect(localStorage.getItem(protectedDeviceKey('draft_routine', storageOwner()))).toMatch(/^tlb-sealed:v1:/);
-            expect(JSON.parse(readDeviceValueStrict('draft_routine', storageOwner())!)).toMatchObject({
-                __logbookWorkoutRecoveryDraft: 1, owner: storageOwner(), name: 'draft_routine',
-                consentRevision: 3, data: JSON.parse(draft),
-            });
+            expect(JSON.parse(readDeviceValueStrict('draft_routine', storageOwner())!)).toEqual(JSON.parse(draft));
             expect(remove).not.toHaveBeenCalledWith(protectedDeviceKey('draft_routine', storageOwner()));
             unmount();
         } finally {
@@ -165,7 +152,6 @@ describe('restored owner-scoped drafts', () => {
         expect(durable?.data.library).toEqual([
             expect.objectContaining({ name: 'Recovered exercise', notes: 'Edited after recovery', equipmentWeight: 20 }),
         ]);
-        expect(durable?.pending.length).toBeGreaterThan(0);
         expect(readDeviceValueStrict('draft_exercise', owner)).toBeNull();
         expect(hook.result.current.exName).toBe('');
         hook.unmount();
@@ -183,7 +169,6 @@ describe('restored owner-scoped drafts', () => {
         expect(durable?.data.routines).toEqual([
             expect.objectContaining({ name: 'Edited recovered routine', exercises: [] }),
         ]);
-        expect(durable?.pending.length).toBeGreaterThan(0);
         expect(readDeviceValueStrict('draft_routine', owner)).toBeNull();
         expect(hook.result.current.routineName).toBe('');
         hook.unmount();
@@ -292,97 +277,5 @@ describe('restored owner-scoped drafts', () => {
             }
         },
     );
-
-    it('quarantines old exercise and routine drafts before hydration or mount cleanup', async () => {
-        const owner = storageOwner();
-        const marker = `logbook:v2:${owner}:health-consent-generation`;
-        const exercise = JSON.stringify({ name: 'Deleted old exercise', notes: 'Old notes' });
-        const routine = JSON.stringify({ name: 'Deleted old routine', exercises: [] });
-        // An authentic sealed record with no known source revision remains
-        // quarantined after a consent-epoch change, without losing its bytes.
-        writeDeviceValue('draft_exercise', exercise, owner);
-        writeDeviceValue('draft_routine', routine, owner);
-        const exerciseCiphertext = localStorage.getItem(protectedDeviceKey('draft_exercise', owner));
-        const routineCiphertext = localStorage.getItem(protectedDeviceKey('draft_routine', owner));
-        localStorage.setItem(marker, '3');
-
-        const ex = renderHook(() => useTrainingExercises());
-        const rt = renderHook(() => useTrainingRoutines());
-        expect(ex.result.current.exName).toBe('');
-        expect(rt.result.current.routineName).toBe('');
-        await waitFor(() => expect(useAppStore.getState().localPersistenceBlocked).toBe(true));
-        expect(readDeviceValueStrict('draft_exercise', owner)).toBe(exercise);
-        expect(readDeviceValueStrict('draft_routine', owner)).toBe(routine);
-        expect(localStorage.getItem(protectedDeviceKey('draft_exercise', owner))).toBe(exerciseCiphertext);
-        expect(localStorage.getItem(protectedDeviceKey('draft_routine', owner))).toBe(routineCiphertext);
-        expect(localStorage.getItem(deviceKey('draft_exercise', owner))).toBeNull();
-        expect(localStorage.getItem(deviceKey('draft_routine', owner))).toBeNull();
-        ex.unmount();
-        rt.unmount();
-    });
-
-    it('prevents an already mounted routine editor from committing old values after another tab advances consent', async () => {
-        const owner = storageOwner();
-        const marker = `logbook:v2:${owner}:health-consent-generation`;
-        localStorage.setItem(marker, '3');
-        const dispatch = vi.fn(async () => ({ ok: true as const, status: 'synced' as const }));
-        const originalDispatch = useAppStore.getState().dispatchDomainOperation;
-        const originalAlert = useDialogStore.getState().showAlert;
-        useAppStore.setState({ dispatchDomainOperation: dispatch });
-        useDialogStore.setState({ showAlert: vi.fn(async () => {}) });
-        try {
-            const { result, unmount } = renderHook(() => useTrainingRoutines());
-            act(() => result.current.setRoutineName('Current routine'));
-            const raw = readDeviceValueStrict('draft_routine', owner);
-            expect(JSON.parse(raw!)).toMatchObject({
-                __logbookWorkoutRecoveryDraft: 1, owner, name: 'draft_routine',
-                consentRevision: 3, data: { name: 'Current routine' },
-            });
-            localStorage.setItem(marker, '5');
-            await act(async () => {
-                expect(await result.current.handleSave()).toBe(false);
-            });
-            expect(dispatch).not.toHaveBeenCalled();
-            expect(readDeviceValueStrict('draft_routine', owner)).toBe(raw);
-            expect(localStorage.getItem(deviceKey('draft_routine', owner))).toBeNull();
-            expect(localStorage.getItem(protectedDeviceKey('draft_routine', owner))).toMatch(/^tlb-sealed:v1:/);
-            unmount();
-        } finally {
-            useAppStore.setState({ dispatchDomainOperation: originalDispatch });
-            useDialogStore.setState({ showAlert: originalAlert });
-        }
-    });
-
-    it('prevents an already mounted exercise editor from committing old values after another tab advances consent', async () => {
-        const owner = storageOwner();
-        const marker = `logbook:v2:${owner}:health-consent-generation`;
-        localStorage.setItem(marker, '3');
-        const dispatch = vi.fn(async () => ({ ok: true as const, status: 'synced' as const }));
-        const originalDispatch = useAppStore.getState().dispatchDomainOperation;
-        const originalAlert = useDialogStore.getState().showAlert;
-        useAppStore.setState({ dispatchDomainOperation: dispatch });
-        useDialogStore.setState({ showAlert: vi.fn(async () => {}) });
-        try {
-            const { result, unmount } = renderHook(() => useTrainingExercises());
-            act(() => result.current.setExName('Current exercise'));
-            const raw = readDeviceValueStrict('draft_exercise', owner);
-            expect(JSON.parse(raw!)).toMatchObject({
-                __logbookWorkoutRecoveryDraft: 1, owner, name: 'draft_exercise',
-                consentRevision: 3, data: { name: 'Current exercise' },
-            });
-            localStorage.setItem(marker, '5');
-            await act(async () => {
-                expect(await result.current.handleSaveExercise()).toBe(false);
-            });
-            expect(dispatch).not.toHaveBeenCalled();
-            expect(readDeviceValueStrict('draft_exercise', owner)).toBe(raw);
-            expect(localStorage.getItem(deviceKey('draft_exercise', owner))).toBeNull();
-            expect(localStorage.getItem(protectedDeviceKey('draft_exercise', owner))).toMatch(/^tlb-sealed:v1:/);
-            unmount();
-        } finally {
-            useAppStore.setState({ dispatchDomainOperation: originalDispatch });
-            useDialogStore.setState({ showAlert: originalAlert });
-        }
-    });
 
 });

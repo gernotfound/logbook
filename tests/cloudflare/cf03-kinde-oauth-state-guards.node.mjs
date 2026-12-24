@@ -356,10 +356,24 @@ void test('PWA destinations are bound to each consumed login state, never to the
   } finally { f.close(); }
 });
 
+void test('a login with another account asks Kinde for credentials again and completes normally', async () => {
+  const f = await fixture();
+  try {
+    const started = await f.oauth.start(f.db, f.startRequest('', 'login', '?account=other'));
+    assert.equal(started.status, 303);
+    const hosted = new URL(started.headers.get('Location')).searchParams;
+    assert.equal(hosted.get('prompt'), 'login');
+    assert.equal(hosted.get('max_age'), '0');
+    assert.match(hosted.get('state'), /^[A-Za-z0-9_-]{43}$/);
+    assert.equal((await f.oauth.start(f.db, f.startRequest('', 'register', '?account=other'))).status, 403);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 1);
+  } finally { f.close(); }
+});
+
 void test('only canonical PWA destinations on ordinary OAuth starts are accepted', async () => {
   const f = await fixture();
   try {
-    for (const search of ['?tab=home', '?tab=training&tab=nutrition', '?tab=%74raining', '?tab=training&next=/', '?tab=https://evil.invalid', '?next=/?tab=training']) {
+    for (const search of ['?account=other&tab=training', '?account=altro', '?tab=home', '?tab=training&tab=nutrition', '?tab=%74raining', '?tab=training&next=/', '?tab=https://evil.invalid', '?next=/?tab=training']) {
       assert.equal((await f.oauth.start(f.db, f.startRequest('', 'login', search))).status, 403);
     }
     const guest = f.startRequest('', 'register', '?tab=training');

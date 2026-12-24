@@ -1,4 +1,5 @@
-import { Logic } from '../logic';
+import { calculateBodyFatByMethod } from '../calc/bodyFat';
+import { getLocalDateString, parseDateInput } from '../utils/date';
 import { captureMeasurement } from '../nutrition/measurementHistory';
 import { hasMeasurementData } from '../nutrition/measurementPresence';
 import { parseMeasurementNumber, prepareBodyMeasurements, type BodyMeasurementDraft } from '../nutrition/measurementInput';
@@ -20,7 +21,7 @@ const valueSchema = z.object({
 }).strict();
 
 const draftInputSchema = z.strictObject({
-    date: z.string().refine(value => Logic.parseDateInput(value) === value),
+    date: z.string().refine(value => parseDateInput(value) === value),
     basis: z.string().max(8192),
     profileBasis: z.string().max(2048),
     hasExisting: z.boolean(),
@@ -82,7 +83,7 @@ function measurementPatch(values: KindeMeasurementValues, profile?: UserProfile)
         if (!measures.waist || !measures.neck || (gender === 'F' && !measures.hip)) {
             throw new Error('Inserisci le circonferenze richieste per il metodo US Navy.');
         }
-        const result = Logic.calculateBodyFatByMethod(gender === 'F' ? 'navy_female' : 'navy_male', {
+        const result = calculateBodyFatByMethod(gender === 'F' ? 'navy_female' : 'navy_male', {
             gender, height, waist: measures.waist, neck: measures.neck,
             hip: gender === 'F' ? measures.hip : undefined,
         });
@@ -112,7 +113,7 @@ export async function openKindeCandidateMeasurementDraft({
     dayAtDate: (date: string) => NutritionDay | undefined;
     profile?: UserProfile;
 }): Promise<KindeCatalogDraftController<KindeMeasurementDraft>> {
-    if (Logic.parseDateInput(date) !== date || date > Logic.getLocalDateString()) {
+    if (parseDateInput(date) !== date || date > getLocalDateString()) {
         throw new Error('Data di misurazione non valida.');
     }
     const observe = (target: string): RecordDraft => {
@@ -131,7 +132,7 @@ export async function openKindeCandidateMeasurementDraft({
     });
     try {
         let stored = device.current();
-        if (verifyDraftView && !stored.submitted) {
+        if (!stored.submitted) {
             const matches = (input: z.infer<typeof draftInputSchema>) => input.basis === basisForDay(dayAtDate(input.date)) && input.profileBasis === basisForProfile(profile);
             const diverged = !stored.evidenceOnly && !matches(stored);
             const retained = stored.retained?.filter(matches);
@@ -144,9 +145,9 @@ export async function openKindeCandidateMeasurementDraft({
         // Keep the date of the active draft. An evidence-only record leaves
         // the picker free to open the requested day.
         const observed = observe(stored.evidenceOnly ? date : stored.date);
-        const diverges = (record: RecordDraft) => !!resolveAttempt && !record.evidenceOnly
+        const diverges = (record: RecordDraft) => !record.evidenceOnly
             && (record.basis !== observed.basis || record.profileBasis !== observed.profileBasis);
-        const showCurrent = !!resolveAttempt && !stored.submitted && (stored.evidenceOnly || diverges(stored));
+        const showCurrent = !stored.submitted && (stored.evidenceOnly || diverges(stored));
         const visible = showCurrent ? observed : stored;
         return {
             handle: {
@@ -157,14 +158,13 @@ export async function openKindeCandidateMeasurementDraft({
                 hasRetainedInput: Boolean(stored.retained?.length || showCurrent),
                 write: values => {
                     const original = device.editable();
-                    if (!resolveAttempt) { device.persist({ ...original, values }); return; }
                     device.persist({ ...observed, values, retained: original.retained });
                 },
                 discard: device.discard, close: device.close,
             },
             prepare: ({ profile: latestProfile }) => {
                 const submitted = device.editable();
-                if (resolveAttempt && (submitted.evidenceOnly || diverges(submitted))) {
+                if (submitted.evidenceOnly || diverges(submitted)) {
                     throw new KindeDraftConflictError('La misurazione è cambiata: bozza conservata.');
                 }
                 const patch = measurementPatch(submitted.values, latestProfile);

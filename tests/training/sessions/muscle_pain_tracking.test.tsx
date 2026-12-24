@@ -1,21 +1,19 @@
-import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { emptyUserData } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { captureSession } from '../../../src/lib/sync/session';
-import { Logic } from '../../../src/lib/logic';
+import { GROUP_MAP, MUSCLES } from '../../../src/lib/constants/muscles';
 import { UserDataSchema, WorkoutSessionSchema } from '../../../src/lib/schema';
 import SessionRatings from '../../../src/components/Training/session/SessionRatings';
 import MuscleModel from '../../../src/components/Training/MuscleModel';
-import { mergeActivePainsContract } from '../../domainCalculationContracts';
+import { mergeActivePains as mergeActivePainsContract, validateWorkoutRatings } from '../../../src/lib/calc/workoutSession';
 
 describe('Muscle pain tracking, UI and persistence', () => {
     describe('Feature coverage', () => {
     beforeEach(async () => {
         window.localStorage.clear();
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '1');
         useAppStore.getState().resetStore();
         useAppStore.setState({ dataOwner: captureSession().owner });
         vi.clearAllMocks();
@@ -72,7 +70,7 @@ describe('Muscle pain tracking, UI and persistence', () => {
 
             it('T1.5.5: SessionRatings renders post-workout rating fields (mood, pump, fatigue, water)', async () => {
                 // SessionRatings mounts BufferedInput; keep a genuine unlocked device vault.
-                await prepareUnlockedTestArchive('user:test-user-id');
+                await prepareUnlockedTestArchive('guest');
                 render(
                     <SessionRatings 
                         water="1.5"
@@ -197,7 +195,7 @@ describe('Muscle pain tracking, UI and persistence', () => {
             });
 
             it('T2.5.5: all muscle groups active simultaneously renders full mannequin in danger state', () => {
-                const allMuscles = Logic.MUSCLES.map(m => m.id);
+                const allMuscles = MUSCLES.map(m => m.id);
                 const colorMap = Object.fromEntries(allMuscles.map(m => [m, '#ff4d6d']));
 
                 const { container } = render(
@@ -207,7 +205,7 @@ describe('Muscle pain tracking, UI and persistence', () => {
                     />
                 );
 
-                const expectedPaths = new Set(allMuscles.flatMap(id => Logic.GROUP_MAP[id] ?? []));
+                const expectedPaths = new Set(allMuscles.flatMap(id => GROUP_MAP[id] ?? []));
                 const highlighted = Array.from(container.querySelectorAll<SVGPathElement>('[data-muscle-path]'))
                     .filter(path => expectedPaths.has(path.dataset.musclePath ?? ''));
                 expect(highlighted).toHaveLength(expectedPaths.size);
@@ -231,16 +229,16 @@ describe('Muscle pain tracking, UI and persistence', () => {
             });
 
             it('T2.5.6: validateWorkoutRatings validates numeric bounds (1-5)', () => {
-                const valid = Logic.validateWorkoutRatings(4, 3, 5);
+                const valid = validateWorkoutRatings(4, 3, 5);
                 expect(valid.isValid).toBe(true);
                 expect(valid.mood).toBe(4);
 
-                const invalid = Logic.validateWorkoutRatings(15, 0, -2);
+                const invalid = validateWorkoutRatings(15, 0, -2);
                 expect(invalid.isValid).toBe(false);
             });
 
             it('T2.5.7: validateWorkoutRatings accepts null or empty optional ratings', () => {
-                const res = Logic.validateWorkoutRatings(null, undefined, '');
+                const res = validateWorkoutRatings(null, undefined, '');
                 expect(res.isValid).toBe(true);
                 expect(res.mood).toBeNull();
             });

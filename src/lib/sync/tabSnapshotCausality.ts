@@ -14,13 +14,14 @@ const sameSession = (a: SessionSnapshot, b: SessionSnapshot): boolean =>
     a.owner === b.owner
     && a.epoch === b.epoch
     && a.guestSessionId === b.guestSessionId
-    && a.consentMarker === b.consentMarker
-    && a.consentGeneration === b.consentGeneration;
+    && a.consentMarker === b.consentMarker;
 
-const clone = (data: UserData) => structuredClone(UserDataSchema.parse(data) as unknown as UserData);
+// Every save records a base, only a reload or an owner change reads it back:
+// isolate the snapshot on write and normalize it on read.
+const normalized = (data: UserData) => structuredClone(UserDataSchema.parse(data) as unknown as UserData);
 
 export function markTabSnapshotClean(session: SessionSnapshot, data: UserData): void {
-    snapshotState = { session: { ...session }, base: clone(data), dirty: false };
+    snapshotState = { session: { ...session }, base: structuredClone(data), dirty: false };
 }
 
 export function markTabSnapshotDirty(session: SessionSnapshot, base: UserData): void {
@@ -34,10 +35,10 @@ export function markTabSnapshotDirty(session: SessionSnapshot, base: UserData): 
         throw new Error('Snapshot della scheda appartenente a una sessione precedente. Ricarica TheLogBook.');
     }
     if (snapshotState?.dirty) return;
-    snapshotState = { session: { ...session }, base: clone(base), dirty: true };
+    snapshotState = { session: { ...session }, base: structuredClone(base), dirty: true };
 }
 
 export function readTabSnapshotState(session: SessionSnapshot): { base: UserData; dirty: boolean } | undefined {
     if (!snapshotState || !sameSession(snapshotState.session, session)) return undefined;
-    return { base: clone(snapshotState.base), dirty: snapshotState.dirty };
+    return { base: normalized(snapshotState.base), dirty: snapshotState.dirty };
 }

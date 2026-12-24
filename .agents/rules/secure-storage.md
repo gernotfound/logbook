@@ -10,7 +10,7 @@
 
 ### Kinde — provisioning vault (checkpoint 18/11/2026)
 
-`prepareKindeCandidateOwner()` verifica UID/epoch/revisione e ricevuta legale dal D1 prima di chiamare `createAndMigrateVault()`, che ora importa gli identificatori puri da `deviceStorageKeys.ts` senza caricare `deviceStorage` e il suo stato di consenso. Il Web Lock owner-scoped e i controlli/mirror preservano la stessa chiave dopo crash/retry, senza attribuzione di dati guest. Solo dopo la riapertura del vault e la riverifica di sessione+cookie avviene la hydration AEAD completa e il claim durevole; revoca/cancellazione locale o generazione consenso differente bloccano l'intero percorso. Una creazione del solo vault non è prova di data hydration, appartenenza replica, account fitness o ACK. Il checkpoint del 18/11 non attesta il wiring P4 corrente.
+Il provisioning verifica UID/epoch/revisione e ricevuta legale dal D1 prima di chiamare `createAndMigrateVault()`, che importa gli identificatori puri da `deviceStorageKeys.ts` senza caricare `deviceStorage` e il suo stato di consenso. Il Web Lock owner-scoped e i controlli/mirror preservano la stessa chiave dopo crash/retry, senza attribuzione di dati guest. La lettura cloud verificata avviene solo dopo la riapertura del vault e la riverifica di sessione+cookie; revoca/cancellazione locale o generazione consenso differente bloccano l'intero percorso. La creazione del solo vault non prova la presenza dei dati, un account fitness o una conferma.
 
 
 
@@ -28,7 +28,7 @@ I moduli client della tabella sono in `src/lib/sync/`. Nessuna passphrase, PIN o
 
 | Scenario | Copia eventualmente disponibile | Comportamento richiesto |
 |---|---|---|
-| Rete o backend chiavi indisponibili, vault device già attivo | Envelope e journal cifrati dello stesso profilo | Lavoro locale senza ACK cloud o downgrade plaintext |
+| Rete o backend chiavi indisponibili, vault device già attivo | Envelope e journal cifrati dello stesso profilo | Diario account sospeso fino a nuova verifica online; dati già sigillati conservati, nessun ACK o downgrade plaintext. Ospite invariato |
 | Profilo browser perso, cloud integro e ADK recuperabile dal backend trusted | Solo dati business già sincronizzati | Nuovo accesso con i gate account; bozze e pending esclusivamente locali non recuperabili |
 | KEK globale `CLOUD_ACCOUNT_KEK_V1` persa o cambiata | Ciphertext cloud presente, ADK non recuperabile | Fail-closed; soltanto una copia indipendente verificata della **stessa** KEK può ripristinare la decifratura |
 | Vault device illeggibile o ciphertext alterato | Byte locali esistenti, recuperabilità incerta | Preservare originali; bloccare provisioning, letture e purge non autorizzati |
@@ -64,7 +64,7 @@ Il [trasferimento P4](account-online-sync.md) protegge l'escrow guest, verifica 
 
 ## Recuperabilità nel passaggio ospite→account
 
-Per [P4](account-online-sync.md), proteggere prima del cambio di modalità il vault ospite e l’escrow con DEK indipendente. Il flag locale non attesta trasferimento, consenso o ACK e non autorizza purge. Un’eventuale riapertura riguarda solo la generazione ospite originale, verificata sotto lock, in sola lettura. Client vecchi, crash, input in memoria e Safari/iOS richiedono prove distinte..
+Per [P4](account-online-sync.md), proteggere prima del cambio di modalità il vault ospite e l’escrow con DEK indipendente. Il flag locale non attesta trasferimento, consenso o ACK e non autorizza purge. Un’eventuale riapertura riguarda solo la generazione ospite originale, verificata sotto lock, in sola lettura. Client vecchi, crash, input in memoria e Safari/iOS richiedono prove distinte.
 
 ## Vault locale e provisioning
 
@@ -80,7 +80,7 @@ La seconda copia del wrapped control NON è backup indipendente da IndexedDB/KEK
 
 **MUST:** `localRepository` conserva la singola transazione `idb-keyval.update`, con cifratura e decifratura **sincrone**; `deviceStorage` conserva salvataggi sincroni e namespace `sealed:` separato dai vecchi writer. Ogni ciphertext usa AAD owner/key/version e nonce distinto.
 
-**MUST:** il fresh start non converte più le copie **device-critical plaintext pre-lancio** (`workout`, `timer`, `draft:*`, `workout-intent:*`, ecc.) durante il provisioning: una copia non cifrata sospende l'attivazione senza cancellarla o creare una nuova DEK. Le copie `sealed:` autentiche, il mirror della DEK e lo stato `migrating` rimangono protetti e riprendibili dopo crash. Il provisioning non converte più envelope IndexedDB plaintext pre-lancio: se trova un record senza vault, non lo adotta, non lo modifica e non crea una nuova chiave.
+**MUST:** il fresh start non converte più le copie **device-critical plaintext pre-lancio** (`workout`, `timer`, `draft:*`, ecc.) durante il provisioning: una copia non cifrata sospende l'attivazione senza cancellarla o creare una nuova DEK. Le copie `sealed:` autentiche, il mirror della DEK e lo stato `migrating` rimangono protetti e riprendibili dopo crash. Il provisioning non converte più envelope IndexedDB plaintext pre-lancio: se trova un record senza vault, non lo adotta, non lo modifica e non crea una nuova chiave.
 
 Il gateway IndexedDB ordinario `secureArchiveRepository` richiede il controllo vault `active` e la DEK sbloccata per leggere o aggiornare un envelope: senza vault non restituisce plaintext né avvia scritture, preservando gli eventuali byte preesistenti. Il gateway sincrono `deviceStorage` richiede anch'esso un controllo vault `active` e la DEK sbloccata, sia per letture sia per scritture/cancellazioni; il controllo mancante non autorizza mai una scrittura o lettura plaintext. Una copia preesistente non autenticata o cifrata orfana resta invariata e blocca la lettura/scrittura ordinaria.
 
@@ -88,7 +88,7 @@ Un controllo sconosciuto/versione futura, AEAD invalida, conflitto fra schede o 
 
 **MUST (CRITICAL, inventario vault):** la scansione delle chiavi `localStorage` che autorizza un nuovo provisioning quando manca il controllo cifrato, o il completamento dell'attivazione corrente dopo un crash, deve rilevare modifiche osservabili fra due inventari completi (anche chiavi non dell'owner) e indici mancanti/duplicati. In caso di instabilità bloccare la transizione, non generare una nuova KEK e mantenere i record originali per il retry/recupero. Il doppio inventario rileva corse osservabili ma non è uno snapshot atomico cross-tab; una chiave cifrata orfana senza controllo non autorizza il provisioning automatico.
 
-**VERIFY:** l'assenza di passphrase aggiuntiva limita la confidenzialità contro furto integrale del profilo browser o codice malevolo same-origin, che può raggiungere anche la wrapping key. Non è E2EE; dati solo offline possono andare persi se si perde il device/key. Non promettere recupero senza replica cloud.
+**VERIFY:** l'assenza di passphrase aggiuntiva limita la confidenzialità contro furto integrale del profilo browser o codice malevolo same-origin, che può raggiungere anche la wrapping key. Non è E2EE; dati solo offline possono andare persi se si perde il device/key. Non promettere recupero di dati mai arrivati al cloud.
 
 ## Custodia e lifecycle della chiave cloud
 
@@ -98,14 +98,14 @@ Un controllo sconosciuto/versione futura, AEAD invalida, conflitto fra schede o 
 
 **MUST (provisioning):** `cloud-key-store.mjs` accetta soltanto claims provenienti dal vero AuthGate privato, con CSRF verificato; tutte le operazioni rileggono sessione, principal, email verified, consenso/epoch e stato cancellazione dalla D1 primaria **nella SELECT/INSERT**, e ripetono il controllo dopo la decifratura. La creazione è una singola INSERT condizionale che richiede consenso attivo, revisione replica 0 per il primo consenso oppure CAS esatto della precedente erasure terminale per una nuova generazione, assenza totale di ciphertext/repliche/ricevute/job non conclusi e di precedente issuance per la stessa generazione. La migrazione 0025 condivide la prova di partenza della nuova generazione fra INSERT e trigger; non azzera il CAS. L'envelope della generazione 1 conserva l'AAD supportato, dalla generazione 3 l'AAD autentica UID e revisione senza fallback. Il boundary store verifica la prova indipendente corrente anche per chiamanti trusted delle nuove generazioni, prima dell'emissione e dopo apertura della chiave. Il digest della nuova accettazione primaria deve corrispondere al witness Recovery; un floor con soli contatori non basta. Il trigger SQL registra nello stesso commit `cloud_key_issuance(uid, consent_revision)` in forma permanente. Un account senza chiave ma già emesso, o con dati cloud presenti, è **corrotto/incompleto, non vuoto**: non creare una nuova ADK. Concorrenza o ACK ambiguo richiedono lettura primaria del winner, mai restituzione del candidato non provato.
 
-Il trigger di prima emissione e la view che autorizza le scritture replica
+Il trigger di prima emissione e la view che autorizza le scritture dei documenti
 usano millisecondi interi come il Worker. Il consenso registrato nello stesso
 millisecondo è valido e ogni timestamp futuro resta escluso. Il ledger e
 le definizioni SQL effettive vanno verificate sulla D1 applicativa Production
 con ledger/hash e readback autorizzati; i casi distruttivi restano su fixture
 SQLite locali/CI, senza creare D1 remote di prova.
 
-**MUST (fence indipendente per ADK fitness):** l'endpoint Worker /v1/cloud-key/sync richiede la stessa prova primaria e lo stesso registro CF-08 usati dalle route replica. Verificarli prima del provisioning e dopo la decifratura, prima di costruire la risposta con la chiave. Se la seconda verifica fallisce, non rilasciare la chiave e azzerare il buffer. Un'ADK già emessa rimane cifrata nella D1 per la riconciliazione. La prova HTTP del percorso rights-only resta distinta.
+**MUST (fence indipendente per ADK fitness):** l'endpoint Worker /v1/cloud-key/sync richiede la stessa prova primaria e lo stesso registro CF-08 usati dalle route di salvataggio. Verificarli prima del provisioning e dopo la decifratura, prima di costruire la risposta con la chiave. Se la seconda verifica fallisce, non rilasciare la chiave e azzerare il buffer. Un'ADK già emessa rimane cifrata nella D1 per la riconciliazione. La prova HTTP del percorso rights-only resta distinta.
 
 **MUST (ADK di sola ispezione CF-04):** `POST /v1/cloud-key/recovery-inspect`
 usa gli stessi gate attivi, incluso il registro indipendente prima e dopo
@@ -139,10 +139,10 @@ attraversano gli handler reali. Non equivale a endpoint pubblico,
 custodia KEK provisionata né recovery remoto dimostrato.
 
 
-**MUST (adapter browser Workers candidato):** `cloudflareAccountKeyCandidate.ts` acquisisce la ADK soltanto per una singola operazione online, senza cache o persistenza della chiave. Il chiamante cattura UID Kinde, epoch Auth locale e revisione consenso; il guard obbligatorio deve riconoscere anche A→B→A. La risposta JSON `no-store`, limitata in dimensione e tempo, deve attestare esattamente UID, fence epoch server, revisione consenso e scopo `sync`/`rights-export` attesi, oltre al formato e ai 32 byte in base64 canonico. Un errore di rete non scavalca un guard obsoleto; risposte malformate o di un altro owner/scopo sono terminali. Il buffer decodificato viene azzerato se l'ultimo guard fallisce; il chiamante azzera la chiave dopo l'operazione. La sola acquisizione non sblocca vault, idrata dati, registra una replica o autorizza ACK. HTTP 503 indica indisponibilità non discriminata, non prova che KEK/configurazione siano recuperabili con un retry. L'adapter è usato dal realm account verificato; l'ammissione v2 e i guard della route restano indipendenti.
+**MUST (adapter browser Workers candidato):** `cloudflareAccountKeyCandidate.ts` acquisisce la ADK soltanto per una singola operazione online, senza cache o persistenza della chiave. Il chiamante cattura UID Kinde, epoch Auth locale e revisione consenso; il guard obbligatorio deve riconoscere anche A→B→A. La risposta JSON `no-store`, limitata in dimensione e tempo, deve attestare esattamente UID, fence epoch server, revisione consenso e scopo `sync`/`rights-export` attesi, oltre al formato e ai 32 byte in base64 canonico. Un errore di rete non scavalca un guard obsoleto; risposte malformate o di un altro owner/scopo sono terminali. Il buffer decodificato viene azzerato se l'ultimo guard fallisce; il chiamante azzera la chiave dopo l'operazione. La sola acquisizione non sblocca vault, idrata dati o autorizza ACK. HTTP 503 indica indisponibilità non discriminata, non prova che KEK/configurazione siano recuperabili con un retry. L'adapter è usato dal realm account verificato; l'ammissione v2 e i guard della route restano indipendenti.
 
 
-**MUST (CF-05/06, migrazioni `0009/0010`):** una scrittura replica richiede wrapped ADK presente e marker issuance coerente; il solo marker non autorizza mutazioni. La finalizzazione sanitaria, dopo drain bounded delle tabelle, richiede una sola `INSERT ... SELECT ... RETURNING` SQL lease-fenced che elimina ADK, registra prova terminale immutabile e stato job `complete`/barriera `erased_before_revision` **atomicamente**. `RETURNING` vuoto è contesa; ACK perso/ambiguo richiede lettura D1 primaria di job, prova, stato, residui e chiave, non successo presunto. `never-issued` è diverso da marker presente ma ADK mancante; il marker resta durevole.
+**MUST (CF-05/06, migrazioni `0009/0010`):** una scrittura di documenti richiede wrapped ADK presente e marker issuance coerente; il solo marker non autorizza mutazioni. La finalizzazione sanitaria, dopo drain bounded delle tabelle, richiede una sola `INSERT ... SELECT ... RETURNING` SQL lease-fenced che elimina ADK, registra prova terminale immutabile e stato job `complete`/barriera `erased_before_revision` **atomicamente**. `RETURNING` vuoto è contesa; ACK perso/ambiguo richiede lettura D1 primaria di job, prova, stato, residui e chiave, non successo presunto. `never-issued` è diverso da marker presente ma ADK mancante; il marker resta durevole.
 
 **VERIFY:** esistono due D1 Production separate; non ricreare quella di prova dismessa. Schema o binding `CLOUD_ACCOUNT_KEK_V1` per nome/tipo non provano corretta custodia o recuperabilità. Non dichiarare E2EE né recupero dei dati rimasti solo offline dopo perdita totale del profilo. Verificare provider e gate correnti.
 

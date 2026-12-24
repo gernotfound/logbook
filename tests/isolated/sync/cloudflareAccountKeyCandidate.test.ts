@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { acquireCloudflareAccountKeyCandidate } from '../../../src/lib/sync/cloudflareAccountKeyCandidate';
 import * as material from '../../../src/lib/sync/cloudAccountKeyMaterial';
 
-vi.mock('../../fixtures/accountReplica/accountClient', () => { throw new Error('Candidate key transport must not initialize Account'); });
 
 const UID = 'k_' + 'a'.repeat(43);
 const OTHER = 'k_' + 'b'.repeat(43);

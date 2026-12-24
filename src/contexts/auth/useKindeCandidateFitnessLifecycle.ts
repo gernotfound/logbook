@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
-import { CloudReplicaTransportError } from '../../lib/sync/cloudReplicaTransport';
 import { KindeDraftConflictError } from '../../lib/auth/kindeCandidateCatalogDraft';
 import {
-    openKindeCandidateFitnessRealm, openKindeOnlineFitnessRealm,
+    openKindeOnlineFitnessRealm,
     type KindeCandidateFitnessRealm,
     type KindeCandidateFitnessSnapshot,
 } from '../../lib/auth/kindeCandidateFitnessRealm';
@@ -25,8 +24,6 @@ import type { KindeCycleDraft } from '../../lib/auth/kindeCandidateCycleDraft';
 import type { KindeWorkoutClosure, KindeWorkoutDraft, KindeWorkoutOrigin } from '../../lib/auth/kindeCandidateWorkoutDraft';
 import type { KindeHistoryWorkoutDraft } from '../../lib/auth/kindeCandidateHistoryWorkoutDraft';
 import type { useKindeAccountSession } from './useKindeAccountSession';
-import type { KindeArchiveContinuity } from '../../lib/sync/kindeArchiveContinuity';
-import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
 import { requiresKindeStorageRecheck } from '../../lib/auth/kindeBrowserLifecycle';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
@@ -48,11 +45,11 @@ export class KindeCandidateFitnessInterruptedError extends KindeCandidateBoundar
  * A verified same-document foreground can keep its bounded view; a changed
  * generation, cookie, page cache or cross-tab invalidation still discards it.
  * The hook itself never starts
- * an operation from an effect or installs the guest/legacy identity reader.
+ * an operation from an effect or installs the guest identity reader.
  */
 export function useKindeCandidateFitnessLifecycle({
-    session, enabled = false, continuity,
-}: { session: Session; enabled?: boolean; continuity?: KindeArchiveContinuity }) {
+    session, enabled = false,
+}: { session: Session; enabled?: boolean }) {
     const [state, setState] = useState<State>(CLOSED);
     const latestView = useRef(session.view);
     const mounted = useRef(false);
@@ -100,7 +97,7 @@ export function useKindeCandidateFitnessLifecycle({
 
     const registerForegroundContinuity = session.registerForegroundContinuity;
     useEffect(() => {
-        if (!enabled || !continuity || !registerForegroundContinuity) return;
+        if (!enabled || !registerForegroundContinuity) return;
         const view = session.view;
         return registerForegroundContinuity({
             view,
@@ -121,13 +118,13 @@ export function useKindeCandidateFitnessLifecycle({
                 }
             },
         });
-    }, [continuity, enabled, session.view, registerForegroundContinuity, discard]);
+    }, [enabled, session.view, registerForegroundContinuity, discard]);
 
     useEffect(() => {
         const onSuspend = () => {
             if (realm.current || busy.current) discard(true);
         };
-        const managedForeground = !!continuity && typeof registerForegroundContinuity === 'function';
+        const managedForeground = typeof registerForegroundContinuity === 'function';
         const retainOrdinaryForeground = () => managedForeground
             && !busy.current && realm.current?.retainForeground() === true;
         const onVisibility = () => {
@@ -186,11 +183,10 @@ export function useKindeCandidateFitnessLifecycle({
             document.removeEventListener('resume', onSuspend);
             document.removeEventListener('visibilitychange', onVisibility);
         };
-    }, [suspend, discard, enabled, continuity, registerForegroundContinuity]);
+    }, [suspend, discard, enabled, registerForegroundContinuity]);
 
     const observeDeniedSession = (error: unknown) =>
-        (error instanceof KindeCandidateBoundaryError || error instanceof CloudReplicaTransportError)
-            && error.status === 401 ? session.recheckSessionDenial() : Promise.resolve(false);
+        error instanceof KindeCandidateBoundaryError && error.status === 401 ? session.recheckSessionDenial() : Promise.resolve(false);
 
     const open = async (): Promise<void> => {
         const view = session.view;
@@ -204,15 +200,13 @@ export function useKindeCandidateFitnessLifecycle({
         busy.current = true;
         setState({ phase: 'opening', view });
         try {
-            const openRealm = ACCOUNT_FITNESS_PROTOCOL === 4 ? openKindeOnlineFitnessRealm : openKindeCandidateFitnessRealm;
-            const opened = await openRealm({
+            const opened = await openKindeOnlineFitnessRealm({
                 expected: {
                     uid: view.principal.uid,
                     fenceEpoch: view.principal.fenceEpoch,
                     healthConsentRevision: view.principal.healthConsentRevision,
                 },
                 stillCurrent: current,
-                ...(continuity ? { continuity } : {}),
             });
             if (!current() || !opened.isCurrent()) {
                 opened.close();
@@ -291,7 +285,7 @@ export function useKindeCandidateFitnessLifecycle({
         try {
             const result = await run(active);
             if (realm.current !== active || latestView.current !== view) throw new KindeCandidateBoundaryError();
-            if (ACCOUNT_FITNESS_PROTOCOL === 4 && result.outcome.kind === 'local-pending') {
+            if (result.outcome.kind === 'local-pending') {
                 // Receipt verification may reuse the same realm, but never the
                 // editor permissions that preceded an unresolved intent.
                 editEpoch.current += 1;
@@ -308,13 +302,13 @@ export function useKindeCandidateFitnessLifecycle({
                 return result;
             }
             const snapshot = result.outcome.kind === 'local-pending' ? null : active.snapshot();
-            if (ACCOUNT_FITNESS_PROTOCOL === 4 && !snapshot && result.outcome.kind !== 'local-pending') editEpoch.current += 1;
+            if (!snapshot && result.outcome.kind !== 'local-pending') editEpoch.current += 1;
             setState(snapshot
                 ? { phase: 'ready', view, snapshot, hasPendingJournal: false }
                 : { phase: 'recheck-required', view });
             return result;
         } catch (error) {
-            if (ACCOUNT_FITNESS_PROTOCOL === 4 && error instanceof KindeDraftConflictError
+            if (error instanceof KindeDraftConflictError
                 && realm.current === active && latestView.current === view && !isOffline() && active.isCurrent()) {
                 const snapshot = active.snapshot();
                 if (snapshot) {

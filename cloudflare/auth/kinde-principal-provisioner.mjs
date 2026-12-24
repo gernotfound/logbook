@@ -30,6 +30,7 @@ export class KindePrincipalProvisionError extends Error {
  * A principal is created only in the transaction that links it to a personal
  * invite code (inviteHash). Without one the login is refused with the phase
  * 'invite' and leaves no principal, even if Kinde accepted the registration.
+ * An account already linked to a code signs in without showing one.
  */
 export function createKindePrincipalProvisioner(
   configuration, keySet, ensureErasureTarget = null, requireAccountAccess = null,

@@ -72,7 +72,7 @@ export function useTrainingRoutines() {
             draftRaw.current = writeWorkoutRecoveryDraft(ROUTINE_DRAFT_KEY, draftOwner,
                 routineName.trim() !== '' || routineExercises.length > 0
                     ? { name: routineName, exercises: routineExercises } : null,
-                draftSession.consentGeneration, draftRaw.current);
+                draftRaw.current);
         } catch (error) {
             blockRoutineDraft(error, draftSession);
         }
@@ -82,7 +82,7 @@ export function useTrainingRoutines() {
     const clearRoutineDraft = (): boolean => {
         try {
             assertCurrentDraft();
-            draftRaw.current = writeWorkoutRecoveryDraft(ROUTINE_DRAFT_KEY, draftOwner, null, draftSession.consentGeneration, draftRaw.current);
+            draftRaw.current = writeWorkoutRecoveryDraft(ROUTINE_DRAFT_KEY, draftOwner, null, draftRaw.current);
             return true;
         } catch (error) {
             blockRoutineDraft(error, draftSession);

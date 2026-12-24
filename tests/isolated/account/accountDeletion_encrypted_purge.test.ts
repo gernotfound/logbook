@@ -1,55 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { deletionMocks, context, disk, replaceDisk } from './accountDeletionFixture';
+import { disk, replaceDisk } from './accountDeletionFixture';
 import { get, set } from 'idb-keyval';
-import { purgeCompletedAccountLocalData, resumeAccountDeletion } from '../../fixtures/accountReplica/db/db_account';
+import { purgeCompletedAccountLocalData } from '../../../src/lib/db/completedAccountLocalPurge';
 import { createLocalKeyVault, deviceVaultKeyId } from '../../../src/lib/sync/secureArchiveKeys';
 import { isVaultUnlocked } from '../../../src/lib/sync/secureArchiveSession';
 import { assertNoLocalPurge, isLocalPurgePending } from '../../../src/lib/sync/localPurgeFence';
 import { sealLocalText } from '../../../src/lib/sync/secureArchiveCipher';
-import { markAccountDeletion, readAccountDeletionMarker } from '../../../src/lib/sync/accountGate';
-
-const boundary = deletionMocks.boundary;
 
 describe('Deletion: encrypted owner purge and interrupted recovery', () => {
-it('does not sign out a replacement account while a stale logout preflight is pending', async () => {
-    const { logoutAndPurgeAccount } = await import('../../fixtures/accountReplica/db/db_account');
-    const localRepository = await import('../../../src/lib/sync/localRepository');
-    // This fixture stores a placeholder IndexedDB value; the logout preflight
-    // is only meant to model an otherwise clean, readable journal.
-    vi.spyOn(localRepository, 'readLocal').mockResolvedValue(undefined);
-    let entered!: () => void;
-    let release!: () => void;
-    const enteredPreflight = new Promise<void>(resolve => { entered = resolve; });
-    const continuePreflight = new Promise<void>(resolve => { release = resolve; });
-    const verifyCurrentDrafts = vi.fn(async () => { entered(); await continuePreflight; });
-    const signOut = vi.fn(async () => { boundary.auth.currentUser = null; });
-
-    const operation = logoutAndPurgeAccount('user:a', signOut, false, verifyCurrentDrafts);
-    await enteredPreflight;
-    boundary.auth.currentUser = { uid: 'b' };
-    release();
-
-    await expect(operation).rejects.toThrow('La pulizia locale resta sospesa');
-    expect(signOut).not.toHaveBeenCalled();
-    expect(await get('logbook:v2:user:a')).toEqual({ original: 'recoverable' });
-    expect(await get('logbook:v2:user:b')).toEqual({ original: 'other owner' });
-    expect(isLocalPurgePending('user:a')).toBe(false);
-});
-
-it('does not invoke a retired owner sign-out callback for a different current account', async () => {
-    const { logoutAndPurgeAccount } = await import('../../fixtures/accountReplica/db/db_account');
-    await purgeCompletedAccountLocalData('user:a');
-    expect(isLocalPurgePending('user:a')).toBe(true);
-
-    boundary.auth.currentUser = { uid: 'b' };
-    const signOut = vi.fn(async () => { boundary.auth.currentUser = null; });
-
-    await expect(logoutAndPurgeAccount('user:a', signOut)).rejects.toThrow('La pulizia locale resta sospesa');
-    expect(signOut).not.toHaveBeenCalled();
-    expect(boundary.auth.currentUser?.uid).toBe('b');
-    expect(await get('logbook:v2:user:b')).toEqual({ original: 'other owner' });
-    expect(isLocalPurgePending('user:a')).toBe(true);
-});
 
 it('drains owner-scoped keys discovered during a previous localStorage purge pass', async () => {
     const owner = 'user:a';
@@ -223,21 +181,17 @@ it('purges server-confirmed deleted account ciphertext without unlocking its pro
     expect(await get('logbook:v2:user:b')).toEqual({ original: 'other owner' });
 });
 
-it.each([
-    { status: 503, json: 'null', error: 'Impossibile verificare lo stato' },
-    { status: 200, json: 'null', error: 'Stato della cancellazione non coerente' },
-    { status: 200, json: '[]', error: 'Stato della cancellazione non coerente' },
-    { status: 200, json: '"complete"', error: 'Stato della cancellazione non coerente' },
-    { status: 200, json: '{"uid":"a","status":"unexpected"}', error: 'Stato della cancellazione non coerente' },
-])('preserves receipt and archive when deletion GET returns invalid JSON ($status: $json)', async ({ status, json, error }) => {
-    const marker = markAccountDeletion('user:a', { receiptToken: 'durable-client-receipt' });
-    boundary.fetch.mockResolvedValueOnce(new Response(json, {
-        status, headers: { 'content-type': 'application/json' },
-    }));
-    await expect(resumeAccountDeletion(context)).rejects.toThrow(error);
-    expect(readAccountDeletionMarker('user:a')?.receiptToken).toBe(marker.receiptToken);
-    expect(await get('logbook:v2:user:a')).toEqual({ original: 'recoverable' });
-    expect(boundary.auth.signOut).not.toHaveBeenCalled();
-    expect(boundary.reset).not.toHaveBeenCalled();
+it('reports storage deletion failures during a verified account-deletion cleanup', async () => {
+    disk.set('logbook:v2:user:a:workout', 'draft');
+    disk.set('logbook:v2:user:a:timer_state', 'running');
+    vi.spyOn(localStorage, 'removeItem').mockImplementation(key => {
+        if (key.endsWith(':workout')) throw new Error('blocked');
+        disk.delete(key);
+    });
+
+    await expect(purgeCompletedAccountLocalData('user:a')).rejects.toThrow('Pulizia locale incompleta');
+
+    expect(disk.has('logbook:v2:user:a:workout')).toBe(true);
+    expect(disk.has('logbook:v2:user:a:timer_state')).toBe(false);
 });
 });

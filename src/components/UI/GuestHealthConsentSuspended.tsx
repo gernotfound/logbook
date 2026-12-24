@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useGuestSettings } from '../../hooks/useGuestSettings';
-import type { HealthConsentStatus } from '../../lib/healthConsent';
+import type { GuestHealthConsentStatus } from '../../lib/healthConsent';
 import { PrivacyPolicy } from '../../pages/PrivacyPolicy';
 import { TermsAndConditions } from '../../pages/TermsAndConditions';
 import { reloadSuspendedConsent } from '../../lib/sync/reloadSuspendedConsent';
 
-export function GuestHealthConsentSuspended({ status }: { status: HealthConsentStatus }) {
+export function GuestHealthConsentSuspended({ status }: { status: GuestHealthConsentStatus }) {
     const { handlePrepareBackup, preparedBackupUrl, releasePreparedBackup,
         handleDeleteAccount, handleLogout, exportingData } = useGuestSettings();
     const [error, setError] = useState<string | null>(null);

@@ -25,10 +25,6 @@ export const activeSessionPredicateSql = `EXISTS (
     AND t.absolute_expires_at_ms > ${D1_NOW_MS}
 )`;
 
-// An expired/revoked session yields an invalid hash, violating its CHECK and
-// rolling back the full D1 write batch. No new migration or silent no-op.
-export const sessionFencedRequestHashSql = `CASE WHEN ${activeSessionPredicateSql} THEN ? ELSE '' END`;
-
 // Only the private AUTH_GATE service may supply a session hash, never JSON.
 export function activeSessionArgs(sessionHash, uid, fenceEpoch) {
   if (typeof sessionHash !== 'string' || !/^[a-f0-9]{64}$/.test(sessionHash)
@@ -38,12 +34,4 @@ export function activeSessionArgs(sessionHash, uid, fenceEpoch) {
     throw new TypeError('invalid-session-fence');
   }
   return [sessionHash, uid, fenceEpoch];
-}
-
-export function sessionFencedHashArgs(sessionHash, uid, fenceEpoch, requestHash) {
-  const args = activeSessionArgs(sessionHash, uid, fenceEpoch);
-  if (typeof requestHash !== 'string' || !/^[a-f0-9]{64}$/.test(requestHash)) {
-    throw new TypeError('invalid-request-hash');
-  }
-  return [...args, requestHash];
 }

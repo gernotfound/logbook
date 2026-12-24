@@ -93,10 +93,10 @@ export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: 
     );
 
     if (editor) {
-        const { cycle, values, submitted, stale } = editor.draft.initial;
+        const { cycle, values, submitted } = editor.draft.initial;
         const status = submitted
             ? 'Salvataggio già tentato. Verifica l’archivio prima di eliminare la bozza.'
-            : stale ? 'Il ciclo originale è cambiato o è stato eliminato. La bozza resta disponibile per la verifica.' : undefined;
+            : undefined;
         return <section className="planning-page" aria-label="Cicli di allenamento account">
             <CycleEditor initialCycle={cycle} routines={routines} library={library}
                 hasRecordedSessions={cycle !== null && (history.some(session => session.cycleId === cycle.id) || activeWorkout?.cycleId === cycle.id)}

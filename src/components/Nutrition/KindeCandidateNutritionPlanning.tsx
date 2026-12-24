@@ -1,6 +1,5 @@
 import { KindeOnlineEditor } from '../UI/KindeOnlineEditor';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
-import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
 import type { KindePlanningDraft } from '../../lib/auth/kindeCandidatePlanningDraft';
 import { useNutritionPlanningEditor } from '../../hooks/useNutritionPlanningEditor';
 import { useDialogStore } from '../../store/useDialogStore';
@@ -8,16 +7,6 @@ import { NutritionPlanningForm } from './NutritionPlanningForm';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type Snapshot = Extract<Realm['state'], { phase: 'ready' }>['snapshot'];
-
-function OrdinaryPlanning({ realm }: { realm: Realm }) {
-    const showAlert = useDialogStore(state => state.showAlert);
-    const snapshot = realm.state.phase === 'ready' ? realm.state.snapshot : null;
-    const editor = useNutritionPlanningEditor({
-        owner: snapshot?.owner ?? null, data: snapshot?.data, capture: realm.captureEditWitness,
-        dispatch: async operation => (await realm.submit(operation)).kind === 'local-pending' ? 'local-pending' : 'durable',
-    }, showAlert);
-    return snapshot ? <NutritionPlanningForm editor={editor} /> : null;
-}
 
 function PersistedPlanningForm({ realm, snapshot, draft, save, discard }: {
     realm: Realm; snapshot: Snapshot; draft: KindePlanningDraft;
@@ -39,7 +28,6 @@ function PersistedPlanningForm({ realm, snapshot, draft, save, discard }: {
 }
 
 export function KindeCandidateNutritionPlanning({ realm, isActive = true }: { realm: Realm; isActive?: boolean }) {
-    if (ACCOUNT_FITNESS_PROTOCOL !== 4) return <OrdinaryPlanning realm={realm} />;
     if (!isActive || realm.state.phase !== 'ready') return null;
     const { snapshot } = realm.state;
     return <KindeOnlineEditor realm={realm} snapshot={snapshot} label="la pianificazione"

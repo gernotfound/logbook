@@ -1,4 +1,4 @@
-import { Logic } from '../logic';
+import { getLocalDateString, parseDateInput } from '../utils/date';
 import { prepareSleepPatch, sleepDraftFromDay, type SleepDraftValues } from '../sleepForm';
 import type { NutritionDay } from '../../types';
 import type { DomainOperation } from '../sync/domainOperations';
@@ -14,7 +14,7 @@ const valuesSchema = z.object({
     sleepAwake: z.string().max(16),
 }).strict();
 const draftInputSchema = z.strictObject({
-    date: z.string().refine(value => Logic.parseDateInput(value) === value),
+    date: z.string().refine(value => parseDateInput(value) === value),
     basis: z.string().max(2048),
     hasExisting: z.boolean(),
     values: valuesSchema,
@@ -51,7 +51,7 @@ export async function openKindeCandidateSleepDraft({
     date: string;
     dayAtDate: (date: string) => NutritionDay | undefined;
 }): Promise<KindeCatalogDraftController<KindeSleepDraft>> {
-    if (Logic.parseDateInput(date) !== date || date > Logic.getLocalDateString()) {
+    if (parseDateInput(date) !== date || date > getLocalDateString()) {
         throw new Error('Data del sonno non valida.');
     }
     const observe = (target: string): StoredSleepDraft => {
@@ -70,7 +70,7 @@ export async function openKindeCandidateSleepDraft({
     });
     try {
         let stored = device.current();
-        if (verifyDraftView && !stored.submitted) {
+        if (!stored.submitted) {
             const matches = (input: z.infer<typeof draftInputSchema>) => input.basis === basisForDay(dayAtDate(input.date));
             const diverged = !stored.evidenceOnly && !matches(stored);
             const retained = stored.retained?.filter(matches);
@@ -83,9 +83,9 @@ export async function openKindeCandidateSleepDraft({
         // Keep the date of the active draft. An evidence-only record leaves
         // the picker free to open the requested day.
         const observed = observe(stored.evidenceOnly ? date : stored.date);
-        const diverges = (record: StoredSleepDraft) => !!resolveAttempt && !record.evidenceOnly
+        const diverges = (record: StoredSleepDraft) => !record.evidenceOnly
             && record.basis !== observed.basis;
-        const showCurrent = !!resolveAttempt && !stored.submitted && (stored.evidenceOnly || diverges(stored));
+        const showCurrent = !stored.submitted && (stored.evidenceOnly || diverges(stored));
         const visible = showCurrent ? observed : stored;
         return {
             handle: {
@@ -96,14 +96,13 @@ export async function openKindeCandidateSleepDraft({
                 hasRetainedInput: Boolean(stored.retained?.length || showCurrent),
                 write: values => {
                     const original = device.editable();
-                    if (!resolveAttempt) { device.persist({ ...original, values }); return; }
                     device.persist({ ...observed, values, retained: original.retained });
                 },
                 discard: device.discard, close: device.close,
             },
             prepare: () => {
                 const submitted = device.editable();
-                if (resolveAttempt && (submitted.evidenceOnly || diverges(submitted))) {
+                if (submitted.evidenceOnly || diverges(submitted)) {
                     throw new KindeDraftConflictError('Il sonno è cambiato: bozza cifrata conservata.');
                 }
                 const prepared = prepareSleepPatch(submitted.values);

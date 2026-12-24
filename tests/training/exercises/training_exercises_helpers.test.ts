@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-    filterMuscles,
     getExpandedMuscleIds,
-    normalizeStem,
     toggleSmartMuscleSelection
 } from '../../../src/hooks/trainingExercises/muscleSelection';
+import { normalizeStem } from '../../../src/lib/calc/searchNormalization';
+import { searchMuscles } from '../../../src/lib/calc/workoutMuscleSearch';
 
 describe('Training exercise muscle helpers', () => {
     it('preserves Italian muscle stem normalization used by search', () => {
@@ -14,14 +14,14 @@ describe('Training exercise muscle helpers', () => {
     });
 
     it('keeps exact/base matches first and caps fuzzy results at ten', () => {
-        const results = filterMuscles('bicipiti');
+        const results = searchMuscles('bicipiti');
         expect(results.length).toBeGreaterThan(0);
         expect(results.length).toBeLessThanOrEqual(10);
         expect(results[0].id).toBe('biceps');
     });
 
     it('uses fuzzy search for a misspelling that has no literal or stem match', () => {
-        const results = filterMuscles('biciptii');
+        const results = searchMuscles('biciptii');
         expect(results.map(muscle => muscle.id)).toContain('biceps');
         expect(results.map(muscle => muscle.id).filter(id => id === 'biceps')).toHaveLength(1);
         expect(results.length).toBeLessThanOrEqual(10);

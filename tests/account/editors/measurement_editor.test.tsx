@@ -1,0 +1,200 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { KindeCandidateMeasurementTabs } from '../../../src/components/Data/KindeCandidateMeasurements';
+import { getLocalDateString, shiftDateString } from '../../../src/lib/utils/date';
+import type { NutritionDay, UserData } from '../../../src/types';
+import { accountRealm, confirmed, dayOf, deferred, deviceDraft, dialogs, type Realm } from './accountEditorFixture';
+
+const today = getLocalDateString();
+const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name });
+let dialog: ReturnType<typeof dialogs>;
+beforeEach(() => { dialog = dialogs(); });
+afterEach(cleanup);
+
+const emptyValues = {
+    measureTime: '', weight: '', waist: '', neck: '', hip: '', chest: '', shoulders: '',
+    biceps: '', thighs: '', calves: '', calculateBf: false,
+};
+
+function fixture(initial: Record<string, unknown> = {}, nutrition: Record<string, NutritionDay> = {}, profile: UserData['profile'] = {}) {
+    const draft = deviceDraft({ date: today, hasExisting: false, submitted: false, values: { ...emptyValues }, ...initial });
+    const openMeasurementDraft = vi.fn(async (_date: string) => draft);
+    const saveMeasurementDraft = vi.fn(async (_draft: unknown): Promise<unknown> => confirmed);
+    const account = accountRealm({ profile, nutrition }, { openMeasurementDraft, saveMeasurementDraft });
+    return { ...account, draft, openMeasurementDraft, saveMeasurementDraft };
+}
+function renderTabs(realm: Realm, activeTab = 'measurements') {
+    const onSelectHistory = vi.fn();
+    const onSelectMeasurements = vi.fn();
+    const tabs = (tab: string) => <KindeCandidateMeasurementTabs realm={realm} dataId="data" activeTab={tab}
+        onSelectMeasurements={onSelectMeasurements} onSelectHistory={onSelectHistory} onSelectSleepDate={vi.fn()} />;
+    const view = render(tabs(activeTab));
+    return { onSelectHistory, onSelectMeasurements, show: (tab: string) => view.rerender(tabs(tab)) };
+}
+async function openEditor() {
+    fireEvent.click(button(/riprendi misurazione/));
+    await screen.findByRole('region', { name: 'Bozza misurazione account' });
+}
+const weight = () => screen.getByLabelText<HTMLInputElement>(/^Peso/);
+
+describe('account measurement editor', () => {
+    it('keeps the typed value and the encrypted draft when the save fails, then saves on retry', async () => {
+        const { realm, draft, saveMeasurementDraft } = fixture();
+        saveMeasurementDraft.mockRejectedValueOnce(new Error('offline'));
+        renderTabs(realm);
+        await openEditor();
+        fireEvent.change(weight(), { target: { value: '80.5' } });
+        expect(draft.write).toHaveBeenLastCalledWith(expect.objectContaining({ weight: '80.5' }));
+        fireEvent.click(button(/^Salva/));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile salvare la misurazione. La bozza cifrata è conservata.'));
+        expect(weight().value).toBe('80.5');
+        expect(draft.discard).not.toHaveBeenCalled();
+        await waitFor(() => expect(button('Elimina bozza').disabled).toBe(false));
+        fireEvent.click(button(/^Salva/));
+        await waitFor(() => expect(screen.queryByRole('region', { name: 'Bozza misurazione account' })).toBeNull());
+        expect(saveMeasurementDraft).toHaveBeenCalledTimes(2);
+    });
+
+    it('stores each measure under its own field', async () => {
+        const { realm, draft } = fixture({}, {}, { gender: 'F' });
+        renderTabs(realm);
+        await openEditor();
+        const fields = [['Vita', 'waist', '80'], ['Collo', 'neck', '38'], ['Fianchi', 'hip', '95'], ['Torace', 'chest', '100'],
+            ['Spalle', 'shoulders', '120'], ['Braccia', 'biceps', '36'], ['Cosce', 'thighs', '58'], ['Polpacci', 'calves', '37']];
+        for (const [label, , value] of fields) fireEvent.change(screen.getByLabelText(new RegExp('^' + label)), { target: { value } });
+        expect(draft.write.mock.lastCall![0]).toEqual({ ...emptyValues, ...Object.fromEntries(fields.map(([, field, value]) => [field, value])) });
+    });
+
+    it('hides the form as soon as the device refuses a keystroke', async () => {
+        const { realm, draft, saveMeasurementDraft } = fixture();
+        draft.write.mockImplementation(() => { throw new Error('quota'); });
+        renderTabs(realm);
+        await openEditor();
+        fireEvent.change(weight(), { target: { value: '80.5' } });
+        expect((await screen.findByRole('alert')).textContent).toContain('La bozza non è stata confermata');
+        expect(screen.queryByLabelText(/^Peso/)).toBeNull();
+        expect(saveMeasurementDraft).not.toHaveBeenCalled();
+    });
+
+    it('offers no form for a save already attempted', async () => {
+        const { realm } = fixture({ submitted: true });
+        renderTabs(realm);
+        await openEditor();
+        expect(screen.getByRole('status').textContent).toContain('Un salvataggio è già stato tentato');
+        expect(screen.queryByLabelText(/^Peso/)).toBeNull();
+    });
+
+    it('ignores typing and saving after the session ended', async () => {
+        const { realm, draft, saveMeasurementDraft, endSession } = fixture();
+        renderTabs(realm);
+        await openEditor();
+        endSession();
+        fireEvent.change(weight(), { target: { value: '80.5' } });
+        fireEvent.click(button(/^Salva/));
+        await act(async () => {});
+        expect(draft.write).not.toHaveBeenCalled();
+        expect(saveMeasurementDraft).not.toHaveBeenCalled();
+    });
+
+    it('releases a draft that finishes opening after the session ended', async () => {
+        const { realm, draft, openMeasurementDraft, endSession } = fixture();
+        const opening = deferred<typeof draft>();
+        openMeasurementDraft.mockReturnValueOnce(opening.promise);
+        renderTabs(realm);
+        fireEvent.click(button(/riprendi misurazione/));
+        endSession();
+        await act(async () => { opening.resolve(draft); });
+        expect(draft.close).toHaveBeenCalledOnce();
+        expect(screen.queryByRole('region', { name: 'Bozza misurazione account' })).toBeNull();
+    });
+
+    it('does not discard when the session ends during confirmation', async () => {
+        const { realm, draft, endSession } = fixture();
+        const answer = deferred<boolean>();
+        dialog.confirm.mockReturnValueOnce(answer.promise);
+        renderTabs(realm);
+        await openEditor();
+        fireEvent.click(button('Elimina bozza'));
+        endSession();
+        await act(async () => { answer.resolve(true); });
+        expect(draft.discard).not.toHaveBeenCalled();
+    });
+
+    it('reports a failed discard and keeps the editor open', async () => {
+        const { realm, draft } = fixture();
+        draft.discard.mockImplementation(() => { throw new Error('locked'); });
+        renderTabs(realm);
+        await openEditor();
+        fireEvent.click(button('Elimina bozza'));
+        expect(await screen.findByRole('alert')).toBeDefined();
+        expect(screen.getByRole('region', { name: 'Bozza misurazione account' })).toBeDefined();
+    });
+
+    it('names the day of a recovered draft instead of saving it under the selected day', async () => {
+        const { realm } = fixture({ date: '2026-01-10' });
+        renderTabs(realm);
+        await openEditor();
+        expect(screen.getByText(/È aperta la bozza del 2026-01-10/)).toBeDefined();
+        const date = screen.getByLabelText<HTMLInputElement>('Data della misurazione');
+        expect(date.value).toBe('2026-01-10');
+        expect(date.disabled).toBe(true);
+    });
+
+    it('explains a failed opening', async () => {
+        const { realm, openMeasurementDraft } = fixture();
+        openMeasurementDraft.mockRejectedValueOnce(new Error('locked'));
+        renderTabs(realm);
+        fireEvent.click(button(/riprendi misurazione/));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith(expect.stringContaining('Impossibile aprire la misurazione')));
+    });
+});
+
+describe('account measurement history', () => {
+    const yesterday = shiftDateString(today, -1);
+    const nutrition = { [yesterday]: dayOf(yesterday, { weight: '79', steps: 5000 }) };
+    const choose = (action: string) => {
+        fireEvent.click(button(/^(Azioni|Opzioni|Menu)/));
+        fireEvent.click(screen.getByRole('menuitem', { name: action }));
+    };
+
+    it('deletes only the measurement, using the displayed values as precondition', async () => {
+        const { realm, submit } = fixture({}, nutrition);
+        renderTabs(realm, 'history');
+        choose('Elimina misurazione');
+        await waitFor(() => expect(submit).toHaveBeenCalledExactlyOnceWith({
+            type: 'measurement.delete', date: yesterday, expected: expect.objectContaining({ weight: '79' }),
+        }));
+        expect(submit.mock.calls[0][0]).not.toHaveProperty('expected.steps');
+    });
+
+    it.each(['refused', 'session ended'])('does not delete when the confirmation is %s', async reason => {
+        const { realm, submit, endSession } = fixture({}, nutrition);
+        const answer = deferred<boolean>();
+        dialog.confirm.mockReturnValueOnce(answer.promise);
+        renderTabs(realm, 'history');
+        choose('Elimina misurazione');
+        if (reason === 'session ended') endSession();
+        await act(async () => { answer.resolve(reason === 'session ended'); });
+        expect(submit).not.toHaveBeenCalled();
+        expect(dialog.alert).not.toHaveBeenCalled();
+    });
+
+    it('reports a rejected deletion', async () => {
+        const { realm, submit } = fixture({}, nutrition);
+        submit.mockRejectedValueOnce(new Error('conflict'));
+        renderTabs(realm, 'history');
+        choose('Elimina misurazione');
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile eliminare la misurazione.'));
+    });
+
+    it('opens the chosen day and returns to the history after saving', async () => {
+        const { realm, openMeasurementDraft } = fixture({ date: yesterday, hasExisting: true, values: { ...emptyValues, weight: '79' } }, nutrition);
+        const view = renderTabs(realm, 'history');
+        choose('Modifica misurazione');
+        await waitFor(() => expect(openMeasurementDraft).toHaveBeenCalledExactlyOnceWith(yesterday));
+        expect(view.onSelectMeasurements).toHaveBeenCalledOnce();
+        view.show('measurements');
+        fireEvent.click(await screen.findByRole('button', { name: /^Salva/ }));
+        await waitFor(() => expect(view.onSelectHistory).toHaveBeenCalledOnce());
+    });
+});

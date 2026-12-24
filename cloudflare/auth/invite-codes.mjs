@@ -6,7 +6,8 @@ export const INVITE_COOKIE = '__Host-logbook_invite';
 // Crockford Base32: no I, L, O or U, so a code survives being read aloud.
 export const INVITE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const CODE = /^[0-9A-HJKMNP-TV-Z]{12}$/;
-const COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
+// Only long enough to complete a registration: a later sign-in needs no code.
+const COOKIE_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 
 /** Accept what a person may type: lower case, spaces, dashes, O/I/L.
  * @param {unknown} value */
@@ -46,8 +47,8 @@ export async function inviteIsOpen(db, hash) {
 }
 
 /**
- * Opens the entry page. A linked code still works, so its owner can enter on
- * another device; only its own account can then sign in with it.
+ * Opens the registration. A linked code is still accepted here, but it admits
+ * no other account: linkInviteStatement needs a free one.
  * @param {any} db @param {Request} request
  * @returns {Promise<string | null>} Set-Cookie value, or null for an unusable code.
  */

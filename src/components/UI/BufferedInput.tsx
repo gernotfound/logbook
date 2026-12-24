@@ -181,7 +181,7 @@ function useBufferedEditorDraft(
         try {
             writerIntentRaw.current = writeBufferedWriterIntent(
                 writerIntentName.current, session.owner, key, raw,
-                writerIntentRaw.current, session.consentGeneration,
+                writerIntentRaw.current,
                 writerIntentRaw.current === null ? writerParentReference(sourceIntent.current) : undefined,
             );
         } catch (error) {
@@ -193,13 +193,13 @@ function useBufferedEditorDraft(
             if (!(error instanceof BufferedWriterConsumedError)) throw error;
             const fresh = createBufferedWriterIntentName();
             const written = writeBufferedWriterIntent(
-                fresh, session.owner, key, raw, null, session.consentGeneration,
+                fresh, session.owner, key, raw, null,
             );
             writerIntentName.current = fresh;
             writerIntentRaw.current = written;
         }
         observedRaw.current = writeBufferedDraft(
-            key, session.owner, raw, session.consentGeneration, observedRaw.current,
+            key, session.owner, raw, observedRaw.current,
         );
         recoveryValue.current = raw;
         needsDeviceWrite.current = false;
@@ -219,22 +219,20 @@ function useBufferedEditorDraft(
                     }
                     assertIndependentWitnesses();
                     observedRaw.current = writeBufferedDraft(
-                        recoveryKey.current, session.owner, null,
-                        session.consentGeneration, observedRaw.current,
+                        recoveryKey.current, session.owner, null, observedRaw.current,
                     );
                     // Only after the parent confirms this value do we remove
                     // this editor's independent recovery witness. Any
                     // failure preserves the remaining witness for export.
                     if (writerIntentName.current && writerIntentRaw.current) {
                         clearBufferedWriterIntent(
-                            writerIntentName.current, session.owner,
-                            writerIntentRaw.current, session.consentGeneration,
+                            writerIntentName.current, session.owner, writerIntentRaw.current,
                         );
                         writerIntentRaw.current = null;
                     }
                     for (const ancestor of [...sourceLineage.current].reverse()) {
                         clearBufferedWriterIntent(
-                            ancestor.name, session.owner, ancestor.raw, session.consentGeneration,
+                            ancestor.name, session.owner, ancestor.raw,
                         );
                     }
                     sourceLineage.current = [];
@@ -263,12 +261,10 @@ function useBufferedEditorDraft(
             if (!session) throw new Error('Sessione della bozza non disponibile.');
             if (!isCurrentSession(session)) {
                 isDirty.current = false;
-                // Switching identities must not update a new owner's UI. A
-                // consent transition for the same owner, however, is a
-                // blocked recovery requiring an explicit warning.
+                // A replaced guest session must not update the new one. A
+                // consent transition, however, is a blocked recovery requiring an explicit warning.
                 const current = captureSession();
-                if (current.owner === session.owner
-                    && current.consentGeneration !== session.consentGeneration) {
+                if (current.consentMarker !== session.consentMarker) {
                     throw new Error('Consenso modificato: bozza workout precedente conservata.');
                 }
                 return;
@@ -328,7 +324,7 @@ function useBufferedEditorDraft(
     return { localValue, handleChange, flush, setFocused, editSession };
 }
 
-const LegacyBufferedInput = React.forwardRef<HTMLInputElement, BufferedInputProps>(
+const DraftBufferedInput = React.forwardRef<HTMLInputElement, BufferedInputProps>(
     ({ id, recoveryId, value, onChange, onBlur, onFocus, onKeyDown, type, inputMode, ...props }, ref) => {
         const workoutId = React.useContext(BufferedWorkoutScope);
         const { localValue, handleChange, flush, setFocused, editSession } = useBufferedEditorDraft(
@@ -387,7 +383,7 @@ const LegacyBufferedInput = React.forwardRef<HTMLInputElement, BufferedInputProp
 
 export const BufferedInput = React.forwardRef<HTMLInputElement, BufferedInputProps>((props, ref) => {
     const capture = React.useContext(DurableWorkoutEditScope);
-    if (!capture) return <LegacyBufferedInput {...props} ref={ref} />;
+    if (!capture) return <DraftBufferedInput {...props} ref={ref} />;
     const { recoveryId: _id, value, onChange, onKeyDown, onBlur, ...attributes } = props;
     return <input {...attributes} ref={ref} value={value ?? ''}
         onChange={event => {
@@ -407,7 +403,7 @@ interface BufferedTextareaProps extends Omit<React.TextareaHTMLAttributes<HTMLTe
     onChange: (value: string) => void;
 }
 
-const LegacyBufferedTextarea = React.forwardRef<HTMLTextAreaElement, BufferedTextareaProps>(
+const DraftBufferedTextarea = React.forwardRef<HTMLTextAreaElement, BufferedTextareaProps>(
     ({ id, value, onChange, onBlur, onFocus, ...props }, ref) => {
         const workoutId = React.useContext(BufferedWorkoutScope);
         const { localValue, handleChange, flush, setFocused, editSession } = useBufferedEditorDraft(
@@ -447,7 +443,7 @@ const LegacyBufferedTextarea = React.forwardRef<HTMLTextAreaElement, BufferedTex
 
 export const BufferedTextarea = React.forwardRef<HTMLTextAreaElement, BufferedTextareaProps>((props, ref) => {
     const capture = React.useContext(DurableWorkoutEditScope);
-    if (!capture) return <LegacyBufferedTextarea {...props} ref={ref} />;
+    if (!capture) return <DraftBufferedTextarea {...props} ref={ref} />;
     const { value, onChange, onBlur, ...attributes } = props;
     return <textarea {...attributes} ref={ref} value={value ?? ''}
         onChange={event => { if (capture()?.()) onChange(event.target.value); }}

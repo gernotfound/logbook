@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { filterMuscles } from '../../../hooks/trainingExercises/muscleSelection';
+import { searchMuscles } from '../../../lib/calc/workoutMuscleSearch';
 import { removeExerciseMuscle, toggleExerciseMuscle, type MuscleSelectionMode } from '../../../hooks/trainingExercises/exerciseMuscleEditor';
 import type { KindeExerciseDraft } from '../../../lib/auth/kindeCandidateExerciseDraft';
 import { MUSCLES, type MuscleDef } from '../../../lib/constants/muscles';
@@ -28,7 +28,7 @@ export function KindeExerciseEditor({ draft, library, isCurrent, onClose, onSave
     const [failed, setFailed] = useState(false);
     const [muscleSearch, setMuscleSearch] = useState('');
     const [selectionMode, setSelectionMode] = useState<MuscleSelectionMode>('primary');
-    const filteredMuscles = useMemo(() => filterMuscles(muscleSearch), [muscleSearch]);
+    const filteredMuscles = useMemo(() => searchMuscles(muscleSearch), [muscleSearch]);
     const showAlert = useDialogStore(state => state.showAlert);
     const showConfirm = useDialogStore(state => state.showConfirm);
     const { editingId, submitted } = draft.initial;

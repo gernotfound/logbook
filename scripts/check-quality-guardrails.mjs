@@ -224,7 +224,7 @@ const typeSafetyFlags = [
   'noFallthroughCasesInSwitch', 'noEmit', 'isolatedModules',
   'alwaysStrict', 'strictNullChecks', 'strictFunctionTypes', 'noUncheckedIndexedAccess',
 ];
-for (const path of ['tsconfig.json', 'tsconfig.m5-tests.json', 'tsconfig.m7-server.json']) {
+for (const path of ['tsconfig.json', 'tsconfig.m5-tests.json']) {
   const before = parseJsonc(readBase(path), 'main ' + path);
   const after = parseJsonc(readCurrent(path), 'candidate ' + path);
   if (!before || !after) continue;
@@ -327,7 +327,7 @@ if (oldPackage && newPackage) {
   const mandatoryScripts = [
     'build', 'lint', 'lint:a11y', 'lint:type-aware', 'lint:baseline',
     'test:ci-contract', 'test:typecheck-coverage', 'test:typecheck:m5',
-    'test:typecheck:m7', 'test:quality:m5', 'test:dead-code',
+    'test:quality:m5', 'test:dead-code',
     'test:repo-hygiene', 'test:no-skips', 'test:security-static',
     'test:e2e', 'test:domain-boundary:m8',
   ];

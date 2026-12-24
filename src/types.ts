@@ -447,15 +447,8 @@ export interface UserData {
 export type SyncResult =
     | { ok: true; status: 'synced' }
     | { ok: false; status: 'local-pending'; error: unknown }
-    | { ok: false; status: 'rejected'; error: unknown }
     | { ok: false; status: 'failed'; error: unknown };
 
-
-export type ResolveNutritionConflictInput = {
-    resolution: 'cloud' | 'local';
-    expectedUid: string;
-    expectedConflictFingerprint: string;
-};
 
 export type AppTab = 'home' | 'training' | 'nutrition' | 'data';
 export type TrainingSubTab = 'session' | 'planning' | 'routines' | 'exercises' | 'history';

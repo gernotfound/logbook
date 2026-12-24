@@ -3,10 +3,7 @@ import { del, get, set } from 'idb-keyval';
 import { describe, expect, it } from 'vitest';
 import { getArchiveRecord, updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { LocalCiphertextError } from '../../../src/lib/sync/secureArchiveCipher';
-import {
-    adoptReplicaCheckpoint, commitLocal, commitDomainOperations,
-    initializeLocal, readLocal, advanceLocalConsentRevisionIfClean,
-} from '../../../src/lib/sync/localRepository';
+import { commitLocal, commitDomainOperations, initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import {
     CURRENT_DATA_SCHEMA, CURRENT_LOCAL_ENVELOPE, CURRENT_SYNC_PROTOCOL,
     FutureVersionError, LegacyVersionError,
@@ -32,7 +29,7 @@ describe('durable owner-scoped journal: bootstrap and version fences', () => {
         await commitDomainOperations('user:a', { type: 'profile.patch', patch: { height: '171' } }, normalized.data);
         const changed = (await readLocal('user:a'))!;
         expect(changed.data.profile?.height).toBe('171');
-        expect(changed.pending.length).toBeGreaterThan(0);
+        expect(changed.revision).toBeGreaterThan(0);
     });
 
     it('writes independent current envelope/data/sync versions', async () => {
@@ -54,19 +51,19 @@ describe('durable owner-scoped journal: bootstrap and version fences', () => {
         await initializeLocal('guest', initial);
         await commitLocal('guest', data(180), initial);
         const durable = await readLocal('guest');
-        expect(durable?.pending).toEqual([]); // Guest operations have no cloud journal.
+        expect(durable?.pending).toEqual([]);
         await initializeLocal('guest', data(160));
         expect((await readLocal('guest'))?.data.profile?.height).toBe('180');
         expect((await readLocal('guest'))?.revision).toBe(durable?.revision);
     });
 
-    it('keeps an existing pending journal and owner metadata unchanged during competing bootstrap', async () => {
+    it('keeps an existing commit and owner metadata unchanged during competing bootstrap', async () => {
         await prepareOwnerVault('user:a');
         const initial = data(170);
         await initializeLocal('user:a', initial, ['2026-09']);
         await commitLocal('user:a', data(171), initial);
         const durable = await readLocal('user:a');
-        expect(durable?.pending.length).toBeGreaterThan(0);
+        expect(durable?.revision).toBeGreaterThan(0);
 
         await initializeLocal('user:a', data(199), ['2026-10']);
         expect(await readLocal('user:a')).toEqual(durable);
@@ -200,60 +197,12 @@ describe('durable owner-scoped journal: bootstrap and version fences', () => {
         expect(await get<string>(key)).toBe(original);
     });
 
-    it('preserves a pending journal and rejects stale session during consent revision adoption', async () => {
-        await prepareOwnerVault('user:a');
-        const original = data(170);
-        await initializeLocal('a', original);
-        await commitLocal('a', data(171), original);
-        const before = (await readLocal('a'))!;
-
-        expect(await advanceLocalConsentRevisionIfClean('a', 2)).toBe(false);
-        expect(await readLocal('a')).toEqual(before);
-
-        await expect(advanceLocalConsentRevisionIfClean('a', 2, () => false))
-            .rejects.toThrow('Sessione cambiata');
-        expect(await readLocal('a')).toEqual(before);
-    });
-
-    it('adopts a consent revision exactly once when the journal is clean', async () => {
-        await prepareOwnerVault('user:a');
-        await initializeLocal('a', data(170));
-        const before = (await readLocal('a'))!;
-
-        expect(await advanceLocalConsentRevisionIfClean('a', 2)).toBe(true);
-        const after = (await readLocal('a'))!;
-        expect(after.consentRevision).toBe(2);
-        expect(after.revision).toBe(before.revision + 1);
-        expect(after.data).toEqual(before.data);
-        expect(after.pending).toEqual([]);
-        expect(await advanceLocalConsentRevisionIfClean('a', 2)).toBe(true);
-        expect(await readLocal('a')).toEqual(after);
-    });
-
-
-    it('keeps pending sequence numbers when renewing the same replica', async () => {
-        await prepareOwnerVault('user:a');
-        await initializeLocal('a', data(170));
-        const now = Date.now();
-        const identity = { slot: 's00', replicaId: 'replica-a', generation: 1, checkpointAtMs: now, leaseUntilMs: now + 31_104_000_000 };
-        await adoptReplicaCheckpoint('a', { identity, baseSeq: 0 }, { clock: {}, syncMetaByDocument: {} });
-        await commitLocal('a', data(171), data(170));
-        await commitLocal('a', data(172), data(171));
-        const renewed = { ...identity, checkpointAtMs: now + 1000, leaseUntilMs: identity.leaseUntilMs + 1000 };
-        await adoptReplicaCheckpoint('a', { identity: renewed, baseSeq: 1 }, { clock: { remote: 3 }, syncMetaByDocument: {} });
-        const after = await readLocal('a');
-        expect(after?.actorSeq).toBe(2);
-        expect(after?.pending.map(operation => operation.seq)).toEqual([1, 2]);
-        expect(after?.clock).toMatchObject({ s00: 2, remote: 3 });
-        expect(after?.replica).toEqual(renewed);
-    });
-
     it('rejects a pending operation whose causal dot is not covered by its operation clock', async () => {
         await prepareOwnerVault('user:a');
-        await commitLocal('a', data(171), data(170));
+        const operations = await commitLocal('a', data(171), data(170));
         await updateArchiveRecord<any>('user:a', raw => ({
             ...raw,
-            pending: raw.pending.map((op: any, index: number) => index === 0 ? { ...op, clock: {} } : op),
+            pending: operations.map((op, index) => index === 0 ? { ...op, clock: {} } : op),
         }));
         const sealed = await get<string>('logbook:v2:user:a');
         await expect(readLocal('a')).rejects.toThrow();
@@ -291,5 +240,4 @@ describe('durable owner-scoped journal: bootstrap and version fences', () => {
         await expect(readLocal('a')).rejects.toThrow();
         expect(await get('logbook:v2:user:a')).toBe(sealed);
     });
-
 });

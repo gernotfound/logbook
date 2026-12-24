@@ -26,7 +26,7 @@ vi.mock('react-dom/client', () => ({
 describe('Storage bootstrap and owner integrity checks', () => {
   beforeEach(() => {
     localStorage.clear();
-    localStorage.setItem('logbook_authenticated_owner', 'user:test-user-id');
+    localStorage.setItem('logbook_authenticated_owner', 'guest');
     useAppStore.setState({
       userData: null,
       localWorkout: null,
@@ -60,7 +60,7 @@ describe('Storage bootstrap and owner integrity checks', () => {
     await initApp();
 
     expect(getSpy).not.toHaveBeenCalled();
-    expect('__INITIAL_USER_DATA__' in window).toBe(false);
+    expect(useAppStore.getState().userData).toBeNull();
     expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
     expect(useAppStore.getState().syncHealth).toBe('failed');
     expect(useAppStore.getState().saveError).toContain('Archivio del dispositivo non disponibile');
@@ -82,11 +82,11 @@ describe('Storage bootstrap and owner integrity checks', () => {
       customFoods: [],
       catalogOverrides: { exercises: {}, foods: {}, hiddenExerciseIds: [], hiddenFoodIds: [] }
     };
-    vi.spyOn(idbKeyval, 'get').mockImplementation(async key => key === 'logbook:v2:user:test-user-id' ? {
+    vi.spyOn(idbKeyval, 'get').mockImplementation(async key => key === 'logbook:v2:guest' ? {
       version: CURRENT_LOCAL_ENVELOPE,
       dataSchemaVersion: CURRENT_DATA_SCHEMA,
       syncProtocolVersion: CURRENT_SYNC_PROTOCOL,
-      owner: 'user:test-user-id',
+      owner: 'guest',
       actorId: 'actor', actorSeq: 0, clock: {}, data: validData, baseline: validData,
       pending: [], syncMetaByDocument: {}, completeMonths: [], revision: 0
     } : undefined);
@@ -94,9 +94,8 @@ describe('Storage bootstrap and owner integrity checks', () => {
 
     await initApp();
 
-    expect(ownerRead.mock.calls.some(([key]) => key === 'logbook:v2:user:test-user-id')).toBe(false);
+    expect(ownerRead.mock.calls.some(([key]) => key === 'logbook:v2:guest')).toBe(false);
     // Account has not verified this hint. The owner data is inaccessible here.
-    expect('__INITIAL_USER_DATA__' in window).toBe(false);
     expect(useAppStore.getState().userData).toBeNull();
     expect(getStorageMarker()).toBeNull();
   });
@@ -107,8 +106,8 @@ describe('Storage bootstrap and owner integrity checks', () => {
 
     await initApp();
 
-    expect('__INITIAL_USER_DATA__' in window).toBe(false);
-    expect(vi.mocked(idbKeyval.get).mock.calls.some(([key]) => key === 'logbook:v2:user:test-user-id')).toBe(false);
+    expect(useAppStore.getState().userData).toBeNull();
+    expect(vi.mocked(idbKeyval.get).mock.calls.some(([key]) => key === 'logbook:v2:guest')).toBe(false);
     expect(getStorageMarker()?.timestamp).toBe(1000);
     expect(useAppStore.getState().localPersistenceBlocked).toBe(false);
     expect(useAppStore.getState().syncHealth).toBe('synced');
@@ -118,12 +117,12 @@ describe('Storage bootstrap and owner integrity checks', () => {
   it('Flow 2b: account version cannot be inspected before verified authentication', async () => {
     vi.spyOn(idbKeyval, 'get').mockResolvedValue({
       version: CURRENT_LOCAL_ENVELOPE + 1,
-      ownerV2: 'user:test-user-id',
+      ownerV2: 'guest',
     } as any);
 
     await initApp();
 
-    expect('__INITIAL_USER_DATA__' in window).toBe(false);
+    expect(useAppStore.getState().userData).toBeNull();
     expect(useAppStore.getState().compatibilityStatus).toBe('ok');
     expect(useAppStore.getState().compatibilityError).toBeNull();
     expect(useAppStore.getState().localPersistenceBlocked).toBe(false);
@@ -146,7 +145,7 @@ describe('Storage bootstrap and owner integrity checks', () => {
     await initApp();
 
     expect(getSpy.mock.calls.some(([key]) => key === 'logbook:v2:guest')).toBe(true);
-    expect('__INITIAL_USER_DATA__' in window).toBe(false);
+    expect(useAppStore.getState().userData).toBeNull();
     expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
     expect(getStorageMarker(undefined, 'guest')?.timestamp).toBe(1000);
     expect(await idbKeyval.get('logbook:v2:guest')).toBe(corruptBytes);
@@ -183,7 +182,6 @@ describe('Storage bootstrap and owner integrity checks', () => {
     expect(isVaultUnlocked('guest')).toBe(true);
     expect(getSpy.mock.calls.some(([key]) => key === deviceVaultKeyId('guest'))).toBe(true);
     expect(getSpy.mock.calls.some(([key]) => key === archiveKey)).toBe(true);
-    expect('__INITIAL_USER_DATA__' in window).toBe(false);
     expect(useAppStore.getState().userData).toBeNull();
     expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
     expect(getStorageMarker(undefined, 'guest')?.timestamp).toBe(1000);
@@ -209,7 +207,7 @@ describe('Storage bootstrap and owner integrity checks', () => {
 
     await initApp();
 
-    expect('__INITIAL_USER_DATA__' in window).toBe(false);
+    expect(useAppStore.getState().userData).toBeNull();
     expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
     expect(localStorage.getItem(getStorageMarkerKey('guest'))).toBe(original);
     expect(await idbKeyval.get('logbook:v2:guest')).toBe(originalArchive);
@@ -277,9 +275,7 @@ describe('Storage bootstrap and owner integrity checks', () => {
 
     await initApp();
 
-    expect('__INITIAL_USER_DATA__' in window).toBe(false);
+    expect(useAppStore.getState().userData).toBeNull();
     expect(getStorageMarker()).toBeNull();
   });
-
-
 });

@@ -1,8 +1,7 @@
 import { z } from './zod';
 import type { UserData } from '../types';
 import { createDefaultNutritionPlanning } from './nutritionDefaults';
-import { isValidBusinessId, normalizeBusinessId } from './businessIdentity';
-import { parseDateInput } from './utils/date';
+import { normalizeBusinessId } from './businessIdentity';
 import { safeString } from './schemas/schema_utils';
 
 export * from './schemas/schema_utils';
@@ -126,88 +125,8 @@ export const UserDataSchema = z.object({
     return defaultUserDataFallback as any;
 }).default(defaultUserDataFallback as any);
 
-const isValidParsedId = isValidBusinessId;
-
 export const DomainParsers = {
-    // Oggetti singoli: fallback al default schema in caso di dato corrotto
-    parseProfile: (data: unknown) => {
-        return UserProfileSchema.parse(data);
-    },
-    parseActiveWorkout: (data: unknown) => {
-        return PersistedActiveWorkoutSchema.parse(data);
-    },
-    parseNutritionPlanning: (data: unknown) => {
-        if (data === null || data === undefined) return null;
-        return NutritionPlanningSchema.parse(data);
-    },
-    parseLegalConsent: (data: unknown) => {
-        if (data === null || data === undefined) return undefined;
-        return LegalConsentSchema.parse(data);
-    },
-    // Array: sanifica i singoli elementi con sub-schema fallbacks
-    parseHistory: (data: unknown) => {
-        return WorkoutHistorySchema.parse(data);
-    },
-    parseLibrary: (data: unknown) => {
-        if (!Array.isArray(data)) {
-            return [];
-        }
-        return data.map((item) => ExerciseSchema.parse(item)).filter(item => isValidParsedId(item.id));
-    },
-    parseCustomFoods: (data: unknown) => {
-        if (!Array.isArray(data)) {
-            return [];
-        }
-        return data.map((item) => FoodSchema.parse(item)).filter(item => isValidParsedId(item.id));
-    },
-    parseRoutines: (data: unknown) => {
-        if (!Array.isArray(data)) {
-            return [];
-        }
-        return data.map((item) => {
-            try {
-                return WorkoutRoutineSchema.parse(item);
-            } catch {
-                return { id: '', name: '', exercises: [] };
-            }
-        }).filter(item => isValidParsedId(item.id));
-    },
-    parseTrainingCycles: (data: unknown) => {
-        if (!Array.isArray(data)) {
-            return [];
-        }
-        return data.map((item) => TrainingCycleSchema.parse(item)).filter(item => isValidParsedId(item.id));
-    },
-    parseSupplements: (data: unknown) => {
-        if (!Array.isArray(data)) {
-            return [];
-        }
-        return data.map((item) => SupplementSchema.parse(item)).filter(item => isValidParsedId(item.id));
-    },
-    parseActivePains: (data: unknown) => {
-        if (!Array.isArray(data)) {
-            return [];
-        }
-        return data.filter((item): item is string => {
-            const isStr = typeof item === 'string' && item.trim().length > 0;
-            return isStr;
-        });
-    },
-    parseNutrition: (data: unknown) => {
-        if (!data || typeof data !== 'object' || Array.isArray(data)) {
-            return {};
-        }
-        const result: Record<string, z.infer<typeof NutritionDaySchema>> = {};
-        for (const [key, val] of Object.entries(data as Record<string, unknown>)) {
-            // The final authoritative gateway must reject invalid dates before
-            // a dynamic key such as "__proto__" can disappear into an object prototype.
-            if (parseDateInput(key) !== key) throw new Error(`Giornata nutrizione non valida: ${key}`);
-            const day = NutritionDaySchema.parse(val);
-            if (day.date !== key) throw new Error(`Giornata nutrizione incoerente: ${key}`);
-            Object.defineProperty(result, key, { value: day, enumerable: true, writable: true, configurable: true });
-        }
-        return result;
-    },
+    parseActiveWorkout: (data: unknown) => PersistedActiveWorkoutSchema.parse(data),
 };
 
 // ==========================================

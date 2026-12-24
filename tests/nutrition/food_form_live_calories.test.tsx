@@ -45,6 +45,16 @@ describe('CustomFoodForm — calories and edit lifecycle', () => {
         expect(kcal.value).toBe('165');
     });
 
+    it('empties the calories, instead of showing zero, when every macro is removed', () => {
+        renderFoodForm({ carbs: '10' });
+        fireEvent.change(screen.getByLabelText('Pro (g)'), { target: { value: '5' } });
+        for (const label of ['Carbo (g)', 'Pro (g)']) fireEvent.change(screen.getByLabelText(label), { target: { value: '' } });
+        expect((screen.getByLabelText('Kcal') as HTMLInputElement).value).toBe('');
+        const name = screen.getByDisplayValue('Test alimento');
+        fireEvent.change(name, { target: { value: 'Pasta' } });
+        expect((name as HTMLInputElement).value).toBe('Pasta');
+    });
+
     it('rounds the real form preview for mixed decimal macros', () => {
         renderFoodForm();
         fireEvent.change(screen.getByLabelText('Carbo (g)'), { target: { value: '33.5' } });

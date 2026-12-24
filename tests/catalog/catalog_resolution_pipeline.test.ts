@@ -10,12 +10,7 @@ import {
 
 } from '../../src/lib/catalog/catalogService';
 import {
-    resolveEffectiveExercises,
-    resolveEffectiveFoods,
-
-    mergeCatalogOverrides,
-    extractCustomExercisesAndOverrides,
-    extractCustomFoodsAndOverrides
+    resolveEffectiveExercises, resolveEffectiveFoods, extractCustomExercisesAndOverrides, extractCustomFoodsAndOverrides,
 } from '../../src/lib/catalog/deltaResolver';
 import type { CatalogExercise, CatalogFood, CatalogOverrides, Exercise, Food } from '../../src/types';
 
@@ -181,32 +176,6 @@ describe('Catalog Resolution Pipeline & Service Unit Tests (M1)', () => {
             expect(rice?.kcal).toBe(360);
             expect(rice?.brand).toBe('Scotti');
             expect(rice?.isCustom).toBe(false);
-        });
-    });
-
-    describe('4. Catalog Override Merge Contract', () => {
-        it('merges catalog overrides symmetrically without data loss', () => {
-            const a: CatalogOverrides = {
-                exercises: { ex1: { notes: 'Note A' } },
-                foods: { f1: { brand: 'Brand A' } },
-                hiddenExerciseIds: ['ex_hidden_1'],
-                hiddenFoodIds: ['f_hidden_1']
-            };
-
-            const b: CatalogOverrides = {
-                exercises: { ex2: { equipmentWeight: 10 } },
-                foods: { f2: { kcal: 200 } },
-                hiddenExerciseIds: ['ex_hidden_2'],
-                hiddenFoodIds: ['f_hidden_2']
-            };
-
-            const merged = mergeCatalogOverrides(a, b);
-            expect(merged.exercises?.ex1?.notes).toBe('Note A');
-            expect(merged.exercises?.ex2?.equipmentWeight).toBe(10);
-            expect(merged.foods?.f1?.brand).toBe('Brand A');
-            expect(merged.foods?.f2?.kcal).toBe(200);
-            expect(merged.hiddenExerciseIds).toEqual(expect.arrayContaining(['ex_hidden_1', 'ex_hidden_2']));
-            expect(merged.hiddenFoodIds).toEqual(expect.arrayContaining(['f_hidden_1', 'f_hidden_2']));
         });
     });
 

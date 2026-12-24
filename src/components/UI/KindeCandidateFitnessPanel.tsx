@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { ACCOUNT_FITNESS_PROTOCOL } from '../../lib/auth/accountFitnessProtocol';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateFitnessInterruptedError, useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
-import { CloudReplicaTransportError } from '../../lib/sync/cloudReplicaTransport';
 import BrandLoadingScreen from './BrandLoadingScreen';
 import KindeDiaryLoading from './KindeDiaryLoading';
 import { KindeCandidateHome } from '../Home/KindeCandidateHome';
@@ -20,7 +18,7 @@ import { KindeCandidateRoutines } from '../Training/KindeCandidateRoutines';
 import { KindeCandidateExercises } from '../Training/KindeCandidateExercises';
 import { KindeCandidateWorkout } from '../Training/KindeCandidateWorkout';
 import type { KindeWorkoutResumeHint } from '../../lib/auth/kindeWorkoutResumeHint';
-import { BottomNavContent } from './BottomNavContent';
+import BottomNav from './BottomNav';
 import type { SettingsSection } from '../Settings/SettingsNavigation';
 import { KindeCandidateSettings, type KindeAccountManagementSections } from './KindeCandidateSettings';
 import { KindeCandidateCsvPanel } from './KindeCandidateCsvPanel';
@@ -28,7 +26,6 @@ import { KindeCandidateSharePanel } from './KindeCandidateSharePanel';
 import SubNav from './SubNav';
 import { NUTRITION_TABS } from '../Nutrition/nutritionTabs';
 import type { NutritionSubTab } from '../../types';
-import type { KindeArchiveContinuity } from '../../lib/sync/kindeArchiveContinuity';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
 type KindeDiarySection = 'home' | 'training' | 'nutrition' | 'data';
@@ -61,7 +58,7 @@ export type KindeDiaryNavigation = {
 };
 
 /** Account diary is opened only after consent and archive verification. */
-export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary = false, startupTab, initialNavigation, initialEntryFailure, onNavigationChange, onPauseAutoOpen, onResumeAutoOpen, continuity, workoutResume }: {
+export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary = false, startupTab, initialNavigation, initialEntryFailure, onNavigationChange, onPauseAutoOpen, onResumeAutoOpen, workoutResume }: {
     session: Session;
     management: KindeAccountManagementSections;
     autoOpenDiary?: boolean;
@@ -71,12 +68,10 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     onNavigationChange?: (navigation: KindeDiaryNavigation) => void;
     onPauseAutoOpen?: (failure?: KindeDiaryEntryFailure) => void;
     onResumeAutoOpen?: () => void;
-    continuity?: KindeArchiveContinuity;
     workoutResume?: KindeWorkoutResumeHint;
 }) {
-    const realm = useKindeCandidateFitnessLifecycle({ session, enabled: !session.busy, continuity });
+    const realm = useKindeCandidateFitnessLifecycle({ session, enabled: !session.busy });
     const [failed, setFailed] = useState<false | KindeDiaryEntryFailure>(initialEntryFailure ?? false);
-    const onlineAccount = ACCOUNT_FITNESS_PROTOCOL === 4;
     const mounted = useRef(false);
     const openingInFlight = useRef(false);
     useLayoutEffect(() => {
@@ -164,7 +159,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
         }, error => {
             openingInFlight.current = false;
             if (!mounted.current || error instanceof KindeCandidateFitnessInterruptedError) return;
-            const failure: KindeDiaryEntryFailure = (error instanceof KindeCandidateBoundaryError || error instanceof CloudReplicaTransportError)
+            const failure: KindeDiaryEntryFailure = error instanceof KindeCandidateBoundaryError
                     && error.status === 429 ? 'rate-limited' : 'archive';
             setFailed(failure);
             // A real failure must survive a remount even if the realm
@@ -320,7 +315,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                                     onSelectMeals={() => changeNutritionTab('meals')}
                                     onSelectArchive={() => changeNutritionTab('archive')} />
                             </div>
-                            {(phase === 'ready' || (onlineAccount && (phase === 'opening' || phase === 'recheck-required'))) && <div id={`${nutritionId}-panel-planning`} role="tabpanel"
+                            {(phase === 'ready' || phase === 'opening' || phase === 'recheck-required') && <div id={`${nutritionId}-panel-planning`} role="tabpanel"
                                 aria-labelledby={`${nutritionId}-tab-planning`} className="nutrition-sub-view active"
                                 style={{ display: phase === 'ready' && nutritionTab === 'planning' ? 'block' : 'none' }}>
                                 <KindeCandidateNutritionPlanning realm={realm} isActive={!settingsOpen && section === 'nutrition' && nutritionTab === 'planning'} />
@@ -344,10 +339,9 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                                 style={{ display: phase === 'ready' && dataTab === 'biometry' ? 'block' : 'none' }}><KindeCandidateBiometry realm={realm} isActive={!settingsOpen && section === 'data' && dataTab === 'biometry'} /></div>
                         </div>
                     </>}
-                    {phase === 'ready' && <BottomNavContent
+                    {phase === 'ready' && <BottomNav
                         activeTab={settingsOpen ? 'home' : section}
-                        setActiveTab={selectMainSection}
-                        hasNutritionConflict={!!realm.state.snapshot.data.pendingConflicts?.nutritionPlanning} />}
+                        setActiveTab={selectMainSection} />}
                 </>
             )}
             {/* Account operations close the fitness realm while they work.

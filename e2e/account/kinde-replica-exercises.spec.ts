@@ -88,7 +88,9 @@ test('recovers a Kinde exercise draft and replicates its creation, edit and conf
         await draft.getByRole('button', { name: 'Salva', exact: true }).click();
         await expect.poll(() => firstCommitStatuses).toEqual([429]);
         await expect(first.getByRole('button', { name: 'Verifica salvataggio' })).toBeVisible();
-        expect(await first.evaluate(key => localStorage.getItem(key), sealedSlot)).toBeNull();
+        // An unverified save keeps its sealed draft; reopening the editor after
+        // the online check releases it.
+        expect(await first.evaluate(key => localStorage.getItem(key), sealedSlot)).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
         expect(receipts()).toBe(start);
 
         allowFirstCommit();

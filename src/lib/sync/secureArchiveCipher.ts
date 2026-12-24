@@ -1,4 +1,5 @@
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
+import { decodeBase64url, encodeBase64url } from './base64url';
 
 // Data-at-rest primitive, intentionally independent from the owner's lifecycle.
 // The caller MUST verify an unlocked owner session before passing in the data key.
@@ -28,29 +29,10 @@ const assertIdentity = (owner: string, key: string) => {
 const authenticatedContext = (owner: string, storageKey: string): Uint8Array =>
     encoder.encode(JSON.stringify(['thelogbook', 'local-storage', 1, owner, storageKey]));
 
-function base64url(bytes: Uint8Array): string {
-    let binary = '';
-    for (let i = 0; i < bytes.length; i += 16384) {
-        binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
-    }
-    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-}
-
 function unbase64url(value: string): Uint8Array {
-    if (!value || !/^[A-Za-z0-9_-]+$/.test(value) || value.length % 4 === 1) {
-        throw new LocalCiphertextError();
-    }
-    const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
-    let decoded: string;
-    try {
-        decoded = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '='));
-    } catch {
-        throw new LocalCiphertextError();
-    }
-    const out = new Uint8Array(decoded.length);
-    for (let i = 0; i < decoded.length; i++) out[i] = decoded.charCodeAt(i);
-    if (base64url(out) !== value) throw new LocalCiphertextError();
-    return out;
+    const bytes = decodeBase64url(value);
+    if (!bytes) throw new LocalCiphertextError();
+    return bytes;
 }
 
 export function sealLocalText(key: Uint8Array, owner: string, storageKey: string, value: string): string {
@@ -60,7 +42,7 @@ export function sealLocalText(key: Uint8Array, owner: string, storageKey: string
     if (plaintext.length > MAX_PLAINTEXT_BYTES) throw new Error('Record locale troppo grande');
     const nonce = crypto.getRandomValues(new Uint8Array(NONCE_BYTES));
     const ciphertext = xchacha20poly1305(key, nonce, authenticatedContext(owner, storageKey)).encrypt(plaintext);
-    return SEALED_LOCAL_PREFIX + base64url(nonce) + '.' + base64url(ciphertext);
+    return SEALED_LOCAL_PREFIX + encodeBase64url(nonce) + '.' + encodeBase64url(ciphertext);
 }
 
 function parseSealedLocalPayload(stored: string): { nonce: Uint8Array; ciphertext: Uint8Array } {

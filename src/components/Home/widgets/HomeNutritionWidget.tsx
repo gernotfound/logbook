@@ -9,7 +9,7 @@ interface HomeNutritionWidgetProps {
     onNavigate: (view: string) => void;
 }
 
-export const HomeNutritionWidget = ({
+const HomeNutritionWidget = ({
     kcalEaten = 0,
     kcalTarget = 0,
     carbs = 0,

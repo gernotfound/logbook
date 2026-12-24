@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    CURRENT_DATA_SCHEMA,
-    CURRENT_SYNC_PROTOCOL,
-    FutureVersionError,
-    LegacyVersionError,
-    assertCurrentVersion,
-    normalizeBackupRecord,
-    normalizeCloudDocument,
-    normalizeLocalEnvelopeRecord,
-    withCurrentDataSchema,
+    CURRENT_DATA_SCHEMA, CURRENT_SYNC_PROTOCOL, FutureVersionError, LegacyVersionError, assertCurrentVersion, normalizeBackupRecord, normalizeLocalEnvelopeRecord,
 } from '../../../src/lib/schemaEvolution';
 
 describe('Schema evolution current-format boundaries', () => {
@@ -30,15 +22,6 @@ describe('Schema evolution current-format boundaries', () => {
         expect(normalizedBackup).toEqual(backup);
         ((normalizedBackup.userData as { profile: { name: string } }).profile).name = 'edited';
         expect(backup.userData.profile.name).toBe('original');
-
-        const sync = { protocolVersion: CURRENT_SYNC_PROTOCOL, clock: { s00: 2 }, fields: {},
-            writer: { slot: 's00', replicaId: 'replica', generation: 1, seq: 2 } };
-        const cloud = { profile: { name: 'original' }, _schemaVersion: CURRENT_DATA_SCHEMA, _sync: sync };
-        const normalizedCloud = normalizeCloudDocument(cloud);
-        (normalizedCloud.business.profile as { name: string }).name = 'edited';
-        (normalizedCloud.sync as { clock: { s00: number } }).clock.s00 = 9;
-        expect(cloud.profile.name).toBe('original');
-        expect(sync.clock.s00).toBe(2);
     });
 
     it('rejects unsupported versions independently in local and backup containers', () => {
@@ -81,12 +64,6 @@ describe('Schema evolution current-format boundaries', () => {
 
     it('rejects pre-launch sync protocols instead of migrating them into the first real account baseline', () => {
         for (const protocolVersion of [1, 2]) {
-            expect(() => normalizeCloudDocument({
-                profile: { name: 'legacy' },
-                _schemaVersion: CURRENT_DATA_SCHEMA,
-                _sync: { protocolVersion, clock: {}, fields: {} },
-            })).toThrow(LegacyVersionError);
-
             expect(() => normalizeLocalEnvelopeRecord({
                 version: 5,
                 dataSchemaVersion: CURRENT_DATA_SCHEMA,
@@ -126,59 +103,5 @@ describe('Schema evolution current-format boundaries', () => {
         };
         expect(() => normalizeLocalEnvelopeRecord(obsolete)).toThrow(LegacyVersionError);
         expect(obsolete.version).toBe(4);
-    });
-
-    it('rejects persisted Documenti documents missing the current schema or sync markers', () => {
-        expect(() => normalizeCloudDocument({
-            profile: { name: 'A' },
-            _sync: { protocolVersion: CURRENT_SYNC_PROTOCOL, clock: {}, fields: {}, writer: { slot: 's00', replicaId: 'test-replica', generation: 1, seq: 0 } },
-        })).toThrow(LegacyVersionError);
-
-        expect(() => normalizeCloudDocument({
-            profile: { name: 'A' },
-            _schemaVersion: CURRENT_DATA_SCHEMA,
-        })).toThrow(LegacyVersionError);
-
-        expect(() => normalizeCloudDocument({
-            profile: { name: 'A' },
-            _schemaVersion: CURRENT_DATA_SCHEMA,
-            _sync: { protocolVersion: CURRENT_SYNC_PROTOCOL, clock: {}, fields: {} },
-        })).toThrow('writer obbligatorio');
-
-        expect(() => normalizeCloudDocument({
-            profile: { name: 'A' },
-            _schemaVersion: CURRENT_DATA_SCHEMA,
-            _sync: {
-                protocolVersion: CURRENT_SYNC_PROTOCOL,
-                clock: {},
-                fields: {},
-                writer: { slot: 's00', replicaId: 'test-replica', generation: 1, seq: 0, legacy: true },
-            },
-        })).toThrow('writer contiene campi non supportati');
-    });
-
-    it('refuses a future Documenti data schema before business data is consumed', () => {
-        expect(() => normalizeCloudDocument({
-            _schemaVersion: CURRENT_DATA_SCHEMA + 1,
-            profile: { name: 'future' },
-            _sync: { protocolVersion: CURRENT_SYNC_PROTOCOL, clock: {}, fields: {}, writer: { slot: 's00', replicaId: 'test-replica', generation: 1, seq: 0 } },
-        })).toThrow(FutureVersionError);
-    });
-
-    it('refuses a future sync protocol before semantic metadata is consumed', () => {
-        expect(() => normalizeCloudDocument({
-            profile: { name: 'future' },
-            _schemaVersion: CURRENT_DATA_SCHEMA,
-            _sync: { protocolVersion: CURRENT_SYNC_PROTOCOL + 1, clock: {}, fields: {} },
-        })).toThrow(FutureVersionError);
-    });
-
-    it('writes current schema and validates current sync protocol outside business data', () => {
-        expect(withCurrentDataSchema({ profile: { name: 'A' } }, { protocolVersion: CURRENT_SYNC_PROTOCOL, clock: {}, fields: {}, writer: { slot: 's00', replicaId: 'test-replica', generation: 1, seq: 0 } }))
-            .toEqual({
-                profile: { name: 'A' },
-                _schemaVersion: CURRENT_DATA_SCHEMA,
-                _sync: { protocolVersion: CURRENT_SYNC_PROTOCOL, clock: {}, fields: {}, writer: { slot: 's00', replicaId: 'test-replica', generation: 1, seq: 0 } },
-            });
     });
 });

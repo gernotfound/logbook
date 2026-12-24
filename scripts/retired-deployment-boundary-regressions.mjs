@@ -3,23 +3,9 @@ import { test } from 'node:test';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { inspectRetiredDeploymentSources, retiredDeploymentFiles, validateRetiredDeploymentSources } from './retired-deployment-boundary.mjs';
+import { inspectRetiredDeploymentSources } from './retired-deployment-boundary.mjs';
 
-void test('every retired deployment file is rejected independently', () => {
-  for (const path of retiredDeploymentFiles) {
-    assert.notDeepEqual(validateRetiredDeploymentSources([path], []), [], path);
-  }
-  assert.deepEqual(validateRetiredDeploymentSources([], []), []);
-});
-
-void test('native API Functions remain forbidden even in nested api directories', () => {
-  for (const path of ['account-deletion.ts', 'health-consent.mjs', 'nested/erasure.tsx', 'nested/cron.js']) {
-    assert.notDeepEqual(validateRetiredDeploymentSources([], [path]), [], path);
-  }
-  assert.notDeepEqual(validateRetiredDeploymentSources([], ['README.md']), [], 'even documentation must not recreate root api/');
-});
-
-void test('filesystem scanner detects nested legacy Function and restored manifest', () => {
+void test('filesystem scanner detects a restored root api namespace', () => {
   const root = mkdtempSync(join(tmpdir(), 'logbook-retired-provider-'));
   try {
     assert.deepEqual(inspectRetiredDeploymentSources(root), []);

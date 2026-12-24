@@ -1,7 +1,7 @@
 import { expect, test } from '../fixtures';
 import { loadKindeReplica, withKindeReplicaDevices } from './kindeReplicaFixture';
 
-test('recovers an interrupted online edit after a competing browser save and disconnect', async ({ browser }) => {
+test('never overwrites a newer save with an edit interrupted before it reached the server', async ({ browser }) => {
     await withKindeReplicaDevices(browser, async ({ first, second, receipts, firstCommitStatuses, allowFirstCommit }) => {
         expect(await first.evaluate(() => window.kindeReplicaFixture!.submit({
             type: 'profile.patch', patch: { height: '184' },
@@ -18,7 +18,7 @@ test('recovers an interrupted online edit after a competing browser save and dis
 
         expect(await second.evaluate(() => window.kindeReplicaFixture!.submit({
             type: 'profile.patch', patch: { neck: '37' },
-        }))).toEqual({ kind: 'cloud-acknowledged', operations: 1 });
+        }))).toEqual({ kind: 'cloud-acknowledged' });
         expect(await second.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile?.height)).toBeUndefined();
         expect(receipts()).toBe(1);
 
@@ -27,10 +27,18 @@ test('recovers an interrupted online edit after a competing browser save and dis
         await first.reload();
         expect(await first.evaluate(() => window.kindeReplicaFixture)).toBeUndefined();
         await loadKindeReplica(first);
-        const merged = { height: '184', neck: '37' };
-        expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile)).toMatchObject(merged);
-        expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile)).toMatchObject(merged);
-        expect(firstCommitStatuses).toEqual([429, 409, 200]);
+        // The verified online archive wins; the refused edit is not replayed.
+        const profile = await first.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile);
+        expect(profile).toMatchObject({ neck: '37' });
+        expect(profile?.height).toBeUndefined();
+        expect(firstCommitStatuses).toEqual([429]);
+        expect(receipts()).toBe(1);
+
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.submit({
+            type: 'profile.patch', patch: { height: '184' },
+        }))).toEqual({ kind: 'cloud-acknowledged' });
+        expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile))
+            .toMatchObject({ height: '184', neck: '37' });
         expect(receipts()).toBe(2);
     });
 });
@@ -97,7 +105,7 @@ test('does not recreate a meal deleted on another Kinde device before an edit', 
 
         await expect(first.evaluate(({ date, mealId }) => window.kindeReplicaFixture!.submit({
             type: 'nutrition-meal.edit', date, mealId, quantity: 60,
-        }), { date, mealId: meal.id })).rejects.toThrow('Alimento non più presente nella giornata');
+        }), { date, mealId: meal.id })).rejects.toThrow('nessun accesso ai dati autorizzato');
 
         expect(await first.evaluate(async date =>
             (await window.kindeReplicaFixture!.refresh()).data.nutrition?.[date]?.meals ?? [], date)).toEqual([]);
@@ -106,70 +114,32 @@ test('does not recreate a meal deleted on another Kinde device before an edit', 
     });
 });
 
-test('resumes a sealed Kinde edit after reload and another browser commit', async ({ browser }) => {
-    await withKindeReplicaDevices(browser, async ({ first, second, receipts, firstCommitStatuses, allowFirstCommit }) => {
-        expect(await first.evaluate(() => window.kindeReplicaFixture!.submit({
+test('refuses an edit when another device saves first, then accepts it on the refreshed archive', async ({ browser }) => {
+    await withKindeReplicaDevices(browser, async ({
+        first, second, receipts, firstCommitStatuses, allowFirstCommit, beforeFirstDocumentRead,
+    }) => {
+        allowFirstCommit();
+        beforeFirstDocumentRead(async () => {
+            expect(firstCommitStatuses).toEqual([]);
+            expect(await second.evaluate(() => window.kindeReplicaFixture!.submit({
+                type: 'profile.patch', patch: { neck: '37' },
+            }))).toEqual({ kind: 'cloud-acknowledged' });
+        });
+        await expect(first.evaluate(() => window.kindeReplicaFixture!.submit({
             type: 'profile.patch', patch: { height: '183' },
-        }))).toEqual({ kind: 'local-pending', pendingCount: 1 });
-        expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot())).toBeNull();
-        expect(receipts()).toBe(0);
-
-        await first.reload();
-        expect(await first.evaluate(() => window.kindeReplicaFixture)).toBeUndefined();
-        expect(await second.evaluate(() => window.kindeReplicaFixture!.submit({
-            type: 'profile.patch', patch: { neck: '37' },
-        }))).toEqual({ kind: 'cloud-acknowledged', operations: 1 });
-        expect(await second.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile?.height)).toBeUndefined();
+        }))).rejects.toThrow();
+        expect(firstCommitStatuses).toEqual([]);
         expect(receipts()).toBe(1);
 
-        allowFirstCommit();
-        await loadKindeReplica(first);
-        const merged = { height: '183', neck: '37' };
-        expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile)).toMatchObject(merged);
-        expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile)).toMatchObject(merged);
-        expect(firstCommitStatuses).toEqual([429, 409, 200]);
+        const refreshed = await first.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile);
+        expect(refreshed).toMatchObject({ neck: '37' });
+        expect(refreshed?.height).toBeUndefined();
+        expect(await first.evaluate(() => window.kindeReplicaFixture!.submit({
+            type: 'profile.patch', patch: { height: '183' },
+        }))).toEqual({ kind: 'cloud-acknowledged' });
+        expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile))
+            .toMatchObject({ height: '183', neck: '37' });
+        expect(firstCommitStatuses).toEqual([200]);
         expect(receipts()).toBe(2);
     });
 });
-
-for (const concurrentWrites of [1, 2]) {
-    test(`handles ${concurrentWrites} competing D1 writes before the first profile stages a batch`, async ({ browser }) => {
-        await withKindeReplicaDevices(browser, async ({
-            first, second, receipts, firstCommitStatuses, allowFirstCommit, beforeFirstDocumentRead,
-        }) => {
-            allowFirstCommit();
-            const peerPatches = [{ neck: '37' }, { waist: '91' }].slice(0, concurrentWrites);
-            for (const [index, patch] of peerPatches.entries()) {
-                beforeFirstDocumentRead(async () => {
-                    expect(receipts()).toBe(index);
-                    expect(firstCommitStatuses).toEqual([]);
-                    const saved = await second.evaluate(input => window.kindeReplicaFixture!.submit({
-                        type: 'profile.patch', patch: input,
-                    }), patch);
-                    expect(saved).toEqual({ kind: 'cloud-acknowledged', operations: 1 });
-                    expect(receipts()).toBe(index + 1);
-                });
-            }
-
-            const outcome = await first.evaluate(() => window.kindeReplicaFixture!.submit({
-                type: 'profile.patch', patch: { height: '183' },
-            }));
-            const merged = Object.assign({ height: '183' }, ...peerPatches);
-            if (concurrentWrites === 1) {
-                expect(outcome).toEqual({ kind: 'cloud-acknowledged', operations: 1 });
-                expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile)).toMatchObject(merged);
-            } else {
-                expect(outcome).toEqual({ kind: 'local-pending', pendingCount: 1 });
-                expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot())).toBeNull();
-                expect(firstCommitStatuses).toEqual([]);
-                expect(receipts()).toBe(concurrentWrites);
-                await first.reload();
-                await loadKindeReplica(first);
-                expect(await first.evaluate(() => window.kindeReplicaFixture!.snapshot()?.data.profile)).toMatchObject(merged);
-            }
-            expect(await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.profile)).toMatchObject(merged);
-            expect(firstCommitStatuses).toEqual([200]);
-            expect(receipts()).toBe(concurrentWrites + 1);
-        });
-    });
-}

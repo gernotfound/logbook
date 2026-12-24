@@ -1,9 +1,7 @@
-import React from 'react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { BufferedWorkoutScope } from '../../../src/components/UI/bufferedWorkoutScope';
 import type { WorkoutSession } from '../../../src/types';
-import { captureSession } from '../../../src/lib/sync/session';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { localStorageMock } from '../../setup';
 import { field, initialGetItem, initialSetItem } from './bufferedRecoveryFixtures';
@@ -28,8 +26,6 @@ export function setupBufferedWriterEvidence(kind: 'input' | 'textarea') {
             localPersistenceBlocked: false, syncHealth: 'synced',
             syncPresentation: 'normal', saveError: null,
         });
-        const owner = captureSession().owner;
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
     });
     afterEach(() => {
         useAppStore.setState({ localWorkout: null });

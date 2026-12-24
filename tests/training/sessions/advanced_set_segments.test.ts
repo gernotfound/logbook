@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { canRepresentSetAsRoutinePlan, getRoutineSetPlan, getSetTechnique } from '../../../src/lib/advancedSets';
-import { assertCloudBusinessPreserved } from '../../../src/lib/sync/cloudBusinessIntegrity';
 import { calculateSetVolume } from '../../../src/lib/calc/workout';
-import { buildRoutineWorkout, prepareHistoricalWorkoutForEditing } from '../../../src/hooks/workout/workoutSessionPreparation';
+import { buildRoutineWorkout, prepareHistoricalWorkoutForEditing } from '../../../src/lib/workoutSessionPreparation';
 import type { UserData, WorkoutRoutine, WorkoutSession } from '../../../src/types';
 
 const runtime = (() => {
@@ -43,29 +42,6 @@ describe('advanced set segments', () => {
         expect(set.segments?.[0]).toMatchObject({ id: 'seg-1', technique: 'isometry', time: '20' });
         expect(set).not.toHaveProperty('dropsets');
         expect(set).not.toHaveProperty('isometrics');
-    });
-
-    it('excludes pre-launch arrays without adopting them as segments or mutating the input', () => {
-        const source = { id: 'old-set', kg: '100', reps: '8',
-            dropsets: [{ id: 'drop-1', kg: '80', reps: '5' }],
-            isometrics: [{ id: 'iso-1', kg: '30', time: '10' }],
-            futureField: 'preserved',
-        };
-        const snapshot = structuredClone(source);
-        const parsed = UserDataSchema.parse({ history: [{ id: 'old-workout',
-            exercises: [{ exId: 'bench', sets: [source] }],
-        }] }) as UserData;
-        const set = parsed.history![0].exercises[0].sets[0];
-        expect(set).not.toHaveProperty('dropsets');
-        expect(set).not.toHaveProperty('isometrics');
-        expect(set.segments).toBeUndefined();
-        expect(set).toHaveProperty('futureField', 'preserved');
-        expect(getSetTechnique(set)).toBe('straight');
-        expect(source).toEqual(snapshot);
-        expect(() => assertCloudBusinessPreserved('history_months/2026-09',
-            { 'old-workout': { id: 'old-workout', exercises: [{ exId: 'bench', sets: [source] }] } },
-            { 'old-workout': parsed.history![0] },
-        )).toThrow('sincronizzazione bloccata');
     });
 
     it('keeps segment persistence limited to the supported structure', () => {

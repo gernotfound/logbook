@@ -1,6 +1,6 @@
 # CF-01 / ADR-1 — identità stabile del proprietario Kinde
 
-**Stato:** ADR-1 adottata per la baseline Workers/D1; [CF-01 #1055](https://github.com/gernotfound/logbook/issues/1055) è **chiusa nel perimetro architetturale**, con ADR-1…4 completate. Non autorizza fitness pubblico né prova Kinde/Workers/D1 live. **Ambito:** mapping dell'identità, namespace e cancellazione account; le prove residue di implementazione, runtime e accettazione restano nella [#1063](https://github.com/gernotfound/logbook/issues/1063).
+**Stato:** ADR-1 adottata per la baseline Workers/D1; [CF-01 #1055](https://github.com/gernotfound/logbook/issues/1055) è **chiusa nel perimetro architetturale**, con ADR-1…4 completate. Non autorizza fitness pubblico né prova Kinde/Workers/D1 live. **Ambito:** mapping dell'identità, namespace e cancellazione account; le prove residue di implementazione, runtime e accettazione restano nei [lavori ancora aperti](../operations/current-guide.md#lavori-ancora-aperti).
 
 **Fonti del contratto:** [AGENTS](../../AGENTS.md), [ciclo account](../../.agents/rules/account-lifecycle.md), [archivio cifrato](../../.agents/rules/secure-storage.md), [consenso salute](../../.agents/rules/health-consent.md). Questo documento descrive una scelta tecnica verificabile nel codice; lo stato di D1, Kinde e del browser va rilevato separatamente al momento dell'uso.
 
@@ -46,7 +46,7 @@ Le chiavi mantengono confini distinti: vault/DEK casuale per dispositivo; ADK ca
 - **UID random creato in un mapping separato:** possibile ma richiederebbe una seconda associazione atomica e una sua ricostruzione durabile per erasure. Nel fresh start corrente non aggiunge un beneficio dimostrato rispetto al digest derivato dopo la verifica della coppia firmata.
 - **Subject Kinde in chiaro come UID:** esporrebbe inutilmente l'identificatore provider nei namespace e nei protocolli applicativi.
 
-La resistenza alle collisioni di SHA-256 non è una prova matematica di impossibilità: l'unicità nel database è imposta dalla chiave primaria, mentre l'identità della coppia rimane affidata alla verifica Kinde. Un soggetto compromesso presso l'identity provider, XSS o accesso alla KEK sono minacce differenti, non mitigate dal solo hash. Il modello di linking, le prove tenant (email/password, Google, reset, cambio email, reauth), l'erasure, KEK/ADK e Recovery richiedono ancora evidenze distinte, raccolte nel [piano unico #1063](https://github.com/gernotfound/logbook/issues/1063).
+La resistenza alle collisioni di SHA-256 non è una prova matematica di impossibilità: l'unicità nel database è imposta dalla chiave primaria, mentre l'identità della coppia rimane affidata alla verifica Kinde. Un soggetto compromesso presso l'identity provider, XSS o accesso alla KEK sono minacce differenti, non mitigate dal solo hash. Il modello di linking, le prove tenant (email/password, Google, reset, cambio email, reauth), l'erasure, KEK/ADK e Recovery richiedono ancora evidenze distinte, raccolte nei [lavori ancora aperti](../operations/current-guide.md#lavori-ancora-aperti).
 
 ## Evidenze riproducibili e limite
 
@@ -54,4 +54,4 @@ La resistenza alle collisioni di SHA-256 non è una prova matematica di impossib
 - **Regressioni:** `tests/cloudflare/cf03-kinde-login-proof.node.mjs`, `cf03-guest-registration-0023-migration.node.mjs`, `cf03-guest-registration-recovery.node.mjs` e `cf06-kinde-erasure-target.node.mjs` coprono firma/nonce, subject e tenant distinti, nuovo principal vincolato all'intento, ripresa del callback, provisioning concorrente, stato disabled/deleted, lost ACK, sigillo e cancellazione con fence. I test sintetici non sostituiscono il browser, il tenant e il database remoto.
 - **Non attestato qui:** mapping di account Kinde reali dopo eventuale linking, custodia/restore KEK, completamento della cancellazione nel provider, comportamento Safari/iOS, applicazione di tutte le migrazioni isolate e GO del prodotto.
 
-L'ADR definisce **come nominare il proprietario**. Le altre ADR di [#1055](https://github.com/gernotfound/logbook/issues/1055) sono **concluse come decisioni architetturali**; non sono prove di accesso salute, cancellazione o GO Production, che restano nelle issue CF-03/05/06/09.
+L'ADR definisce **come nominare il proprietario**. Le altre ADR di [#1055](https://github.com/gernotfound/logbook/issues/1055) sono **concluse come decisioni architetturali**; non sono prove di accesso salute, cancellazione o GO Production, che restano nei [lavori ancora aperti](../operations/current-guide.md#lavori-ancora-aperti).

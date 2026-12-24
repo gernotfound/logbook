@@ -5,7 +5,6 @@ import { ensureLocalVaultReady } from './lib/sync/secureArchiveUnlockFlow'
 import { readBrowserValueStrict } from './lib/sync/browserStorage'
 import { captureSession, GUEST_REVOCATION_KEY, isActiveGuestSession, isCurrentSession } from './lib/sync/session'
 import { isVaultUnlocked } from './lib/sync/secureArchiveSession'
-import { readAuthenticatedOwnerHint } from './lib/sync/authOwnerHint'
 import { useAppStore } from './store/useAppStore'
 import { parseInitialUserData } from './store/slices/createDataSlice'
 import { initializeAppearance } from './store/useAppearanceStore'
@@ -94,10 +93,7 @@ export async function initializeApp(app: ReactNode): Promise<void> {
   let readError: unknown = null;
 
   try {
-    // A persisted owner hint is not a Kinde session or a fitness grant.
-    // Only an explicit future account lifecycle may unlock its owner vault;
-    // this cold boot remains guest-only and never adopts a stale account.
-    if (!isGuest) readAuthenticatedOwnerHint(); // strict validation only
+    // This cold boot is guest-only: accounts are opened by their own realm.
     bootstrapOwner = isGuest ? 'guest' : null;
     if (bootstrapOwner) {
       bootstrapGuestSession = captureSession();
@@ -106,7 +102,7 @@ export async function initializeApp(app: ReactNode): Promise<void> {
       }
     }
   } catch (error) {
-    console.warn('Bootstrap bloccato: owner autenticato locale non leggibile.', error);
+    console.warn('Bootstrap bloccato: sessione ospite non leggibile.', error);
     renderStorageUnavailable(rootElement);
     return;
   }
@@ -183,22 +179,22 @@ export async function initializeApp(app: ReactNode): Promise<void> {
     }
 
     if (status === 'valid' && cached) {
-      cached = {
-        ...cached,
+      // Only the lists merged with the catalog are new: the rest of the archive
+      // was validated by readLocal() and must not be parsed again at startup.
+      const effective = parseInitialUserData({
         library: resolveEffectiveExercises(catalog.exercises, cached.library || [], cached.catalogOverrides),
         customFoods: resolveEffectiveFoods(catalog.foods, cached.customFoods || [], cached.catalogOverrides),
-      };
-      
-      // Yield al main thread per garantire che il browser disegni la splash HTML
-      // prima che Zod congeli il thread con la validazione sincrona massiva
+      });
+
+      // Yield so the browser can paint the HTML splash before React mounts.
       await new Promise(resolve => setTimeout(resolve, 0));
-      
+
       assertBootstrapGuestCurrent();
-      const initialData = parseInitialUserData(cached);
-      if (!initialData) {
+      if (!effective) {
         renderStorageUnavailable(rootElement);
         return;
       }
+      const initialData = { ...cached, library: effective.library, customFoods: effective.customFoods };
       if (!useAppStore.getState().userData) {
         useAppStore.setState({ userData: initialData, dataOwner: bootstrapOwner });
       }

@@ -11,7 +11,7 @@ import {
 import { normalizeBusinessId } from '../businessIdentity';
 import { hasValidCycleWriteFrequencies, isBoundedCycleCount, MAX_EDITABLE_CYCLE_WEEKS, MAX_CYCLE_SESSIONS_PER_WEEK } from '../calc/cycleLimits';
 
-export const ExerciseSetSchema = z.object({
+const ExerciseSetSchema = z.object({
     weight: safeString(''),
     reps: safeString(''),
     time: safeOptionalString(),
@@ -33,8 +33,6 @@ export const ExerciseSchema = z.object({
 }).passthrough().catch(() => {
     return { id: '', name: '', setsCount: 0, muscles: [], secondaryMuscles: [], sets: [] };
 }).default({ id: '', name: '', setsCount: 0, muscles: [], secondaryMuscles: [], sets: [] });
-
-export const ExerciseLibraryItemSchema = ExerciseSchema;
 
 const SetTechniqueSchema = z.enum(['straight', 'dropset', 'rest_pause', 'cluster', 'rep_match', 'diminishing']);
 const SetTargetSchema = z.object({
@@ -99,8 +97,6 @@ export const WorkoutRoutineSchema = z.object({
     return { id: '', name: '', exercises: [] };
 }).default({ id: '', name: '', exercises: [] });
 
-export const RoutineSchema = WorkoutRoutineSchema;
-
 const SessionSetSegmentSchema = z.object({
     id: z.string().trim().min(1).max(160).refine(id => normalizeBusinessId(id) !== null, 'Identificativo segmento non valido'),
     kg: safeString(''),
@@ -141,7 +137,7 @@ export const SessionExerciseSetSchema = z.object({
     executionMode: z.enum(['standard', 'stop_reps']).optional().catch(undefined),
     segments: z.unknown().transform(sanitizeSetSegments).optional().catch(undefined),
     target: SetTargetSchema.optional().catch(undefined),
-}).passthrough().transform(({ dropsets: _dropsets, isometrics: _isometrics, ...set }) => {
+}).passthrough().transform(set => {
     if (set.rir !== undefined) return set;
     const { rir: _rir, ...withoutRir } = set;
     return withoutRir;
@@ -197,7 +193,7 @@ export const WorkoutSessionSchema = z.object({
     isEditingHistory: safeOptionalBoolean(),
     originalHistoryId: safeOptionalString(),
     pains: z.array(safeString('')).optional().catch([]).default([]),
-}).passthrough().transform(({ endTime: _retiredEndTime, ...session }) => session).catch(() => {
+}).passthrough().catch(() => {
     return { exercises: [], pains: [] };
 }).default({ exercises: [], pains: [] });
 

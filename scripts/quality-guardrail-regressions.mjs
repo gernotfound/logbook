@@ -45,7 +45,6 @@ function fixture(t) {
   });
   save(root, 'tsconfig.json', { compilerOptions: { strict: true, noEmit: true } });
   save(root, 'tsconfig.m5-tests.json', { extends: './tsconfig.json', compilerOptions: { noEmit: true } });
-  save(root, 'tsconfig.m7-server.json', { compilerOptions: { strict: true, noEmit: true } });
   save(root, 'src/App.tsx', 'export const safe = true;\n');
   const scripts = {
     build: 'tsc --noEmit && vite build',
@@ -56,7 +55,6 @@ function fixture(t) {
     'test:ci-contract': 'node scripts/check-ci-contract.mjs',
     'test:typecheck-coverage': 'node scripts/check-typecheck-coverage.mjs',
     'test:typecheck:m5': 'tsc --noEmit -p tsconfig.m5-tests.json',
-    'test:typecheck:m7': 'tsc --noEmit -p tsconfig.m7-server.json',
     'test:quality:m5': 'node scripts/check-m5-test-quality.mjs',
     'test:dead-code': 'knip',
     'test:repo-hygiene': 'node scripts/check-repo-hygiene.mjs',
@@ -430,8 +428,8 @@ await test('blocks weakening existing rule options without a policy review', t =
 
 await test('blocks noCheck even when strict and noEmit remain true', t => {
   const ctx = fixture(t);
-  save(ctx.root, 'tsconfig.m7-server.json', {
-    compilerOptions: { strict: true, noEmit: true, noCheck: true },
+  save(ctx.root, 'tsconfig.m5-tests.json', {
+    extends: './tsconfig.json', compilerOptions: { noEmit: true, noCheck: true },
   });
   commit(ctx.root);
   mustFail(run(ctx), /full checking disabled by noCheck/);

@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import RecoveryBentoCard from '../../../src/components/Home/widgets/RecoveryBentoCard';
-import { Logic } from '../../../src/lib/logic';
+import { getMuscleName } from '../../../src/lib/calc/muscleNames';
+import { searchMuscles } from '../../../src/lib/calc/workoutMuscleSearch';
 
 afterEach(cleanup);
 
 describe('recovery card extracted controls', () => {
     it('connects disclosure to its pain list and keeps the selected muscle action', () => {
-        const muscle = Logic.searchMuscles('pettorali', 8)[0];
+        const muscle = searchMuscles('pettorali', 8)[0];
         expect(muscle).toBeDefined();
         const onTogglePain = vi.fn();
         render(<RecoveryBentoCard
@@ -25,13 +26,13 @@ describe('recovery card extracted controls', () => {
         expect(toggle.getAttribute('aria-expanded')).toBe('true');
         expect(panel?.getAttribute('aria-hidden')).toBe('false');
 
-        const remove = screen.getByRole('button', { name: `Rimuovi dolore ${Logic.getMuscleName(muscle.id)}` });
+        const remove = screen.getByRole('button', { name: `Rimuovi dolore ${getMuscleName(muscle.id)}` });
         fireEvent.click(remove);
         expect(onTogglePain).toHaveBeenCalledExactlyOnceWith(muscle.id);
     });
 
     it('preserves search during same-state rerenders but clears it when all pains disappear', () => {
-        const muscle = Logic.searchMuscles('pettorali', 8)[0];
+        const muscle = searchMuscles('pettorali', 8)[0];
         expect(muscle).toBeDefined();
         const props = { activePains: [muscle.id], painColors: {}, onTogglePain: vi.fn() };
         const view = render(<RecoveryBentoCard {...props} />);
@@ -51,7 +52,7 @@ describe('recovery card extracted controls', () => {
     });
 
     it('retains an explicit clear action in the search while pains are selected', () => {
-        const muscle = Logic.searchMuscles('pettorali', 8)[0];
+        const muscle = searchMuscles('pettorali', 8)[0];
         const onTogglePain = vi.fn();
         render(<RecoveryBentoCard activePains={[muscle.id]} painColors={{}} onTogglePain={onTogglePain} />);
         const search = screen.getByRole('textbox', { name: 'Cerca muscolo dolorante' });

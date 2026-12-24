@@ -12,7 +12,7 @@ test('guest network observer detects private routes and unlisted external hosts'
   expect(forbiddenGuestRequest('https://login.kinde.com/', origin)).toBe(true);
   expect(forbiddenGuestRequest(origin + '/assets/index.js', origin)).toBe(false);
   expect(forbiddenGuestRequest(origin + '/src/lib/appCheck.ts', origin)).toBe(true);
-  expect(forbiddenGuestRequest(origin + '/tests/fixtures/accountReplica/accountClient.ts', origin)).toBe(true);
+  expect(forbiddenGuestRequest(origin + '/tests/fixtures/accountClient.ts', origin)).toBe(true);
   expect(forbiddenGuestRequest(origin + '/', origin)).toBe(false);
 });
 

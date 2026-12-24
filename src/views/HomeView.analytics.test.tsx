@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { screen, fireEvent, waitFor, within } from '@testing-library/react';
 import HomeView from '../components/Home/HomeView';
-import { renderWithAuthenticatedTestOwner } from '../../tests/setup';
+import { renderWithReadyGuest } from '../../tests/setup';
 import type { WorkoutSession, NutritionDay, Exercise } from '../types';
 import { getLocalDateString, shiftDateString } from '../lib/utils/date';
 
@@ -79,7 +79,7 @@ describe('HomeView Analytics Dashboard Integration Suite (src/views/HomeView.ana
     // Timeout increased to 15000ms: Chart.js rendering within JSDom is extremely CPU-bound.
     // Under full CI parallelization, React layout effect and canvas painting exceed the 5000ms limit.
     it('renders WeeklyVolumeChart card within HomeView with sentence case header', async () => {
-        renderWithAuthenticatedTestOwner(<HomeView onNavigate={() => {}} />, {
+        renderWithReadyGuest(<HomeView onNavigate={() => {}} />, {
             userData: mockUserData
         });
 
@@ -88,7 +88,7 @@ describe('HomeView Analytics Dashboard Integration Suite (src/views/HomeView.ana
     }, 15000);
 
     it('renders VolumeCaloriesCorrelationChart card within HomeView with sentence case header', async () => {
-        renderWithAuthenticatedTestOwner(<HomeView onNavigate={() => {}} />, {
+        renderWithReadyGuest(<HomeView onNavigate={() => {}} />, {
             userData: mockUserData
         });
 
@@ -97,7 +97,7 @@ describe('HomeView Analytics Dashboard Integration Suite (src/views/HomeView.ana
     });
 
     it('updates selected weeks on the weekly volume chart', async () => {
-        renderWithAuthenticatedTestOwner(<HomeView onNavigate={() => {}} />, { userData: mockUserData });
+        renderWithReadyGuest(<HomeView onNavigate={() => {}} />, { userData: mockUserData });
 
         await screen.findByText('Volume di allenamento settimanale', {}, { timeout: 10000 });
         await waitFor(() => expect(document.getElementById('weekly-volume-chart-card')?.getAttribute('aria-busy')).toBe('false'), { timeout: 10000 });
@@ -116,7 +116,7 @@ describe('HomeView Analytics Dashboard Integration Suite (src/views/HomeView.ana
     });
 
     it('updates selected weeks on the volume/calories correlation chart', async () => {
-        renderWithAuthenticatedTestOwner(<HomeView onNavigate={() => {}} />, { userData: mockUserData });
+        renderWithReadyGuest(<HomeView onNavigate={() => {}} />, { userData: mockUserData });
 
         await screen.findByText('Correlazione volume vs calorie', {}, { timeout: 10000 });
         await waitFor(() => expect(document.getElementById('volume-calories-correlation-card')?.getAttribute('aria-busy')).toBe('false'), { timeout: 10000 });
@@ -131,7 +131,7 @@ describe('HomeView Analytics Dashboard Integration Suite (src/views/HomeView.ana
     });
 
     it('displays empty state fallback in Italian sentence case when history is empty', async () => {
-        renderWithAuthenticatedTestOwner(<HomeView onNavigate={() => {}} />, {
+        renderWithReadyGuest(<HomeView onNavigate={() => {}} />, {
             userData: {
                 ...mockUserData,
                 history: []
@@ -145,7 +145,7 @@ describe('HomeView Analytics Dashboard Integration Suite (src/views/HomeView.ana
     });
 
     it('displays empty state fallback in Italian sentence case when nutrition is empty', async () => {
-        renderWithAuthenticatedTestOwner(<HomeView onNavigate={() => {}} />, {
+        renderWithReadyGuest(<HomeView onNavigate={() => {}} />, {
             userData: {
                 ...mockUserData,
                 nutrition: {}
@@ -159,7 +159,7 @@ describe('HomeView Analytics Dashboard Integration Suite (src/views/HomeView.ana
     });
 
     it('renders correlation insight text in Italian sentence case for progressive overload data', async () => {
-        renderWithAuthenticatedTestOwner(<HomeView onNavigate={() => {}} />, {
+        renderWithReadyGuest(<HomeView onNavigate={() => {}} />, {
             userData: mockUserData
         });
 
@@ -168,7 +168,7 @@ describe('HomeView Analytics Dashboard Integration Suite (src/views/HomeView.ana
     }, 15000);
 
     it('maintains non-interference with existing HomeView widgets and dashboard cards', async () => {
-        renderWithAuthenticatedTestOwner(<HomeView onNavigate={() => {}} />, {
+        renderWithReadyGuest(<HomeView onNavigate={() => {}} />, {
             userData: mockUserData
         });
 

@@ -5,7 +5,6 @@ import {
 } from './kindeCandidateClient';
 import { isKindeSessionDeadlineCurrent, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
 import { getCachedCatalog } from '../catalog/catalogService';
-import { authenticatedIdentitySource } from '../sync/authenticatedIdentitySource';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
@@ -15,18 +14,24 @@ import { getArchiveRecord } from '../sync/secureArchiveRepository';
 import { assertGuestKindeSourceCiphertextUnchanged, assertGuestKindeTransferredSourceSettled, inspectGuestKindeSourceCiphertextStatus } from '../sync/guestKindeSourceCiphertext';
 import { createGuestKindeD1ReadFence } from './kindeCandidateGuestTransferD1ReadFence';
 import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransferPreflight';
-import { captureOnlineLocalSession, prepareOnlineFitnessArchive, readOnlineFitnessSnapshot,
-    submitOnlineDomainOperations, submitOnlinePortableSnapshot, runOnlineGuestImport, inspectOnlineDraftAttempt,
-    previewOnlineRecovery, submitOnlineRecoverySelection, parseOnlineRecoveryArchive, inspectOnlineGuestTransferReadback,
-    type OnlineGuestImportOutcome, type OnlineGuestRestartWitness, type OnlineFitnessWriteGuard, type OnlineSessionScope } from '../sync/onlineSessionLocal';
+import {
+    captureOnlineLocalSession, parseOnlineRecoveryArchive, type OnlineSessionScope,
+} from '../sync/onlineSessionLocal';
+import { prepareOnlineFitnessArchive, readOnlineFitnessSnapshot } from '../sync/onlineSessionRefresh';
+import {
+    submitOnlineDomainOperations, submitOnlinePortableSnapshot, submitOnlineRecoverySelection, type OnlineFitnessWriteGuard,
+} from '../sync/onlineSessionSave';
+import {
+    runOnlineGuestImport, inspectOnlineGuestTransferReadback, type OnlineGuestImportOutcome, type OnlineGuestRestartWitness,
+} from '../sync/onlineGuestImport';
+import { inspectOnlineDraftAttempt, previewOnlineRecovery } from '../sync/onlineSessionRecovery';
 import type { DomainOperationBatch } from '../sync/domainOperations';
 import type { OnlineDraftAttempt, OnlineDraftAttemptState } from '../sync/onlineDraftAttempt';
 import type { CachedGlobalCatalog } from '../../types';
 import { createOnlineSessionTransport } from '../sync/onlineSessionTransport';
 import { activateFreshOnlineAccount, observeOnlineWriteProtocol } from '../sync/onlineSessionConversion';
 import { userOwner } from '../sync/owner';
-import { prepareImport, type ImportMode } from '../backup';
-import { decodeKindePortableFile, summarizeKindePortableFile } from './kindePortableFile';
+import { decodeShareImport, prepareShareImport } from '../backup';
 import { withKindeOnlineEditConnection } from './kindeBrowserLifecycle';
 
 type Access = Extract<KindeCandidateAccess, { kind: 'consent-confirmed' }>;
@@ -68,7 +73,7 @@ async function withKindeOnlineScope<T>(
     };
     const current = () => {
         try {
-            return !closed && fence.stillCurrent() && !authenticatedIdentitySource.hasReader()
+            return !closed && fence.stillCurrent()
                 && isKindeAccountLocalFitnessClear(owner, principal.healthConsentRevision)
                 && (!deadline || isKindeSessionDeadlineCurrent(deadline));
         } catch { return false; }
@@ -97,7 +102,7 @@ async function withKindeOnlineScope<T>(
             if (editorBase && scope.sessionWitness !== editorBase.sessionWitness) throw new KindeCandidateBoundaryError();
             // Reject unsupported local account formats before obtaining a cloud
             // key or invoking any fitness/guest writer. The shared vault is
-            // still used for key provisioning, not legacy archive adoption.
+            // still used for key provisioning.
             const existing = await getArchiveRecord<unknown>(owner);
             requireOnline(scope.current);
             if (existing !== undefined) parseOnlineRecoveryArchive(existing, scope);
@@ -265,31 +270,27 @@ export async function submitKindeOnlineDomainIntent({
 }
 
 
-type PortableOptions = Options & { backup: unknown; confirm: (summary: string) => Promise<boolean> };
-type PortableOutcome = { kind: 'cancelled' | 'already-current' | 'cloud-acknowledged' }
+type ShareImportOptions = Options & { file: unknown; confirm: (summary: string) => Promise<boolean> };
+type ShareImportOutcome = { kind: 'cancelled' | 'already-current' | 'cloud-acknowledged' }
     | { kind: 'local-pending'; pendingCount: number };
 
 /** Preview and confirmation use separate scoped grants. No ADK or DEK grant
  * remains held while the user decides. Revalidate the exact server revision,
  * Recovery generation, session witness and business projection before the
  * one durable snapshot intent; never re-run the merge on a newer baseline. */
-function applyKindeOnlinePortableFile(options: PortableOptions, mode: ImportMode): Promise<PortableOutcome> {
+export function importKindeOnlineShare(options: ShareImportOptions): Promise<ShareImportOutcome> {
     return withKindeOnlineEditConnection(async connected => {
         if (!connected() || typeof options.confirm !== 'function') throw new KindeCandidateBoundaryError();
         const expected = { ...options.expected };
-        const owner = userOwner(expected.uid);
         const fence = captureKindeCandidateSessionFence(options);
         const request = { expected, send: options.send, browserCookies: options.browserCookies,
             stillCurrent: fence.stillCurrent };
-        const decoded = decodeKindePortableFile(options.backup, owner, mode, true);
-        // Guest share stays protocol 3; account share uses protocol 4. Both
-        // remain business-only files. A personal account backup must be P4.
-        if ((!decoded.share && (options.backup as { syncProtocolVersion?: unknown }).syncProtocolVersion !== 4)
-            || decoded.data.pendingConflicts !== undefined) throw new KindeCandidateBoundaryError();
+        const shared = decodeShareImport(options.file);
         const preview = await withKindeOnlineFitnessReadiness(request, async ready => {
-            const prepared = prepareImport(ready.snapshot.data, decoded.data, mode, decoded.coverage);
-            const desired = prepared.data;
-            const summary = summarizeKindePortableFile(mode, desired, prepared.collisions);
+            const { data: desired, collisions } = prepareShareImport(ready.snapshot.data, shared);
+            const summary = 'Dopo l’importazione avrai ' + (desired.library?.length ?? 0) + ' esercizi, '
+                + (desired.routines?.length ?? 0) + ' schede e ' + (desired.trainingCycles?.length ?? 0) + ' pianificazioni.\n'
+                + collisions + ' elementi già presenti con contenuto diverso: saranno conservati i tuoi.\nProcedere?';
             if (ready.access.recoveryGeneration === undefined) throw new KindeCandidateBoundaryError();
             return { base: { revision: ready.snapshot.revision, recoveryGeneration: ready.access.recoveryGeneration,
                 sessionWitness: ready.sessionWitness }, data: ready.snapshot.data, desired, summary };
@@ -315,14 +316,6 @@ function applyKindeOnlinePortableFile(options: PortableOptions, mode: ImportMode
         if (result.value === 'pending') return { kind: 'local-pending', pendingCount: 1 };
         throw new KindeCandidateBoundaryError();
     });
-}
-
-export function restoreKindeOnlineBackup(options: PortableOptions) {
-    return applyKindeOnlinePortableFile(options, 'restore');
-}
-
-export function importKindeOnlineBackup(options: PortableOptions) {
-    return applyKindeOnlinePortableFile(options, 'merge');
 }
 
 /** The chooser sees only the business differences, never keys, session

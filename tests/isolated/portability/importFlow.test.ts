@@ -18,9 +18,10 @@ vi.mock('../../../src/lib/sync/localRepository', () => ({
     readLocal: vi.fn(async () => ({ data: structuredClone(ui.durable.data), revision: ui.durable.revision })),
 }));
 import { Exporter } from '../../../src/lib/export';
-import { createBackup } from '../../../src/lib/backup';
+import { createBackup, createShareBackup } from '../../../src/lib/backup';
 import { UserDataSchema } from '../../../src/lib/schema';
-const payload = createBackup(UserDataSchema.parse({ profile: { height: '180' } }) as any, 'user:a');
+const payload = createShareBackup(UserDataSchema.parse({ library: [{ id: 'shared', name: 'Squat' }] }) as any);
+const names = () => ui.state.userData.library.map((item: { name: string }) => item.name);
 const file = { content: JSON.stringify(payload) } as unknown as File;
 beforeEach(() => {
     vi.resetAllMocks(); ui.current = true; ui.session = { owner: 'user:a', epoch: 0 };
@@ -35,38 +36,21 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 it('commits only after confirmation and reports local-pending without claiming cloud confirmation', async () => {
     const save = vi.fn(async update => { expect(ui.confirm).toHaveBeenCalled(); ui.state.userData = update(ui.state.userData); ui.state.syncHealth = 'local-pending'; return { ok: false, status: 'local-pending', error: new Error('offline') } as const; });
-    await Exporter.importFromJson(file, { uid: 'a' }, save, 'restore');
-    expect(ui.state.userData.profile.height).toBe('180');
+    await Exporter.importShareJson(file, save);
+    expect(names()).toEqual(['Squat']);
+    expect(ui.state.userData.profile.height).toBe('170');
     expect(ui.alert).toHaveBeenCalledWith(expect.stringContaining('cloud in attesa'));
 });
-it('warns before business import when optional draft recovery is malformed, without restoring it', async () => {
-    const original = createBackup(UserDataSchema.parse({ profile: { height: '180' } }) as any,
-        'user:a', { scope: 'device', months: [] }, { device: { draft_routine: '{' } });
-    const corruptedRecoveryFile = { content: JSON.stringify(original) } as unknown as File;
-    const save = vi.fn(async update => {
-        ui.state.userData = update(ui.state.userData);
-        return { ok: true, status: 'synced' } as const;
-    });
-    await Exporter.importFromJson(corruptedRecoveryFile, { uid: 'a' }, save, 'restore');
-    expect(ui.confirm).toHaveBeenCalledOnce();
-    expect(ui.confirm).toHaveBeenCalledWith(
-        expect.stringContaining('Le bozze del file NON saranno ripristinate'), 'Anteprima importazione',
-    );
-    expect(save).toHaveBeenCalledOnce();
-    expect(ui.state.userData.profile.height).toBe('180');
-    expect(ui.alert).toHaveBeenCalledWith(expect.stringContaining('Bozze non ripristinate'));
-});
-
 it('does not overwrite an edit made while the preview was open', async () => {
     ui.confirm.mockImplementation(async () => { ui.state.userData.profile.height = '175'; return true; });
     const save = vi.fn(async update => { ui.state.userData = update(ui.state.userData); return { ok: true, status: 'synced' } as const; });
-    await expect(Exporter.importFromJson(file, { uid: 'a' }, save, 'restore')).rejects.toThrow('dati sono cambiati');
+    await expect(Exporter.importShareJson(file, save)).rejects.toThrow('dati sono cambiati');
     expect(ui.state.userData.profile.height).toBe('175');
 });
 it('cancels after an account change during confirmation', async () => {
     ui.confirm.mockImplementation(async () => { ui.current = false; return true; });
     const save = vi.fn();
-    await expect(Exporter.importFromJson(file, { uid: 'a' }, save)).rejects.toThrow('Sessione cambiata');
+    await expect(Exporter.importShareJson(file, save)).rejects.toThrow('Sessione cambiata');
     expect(save).not.toHaveBeenCalled(); expect(ui.alert).not.toHaveBeenCalled();
 });
 it('rejects an A-to-B-to-A session replacement during confirmation, even with the original owner', async () => {
@@ -76,19 +60,19 @@ it('rejects an A-to-B-to-A session replacement during confirmation, even with th
         return true;
     });
     const save = vi.fn();
-    await expect(Exporter.importFromJson(file, { uid: 'a' }, save)).rejects.toThrow('Sessione cambiata');
+    await expect(Exporter.importShareJson(file, save)).rejects.toThrow('Sessione cambiata');
     expect(save).not.toHaveBeenCalled();
     expect(ui.state.dataOwner).toBe('user:a');
 });
 
 it('propagates storage rejection and never announces success', async () => {
     const save = vi.fn().mockRejectedValue(new Error('quota exceeded'));
-    await expect(Exporter.importFromJson(file, { uid: 'a' }, save)).rejects.toThrow('quota');
+    await expect(Exporter.importShareJson(file, save)).rejects.toThrow('quota');
     expect(ui.alert).toHaveBeenCalledExactlyOnceWith('quota exceeded');
 });
-it.each(['rejected', 'failed'] as const)('does not report or continue recovery on a resolved %s result', async status => {
-    const save = vi.fn(async () => ({ ok: false, status, error: new Error('Salvataggio bloccato') } as const));
-    await expect(Exporter.importFromJson(file, { uid: 'a' }, save, 'restore')).rejects.toThrow('Importazione non confermata');
+it('does not report success on a resolved failed result', async () => {
+    const save = vi.fn(async () => ({ ok: false, status: 'failed', error: new Error('Salvataggio bloccato') } as const));
+    await expect(Exporter.importShareJson(file, save)).rejects.toThrow('Importazione non confermata');
     expect(save).toHaveBeenCalledOnce();
     expect(ui.alert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Importazione non confermata'));
     expect(ui.alert).not.toHaveBeenCalledWith(expect.stringContaining('Importazione completata'));
@@ -101,28 +85,28 @@ it('uses the durable local-pending result even if a later store status changes',
         ui.state.syncHealth = 'synced';
         return { ok: false, status: 'local-pending', error: new Error('offline') } as const;
     });
-    await Exporter.importFromJson(file, { uid: 'a' }, save, 'restore');
+    await Exporter.importShareJson(file, save);
     expect(ui.alert).toHaveBeenCalledWith(expect.stringContaining('cloud in attesa'));
     expect(ui.alert).not.toHaveBeenCalledWith(expect.stringContaining('Importazione completata'));
 });
 it('handles FileReader errors and cancellation before save', async () => {
     vi.stubGlobal('FileReader', class { onerror = () => {}; readAsText() { queueMicrotask(() => this.onerror()); } });
     const save = vi.fn();
-    await expect(Exporter.importFromJson(file, { uid: 'a' }, save)).rejects.toThrow('leggere');
+    await expect(Exporter.importShareJson(file, save)).rejects.toThrow('leggere');
     expect(save).not.toHaveBeenCalled();
 });
 
-it.each(['merge', 'restore'] as const)('rejects a lossy %s backup before confirmation, save or optional device recovery', async mode => {
-    const original = createBackup(UserDataSchema.parse({}) as any, 'user:a',
-        { scope: 'device', months: [] }, { device: { draft_routine: '{"name":"recover"}' } });
-    const malformed = { ...original, userData: { profile: { height: '180' }, extraBusiness: 'preserve' } };
+it.each([
+    ['a lossy share', { ...payload, userData: { library: [{ id: 'shared', name: { lost: 'value' } }] } }, 'dati non conservabili senza perdita'],
+    ['an own diary backup', createBackup(UserDataSchema.parse({ library: [{ id: 'shared', name: 'Squat' }] }) as any, 'user:a'), 'non può essere importato'],
+] as const)('rejects %s before confirmation or save', async (_label, content, message) => {
     const before = structuredClone(ui.state.userData);
     const save = vi.fn();
-    const input = { content: JSON.stringify(malformed) } as unknown as File;
-    await expect(Exporter.importFromJson(input, { uid: 'a' }, save, mode)).rejects.toThrow('dati non conservabili senza perdita');
+    const input = { content: JSON.stringify(content) } as unknown as File;
+    await expect(Exporter.importShareJson(input, save)).rejects.toThrow(message);
     expect(ui.confirm).not.toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
-    expect(ui.alert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Conserva il file originale'));
+    expect(ui.alert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(message));
     expect(ui.state.userData).toEqual(before);
     expect(ui.durable.data).toEqual(before);
 });

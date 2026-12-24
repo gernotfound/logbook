@@ -7,7 +7,7 @@ import { readDeviceValueStrict } from '../../lib/sync/deviceStorage';
 import type { AppState } from '../useAppStore';
 import { captureSession } from '../../lib/sync/session';
 import { assertWorkoutSessionIdentities } from '../../lib/sync/domainOperations/validation';
-import { assertWorkoutSnapshotEpoch, persistPlainWorkoutSnapshot, readWorkoutDeviceIntent, releaseCommittedWorkoutSlot, saveWorkoutDeviceIntent, unwrapWorkoutDeviceSnapshot } from '../../lib/sync/workoutDeviceIntent';
+import { persistWorkoutSnapshot } from '../../lib/sync/workoutDeviceSnapshot';
 
 export interface WorkoutSlice {
     localWorkout: WorkoutSession | null;
@@ -34,10 +34,6 @@ function blockWorkoutPersistence(set: (partial: Partial<AppState>) => void, erro
         syncPresentation: 'normal',
         saveError: DEVICE_WORKOUT_PERSISTENCE_MESSAGE,
     });
-}
-
-function persistLocalWorkout(workout: WorkoutSession | null, owner?: string): void {
-    persistPlainWorkoutSnapshot(workout, owner);
 }
 
 function uniqueRecoveredId(raw: unknown, prefix: string, seen: Set<string>): string {
@@ -79,24 +75,17 @@ function normalizeDeviceWorkout(raw: WorkoutSession): WorkoutSession | null {
     return { ...raw, id: workoutId, exercises };
 }
 
-export const getInitialLocalWorkout = (owner?: string, fallback?: WorkoutSession | null, history?: ReadonlyArray<WorkoutSession>, lastClosedWorkoutId?: string, closedWorkoutIds?: ReadonlyArray<string>, expectedConsentRevision?: number): WorkoutSession | null => {
-    const resolvedOwner = owner ?? captureSession().owner;
+export const getInitialLocalWorkout = (owner?: string, fallback?: WorkoutSession | null, history?: ReadonlyArray<WorkoutSession>, lastClosedWorkoutId?: string, closedWorkoutIds?: ReadonlyArray<string>): WorkoutSession | null => {
     const wasClosed = (id: string) => lastClosedWorkoutId === id
         || closedWorkoutIds?.includes(id) === true
         || history?.some(item => item.id === id) === true;
     const recoverFallback = (): WorkoutSession | null => {
         if (!fallback) return null;
-        if (resolvedOwner.startsWith('user:')) {
-            // The IndexedDB fallback is already durable business state. It must
-            // not acquire new exercise/set identities during device hydration.
-            try { assertWorkoutSessionIdentities(fallback, 'Fallback activeWorkout'); }
-            catch { throw new DeviceWorkoutCorruptError('Fallback activeWorkout con identificativi non validi: copia originale preservata.'); }
-        }
         const normalized = normalizeDeviceWorkout(fallback);
         const validated = normalized ? DomainParsers.parseActiveWorkout(normalized) as WorkoutSession | null : null;
         if (!validated) throw new DeviceWorkoutCorruptError('Fallback activeWorkout locale non valido.');
         if (wasClosed(String(validated.id))) return null;
-        persistLocalWorkout(validated, owner);
+        persistWorkoutSnapshot(validated, owner);
         return validated;
     };
 
@@ -112,21 +101,7 @@ export const getInitialLocalWorkout = (owner?: string, fallback?: WorkoutSession
         );
     }
     if (!parsed || typeof parsed !== 'object') throw new DeviceWorkoutCorruptError();
-    // A pending synchronous intent must not be destroyed by bootstrap
-    // normalization before its IndexedDB/journal reconciliation.
-    const { workout: savedWorkout, isIntent, consentRevision } = unwrapWorkoutDeviceSnapshot(parsed, resolvedOwner);
-    assertWorkoutSnapshotEpoch(resolvedOwner, consentRevision, expectedConsentRevision);
-    // A signed account snapshot is durable evidence, not a transient editor input.
-    // Repairs for missing instance IDs belong only to setSyncedLocalWorkout(),
-    // before the new device intent and journal are committed.
-    if (resolvedOwner.startsWith('user:')) {
-        try {
-            assertWorkoutSessionIdentities(savedWorkout as WorkoutSession, 'Snapshot workout locale');
-        } catch {
-            throw new DeviceWorkoutCorruptError('Snapshot workout locale con identificativi non validi: copia originale preservata.');
-        }
-    }
-    const normalized = normalizeDeviceWorkout(savedWorkout as WorkoutSession);
+    const normalized = normalizeDeviceWorkout(parsed as WorkoutSession);
     if (!normalized) throw new DeviceWorkoutCorruptError('Snapshot workout locale privo di identità valida.');
     const validated = DomainParsers.parseActiveWorkout(normalized) as WorkoutSession | null;
     if (!validated) throw new DeviceWorkoutCorruptError('Snapshot workout locale non valido.');
@@ -136,10 +111,10 @@ export const getInitialLocalWorkout = (owner?: string, fallback?: WorkoutSession
     // A crash between the atomic IndexedDB workout.complete commit and the
     // device-key cleanup must never resurrect a workout already in history.
     if (!validated.isEditingHistory && wasClosed(savedWorkoutId)) {
-        persistLocalWorkout(null, owner);
+        persistWorkoutSnapshot(null, owner);
         return recoverFallback();
     }
-    if (!isIntent) persistLocalWorkout(validated, owner);
+    persistWorkoutSnapshot(validated, owner);
     return validated;
 };
 
@@ -158,14 +133,7 @@ export const createWorkoutSlice: StateCreator<AppState, [], [], WorkoutSlice> = 
             ? (workoutOrUpdater as (prev: WorkoutSession | null) => WorkoutSession | null)(currentWorkout)
             : workoutOrUpdater;
         try {
-            // Generic device-only UI state (history editor, cleanup) must never
-            // silently retire a write-ahead workout intent before journal commit.
-            const existingIntent = captureSession().owner.startsWith('user:')
-                ? readWorkoutDeviceIntent(captureSession().owner) : null;
-            if (existingIntent && nextWorkout !== null && !nextWorkout.isEditingHistory) {
-                throw new Error('Intento workout ancora in recupero: salvataggio generico non consentito.');
-            }
-            persistLocalWorkout(nextWorkout);
+            persistWorkoutSnapshot(nextWorkout);
         } catch (error) {
             blockWorkoutPersistence(set, error);
             throw error;
@@ -192,29 +160,13 @@ export const createWorkoutSlice: StateCreator<AppState, [], [], WorkoutSlice> = 
         if (persistedWorkout) assertWorkoutSessionIdentities(persistedWorkout, 'Allenamento attivo');
 
         // Device-critical durability precedes the optimistic in-memory update.
-        let intent: ReturnType<typeof saveWorkoutDeviceIntent> | undefined;
         try {
-            if (persistedWorkout && captureSession().owner.startsWith('user:')) {
-                intent = saveWorkoutDeviceIntent(
-                    captureSession().owner, currentWorkout, persistedWorkout, get().userData?.activeWorkout ?? null,
-                );
-            } else {
-                persistLocalWorkout(persistedWorkout);
-            }
+            persistWorkoutSnapshot(persistedWorkout);
         } catch (error) {
             blockWorkoutPersistence(set, error);
             throw error;
         }
         set({ localWorkout: persistedWorkout });
-        const sessionOwner = captureSession().owner;
-        const outcome = await get().dispatchDomainOperation({ type: 'active-workout.set', workout: persistedWorkout },
-            intent ? { workoutIntent: { generation: intent.generation, sequence: intent.sequence,
-                consentRevision: intent.consentRevision, intentId: intent.intentId,
-                parentIntentId: intent.parentIntentId, ancestorIds: intent.ancestorIds, baseline: intent.baseline } } : undefined);
-        if (intent && (outcome.ok || outcome.status === 'local-pending')) {
-            // Cleanup cannot turn an already committed edit into a failed save.
-            try { await releaseCommittedWorkoutSlot(sessionOwner, intent); } catch { /* retain redundant encrypted copy */ }
-        }
-        return outcome;
+        return get().dispatchDomainOperation({ type: 'active-workout.set', workout: persistedWorkout });
     },
 });

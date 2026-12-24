@@ -43,7 +43,7 @@ export function assertNoGuestDeviceRecoveryCopies(): void {
         if (suffix.startsWith('sealed:') || suffix === 'workout'
             || suffix === 'timer' || suffix === 'draft_exercise'
             || suffix === 'draft_routine' || suffix === 'history-editor-context'
-            || suffix.startsWith('draft:') || suffix.startsWith('workout-intent:')) {
+            || suffix.startsWith('draft:')) {
             throw new Error('Archivio ospite con bozze o recuperi ancora da gestire: nessun trasferimento.');
         }
     }

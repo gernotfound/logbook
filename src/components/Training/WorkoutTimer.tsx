@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { useAuth } from '../../hooks/useAuth';
 import { useAppStore } from '../../store/useAppStore';
 import { WorkoutTimerControls } from './WorkoutTimerControls';
 import {
@@ -7,22 +6,16 @@ import {
     stoppedWorkoutTimer,
     writeWorkoutTimerSnapshot,
     type WorkoutTimerSnapshot,
-} from '../../lib/utils/timer';
+} from '../../lib/workoutTimerStorage';
 
 const sameTimerSnapshot = (a: WorkoutTimerSnapshot, b: WorkoutTimerSnapshot): boolean =>
     a.version === b.version && a.state === b.state
     && a.startTime === b.startTime && a.accumulated === b.accumulated;
 
 export default function WorkoutTimer({ isActive = true }: { isActive?: boolean } = {}) {
-    const { currentUser, isGuest } = useAuth();
-    const owner = !isGuest && currentUser ? `user:${currentUser.uid}` : 'guest';
-    return <OwnerWorkoutTimer key={owner} owner={owner} isActive={isActive} />;
-}
-
-function OwnerWorkoutTimer({ owner, isActive }: { owner: string; isActive: boolean }) {
     const [initialTimer] = useState(() => {
         try {
-            return { snapshot: readWorkoutTimerSnapshot(owner), unreadable: false, error: null };
+            return { snapshot: readWorkoutTimerSnapshot(), unreadable: false, error: null };
         } catch (error) {
             return { snapshot: stoppedWorkoutTimer(), unreadable: true, error };
         }
@@ -47,7 +40,7 @@ function OwnerWorkoutTimer({ owner, isActive }: { owner: string; isActive: boole
         try {
             // A second tab can replace the timer while this UI is mounted.
             // Refuse to overwrite a newer snapshot with an action based on stale state.
-            const current = readWorkoutTimerSnapshot(owner);
+            const current = readWorkoutTimerSnapshot();
             if (!sameTimerSnapshot(current, restTimer)) {
                 setRestTimer(current);
                 setTimerConflict(true);
@@ -55,7 +48,7 @@ function OwnerWorkoutTimer({ owner, isActive }: { owner: string; isActive: boole
             }
             // Device-critical timer transitions are persisted synchronously before
             // the UI confirms them. A failed write therefore cannot look saved.
-            writeWorkoutTimerSnapshot(next, owner);
+            writeWorkoutTimerSnapshot(next);
             setRestTimer(next);
             setTimerConflict(false);
             return true;
@@ -74,15 +67,14 @@ function OwnerWorkoutTimer({ owner, isActive }: { owner: string; isActive: boole
 
     useEffect(() => {
         const handleReset = (event: Event) => {
-            // A reset for a different owner must not alter this owner's rendered timer.
-            if (!(event instanceof CustomEvent) || event.detail?.owner !== owner) return;
             // resetGlobalWorkoutTimer publishes the owner only after its write succeeds.
+            if (!(event instanceof CustomEvent) || event.detail?.owner !== 'guest') return;
             setRestTimer(stoppedWorkoutTimer());
             setTimerConflict(false);
         };
         window.addEventListener('logbook_reset_timer', handleReset);
         return () => window.removeEventListener('logbook_reset_timer', handleReset);
-    }, [owner]);
+    }, []);
 
     return <WorkoutTimerControls snapshot={restTimer} isActive={isActive}
         timerUnreadable={timerUnreadable} timerConflict={timerConflict} onChange={commitTimer} />;

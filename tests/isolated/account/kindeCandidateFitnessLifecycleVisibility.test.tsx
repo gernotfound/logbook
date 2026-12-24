@@ -1,15 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import type { KindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
-import { openKindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
+import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { useKindeCandidateFitnessLifecycle } from '../../../src/contexts/auth/useKindeCandidateFitnessLifecycle';
 import { registerKindeCandidateFitnessLifecycleFixture, confirmed, mockRealm } from './kindeCandidateFitnessLifecycleFixture';
 
-vi.mock('../../../src/lib/auth/accountFitnessProtocol', () => ({ ACCOUNT_FITNESS_PROTOCOL: 3 }));
 
 vi.mock('../../../src/lib/auth/kindeCandidateFitnessRealm', () => ({
-    openKindeCandidateFitnessRealm: vi.fn(),
+    openKindeOnlineFitnessRealm: vi.fn(),
 }));
 
 registerKindeCandidateFitnessLifecycleFixture();
@@ -19,7 +17,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         vi.useFakeTimers();
         try {
             const fake = mockRealm();
-            vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+            vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
             const session = confirmed();
             const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
             await act(async () => { await result.current.open(); });
@@ -28,13 +26,12 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
             act(() => { vi.advanceTimersByTime(1000); });
             expect(result.current.state.phase).toBe('closed');
             expect(fake.close).toHaveBeenCalledTimes(1);
-            expect(authenticatedIdentitySource.hasReader()).toBe(false);
         } finally { vi.useRealTimers(); }
     });
 
     it('suspends the account realm immediately on disconnect and invalidates the old edit witness', async () => {
         const fake = mockRealm();
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
         await act(async () => { await result.current.open(); });
@@ -55,7 +52,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
             await new Promise<void>(resolve => { finish = resolve; });
             return draft;
         });
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
         await act(async () => { await result.current.open(); });
@@ -75,7 +72,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
 
     it('ignores a presentation-only storage event but discards a realm on any unclassified change', async () => {
         const fake = mockRealm();
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
         await act(async () => { await result.current.open(); });
@@ -95,7 +92,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
 
     it('does not retain an offline realm on focus even without an offline event', async () => {
         const fake = mockRealm();
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
         await act(async () => { await result.current.open(); });
@@ -110,7 +107,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
 
     it('removes plaintext before the document enters the back-forward cache', async () => {
         const fake = mockRealm();
-        vi.mocked(openKindeCandidateFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
         const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
         await act(async () => { await result.current.open(); });
@@ -126,7 +123,84 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         });
 
         expect(fake.close).toHaveBeenCalledTimes(1);
-        expect(openKindeCandidateFitnessRealm).toHaveBeenCalledTimes(1);
+        expect(openKindeOnlineFitnessRealm).toHaveBeenCalledTimes(1);
     });
 
+});
+
+describe('account view kept across an ordinary tab switch', () => {
+    async function retained() {
+        const fake = mockRealm();
+        fake.retainForeground.mockReturnValue(true);
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        const registerForegroundContinuity = vi.fn((_observer: { retain: () => boolean; verify: () => Promise<boolean> }) => () => {});
+        const session = { ...confirmed(), registerForegroundContinuity } as ReturnType<typeof confirmed>;
+        const hook = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
+        await act(async () => { await hook.result.current.open(); });
+        const phase = () => hook.result.current.state.phase;
+        expect(phase()).toBe('ready');
+        return { ...hook, fake, phase, observer: registerForegroundContinuity.mock.lastCall![0] };
+    }
+    const visibility = (state: DocumentVisibilityState) => act(() => {
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    it('keeps the diary while the realm vouches for it and hides it as soon as it does not', async () => {
+        const { fake, phase, observer } = await retained();
+        visibility('hidden');
+        visibility('visible');
+        act(() => { window.dispatchEvent(new Event('focus')); });
+        expect(phase()).toBe('ready');
+        expect(observer.retain()).toBe(true);
+        fake.retainForeground.mockReturnValue(false);
+        expect(observer.retain()).toBe(false);
+        visibility('hidden');
+        expect(phase()).toBe('suspended');
+        expect(fake.close).toHaveBeenCalledOnce();
+    });
+
+    it('closes a view that expired while the tab was hidden', async () => {
+        const { fake, phase } = await retained();
+        visibility('hidden');
+        fake.isCurrent.mockReturnValue(false);
+        visibility('visible');
+        expect(phase()).toBe('closed');
+        expect(fake.close).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        ['confirmed', true, 'ready'],
+        ['not confirmed', false, 'suspended'],
+    ] as const)('follows a verification that is %s', async (_name, answer, expected) => {
+        const { fake, phase, observer } = await retained();
+        fake.revalidateForeground.mockResolvedValueOnce(answer);
+        await act(async () => { expect(await observer.verify()).toBe(answer); });
+        expect(phase()).toBe(expected);
+    });
+
+    it('hides the diary and reports the reason when the verification fails', async () => {
+        const { fake, phase, observer } = await retained();
+        fake.revalidateForeground.mockRejectedValueOnce(new Error('refused'));
+        await act(async () => { await expect(observer.verify()).rejects.toThrow('refused'); });
+        expect(phase()).toBe('suspended');
+    });
+
+    it('ignores the answer about a realm already closed', async () => {
+        const { fake, phase, observer } = await retained();
+        let finish!: (value: boolean) => void;
+        fake.revalidateForeground.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+        const verification = observer.verify();
+        act(() => { window.dispatchEvent(new Event('offline')); });
+        await act(async () => { finish(true); expect(await verification).toBe(false); });
+        expect(phase()).toBe('suspended');
+        expect(await observer.verify()).toBe(false);
+    });
+
+    it('removes the diary before the browser freezes the page', async () => {
+        const { fake, phase } = await retained();
+        act(() => { document.dispatchEvent(new Event('freeze')); });
+        expect(phase()).toBe('suspended');
+        expect(fake.close).toHaveBeenCalledOnce();
+    });
 });

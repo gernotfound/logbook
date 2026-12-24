@@ -26,39 +26,6 @@ Object.defineProperty(navigator, 'locks', {
 });
 
 
-// Existing UI/integration suites start from an already authenticated, active-consent
-// test account. Stub only that separate trusted boundary here; the dedicated
-// health-consent tests import the REAL module and verify its denial paths.
-// Do not use a production bypass in the application source.
-vi.mock('../src/lib/healthConsent', () => ({
-  subscribeHealthConsent: vi.fn(() => () => {}),
-  currentHealthConsentStatus: vi.fn(() => 'active'),
-  isVerifiedHealthWithdrawal: vi.fn(() => false),
-  getServerConfirmedLegalConsent: vi.fn(() => null),
-  registerInitialHealthConsent: vi.fn(),
-  beginHealthConsentVerification: vi.fn(),
-  refreshHealthConsent: vi.fn(async () => 'active'),
-  refreshHealthConsentFromStorage: vi.fn(),
-  getGuestHealthConsentStatus: vi.fn(() => 'active'),
-  withdrawGuestHealthConsent: vi.fn(),
-  isHealthConsentWritable: vi.fn(() => true),
-  isHealthConsentCloudWritable: vi.fn(() => true),
-  suspendHealthConsentCloudAccess: vi.fn(),
-  getVerifiedHealthConsentRevision: vi.fn(() => 0),
-  requireHealthConsentWritable: vi.fn(),
-  withdrawHealthConsent: vi.fn(),
-  reacceptHealthConsent: vi.fn(),
-  finishHealthConsentReacceptance: vi.fn(),
-}));
-
-// UI suites exercise application session/journal lifecycles against an
-// already authenticated synthetic account. The real trusted key-transport
-// contract is tested separately in Node (isolated runner) and emulator.
-// Never generate real capability tokens in UI tests.
-vi.mock('./fixtures/accountReplica/sync/cloudAccountKeyAccess', () => ({
-  requireCloudAccountDataKey: vi.fn(async () => new Uint8Array(32).fill(18)),
-}));
-
 // Fail closed: UI tests must not contact real services. Record unexpected
 // requests so even errors swallowed by application catch handlers fail the test.
 const unexpectedNetworkRequests: string[] = [];
@@ -151,39 +118,14 @@ const storageMocks = vi.hoisted(() => {
 export const localStorageMock = storageMocks.localStorageMock;
 export const sessionStorageMock = storageMocks.sessionStorageMock;
 
-import { isActiveGuestSession, storageOwner } from '../src/lib/sync/session';
 import React from 'react';
 import { render, act } from '@testing-library/react';
-import { AuthProvider } from './fixtures/LocalAccountProvider';
-import { readLegacyAuthenticatedIdentity, legacyJournalWriter } from './fixtures/legacyAuthCallbacks';
-
+import { GuestOnlyAuthProvider } from '../src/contexts/GuestOnlyAuthProvider';
 import { AuthContext, defaultAuthContext } from '../src/contexts/AuthContextDef';
-import { auth, resetTestAccountSession } from './fixtures/localAccountSession';
-import { clearDocumentMockStore } from './fixtures/localDocumentStore';
-import { authenticatedIdentitySource } from '../src/lib/sync/authenticatedIdentitySource';
-import { installLegacyJournalWriter } from '../src/lib/sync/journalTransport';
-
-import { readGuestMigrationSyncRecovery } from './fixtures/accountSession/guestMigrationSyncRecovery';
+import { activateGuestSession, GUEST_SESSION_KEY, storageOwner } from '../src/lib/sync/session';
+import { startGuestSession } from './guestSession';
 import { useAppStore } from '../src/store/useAppStore';
 import type { UserData } from '../src/types';
-
-// The generic jsdom suites model an explicitly mounted local account.
-// Production imports never install that reader. Tests that exercise
-// Kinde-first with no local provider explicitly opt out of this fixture.
-let releaseLegacyFixture: (() => void) | null = null;
-let releaseLegacyWriter: (() => void) | null = null;
-export function releaseLegacyTestIdentityReader(): void {
-  releaseLegacyWriter?.();
-  releaseLegacyWriter = null;
-  releaseLegacyFixture?.();
-  releaseLegacyFixture = null;
-}
-beforeEach(() => {
-  releaseLegacyTestIdentityReader();
-  releaseLegacyFixture = authenticatedIdentitySource.install(readLegacyAuthenticatedIdentity, readGuestMigrationSyncRecovery);
-  releaseLegacyWriter = installLegacyJournalWriter(legacyJournalWriter);
-});
-afterEach(() => releaseLegacyTestIdentityReader());
 
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
@@ -230,10 +172,6 @@ vi.mock('../src/store/useDialogStore', () => {
     onCancel: vi.fn(),
     showAlert: vi.fn().mockResolvedValue(undefined),
     showConfirm: vi.fn().mockResolvedValue(true),
-    showPasswordPrompt: vi.fn().mockResolvedValue(null),
-    onInputConfirm: undefined,
-    showUnsyncedDataLogout: vi.fn().mockResolvedValue('cancel'),
-    closeDialog: vi.fn(),
     cancelAll: vi.fn(),
   };
   const useDialogStore = Object.assign(
@@ -374,6 +312,12 @@ vi.mock('../src/lib/pwaRelease', async (importOriginal) => {
   };
 });
 
+// The real guest save outcome, observable and replaceable by a single test.
+vi.mock('../src/lib/sync/guestJournalStatus', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/lib/sync/guestJournalStatus')>();
+  return { evaluateGuestJournal: vi.fn(actual.evaluateGuestJournal) };
+});
+
 // Mock the app's PWA registration boundary
 vi.mock('../src/lib/pwaRegistration', () => ({
   useRegisterSW: vi.fn(() => ({
@@ -383,43 +327,16 @@ vi.mock('../src/lib/pwaRegistration', () => ({
   })),
 }));
 
-// Shared UI tests start authenticated unless the test explicitly changes the session.
-export const testAccountSession = auth;
-export { documentMockStore } from './fixtures/localDocumentStore';
-
-beforeEach(() => {
-  // A previous test's logout must not leak into another test. Null remains null
-  // within a test: onAuthStateChanged must never silently re-authenticate it.
-  resetTestAccountSession();
-  clearDocumentMockStore();
-});
-
-// Mock DB module
-vi.mock('./fixtures/accountReplica/db', () => ({
-  DB: {
-    loadCloudPayload: vi.fn().mockImplementation(() => {
-      const state = useAppStore.getState();
-      return state.userData ? { data: state.userData, completeMonths: [], cloudDocuments: new Map() } : null;
-    }),
-    saveUserData: vi.fn().mockResolvedValue({ ok: true, status: 'synced' }),
-    secureLogOut: vi.fn().mockResolvedValue(undefined),
-    deleteAccount: vi.fn().mockResolvedValue(undefined),
-    purgeAllLocalUserData: vi.fn().mockImplementation(async (owner = 'user:test-user-id') => {
-      delete idbStore[`logbook:v2:${owner}`];
-      const ownerPrefix = 'logbook:v2:' + owner + ':';
-      for (let i = localStorage.length - 1; i >= 0; i--) {
-        const key = localStorage.key(i);
-        if (key?.startsWith(ownerPrefix) && !key.endsWith(':account-deletion')
-          && !key.endsWith(':secure-vault-control')) localStorage.removeItem(key);
-      }
-      if (owner === 'guest') {
-        localStorage.removeItem('guest_migration_intent_v1');
-        localStorage.removeItem('logbook_guest_session_id_v1');
-      }
-      if (owner === 'guest') localStorage.removeItem('logbook_is_guest');
-    }),
-  },
-}));
+// Shared UI tests start in an active guest session: the archive the shared
+// store and editors serve. The account realm has its own suites. Signed-out
+// tests call endTestGuestSession.
+export const startTestGuestSession = (): void => startGuestSession('test-guest-session');
+export function endTestGuestSession(): void {
+  localStorageMock.removeItem('logbook_is_guest');
+  localStorageMock.removeItem(GUEST_SESSION_KEY);
+  activateGuestSession('');
+}
+beforeEach(startTestGuestSession);
 
 // Default Mock User Data
 export const defaultMockUserData: UserData = {
@@ -503,24 +420,11 @@ export interface RenderOptions {
   dataOwner?: string;
 }
 
-// A test fixture may construct the user's Zustand snapshot before it mounts
-// AuthProvider. That setup needs the explicitly selected synthetic UID;
-// production must never obtain it from a module-level side effect.
-function authenticatedFixtureOwner(): string {
-  // A verified guest generation outranks any stale account fixture.
-  if (isActiveGuestSession()) return 'guest';
-  return auth.currentUser ? 'user:' + auth.currentUser.uid : storageOwner();
-}
-
-/**
- * Nominal authenticated UI suites mount components after the account is ready,
- * as production App does. Unlike AuthProvider integration tests, these tests
- * must not transiently present the guest timer while an account vault is active.
- */
-export function renderWithAuthenticatedTestOwner(ui: React.ReactElement, options: RenderOptions = {}) {
+/** Mounts a component after the guest is ready, without the provider lifecycle. */
+export function renderWithReadyGuest(ui: React.ReactElement, options: RenderOptions = {}) {
   const initialUserData = options.userData !== undefined ? options.userData : createMockUserData();
   const initialLocalWorkout = options.localWorkout !== undefined ? options.localWorkout : null;
-  setOwnerBoundUserData(initialUserData, options.dataOwner ?? authenticatedFixtureOwner());
+  setOwnerBoundUserData(initialUserData, options.dataOwner ?? storageOwner());
   useAppStore.setState({
     localWorkout: initialLocalWorkout,
     syncing: false,
@@ -531,9 +435,7 @@ export function renderWithAuthenticatedTestOwner(ui: React.ReactElement, options
   return render(
     <AuthContext.Provider value={{
       ...defaultAuthContext,
-      currentUser: auth.currentUser,
-      loading: false,
-      isGuest: false,
+      isGuest: true,
     }}>
       {ui}
     </AuthContext.Provider>,
@@ -543,7 +445,7 @@ export function renderWithAuthenticatedTestOwner(ui: React.ReactElement, options
 export function renderWithProviders(ui: React.ReactElement, options: RenderOptions = {}) {
   const initialUserData = options.userData !== undefined ? options.userData : createMockUserData();
   const initialLocalWorkout = options.localWorkout !== undefined ? options.localWorkout : null;
-  setOwnerBoundUserData(initialUserData, options.dataOwner ?? authenticatedFixtureOwner());
+  setOwnerBoundUserData(initialUserData, options.dataOwner ?? storageOwner());
 
   useAppStore.setState({
     localWorkout: initialLocalWorkout,
@@ -554,9 +456,9 @@ export function renderWithProviders(ui: React.ReactElement, options: RenderOptio
   let result: any;
   act(() => {
     result = render(
-      <AuthProvider>
+      <GuestOnlyAuthProvider>
         {ui}
-      </AuthProvider>
+      </GuestOnlyAuthProvider>
     );
   });
   return result;

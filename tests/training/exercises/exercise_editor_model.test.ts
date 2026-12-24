@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Logic } from '../../../src/lib/logic';
+import { MUSCLES } from '../../../src/lib/constants/muscles';
 import type { MuscleDef } from '../../../src/lib/constants/muscles';
 import type { Exercise } from '../../../src/types';
 import {
@@ -15,7 +15,7 @@ import {
 import type { ExerciseDraft } from '../../../src/hooks/trainingExercises/exerciseDraft';
 
 function muscle(id: string): MuscleDef {
-    const found = Logic.MUSCLES.find(item => item.id === id);
+    const found = MUSCLES.find(item => item.id === id);
     if (!found) throw new Error(`Muscolo di prova mancante: ${id}`);
     return found;
 }

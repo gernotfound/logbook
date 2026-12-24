@@ -1,23 +1,11 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const authState = vi.hoisted(() => ({
-    currentUser: null as { uid: string } | null,
-    loading: false,
     isGuest: true,
-    guestMigrationStatus: 'idle' as 'idle' | 'pending' | 'failed',
-    emailVerificationRequired: false,
-    refreshEmailVerification: vi.fn(async () => {}),
-    resendEmailVerification: vi.fn(async () => {}),
-    continueUnverifiedLocally: vi.fn(async () => {}),
-    login: async () => {},
     loginAsGuest: async () => {},
-    linkGoogleAccount: async () => {},
-    retryGuestMigration: vi.fn(async () => {}),
     logout: vi.fn(async () => {}),
-    loginWithEmail: async () => {},
-    registerWithEmail: async () => {},
 }));
 
 vi.mock('../../../src/hooks/useAuth', () => ({
@@ -81,27 +69,10 @@ describe('guest login overlay presentation only (useAuth mocked; not a Account l
         vi.restoreAllMocks();
         localStorage.clear();
         sessionStorage.clear();
-        authState.currentUser = null;
-        authState.loading = false;
         authState.isGuest = true;
-        authState.guestMigrationStatus = 'idle';
-        authState.emailVerificationRequired = false;
-        authState.retryGuestMigration.mockClear();
         authState.logout.mockClear();
-        useAppStore.getState().resetStore({ force: true });
-        useAppStore.getState().setSyncing(false);
-    });
-
-    it('fails closed for an unverified legacy-shaped account without mounting account or guest UI', () => {
-        authState.currentUser = { uid: 'pending-email' };
-        authState.isGuest = false;
-        authState.emailVerificationRequired = true;
-        render(<App />);
-        expect(screen.getByRole('status', { name: 'Account non disponibile: verifica email richiesta' })).toBeTruthy();
-        expect(screen.queryByText('Home view')).toBeNull();
-        expect(screen.queryByTestId('kinde-identity-entry')).toBeNull();
-        expect(screen.queryByTestId('bottom-nav')).toBeNull();
-        expect(screen.queryByTestId('global-dialog')).toBeNull();
+        useAppStore.getState().resetStore();
+        useAppStore.setState({ syncing: false });
     });
 
     it('mounts only the identity Kinde account entry for unauthenticated visitors', () => {
@@ -133,38 +104,19 @@ describe('guest login overlay presentation only (useAuth mocked; not a Account l
         expect(screen.getByTestId('kinde-identity-entry').getAttribute('data-candidate-mode')).toBe('');
     });
 
-    it('blocks bottom navigation, survives account transition, then closes after migration settles', async () => {
-        render(<App />);
-
+    it('blocks bottom navigation and closes once the guest session ends', () => {
+        const view = render(<App />);
         expect(screen.getByTestId('bottom-nav')).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Accedi' }));
-
         expect(screen.getByRole('dialog', { name: 'Passaggio a Kinde non disponibile' })).toBeTruthy();
         expect(screen.queryByTestId('bottom-nav')).toBeNull();
         expect(sessionStorage.getItem(OVERLAY_SESSION_KEY)).toBe('true');
 
-        authState.currentUser = { uid: 'user-a' };
-        authState.isGuest = true;
-        authState.guestMigrationStatus = 'pending';
-        act(() => {
-            useAppStore.getState().setSyncing(true);
-        });
-
-        expect(screen.queryByRole('dialog', { name: 'Passaggio a Kinde non disponibile' })).toBeNull();
-        expect(screen.getByRole('status', { name: 'Preparazione account in corso' })).toBeTruthy();
-        expect(screen.queryByTestId('bottom-nav')).toBeNull();
-
         authState.isGuest = false;
-        authState.guestMigrationStatus = 'idle';
-        act(() => {
-            useAppStore.getState().setSyncing(false);
-        });
+        view.rerender(<App />);
 
-        await waitFor(() => {
-            expect(sessionStorage.getItem(OVERLAY_SESSION_KEY)).toBeNull();
-        });
         expect(screen.queryByRole('dialog', { name: 'Passaggio a Kinde non disponibile' })).toBeNull();
-        expect(screen.getByTestId('bottom-nav')).toBeTruthy();
+        expect(screen.getByTestId('kinde-identity-entry')).toBeTruthy();
     });
 
     it('traps focus and restores the guest entry after Escape without invoking sign-in', () => {
@@ -209,25 +161,4 @@ describe('guest login overlay presentation only (useAuth mocked; not a Account l
         expect(sessionStorage.getItem(OVERLAY_SESSION_KEY)).toBe('true');
     });
 
-    it('keeps unexpected Account migration states blocked without legacy merge/skip actions', () => {
-        render(<App />);
-        fireEvent.click(screen.getByRole('button', { name: 'Accedi' }));
-
-        authState.currentUser = { uid: 'user-a' };
-        authState.isGuest = true;
-        authState.guestMigrationStatus = 'failed';
-        act(() => {
-            useAppStore.getState().setSyncing(true);
-        });
-        act(() => {
-            useAppStore.getState().setSyncing(false);
-        });
-
-        expect(screen.getByRole('status', { name: 'Account non disponibile: trasferimento locale da verificare' })).toBeTruthy();
-        expect(screen.queryByTestId('bottom-nav')).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Trasferisci i progressi nell’account' })).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Non trasferire i progressi' })).toBeNull();
-        expect(authState.retryGuestMigration).not.toHaveBeenCalled();
-        expect(sessionStorage.getItem(OVERLAY_SESSION_KEY)).toBe('true');
-    });
 });

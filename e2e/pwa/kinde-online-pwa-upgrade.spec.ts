@@ -53,15 +53,13 @@ async function updated(page: Page, previousEntry: string | null, nextVersion: st
 test('real P4 PWA update preserves unsaved editor ciphertext and blocks an unverifiable reload', async ({ browser, browserName }) => {
     test.setTimeout(150_000);
     const pwa = builds();
-    // TLS trust is restricted to this loopback synthetic fixture, exactly as
-    // for the original P3 real-worker tests.
+    // TLS trust is restricted to this loopback synthetic fixture.
     const launched = browserName === 'chromium' ? await chromium.launch({ args: ['--ignore-certificate-errors'] }) : null;
     try {
-        await withKindeHostedPwa(launched ?? browser, async ({ first, receipts, activeReplicaCount, onlineActivationReceipts, switchPwaBuild }) => {
+        await withKindeHostedPwa(launched ?? browser, async ({ first, receipts, onlineActivationReceipts, switchPwaBuild }) => {
             await startAccount(first);
             expect(await release(first)).toContain(pwa.previousVersion + ' ');
             expect(onlineActivationReceipts()).toBe(1);
-            expect(activeReplicaCount()).toBe(0);
             const originalEntry = await appEntry(first);
             expect(originalEntry).toMatch(/^\/assets\/.+\.js$/);
             await first.getByLabel(/^Altezza/).fill('184');
@@ -135,9 +133,8 @@ test('real P4 PWA update preserves unsaved editor ciphertext and blocks an unver
             await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
             await expect.poll(receipts).toBe(2);
             await expect.poll(() => drafts(first)).toEqual({});
-            expect(activeReplicaCount()).toBe(0);
             expect(onlineActivationReceipts()).toBe(1);
-        }, { onlineAccount: true, pwaBuilds: pwa });
+        }, { pwaBuilds: pwa });
     } finally { await launched?.close(); }
 });
 
@@ -147,7 +144,7 @@ test('real P4 PWA update reconciles a committed lost ACK without resending or cl
     const launched = browserName === 'chromium' ? await chromium.launch({ args: ['--ignore-certificate-errors'] }) : null;
     try {
         await withKindeHostedPwa(launched ?? browser, async ({
-            first, receipts, activeReplicaCount, onlineActivationReceipts, switchPwaBuild,
+            first, receipts, onlineActivationReceipts, switchPwaBuild,
             loseOnlineCommitReply, restoreOnlineReceiptReadback, onlineCommitRequests,
         }) => {
             await startAccount(first);
@@ -191,8 +188,7 @@ test('real P4 PWA update reconciles a committed lost ACK without resending or cl
             await expect(first.getByLabel('Dose singola (opzionale)')).toHaveValue('2');
             expect(await drafts(first)).toEqual(supplement);
             expect(receipts()).toBe(1);
-            expect(activeReplicaCount()).toBe(0);
             expect(onlineActivationReceipts()).toBe(1);
-        }, { onlineAccount: true, pwaBuilds: pwa });
+        }, { pwaBuilds: pwa });
     } finally { await launched?.close(); }
 });

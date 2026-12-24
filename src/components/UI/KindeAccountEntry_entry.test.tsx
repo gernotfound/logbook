@@ -5,9 +5,8 @@ import { KindeAccountEntry } from './KindeAccountEntry';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 import { readKindeCandidateAccess, revokeKindeCandidateSession, submitKindeHostedSignIn } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
-import { prepareKindeCandidateOwner } from '../../lib/sync/kindeCandidateOwnerBootstrap';
 
-// The device already passed the invite page; KindeInviteGate.test.tsx covers it.
+// The device already accepted an invite code; KindeInviteGate.test.tsx covers it.
 beforeEach(() => localStorage.setItem('logbook_invite_entered', 'true'));
 
 describe('Kinde candidate entry: identity and verified consent', () => {
@@ -96,6 +95,5 @@ describe('Kinde candidate entry: identity and verified consent', () => {
         expect(screen.queryByRole('region', { name: 'Preparazione account cifrato' })).toBeNull();
         expect(screen.queryByRole('button', { name: /^Continua$/ })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
-        expect(prepareKindeCandidateOwner).not.toHaveBeenCalled();
     });
 });

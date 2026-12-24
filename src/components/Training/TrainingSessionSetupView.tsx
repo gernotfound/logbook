@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { CalendarRange, Dumbbell } from 'lucide-react';
-import type { WorkoutCycleInfo } from '../../hooks/workout/workoutSessionPreparation';
+import type { WorkoutCycleInfo } from '../../lib/workoutSessionPreparation';
 import { calculateCycleSchedule, calculateCycleTimeline, getNextScheduledRoutine } from '../../lib/calc/planning';
 import { useLocalToday } from '../../hooks/useLocalToday';
 import type { TrainingCycle, WorkoutRoutine, WorkoutSession } from '../../types';

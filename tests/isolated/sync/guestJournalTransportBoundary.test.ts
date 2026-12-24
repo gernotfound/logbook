@@ -2,9 +2,6 @@ import 'fake-indexeddb/auto';
 import { clear, get } from 'idb-keyval';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../fixtures/accountReplica/accountClient', () => {
-    throw new Error('Guest journal must not initialize Account');
-});
 
 const readGate = vi.hoisted(() => ({
     entered: null as null | (() => void),
@@ -24,13 +21,11 @@ vi.mock('../../../src/lib/sync/localArchiveBootstrap', async importOriginal => {
     };
 });
 
-import { DB } from '../../fixtures/accountReplica/db';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 import { activateGuestSession, captureSession, GUEST_SESSION_KEY, invalidateSession, revokeGuestSession } from '../../../src/lib/sync/session';
 import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
-import { saveOwnerJournal } from '../../../src/lib/sync/journalTransport';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localArchiveBootstrap';
 import { getGuestHealthConsentStatus, markGuestHealthConsentWithdrawn } from '../../../src/lib/guestHealthConsent';
 
@@ -59,24 +54,24 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe('Guest journal status without Account', () => {
+describe('Guest journal status', () => {
     it('reports local success only after reading an encrypted durable archive', async () => {
-        expect(await DB.saveUserData(initialData)).toMatchObject({ ok: false, status: 'failed' });
+        expect(await evaluateGuestJournal(captureSession())).toMatchObject({ ok: false, status: 'failed' });
         await initializeLocal('guest', initialData);
-        expect(await DB.saveUserData(initialData)).toEqual({ ok: true, status: 'synced' });
+        expect(await evaluateGuestJournal(captureSession())).toEqual({ ok: true, status: 'synced' });
     });
 
     it('keeps the archive when consent is withdrawn, without remote acknowledgement', async () => {
         await initializeLocal('guest', initialData);
         expect(getGuestHealthConsentStatus()).toBe('active');
         markGuestHealthConsentWithdrawn();
-        expect(await DB.saveUserData(initialData)).toMatchObject({ ok: false, status: 'local-pending' });
+        expect(await evaluateGuestJournal(captureSession())).toMatchObject({ ok: false, status: 'local-pending' });
     });
 
     it('fails closed when the guest generation is revoked', async () => {
         await initializeLocal('guest', initialData);
         revokeGuestSession();
-        expect(await DB.saveUserData(initialData)).toMatchObject({ ok: false, status: 'local-pending' });
+        expect(await evaluateGuestJournal(captureSession())).toMatchObject({ ok: false, status: 'local-pending' });
     });
 
     it('does not turn an in-flight archive read into success after consent changes', async () => {
@@ -87,18 +82,18 @@ describe('Guest journal status without Account', () => {
         readGate.wait = new Promise<void>(resolve => { release = resolve; });
         readGate.entered = entered;
 
-        const saving = DB.saveUserData(initialData);
+        const saving = evaluateGuestJournal(captureSession());
         await started;
         markGuestHealthConsentWithdrawn();
         release();
 
         expect(await saving).toMatchObject({ ok: false, status: 'failed' });
     });
-    it('routes the actual store journal entry through the encrypted guest archive and local consent gate', async () => {
+    it('checks the encrypted guest archive and local consent gate', async () => {
         await initializeLocal('guest', initialData);
-        expect(await saveOwnerJournal(initialData)).toEqual({ ok: true, status: 'synced' });
+        expect(await evaluateGuestJournal(captureSession())).toEqual({ ok: true, status: 'synced' });
         markGuestHealthConsentWithdrawn();
-        expect(await saveOwnerJournal(initialData)).toMatchObject({ ok: false, status: 'local-pending' });
+        expect(await evaluateGuestJournal(captureSession())).toMatchObject({ ok: false, status: 'local-pending' });
         expect((await readLocal('guest'))?.data.profile?.height).toBe('175');
     });
 
@@ -111,14 +106,14 @@ describe('Guest journal status without Account', () => {
         expect(await evaluateGuestJournal(snapshot)).toMatchObject({ ok: false, status: 'failed' });
         expect(entered).not.toHaveBeenCalled();
         readGate.entered = null;
-        expect(await saveOwnerJournal(initialData)).toEqual({ ok: true, status: 'synced' });
+        expect(await evaluateGuestJournal(captureSession())).toEqual({ ok: true, status: 'synced' });
     });
 
     it('never reports an ACK when IndexedDB fails to read a durable guest archive', async () => {
         await initializeLocal('guest', initialData);
         const failure = new Error('IndexedDB read failure');
         readGate.failure = failure;
-        const outcome = await DB.saveUserData(initialData);
+        const outcome = await evaluateGuestJournal(captureSession());
         expect(outcome).toMatchObject({ ok: false, status: 'failed', error: failure });
         // The failure is not an empty archive or permission to reinitialize it.
         readGate.failure = null;
@@ -133,7 +128,7 @@ describe('Guest journal status without Account', () => {
         readGate.wait = new Promise<void>(resolve => { release = resolve; });
         readGate.entered = entered;
 
-        const saving = DB.saveUserData(initialData);
+        const saving = evaluateGuestJournal(captureSession());
         await started;
         const encryptedBefore = await get('logbook:v2:guest');
         expect(encryptedBefore).toEqual(expect.any(String));

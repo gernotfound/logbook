@@ -1,10 +1,10 @@
 import React from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { act, fireEvent } from '@testing-library/react';
-import { renderWithAuthenticatedTestOwner } from '../../setup';
+import { renderWithReadyGuest } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import TrainingSession from '../../../src/components/Training/TrainingSession';
-import { Logic } from '../../../src/lib/logic';
+import { getLocalDateString } from '../../../src/lib/utils/date';
 import type { WorkoutSession } from '../../../src/types';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { mockLibrary } from './exerciseSearchTestFixture';
@@ -12,17 +12,17 @@ import { UserDataSchema } from '../../../src/lib/schema';
 import { captureSession } from '../../../src/lib/sync/session';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 
-    describe('4. TrainingSession Ad-Hoc Extra Exercise Integration', () => {
+    describe('TrainingSession Ad-Hoc Extra Exercise Integration', () => {
         beforeEach(async () => {
-            await prepareUnlockedTestArchive('user:test-user-id');
+            await prepareUnlockedTestArchive('guest');
         });
 
-        it('4.1: TrainingSession renders ExerciseSearchDropdown for extra exercises', async () => {
+        it('TrainingSession renders ExerciseSearchDropdown for extra exercises', async () => {
             const activeWorkout: WorkoutSession = {
                 id: 'w_test_1',
                 routineId: 'rot_push',
                 routineName: 'Scheda Spinta Base',
-                date: Logic.getLocalDateString(),
+                date: getLocalDateString(),
                 globalStartTime: Date.now(),
                 exercises: [
                     {
@@ -56,7 +56,7 @@ import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepositor
             const owner = captureSession().owner;
             await initializeLocal(owner, initialUserData);
 
-            const { container } = renderWithAuthenticatedTestOwner(<TrainingSession />, {
+            const { container } = renderWithReadyGuest(<TrainingSession />, {
                 localWorkout: activeWorkout,
                 userData: initialUserData,
                 dataOwner: owner

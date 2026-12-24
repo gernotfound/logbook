@@ -7,7 +7,7 @@ import SessionSetRow from '../../../src/components/Training/session/SessionSetRo
 import { useNutritionMeasurements } from '../../../src/hooks/useNutritionMeasurements';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';
-import { Logic } from '../../../src/lib/logic';
+import { getLocalDateString } from '../../../src/lib/utils/date';
 import { storageOwner } from '../../../src/lib/sync/session';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { readLocal } from '../../../src/lib/sync/localRepository';
@@ -50,7 +50,6 @@ describe('UI Alignments - R3 & R4', () => {
     beforeEach(async () => {
         localStorage.clear();
         useAppStore.getState().resetStore();
-        localStorage.setItem(`logbook:v2:${storageOwner()}:health-consent-generation`, '1');
         await prepareUnlockedTestArchive(storageOwner());
         useAppStore.setState({
             dataOwner: storageOwner(),
@@ -95,7 +94,7 @@ describe('UI Alignments - R3 & R4', () => {
     describe('R3: DataMeasurements Date Navigator', () => {
         it('renders Date Navigator with Prec, Succ, and Italian date when setSelectedDate is provided', () => {
             const mockSetSelectedDate = vi.fn();
-            const todayStr = Logic.getLocalDateString();
+            const todayStr = getLocalDateString();
 
             renderMeasurements({
                 selectedDate: todayStr,
@@ -116,7 +115,7 @@ describe('UI Alignments - R3 & R4', () => {
             fireEvent.click(prevBtn);
             const previousDay = new Date(`${todayStr}T12:00:00`);
             previousDay.setDate(previousDay.getDate() - 1);
-            expect(mockSetSelectedDate).toHaveBeenCalledWith(Logic.getLocalDateString(previousDay));
+            expect(mockSetSelectedDate).toHaveBeenCalledWith(getLocalDateString(previousDay));
         });
 
         it('allows navigating forward on a past date and offers deletion instead of a meaningless cancel action', () => {
@@ -151,7 +150,7 @@ describe('UI Alignments - R3 & R4', () => {
             const centerDateBlock = screen.getByRole('button', { name: /Torna a oggi/ });
             expect(centerDateBlock.getAttribute('aria-label')).toContain(centerDateBlock.querySelector('strong')?.textContent);
             fireEvent.click(centerDateBlock);
-            expect(mockSetSelectedDate).toHaveBeenLastCalledWith(Logic.getLocalDateString());
+            expect(mockSetSelectedDate).toHaveBeenLastCalledWith(getLocalDateString());
         });
 
         it('DataView integrates selectedDate and renders DataMeasurements properly', () => {
@@ -305,7 +304,7 @@ describe('UI Alignments - R3 & R4', () => {
             const originalDispatch = useAppStore.getState().dispatchDomainOperation;
             const rejectedDispatch = vi.fn().mockResolvedValue({
                 ok: false,
-                status: 'rejected',
+                status: 'failed',
                 error: new Error('Local commit rejected'),
             });
             useAppStore.setState({ dispatchDomainOperation: rejectedDispatch });

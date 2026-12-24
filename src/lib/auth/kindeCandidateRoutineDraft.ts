@@ -48,7 +48,7 @@ export async function openKindeCandidateRoutineDraft({ owner, revision, permitte
     });
     try {
         let draft = device.current();
-        if (verifyDraftView && !draft.submitted) {
+        if (!draft.submitted) {
             const diverged = !draft.evidenceOnly && !matchesBasis(draft, routines);
             const onlineRetained = draft.onlineRetained?.filter(record => matchesBasis(record, routines));
             if (diverged || onlineRetained?.length !== draft.onlineRetained?.length) {
@@ -58,7 +58,7 @@ export async function openKindeCandidateRoutineDraft({ owner, revision, permitte
             }
         }
         const diverges = (record: KindeRoutineDraftValues) => !record.evidenceOnly && !matchesBasis(record, routines);
-        const showCurrent = !!resolveAttempt && !draft.submitted && (draft.evidenceOnly || diverges(draft));
+        const showCurrent = !draft.submitted && (draft.evidenceOnly || diverges(draft));
         if (routine && (draft.routineId !== routine.id || !draft.basis) && !showCurrent) {
             throw new Error('Riprendi la bozza in corso prima di aprire un’altra scheda.');
         }
@@ -70,14 +70,10 @@ export async function openKindeCandidateRoutineDraft({ owner, revision, permitte
                 name: current.name, exercises: structuredClone(current.exercises),
                 routineId: current.routineId, editing: current.basis !== null, submitted: current.submitted,
             },
-            hasRetainedInput: !!resolveAttempt && Boolean(draft.onlineRetained?.length || showCurrent),
+            hasRetainedInput: Boolean(draft.onlineRetained?.length || showCurrent),
             discard: device.discard, close: device.close,
             write: values => {
                 const active = device.editable();
-                if (!resolveAttempt) {
-                    device.persist({ ...active, name: values.name, exercises: values.exercises });
-                    return;
-                }
                 const diverged = diverges(active);
                 const retained = [...(active.onlineRetained ?? [])];
 
@@ -92,7 +88,7 @@ export async function openKindeCandidateRoutineDraft({ owner, revision, permitte
             handle,
             prepare: ({ routines: archive = [] }) => {
                 const submitted = device.editable();
-                if (resolveAttempt && (submitted.evidenceOnly || diverges(submitted))) {
+                if (submitted.evidenceOnly || diverges(submitted)) {
                     throw new KindeDraftConflictError('Scheda cambiata nel frattempo. La bozza è stata conservata.');
                 }
                 const operation = buildRoutineSaveOperations({

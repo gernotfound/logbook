@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { del, get } from 'idb-keyval';
-vi.mock('../../fixtures/accountReplica/accountClient', () => ({ auth: { currentUser: null }, ensureAppCheck: vi.fn() }));
+import { purgeCompletedAccountLocalData } from '../../../src/lib/db/completedAccountLocalPurge';
 vi.mock('../../../src/lib/healthConsent', () => ({
     requireHealthConsentWritable: vi.fn(), isHealthConsentWritable: vi.fn(() => true),
     getVerifiedHealthConsentRevision: vi.fn(() => 0),
@@ -10,7 +10,6 @@ vi.mock('../../../src/lib/healthConsent', () => ({
 import { commitDomainOperations, initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict, writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
-import { purgeCompletedAccountLocalData } from '../../fixtures/accountReplica/db/db_account';
 import { isLocalPurgePending } from '../../../src/lib/sync/localPurgeFence';
 import { vaultControlMirrorId } from '../../../src/lib/sync/secureArchiveControlRecovery';
 import { LocalVaultLockedError, lockVault, readVaultControl, unlockVaultForOwner, vaultControlKey } from '../../../src/lib/sync/secureArchiveSession';
@@ -45,7 +44,7 @@ describe('durable vault bootstrap and fail-closed controls', () => {
         const next = await commitDomainOperations(owner, { type: 'profile.patch', patch: { height: '171' } }, initial);
         expect(next.operations).toHaveLength(1);
         expect((await readLocal(owner))?.data.profile?.height).toBe('171');
-        expect((await readLocal(owner))?.pending).toEqual(next.operations);
+        expect((await readLocal(owner))?.pending).toEqual([]);
         expect((await get<string>('logbook:v2:' + owner))?.startsWith(SEALED_LOCAL_PREFIX)).toBe(true);
 
         lockVault(owner);
@@ -55,10 +54,10 @@ describe('durable vault bootstrap and fail-closed controls', () => {
         expect(readDeviceValueStrict('workout', owner)).toBe(workout);
     });
 
-    it('seals immutable workout-intent copies with owner-bound authenticated ciphertext', async () => {
+    it('seals recovery draft copies with owner-bound authenticated ciphertext', async () => {
         await createAndMigrateVault(owner);
         await initializeLocal(owner, base());
-        const oldName = 'workout-intent:' + 'a'.repeat(32);
+        const oldName = 'draft:measurement:writer:' + 'a'.repeat(32);
         const oldValue = '{"notes":"private recovery record"}';
         writeDeviceValue(oldName, oldValue, owner);
         expect(localStorage.getItem(deviceKey(oldName, owner))).toBeNull();
@@ -66,7 +65,7 @@ describe('durable vault bootstrap and fail-closed controls', () => {
         expect(localStorage.getItem(protectedDeviceKey(oldName, owner))).not.toContain('private recovery record');
         expect(readDeviceValueStrict(oldName, owner)).toBe(oldValue);
 
-        const name = 'workout-intent:' + 'b'.repeat(32);
+        const name = 'draft:measurement:writer:' + 'b'.repeat(32);
         const payload = '{"notes":"confidential exercise session"}';
         writeDeviceValue(name, payload, owner);
         expect(localStorage.getItem(protectedDeviceKey(name, owner))).toMatch(/^tlb-sealed:v1:/);
@@ -93,8 +92,8 @@ describe('durable vault bootstrap and fail-closed controls', () => {
         await createAndMigrateVault(owner);
         await initializeLocal(owner, base());
         writeDeviceValue('draft_exercise', '{"name":"recoverable"}', owner);
-        const pendingResult = await commitDomainOperations(owner, { type: 'profile.patch', patch: { height: '173' } }, base());
-        expect(pendingResult.operations).toHaveLength(1);
+        const committed = await commitDomainOperations(owner, { type: 'profile.patch', patch: { height: '173' } }, base());
+        expect(committed.operations).toHaveLength(1);
         const ciphertext = await get<string>('logbook:v2:' + owner);
         const sealedDevice = localStorage.getItem(protectedDeviceKey('draft_exercise', owner));
         localStorage.removeItem(vaultControlKey(owner));
@@ -107,7 +106,6 @@ describe('durable vault bootstrap and fail-closed controls', () => {
         const recovered = await readLocal(owner);
         expect(recovered?.data.nutrition?.[day]?.weight).toBe(75);
         expect(recovered?.data.profile?.height).toBe('173');
-        expect(recovered?.pending).toEqual(pendingResult.operations);
         expect(readDeviceValueStrict('draft_exercise', owner)).toBe('{"name":"recoverable"}');
         expect(await get('logbook:v2:' + owner)).toEqual(ciphertext);
         expect(localStorage.getItem(protectedDeviceKey('draft_exercise', owner))).toBe(sealedDevice);

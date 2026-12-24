@@ -2,12 +2,11 @@ import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { useNutritionMeasurements } from '../../../src/hooks/useNutritionMeasurements';
 import { useAppStore } from '../../../src/store/useAppStore';
-import { invalidateSession, storageOwner } from '../../../src/lib/sync/session';
+import { storageOwner } from '../../../src/lib/sync/session';
 import { deviceKey, protectedDeviceKey } from '../../../src/lib/sync/deviceStorage';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
-import { readFencedDatedDraft, readFencedDatedDraftImage, writeFencedDatedDraft } from '../../../src/lib/sync/datedDraftEpoch';
+import { readFencedDatedDraftImage, writeFencedDatedDraft } from '../../../src/lib/sync/datedDraftEpoch';
 import { createDatedWriterIntentName, inspectDatedRecoveryEvidence, readDatedWriterEvidence, writeDatedWriterIntent } from '../../../src/lib/sync/datedDraftWriterIntent';
-import { testAccountSession } from '../../setup';
 import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
 import type { SyncResult } from '../../../src/types';
 import { installDatedDraftFixtures, storeItem } from './datedDraftFixtures';
@@ -39,7 +38,7 @@ it('blocks a stale mounted measurement form before edit or business dispatch, pr
     await act(async () => { await stale.result.current.calculateAndSave(); });
     expect(dispatch).not.toHaveBeenCalled();
     expect(readFencedDatedDraftImage(name, owner).raw).toBe(currentRaw);
-    expect(readFencedDatedDraft(name, owner)?.weight).toBe('76');
+    expect(readFencedDatedDraftImage(name, owner).values?.weight).toBe('76');
     expect(localStorage.getItem(protectedDeviceKey(name, owner))).toBe(ciphertext);
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
     const witnesses = readDatedWriterEvidence(owner, name);
@@ -57,7 +56,7 @@ it('preserves both editors independently when a stale form cannot update the sha
     const second = renderHook(() => useNutritionMeasurements('2026-09-11'));
     act(() => first.result.current.setWeight('75'));
     act(() => second.result.current.setWeight('76'));
-    expect(readFencedDatedDraft(name, owner)?.weight).toBe('75');
+    expect(readFencedDatedDraftImage(name, owner).values?.weight).toBe('75');
     const ciphertext = localStorage.getItem(protectedDeviceKey(name, owner));
     expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
@@ -88,7 +87,7 @@ it('retains two full writer values even if the shared canonical record is forcib
     // before either canonical write (localStorage has no atomic CAS).
     writeFencedDatedDraft(name, owner, { sleepHours: '07:00' });
     writeFencedDatedDraft(name, owner, { sleepHours: '08:00' });
-    expect(readFencedDatedDraft(name, owner)?.sleepHours).toBe('08:00');
+    expect(readFencedDatedDraftImage(name, owner).values?.sleepHours).toBe('08:00');
     expect(readDatedWriterEvidence(owner, name).map(x => x.values.sleepHours).sort())
         .toEqual(['07:00', '08:00']);
     const inspected = inspectDatedRecoveryEvidence(owner);
@@ -135,119 +134,6 @@ it('refuses a dated evidence read when an unrelated writer changes after authent
     expect(localStorage.getItem(protectedDeviceKey(otherWriter, owner))).not.toBe(originalCiphertext);
     expect(localStorage.getItem(deviceKey(otherWriter, owner))).toBeNull();
     expect(localStorage.getItem(deviceKey(chosenWriter, owner))).toBeNull();
-});
-
-it('rejects consent revision changes during the final dated writer inventory', async () => {
-    localStorage.removeItem('logbook_is_guest');
-    invalidateSession();
-    const owner = 'user:' + testAccountSession.currentUser!.uid;
-    await prepareUnlockedTestArchive(owner);
-    const field = 'draft:measurement:2026-09-11';
-    const revisionKey = deviceKey('health-consent-generation', owner);
-    localStorage.setItem(revisionKey, '3');
-    const writer = createDatedWriterIntentName();
-    const raw = writeDatedWriterIntent(writer, owner, field, { weight: '75' }, null, '3');
-    const writerKey = protectedDeviceKey(writer, owner);
-    const ciphertext = localStorage.getItem(writerKey);
-    expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
-
-    const keyMock = vi.mocked(localStorage.key);
-    const originalKey = keyMock.getMockImplementation();
-    if (!originalKey) throw new Error('Missing localStorage key mock implementation');
-    let appearances = 0;
-    keyMock.mockImplementation((index: number) => {
-        const key = originalKey(index);
-        if (key === writerKey && ++appearances === 3) {
-            // Two index passes establish the first stable inventory. A second
-            // browser tab reaccepts consent while the final scan is underway.
-            localStorage.setItem(revisionKey, '5');
-        }
-        return key;
-    });
-    try {
-        expect(() => readDatedWriterEvidence(owner, field)).toThrow('Copie datate o consenso cambiati');
-    } finally {
-        keyMock.mockImplementation(originalKey);
-    }
-    expect(appearances).toBeGreaterThanOrEqual(3);
-    expect(localStorage.getItem(writerKey)).toBe(ciphertext);
-    expect(localStorage.getItem(deviceKey(writer, owner))).toBeNull();
-    expect(JSON.parse(raw)).toMatchObject({ values: { weight: '75' }, consentRevision: 3 });
-    expect(inspectDatedRecoveryEvidence(owner)[0].provenance).toBe('previous');
-});
-
-it('rejects a consent change during the last authenticated dated witness read', async () => {
-    localStorage.removeItem('logbook_is_guest');
-    invalidateSession();
-    const owner = 'user:' + testAccountSession.currentUser!.uid;
-    await prepareUnlockedTestArchive(owner);
-    const field = 'draft:measurement:2026-09-11';
-    const revisionKey = deviceKey('health-consent-generation', owner);
-    localStorage.setItem(revisionKey, '3');
-    const witness = createDatedWriterIntentName();
-    const raw = writeDatedWriterIntent(witness, owner, field, { weight: '75' }, null, '3');
-    const name = protectedDeviceKey(witness, owner);
-    const ciphertext = localStorage.getItem(name);
-    expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
-
-    const getter = vi.mocked(localStorage.getItem);
-    const originalGet = getter.getMockImplementation();
-    if (!originalGet) throw new Error('Missing localStorage mock implementation');
-    let witnessReads = 0;
-    getter.mockImplementation((key: string) => {
-        const value = originalGet(key);
-        if (key === name && ++witnessReads === 2) {
-            localStorage.setItem(revisionKey, '5');
-        }
-        return value;
-    });
-    try {
-        expect(() => readDatedWriterEvidence(owner, field)).toThrow('Copie datate o consenso cambiati');
-    } finally {
-        getter.mockImplementation(originalGet);
-    }
-    expect(witnessReads).toBe(2);
-    expect(localStorage.getItem(name)).toBe(ciphertext);
-    expect(localStorage.getItem(deviceKey(witness, owner))).toBeNull();
-    expect(JSON.parse(raw)).toMatchObject({ values: { weight: '75' }, consentRevision: 3 });
-    expect(inspectDatedRecoveryEvidence(owner)[0].provenance).toBe('previous');
-});
-
-it('rejects a consent change during the final dated recovery inspection read', async () => {
-    localStorage.removeItem('logbook_is_guest');
-    invalidateSession();
-    const owner = 'user:' + testAccountSession.currentUser!.uid;
-    await prepareUnlockedTestArchive(owner);
-    const field = 'draft:measurement:2026-09-11';
-    const revisionKey = deviceKey('health-consent-generation', owner);
-    localStorage.setItem(revisionKey, '3');
-    const witness = createDatedWriterIntentName();
-    const raw = writeDatedWriterIntent(witness, owner, field, { weight: '75' }, null, '3');
-    const name = protectedDeviceKey(witness, owner);
-    const ciphertext = localStorage.getItem(name);
-    expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
-
-    const getter = vi.mocked(localStorage.getItem);
-    const originalGet = getter.getMockImplementation();
-    if (!originalGet) throw new Error('Missing localStorage mock implementation');
-    let witnessReads = 0;
-    getter.mockImplementation((key: string) => {
-        const value = originalGet(key);
-        if (key === name && ++witnessReads === 2) {
-            localStorage.setItem(revisionKey, '5');
-        }
-        return value;
-    });
-    try {
-        expect(() => inspectDatedRecoveryEvidence(owner)).toThrow('Copie o consenso cambiati');
-    } finally {
-        getter.mockImplementation(originalGet);
-    }
-    expect(witnessReads).toBe(2);
-    expect(localStorage.getItem(name)).toBe(ciphertext);
-    expect(localStorage.getItem(deviceKey(witness, owner))).toBeNull();
-    expect(JSON.parse(raw)).toMatchObject({ values: { weight: '75' }, consentRevision: 3 });
-    expect(inspectDatedRecoveryEvidence(owner)[0].provenance).toBe('previous');
 });
 
 it('preserves dated writer witnesses when another tab compacts the key inventory', async () => {
@@ -304,7 +190,7 @@ it('keeps an independent witness readable if a canonical write exhausts storage 
         storeItem(key, value);
     });
     act(() => hook.result.current.setWeight('75'));
-    expect(readFencedDatedDraft(name, owner)).toBeNull();
+    expect(readFencedDatedDraftImage(name, owner).values).toBeNull();
     const witnesses = readDatedWriterEvidence(owner, name);
     expect(witnesses.map(x => x.values.weight)).toEqual(['75']);
     expect(localStorage.getItem(canonical)).toBeNull();
@@ -339,7 +225,7 @@ it('rejects business save when a later witness update fails but a previous witne
     expect(localStorage.getItem(protectedDeviceKey(original[0].name, owner))).toBe(originalCiphertext);
     await act(async () => { await hook.result.current.calculateAndSave(); });
     expect(dispatch).not.toHaveBeenCalled();
-    expect(readFencedDatedDraft(name, owner)?.weight).toBe('75');
+    expect(readFencedDatedDraftImage(name, owner).values?.weight).toBe('75');
     expect(localStorage.getItem(protectedDeviceKey(name, owner))).toMatch(/^tlb-sealed:v1:/);
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
     expect(() => draftRegistry.flushAll({ strict: true })).toThrow('bozze');

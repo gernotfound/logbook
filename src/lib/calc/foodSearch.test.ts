@@ -1,67 +1,53 @@
 import { describe, expect, it } from 'vitest';
 import { createFoodSearcher } from './foodSearch';
-import type { Food } from '../../types';
 
-describe('typed food search', () => {
-    const foods: Food[] = [
-        { id: 'a', name: 'Petto di pollo', kcal: 100, carbs: 0, pro: 22, fat: 2 },
-        { id: 'b', name: 'Olio di oliva', kcal: 900, carbs: 0, pro: 0, fat: 100 },
-    ];
-    it('preserves original nutrient fields and the item type', () => {
-        const matches: Food[] = createFoodSearcher(foods)('pollo');
-        expect(matches).toHaveLength(1);
-        expect(matches[0].pro).toBe(22);
-    });
-    it('reuses normalized data while preserving fuzzy ranking and independent catalog indexes', () => {
-        const catalog = [
-            { ...foods[0], brand: 'Marca', category: 'carne' },
-            { ...foods[1], brand: 'Extra', category: 'olio' },
-            { id: 'c', name: 'Pollo arrosto', kcal: 180, carbs: 0, pro: 28, fat: 7, category: 'carne' }
-        ];
-        const search = createFoodSearcher(catalog);
-        expect(search('POLLO').map(item => item.id)).toEqual(['c', 'a']);
-        expect(search('polo').map(item => item.id)).toContain('a');
-        expect(createFoodSearcher(catalog, 'carne')('pollo').map(item => item.id)).toEqual(['c', 'a']);
-        expect(search('pollo').map(item => item.id)).toEqual(['c', 'a']);
-        const anotherOwner = createFoodSearcher([{ ...catalog[1], id: 'private' }]);
-        expect(anotherOwner('pollo')).toEqual([]);
-        expect(search('pollo')).toHaveLength(2);
+const foods = [
+    { id: 'chicken', name: 'Petto di pollo', brand: 'Generico', category: 'Carne', unit: 'g' },
+    { id: 'octopus', name: 'Polpo', category: 'Pesce', unit: 'g' },
+    { id: 'roast', name: 'Pollo arrosto', category: 'Carne', unit: 'g' },
+    { id: 'rice', name: 'Riso basmati', brand: 'Àncora', category: 'Cereali', unit: 'g', servingUnit: 'porzione' },
+    { id: 'chocolate', name: 'Cioccolato al latte', category: 'Dolci', unit: 'g' },
+    { id: 'lettuce', name: 'Lattuga', category: 'Verdura', unit: 'g' },
+    { id: 'yogurt', name: 'Yogurt di latte', category: 'Latticini', unit: 'g' },
+    { id: 'eggs', name: 'Uova', category: 'Uova', servingUnit: 'pezzo' },
+];
+const search = (query: string, limit?: number) => createFoodSearcher(foods)(query, limit).map(food => food.id);
+
+describe('food search', () => {
+    it.each([
+        ['names starting with the text first', 'pollo', ['roast', 'chicken', 'octopus']],
+        ['names containing the text before similar ones', 'latte', ['chocolate', 'yogurt', 'lettuce']],
+        ['any case, accents and spaces', '  ANCORÀ ', ['rice']],
+        ['category', 'verdura', ['lettuce']],
+        ['serving', 'pezzo', ['eggs']],
+        ['a typing mistake', 'basmatti', ['rice']],
+        ['words in another order', 'pollo petto', ['chicken', 'roast']],
+        ['two typing mistakes', 'peto polo', ['chicken']],
+        ['one letter', 'y', ['yogurt']],
+        ['nothing similar', 'xyzxyz', []],
+    ])('finds %s', (_case, query, expected) => {
+        expect(search(query)).toEqual(expected);
     });
 
-    it('treats invalid result limits consistently across empty, direct and fuzzy searches', () => {
-        const catalog = [
-            { id: 'a', name: 'Petto di pollo' },
-            { id: 'b', name: 'Pollo arrosto' },
-            { id: 'c', name: 'Pollo al forno' },
-        ];
-        const search = createFoodSearcher(catalog);
-        for (const limit of [-1, -3, 0, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
-            expect(search('', limit).map(item => item.id)).toEqual(search('').map(item => item.id));
-            expect(search(' ', limit).map(item => item.id)).toEqual(search('').map(item => item.id));
-            expect(search('p', limit).map(item => item.id)).toEqual(search('p').map(item => item.id));
-            expect(search('pollo', limit).map(item => item.id)).toEqual(search('pollo').map(item => item.id));
-            expect(search('polo', limit).map(item => item.id)).toEqual(search('polo').map(item => item.id));
+    it('shortens the list without losing the best matches', () => {
+        for (const query of ['pollo', 'latte', 'o']) {
+            for (const limit of [1, 2]) expect(search(query, limit)).toEqual(search(query).slice(0, limit));
         }
-        expect(search('', 1).map(item => item.id)).toEqual(['a']);
-        expect(search('pollo', 1).map(item => item.id)).toEqual(search('pollo').slice(0, 1).map(item => item.id));
+        for (const wrong of [0, -1, 1.5, NaN]) expect(search('pollo', wrong)).toHaveLength(3);
     });
 
-    it('preserves the category filter, case folding and empty-query contract', () => {
-        const withCategory = foods.map((f, i) => ({ ...f, category: i ? 'olio' : 'carne' }));
-        expect(createFoodSearcher(withCategory, 'carne')('').map(x => x.id)).toEqual(['a']);
-        expect(createFoodSearcher(withCategory)('POLLO').map(x => x.id)).toEqual(['a']);
-        expect(createFoodSearcher(withCategory)('pesce')).toEqual([]);
-    });
-    it('ranks Italian typo queries against the expected food identities', () => {
-        const catalog: Food[] = [
-            { id: 'f1', name: 'Petto di pollo', brand: 'Aia', category: 'Carne', kcal: 100, carbs: 0, pro: 22, fat: 2 },
-            { id: 'f2', name: 'Fiocchi di avena', brand: 'Quaker', category: 'Cereali', kcal: 380, carbs: 65, pro: 13, fat: 7 },
-            { id: 'f3', name: 'Olio extravergine di oliva', brand: 'Monini', category: 'Grassi', kcal: 900, carbs: 0, pro: 0, fat: 100 },
-        ];
-        const search = createFoodSearcher(catalog);
-        expect(search('pollo').map(food => food.id)).toEqual(['f1']);
-        expect(search('peto polo')[0]?.id).toBe('f1');
-        expect(search('avenna')[0]?.id).toBe('f2');
+    it('shows every food, in order, when there is no text', () => {
+        expect(search('')).toEqual(foods.map(food => food.id));
+        expect(search('   ', 2)).toEqual(['chicken', 'octopus']);
     });
 
+    it('searches only the chosen category', () => {
+        expect(createFoodSearcher(foods, 'Pesce')('pol').map(food => food.id)).toEqual(['octopus']);
+        expect(createFoodSearcher(foods, 'all')('')).toHaveLength(foods.length);
+    });
+
+    it('accepts missing lists and damaged foods', () => {
+        expect(createFoodSearcher(null as never)('riso')).toEqual([]);
+        expect(createFoodSearcher([null, { id: 1 }, { id: 2, name: 'Riso' }] as never)('riso')).toEqual([{ id: 2, name: 'Riso' }]);
+    });
 });

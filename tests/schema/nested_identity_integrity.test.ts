@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import type { UserData } from '../../src/types';
-import { DomainParsers, UserDataSchema } from '../../src/lib/schema';
-import { createBackup, decodeImport } from '../../src/lib/backup';
+import { UserDataSchema } from '../../src/lib/schema';
+import { createBackup, verifyBackupBusiness } from '../../src/lib/backup';
 import { applyDomainOperations } from '../../src/lib/sync/domainOperations';
 
 describe('nested business identity integrity outside nutrition', () => {
     it('quarantines malformed routine exercises and preserves valid siblings', () => {
-        const routines = DomainParsers.parseRoutines([{
+        const routines = UserDataSchema.parse({ routines: [{
             id: 'routine-1',
             name: 'Upper',
             exercises: [
@@ -16,7 +16,7 @@ describe('nested business identity integrity outside nutrition', () => {
                 { setsCount: 2 },
                 { exId: 'bench', setsCount: 5 },
             ],
-        }]);
+        }] }).routines;
 
         expect(routines).toHaveLength(1);
         expect(routines[0].exercises).toEqual([{ exId: 'bench', setsCount: 3 }]);
@@ -30,7 +30,7 @@ describe('nested business identity integrity outside nutrition', () => {
     });
 
     it('quarantines malformed training-cycle routine references and preserves valid siblings', () => {
-        const cycles = DomainParsers.parseTrainingCycles([{
+        const cycles = UserDataSchema.parse({ trainingCycles: [{
             id: 'cycle-1',
             name: 'Blocco',
             durationWeeks: 4,
@@ -40,7 +40,7 @@ describe('nested business identity integrity outside nutrition', () => {
                 { frequencyPerWeek: 1 },
                 { routineId: 'routine-1', frequencyPerWeek: 3 },
             ],
-        }]);
+        }] }).trainingCycles;
 
         expect(cycles).toHaveLength(1);
         expect(cycles[0].routines).toEqual([{ routineId: 'routine-1', frequencyPerWeek: 2 }]);
@@ -62,7 +62,7 @@ describe('nested business identity integrity outside nutrition', () => {
                 exercises: [{ exId: '', setsCount: 3 }],
             }],
         };
-        expect(() => decodeImport(backup, 'guest')).toThrow(/esercizio senza identificativo valido/i);
+        expect(() => verifyBackupBusiness(backup)).toThrow(/esercizio senza identificativo valido/i);
 
         backup.userData = {
             trainingCycles: [{
@@ -72,6 +72,6 @@ describe('nested business identity integrity outside nutrition', () => {
                 routines: [{ routineId: '', frequencyPerWeek: 1 }],
             }],
         };
-        expect(() => decodeImport(backup, 'guest')).toThrow(/routine senza identificativo valido/i);
+        expect(() => verifyBackupBusiness(backup)).toThrow(/routine senza identificativo valido/i);
     });
 });

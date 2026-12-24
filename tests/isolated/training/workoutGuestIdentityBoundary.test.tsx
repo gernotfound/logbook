@@ -1,31 +1,24 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../fixtures/accountReplica/accountClient', () => {
-    throw new Error('Il percorso allenamento guest ha caricato Account');
-});
 
 import { useWorkoutSession } from '../../../src/hooks/useWorkoutSession';
 import TrainingView from '../../../src/components/Training/TrainingView';
-import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';
-import { releaseLegacyTestIdentityReader } from '../../setup';
 
 beforeEach(() => {
-    releaseLegacyTestIdentityReader();
     localStorage.clear();
     localStorage.setItem('logbook_is_guest', 'true');
     localStorage.setItem(GUEST_SESSION_KEY, 'guest-workout-current-generation');
     activateGuestSession('guest-workout-current-generation');
-    useAppStore.getState().resetStore({ force: true });
+    useAppStore.getState().resetStore();
 });
 
 describe('Allenamento guest indipendente da Account', () => {
     it('importa la vista e gli hook senza inizializzare l’SDK di identità legacy', () => {
         expect(typeof TrainingView).toBe('function');
-        expect(authenticatedIdentitySource.hasReader()).toBe(false);
         const { result } = renderHook(() => useWorkoutSession());
         expect(typeof result.current.endWorkout).toBe('function');
         expect(typeof result.current.deleteWorkout).toBe('function');

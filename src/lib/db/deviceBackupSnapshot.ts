@@ -5,8 +5,6 @@ import { UserDataSchema } from '../schema';
 import type { UserData } from '../../types';
 import type { BackupCoverage } from '../backup';
 
-export { hasDeviceRecoveryBackupSource } from '../backupDeviceSnapshot';
-
 export async function collectDeviceBackupSnapshot(fallback: UserData) {
     const session = captureSession();
     const assertCurrent = () => {

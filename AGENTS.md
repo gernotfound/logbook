@@ -30,20 +30,19 @@ I sottofile **non sono caricati automaticamente** in tutti gli ambienti: aprirli
 
 | Area del task | Contratto da leggere | Integrare quando pertinente |
 |---|---|---|
-| Account online-first | [Contratto P4](.agents/rules/account-online-sync.md) | P4 è l’unico protocollo degli account pubblici; P3 solo per regressioni isolate |
-| Storage, journal, hydration, replica, update/reload | [Storage e sync](.agents/rules/storage-and-sync.md) | Crash consistency, cifratura, bozze, account, consenso |
+| Account online-first | [Contratto P4](.agents/rules/account-online-sync.md) | P4 è l’unico protocollo degli account |
+| Storage, versioni, letture cloud, update/reload | [Storage e sync](.agents/rules/storage-and-sync.md) | Crash consistency, cifratura, bozze, account, consenso |
 | Vault device, chiavi cloud, ciphertext e provisioning | [Archivio e cifratura](.agents/rules/secure-storage.md) | Storage, account, consenso |
 | Workout/timer, editor, bozze e testimoni fra schede | [Bozze e stato device](.agents/rules/device-drafts.md) | Storage, cifratura, modello dati, consenso |
-| Nuovi campi, Zod, root e shard mensili | [Modello dati](.agents/rules/data-model-and-zod.md) | Domain Operations, storage, backup, Rules |
+| Nuovi campi, Zod, root e shard mensili | [Modello dati](.agents/rules/data-model-and-zod.md) | Domain Operations, storage, backup |
 | Mutazioni business, reducer e compiler | [Domain Operations](.agents/rules/domain-operations.md) | Modello dati, crash consistency |
-| Backup JSON, import/restore, share e CSV | [Portabilità](.agents/rules/backup-and-portability.md) | Storage, cifratura, bozze, consenso |
+| Backup JSON (solo export), import/export di condivisioni e CSV | [Portabilità](.agents/rules/backup-and-portability.md) | Storage, cifratura, bozze, consenso |
 | Auth, guest→account, logout e cancellazione account | [Ciclo account](.agents/rules/account-lifecycle.md) | Storage, consenso, cifratura |
 | Consenso salute, offline, diritti e cancellazione soli dati | [Consenso salute](.agents/rules/health-consent.md) | Account, storage, backup |
 | Rilascio frontend, domini, CSP e sicurezza HTTP | [Servizi esterni](.agents/rules/external-services.md#csp-e-deploy-frontend-cloudflare) | CI, registro operativo |
 | Analytics Cloudflare, gestione errori client e privacy tecnica | [Telemetria e privacy](.agents/rules/telemetry-and-privacy.md) | Cifratura, consenso, servizi esterni |
 | Commit, lost ack, crash e session fencing | [Crash consistency](.agents/rules/crash-consistency.md) | Storage, Domain Operations |
-| Tombstone, vector clock, checkpoint e retirement | [Causal GC](.agents/rules/causal-gc.md) | Storage, crash consistency, Rules |
-| Test generativi distribuiti e convergenza | [Distributed fuzz](.agents/rules/distributed-fuzz.md) | Causal GC, CI |
+| Test generativi distribuiti e convergenza | [Distributed fuzz](.agents/rules/distributed-fuzz.md) | Storage, CI |
 | Test normativi, fixture, mock e oracle | [Verification hardening](.agents/rules/verification-hardening.md) | Contratti dei boundary testati, CI |
 | CI, gate canonico, sicurezza workflow e release | [Verifica CI](.agents/rules/ci-verification.md) | Servizi esterni |
 | Librerie, cache e futuro catalogo globale (solo incarico dedicato) | [Catalogo](.agents/rules/catalog-operations.md) | Modello dati |
@@ -147,7 +146,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 1. **MUST:** branch dedicato da `main` verificato; mai push diretto/bypass su `main`.
 2. **MUST:** aprire una PR draft quando esiste un insieme coerente da verificare; mantenerla draft durante sviluppo, CI e correzioni. Renderla pronta solo dopo la validazione finale e nei limiti del mandato.
-3. **MUST:** prima del candidato finale includere il bump applicativo previsto per lo squash merge: da major 2 a `3.0.0` in questa transizione, poi `MAJOR.MINOR.(PATCH+1)`, con i due campi root di `package-lock.json` coerenti. Calcolarlo dal vero main remoto; non incrementare per ogni commit intermedio.
+3. **MUST:** prima del candidato finale includere il bump applicativo previsto per lo squash merge: `MAJOR.MINOR.(PATCH+1)`, con i due campi root di `package-lock.json` coerenti. Calcolarlo dal vero main remoto; non incrementare per ogni commit intermedio.
 4. **MUST:** un merge concorrente richiede controllo del delta, ricalcolo della versione e rivalidazione del nuovo SHA. Non applicare bump dopo la CI o un'eventuale review né introdurre commit automatici su main.
 5. **MUST:** rivedere il diff completo, risolvere blocker e conversazioni aperte sul candidato esatto. Squash merge autonomo solo quando autorizzato e con i gate effettivamente richiesti soddisfatti; non imporre review indipendenti supplementari per prassi e rispettare le approvazioni richieste dal ruleset o dal mandato esplicito.
 
@@ -158,10 +157,10 @@ Il bump non modifica schema, catalogo o `LEGAL_VERSIONS`.
 Gate locale: `npm run verify:m8`. Su PR: CI canonica, shard, E2E e CodeQL sullo SHA esatto. Rilascio e verifiche Cloudflare sono distinti; dettagli in [Verifica CI](.agents/rules/ci-verification.md).
 
 - **MUST:** registrare l'HEAD candidato prima delle verifiche. Ogni nuovo commit invalida test ed eventuali review del vecchio SHA; subset diagnostici non sostituiscono il gate.
-- **MUST:** non indebolire suite/no-skips, oracle, Emulator, lint/warning baseline, security check, workflow o protezioni GitHub.
+- **MUST:** non indebolire suite/no-skips, oracle, lint/warning baseline, security check, workflow o protezioni GitHub.
 - **MUST:** i test normativi attraversano boundary reali e oracle indipendenti. Il consenso fra agenti non sostituisce evidenze eseguibili.
 - **MUST:** dopo merge autorizzato verificare SHA e CI di `main`, poi separatamente Worker Cloudflare, D1 e smoke pertinenti. Verificare i provider ancora attivi secondo il diff; motivare eventuali skip. Non ripristinare deployment ritirati.
-- **MUST:** non usare Production come sandbox distruttiva. Gli ambienti remoti di test dismessi non vanno ricreati; restano fixture locali, emulatori e CI. Verifiche UI richiedono temi, viewport, overlay e dispositivi pertinenti oppure una limitazione esplicita.
+- **MUST:** non usare Production come sandbox distruttiva. Gli ambienti remoti di test dismessi non vanno ricreati; restano fixture locali e CI. Verifiche UI richiedono temi, viewport, overlay e dispositivi pertinenti oppure una limitazione esplicita.
 - **MUST:** distinguere risultato osservato, ipotesi, test locali, CI PR, merge, CI main, deploy, runtime, configurazioni esterne e rischi residui. Non dichiarare letto, testato o verificato ciò che non è stato osservato.
 - **MUST:** dichiarare COMPLETATO rispetto al perimetro autorizzato solo con analisi, soluzione, regressioni appropriate, gate obbligatori ed eventuali approvazioni effettivamente richieste, senza blocker noti. Se è richiesto il rilascio, servono anche merge, CI main e verifiche Production/runtime applicabili. Se il mandato termina al branch, dichiarare esplicitamente che non è integrato né rilasciato.
 - **MUST:** HANDOFF per blocchi/passaggi: obiettivo, SHA main/branch, PR, diff, contratti, prove, ipotesi escluse, residui. Non richiedere informazioni disponibili. Gate bloccato = PARZIALE/BLOCCATO, branch preservato.

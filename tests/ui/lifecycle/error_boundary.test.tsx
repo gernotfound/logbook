@@ -1,22 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import PublicErrorBoundary from '../../../src/components/UI/ErrorBoundary';
-import type { ComponentProps } from 'react';
+import ErrorBoundary from '../../../src/components/UI/ErrorBoundary';
 import * as guestPurge from '../../../src/lib/db/guestLocalPurge';
 import * as safeReloadModule from '../../../src/lib/sync/safeReload';
-import { DB } from '../../fixtures/accountReplica/db';
 import { useDialogStore } from '../../../src/store/useDialogStore';
-import { idbStore, localStorageMock } from '../../setup';
+import { idbStore, localStorageMock, startTestGuestSession } from '../../setup';
 import { activateGuestSession, GUEST_REVOCATION_KEY, GUEST_SESSION_KEY, storageOwner, isActiveGuestSession, invalidateSession } from '../../../src/lib/sync/session';
-import { markAccountDeletion } from '../../../src/lib/sync/accountGate';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
-
-// Legacy account-only fixtures explicitly provide the provider's recovery
-// adapter; this capability is never installed by the public Kinde-first app.
-function ErrorBoundary(props: ComponentProps<typeof PublicErrorBoundary>) {
-    return <PublicErrorBoundary {...props}
-        purgeAuthenticatedLocalData={owner => DB.purgeAllLocalUserData(owner)} />;
-}
 
 const ProblemChild = ({ shouldThrow, message = 'Test error boundary explosion' }: { shouldThrow: boolean; message?: string }) => {
     if (shouldThrow) {
@@ -25,12 +15,14 @@ const ProblemChild = ({ shouldThrow, message = 'Test error boundary explosion' }
     return <div>Normal Content</div>;
 };
 
-describe('R2: ErrorBoundary & Dialog Hardening Suite', () => {
+describe('ErrorBoundary & Dialog Hardening Suite', () => {
     const originalLocation = window.location;
 
     beforeEach(() => {
         vi.clearAllMocks();
         window.localStorage.clear();
+        startTestGuestSession();
+        vi.spyOn(guestPurge, 'purgeGuestLocalData');
 
         Object.defineProperty(window, 'location', {
             configurable: true,
@@ -135,7 +127,7 @@ describe('R2: ErrorBoundary & Dialog Hardening Suite', () => {
             'Questa operazione elimina i dati locali della sessione corrente, inclusi quelli non ancora sincronizzati. I dati già presenti nel cloud non vengono cancellati. Procedere?',
             'Azzera dati locali'
         );
-        expect(DB.purgeAllLocalUserData).not.toHaveBeenCalled();
+        expect(guestPurge.purgeGuestLocalData).not.toHaveBeenCalled();
         expect(window.location.reload).not.toHaveBeenCalled();
 
         consoleErrorSpy.mockRestore();
@@ -144,8 +136,8 @@ describe('R2: ErrorBoundary & Dialog Hardening Suite', () => {
     it('purges the current owner envelope without clearing unrelated localStorage, then reloads', async () => {
         const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         vi.mocked(useDialogStore.getState().showConfirm).mockResolvedValue(true);
-        idbStore['logbook:v2:user:test-user-id'] = { data: { profile: { name: 'Luigi' } } };
-        localStorage.setItem('logbook:v2:user:test-user-id:workout', '{"id":"w1"}');
+        idbStore['logbook:v2:guest'] = { data: { profile: { name: 'Luigi' } } };
+        localStorage.setItem('logbook:v2:guest:workout', '{"id":"w1"}');
         localStorage.setItem('unrelated-app-key', 'keep-me');
         vi.mocked(localStorageMock.clear).mockClear();
         vi.mocked(window.location.reload).mockClear();
@@ -160,9 +152,10 @@ describe('R2: ErrorBoundary & Dialog Hardening Suite', () => {
             fireEvent.click(screen.getByText(/Azzera dati locali/i));
         });
 
-        expect(DB.purgeAllLocalUserData).toHaveBeenCalledExactlyOnceWith('user:test-user-id');
-        expect(idbStore['logbook:v2:user:test-user-id']).toBeUndefined();
-        expect(localStorage.getItem('logbook:v2:user:test-user-id:workout')).toBeNull();
+        expect(guestPurge.purgeGuestLocalData).toHaveBeenCalledOnce();
+        expect(isActiveGuestSession()).toBe(false);
+        expect(idbStore['logbook:v2:guest']).toBeUndefined();
+        expect(localStorage.getItem('logbook:v2:guest:workout')).toBeNull();
         expect(localStorage.getItem('unrelated-app-key')).toBe('keep-me');
         expect(localStorageMock.clear).not.toHaveBeenCalled();
         expect(window.location.reload).toHaveBeenCalledTimes(1);
@@ -173,7 +166,7 @@ describe('R2: ErrorBoundary & Dialog Hardening Suite', () => {
     it('does not reload and reports the failure when local purge is incomplete', async () => {
         const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         vi.mocked(useDialogStore.getState().showConfirm).mockResolvedValue(true);
-        vi.mocked(DB.purgeAllLocalUserData).mockRejectedValueOnce(new Error('IndexedDB delete failed'));
+        vi.mocked(guestPurge.purgeGuestLocalData).mockRejectedValueOnce(new Error('IndexedDB delete failed'));
         vi.mocked(window.location.reload).mockClear();
 
         render(
@@ -186,7 +179,7 @@ describe('R2: ErrorBoundary & Dialog Hardening Suite', () => {
             fireEvent.click(screen.getByText(/Azzera dati locali/i));
         });
 
-        expect(DB.purgeAllLocalUserData).toHaveBeenCalledTimes(1);
+        expect(guestPurge.purgeGuestLocalData).toHaveBeenCalledTimes(1);
         expect(window.location.reload).not.toHaveBeenCalled();
         expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(
             'Pulizia locale non completata. I dati rimasti sul dispositivo non sono stati dichiarati eliminati. Riprova o ricarica la pagina.'
@@ -201,7 +194,7 @@ describe('R2: ErrorBoundary & Dialog Hardening Suite', () => {
             () => new Promise(resolve => { approve = resolve; }),
         );
         let finishPurge!: () => void;
-        const purge = vi.mocked(DB.purgeAllLocalUserData).mockImplementationOnce(
+        const purge = vi.mocked(guestPurge.purgeGuestLocalData).mockImplementationOnce(
             () => new Promise<void>(resolve => { finishPurge = resolve; }),
         );
         const reload = vi.spyOn(safeReloadModule, 'safeHardReload').mockResolvedValue(undefined);
@@ -214,7 +207,7 @@ describe('R2: ErrorBoundary & Dialog Hardening Suite', () => {
         expect(purge).not.toHaveBeenCalled();
 
         await act(async () => { approve(true); });
-        expect(purge).toHaveBeenCalledExactlyOnceWith('user:test-user-id');
+        expect(purge).toHaveBeenCalledOnce();
         fireEvent.click(reset);
         fireEvent.click(screen.getByRole('button', { name: /Ricarica pagina/i }));
         expect(confirm).toHaveBeenCalledTimes(1);
@@ -240,32 +233,12 @@ describe('R2: ErrorBoundary & Dialog Hardening Suite', () => {
         fireEvent.click(screen.getByRole('button', { name: /Azzera dati locali/i }));
         expect(reload).toHaveBeenCalledTimes(1);
         expect(confirm).not.toHaveBeenCalled();
-        expect(DB.purgeAllLocalUserData).not.toHaveBeenCalled();
+        expect(guestPurge.purgeGuestLocalData).not.toHaveBeenCalled();
 
         await act(async () => { finishReload(); });
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Azzera dati locali/i })); });
         expect(confirm).toHaveBeenCalledTimes(1);
-        expect(DB.purgeAllLocalUserData).toHaveBeenCalledExactlyOnceWith('user:test-user-id');
-        log.mockRestore();
-    });
-
-    it('allows retrying local reset after a rejected purge', async () => {
-        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-        const confirm = vi.mocked(useDialogStore.getState().showConfirm).mockResolvedValue(true);
-        const purge = vi.mocked(DB.purgeAllLocalUserData)
-            .mockRejectedValueOnce(new Error('IndexedDB cleanup unavailable'))
-            .mockResolvedValueOnce(undefined);
-
-        render(<ErrorBoundary><ProblemChild shouldThrow={true} /></ErrorBoundary>);
-        const reset = screen.getByRole('button', { name: /Azzera dati locali/i });
-        await act(async () => { fireEvent.click(reset); });
-        expect(purge).toHaveBeenCalledTimes(1);
-        expect(window.location.reload).not.toHaveBeenCalled();
-
-        await act(async () => { fireEvent.click(reset); });
-        expect(confirm).toHaveBeenCalledTimes(2);
-        expect(purge).toHaveBeenCalledTimes(2);
-        expect(window.location.reload).toHaveBeenCalledTimes(1);
+        expect(guestPurge.purgeGuestLocalData).toHaveBeenCalledOnce();
         log.mockRestore();
     });
 
@@ -299,103 +272,32 @@ describe('R2: ErrorBoundary & Dialog Hardening Suite', () => {
         invalidateSession(); // Simulate a login/logout while the confirm dialog is open.
         await act(async () => { approve(true); });
 
-        expect(DB.purgeAllLocalUserData).not.toHaveBeenCalled();
+        expect(guestPurge.purgeGuestLocalData).not.toHaveBeenCalled();
         expect(window.location.reload).not.toHaveBeenCalled();
         expect(useDialogStore.getState().showAlert).not.toHaveBeenCalled();
         spy.mockRestore();
     });
 
-    it('does not reload after the account session changes while local purge is pending', async () => {
-        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-        vi.mocked(useDialogStore.getState().showConfirm).mockResolvedValueOnce(true);
-        let finishPurge!: () => void;
-        vi.mocked(DB.purgeAllLocalUserData).mockImplementationOnce(() =>
-            new Promise<void>(resolve => { finishPurge = resolve; })
-        );
-
-        render(<ErrorBoundary><ProblemChild shouldThrow={true} /></ErrorBoundary>);
-        await act(async () => { fireEvent.click(screen.getByText(/Azzera dati locali/i)); });
-        expect(DB.purgeAllLocalUserData).toHaveBeenCalledExactlyOnceWith('user:test-user-id');
-
-        // The owner label can be identical after A→B→A; the epoch still changed.
-        invalidateSession();
-        invalidateSession();
-        await act(async () => { finishPurge(); });
-
-        expect(window.location.reload).not.toHaveBeenCalled();
-        log.mockRestore();
-    });
-
-    it('suppresses obsolete local purge failure alerts after Auth A→B→A', async () => {
+    it('suppresses obsolete local purge failure alerts after session A→B→A', async () => {
         const log = vi.spyOn(console, 'error').mockImplementation(() => {});
         vi.mocked(useDialogStore.getState().showConfirm).mockResolvedValueOnce(true);
         const alert = vi.mocked(useDialogStore.getState().showAlert);
         let failPurge!: (error: Error) => void;
-        const purge = vi.mocked(DB.purgeAllLocalUserData).mockImplementationOnce(
+        const purge = vi.mocked(guestPurge.purgeGuestLocalData).mockImplementationOnce(
             () => new Promise<void>((_resolve, reject) => { failPurge = reject; }),
         );
 
         render(<ErrorBoundary><ProblemChild shouldThrow={true} /></ErrorBoundary>);
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Azzera dati locali/i })); });
-        expect(purge).toHaveBeenCalledExactlyOnceWith('user:test-user-id');
+        expect(purge).toHaveBeenCalledOnce();
 
-        // The same account label after two Auth transitions is not the old epoch.
+        // The same owner label after two session transitions is not the old epoch.
         invalidateSession();
         invalidateSession();
         await act(async () => { failPurge(new Error('obsolete IndexedDB cleanup error')); });
         expect(window.location.reload).not.toHaveBeenCalled();
         expect(alert).not.toHaveBeenCalled();
         log.mockRestore();
-    });
-
-    it('public error recovery never imports the Account account purge without an explicit adapter', async () => {
-        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-        vi.mocked(useDialogStore.getState().showConfirm).mockResolvedValue(true);
-        render(<PublicErrorBoundary><ProblemChild shouldThrow={true} /></PublicErrorBoundary>);
-        await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Azzera dati locali/i })); });
-        expect(DB.purgeAllLocalUserData).not.toHaveBeenCalled();
-        expect(window.location.reload).not.toHaveBeenCalled();
-        expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(
-            'Pulizia locale non completata. I dati rimasti sul dispositivo non sono stati dichiarati eliminati. Riprova o ricarica la pagina.'
-        );
-        log.mockRestore();
-    });
-
-    it('routes a guest reset to its owner-scoped local purge, without the account adapter', async () => {
-        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-        vi.mocked(useDialogStore.getState().showConfirm).mockResolvedValue(true);
-        localStorage.setItem('logbook_is_guest', 'true');
-        localStorage.setItem(GUEST_SESSION_KEY, 'error-boundary-direct-guest');
-        activateGuestSession('error-boundary-direct-guest');
-        const purge = vi.spyOn(guestPurge, 'purgeGuestLocalData').mockResolvedValueOnce(undefined);
-        render(<PublicErrorBoundary><ProblemChild shouldThrow={true} /></PublicErrorBoundary>);
-        await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Azzera dati locali/i })); });
-        expect(purge).toHaveBeenCalledOnce();
-        expect(DB.purgeAllLocalUserData).not.toHaveBeenCalled();
-        expect(isActiveGuestSession()).toBe(false);
-        expect(window.location.reload).toHaveBeenCalledOnce();
-        log.mockRestore();
-    });
-
-    it('never calls local reset when the account has a pending server deletion', async () => {
-        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-        const owner = storageOwner();
-        markAccountDeletion(owner, { receiptToken: 'A'.repeat(43) });
-        vi.mocked(useDialogStore.getState().showConfirm).mockResolvedValue(true);
-        idbStore['logbook:v2:' + owner] = { data: { profile: { name: 'Keep me' } } };
-
-        render(<ErrorBoundary><ProblemChild shouldThrow={true} /></ErrorBoundary>);
-        await act(async () => {
-            fireEvent.click(screen.getByText(/Azzera dati locali/i));
-        });
-
-        expect(DB.purgeAllLocalUserData).not.toHaveBeenCalled();
-        expect(window.location.reload).not.toHaveBeenCalled();
-        expect(idbStore['logbook:v2:' + owner]).toBeDefined();
-        expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(
-            'Cancellazione account ancora in corso: i dati locali sono necessari per il recupero e non possono essere azzerati.'
-        );
-        consoleErrorSpy.mockRestore();
     });
 
 });

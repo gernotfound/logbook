@@ -9,11 +9,14 @@ import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 
 const MIGRATIONS = new URL('../cloudflare/api/migrations/', import.meta.url);
+// More saves than any account can make in the seven days of Time Travel.
+const REVISION_GAP = 1_000_000;
 const UID = /^k_[A-Za-z0-9_-]{43}$/;
 
 export const APP_OWNERS_SQL = `SELECT p.uid, s.status, s.consent_revision AS revision,
   s.fence_epoch AS epoch, s.erased_before_revision AS erased,
-  EXISTS (SELECT 1 FROM kinde_account_erasure_intents i WHERE i.uid=p.uid) AS intent
+  EXISTS (SELECT 1 FROM kinde_account_erasure_intents i WHERE i.uid=p.uid) AS intent,
+  p.status='deleted' AS closed
   FROM auth_principals p LEFT JOIN sync_subjects s ON s.uid=p.uid ORDER BY p.uid`;
 export const RECOVERY_OWNERS_SQL = `SELECT o.uid, f.status, f.consent_revision AS revision,
   f.fence_epoch AS epoch, f.erased_before_revision AS erased,
@@ -21,11 +24,11 @@ export const RECOVERY_OWNERS_SQL = `SELECT o.uid, f.status, f.consent_revision A
   FROM (SELECT uid FROM recovery_owner_fences UNION SELECT uid FROM recovery_account_erasure_denials) o
   LEFT JOIN recovery_owner_fences f ON f.uid=o.uid ORDER BY o.uid`;
 
-function byOwner(rows, flag) {
+function byOwner(rows, flags) {
   assert.ok(Array.isArray(rows), 'missing owner readback');
   const owners = new Map();
   for (const row of rows) {
-    assert.ok(UID.test(row?.uid) && !owners.has(row.uid) && [0, 1].includes(row[flag]),
+    assert.ok(UID.test(row?.uid) && !owners.has(row.uid) && flags.every(flag => [0, 1].includes(row[flag])),
       'invalid owner readback');
     owners.set(row.uid, row);
   }
@@ -44,19 +47,21 @@ function sameHealthState(app, recovery) {
 }
 
 /**
- * keep: both stores agree. resume: the restored app still holds the erasure
- * decision, so the ordinary runner finishes it. purge: Recovery knows a later
- * decision that the restored app has lost. unknown: registered after the
+ * keep: both stores agree, or the erasure was already complete. resume: decided
+ * in the app but never armed in Recovery, so the ordinary runner does it all.
+ * purge: Recovery holds a decision that the restored app lost or shows half
+ * done. The runner cannot finish that one: its health fence is behind Recovery,
+ * or its Kinde identity is already gone. unknown: registered after the
  * restore point, nothing to purge but its Kinde identity must be removed too.
  */
 export function classifyOwners({ app, recovery }) {
-  const appOwners = byOwner(app, 'intent');
-  const recoveryOwners = byOwner(recovery, 'denied');
+  const appOwners = byOwner(app, ['intent', 'closed']);
+  const recoveryOwners = byOwner(recovery, ['denied']);
   const plan = { keep: [], resume: [], purge: [], unknown: [] };
   for (const [uid, row] of appOwners) {
     const floor = recoveryOwners.get(uid);
-    if (row.intent) plan.resume.push(uid);
-    else plan[!floor?.denied && sameHealthState(row, floor) ? 'keep' : 'purge'].push(uid);
+    const agreed = !floor?.denied && sameHealthState(row, floor);
+    plan[row.closed ? 'keep' : !agreed ? 'purge' : row.intent ? 'resume' : 'keep'].push(uid);
   }
   for (const uid of recoveryOwners.keys()) if (!appOwners.has(uid)) plan.unknown.push(uid);
   return plan;
@@ -96,17 +101,23 @@ export function reconciliationSql(plan) {
     'DELETE FROM kinde_deletion_oauth_attempts;',
     // A code revoked or spent after the restore point would work again.
     `UPDATE invite_codes SET revoked_at_ms=MAX(created_at_ms, ${now}) WHERE uid IS NULL AND revoked_at_ms IS NULL;`,
+    // The online write fences allow a new head only with its receipt.
+    ...triggers.map(({ name }) => `DROP TRIGGER ${name};`),
+    // A device refuses a server older than its own copy, and a repeated number
+    // would name another content: move every head past all numbers ever used.
+    `UPDATE sync_state SET revision=revision+${REVISION_GAP} WHERE write_protocol=4;`,
+    // Unconfirmed uploads belong to a head that no longer exists.
+    'DELETE FROM online_bulk_documents;',
   ];
   if (plan.purge.length) {
     for (const uid of plan.purge) assert.match(uid, UID, 'invalid owner');
     const owners = '(' + plan.purge.map(uid => `'${uid}'`).join(',') + ')';
-    sql.push(...triggers.map(({ name }) => `DROP TRIGGER ${name};`));
     // Keep a spent code spent, without the owner it admitted.
     sql.push(`UPDATE invite_codes SET uid=NULL, linked_at_ms=NULL, revoked_at_ms=MAX(created_at_ms, ${now}) WHERE uid IN ${owners};`);
     sql.push(...ordered.filter(name => name !== 'invite_codes')
       .map(name => `DELETE FROM ${name} WHERE uid IN ${owners};`));
-    sql.push(...triggers.map(({ sql: body }) => body + ';'));
   }
+  sql.push(...triggers.map(({ sql: body }) => body + ';'));
   return sql.join('\n') + '\n';
 }
 

@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { clear } from 'idb-keyval';
 import { afterEach, beforeEach, vi } from 'vitest';
-import api from '../../cloudflare/retired-document-api-fixture.mjs';
+import api from '../../../cloudflare/api/worker.mjs';
 import kinde from '../../../cloudflare/auth/kinde-http-worker.mjs';
 import { routeCandidateFirstPartyApi } from '../../../cloudflare/first-party-api-candidate.mjs';
 import { createCloudKeyHttpFixture, ORIGIN } from '../../cloudflare/cloud-key-http-fixture.mjs';
@@ -35,11 +35,11 @@ export function browser(fixture: Fixture, account = uid) {
     const send: typeof fetch = async (input, init) => {
         const path = String(input);
         paths.push(path);
-        // Hydration uses scan; this read belongs to journal delivery, after
-        // the semantic operation is durable and before a batch is staged.
-        if (interruptDelivery && path === '/v1/sync/read') {
+        // The encrypted save is already durable on the device when its first
+        // delivery reaches the network.
+        if (interruptDelivery && path === '/v1/sync/online/commit') {
             interruptDelivery = false;
-            throw new TypeError('synthetic interrupted delivery before staging');
+            throw new TypeError('synthetic interrupted delivery ');
         }
         const headers = new Headers(init?.headers);
         headers.set('origin', ORIGIN);

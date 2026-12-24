@@ -61,9 +61,9 @@ export function useDatedDraft<T extends Record<string, string>>(kind: string, da
     const session = owner ? captureSessionForOwner(owner) : null;
     const name = 'draft:' + kind + ':' + date;
     const key = owner ? deviceKey(name, owner) : null;
-    // The consent generation is part of the read scope: a mounted form must
-    // re-check provenance when another tab advances the owner's epoch.
-    const readScope = key ? JSON.stringify([key, session?.consentGeneration, session?.consentMarker]) : null;
+    // The consent marker is part of the read scope: a mounted form must
+    // re-check its copies when another tab changes the consent state.
+    const readScope = key ? JSON.stringify([key, session?.consentMarker]) : null;
     const { image, sourceIntent, sourceLineage, provenanceError } = useMemo(() => {
         try {
             const image = readScope && owner ? readDraft(name, owner) : { values: null, raw: null };
@@ -103,7 +103,7 @@ export function useDatedDraft<T extends Record<string, string>>(kind: string, da
         observedRaw: image.raw, writerName: null, writerRaw: null, sourceIntent, sourceLineage,
     });
     // The reload registry callback is intentionally registered once. Keep
-    // provenance current across consent-generation changes without capturing
+    // provenance current across consent changes without capturing
     // the first render's stale error value.
     const currentProvenanceError = useRef<Error | null>(provenanceError);
 
@@ -188,7 +188,7 @@ export function useDatedDraft<T extends Record<string, string>>(kind: string, da
             try {
                 draft.writerRaw = writeDatedWriterIntent(
                     draft.writerName, draft.session.owner, draft.name, draft.values,
-                    draft.writerRaw, draft.session.consentGeneration,
+                    draft.writerRaw,
                     draft.writerRaw === null ? writerParentReference(draft.sourceIntent) : undefined,
                 );
             } catch (error) {
@@ -200,7 +200,7 @@ export function useDatedDraft<T extends Record<string, string>>(kind: string, da
                 const fresh = createDatedWriterIntentName();
                 const written = writeDatedWriterIntent(
                     fresh, draft.session.owner, draft.name, draft.values,
-                    null, draft.session.consentGeneration,
+                    null,
                 );
                 draft.writerName = fresh;
                 draft.writerRaw = written;
@@ -249,16 +249,14 @@ export function useDatedDraft<T extends Record<string, string>>(kind: string, da
             // mount. Unrelated contenders must remain untouched.
             draft.observedRaw = clearedRaw;
             if (draft.writerName && draft.writerRaw) {
-                clearDatedWriterIntent(draft.writerName, session.owner,
-                    draft.writerRaw, session.consentGeneration);
+                clearDatedWriterIntent(draft.writerName, session.owner, draft.writerRaw);
                 draft.writerName = null;
                 draft.writerRaw = null;
             }
             // The business commit has been confirmed; clear only the exact
             // authenticated chain loaded by this editor, newest first.
             for (const ancestor of [...draft.sourceLineage].reverse()) {
-                clearDatedWriterIntent(ancestor.name, session.owner,
-                    ancestor.raw, session.consentGeneration);
+                clearDatedWriterIntent(ancestor.name, session.owner, ancestor.raw);
             }
             draft.sourceLineage = [];
             draft.sourceIntent = null;

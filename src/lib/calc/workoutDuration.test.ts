@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getWorkoutDurationSeconds } from './workoutDuration';
-import { getRoutineDurationEstimate } from '../../components/Training/session/sessionDurationEstimate';
+import { getRoutineDurationEstimates } from '../../components/Training/session/sessionDurationEstimate';
 import { computeWorkoutReport } from './workoutReport';
 import type { WorkoutSession } from '../../types';
 
@@ -18,7 +18,7 @@ describe('canonical workout duration', () => {
         const workout = session('a');
         expect(getWorkoutDurationSeconds(workout)).toBe(2700);
         expect(computeWorkoutReport(workout, [], new Map(), 80).durationSeconds).toBe(2700);
-        expect(getRoutineDurationEstimate('routine-a', [session('a'), session('b'), session('c')]))
+        expect(getRoutineDurationEstimates(['routine-a'], [session('a'), session('b'), session('c')]).get('routine-a'))
             .toEqual({ minutes: 45, sampleSize: 3 });
     });
 
@@ -68,12 +68,12 @@ describe('canonical workout duration', () => {
         };
         const before = structuredClone(overflowing);
         expect(computeWorkoutReport(overflowing, [], new Map(), 80).durationSeconds).toBe(0);
-        expect(getRoutineDurationEstimate('routine-a', [
+        expect(getRoutineDurationEstimates(['routine-a'], [
             overflowing, session('a'), session('b'), session('c'),
-        ])).toEqual({ minutes: 45, sampleSize: 3 });
-        expect(getRoutineDurationEstimate('routine-a', [
+        ]).get('routine-a')).toEqual({ minutes: 45, sampleSize: 3 });
+        expect(getRoutineDurationEstimates(['routine-a'], [
             overflowing, session('a'), session('b'),
-        ])).toBeNull();
+        ]).get('routine-a')).toBeUndefined();
         expect(overflowing).toEqual(before);
     });
 });

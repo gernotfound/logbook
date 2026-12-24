@@ -5,7 +5,7 @@ import { createKindeDeletionReauthVerifier } from './kinde-login-proof.mjs';
 import { consumeKindeDeletionAttempt, saveKindeDeletionAttempt } from './kinde-deletion-attempts.mjs';
 import { CALLBACK_FAILURE_PHASE_HEADER, isCallbackFailurePhase } from './kinde-callback-failure.mjs';
 import { inviteIsOpen, requestInviteHash } from './invite-codes.mjs';
-import { isKindeEntryShortcut, readKindeEntryShortcut } from './kinde-entry-navigation.mjs';
+import { isKindeAccountChoice, isKindeEntryShortcut, readKindeEntryShortcut } from './kinde-entry-navigation.mjs';
 
 const START_PATH = '/api/auth/kinde/start';
 const REGISTER_PATH = '/api/auth/kinde/register';
@@ -331,7 +331,9 @@ export function createKindeOAuthFlow(configuration, {
       || request.headers.get('accept') !== 'application/json')) return denied(400);
     try {
       if (await rateLimit(request) !== true) return denied(429);
-      if (!await inviteIsOpen(db, await requestInviteHash(request))) {
+      // A login may belong to an existing account, known only after Kinde: the
+      // callback refuses an identity without one unless it shows a free code.
+      if (url.pathname === REGISTER_PATH && !await inviteIsOpen(db, await requestInviteHash(request))) {
         return transferId === null ? inviteRedirect(config.appOrigin, 'richiesto') : denied(403);
       }
       // The registry must be usable before sending someone to Kinde. The
@@ -371,7 +373,7 @@ export function createKindeOAuthFlow(configuration, {
       if (await recoveryGeneration() !== generation) throw new KindeOAuthError();
 
       const authorize = authorizeUrl(config, { state, nonce, codeChallenge },
-        url.pathname === REGISTER_PATH ? 'create' : null);
+        url.pathname === REGISTER_PATH ? 'create' : isKindeAccountChoice(url) ? 'login' : null);
       const headers = noStoreHeaders();
       headers.set('Location', authorize.href);
       headers.append('Set-Cookie', OAUTH_COOKIE + '=' + browser +

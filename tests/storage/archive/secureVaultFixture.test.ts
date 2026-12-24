@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { get } from 'idb-keyval';
 import { idbStore } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
@@ -10,9 +10,7 @@ import { vaultControlMirrorId } from '../../../src/lib/sync/secureArchiveControl
 import { initializeLocal } from '../../../src/lib/sync/localRepository';
 import { UserDataSchema } from '../../../src/lib/schema';
 
-const owner = 'user:fixture-isolation';
-
-beforeEach(() => { localStorage.clear(); });
+const owner = 'guest';
 
 describe('encrypted UI fixture isolation from asynchronous prior test cleanup', () => {
   it('reprovisions an orphan control only when the mocked IndexedDB has no user ciphertext', async () => {

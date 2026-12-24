@@ -40,7 +40,7 @@ export function registerGuestTransferSourceFixture() {
     });
     afterEach(() => {
         lockAllVaults();
-        useAppStore.getState().resetStore({ force: true });
+        useAppStore.getState().resetStore();
         vi.unstubAllGlobals();
         vi.restoreAllMocks();
     });

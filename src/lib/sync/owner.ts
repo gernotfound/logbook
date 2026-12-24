@@ -1,5 +1,5 @@
 /** Validate the canonical authenticated namespace before constructing storage keys. */
-export function assertAuthenticatedOwner(owner: string): void {
+function assertAuthenticatedOwner(owner: string): void {
     if (!owner.startsWith('user:') || owner.length <= 5 || owner.includes('/')) {
         throw new Error('Owner autenticato locale non valido');
     }

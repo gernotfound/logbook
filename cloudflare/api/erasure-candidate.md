@@ -6,7 +6,7 @@
 
 **Autorità normativa:** [`AGENTS.md`](../../AGENTS.md), [CF-06 account](../../.agents/rules/account-cf06-erasure.md), [Consenso candidato](../../.agents/rules/health-cloudflare-candidate.md); [indice API](README.md) per navigazione e [guida operativa](../../docs/operations/current-guide.md) per checkpoint e prove, senza ampliare il mandato.
 
-**Stato del percorso:** il selettore pubblico è `fitness`; `/v1/account/activity` passa attraverso il gateway con i suoi gate. CF-06 è un Worker privato, senza route pubbliche. Per stato e prove correnti usare la [guida operativa](../../docs/operations/current-guide.md) e #1063.
+**Stato del percorso:** il selettore pubblico è `fitness`; `/v1/account/activity` passa attraverso il gateway con i suoi gate. CF-06 è un Worker privato, senza route pubbliche. Per stato e prove correnti usare la [guida operativa](../../docs/operations/current-guide.md).
 
 ## CF-06 — bounded erasure progress
 
@@ -45,8 +45,7 @@ cutoff survives an application D1 restore. Only primary terminal evidence
 can advance the independent floor and finish the cutoff's retry record.
 Each tick also reserves at most one due reconciliation. If the primary
 proof is missing or publication fails, the cutoff still blocks rights
-release and a later tick can retry. An unresolved cutoff blocks the
-operator restore census and the API requires both databases before
+release and a later tick can retry. The API requires both databases before
 returning the newer terminal consent generation.
 
 Reissuing `POST /v1/consent/withdraw` while a job is processing returns

@@ -1,7 +1,7 @@
 import { expect, test } from '../fixtures';
 import { mountKindePlanning, selectKindeAccountSubTab, withKindeReplicaDevices } from './kindeReplicaFixture';
 
-test('recovers cardio on the selected day and retains the draft of a session removed by another device', async ({ browser }) => {
+test('recovers cardio on the selected day and discards the draft of a session removed by another device', async ({ browser }) => {
     await withKindeReplicaDevices(browser, async ({ first, second, receipts, allowFirstCommit }) => {
         const date = '2026-10-12';
         const seed = await second.evaluate(date => window.kindeReplicaFixture!.submit([
@@ -71,12 +71,6 @@ test('recovers cardio on the selected day and retains the draft of a session rem
         await first.reload();
         await open();
         await expect(cardio.getByText('Nessuna sessione cardio registrata per questo giorno.')).toBeVisible();
-        await start.click();
-        await expect(duration).toHaveValue('41');
-        await expect(cardio.getByRole('status')).toContainText('è cambiata o è stata eliminata');
-        await expect(cardio.getByRole('button', { name: 'Salva cardio' })).toBeDisabled();
-        await cardio.getByRole('button', { name: 'Elimina bozza cardio' }).click();
-        await confirmation.getByRole('button', { name: 'Conferma' }).click();
         await start.click();
         await expect(duration).toHaveValue('');
         expect(receipts()).toBe(before + 3);

@@ -1,4 +1,4 @@
-# Cancellazione account e inattività Kinde — candidato CF-06
+# Cancellazione account e inattività Kinde — CF-06
 
 **Quando leggere:** decisione di inattività, scheduler, erasure account, Kinde-last, lease, floor e recovery D1.
 
@@ -22,7 +22,7 @@ Il runner Production è privato. Verificare lo stato effettivo delle lane nel ru
 
 ## Contratto CF-06 corrente
 
-Nessuna cancellazione terminale Production è attestata; per stato live e permessi usare il runbook.
+**Stato:** percorso montato e runner configurato in Production dall'11–12/12/2026; «candidato» nei paragrafi datati è un'etichetta storica. Il 23/12 sono stati eliminati, con esito terminale verificato, due residui di prova già assenti da Kinde; manca la prova con un'identità ancora presente. Stato live e permessi: runbook.
 
 La UI fitness candidata avvia la cancellazione account con conferma esplicita, CSRF e sessione fissata, poi verifica l’archivio prima di navigare alla riautenticazione Kinde. La ricevuta è leggibile anche dopo la fine della sessione su richiesta del browser. Un esito privo di prova non autorizza alcun purge locale. In modalità fitness il bootstrap può montare la gestione account; il flag Worker per la cancellazione manuale resta separato. Il cutover non autorizza prove distruttive.
 
@@ -100,8 +100,8 @@ collegato al subject esatto dopo l'inizio del DELETE, quale evidenza
 indipendente alternativa al solo ACK HTTP perduto. La prova SQL è immutabile
 e non conserva payload o profilo; non sostituisce GET esatto di assenza,
 cleanup/chiavi, Recovery, owner/epoch e lease coerenti. Senza evento valido
-resta non terminale. La nuova route richiede un flag privato esplicito,
-assente da Production; il codice non migra D1 né registra il webhook.
+resta non terminale. La route richiede un flag privato esplicito, configurato in Production
+dall'11/12 insieme al webhook; la consegna reale resta da collaudare.
 Dettagli: [runbook ricevuta e recovery](../../docs/operations/cf06-deletion-receipt-and-reconciliation.md).
 
 ### CF-06 — Cancellazione account e inattività candidate

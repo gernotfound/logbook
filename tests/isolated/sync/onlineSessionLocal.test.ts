@@ -9,7 +9,14 @@ import { LEGAL_VERSIONS } from '../../../src/lib/legalVersions';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { rootDocument, projectDocuments } from '../../../src/lib/sync/documentProjection';
 import type { UserData, CachedGlobalCatalog, LegalConsent } from '../../../src/types';
-import { captureOnlineLocalSession, readOnlineLocalArchive, stageOnlineLocalSave, resumeOnlineLocalSave, refreshOnlineLocalArchive as refreshArchive, readOnlineFitnessSnapshot, submitOnlineDomainOperations, type OnlineSessionTransport } from '../../../src/lib/sync/onlineSessionLocal';
+import {
+    captureOnlineLocalSession, readOnlineLocalArchive, type OnlineSessionTransport,
+} from '../../../src/lib/sync/onlineSessionLocal';
+import { stageOnlineLocalSave, resumeOnlineLocalSave } from '../../../src/lib/sync/onlineSessionDelivery';
+import {
+    refreshOnlineLocalArchive as refreshArchive, readOnlineFitnessSnapshot,
+} from '../../../src/lib/sync/onlineSessionRefresh';
+import { submitOnlineDomainOperations } from '../../../src/lib/sync/onlineSessionSave';
 import { newOnlineDraftLedger, newOnlineAttemptId, prepareOnlineDraftAttempt, classifyOnlineDraftAttempt, type OnlineDraftAttempt } from '../../../src/lib/sync/onlineDraftAttempt';
 import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { onlineBatchHash, parseOnlineBatch } from '../../../cloudflare/api/online-session-contract.mjs';
@@ -17,6 +24,7 @@ import { owner as fixtureUid, withFixture, D1SqliteAdapter, makeEnv, syntheticSe
 import { commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage, writeOnlineBulk } from '../../../cloudflare/api/online-session-store.mjs';
 import { finishOnlineConversion } from '../../../cloudflare/api/online-conversion-store.mjs';
 import { releaseCloudAccountDataKey } from '../../../cloudflare/api/cloud-key-store.mjs';
+import { reconciliationSql } from '../../../scripts/plan-d1-emergency-restore.mjs';
 import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';
 
 const uid = fixtureUid;
@@ -414,6 +422,63 @@ it('round trips the real owner vault through the actual SQLite commit, receipt a
             expect(upload.mock.calls[0][0]).toEqual(upload.mock.calls[1][0]);
             expect(db.sqlite.prepare('SELECT envelope_json FROM sync_documents WHERE uid=? AND path=\'\'').get(uid)?.envelope_json)
                 .not.toContain('height');
+        } finally { adk.fill(0); }
+    });
+}, 15_000);
+
+it('a device ahead of an emergency restore reopens the recovered diary and saves again', async () => {
+    await withFixture(async (db: InstanceType<typeof D1SqliteAdapter>) => {
+        const env = { ...makeEnv(db), CLOUD_ACCOUNT_KEK_V1: Buffer.alloc(32, 41).toString('base64') };
+        const claimsFor = (sessionHash: string) => ({ uid, authenticated: true, emailVerified: true, csrfVerified: true,
+            rateGatePassed: true, sessionHash, fenceEpoch: 5, healthConsentRevision: 1 });
+        await finishOnlineConversion(makeEnv(db), claimsFor(syntheticSessionHash), {
+            conversionId: 'fixture-empty-conversion', expectedRevision: 0, expectedFenceEpoch: 5,
+            consentRevision: 1, expectedRecoveryGeneration: 2, sessionWitness: 'c'.repeat(64), documentCount: 0,
+        });
+        const signIn = async (byte: number) => {
+            setToken(byte);
+            const claims = claimsFor(await hashSessionSecret(token(byte + 100)));
+            const now = Date.now() - 5000;
+            db.sqlite.prepare(`INSERT INTO auth_sessions
+              (token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms)
+              VALUES (?,?,?,?,?,?,?)`).run(claims.sessionHash, uid, 5, await hashSessionSecret(token(byte)),
+                now, now + 86400000, now + 2592000000);
+            return { claims, scope: await capture(), transport: {
+                inspect: (query: Parameters<typeof inspectOnlineSessionBatch>[2]) => inspectOnlineSessionBatch(env, claims, query),
+                page: (query: Parameters<typeof readOnlineSessionPage>[2]) => readOnlineSessionPage(env, claims, query),
+                commit: (batch: Parameters<typeof commitOnlineSessionBatch>[2]) => commitOnlineSessionBatch(env, claims, batch),
+            } };
+        };
+        const before = await signIn(1);
+        const adk = await releaseCloudAccountDataKey(db, env, before.claims);
+        const save = async (session: typeof before, revision: number, height: string) => {
+            await stageOnlineLocalSave(session.scope, revision, [{ path: '', business: root(height) }], adk);
+            return resumeOnlineLocalSave(session.scope, adk, session.transport);
+        };
+        try {
+            await del(storageKey);
+            expect(await refreshOnlineLocalArchive(before.scope, adk, before.transport)).toBe('ready');
+            expect(await save(before, 1, '171')).toBe('acknowledged');
+            const restorePoint = db.sqlite.prepare('SELECT * FROM sync_documents').all();
+            expect(await save(before, 2, '172')).toBe('acknowledged');
+            expect(await save(before, 3, '173')).toBe('acknowledged');
+
+            // Same effect as Time Travel on this owner, then the emergency SQL.
+            const triggers = db.sqlite.prepare("SELECT name, sql FROM sqlite_master WHERE type='trigger'").all();
+            for (const { name } of triggers) db.sqlite.exec(`DROP TRIGGER ${name}`);
+            db.sqlite.exec('DELETE FROM online_sync_receipts WHERE committed_revision>2; UPDATE sync_state SET revision=2');
+            db.sqlite.prepare('UPDATE sync_documents SET envelope_json=?, revision=2').run(restorePoint[0].envelope_json);
+            for (const { sql } of triggers) db.sqlite.exec(String(sql));
+            const raw = await signIn(2);
+            await expect(refreshOnlineLocalArchive(raw.scope, adk, raw.transport)).rejects.toThrow();
+            db.sqlite.exec(reconciliationSql({ purge: [] }));
+
+            const after = await signIn(3);
+            expect(await refreshOnlineLocalArchive(after.scope, adk, after.transport)).toBe('ready');
+            const reopened = await readOnlineLocalArchive(after.scope);
+            expect(reopened.documents[0].business).toEqual(root('171'));
+            expect(await save(after, reopened.serverRevision, '174')).toBe('acknowledged');
+            expect((await readOnlineLocalArchive(after.scope)).documents[0].business).toEqual(root('174'));
         } finally { adk.fill(0); }
     });
 }, 15_000);

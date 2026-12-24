@@ -1,4 +1,4 @@
-import React, { useLayoutEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render } from '@testing-library/react';
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
@@ -107,7 +107,6 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
         const sealedKey = protectedDeviceKey(name, owner);
         const stored = kind === 'input' ? '7,5' : 'Nota recuperata dopo riavvio';
         const committed = kind === 'input' ? '7.5' : stored;
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         writeBufferedDraft(name, owner, stored);
         const ciphertext = localStorage.getItem(sealedKey);
         expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
@@ -134,7 +133,6 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
 
     it.each(['canonical-only', 'all-storage'] as const)('blocks persistence and unsafe update recovery after %s quota failure', async failure => {
         const owner = captureSession().owner;
-        localStorage.setItem(deviceKey('health-consent-generation', owner), '1');
         await prepareUnlockedTestArchive(owner);
         const name = `draft:buffered:${kind}:stable-draft`;
         const key = protectedDeviceKey(name, owner);
@@ -169,7 +167,7 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
         view.unmount();
     });
 
-    it('never moves a mounted guest draft to a newly authenticated owner', async () => {
+    it('never rewrites a mounted guest draft after its session ended', async () => {
         // An input event may arrive before an old editor unmounts during login.
         localStorage.setItem('logbook_is_guest', 'true');
         localStorage.setItem(GUEST_SESSION_KEY, 'buffered-draft-guest-generation');
@@ -186,15 +184,13 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
         expect(sealedOriginal).toMatch(/^tlb-sealed:v1:/);
         expect(readBufferedDraftSnapshot(guestName, 'guest').value).toBe('guest note');
 
+        // The shared store only ever serves guests: ending the session is enough
+        // to turn a late input event into a refused write.
         localStorage.removeItem('logbook_is_guest');
         invalidateSession();
-        const newOwner = captureSession().owner;
-        expect(newOwner).toMatch(/^user:/);
-        const otherKey = deviceKey(`draft:buffered:${kind}:stable-draft`, newOwner);
 
         fireEvent.change(editor(), { target: { value: 'late edit' } });
         expect(localStorage.getItem(sealedGuestKey)).toBe(sealedOriginal);
-        expect(localStorage.getItem(otherKey)).toBeNull();
         expect(onChange).not.toHaveBeenCalled();
         expect(useAppStore.getState().saveError).toMatch(/bozza non ancora protetta/i);
         view.unmount();
@@ -204,7 +200,6 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
     it('keeps the original owner draft and never flushes it after session invalidation', async () => {
         const owner = captureSession().owner;
         await prepareUnlockedTestArchive(owner);
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         const name = `draft:buffered:${kind}:stable-draft`;
         const key = protectedDeviceKey(name, owner);
         const onChange = vi.fn();
@@ -228,7 +223,6 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
         const owner = captureSession().owner;
         await prepareUnlockedTestArchive(owner);
         // Authenticated writers require a current, positive consent revision.
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         const draftName = `draft:buffered:${kind}:stable-draft`;
         const onChange = vi.fn();
         const view = render(field(kind, onChange));

@@ -1,17 +1,13 @@
 import React from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { screen } from '@testing-library/react';
 import { useHomeView } from '../../../src/hooks/useHomeView';
-import { Logic } from '../../../src/lib/logic';
-import { shiftDateString } from '../../../src/lib/utils/date';
+import { shiftDateString, getLocalDateString } from '../../../src/lib/utils/date';
 import { emptyUserData, renderWithProviders } from '../../setup';
 import type { NutritionDay } from '../../../src/types';
 
 describe('Home nutrition summary efficiency', () => {
-    afterEach(() => { vi.restoreAllMocks(); });
-
-    it('does not recompute an unused TDEE and preserves latest weight and BF provenance', () => {
-        const tdee = vi.spyOn(Logic, 'calculateTDEE');
+    it('shows the latest weight and body fat with their source', () => {
         function HomeSummary() {
             const home = useHomeView();
             if (home.loading) return <output>Caricamento</output>;
@@ -33,7 +29,6 @@ describe('Home nutrition summary efficiency', () => {
         });
 
         expect(screen.getByTestId('home-summary').textContent).toBe('83.1|18.1|US Navy|2500');
-        expect(tdee).not.toHaveBeenCalled();
     });
     it('excludes pre-launch date keys from the latest weight and BF summary', () => {
         function HomeSummary() {
@@ -106,7 +101,7 @@ describe('Home nutrition summary efficiency', () => {
                 home.userWeight, home.lastRecordedWeight, home.bf, home.bfSource,
             ].join('|')}</output>;
         }
-        const today = Logic.getLocalDateString();
+        const today = getLocalDateString();
         const older = shiftDateString(today, -1);
         const nutrition: Record<string, NutritionDay> = {
             [older]: { date: older, kcal: 0, carbs: 0, pro: 0, fat: 0, weight: '79,5', bf: '18,5', bfProvenance: { method: 'us_navy' } },

@@ -148,7 +148,6 @@ function reviewFood(active: ActiveCustomFoodDraft, data: UserData): CustomFoodRe
 /** Both food entry points use one slot. New IDs and the original food are
  * captured before any raw input can be displayed or a batch prepared. */
 export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, data: UserData): Promise<KindeCustomFoodController> {
-    if (!scope.resolveAttempt) throw new Error('Editor alimenti online non disponibile.');
     const device = await openKindeCatalogDraft<RecordDraft>({
         ...scope, key: 'draft_custom_food', parse: value => recordSchema.parse(value),
         initialize: () => ({ version: 1, submitted: false, active: null }),

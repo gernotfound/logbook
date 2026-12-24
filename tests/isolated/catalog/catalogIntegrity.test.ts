@@ -46,7 +46,7 @@ const remoteFetch = vi.fn(async (url: string) => {
 import { clearCatalogCache, getSeedCatalog, saveCatalogToCache, getCachedCatalog } from '../../../src/lib/catalog/catalogService';
 import { syncStaticCatalog } from '../../../src/lib/catalog/staticCatalogAdapter';
 import { resolveEffectiveExercises, resolveEffectiveFoods } from '../../../src/lib/catalog/deltaResolver';
-import { filterCustomExercises, filterCustomFoods } from '../../../src/lib/merge';
+import { filterCustomExercises, filterCustomFoods } from '../../../src/lib/userDataPresence';
 const exercise = { id: 'a', name: 'Omonimo', trackingType: 'weight_reps' as const };
 const food = { id: '0', name: 'Omonimo', kcal: 100, pro: 0, carbs: 25, fat: 0 };
 beforeEach(async () => {

@@ -170,6 +170,13 @@ async function report(view, row, generation, nowMs) {
   };
 }
 
+/** Cancelling a residual order never revokes an erasure decided before it.
+ * @param {string} status @param {string} open */
+function cancellationNote(status, open) {
+  return status === 'active' ? open
+    : 'Annullato solo questo ordine: l’eliminazione decisa in precedenza resta valida e l’account resta bloccato.';
+}
+
 /** @param {any} env */
 function pipelineEnabled(env) {
   return env.CF06_ERASURE_RUN_ENABLED === 'enabled' && env.CF06_PROVIDER_ERASURE_ENABLED === 'enabled';
@@ -180,13 +187,13 @@ function pipelineEnabled(env) {
  * every time, so a crash, a restart and a second instance are equivalent.
  * @param {any} env @param {string} orderHash
  * @param {typeof createKindeErasureProviderRuntime} createProvider
- * @returns {Promise<{fase: string, attesaMs?: number | null, eliminatoMs?: number}>}
+ * @returns {Promise<{fase: string, stato?: string, attesaMs?: number | null, eliminatoMs?: number}>}
  */
 async function advanceOperatorOrder(env, orderHash, createProvider = createKindeErasureProviderRuntime) {
   const { db, recoveryDb, generation, provider } = await openContext(env, createProvider);
   let order = await readOperatorOrder(db, orderHash);
   if (!order) throw new Error('operator-order-unavailable');
-  if (order.cancelled_at_ms !== null) return { fase: 'annullato' };
+  if (order.cancelled_at_ms !== null) return { fase: 'annullato', stato: order.status };
   if (order.order_completed_at_ms !== null) {
     return { fase: 'eliminato', eliminatoMs: await proveOperatorErasure(recoveryDb, order, generation) };
   }
@@ -205,7 +212,7 @@ async function advanceOperatorOrder(env, orderHash, createProvider = createKinde
       // The shortened wait was granted only because Kinde had no such user.
       const cancelled = await cancelOperatorOrder(db, orderHash);
       if (cancelled.cancelled_at_ms === null) throw new Error('operator-order-unavailable');
-      return { fase: 'ricomparso' };
+      return { fase: 'ricomparso', stato: cancelled.status };
     }
   }
 
@@ -220,7 +227,7 @@ async function advanceOperatorOrder(env, orderHash, createProvider = createKinde
     // Never start what the scheduled engine is currently not allowed to finish.
     if (!pipelineEnabled(env)) return { fase: 'sospeso', attesaMs: HOUR };
     order = await startOperatorOrder(db, orderHash);
-    if (order.cancelled_at_ms !== null) return { fase: 'annullato' };
+    if (order.cancelled_at_ms !== null) return { fase: 'annullato', stato: order.status };
     if (order.started_at_ms === null) return { fase: 'in-coda', attesaMs: 30 * MINUTE };
   }
   if (order.intent_uid === null) await recordOperatorErasureIntent(db, recoveryDb, order, generation);
@@ -310,7 +317,8 @@ export async function runOperatorErasure(event, step, env, createProvider = crea
       }
       return order.cancelled_at_ms === null
         ? { esito: 'non-annullabile', spiegazione: 'L’eliminazione è già iniziata e non può più essere annullata.' }
-        : { esito: 'annullato', utente: row.uid, spiegazione: 'Nessun dato cancellato. L’utente può accedere di nuovo.' };
+        : { esito: 'annullato', utente: row.uid,
+          spiegazione: cancellationNote(row.status, 'Nessun dato cancellato. L’utente può accedere di nuovo.') };
     });
   }
 
@@ -368,11 +376,13 @@ export async function runOperatorErasure(event, step, env, createProvider = crea
       state = { fase: 'errore-temporaneo', attesaMs: HOUR };
     }
     if (state.fase === 'annullato') {
-      return { esito: 'annullato', utente, spiegazione: 'Eliminazione annullata. Nessun dato cancellato.' };
+      return { esito: 'annullato', utente,
+        spiegazione: cancellationNote(state.stato, 'Eliminazione annullata. Nessun dato cancellato.') };
     }
     if (state.fase === 'ricomparso') {
       return { esito: 'annullato', utente,
-        spiegazione: 'L’account risulta di nuovo presente su Kinde: eliminazione annullata per sicurezza.' };
+        spiegazione: cancellationNote(state.stato,
+          'L’account risulta di nuovo presente su Kinde: eliminazione annullata per sicurezza.') };
     }
     if (state.fase === 'eliminato') {
       return { esito: 'eliminato', utente, completatoIl: when(state.eliminatoMs),

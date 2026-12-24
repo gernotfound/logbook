@@ -5,7 +5,7 @@ export function forbiddenGuestRequest(rawUrl: string, appOrigin: string): boolea
   return url.origin !== appOrigin
     || /^\/(?:api|v1|__\/auth)(?:\/|$)/.test(url.pathname)
     || url.pathname.startsWith('/src/lib/appCheck')
-    || url.pathname.startsWith('/tests/fixtures/accountReplica/');
+    || url.pathname.startsWith('/tests/');
 }
 
 // Never disclose OAuth query parameters in diagnostics.

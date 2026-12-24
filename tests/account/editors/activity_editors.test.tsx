@@ -1,0 +1,365 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { KindeCandidateActivity } from '../../../src/components/Data/KindeCandidateActivity';
+import { KindeDraftDiscarded } from '../../../src/lib/auth/kindeCandidateCatalogDraft';
+import { EMPTY_CARDIO_DRAFT } from '../../../src/lib/activityCardioForm';
+import { getLocalDateString, shiftDateString } from '../../../src/lib/utils/date';
+import type { CardioSession, NutritionDay } from '../../../src/types';
+import { accountRealm, confirmed, dayOf, deferred, deviceDraft, dialogs, type Realm } from './accountEditorFixture';
+
+const today = getLocalDateString();
+const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name });
+let dialog: ReturnType<typeof dialogs>;
+beforeEach(() => { dialog = dialogs(); });
+afterEach(cleanup);
+
+function stepsFixture({ day, submitted = false }: { day?: Partial<NutritionDay>; submitted?: boolean } = {}) {
+    const draft = deviceDraft({ date: today, steps: day?.steps === undefined ? '' : String(day.steps), submitted });
+    const openStepsDraft = vi.fn(async (_date: string) => draft);
+    const saveStepsDraft = vi.fn(async (_draft: unknown): Promise<unknown> => confirmed);
+    const account = accountRealm({ nutrition: day ? { [today]: dayOf(today, day) } : {} }, { openStepsDraft, saveStepsDraft });
+    return { ...account, draft, openStepsDraft, saveStepsDraft };
+}
+
+async function openSteps(realm: Realm) {
+    render(<KindeCandidateActivity realm={realm} />);
+    fireEvent.click(button('Modifica o riprendi passi'));
+    await screen.findByRole('form', { name: 'Bozza passi account' });
+}
+const typeSteps = (value: string) => fireEvent.change(screen.getByLabelText('Numero di passi'), { target: { value } });
+const submitSteps = () => fireEvent.submit(screen.getByRole('form', { name: 'Bozza passi account' }));
+
+describe('account steps editor', () => {
+    it('keeps the draft and refuses a blind retry after a failed save', async () => {
+        const { realm, draft, saveStepsDraft } = stepsFixture();
+        saveStepsDraft.mockRejectedValueOnce(new Error('offline'));
+        await openSteps(realm);
+        typeSteps('8200');
+        submitSteps();
+        expect((await screen.findByRole('alert')).textContent).toContain('Bozza da verificare');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile salvare i passi. La bozza cifrata resta sul dispositivo.');
+        expect(draft.write).toHaveBeenLastCalledWith('8200');
+        expect(draft.discard).not.toHaveBeenCalled();
+        submitSteps();
+        await act(async () => {});
+        expect(saveStepsDraft).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['', '-1', '12.5'])('rejects %j without sending anything', async value => {
+        const { realm, saveStepsDraft } = stepsFixture({ day: { steps: 10 } });
+        await openSteps(realm);
+        typeSteps(value);
+        submitSteps();
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Inserisci un numero intero di passi uguale o maggiore di zero.'));
+        expect(saveStepsDraft).not.toHaveBeenCalled();
+    });
+
+    it('never displays a value the device could not store', async () => {
+        const { realm, draft, saveStepsDraft } = stepsFixture({ day: { steps: 10 } });
+        draft.write.mockImplementation(() => { throw new Error('quota'); });
+        await openSteps(realm);
+        typeSteps('999');
+        expect(await screen.findByRole('alert')).toBeDefined();
+        expect(screen.getByLabelText<HTMLInputElement>('Numero di passi').value).toBe('10');
+        submitSteps();
+        await act(async () => {});
+        expect(saveStepsDraft).not.toHaveBeenCalled();
+    });
+
+    it('offers only verification for a save already attempted', async () => {
+        const { realm } = stepsFixture({ submitted: true });
+        await openSteps(realm);
+        expect(screen.getByRole('status').textContent).toContain('Salvataggio già tentato');
+        expect(screen.queryByLabelText('Numero di passi')).toBeNull();
+    });
+
+    it('warns when the save is confirmed but the recovery copy remains', async () => {
+        const { realm, saveStepsDraft } = stepsFixture();
+        saveStepsDraft.mockResolvedValueOnce({ ...confirmed, draftCleared: false });
+        await openSteps(realm);
+        typeSteps('1');
+        submitSteps();
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Passi salvati. Verifica la copia di recupero sul dispositivo.'));
+        await waitFor(() => expect(screen.queryByRole('form', { name: 'Bozza passi account' })).toBeNull());
+    });
+
+    it('releases a draft that finishes opening after the session ended', async () => {
+        const { realm, draft, openStepsDraft, endSession } = stepsFixture();
+        const opening = deferred<typeof draft>();
+        openStepsDraft.mockReturnValueOnce(opening.promise);
+        render(<KindeCandidateActivity realm={realm} />);
+        fireEvent.click(button('Modifica o riprendi passi'));
+        endSession();
+        await act(async () => { opening.resolve(draft); });
+        expect(draft.close).toHaveBeenCalledOnce();
+        expect(screen.queryByRole('form', { name: 'Bozza passi account' })).toBeNull();
+    });
+
+    it('explains a failed opening and lets the user try again', async () => {
+        const { realm, openStepsDraft } = stepsFixture();
+        openStepsDraft.mockRejectedValueOnce(new Error('locked'));
+        render(<KindeCandidateActivity realm={realm} />);
+        fireEvent.click(button('Modifica o riprendi passi'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Impossibile aprire i passi. Verifica la copia di recupero.'));
+        fireEvent.click(button('Modifica o riprendi passi'));
+        expect(await screen.findByRole('form', { name: 'Bozza passi account' })).toBeDefined();
+    });
+
+    it('discards only after confirmation, and only while the same session is open', async () => {
+        const { realm, draft, endSession } = stepsFixture();
+        await openSteps(realm);
+        dialog.confirm.mockResolvedValueOnce(false);
+        fireEvent.click(button('Elimina bozza'));
+        await waitFor(() => expect(button('Elimina bozza').disabled).toBe(false));
+        expect(draft.discard).not.toHaveBeenCalled();
+
+        const answer = deferred<boolean>();
+        dialog.confirm.mockReturnValueOnce(answer.promise);
+        fireEvent.click(button('Elimina bozza'));
+        endSession();
+        await act(async () => { answer.resolve(true); });
+        expect(draft.discard).not.toHaveBeenCalled();
+    });
+
+    it('removes the recorded steps with the value the user saw as precondition', async () => {
+        const { realm, submit } = stepsFixture({ day: { steps: 4321 } });
+        render(<KindeCandidateActivity realm={realm} />);
+        fireEvent.click(button('Rimuovi passi registrati'));
+        await waitFor(() => expect(submit).toHaveBeenCalledExactlyOnceWith({
+            type: 'activity-steps.clear', date: today, expected: expect.objectContaining({ steps: 4321 }),
+        }));
+    });
+
+    it('does not remove steps when the session ends during confirmation', async () => {
+        const { realm, submit, endSession } = stepsFixture({ day: { steps: 4321 } });
+        const answer = deferred<boolean>();
+        dialog.confirm.mockReturnValueOnce(answer.promise);
+        render(<KindeCandidateActivity realm={realm} />);
+        fireEvent.click(button('Rimuovi passi registrati'));
+        endSession();
+        await act(async () => { answer.resolve(true); });
+        expect(submit).not.toHaveBeenCalled();
+    });
+
+    it('deletes the draft once confirmed and frees the day for a new edit', async () => {
+        const { realm, draft } = stepsFixture();
+        await openSteps(realm);
+        fireEvent.click(button('Elimina bozza'));
+        await waitFor(() => expect(screen.queryByRole('form', { name: 'Bozza passi account' })).toBeNull());
+        expect(draft.discard).toHaveBeenCalledOnce();
+        expect(button('Aggiungi o riprendi cardio').disabled).toBe(false);
+        expect(button('Modifica o riprendi passi').disabled).toBe(false);
+    });
+
+    it('keeps the draft on screen when the device cannot delete it', async () => {
+        const { realm, draft } = stepsFixture();
+        draft.discard.mockImplementation(() => { throw new Error('quota'); });
+        await openSteps(realm);
+        fireEvent.click(button('Elimina bozza'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile eliminare la bozza. Copia conservata.'));
+        expect(screen.getByRole('form', { name: 'Bozza passi account' })).toBeDefined();
+    });
+
+    it('reports a refused removal and stays silent for a save still to be sent', async () => {
+        const { realm, submit, saveStepsDraft } = stepsFixture({ day: { steps: 4321 } });
+        submit.mockRejectedValueOnce(new Error('conflict'));
+        render(<KindeCandidateActivity realm={realm} />);
+        fireEvent.click(button('Rimuovi passi registrati'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile rimuovere i passi. Verifica il dato corrente.'));
+        await waitFor(() => expect(button('Modifica o riprendi passi').disabled).toBe(false));
+        fireEvent.click(button('Modifica o riprendi passi'));
+        await screen.findByRole('form', { name: 'Bozza passi account' });
+        saveStepsDraft.mockResolvedValueOnce({ outcome: { kind: 'local-pending' }, draftCleared: false });
+        submitSteps();
+        await waitFor(() => expect(screen.queryByRole('form', { name: 'Bozza passi account' })).toBeNull());
+        expect(dialog.alert).toHaveBeenCalledOnce();
+    });
+
+    it('stays silent when the session ends during a save', async () => {
+        const { realm, saveStepsDraft, endSession } = stepsFixture({ day: { steps: 1 } });
+        saveStepsDraft.mockImplementationOnce(async () => { endSession(); throw new Error('closed'); });
+        await openSteps(realm);
+        submitSteps();
+        expect(await screen.findByRole('alert')).toBeDefined();
+        expect(dialog.alert).not.toHaveBeenCalled();
+    });
+});
+
+const walk: CardioSession = { id: 'walk', modality: 'walk', durationMinutes: 30, intensity: 'low' };
+const run: CardioSession = { id: 'run', modality: 'run', durationMinutes: 20, intensity: 'high', startedAt: 1_000 };
+const validCardio = { ...EMPTY_CARDIO_DRAFT, modality: 'walk', durationMinutes: '30', intensity: 'low' };
+
+function cardioFixture(initial: Record<string, unknown> = {}) {
+    const draft = deviceDraft({ sessionId: null, values: validCardio, submitted: false, ...initial });
+    const openCardioDraft = vi.fn(async (_date: string, _id: string | null) => draft);
+    const saveCardioDraft = vi.fn(async (_draft: unknown): Promise<unknown> => confirmed);
+    const account = accountRealm({ nutrition: { [today]: dayOf(today, { cardioSessions: [walk, run] }) } }, { openCardioDraft, saveCardioDraft });
+    return { ...account, draft, openCardioDraft, saveCardioDraft };
+}
+async function openCardio(realm: Realm) {
+    render(<KindeCandidateActivity realm={realm} />);
+    fireEvent.click(button('Aggiungi o riprendi cardio'));
+    await screen.findByRole('button', { name: 'Salva cardio' });
+}
+
+describe('account cardio editor', () => {
+    it('lists timed sessions first', () => {
+        render(<KindeCandidateActivity realm={cardioFixture().realm} />);
+        const items = screen.getAllByRole('article').map(item => item.textContent);
+        expect(items).toHaveLength(2);
+        expect(items[0]).toContain('20 min');
+        expect(items[1]).toContain('30 min');
+    });
+
+    it('keeps the editor and its input open when the save fails, then saves on retry', async () => {
+        const { realm, draft, saveCardioDraft } = cardioFixture();
+        saveCardioDraft.mockRejectedValueOnce(new Error('offline'));
+        await openCardio(realm);
+        fireEvent.change(screen.getByLabelText('Durata (min)'), { target: { value: '45' } });
+        fireEvent.click(button('Salva cardio'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Impossibile salvare il cardio. La bozza cifrata resta sul dispositivo.'));
+        expect(screen.getByLabelText<HTMLInputElement>('Durata (min)').value).toBe('45');
+        expect(draft.close).not.toHaveBeenCalled();
+        await waitFor(() => expect(button('Salva cardio').disabled).toBe(false));
+        fireEvent.click(button('Salva cardio'));
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Salva cardio' })).toBeNull());
+        expect(saveCardioDraft).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not send an invalid session', async () => {
+        const { realm, saveCardioDraft } = cardioFixture({ values: { ...validCardio, averageHeartRate: '999' } });
+        await openCardio(realm);
+        fireEvent.submit(button('Salva cardio').closest('form')!);
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Inserisci una frequenza cardiaca media valida.'));
+        expect(saveCardioDraft).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        [{ submitted: true }, 'Salvataggio già tentato'],
+    ])('locks a draft that needs verification: %j', async (initial, message) => {
+        const { realm, draft } = cardioFixture(initial);
+        await openCardio(realm);
+        expect(screen.getByText(new RegExp(message))).toBeDefined();
+        expect(button('Salva cardio').disabled).toBe(true);
+        fireEvent.change(screen.getByLabelText('Durata (min)'), { target: { value: '99' } });
+        expect(draft.write).not.toHaveBeenCalled();
+    });
+
+    it('stops editing as soon as the device refuses a keystroke', async () => {
+        const { realm, draft } = cardioFixture();
+        draft.write.mockImplementation(() => { throw new Error('quota'); });
+        await openCardio(realm);
+        fireEvent.change(screen.getByLabelText('Durata (min)'), { target: { value: '45' } });
+        expect(screen.getByText(/Bozza da verificare/)).toBeDefined();
+        expect(screen.getByLabelText<HTMLInputElement>('Durata (min)').value).toBe('30');
+        expect(button('Salva cardio').disabled).toBe(true);
+    });
+
+    it('deletes exactly the chosen session and reports a refusal', async () => {
+        const { realm, submit } = cardioFixture();
+        submit.mockRejectedValueOnce(new Error('conflict'));
+        render(<KindeCandidateActivity realm={realm} />);
+        const item = screen.getAllByRole('article')[1];
+        fireEvent.click(within(item).getByRole('button', { name: /^Elimina/ }));
+        await waitFor(() => expect(submit).toHaveBeenCalledExactlyOnceWith({
+            type: 'cardio-session.delete', date: today, sessionId: 'walk', expected: walk,
+        }));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Impossibile rimuovere la sessione cardio. Verifica il dato corrente.'));
+    });
+
+    it('explains a failed opening, except when the person chose to discard the draft', async () => {
+        const { realm, openCardioDraft } = cardioFixture();
+        openCardioDraft.mockRejectedValueOnce(new KindeDraftDiscarded());
+        render(<KindeCandidateActivity realm={realm} />);
+        fireEvent.click(button('Aggiungi o riprendi cardio'));
+        await waitFor(() => expect(button('Aggiungi o riprendi cardio').disabled).toBe(false));
+        expect(dialog.alert).not.toHaveBeenCalled();
+        openCardioDraft.mockRejectedValueOnce(new Error('locked'));
+        fireEvent.click(button('Aggiungi o riprendi cardio'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Impossibile aprire la sessione.')));
+        await waitFor(() => expect(button('Modifica o riprendi passi').disabled).toBe(false));
+    });
+
+    it('releases a draft that finishes opening after the session ended', async () => {
+        const { realm, draft, openCardioDraft, endSession } = cardioFixture();
+        const opening = deferred<typeof draft>();
+        openCardioDraft.mockReturnValueOnce(opening.promise);
+        render(<KindeCandidateActivity realm={realm} />);
+        fireEvent.click(button('Aggiungi o riprendi cardio'));
+        endSession();
+        await act(async () => { opening.resolve(draft); });
+        expect(draft.close).toHaveBeenCalledOnce();
+        expect(screen.queryByRole('button', { name: 'Salva cardio' })).toBeNull();
+    });
+
+    it('deletes the draft only after confirmation and keeps it when the device refuses', async () => {
+        const { realm, draft } = cardioFixture();
+        await openCardio(realm);
+        dialog.confirm.mockResolvedValueOnce(false);
+        fireEvent.click(button('Elimina bozza cardio'));
+        await act(async () => {});
+        expect(draft.discard).not.toHaveBeenCalled();
+        draft.discard.mockImplementationOnce(() => { throw new Error('quota'); });
+        fireEvent.click(button('Elimina bozza cardio'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile eliminare la bozza. Copia conservata.'));
+        expect(button('Salva cardio')).toBeDefined();
+        fireEvent.click(button('Elimina bozza cardio'));
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Salva cardio' })).toBeNull());
+        expect(draft.discard).toHaveBeenCalledTimes(2);
+        expect(button('Modifica o riprendi passi').disabled).toBe(false);
+    });
+
+    it.each([
+        [confirmed, 0],
+        [{ ...confirmed, draftCleared: false }, 1],
+        [{ outcome: { kind: 'local-pending' }, draftCleared: false }, 0],
+    ])('closes after %j and warns %i times about the recovery copy', async (outcome, warnings) => {
+        const { realm, saveCardioDraft } = cardioFixture();
+        saveCardioDraft.mockResolvedValueOnce(outcome);
+        await openCardio(realm);
+        fireEvent.click(button('Salva cardio'));
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Salva cardio' })).toBeNull());
+        expect(dialog.alert).toHaveBeenCalledTimes(warnings);
+        if (warnings) expect(dialog.alert).toHaveBeenCalledWith('Sessione salvata. Verifica la copia di recupero sul dispositivo.');
+    });
+
+    it('does not delete a session when the session ends during confirmation', async () => {
+        const { realm, submit, endSession } = cardioFixture();
+        dialog.confirm.mockImplementationOnce(async () => { endSession(); return true; });
+        render(<KindeCandidateActivity realm={realm} />);
+        fireEvent.click(within(screen.getAllByRole('article')[1]).getByRole('button', { name: /^Elimina/ }));
+        await waitFor(() => expect(dialog.confirm).toHaveBeenCalledWith('Eliminare questa sessione cardio?'));
+        await act(async () => {});
+        expect(submit).not.toHaveBeenCalled();
+    });
+});
+
+describe('account activity day', () => {
+    it('edits one section at a time and freezes the day until the editor closes', async () => {
+        const { realm } = stepsFixture({ day: { steps: 5, cardioSessions: [walk] } });
+        await openSteps(realm);
+        expect(button('Aggiungi o riprendi cardio').disabled).toBe(true);
+        const day = screen.getByLabelText<HTMLInputElement>('Giorno attività');
+        expect(day.disabled).toBe(true);
+        fireEvent.click(button('Chiudi e conserva bozza'));
+        expect(button('Aggiungi o riprendi cardio').disabled).toBe(false);
+        expect(day.disabled).toBe(false);
+    });
+
+    it('opens the draft of the selected day, never of a future one', async () => {
+        const { realm, openStepsDraft } = stepsFixture();
+        render(<KindeCandidateActivity realm={realm} />);
+        const yesterday = shiftDateString(today, -1);
+        fireEvent.change(screen.getByLabelText('Giorno attività'), { target: { value: shiftDateString(today, 1) } });
+        expect(screen.getByLabelText<HTMLInputElement>('Giorno attività').value).toBe(today);
+        fireEvent.change(screen.getByLabelText('Giorno attività'), { target: { value: yesterday } });
+        fireEvent.click(button('Modifica o riprendi passi'));
+        await waitFor(() => expect(openStepsDraft).toHaveBeenCalledExactlyOnceWith(yesterday));
+    });
+
+    it('shows nothing until the account archive is ready', () => {
+        const { realm } = stepsFixture();
+        const { container } = render(<KindeCandidateActivity realm={{ ...realm, state: { phase: 'closed' } } as Realm} />);
+        expect(container.innerHTML).toBe('');
+    });
+});

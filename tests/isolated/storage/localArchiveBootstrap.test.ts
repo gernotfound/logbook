@@ -16,13 +16,10 @@ import { LocalVaultLockedError, lockAllVaults, vaultControlKey } from '../../../
 import { updateStorageMarker, getStorageMarker } from '../../../src/lib/storageIntegrity';
 import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { beginLocalPurge, cancelUnstartedLocalPurge, LocalPurgePendingError } from '../../../src/lib/sync/localPurgeFence';
-import { rememberAuthenticatedOwner } from '../../../src/lib/sync/authOwnerHint';
-import { authenticatedIdentitySource } from '../../../src/lib/sync/authenticatedIdentitySource';
-import { activateGuestSession, captureSessionForOwner, GUEST_SESSION_KEY, invalidateSession, isCurrentSession } from '../../../src/lib/sync/session';
+import { startGuestSession } from '../../guestSession';
+import { activateGuestSession, captureSession, GUEST_SESSION_KEY, invalidateSession, isCurrentSession } from '../../../src/lib/sync/session';
 
 const owner = 'user:archive-bootstrap';
-const readSyntheticOwner = () => ({ uid: owner.slice(5) });
-let releaseSyntheticOwner: (() => void) | null = null;
 const key = 'logbook:v2:' + owner;
 const state = (height: string): UserData => UserDataSchema.parse({
     profile: { height },
@@ -40,7 +37,6 @@ const catalog: CachedGlobalCatalog = {
 };
 
 beforeEach(async () => {
-    releaseSyntheticOwner = authenticatedIdentitySource.install(readSyntheticOwner);
     lockAllVaults();
     localStorage.clear();
     await clear();
@@ -51,8 +47,6 @@ beforeEach(async () => {
     await createAndMigrateVault(owner);
 });
 afterEach(() => {
-    releaseSyntheticOwner?.();
-    releaseSyntheticOwner = null;
     lockAllVaults();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -67,7 +61,6 @@ async function snapshot(): Promise<LocalEnvelope> {
 describe('diagnostic encrypted archive bootstrap', () => {
     it('creates the first complete account envelope from a detached seed in the canonical owner namespace', async () => {
         expect(await readLocal('archive-bootstrap')).toBeUndefined();
-        localStorage.setItem(key + ':health-consent-generation', '4');
         const input = state('170');
         const expected = structuredClone(input);
         const months = ['2026-11', '2026-10'];
@@ -81,7 +74,6 @@ describe('diagnostic encrypted archive bootstrap', () => {
             version: CURRENT_LOCAL_ENVELOPE,
             dataSchemaVersion: CURRENT_DATA_SCHEMA,
             syncProtocolVersion: CURRENT_SYNC_PROTOCOL,
-            consentRevision: 4,
             owner,
             actorId: expect.any(String),
             actorSeq: 0,
@@ -91,7 +83,6 @@ describe('diagnostic encrypted archive bootstrap', () => {
             completeMonths: months,
             pending: [],
             syncMetaByDocument: {},
-            replica: null,
             revision: 0,
         });
         expect(saved.actorId.trim()).not.toBe('');
@@ -116,7 +107,6 @@ describe('diagnostic encrypted archive bootstrap', () => {
         localStorage.setItem('logbook_is_guest', 'true');
         localStorage.setItem(GUEST_SESSION_KEY, generation);
         activateGuestSession(generation);
-        localStorage.setItem(key + ':health-consent-generation', '4');
         await createAndMigrateVault('guest');
         const input = state('175');
         await initializeLocal('guest', input, undefined, () => true);
@@ -177,12 +167,12 @@ describe('diagnostic encrypted archive bootstrap', () => {
         expect(await snapshot()).toEqual(first);
     });
 
-    it('retains the exact ciphertext, pending journal and metadata when a stale seed arrives', async () => {
+    it('retains the exact ciphertext, committed data and metadata when a stale seed arrives', async () => {
         const initial = state('170');
         await initializeLocal(owner, initial, ['2026-11']);
         await commitDomainOperations(owner, { type: 'profile.patch', patch: { height: '180' } }, initial);
         const before = await snapshot();
-        expect(before.pending.length).toBeGreaterThan(0);
+        expect(before.revision).toBeGreaterThan(0);
         const ciphertext = await get(key);
         await initializeLocal(owner, state('199'), ['2026-10'], () => true);
         expect(await get(key)).toBe(ciphertext);
@@ -211,8 +201,8 @@ describe('diagnostic encrypted archive bootstrap', () => {
         if (existing) await initializeLocal(owner, state('170'));
         const before = await readLocal(owner);
         const ciphertext = await get(key);
-        rememberAuthenticatedOwner(owner.slice(5));
-        const session = captureSessionForOwner(owner);
+        startGuestSession();
+        const session = captureSession();
         expect(isCurrentSession(session)).toBe(true);
         const originalGet = IDBObjectStore.prototype.get;
         const read = vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementationOnce(function (
@@ -227,7 +217,7 @@ describe('diagnostic encrypted archive bootstrap', () => {
         expect(await get(key)).toBe(ciphertext);
         expect(await readLocal(owner)).toEqual(before);
 
-        const current = captureSessionForOwner(owner);
+        const current = captureSession();
         await initializeLocal(owner, state('180'), undefined, () => isCurrentSession(current));
         expect((await snapshot()).data.profile?.height).toBe(existing ? '170' : '180');
     });

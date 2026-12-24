@@ -3,8 +3,12 @@ import { get, set } from 'idb-keyval';
 import { describe, expect, it, vi } from 'vitest';
 import { UserDataSchema } from '../../../src/lib/schema';
 import type { UserData } from '../../../src/types';
+import type { LocalEnvelope } from '../../../src/lib/sync/localEnvelopeValidation';
+import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { LocalCiphertextError } from '../../../src/lib/sync/secureArchiveCipher';
-import { hydrateLocal, commitLocal, initializeLocal, readLocal, StaleLocalRevisionError } from '../../../src/lib/sync/localRepository';
+import {
+    commitDomainOperations, commitLocal, initializeLocal, readLocal, StaleLocalRevisionError,
+} from '../../../src/lib/sync/localRepository';
 import { installLocalRepositoryFixture, data, prepareOwnerVault, prepareGuestVault } from './localRepositoryFixture';
 
 describe('durable owner-scoped journal', () => {
@@ -61,7 +65,7 @@ describe('durable owner-scoped journal', () => {
         await initializeLocal('user:a', initial);
         await commitLocal('user:a', data(171), initial);
         const before = await readLocal('user:a');
-        expect(before?.pending.length).toBeGreaterThan(0);
+        expect(before?.revision).toBeGreaterThan(0);
 
         await expect(commitLocal('user:a', before!.data, before!.data, () => false))
             .rejects.toThrow('Commit locale invalidato dal cambio sessione');
@@ -92,6 +96,48 @@ describe('durable owner-scoped journal', () => {
         expect(await readLocal('a')).toEqual(before);
     });
 
+    it('keeps the guest envelope unchanged when IndexedDB aborts after the write is queued', async () => {
+        await prepareGuestVault();
+        await initializeLocal('guest', data(170));
+        const before = await readLocal('guest');
+        const sealedBefore = await get('logbook:v2:guest');
+        const nativePut = IDBObjectStore.prototype.put;
+        let aborted = false;
+        const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+            this: IDBObjectStore, value: unknown, key?: IDBValidKey,
+        ) {
+            const request = nativePut.call(this, value, key);
+            if (!aborted && key === 'logbook:v2:guest' && this.transaction.mode === 'readwrite') {
+                aborted = true;
+                const transaction = this.transaction;
+                queueMicrotask(() => transaction.abort());
+            }
+            return request;
+        });
+
+        await expect(commitDomainOperations(
+            'guest', { type: 'profile.patch', patch: { height: '171' } }, data(170),
+        )).rejects.toBeDefined();
+        put.mockRestore();
+
+        expect(aborted).toBe(true);
+        expect(await get('logbook:v2:guest')).toEqual(sealedBefore);
+        expect(await readLocal('guest')).toEqual(before);
+    });
+
+    it('fails closed when a current-version guest envelope loses its journal field', async () => {
+        await prepareGuestVault();
+        await initializeLocal('guest', data(170));
+        const invalid = structuredClone((await readLocal('guest'))!) as Partial<LocalEnvelope>;
+        delete invalid.pending;
+        await updateArchiveRecord<LocalEnvelope>('guest', () => invalid as LocalEnvelope);
+        const sealed = await get('logbook:v2:guest');
+
+        await expect(readLocal('guest')).rejects.toThrow();
+        await expect(commitLocal('guest', data(171), data(170))).rejects.toThrow();
+        expect(await get('logbook:v2:guest')).toEqual(sealed);
+    });
+
     it('isolates accounts and guest, and protects pending changes from hydration', async () => {
         await prepareOwnerVault('user:a');
         await prepareOwnerVault('user:b');
@@ -115,25 +161,6 @@ describe('durable owner-scoped journal', () => {
         await expect(readLocal('a')).rejects.toBeInstanceOf(LocalCiphertextError);
         await expect(commitLocal('a', data(171), data(170))).rejects.toThrow();
         expect(await get('logbook:v2:user:a')).toBe(foreignCiphertext);
-    });
-
-    it('increments the local revision on changed cloud hydration and rejects a stale bulk write', async () => {
-        await prepareOwnerVault('user:a');
-        const base = data(170);
-        await initializeLocal('a', base);
-        const preview = await readLocal('a');
-        expect(preview?.revision).toBe(0);
-
-        await hydrateLocal('a', data(180), [], undefined, 'window');
-        const hydrated = await readLocal('a');
-        expect(hydrated?.revision).toBe((preview?.revision ?? 0) + 1);
-        expect(hydrated?.data.profile?.height).toBe('180');
-
-        await expect(
-            commitLocal('a', data(190), base, undefined, preview!.revision),
-        ).rejects.toThrow(StaleLocalRevisionError);
-
-        expect(await readLocal('a')).toEqual(hydrated);
     });
 
     it('rejects a stale bulk-write revision atomically without changing durable state', async () => {

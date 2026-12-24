@@ -1,28 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useDialogStore } from '../../store/useDialogStore';
-import { useAppStore } from '../../store/useAppStore';
 
 export const GlobalDialog: React.FC = () => {
   const isOpen = useDialogStore(state => state.isOpen);
   const type = useDialogStore(state => state.type);
   const title = useDialogStore(state => state.title);
   const message = useDialogStore(state => state.message);
-  const unsyncedReason = useDialogStore(state => state.unsyncedReason);
   const onConfirm = useDialogStore(state => state.onConfirm);
   const onCancel = useDialogStore(state => state.onCancel);
-  const onAction = useDialogStore(state => state.onAction);
-  const onInputConfirm = useDialogStore(state => state.onInputConfirm);
-  const [passwordInput, setPasswordInput] = useState({ prompt: onInputConfirm, value: '' });
-  // A queued password prompt can replace the previous owner without unmounting.
-  // Only the active prompt's input may be submitted.
-  const promptValue = passwordInput.prompt === onInputConfirm ? passwordInput.value : '';
-  const setPromptValue = (value: string) => setPasswordInput({ prompt: onInputConfirm, value });
-
-  const syncHealth = useAppStore(state => state.syncHealth);
-  const hasConflicts = useAppStore(state => !!state.userData?.pendingConflicts);
-  const syncing = useAppStore(state => state.syncing);
-  const hasWorkout = useAppStore(state => !!state.localWorkout);
   const overlayRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
 
@@ -42,7 +28,6 @@ export const GlobalDialog: React.FC = () => {
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        if (type === 'password-prompt') setPasswordInput({ prompt: onInputConfirm, value: '' });
         onCancel();
       } else if (event.key === 'Tab') {
         // This capture-phase trap takes precedence over focus traps in underlying modals.
@@ -63,7 +48,7 @@ export const GlobalDialog: React.FC = () => {
       siblings.forEach((el, index) => { el.inert = previousInert[index]; });
       if (previousFocus?.isConnected) previousFocus.focus();
     };
-  }, [isOpen, onCancel, onInputConfirm, type]);
+  }, [isOpen, onCancel, type]);
 
   if (!isOpen) return null;
 
@@ -81,133 +66,29 @@ export const GlobalDialog: React.FC = () => {
       >
         <h2 id="global-dialog-title" className="ui-global-dialog-title" style={{ margin: "0 0 0.9375rem 0" }}>{title}</h2>
 
-        {type === 'password-prompt' ? (
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.9375rem", textAlign: "left" }}>
-            <p id="global-dialog-message" style={{ margin: 0, lineHeight: "1.5" }}>{message}</p>
-            <label htmlFor="global-dialog-password" style={{ fontWeight: 600 }}>Password attuale</label>
-            <input
-              id="global-dialog-password"
+        <p id="global-dialog-message" className="ui-global-dialog-message" style={{ marginBottom: "1.5625rem", lineHeight: "1.5", whiteSpace: "pre-wrap", textAlign: "left" }}>
+          {message}
+        </p>
+
+        <div style={{ display: "flex", gap: "0.9375rem", justifyContent: "center" }}>
+          {type === 'confirm' && (
+            <button
               data-dialog-initial-focus="true"
-              type="password"
-              autoComplete="current-password"
-              value={promptValue}
-              onChange={(event) => setPromptValue(event.target.value)}
-              style={{ width: "100%", boxSizing: "border-box", fontSize: "16px" }}
-            />
-            <div style={{ display: "flex", gap: "0.9375rem", justifyContent: "center" }}>
-              <button
-                className="btn btn-secondary"
-                onClick={() => {
-                  setPromptValue('');
-                  onCancel();
-                }}
-                style={{ flex: 1, padding: "0.75rem" }}
-              >
-                Annulla
-              </button>
-              <button
-                className="btn btn-primary"
-                disabled={!promptValue}
-                onClick={() => {
-                  const value = promptValue;
-                  setPromptValue('');
-                  onInputConfirm?.(value);
-                }}
-                style={{ flex: 1, padding: "0.75rem" }}
-              >
-                Conferma
-              </button>
-            </div>
-          </div>
-        ) : type === 'unsynced-data-logout' ? (() => {
-          const isSafeNow = syncHealth === 'synced' && !syncing && !hasConflicts && !hasWorkout;
-
-          if (isSafeNow) {
-            return (
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.9375rem" }}>
-                <p id="global-dialog-message" className="ui-global-dialog-success-message" style={{ marginBottom: "0.9375rem", lineHeight: "1.5", whiteSpace: "pre-wrap", textAlign: "center", fontWeight: "bold" }}>
-                  Sincronizzazione completata con successo!
-                </p>
-                <button
-                  className="btn btn-primary ui-global-dialog-safe-exit"
-
-                  onClick={() => onAction?.('safe-exit')}
-                >
-                  Esci in sicurezza
-                </button>
-                <button
-                  data-dialog-initial-focus="true"
-                  className="btn ui-global-dialog-cancel-action"
-
-                  onClick={() => onAction?.('cancel')}
-                >
-                  Annulla
-                </button>
-              </div>
-            );
-          }
-
-          return (
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.9375rem" }}>
-              <p id="global-dialog-message" className="ui-global-dialog-message" style={{ marginBottom: "0.9375rem", lineHeight: "1.5", whiteSpace: "pre-wrap", textAlign: "left" }}>
-                {unsyncedReason === 'offline' && "Ci sono modifiche salvate localmente ma non ancora sincronizzate con il server (sei offline o la connessione è lenta)."}
-                {unsyncedReason === 'rejected' && "Alcune modifiche sono state rifiutate dal server. Controlla i permessi o riprova l'accesso."}
-                {unsyncedReason === 'failed' && "Errore imprevisto durante la sincronizzazione. I dati locali non sono salvati sul cloud."}
-                {unsyncedReason === 'conflict' && "C'è un conflitto non risolto tra i dati locali e quelli del server."}
-                {"\n\nSe esci ora, queste modifiche andranno perse."}
-              </p>
-
-              <button
-                className="btn ui-global-dialog-secondary-action"
-
-                onClick={() => onAction?.('export')}
-              >
-                Esporta backup locale (JSON)
-              </button>
-              <button
-                className="btn btn-secondary ui-global-dialog-danger-action"
-
-                onClick={() => onAction?.('force-exit')}
-              >
-                Esci comunque (Perdi modifiche)
-              </button>
-              <button
-                data-dialog-initial-focus="true"
-                className="btn ui-global-dialog-cancel-action"
-
-                onClick={() => onAction?.('cancel')}
-              >
-                Annulla e attendi
-              </button>
-            </div>
-          );
-        })() : (
-          <>
-            <p id="global-dialog-message" className="ui-global-dialog-message" style={{ marginBottom: "1.5625rem", lineHeight: "1.5", whiteSpace: "pre-wrap", textAlign: "left" }}>
-              {message}
-            </p>
-
-            <div style={{ display: "flex", gap: "0.9375rem", justifyContent: "center" }}>
-              {type === 'confirm' && (
-                <button
-                  data-dialog-initial-focus="true"
-                  className="btn btn-secondary ui-global-dialog-secondary-action"
-                  onClick={onCancel}
-                  style={{ flex: 1, padding: "0.75rem" }}
-                >
-                  Annulla
-                </button>
-              )}
-              <button
-                className="btn btn-primary"
-                onClick={onConfirm}
-                style={{ flex: 1, padding: "0.75rem" }}
-              >
-                {type === 'confirm' ? 'Conferma' : 'OK'}
-              </button>
-            </div>
-          </>
-        )}
+              className="btn btn-secondary ui-global-dialog-secondary-action"
+              onClick={onCancel}
+              style={{ flex: 1, padding: "0.75rem" }}
+            >
+              Annulla
+            </button>
+          )}
+          <button
+            className="btn btn-primary"
+            onClick={onConfirm}
+            style={{ flex: 1, padding: "0.75rem" }}
+          >
+            {type === 'confirm' ? 'Conferma' : 'OK'}
+          </button>
+        </div>
       </div>
     </div>, document.body
   );

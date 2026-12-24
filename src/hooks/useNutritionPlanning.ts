@@ -3,7 +3,7 @@ import { useDialogStore } from '../store/useDialogStore';
 import { captureSession, isCurrentSession } from '../lib/sync/session';
 import { useNutritionPlanningEditor } from './useNutritionPlanningEditor';
 
-/** Guest and legacy account adapter. The Kinde realm supplies its own writer. */
+/** Guest adapter. The Kinde realm supplies its own writer. */
 export function useNutritionPlanning() {
     const dataOwner = useAppStore(state => state.dataOwner);
     const nutritionPlanning = useAppStore(state => state.userData?.nutritionPlanning);

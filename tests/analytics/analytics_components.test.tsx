@@ -3,7 +3,7 @@ import { screen, fireEvent, waitFor } from '@testing-library/react';
 import WeeklyVolumeChart from '../../src/components/analytics/WeeklyVolumeChart';
 import VolumeCaloriesCorrelationChart from '../../src/components/analytics/VolumeCaloriesCorrelationChart';
 import HomeView from '../../src/components/Home/HomeView';
-import { renderWithAuthenticatedTestOwner } from '../setup';
+import { renderWithReadyGuest } from '../setup';
 import type { WorkoutSession, NutritionDay, Exercise } from '../../src/types';
 
 describe('Analytics UI Components & Dashboard Integration', () => {
@@ -47,7 +47,7 @@ describe('Analytics UI Components & Dashboard Integration', () => {
 
     describe('WeeklyVolumeChart', () => {
         it('renders chart card header in sentence case', async () => {
-            renderWithAuthenticatedTestOwner(
+            renderWithReadyGuest(
                 <WeeklyVolumeChart
                     history={mockHistory}
                     library={mockLibrary}
@@ -60,7 +60,7 @@ describe('Analytics UI Components & Dashboard Integration', () => {
         });
 
         it('changes the selected period when a volume chart button is clicked', async () => {
-            renderWithAuthenticatedTestOwner(
+            renderWithReadyGuest(
                 <WeeklyVolumeChart
                     history={mockHistory}
                     library={mockLibrary}
@@ -101,7 +101,7 @@ describe('Analytics UI Components & Dashboard Integration', () => {
                     }]
                 }
             ];
-            renderWithAuthenticatedTestOwner(
+            renderWithReadyGuest(
                 <WeeklyVolumeChart
                     history={history}
                     library={mockLibrary}
@@ -122,7 +122,7 @@ describe('Analytics UI Components & Dashboard Integration', () => {
         });
 
         it('renders empty state when history is empty', async () => {
-            renderWithAuthenticatedTestOwner(
+            renderWithReadyGuest(
                 <WeeklyVolumeChart
                     history={[]}
                     library={mockLibrary}
@@ -137,7 +137,7 @@ describe('Analytics UI Components & Dashboard Integration', () => {
 
     describe('VolumeCaloriesCorrelationChart', () => {
         it('renders correlation chart header and plots a real matching nutrition day', async () => {
-            renderWithAuthenticatedTestOwner(
+            renderWithReadyGuest(
                 <VolumeCaloriesCorrelationChart
                     history={mockHistory}
                     nutrition={mockNutrition}
@@ -152,7 +152,7 @@ describe('Analytics UI Components & Dashboard Integration', () => {
         });
 
         it('renders empty state when no workouts or calories exist', async () => {
-            renderWithAuthenticatedTestOwner(
+            renderWithReadyGuest(
                 <VolumeCaloriesCorrelationChart
                     history={[]}
                     nutrition={{}}
@@ -167,7 +167,7 @@ describe('Analytics UI Components & Dashboard Integration', () => {
 
     describe('HomeView Analytics Integration', () => {
         it('renders HomeView with analytics section and existing widgets', async () => {
-            renderWithAuthenticatedTestOwner(<HomeView onNavigate={() => {}} />);
+            renderWithReadyGuest(<HomeView onNavigate={() => {}} />);
 
             // Existing elements
             expect(screen.getByText('TheLogBook')).toBeDefined();

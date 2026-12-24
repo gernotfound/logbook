@@ -6,7 +6,7 @@ export async function seedInvite(sqlite, code) {
     .run(await inviteCodeHash(code), code.slice(8));
 }
 
-/** A browser that already passed the invite page. An explicit invite cookie in
+/** A browser that already accepted an invite code. An explicit invite cookie in
  * the request always wins, so refusals are tested without this shortcut.
  * @param {Request} request @param {string} code */
 export function withInvite(request, code) {

@@ -1,21 +1,22 @@
 import equal from 'fast-deep-equal';
-import { createBackup, decodeImport, prepareImport } from '../backup';
+import { createBackup, verifyBackupBusiness } from '../backup';
 import { readStableDeviceRecovery } from '../backupDeviceSnapshot';
 import { getCachedCatalog } from '../catalog/catalogService';
-import { UserDataSchema } from '../schema';
-import type { UserData } from '../../types';
 import { captureKindeCandidateSessionFence, KindeCandidateBoundaryError, readPinnedKindeFitnessAccess } from './kindeCandidateClient';
 import { isKindeSessionDeadlineCurrent } from './kindeCandidateSessionDeadline';
 import { withKindeOnlineEditConnection } from './kindeBrowserLifecycle';
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
-import { authenticatedIdentitySource } from '../sync/authenticatedIdentitySource';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { userOwner } from '../sync/owner';
 import { requireUnlockedLocalKey } from '../sync/secureArchiveSession';
 import { observeArchiveRecord } from '../sync/secureArchiveRepository';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
-import { captureOnlineLocalSession, comparablePortableBusiness, onlineBusiness,
-    parseOnlineRecoveryArchive, readCompleteOnlineSnapshot, assertOnlineRecoveryDecided, type OnlineSessionScope } from '../sync/onlineSessionLocal';
+import {
+    captureOnlineLocalSession, parseOnlineRecoveryArchive, type OnlineSessionScope,
+} from '../sync/onlineSessionLocal';
+import { comparablePortableBusiness, onlineBusiness } from '../sync/onlineSessionBusiness';
+import { readCompleteOnlineSnapshot } from '../sync/onlineSessionRefresh';
+import { assertOnlineRecoveryDecided } from '../sync/onlineSessionRecovery';
 import { createOnlineSessionTransport } from '../sync/onlineSessionTransport';
 import { observeOnlineWriteProtocol } from '../sync/onlineSessionConversion';
 
@@ -74,7 +75,7 @@ async function prepareOnlineExport(options: Options, mode: Mode): Promise<Export
         const key = requireUnlockedLocalKey(owner);
         const current = () => {
             try {
-                return connected() && fence.stillCurrent() && !authenticatedIdentitySource.hasReader()
+                return connected() && fence.stillCurrent()
                     && isKindeAccountLocalFitnessClear(owner, expected.healthConsentRevision)
                     && requireUnlockedLocalKey(owner) === key;
             } catch { return false; }
@@ -122,7 +123,7 @@ async function prepareOnlineExport(options: Options, mode: Mode): Promise<Export
             const transport = createOnlineSessionTransport(send);
             const snapshot = await readCompleteOnlineSnapshot(scope, accountKey, transport);
             // Preserve each document with its real revision and business data.
-            // No causal fields from P3 or unconfirmed local values are invented.
+            // No causal fields or unconfirmed local values are invented.
             const cloud = { revision: snapshot.revision, fenceEpoch: scope.fenceEpoch,
                 consentRevision: scope.consentRevision, recoveryGeneration: scope.recoveryGeneration,
                 documents: snapshot.documents };
@@ -143,10 +144,7 @@ async function prepareOnlineExport(options: Options, mode: Mode): Promise<Export
                     cloudCheckpoint: { revision: cloud.revision, fenceEpoch: cloud.fenceEpoch,
                         consentRevision: cloud.consentRevision, recoveryGeneration: cloud.recoveryGeneration },
                 }, 4);
-                const decoded = decodeImport(backup, owner);
-                const clean = UserDataSchema.parse({ legalConsent: access.legalConsent }) as unknown as UserData;
-                const rehearsal = prepareImport(clean, decoded.data, 'restore', decoded.coverage);
-                if (!equal(comparablePortableBusiness(rehearsal.data), comparablePortableBusiness(data))) fail();
+                if (!equal(comparablePortableBusiness(verifyBackupBusiness(backup)), comparablePortableBusiness(data))) fail();
                 json = serialize(backup);
             } else {
                 json = serialize({ ...evidence, cloud, coverage: { ...evidence.coverage, cloudCompleteAtObservedRevision: true } });

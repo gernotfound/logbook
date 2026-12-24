@@ -26,7 +26,6 @@ describe('Exercise library mutation and owner-scoped persistence', () => {
     });
     it('handleSaveExercise creates new exercise with isBodyweight and equipmentWeight', async () => {
         const owner = captureSession().owner;
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         const initialData = {
                 ...emptyUserData,
                 library: []
@@ -101,7 +100,6 @@ describe('Exercise library mutation and owner-scoped persistence', () => {
 
     it('confirms a created exercise in the encrypted owner archive after the domain commit', async () => {
         const owner = captureSession().owner;
-        localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
         const initialData = { ...emptyUserData, library: [] };
         await prepareUnlockedTestArchive(owner);
         await initializeLocal(owner, initialData);
@@ -318,6 +316,51 @@ describe('Exercise library mutation and owner-scoped persistence', () => {
         ).toEqual([[catalogExercise.id], []]);
         expect((await readLocal(owner))?.data.library?.map(ex => ex.id)).toEqual([catalogExercise.id]);
         expect(idbStore['logbook:v2:' + owner]).toMatch(/^tlb-sealed:v1:/);
+    });
+
+    it('says when a deletion or a restore fails, or the original is gone, and keeps the exercise', async () => {
+        const exercise: Exercise = { id: 'ex-catalog', name: 'Panca', setsCount: 3, sets: [], trackingType: 'weight_reps' };
+        await clearCatalogCache();
+        const { owner } = captureSession();
+        const userData = { ...emptyUserData, library: [exercise] };
+        await prepareUnlockedTestArchive(owner);
+        await initializeLocal(owner, userData);
+        const showAlert = vi.mocked(useDialogStore.getState().showAlert).mockClear();
+        const showConfirm = vi.mocked(useDialogStore.getState().showConfirm).mockReset().mockResolvedValue(true);
+        const previousDispatch = useAppStore.getState().dispatchDomainOperation;
+        const dispatch = vi.fn().mockResolvedValue({ ok: false, status: 'failed' });
+        useAppStore.setState({ dataOwner: owner, userData, dispatchDomainOperation: dispatch });
+        try {
+            const { result } = renderHook(() => useTrainingExercises());
+            const remove = () => act(async () => { expect(await result.current.handleDelete(exercise.id, { stopPropagation: vi.fn() })).toBe(false); });
+            const restore = () => act(async () => { await result.current.handleRestoreExercise(exercise.id); });
+            act(() => result.current.handleEditClick(exercise));
+            await restore();
+            expect(showAlert).toHaveBeenLastCalledWith('Errore: esercizio originale non trovato.');
+            await saveCatalogToCache({
+                manifest: { version: 'failure', updatedAt: '2026-10-20T00:00:00.000Z', schemaVersion: 1,
+                    docRefs: { exercises: 'ex', foods: 'food' }, itemCounts: { exercises: 1, foods: 0 } },
+                exercises: [{ ...exercise, name: 'Panca piana', isDefault: true }] as never, foods: [], cachedAt: Date.now(),
+            });
+            await restore();
+            expect(showAlert).toHaveBeenLastCalledWith("Errore durante il ripristino dell'esercizio.");
+            await remove();
+            expect(showAlert).toHaveBeenLastCalledWith("Errore durante l'eliminazione dell'esercizio.");
+            expect(result.current.editingExId).toBe(exercise.id);
+            showConfirm.mockResolvedValue(false);
+            await restore();
+            await remove();
+            expect(dispatch).toHaveBeenCalledTimes(2);
+            showConfirm.mockResolvedValue(true);
+            dispatch.mockResolvedValue({ ok: true, status: 'synced' });
+            await restore();
+            expect(result.current.exName).toBe('Panca piana');
+            await act(async () => { expect(await result.current.handleDelete(exercise.id, { stopPropagation: vi.fn() })).toBe(true); });
+            expect(result.current.editingExId).toBeNull();
+        } finally {
+            act(() => { useAppStore.setState({ dispatchDomainOperation: previousDispatch }); });
+            await clearCatalogCache();
+        }
     });
 
     it('handleRestoreExercise retrieves the durable catalog despite a stale empty in-memory seed', async () => {

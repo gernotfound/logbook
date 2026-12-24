@@ -1,11 +1,10 @@
 import { captureSession } from '../../../src/lib/sync/session';
-import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { update as updateIndexedDb } from 'idb-keyval';
 import { WorkoutSessionSchema } from '../../../src/lib/schema';
 import { Exporter } from '../../../src/lib/export';
-import { createBackup, decodeImport, prepareImport } from '../../../src/lib/backup';
+import { createBackup, verifyBackupBusiness } from '../../../src/lib/backup';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { useAppStore } from '../../../src/store/useAppStore';
 import PreSessionCheckIn from '../../../src/components/Training/PreSessionCheckIn';
@@ -15,10 +14,9 @@ import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepositor
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { AuthContext, defaultAuthContext } from '../../../src/contexts/AuthContextDef';
-import { auth } from '../../fixtures/accountReplica/accountClient';
 
 const renderOwnedWorkoutSession = () => render(
-    <AuthContext.Provider value={{ ...defaultAuthContext, currentUser: auth.currentUser, isGuest: false }}>
+    <AuthContext.Provider value={{ ...defaultAuthContext, isGuest: true }}>
         <TrainingSession />
     </AuthContext.Provider>,
 );
@@ -38,8 +36,6 @@ function session(readiness?: WorkoutSession['readiness']): WorkoutSession {
 
 describe('pre-session readiness contract', () => {
     beforeEach(() => {
-        localStorage.clear();
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '3');
         useAppStore.setState({
             dataOwner: captureSession().owner,
             userData: parseUserData({
@@ -85,10 +81,7 @@ describe('pre-session readiness contract', () => {
         const sealed = localStorage.getItem(protectedDeviceKey(name, owner));
         expect(sealed).toMatch(/^tlb-sealed:v1:/);
         expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
-        expect(JSON.parse(readDeviceValueStrict(name, owner)!)).toMatchObject({
-            __logbookWorkoutRecoveryDraft: 1, owner, name,
-            consentRevision: 3, data: { energy: 4, stress: 2 },
-        });
+        expect(JSON.parse(readDeviceValueStrict(name, owner)!)).toEqual({ energy: 4, stress: 2 });
         fireEvent.click(screen.getByRole('button', { name: 'Inizia allenamento' }));
         await waitFor(() => expect(onStart).toHaveBeenCalledWith({ energy: 4, stress: 2 }));
     });
@@ -116,7 +109,7 @@ describe('pre-session readiness contract', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Energia: 4 su 5' }));
         const firstName = 'draft:pre-session:checkin-first';
         const secondName = 'draft:pre-session:checkin-second';
-        expect(JSON.parse(readDeviceValueStrict(firstName, owner)!).data.energy).toBe(4);
+        expect(JSON.parse(readDeviceValueStrict(firstName, owner)!).energy).toBe(4);
 
         // The session can be replaced without unmounting the enclosing TrainingSession.
         act(() => useAppStore.setState({
@@ -127,8 +120,8 @@ describe('pre-session readiness contract', () => {
         expect(readDeviceValueStrict(secondName, owner)).toBeNull();
 
         fireEvent.click(screen.getByRole('button', { name: 'Energia: 2 su 5' }));
-        expect(JSON.parse(readDeviceValueStrict(secondName, owner)!).data).toMatchObject({ energy: 2 });
-        expect(JSON.parse(readDeviceValueStrict(firstName, owner)!).data).toMatchObject({ energy: 4 });
+        expect(JSON.parse(readDeviceValueStrict(secondName, owner)!)).toMatchObject({ energy: 2 });
+        expect(JSON.parse(readDeviceValueStrict(firstName, owner)!)).toMatchObject({ energy: 4 });
     });
 
     it('scrolls to the top after confirming the pre-session check-in', async () => {
@@ -196,7 +189,6 @@ describe('pre-session readiness contract', () => {
 
     it('keeps post-session answers as a local draft until Salva e termina', async () => {
         await prepareUnlockedTestArchive(captureSession().owner);
-        localStorage.setItem(`logbook:v2:${captureSession().owner}:health-consent-generation`, '3');
         const originalDispatch = useAppStore.getState().dispatchDomainOperation;
         const dispatchDomainOperation = vi.fn(async (operation: unknown) => {
             void operation;
@@ -267,7 +259,7 @@ describe('pre-session readiness contract', () => {
     it('round-trips readiness through backup/restore without a schema migration', () => {
         const data = parseUserData({ history: [session({ capturedAt: 123, energy: 5, muscleRecovery: 3 })] });
         const backup = JSON.parse(JSON.stringify(createBackup(data, 'guest')));
-        const restored = prepareImport(parseUserData({}), decodeImport(backup, 'guest').data, 'restore').data;
+        const restored = verifyBackupBusiness(backup);
         expect(restored.history?.[0].readiness).toEqual({ capturedAt: 123, energy: 5, muscleRecovery: 3 });
     });
 

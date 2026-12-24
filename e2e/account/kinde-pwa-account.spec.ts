@@ -125,15 +125,12 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await expect(second.getByRole('tab', { name: 'Alimenti', selected: true })).toBeVisible();
         expect(tokenExchanges()).toBe(2);
         // The second foreground pass must use the already authenticated,
-        // unchanged replica frontier rather than rescan every document.
+        // unchanged device key and re-read the verified online archive.
         const reentryPaths: string[] = [];
         const record = (request: import('@playwright/test').Request) => reentryPaths.push(new URL(request.url()).pathname);
         second.on('request', record);
         const reentry = holdNextForegroundAccess();
         const retainedNavigation = await nav.elementHandle();
-        let proofs = 0;
-        const completed = second.waitForResponse(response =>
-            new URL(response.url()).pathname === '/v1/consent/status' && ++proofs === 3);
         try {
             await second.evaluate(() => window.dispatchEvent(new Event('focus')));
             await expect.poll(reentry.observed).toBe(true);
@@ -141,13 +138,12 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
             await expect(second.getByRole('status', { name: 'Caricamento del diario' })).toHaveCount(0);
             await expect(second.getByRole('tab', { name: 'Alimenti', selected: true })).toBeVisible();
         } finally { reentry.release(); }
-        expect((await completed).status()).toBe(200);
+        await expect.poll(() => reentryPaths).toEqual([
+            '/v1/consent/status', '/v1/cloud-key/sync', '/v1/sync/online/page', '/v1/consent/status',
+        ]);
         expect(await retainedNavigation!.evaluate(element => element.isConnected)).toBe(true);
         await expect(nav.getByRole('button', { name: 'Nutrizione' })).toHaveAttribute('aria-current', 'page');
         second.off('request', record);
-        expect(reentryPaths).toContain('/v1/sync/control');
-        expect(reentryPaths).toContain('/v1/cloud-key/sync');
-        expect(reentryPaths).not.toContain('/v1/sync/scan');
         await openKindeAccountArchive(second, 'data', 'Biometria');
         await expect(second.getByLabel(/^Altezza/)).toHaveValue('185');
         expect(receipts()).toBe(2);
@@ -221,7 +217,7 @@ test('a late successful logout response does not erase a replacement login in th
     });
 });
 
-test('suspends public account editing on disconnect and recovers the interrupted intent only after same-owner login', async ({ browser }) => {
+test('suspends public account editing on disconnect and never replays the interrupted intent after a new login', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeHostedPwa(browser, async ({ first, second, receipts, tokenExchanges, holdNextForegroundAccess }) => {
         await signIn(first);
@@ -253,7 +249,7 @@ test('suspends public account editing on disconnect and recovers the interrupted
 
         // A live browser network indicator does not prove that the backend
         // is reachable. Interrupt only the commit, after the real journal.
-        await first.route('**/v1/sync/commit', route => route.abort('failed'));
+        await first.route('**/v1/sync/online/commit', route => route.abort('failed'));
         await first.getByLabel(/^Altezza/).fill('185');
         await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
         await expect(first.getByText('Salvataggio online non confermato')).toBeVisible();
@@ -273,7 +269,7 @@ test('suspends public account editing on disconnect and recovers the interrupted
         await openKindeAccountArchive(second, 'data', 'Biometria');
         await expect(second.getByLabel(/^Altezza/)).toHaveValue('184');
         expect(receipts()).toBe(1);
-        await first.unroute('**/v1/sync/commit');
+        await first.unroute('**/v1/sync/online/commit');
         await first.bringToFront();
         await first.context().setOffline(false);
         await expect(first.getByText('La sessione è terminata. Accedi nuovamente per continuare.')).toBeVisible();
@@ -283,9 +279,13 @@ test('suspends public account editing on disconnect and recovers the interrupted
 
         await signIn(first);
         await openKindeAccountArchive(first, 'data', 'Biometria');
-        await expect(first.getByLabel(/^Altezza/)).toHaveValue('185');
-        await expect.poll(receipts).toBe(2);
+        // The verified online value wins over the unconfirmed one.
+        await expect(first.getByLabel(/^Altezza/)).toHaveValue('184');
+        expect(receipts()).toBe(1);
         expect(tokenExchanges()).toBe(3);
+        await first.getByLabel(/^Altezza/).fill('185');
+        await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
+        await expect.poll(receipts).toBe(2);
         await first.reload();
         await openKindeAccountArchive(first, 'data', 'Biometria');
         await expect(first.getByLabel(/^Altezza/)).toHaveValue('185');
@@ -326,9 +326,9 @@ test('starts and completes a workout from the styled account PWA', async ({ brow
     });
 });
 
-test('downloads and restores a Kinde account backup from Settings across two profiles', async ({ browser }) => {
+test('downloads a readable Kinde account backup that Settings refuses to load back', async ({ browser }) => {
     test.setTimeout(90_000);
-    await withKindeHostedPwa(browser, async ({ first, second, receipts }) => {
+    await withKindeHostedPwa(browser, async ({ first, receipts }) => {
         await signIn(first);
         await acceptHealthConsent(first);
         await openKindeAccountArchive(first, 'data', 'Biometria');
@@ -353,51 +353,20 @@ test('downloads and restores a Kinde account backup from Settings across two pro
         });
         expect(receipts()).toBe(1);
 
-        await signIn(second);
-        await openKindeAccountArchive(second, 'data', 'Biometria');
-        await expect(second.getByLabel(/^Altezza/)).toHaveValue('184');
-        await second.getByLabel(/^Altezza/).fill('181');
-        await second.getByRole('button', { name: 'Salva profilo biometrico' }).click();
-        await expect.poll(receipts).toBe(2);
-
-        // A separate browser login has superseded the first credential.
-        // Restore only after a new OAuth login, with the original backup file.
-        await first.reload();
-        await expect(first.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
-        await signIn(first);
-        await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible();
-        await openKindeAccountArchive(first, 'home');
-        await first.getByRole('button', { name: 'Apri impostazioni' }).click();
-        await first.getByRole('button', { name: /Dati e backup/ }).click();
-        const restore = first.getByRole('button', { name: 'Avvia ripristino' });
-        await first.getByLabel('File backup JSON').setInputFiles({
+        await expect(first.getByRole('button', { name: /ripristin/i })).toHaveCount(0);
+        await first.getByLabel('File di condivisione JSON').setInputFiles({
             name: download.suggestedFilename(), mimeType: 'application/json', buffer: backup,
         });
-        await expect(restore).toBeDisabled();
-        await first.getByRole('checkbox', { name: /Confermo di voler ripristinare/ }).check();
-        await restore.click();
-        const preview = first.getByRole('alertdialog', { name: 'Anteprima ripristino' });
-        await expect(preview).toBeVisible();
-        expect(receipts()).toBe(2);
-        await preview.getByRole('button', { name: 'Conferma', exact: true }).click();
-        await expect(first.getByText('Ripristino confermato dal server e journal locale senza operazioni in attesa.')).toBeVisible();
-        await expect.poll(receipts).toBe(3);
-
-        await second.reload();
-        await expect(second.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
-        await signIn(second);
-        await openKindeAccountArchive(second, 'data', 'Biometria');
-        await expect(second.getByLabel(/^Altezza/)).toHaveValue('184');
-        expect(receipts()).toBe(3);
+        await first.getByRole('button', { name: 'Avvia importazione' }).click();
+        await expect(first.getByText(/Importazione non confermata/)).toBeVisible();
+        await expect(first.getByRole('alertdialog')).toHaveCount(0);
+        expect(receipts()).toBe(1);
     });
 });
 
-for (const onlineAccount of [false, true]) test(
-    onlineAccount ? 'P4 erases the prior health generation and saves again through a renewed consent'
-        : 'finishes terminal health erasure through the PWA on only the device that confirms',
-    async ({ browser }) => {
+test('P4 erases the prior health generation and saves again through a renewed consent', async ({ browser }) => {
     test.setTimeout(90_000);
-    await withKindeHostedPwa(browser, async ({ first, second, receipts, finishHealthErasure, activeReplicaCount }) => {
+    await withKindeHostedPwa(browser, async ({ first, second, receipts, finishHealthErasure }) => {
         await signIn(first);
         await acceptHealthConsent(first);
         await openKindeAccountArchive(first, 'data', 'Biometria');
@@ -444,32 +413,28 @@ for (const onlineAccount of [false, true]) test(
         expect(await readKindeSealedArchive(first, owner)).toBe(beforeWithdrawal);
 
         const rights = first.getByRole('region', { name: 'Accesso ai dati cloud dopo la revoca' });
-        if (onlineAccount) {
-            await rights.getByRole('button', { name: 'Verifica dati cloud ancora disponibili' }).click();
-            const link = rights.getByRole('link', { name: 'Scarica documenti cloud disponibili' });
-            await expect(link).toBeVisible();
-            const [download] = await Promise.all([first.waitForEvent('download'), link.click()]);
-            const exported = JSON.parse(await readFile(await download.path(), 'utf8'));
-            expect(exported).toMatchObject({
-                format: 'thelogbook-cloud-rights-export',
-                type: 'rights-only',
-                owner,
-                coverage: { includesDeviceData: false, includesPendingJournal: false,
-                    includesDeviceDrafts: false, restorableBackup: false },
-                documents: [{ path: '', business: { profile: { height: '184' } },
-                    sync: { protocolVersion: 4, consentRevision: 1 } }],
-            });
-            expect(receipts()).toBe(1);
-            expect(await readKindeSealedArchive(first, owner)).toBe(beforeWithdrawal);
-        }
+        await rights.getByRole('button', { name: 'Verifica dati cloud ancora disponibili' }).click();
+        const link = rights.getByRole('link', { name: 'Scarica documenti cloud disponibili' });
+        await expect(link).toBeVisible();
+        const [download] = await Promise.all([first.waitForEvent('download'), link.click()]);
+        const exported = JSON.parse(await readFile(await download.path(), 'utf8'));
+        expect(exported).toMatchObject({
+            format: 'thelogbook-cloud-rights-export',
+            type: 'rights-only',
+            owner,
+            coverage: { includesDeviceData: false, includesPendingJournal: false,
+                includesDeviceDrafts: false, restorableBackup: false },
+            documents: [{ path: '', business: { profile: { height: '184' } },
+                sync: { protocolVersion: 4, consentRevision: 1 } }],
+        });
+        expect(receipts()).toBe(1);
+        expect(await readKindeSealedArchive(first, owner)).toBe(beforeWithdrawal);
 
         await finishHealthErasure();
-        if (onlineAccount) {
-            await first.reload();
-            await first.getByRole('button', { name: 'Ridai il consenso sanitario' }).click();
-            await expect(first.getByRole('region', { name: 'Nuovo consenso sanitario' })).toBeVisible();
-            await expect(rights).toHaveCount(0);
-        }
+        await first.reload();
+        await first.getByRole('button', { name: 'Ridai il consenso sanitario' }).click();
+        await expect(first.getByRole('region', { name: 'Nuovo consenso sanitario' })).toBeVisible();
+        await expect(rights).toHaveCount(0);
         for (const [page, theme, viewport] of [
             [first, 'dark', { width: 1280, height: 800 }],
             [second, 'light', { width: 390, height: 844 }],
@@ -495,7 +460,6 @@ for (const onlineAccount of [false, true]) test(
         const marker = `logbook:v2:${owner}:health-consent-withdrawal`;
         expect(await second.evaluate(key => localStorage.getItem(key), marker)).toBe('withdrawn');
         await expect(second.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
-        if (!onlineAccount) return;
 
         expect(receipts()).toBe(0);
         await second.getByRole('button', { name: 'Ridai il consenso sanitario' }).click();
@@ -513,17 +477,13 @@ for (const onlineAccount of [false, true]) test(
         await second.getByRole('button', { name: 'Salva profilo biometrico' }).click();
         await expect.poll(receipts).toBe(1);
         await expect(height).toHaveValue('191');
-        expect(activeReplicaCount()).toBe(0);
         expect(await readKindeSealedArchive(first, owner)).toBe(beforeWithdrawal);
-    }, { onlineAccount });
+    });
 });
 
-for (const onlineAccount of [false, true]) test(
-    onlineAccount ? 'P4 transfers the encrypted guest archive once and retires only the transferred device copy'
-        : 'moves a real guest archive to a newly registered Kinde account only after explicit confirmation',
-    async ({ browser }) => {
+test('P4 transfers the encrypted guest archive once and retires only the transferred device copy', async ({ browser }) => {
     test.setTimeout(90_000);
-    await withKindeHostedPwa(browser, async ({ first, second, sessions, receipts, oauthStatuses, activeReplicaCount }) => {
+    await withKindeHostedPwa(browser, async ({ first, second, sessions, receipts, oauthStatuses }) => {
         await test.step('Open, write and reload the guest vault', async () => {
             await first.bringToFront();
             await first.getByRole('button', { name: 'Continua senza account' }).click();
@@ -588,12 +548,7 @@ for (const onlineAccount of [false, true]) test(
             await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
             await openKindeAccountArchive(first, 'data', 'Biometria');
             await expect(first.getByLabel(/^Altezza/)).toHaveValue('181');
-            if (onlineAccount) {
-                expect(await readKindeSealedArchive(first, 'guest')).toBeUndefined();
-                expect(activeReplicaCount()).toBe(0);
-            } else {
-                expect(await readKindeSealedArchive(first, 'guest')).toBeUndefined();
-            }
+            expect(await readKindeSealedArchive(first, 'guest')).toBeUndefined();
             expect(receipts()).toBe(1);
 
             await signIn(second);
@@ -602,12 +557,12 @@ for (const onlineAccount of [false, true]) test(
             expect(receipts()).toBe(1);
         });
 
-    }, { guestTransfer: true, onlineAccount });
+    }, { guestTransfer: true });
 });
 
 test('P4 opens the verified archive on a new login without replica registration', async ({ browser }) => {
     test.setTimeout(90_000);
-    await withKindeHostedPwa(browser, async ({ first, second, additionalDevice, activeReplicaCount, receipts, setSubject }) => {
+    await withKindeHostedPwa(browser, async ({ first, second, additionalDevice, receipts, setSubject }) => {
         const nav = (page: Page) => page.getByRole('navigation', { name: 'Navigazione principale' });
         await signIn(first);
         await acceptHealthConsent(first);
@@ -622,7 +577,6 @@ test('P4 opens the verified archive on a new login without replica registration'
             .toHaveAttribute('aria-current', 'page', { timeout: 30_000 });
         await openKindeAccountArchive(second, 'data', 'Biometria');
         await expect(second.getByLabel(/^Altezza/)).toHaveValue('184');
-        expect(activeReplicaCount()).toBe(0);
         expect(receipts()).toBe(1);
 
         // A later verified login replaces the previous application session.
@@ -638,9 +592,8 @@ test('P4 opens the verified archive on a new login without replica registration'
         await acceptHealthConsent(other);
         await openKindeAccountArchive(other, 'data', 'Biometria');
         await expect(other.getByLabel(/^Altezza/)).toHaveValue('');
-        expect(activeReplicaCount()).toBe(0);
         expect(receipts()).toBe(1);
-    }, { onlineAccount: true });
+    });
 });
 
 test('P4 Settings keep recovery copies without a manual interrupted-save chooser', async ({ browser }) => {
@@ -656,7 +609,7 @@ test('P4 Settings keep recovery copies without a manual interrupted-save chooser
         await expect(first.getByRole('button', { name: 'Verifica modifiche da recuperare' })).toHaveCount(0);
         await expect(first.getByRole('heading', { name: 'Copia di recupero' })).toBeVisible();
         await expect(first.getByRole('button', { name: 'Prepara copia di recupero' })).toBeVisible();
-    }, { onlineAccount: true });
+    });
 });
 
 // Exercise the real App across owner-keyed remounts, with only synthetic local data.
@@ -899,5 +852,5 @@ test('P4 confirms account deletion on the requesting device only after terminal 
         await expect(second.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
         await expect(second.getByRole('navigation', { name: 'Navigazione principale' })).toHaveCount(0);
         expect(await readKindeSealedArchive(second, owner)).toBe(otherRetained);
-    }, { onlineAccount: true, accountDeletion: true });
+    }, { accountDeletion: true });
 });

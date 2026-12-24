@@ -1,8 +1,8 @@
 import { readBrowserValueStrict, removeBrowserValue, writeBrowserValue } from '../sync/browserStorage';
 
-// Presentation hint only: it skips the invite page on a device that already
-// passed it, also offline. The server checks its own HttpOnly cookie before
-// every sign-in and creates no account without a free code.
+// Presentation hint only: it skips the code request on a device that already
+// passed it. The server checks its own HttpOnly cookie before a registration
+// and creates no account without a free code. A login never asks for one.
 const INVITE_ENTERED_KEY = 'logbook_invite_entered';
 const REFUSAL_PARAM = 'invito';
 

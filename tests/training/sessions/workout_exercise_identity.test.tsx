@@ -1,21 +1,19 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { captureSession } from '../../../src/lib/sync/session';
-import { deviceKey, protectedDeviceKey, readDeviceValueStrict, writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
-import { persistPlainWorkoutSnapshot } from '../../../src/lib/sync/workoutDeviceIntent';
+import { deviceKey, protectedDeviceKey } from '../../../src/lib/sync/deviceStorage';
 import { renderHook, act } from '@testing-library/react';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useWorkoutSession } from '../../../src/hooks/useWorkoutSession';
 import { SessionExerciseSchema, UserDataSchema } from '../../../src/lib/schema';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
-import { DeviceWorkoutCorruptError, getInitialLocalWorkout } from '../../../src/store/slices/createWorkoutSlice';
 import type { WorkoutSession } from '../../../src/types';
 import { installWorkoutReorderFixture } from './workoutReorderFixture';
 
 describe('Workout session identity and device snapshot integrity', () => {
     beforeEach(installWorkoutReorderFixture);
 
-    describe('1. Schema & Data Model: SessionExercise ID Stability', () => {
-        it('1.1: SessionExerciseSchema parses and preserves id', () => {
+    describe('Schema & Data Model: SessionExercise ID Stability', () => {
+        it('SessionExerciseSchema parses and preserves id', () => {
             const raw = {
                 id: 'se_12345',
                 exId: 'ex_bench',
@@ -27,7 +25,7 @@ describe('Workout session identity and device snapshot integrity', () => {
             expect(parsed.exId).toBe('ex_bench');
         });
 
-        it('1.2: SessionExerciseSchema gracefully handles missing id with undefined', () => {
+        it('SessionExerciseSchema gracefully handles missing id with undefined', () => {
             const raw = {
                 exId: 'ex_bench',
                 sessionNote: '',
@@ -38,7 +36,7 @@ describe('Workout session identity and device snapshot integrity', () => {
             expect(parsed.exId).toBe('ex_bench');
         });
 
-        it('1.3: startWorkout automatically generates stable id (se_...) for each exercise', async () => {
+        it('startWorkout automatically generates stable id (se_...) for each exercise', async () => {
             const owner = captureSession().owner;
             const initialData = UserDataSchema.parse(useAppStore.getState().userData);
             await initializeLocal(owner, initialData);
@@ -66,7 +64,7 @@ describe('Workout session identity and device snapshot integrity', () => {
             expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();
         });
 
-        it('1.4: addExtraExercise assigns new unique id (se_...)', async () => {
+        it('addExtraExercise assigns new unique id (se_...)', async () => {
             const owner = captureSession().owner;
             const initialWorkout: WorkoutSession = {
                 id: 'ws_1',
@@ -102,9 +100,7 @@ describe('Workout session identity and device snapshot integrity', () => {
             expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();
         });
 
-        it('1.5: startEditHistoricalWorkout ensures all exercises have id', async () => {
-            const owner = captureSession().owner;
-            if (owner.startsWith('user:')) localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '1');
+        it('startEditHistoricalWorkout ensures all exercises have id', async () => {
             const historicalWorkout: WorkoutSession = {
                 id: 'w_hist_1',
                 date: '2026-08-10',
@@ -130,33 +126,5 @@ describe('Workout session identity and device snapshot integrity', () => {
             expect(active?.exercises[0].id).toMatch(/^se_/);
         });
 
-        it('1.6: preserves malformed authenticated snapshot without generating new persisted identities', async () => {
-            const owner = captureSession().owner;
-            expect(owner.startsWith('user:')).toBe(true);
-            const malformedWorkout = {
-                id: 'w_malformed',
-                routineName: 'Malformed',
-                exercises: [
-                    { exId: 'ex_bench', sessionNote: '', sets: [{ kg: '80', reps: '8', rir: 0 }] },
-                    { id: 'se_preserved', exId: 'ex_squat', sessionNote: '', sets: [] }
-                ]
-            };
-            expect(() => persistPlainWorkoutSnapshot(malformedWorkout as WorkoutSession, owner))
-                .toThrow('identificativo');
-            writeDeviceValue('workout', JSON.stringify({
-                __logbookWorkoutSnapshot: 1, owner, consentRevision: 1, workout: malformedWorkout,
-            }), owner);
-            const sealedKey = protectedDeviceKey('workout', owner);
-            const originalCiphertext = localStorage.getItem(sealedKey);
-            const originalPlain = readDeviceValueStrict('workout', owner);
-            expect(originalCiphertext).toMatch(/^tlb-sealed:v1:/);
-            expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();
-
-            expect(() => getInitialLocalWorkout(owner)).toThrow(DeviceWorkoutCorruptError);
-            expect(localStorage.getItem(sealedKey)).toBe(originalCiphertext);
-            expect(readDeviceValueStrict('workout', owner)).toBe(originalPlain);
-            expect(() => persistPlainWorkoutSnapshot(null, owner)).toThrow('identificativi non validi');
-            expect(localStorage.getItem(sealedKey)).toBe(originalCiphertext);
-        });
     });
 });

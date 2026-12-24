@@ -1,6 +1,6 @@
 # Storage e sincronizzazione — TheLogBook
 
-**Quando leggere:** IndexedDB, journal, versioni, hydration, replica, bootstrap e PWA update/reload.
+**Quando leggere:** IndexedDB, versioni, salvataggio, bootstrap e PWA update/reload.
 
 **Non inferire:** stato memoria, durabilità locale, ACK cloud e recupero completo sono prove distinte.
 
@@ -8,11 +8,7 @@
 
 **Stato:** le integrazioni Cloudflare fitness sono parte della baseline aperta dal 12/12; il selettore e il readback del rilascio sono distinti. Lo stato di rilascio documentato è nella [guida operativa](../../docs/operations/current-guide.md); le prove datate non certificano il provider corrente.
 
-**Account pubblici:** usare [P4/Envelope 6](account-online-sync.md). Journal causale, repliche e replay P3/Envelope 5 sotto valgono per i percorsi legacy e le regressioni isolate, non per il writer pubblico. Restano comuni persistenza prima della rete, isolamento, cifratura, fail-closed, Recovery e protezioni PWA. Ospite invariato.
-
-## Percorsi Cloudflare e replica candidata
-
-Per gli account pubblici consultare il [contratto P4](account-online-sync.md). Il [contratto sulle repliche P3](storage-cloudflare-candidate.md) vale solo per percorsi legacy e regressioni isolate (`claim`, `retirement`, ACK causale). Gli invarianti locali comuni restano in questa guida.
+**Account pubblici:** usare [P4/Envelope 6](account-online-sync.md). Envelope 5 è il formato dell’archivio ospite. Restano comuni persistenza prima della rete, isolamento, cifratura, fail-closed, Recovery e protezioni PWA.
 
 ## Contratti collegati
 
@@ -20,32 +16,32 @@ Per gli account pubblici consultare il [contratto P4](account-online-sync.md). I
 - [Bozze e stato device](device-drafts.md): workout, timer, testimoni, concorrenza editor e background.
 - [Ciclo account](account-lifecycle.md) e [Consenso salute](health-consent.md): identità, guest, revisioni, logout e cancellazioni.
 - [Portabilità](backup-and-portability.md): backup/import/export; [Privacy tecnica](telemetry-and-privacy.md): nessun invio automatico di errori.
-- [Crash consistency](crash-consistency.md), [Causal GC](causal-gc.md), [Domain Operations](domain-operations.md): specifiche di commit/ACK e protocollo.
+- [Crash consistency](crash-consistency.md), [Domain Operations](domain-operations.md): specifiche di commit, ricevuta e operazioni business.
 
 ## Stati di durabilità e relative prove
 
 | Stato | Prova disponibile | Cosa non dimostra |
 |---|---|---|
 | Valore soltanto in React/Zustand | Render o edit UI | Durabilità dopo crash/reload |
-| Envelope e journal in IndexedDB | Commit locale atomico autenticato | Commit remoto o ACK cloud |
+| Envelope in IndexedDB | Commit locale atomico autenticato | Commit remoto o ricevuta cloud |
 | `local-pending` | Per errori di consegna/trasporto serve la prova del batch durevole e riproducibile secondo [Crash consistency](crash-consistency.md); un blocco preliminare del consenso può invece restituire lo stesso status prima di leggere l'envelope | Lo status da solo non prova l'esistenza di pending né l'assenza di una write cloud: il timeout può seguire un commit |
-| Batch cloud confermato e ACK valido | Writer remoto e `acknowledgeThrough()` attestati per quel batch | Integrità di mesi non compresi nella scansione |
-| `replica-fenced` / `update-required` | Integrità o versione non provata | Permesso di reinizializzare o cancellare archivi |
+| Intento cloud confermato | Ricevuta esatta vincolata a ID e hash dell’intento P4 | Integrità di mesi non compresi nella scansione |
+| `update-required` o errore di integrità | Integrità o versione non provata | Permesso di reinizializzare o cancellare archivi |
 
 **MUST:** non avanzare fra questi stati sulla base di tempo trascorso, segnali UI o sola rete. La prova di commit/ACK e i failure path restano nel contratto specialistico [Crash consistency](crash-consistency.md).
 
 ## Architettura di storage
 
-**Modello:** i livelli locali sono comuni. Per gli account pubblici vale il [contratto P4](account-online-sync.md); le repliche restano nel [contratto legacy P3](storage-cloudflare-candidate.md).
+**Modello:** i livelli locali sono comuni. Per gli account pubblici vale il [contratto P4](account-online-sync.md).
 
 L'architettura distingue quattro livelli di storage con ruoli diversi:
 
 | Livello | Tecnologia | Ruolo | Dati principali |
 |---|---|---|---|
 | **Stato operativo** | Zustand (`useAppStore`) | Stato in memoria, single source of truth per i componenti React | Tutto `UserData`, `localWorkout`, `syncing`, `saveError`, `compatibilityStatus` |
-| **Persistenza locale principale** | IndexedDB (`idb-keyval`) | Persistenza cifrata e transazionale: Envelope 6 per P4, V5 per P3 legacy | Chiave `logbook:v2:${owner}`; `v2` è namespace storage storico e NON è la versione dell'envelope |
+| **Persistenza locale principale** | IndexedDB (`idb-keyval`) | Persistenza cifrata e transazionale: Envelope 6 per l’account P4, V5 per l’ospite | Chiave `logbook:v2:${owner}`; `v2` è namespace storage storico e NON è la versione dell'envelope |
 | **Persistenza sincrona** | `localStorage` | Dati che richiedono salvataggio sincrono, preferenze e code boundary-specific | Namespace owner-scoped `logbook:v2:${owner}:*`, flag auth/guest, workout/timer e bozze |
-| **Persistenza remota account** | Workers/D1 | P4: server autorevole, una sessione attiva. Repliche solo in P3 legacy. | Root e shard mensili cifrati |
+| **Persistenza remota account** | Workers/D1 | P4: server autorevole, una sessione attiva. | Root e shard mensili cifrati |
 
 **MUST:** il guest si avvia e opera offline da IndexedDB e dai record device pertinenti. L'account apre e modifica il diario solo online dopo readiness trusted; la disconnessione invalida l'accesso e i testimoni di modifica, non la durabilità dei dati già sigillati.
 
@@ -62,7 +58,7 @@ L'architettura distingue quattro livelli di storage con ruoli diversi:
 
 **MUST (CRITICAL, device senza vault):** in assenza di un controllo vault `active`, `readDeviceValueStrict` e `writeDeviceValue` non forniscono fallback plaintext e non possono creare, cancellare o sostituire alcuna copia: le letture rigorose del namespace vecchio e `sealed:` identificano errori di storage e byte orfani senza modificarli. Anche la mancanza di entrambi i record è un errore di vault, non un permesso a salvare in chiaro. Un errore di lettura del browser non autorizza una conclusione «assenza di dati». Le letture best-effort restano riservate a preferenze e suggerimenti non distruttivi.
 
-**MUST (CRITICAL, guest con archivio mancante):** un marker di integrità owner-scoped valido indica che esisteva una copia guest salvata. Se la chiave envelope IndexedDB è assente, `main.tsx` deve bloccare il cold boot e `initializeLocal('guest')` deve rifiutare il nuovo seed dentro il commit transazionale, preservando vault, marker e copie superstiti. Un marker non leggibile fallisce chiuso; non è autorizzazione a considerare il guest al primo avvio. Una copia presente e valida mantiene invece il bootstrap idempotente. L'account autenticato usa il distinto percorso di recupero cloud verificato.
+**MUST (CRITICAL, guest con archivio mancante):** un marker di integrità owner-scoped valido indica che esisteva una copia guest salvata. Se la chiave envelope IndexedDB è assente, `main.tsx` deve bloccare il cold boot e `initializeLocal('guest')` deve rifiutare il nuovo seed dentro il commit transazionale, preservando vault, marker e copie superstiti. Un marker non leggibile fallisce chiuso; non è autorizzazione a considerare il guest al primo avvio. Una copia presente e valida mantiene invece il bootstrap idempotente. L'account autenticato usa il distinto percorso di lettura cloud verificato.
 
 **MAY:** soltanto preferenze e hint non critici possono restare best-effort quando il loro contratto non influenza l'integrità dei dati business. Non sono più presenti code diagnostiche di errore; timer/workout e code specializzate conservano i rispettivi gateway strict.
 
@@ -77,7 +73,7 @@ Le quattro dimensioni NON devono essere riutilizzate come una sola versione, né
 - `data schema`: shape business persistita nei documenti cifrati;
 - `sync protocol`: shape e semantica di `_sync` / Vector Clock;
 - `local envelope`: shape IndexedDB del journal locale;
-- `backup schema`: formato file JSON esportato/importato.
+- `backup schema`: formato dei file JSON di backup (solo esportati) e di condivisione.
 
 Pipeline obbligatoria per dati persistiti/versionati:
 
@@ -93,7 +89,7 @@ RAW STORAGE
 
 **MUST:** migrazione/normalizzazione avviene PRIMA di `UserDataSchema`, `documentProjection` e semantic merge.
 
-**MUST (archivio IndexedDB corrente):** dopo la verifica delle versioni, il parsing Zod di `data`, `baseline` e delle copie `archivedConsentJournals` non può scartare o sostituire valori business originariamente autenticati dal vault. Il confronto lossless, condiviso col boundary cloud, ammette solo le conversioni scalari reversibili comprovate. In caso contrario la lettura e ogni commit successivo falliscono senza riscrivere il ciphertext originale; un fallback Zod non dimostra l’assenza di dati.
+**MUST (archivio IndexedDB corrente):** dopo la verifica delle versioni, il parsing Zod di `data` e `baseline` non può scartare o sostituire valori business originariamente autenticati dal vault. Il confronto lossless, condiviso col boundary cloud, ammette solo le conversioni scalari reversibili comprovate. In caso contrario la lettura e ogni commit successivo falliscono senza riscrivere il ciphertext originale; un fallback Zod non dimostra l’assenza di dati.
 
 **MUST:** i documenti mensili vengono normalizzati individualmente prima di essere composti nel `UserData`; mixed-version shards non possono essere fusi alla cieca.
 
@@ -107,7 +103,7 @@ RAW STORAGE
 
 ### Formati supportati e future evoluzioni
 
-Applicare il fresh start di AGENTS. **La replica D1 non deve leggere, tradurre o backfillare dati pre-lancio né adottare vecchi UID, sessioni, KEK/ADK, revisioni di consenso o journal come dati iniziali.** Le fixture di regressione non sono sorgenti dati. Tutti i nuovi writer usano namespace owner-scoped e formati correnti; chiavi globali pre-lancio non sono sorgenti di recupero né target di purge. Non importare backup V1/V2 o migrare Protocol 1/2 ed Envelope 4: il rifiuto conserva gli originali. Recovery dopo crash, consenso e concorrenza della baseline corrente restano obbligatori.
+Applicare il fresh start di AGENTS. **Il server D1 non deve leggere, tradurre o backfillare dati pre-lancio né adottare vecchi UID, sessioni, KEK/ADK, revisioni di consenso o journal come dati iniziali.** Le fixture di regressione non sono sorgenti dati. Tutti i nuovi writer usano namespace owner-scoped e formati correnti; chiavi globali pre-lancio non sono sorgenti di recupero né target di purge. Non importare backup V1/V2 o migrare Protocol 1/2 ed Envelope 4: il rifiuto conserva gli originali. Recovery dopo crash, consenso e concorrenza della baseline corrente restano obbligatori.
 
 Un documento remoto presente senza marker data/sync correnti è incompatibile; non inventare causalità. Ogni documento effettivamente toccato da semantic write porta i marker correnti, senza una scansione dedicata al solo aggiornamento dei marker.
 
@@ -208,142 +204,63 @@ non può essere considerata verificata. Il risultato **non** è un token di comm
 di writer obsoleti e non cambia `logbook_is_guest`.
 La schermata account preserva l'escrow e blocca il fitness fino al marker di finalizzazione durevole verificato; il solo readback completo non autorizza l'apertura degli editor né il purge guest.
 
-## Pipeline di salvataggio transazionale (Journaling e Semantic Merge)
+## Pipeline di salvataggio transazionale
 
-Per gli account il [contratto P4](account-online-sync.md) usa un intento V6 cifrato, una revisione server e una ricevuta esatta. La pipeline causale seguente descrive il journal locale e le regressioni P3.
-
-La pipeline V4 mantiene debounce e protocollo causale delle milestone precedenti, ma M8 rende esplicito l'intento business:
+Per gli account il [contratto P4](account-online-sync.md) usa un intento V6 cifrato, una revisione server e una ricevuta esatta. Per l’ospite il salvataggio termina nel commit IndexedDB:
 
 1. Le normali azioni UI/hook invocano `dispatchDomainOperation()` con una `DomainOperation` tipizzata.
+2. Il reducer puro calcola il nuovo `UserData`; `commitDomainOperations()` compila soltanto lo scope dichiarato in `SemanticOperation` e lo applica alla copia durevole corrente nello stesso update IndexedDB. Il journal ospite resta vuoto: non esiste consegna remota.
+3. `documentProjection.ts` proietta `UserData` in root + shard mensili; `semanticProjection.ts` è la fonte di merge policy, Vector Clock, tombstone, `$order` e active-workout guard. Serve a unire le modifiche di più schede ospite senza perdere quelle concorrenti.
 
-2. Il reducer puro calcola il nuovo `UserData`; `commitDomainOperations()` compila soltanto lo scope dichiarato in `SemanticOperation` e persiste business state + journal nello stesso update IndexedDB.
-
-3. `documentProjection.ts` proietta `UserData` in root + shard mensili; `semanticProjection.ts` è la fonte di merge policy, Vector Clock, tombstone, `$order` e active-workout guard.
-
-4. Il motore di merge condiviso valida documenti e `_sync`, confronta `FieldStamp` remoto e operation locale; l'adapter D1 prepara il batch cifrato senza inventare causalità.
-
-5. La fixture P3 consegna il journal Envelope V5 in gruppi causali completi e bounded con intento durevole, receipt verificata e ACK locale; in assenza di rete o esito ambiguo le operation restano durevoli secondo il contratto di ripresa.
-
-6. `hydrateLocal()` assorbe il causal context remoto senza modificare gli stamp delle pending già esistenti e riproduce il journal localmente.
-
-**MUST:** un batch sync può toccare al massimo 8 documenti business, con guardrail per-documento da 950.000 byte; controllo/receipt sono nel boundary D1. Rispettare anche i limiti del payload del trasporto e le quote effettive.
-
-**MUST:** il limite non si applica facendo slice arbitrari delle operation. Tutte le operation dello stesso documento restano nello stesso gruppo; se una mutazione bulk tocca più di 8 documenti, `commitLocal` / `commitDomainOperations` assegnano sequence causali successive. Il writer può coalescere più sequence complete nella stessa transazione finché l’unione resta entro 8 documenti, poi acknowledge fino all’ultima sequence effettivamente consegnata.
-
-**MUST:** un journal nel formato supportato con una singola sequence oltre il limite viene resequenziato atomicamente in IndexedDB prima della prima consegna; questo guard protegge il batching corrente, non importa un protocollo pre-lancio. Una sequence non può essere consegnata parzialmente con lo stesso numero causale. Il candidato D1 applica `ensureBoundedPendingSequences()` sul journal senza intento pendente prima di leggere il controllo remoto o sigillare il batch; una preflight di rete fallita non annulla la normalizzazione già durevole, né autorizza ACK.
-
-
-### Sync Protocol 3 — causal core e replica fencing
-
-`FieldStamp.clock` è il timestamp causale immutabile dell'evento vincitore del field. `SyncMeta.clock` è invece il frontier cumulativo degli eventi osservati nel documento.
-
-**MUST:** un contender perdente, una retry o una operation respinta da lifecycle guard può avanzare `SyncMeta.clock`, ma non può modificare retroattivamente `FieldStamp.clock` del winner.
-
-**MUST:** l'arbitraggio dei `FieldStamp` usa un ordine totale compatibile con happens-before (attualmente `compareStamps()` in `semanticProjection/metadata.ts`): causal dominance; peso monotono del vector clock (somma delle coordinate); delete bias solo a parità di peso; actor/seq; vector order canonico. Questa relazione deve restare transitiva.
-
-**MUST:** prima dell'arbitraggio del singolo field, un descendant deve coprire causalmente lo stamp ancestor e la sua eventuale barriera delete. Una write ancestor rivaluta i descendant visibili e i candidate nascosti: soltanto quelli che coprono tale contesto e soddisfano la guard possono essere riapplicati. L'ordine totale sceglie il winner fra i contender ammissibili dello stesso field; superare un ancestor nel tie-break non dimostra copertura causale. Un contender bloccato avanza solo il frontier documentale, senza riscrivere lo stamp ancestor.
-
-Per le sole regressioni P3, i formati Protocol 1/2 sono rifiutati senza riscrittura. Per gli account pubblici non migrare V5/P3.
-
-I boundary bulk — bootstrap/initialize, hydration, guest→account merge, import/restore e recovery — possono continuare a usare il percorso snapshot `saveUserData/commitLocal`. Non costituiscono il percorso normativo per una normale mutazione utente. L'allowlist canonica e il boundary checker sono documentati in `.agents/rules/domain-operations.md`.
+I boundary bulk — bootstrap, trasferimento ospite, import di condivisioni e recovery — possono usare il percorso snapshot `saveUserData/commitLocal`. Non costituiscono il percorso normativo per una normale mutazione utente. L'allowlist canonica e il boundary checker sono documentati in [Domain Operations](domain-operations.md).
 
 **MUST:** nuovi consumer business ordinari non possono introdurre bypass snapshot fuori dall'allowlist verificata dal gate M8.
 
-**MUST:** le quattro versioni e le baseline accettate restano quelle di `schemaEvolution.ts`; cambiarne una richiede l'evoluzione supportata e le verifiche pertinenti. Il journal persiste l'identità replica; un envelope fuori supporto viene rifiutato senza conversione.
+**MUST:** nessuna ottimizzazione del debounce può posticipare la persistenza IndexedDB immediata.
 
-**MUST:** nessuna ottimizzazione del debounce cloud può posticipare la persistenza IndexedDB immediata.
+**MUST:** ogni owner ha un unico writer cloud autorizzato; nessun percorso alternativo scrive documenti business privi dei marker di versione correnti.
 
-**MUST:** ogni owner ha un unico writer cloud autorizzato; nessun percorso alternativo scrive documenti business privi di `_schemaVersion` e `_sync` Protocol 3. Gli esempi `transactionWriter`/`replicateJournal` nelle suite isolate attestano il contratto condiviso, non la consegna D1.
+### Merge semantico fra schede
 
-### Replica checkpoint, lease e stable frontier
+`FieldStamp.clock` è il timestamp causale immutabile dell'evento vincitore del field. `SyncMeta.clock` è il frontier cumulativo degli eventi osservati nel documento.
 
-**Fixture P3:** il registro delle repliche, i lease e le chiamate di claim, ritiro e annullamento qui descritti sono contratti storici dei test isolati. Per le sessioni pubbliche usare [P4](account-online-sync.md).
+**MUST:** un contender perdente o respinto da una lifecycle guard può avanzare `SyncMeta.clock`, ma non può modificare retroattivamente `FieldStamp.clock` del winner.
 
-**MUST (CRITICAL, sessione durante manutenzione del vault):** il risequenziamento del journal per i batch remoti e le scritture locali di barriera cloud o checkpoint replica devono ricontrollare la sessione/Auth/consenso corrente nella callback sincrona della transazione IndexedDB. Un'operazione di manutenzione iniziata da una sessione obsoleta non può alterare un journal, un ciphertext o una replica adottati dalla sessione subentrata. Il controllo prima/dopo un `await` nel chiamante non sostituisce questo fence atomico.
+**MUST:** l'arbitraggio dei `FieldStamp` usa un ordine totale compatibile con happens-before (attualmente `compareStamps()` in `semanticProjection/metadata.ts`): causal dominance; peso monotono del vector clock (somma delle coordinate); delete bias solo a parità di peso; actor/seq; vector order canonico. Questa relazione deve restare transitiva.
 
-**MUST (annullamento esplicito SYNC-7 candidato):** `replica/cancel` riusa il body strict originale claim/retirement e il gate session/CSRF/consenso/epoch. Se la primaria vede receipt assente e la revisione originale ancora corrente, una singola UPDATE CAS su `sync_state` ricontrolla assenza ledger, sessione e chiave scrivibile nella stessa statement; avanza solo la revisione, senza modificare repliche, clock, receipt o documenti. L'esito del write (incluso zero row) non è prova: una nuova lettura primaria congiunta deve attestare `not-committed` e revisione strettamente maggiore. Se la richiesta originale vince la race, `committed` è stato storico e impone recovery, non autorizza rimozione locale. `cancelCloudflareReplicaMutation` salva prima della rete `cloudflareReplicaCancellation` con la mutationId originale, in un update cifrato; il parser rifiuta marker non vincolati all'unico intento. Replay, rebase e adozione normali sono sospesi e ricontrollano il marker dentro l'update IndexedDB. Dopo prova e control owner-bound con consenso/epoch e revisione non precedente, rimuove il marker e l'intento solo se non-committed; in caso committed rimuove solo il marker, conserva l'intento e richiede recovery normale. Verificare sessione/intent/replica nella callback IndexedDB; journal, baseline e dati restano immutati. Se risposta persa riprendere il cancel esatto, mai il claim/retirement normale. Mai invocarlo come retry automatico dopo 409/timeout. L'avanzamento invalida altri CAS alla stessa revisione: misurare abuso/quote con #1054 prima di GO; nessuna nuova tabella, nessuna attivazione pubblica.
+**MUST:** prima dell'arbitraggio del singolo field, un descendant deve coprire causalmente lo stamp ancestor e la sua eventuale barriera delete. Una write ancestor rivaluta i descendant visibili e i candidate nascosti: soltanto quelli che coprono tale contesto e soddisfano la guard possono essere riapplicati. Superare un ancestor nel tie-break non dimostra copertura causale. Un contender bloccato avanza solo il frontier documentale, senza riscrivere lo stamp ancestor.
 
-Le fixture P3 conservano 16 coordinate causali `s00`…`s15` e verificano il limite storico di cinque membership attive. Il rinnovo della stessa incarnazione mantiene la membership, il riuso dello slot incrementa la `generation` e conserva la sequence monotona. Un rifiuto `409 replica-capacity` non prova che un intento non sia stato committato. Il [test P4 del nuovo accesso](../../e2e/account/kinde-pwa-account.spec.ts) verifica invece sessione unica, archivio verificato senza registrazione di repliche e isolamento tra account.
+**MUST NOT:** usare età, wall clock o data dell'ultimo accesso per eliminare tombstone o coordinate del clock.
 
-- **MUST:** una replica assente, con checkpoint oltre 30 giorni o prossima alla fine lease esegue `loadCloudPayload({ allMonths: true })` e hydration `all` prima di ottenere/rinnovare lo slot.
-- **MUST:** `adoptReplicaCheckpoint()` ribasa eventuali pending locali sul nuovo slot senza perderle.
-- **MUST:** `replicateJournal()` rifiuta journal appartenenti a slot/generation precedenti.
-- **MUST:** il commit remoto aggiorna atomicamente documenti business, avanzamento `last_seq` della replica e ricevuta D1; preservare `_sync.writer` con slot/replicaId/generation/seq. I test del trasporto isolato conservano la propria transazione business/control.
-- **MUST:** la stable frontier usata per terminal GC è il minimo componente-per-componente dei checkpoint delle sole repliche active.
-- **MUST:** la lease/retirement usa il wall clock solo per membership/fencing; non costituisce mai prova causale per rimuovere una tombstone.
-- **MUST:** dopo il cutover Protocol 3 i client non eliminano fisicamente i documenti sync root/mensili; un documento causalmente vuoto resta come empty shell fenced con `_schemaVersion` e `_sync.writer`.
+## Lettura cloud e trasporto D1
 
-Nel candidato D1 membership, generation e lease sono verificate dal Worker e dai vincoli SQL pertinenti. La completezza del checkpoint deriva dal full scan obbligatorio del client: non è attestata dalla sola autorizzazione server.
+**MUST:** una lettura cloud distingue tre condizioni: (1) documenti confermati mancanti o corrotti sono una violazione di integrità; (2) un cambio di revisione durante la scansione è una lettura concorrente da ripetere con budget limitato; (3) errori di trasporto non costituiscono prova di dati scomparsi.
 
-## Acknowledge causale e race remote commit → local edit → acknowledge
+**MUST (CRITICAL):** se una lettura cloud fallisce e non esiste una copia locale owner-scoped, l'assenza sul dispositivo NON prova che l'account remoto sia vuoto. Il bootstrap autenticato non costruisce né salva uno snapshot predefinito come fallback: espone un errore recuperabile e riprova dopo una lettura riuscita.
 
-Questa sezione e gli esempi di lost ACK e hydration che seguono descrivono il trasporto causale isolato. Per gli account pubblici seguire la verifica della ricevuta e dello snapshot corrente in [P4](account-online-sync.md).
+**MUST:** la scansione include root e tutti i mesi con paginazione bounded, stessa revisione, consenso e generazione Recovery a ogni pagina. Ogni envelope va aperto con ADK/UID/path e autenticato prima di pubblicare i dati; i metadati pubblici non bastano. Timeout, corpo incompleto o eccesso di byte non autorizzano snapshot parziali.
 
-`acknowledgeThrough(owner, expectedSeq, remote, months, syncMeta, delivery, guard?)` è un boundary CRITICAL. Il `delivery` è obbligatorio: senza prefisso effettivamente consegnato e identità della replica, il journal non può essere acknowledged o riconciliato tramite snapshot.
+**MUST:** il digest del token di sessione proviene esclusivamente dal service binding privato `AUTH_GATE` e viene ricontrollato dalla D1 nella stessa transazione che legge o scrive. `withSession('first-primary')` non sostituisce il predicato Auth. La presenza del binding `D1_API` o di uno schema non autorizza da sola l'accesso.
 
-Dopo che il backend ha accettato un batch, una nuova modifica locale può essere committata prima che arrivi l'ack locale. In quel caso lo snapshot remoto appena confermato è causalmente più nuovo per il batch inviato ma più vecchio rispetto alla nuova modifica locale.
-
-**MUST:** l'ack:
-
-1. rimuove soltanto le pending con `seq <= expectedSeq`;
-2. mantiene le pending con `seq > expectedSeq`;
-3. assorbe il clock/sync metadata restituito dal remoto;
-4. prende lo snapshot remoto confermato come nuova baseline;
-5. rigioca semanticamente sopra tale snapshot soltanto le operation ancora pending;
-6. preserva `pendingConflicts` local-only;
-7. **MUST:** aggiorna `syncMetaByDocument` esclusivamente con le prove `_sync` ricevute dal server o già verificate e conservate fuori scope: i metadati derivati dal replay delle operazioni ancora `pending` non sono una conferma remota e non possono diventare un falso storico di documenti cloud esistenti. Per ogni documento con frontier durevole locale, i metadati dell'ACK devono coprirlo causalmente; un frontier precedente **o incomparabile** fa rifiutare l'intero ACK senza toccare il journal. Mantiene separati stato business in memoria/IDB e metadati di delivery effettiva.
-
-**MUST:** non usare `current.data` tal quale come sostituto del replay e non sostituire `data` con lo snapshot remoto quando `actorSeq`/pending sono avanzati: entrambi gli approcci possono perdere rispettivamente modifiche remote o modifiche locali.
-
-La regressione è coperta anche attraverso il path transazionale delle suite isolate: remote commit → edit locale concorrente → acknowledge → secondo flush → convergenza finale.
-
-## Lost acknowledgement
-
-**MUST:** timeout o rejection del chiamante non dimostrano l'assenza di commit remoto. Prima di classificare `local-pending`, rileggere l'envelope persistito e provare che l'intero batch consegnato è ancora presente e riproducibile con payload causale completo identico. Se la prova manca, restituire un failure senza dichiarare recupero sicuro. La specifica su identità del batch, `value`/`clock`/`guard`, epoch e race è in [Crash consistency](crash-consistency.md).
-
-## Hydration cloud
-
-**MUST:** distinguere tre condizioni: (1) uno snapshot cloud con documenti confermati mancanti o causalmente obsoleti è una violazione di integrità; (2) un cambio della revisione/control autorevole durante la scansione è una lettura concorrente da ripetere con budget limitato; (3) errori di trasporto, capienza replica e checkpoint non costituiscono prova di dati cloud scomparsi. Solo la violazione di integrità impone la barriera owner-scoped che blocca anche il purge/logout. Il rilevamento della violazione e la registrazione del fence avvengono **nello stesso commit IndexedDB**, senza modificare dati business o journal. Lo sblocco richiede una nuova lettura completa dal server e un checkpoint replica verificato; un cambiamento concorrente invalida la prova.
-
-Esistono due coperture distinte e non intercambiabili:
-
-- `window`: normale startup/foreground, root + finestra mensile caricata. I mesi locali non letti dal cloud devono essere preservati.
-- `all`: scansione esaustiva usata per guest→account/operazioni complete. I mesi locali assenti dallo snapshot remoto sono considerati assenti autorevolmente; le pending locali vengono rigiocate sopra lo snapshot completo.
-
-**MUST:** una scansione `all` non deve essere trattata come una semplice finestra parziale.
-
-**MUST:** il confronto per un no-op usa la stessa rappresentazione JSON dell'archivio: una proprietà opzionale assente e una proprietà oggetto con valore `undefined` non sono una modifica business. Una hydration identica deve conservare revisione e ciphertext, così le anteprime di recovery restano valide; cambi effettivi a dati, baseline, copertura o frontiera causale devono invece invalidarle.
-
-**MUST:** se hydration o checkpoint non forniscono una base cloud validata per la sessione, il caricatore autenticato deve segnalare l'esito bloccato al chiamante e non avviare il replay automatico del journal. Il fallimento non elimina alcuna pending locale; il recovery riprova soltanto dopo una nuova base validata.
-
-**MUST (CRITICAL):** se una lettura cloud fallisce e non esiste un envelope locale owner-scoped, l'assenza della copia sul dispositivo NON prova che l'account remoto sia vuoto. Il bootstrap autenticato non deve costruire e salvare uno snapshot business predefinito come fallback, né generare un journal causale su una base remota non verificata; espone un errore recuperabile e riprova dopo una lettura cloud riuscita. In presenza di envelope valido, resta accessibile la copia locale senza attribuire un ACK remoto.
-
-**MUST:** la hydration usa snapshot trusted, non cache come prova di assenza o freschezza. Verificare coerenza di owner, epoch, consenso e revisione del controllo prima e dopo la lettura di root e shard, incluse tutte le pagine dello scope. Un cambio impone restart bounded o errore fail-closed secondo il contratto D1; timeout/offline non autorizzano snapshot parziali. Le mutazioni account richiedono anche connessione e nuova prova trusted dopo una disconnessione; il vault IndexedDB conserva il journal e non concede da solo nuove operazioni.
-
-**MUST (CRITICAL, baseline pre-lancio ritirata):** durante hydration nessun metadato già presente in `syncMetaByDocument` può essere scartato perché privo di `_sync.writer`, `clock` o `FieldStamp`. Il percorso di autoriparazione di placeholder prodotti da release pre-lancio non è supportato. Per la versione corrente ogni voce della mappa rappresenta un documento confermato dal server, anche se causalmente vuoto. Se il documento manca nello scope autorevole, installare il fence di integrità e conservare dati, baseline e journal senza cancellazione automatica.
-
-**MUST (CRITICAL):** se `cloudDocuments` è disponibile e la copia locale possiede già metadati causali durevoli per un documento compreso nello scope autorevole della hydration, lo snapshot remoto deve includere il documento con `_sync`. Il clock remoto deve inoltre coprire causalmente quello durevole locale: una versione più vecchia o incomparabile non è una prova valida. Per `all` lo scope include tutti i documenti già osservati; per `window` solo root e mesi richiesti. Se la prova manca o è obsoleta, sospendere la hydration con `replica-fenced`, conservare dati business e journal senza modifiche, registrare atomicamente il fence di integrità nell'envelope IndexedDB e non avanzare al checkpoint della replica. I documenti di sync Protocol 3 non vengono eliminati fisicamente; un mese mai osservato localmente può invece risultare legittimamente assente nel cloud.
+**MUST:** un batch ordinario tocca al massimo 8 documenti business, con guardrail per-documento da 950.000 byte; oltre si usa il bulk P4. Rispettare anche i limiti del payload e le quote effettive.
 
 ## Esiti della sincronizzazione
 
-La classificazione seguente riguarda il journal e le sue suite isolate. Per lo stato degli intenti e delle ricevute dell'account consultare il [contratto P4](account-online-sync.md).
+Per lo stato degli intenti e delle ricevute dell'account consultare il [contratto P4](account-online-sync.md).
+
+Lo store dell'ospite restituisce un `SyncResult` (`src/types.ts`). Il realm account usa invece `cloud-acknowledged` (ricevuta verificata) e `local-pending` (intento durevole senza conferma):
 
 | Status | Significato |
 |---|---|
-| `synced` | Tentativo concluso senza pending da consegnare; per un batch account consegnato include conferma remota e ACK locale |
-| `rejected` | `permission-denied`: write rifiutata (autorizzazione, sessione, policy del backend); il client registra il rigetto |
-| `local-pending` | Salvataggio online interrotto o esito ambiguo con operazione completa provata durevole nel journal; oppure blocco preliminare del consenso, senza attestazione implicita di pending. Non concede nuove scritture offline. |
-| `failed` | Errore critico/non sicuro o stato locale incompatibile con un retry affidabile |
+| `synced` | Ospite: archivio cifrato riletto e generazione ancora valida. Non prova una scrittura remota |
+| `local-pending` | Verifica sospesa, per esempio per consenso ospite non scrivibile (`legal-consent-required`). Non è una conferma cloud e non concede scritture offline all'account |
+| `failed` | Errore o stato locale non affidabile |
 
-La classificazione ispeziona solo proprietà proprie degli errori e una catena `cause` limitata. Se restano cause non ispezionate, un codice di rete esterno non basta a classificare l'esito come `local-pending`: serve la prova indipendente del batch ancora durevole, altrimenti l'esito è `failed`. Un `permission-denied` già osservato resta `rejected`, salvo il recupero di un ACK perso con prova indipendente; un rigetto diretto resta sempre `rejected`.
+`update-required` è separato da questi status: indica una versione incompatibile e porta l'intera sessione in fail-closed.
 
-`synced` viene restituito anche per il guest e per un journal già vuoto: da solo non prova una nuova scrittura remota della specifica operazione.
+**MUST:** un salvataggio non confermato non deve mai essere esposto all'utente come riuscito.
 
-`update-required` è intenzionalmente separato da questi status di trasporto: rappresenta incompatibilità di versione e porta l'intera sessione in fail-closed.
-
-**MUST:** una write rifiutata (`rejected`) non deve mai essere esposta all'utente come confermata.
-
-**MUST:** un journal account con dati business non può replicarsi prima di un consenso account valido (`needsLegalUpdate` falso). La sospensione della replica è `local-pending` con motivo `legal-consent-required`, distinto dalla mancanza di rete; eventuali pending già committate restano durevoli; la riapertura segue la riconciliazione trusted e, per pending di una revisione precedente, il recupero separato esplicito previsto da [Consenso salute](health-consent.md). Il consenso della sessione ospite non costituisce consenso dell'account. L'enforcement trusted Worker/D1/Recovery e la revoca server-autorevole richiedono un gate separato e non si considerano risolte da questo controllo client.
+**MUST:** nessun dato business dell'account viene inviato prima di un consenso account valido. Gli intenti già durevoli restano conservati; un cambio di revisione segue la riconciliazione trusted prevista da [Consenso salute](health-consent.md). Il consenso della sessione ospite non costituisce consenso dell'account.
 
 **MUST:** le funzioni di salvataggio devono rigettare se l'accodamento della transazione locale fallisce in maniera critica. Vietato risolvere silenziosamente nel catch.
 
@@ -386,7 +303,7 @@ Il componente di ricarica della PWA (`src/lib/sync/reloadBarrier.ts`) regola gli
 
 **MUST:** una differenza tra Zustand e IndexedDB non prova che IndexedDB sia indietro. La tab mantiene in memoria la provenienza causale del proprio snapshot: solo modifiche marcate dirty rispetto a una base osservata possono essere rigiocate, e il replay applica il delta base→desired sopra l'envelope durevole corrente. Una tab clean ma stale si riallinea a IndexedDB senza generare delete/tombstone.
 
-**MUST:** i boundary snapshot bulk (`commitLocal`, import/restore e recovery compatibili) calcolano l'intento rispetto alla base osservata dal chiamante e lo applicano all'envelope corrente. Entità o campi creati concorrentemente e assenti dalla base del chiamante non possono essere interpretati come cancellazioni.
+**MUST:** i boundary snapshot bulk (`commitLocal`, import di condivisioni e recovery compatibili) calcolano l'intento rispetto alla base osservata dal chiamante e lo applicano all'envelope corrente. Entità o campi creati concorrentemente e assenti dalla base del chiamante non possono essere interpretati come cancellazioni.
 
 Gli aggiornamenti PWA sono differibili. Prima del reload: flush delle bozze, attesa dei salvataggi, confronto fra store e copia IndexedDB e snapshot sincrono del workout. Errori locali bloccano il reload. Un errore di caricamento chunk apre lo stesso prompt; non scatena più un reload automatico che può ripetersi.
 
@@ -396,24 +313,20 @@ Gli aggiornamenti PWA sono differibili. Prima del reload: flush delle bozze, att
 
 **MUST (CRITICAL, controllo del reload PWA):** il callback `onNeedReload` di Workbox non deve avviare autonomamente una navigazione quando il nuovo service worker prende il controllo. Soltanto il percorso esplicito dell'utente può ricaricare, dopo attivazione verificata e seconda barriera di persistenza immediatamente prima della navigazione. Un'attivazione lenta non equivale a fallimento; chiudere l'avviso durante l'attesa deve annullare il reload differito, anche se il worker si attiva successivamente. La presa di controllo in altre schede non autorizza a ricaricarle senza i rispettivi controlli di durabilità.
 
-## Merge deterministico (Guest → Cloud)
+## Trasferimento ospite → account
 
-Per il [trasferimento ospite P4](account-online-sync.md) proteggere sorgente ed escrow, confermare l’intero trasferimento e rileggerlo. Un merge locale non prova il completamento né autorizza il fitness.
+Per il [trasferimento ospite P4](account-online-sync.md) proteggere sorgente ed escrow, confermare l’intero trasferimento e rileggerlo. Non esiste un merge fra i due archivi: la destinazione deve essere un account nuovo e vuoto, e una destinazione con dati blocca il trasferimento. Il consenso ospite non autorizza il trattamento account.
 
-La policy business di `mergeUserData()` conserva l'unione deduplicata degli array con ID con priorità guest in collisione, il merge per data/ID dei record giornalieri e i valori scalari guest valorizzati. **Eccezione di sicurezza:** `legalConsent` resta quello dell'account; il guest non autorizza il trattamento account. “Guest wins” non dimostra maggiore recenza: verificare implementazione e test prima di cambiarlo. La pianificazione nutrizionale mantiene il proprio conflitto e le regole di origine in [Modello dati](data-model-and-zod.md).
-
-`pendingConflicts.nutritionPlanning` resta un conflitto di prodotto separato dal generic causal merge e non è cloud-root. Il merge guest adotta questi metadati locali attraverso l'opzione esplicita di `commitLocal`, con la revisione dell'envelope osservato e il guard di sessione verificati nello stesso update IndexedDB. Anche un merge dei soli metadati deve diventare durevole e avanzare la revisione locale, senza inventare sequence, clock o operation cloud. Uno snapshot ordinario conserva invece i conflitti della copia durevole corrente: non può cancellare un'alternativa concorrente o ripristinarne una già risolta.
+`pendingConflicts.nutritionPlanning` è un campo solo locale: se è presente nell'archivio ospite il trasferimento si ferma, e un salvataggio account che lo contiene viene rifiutato. La pianificazione nutrizionale segue le regole di origine in [Modello dati](data-model-and-zod.md).
 
 ## Offline e riconnessione
 
-**Decisione PO 14/12/2026 — comportamento richiesto, non attestazione del rilascio.** Sostituisce le precedenti regole di operatività offline del diario account. Verificare #1063 e HEAD/provider per sapere se è candidato, integrato, distribuito o collaudato. Non riaprire un writer account offline per conformarsi a vecchie istruzioni, test o testi pubblici.
+**Decisione PO 14/12/2026 — comportamento richiesto, non attestazione del rilascio.** Sostituisce le precedenti regole di operatività offline del diario account. Verificare HEAD, guida operativa e provider per sapere se è candidato, integrato, distribuito o collaudato. Non riaprire un writer account offline per conformarsi a vecchie istruzioni, test o testi pubblici.
 
 - **Guest:** operatività locale offline completa, owner/generazione e consenso locale indipendenti. Nessuna nuova dipendenza da account o rete.
-- **Account:** connessione e readiness trusted per aprire il diario e creare nuove modifiche, anche bozze ed import/restore. Disconnessione osservata sospende vista/editor e invalida il permesso di editing; riconnessione richiede nuova prova sessione/consenso/owner e archivio. `navigator.onLine` falso è un rifiuto, vero non prova accessibilità del backend, validità di sessione o ACK. Non promettere rilevazione istantanea di guasti di rete non osservati. Se un salvataggio ammesso online non raggiunge il backend, classificare l'esito con le prove del journal/receipt e sospendere nuovi intenti fino a nuova readiness. Non usare il segnale di rete come prova di assenza di commit.
-- **Durabilità e recovery:** business state e journal cifrato nello stesso commit IndexedDB prima della rete; controllare connessione e fence dentro il commit dei nuovi intenti. Una caduta dopo commit preserva l'intento, le bozze già sigillate, batch immutabile e ricevute. La riconciliazione può essere eseguita solo sotto nuova autorizzazione trusted, usando l'intento esatto; nessuna ripetizione dell'azione utente, ACK fittizio, purge o riscrittura su errore. Restano recuperabili i journal già persistiti dalla baseline precedente, anche quelli creati allora offline. Un eventuale status non-plaintext di salvataggio non concede editing. Revoca locale pending, diritti, erasure, guest handoff e verifica read-only per reload/recovery non sono nuovi intenti fitness.
-- **Regressioni P3:** mantenere l’invariante delle cinque membership e sedici coordinate nelle fixture. Non usarlo per gli account pubblici né ritirare membership nei provider. [Contratto P4](account-online-sync.md).
+- **Account:** connessione e readiness trusted per aprire il diario e creare nuove modifiche, anche bozze e import di condivisioni. Disconnessione osservata sospende vista/editor e invalida il permesso di editing; riconnessione richiede nuova prova sessione/consenso/owner e archivio. `navigator.onLine` falso è un rifiuto, vero non prova accessibilità del backend, validità di sessione o ACK. Non promettere rilevazione istantanea di guasti di rete non osservati. Se un salvataggio ammesso online non raggiunge il backend, classificare l'esito con le prove del journal/receipt e sospendere nuovi intenti fino a nuova readiness. Non usare il segnale di rete come prova di assenza di commit.
+- **Durabilità e recovery:** business state e journal cifrato nello stesso commit IndexedDB prima della rete; controllare connessione e fence dentro il commit dei nuovi intenti. Una caduta dopo commit preserva l'intento, le bozze già sigillate, batch immutabile e ricevute. La riconciliazione può essere eseguita solo sotto nuova autorizzazione trusted, usando l'intento esatto; nessuna ripetizione dell'azione utente, ACK fittizio, purge o riscrittura su errore. Nessun recupero di archivi account V5/P3 (fresh start P4). Un eventuale status non-plaintext di salvataggio non concede editing. Revoca locale pending, diritti, erasure, guest handoff e verifica read-only per reload/recovery non sono nuovi intenti fitness.
 - **Account P4, A→B→A:** un nuovo login invalida la sessione precedente; al rientro conservare prove e bozze cifrate, senza reinviare vecchi intenti. Vedi [contratto P4](account-online-sync.md).
-- **Evoluzione autorizzata:** sostituire Protocol 3 per gli account con il [contratto online-first](account-online-sync.md); versionamento e compatibilità dati effettivi secondo [evoluzione](../../docs/architecture/cloudflare-contract-evolution.md). Non riusare il fresh start.
 
 ## Gate di regressione
 

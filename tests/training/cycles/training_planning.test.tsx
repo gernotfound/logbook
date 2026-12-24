@@ -1,4 +1,3 @@
-import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import TrainingPlanning from '../../../src/components/Training/planning/TrainingPlanning';
@@ -17,7 +16,6 @@ describe('Training Planning & Volume Calculations', () => {
 
     describe('TrainingPlanning UI Component', () => {
         beforeEach(() => {
-            localStorage.setItem('logbook:v2:user:test-user-id:health-consent-generation', '1');
             const initialUserData: UserData = {
                 library: mockLibrary,
                 routines: mockRoutines,
@@ -36,7 +34,7 @@ describe('Training Planning & Volume Calculations', () => {
                 ],
                 activeCycleId: 'cycle_active'
             };
-            useAppStore.setState({ userData: initialUserData, dataOwner: 'user:test-user-id', localWorkout: null });
+            useAppStore.setState({ userData: initialUserData, dataOwner: 'guest', localWorkout: null });
             markTabSnapshotClean(captureSession(), initialUserData);
         });
 
@@ -151,7 +149,7 @@ describe('Training Planning & Volume Calculations', () => {
         it('supports duplicating and deleting a cycle while preserving its strategy', async () => {
             const current = useAppStore.getState().userData!;
             useAppStore.setState({
-                dataOwner: 'user:test-user-id',
+                dataOwner: 'guest',
                 userData: {
                     ...current,
                     trainingCycles: current.trainingCycles?.map(cycle => ({
@@ -207,7 +205,7 @@ describe('Training Planning & Volume Calculations', () => {
         it('lets an already-used cycle change strategy without rewriting historical session context', async () => {
             const current = useAppStore.getState().userData!;
             useAppStore.setState({
-                dataOwner: 'user:test-user-id',
+                dataOwner: 'guest',
                 userData: {
                     ...current,
                     trainingCycles: current.trainingCycles?.map(cycle => cycle.id === 'cycle_active'
@@ -263,9 +261,8 @@ describe('Training Planning & Volume Calculations', () => {
         });
 
         it('renders the optional suggested routine in TrainingSession and starts it', async () => {
-            localStorage.setItem('logbook:v2:user:test-user-id:health-consent-generation', '1');
-            await prepareUnlockedTestArchive('user:test-user-id');
-            await initializeLocal('user:test-user-id', useAppStore.getState().userData!);
+            await prepareUnlockedTestArchive('guest');
+            await initializeLocal('guest', useAppStore.getState().userData!);
             render(<TrainingSession />);
 
             expect(screen.getByText(/Scheda suggerita · Rotazione flessibile/i)).toBeDefined();
@@ -284,9 +281,8 @@ describe('Training Planning & Volume Calculations', () => {
         });
 
         it('allows selecting another routine from the rotation dropdown and starting it', async () => {
-            localStorage.setItem('logbook:v2:user:test-user-id:health-consent-generation', '1');
-            await prepareUnlockedTestArchive('user:test-user-id');
-            await initializeLocal('user:test-user-id', useAppStore.getState().userData!);
+            await prepareUnlockedTestArchive('guest');
+            await initializeLocal('guest', useAppStore.getState().userData!);
             render(<TrainingSession />);
 
             const select = screen.getByRole('combobox', { name: /Seleziona scheda della rotazione/i });
@@ -309,7 +305,7 @@ describe('Training Planning & Volume Calculations', () => {
 
         it('shows message and navigation to planning when no active cycle is set', () => {
             useAppStore.setState({
-                dataOwner: 'user:test-user-id',
+                dataOwner: 'guest',
                 userData: {
                     ...useAppStore.getState().userData!,
                     activeCycleId: null

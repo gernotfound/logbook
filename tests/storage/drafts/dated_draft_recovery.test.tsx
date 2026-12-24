@@ -2,13 +2,14 @@ import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { useNutritionMeasurements } from '../../../src/hooks/useNutritionMeasurements';
 import { useAppStore } from '../../../src/store/useAppStore';
-import { invalidateSession, storageOwner } from '../../../src/lib/sync/session';
-import { deviceKey, protectedDeviceKey, writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
+import { storageOwner } from '../../../src/lib/sync/session';
+import { deviceKey, protectedDeviceKey } from '../../../src/lib/sync/deviceStorage';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
-import { readFencedDatedDraft, readFencedDatedDraftImage, writeFencedDatedDraft } from '../../../src/lib/sync/datedDraftEpoch';
-import { clearDatedWriterIntent, createDatedWriterIntentName, inspectDatedRecoveryEvidence, readDatedWriterEvidence, writeDatedWriterIntent } from '../../../src/lib/sync/datedDraftWriterIntent';
+import { readFencedDatedDraftImage, writeFencedDatedDraft } from '../../../src/lib/sync/datedDraftEpoch';
+import {
+    createDatedWriterIntentName, readDatedWriterEvidence, writeDatedWriterIntent,
+} from '../../../src/lib/sync/datedDraftWriterIntent';
 import { writerParentReference } from '../../../src/lib/sync/writerLineage';
-import { testAccountSession } from '../../setup';
 import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
 import type { SyncResult } from '../../../src/types';
 import { installDatedDraftFixtures } from './datedDraftFixtures';
@@ -49,7 +50,7 @@ it('recovers several sequential dated edits across React remounts without confus
     expect(confirmed.result.current.weight).toBe('77');
     await act(async () => { await confirmed.result.current.calculateAndSave(); });
     expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(readFencedDatedDraft(name, owner)).toBeNull();
+    expect(readFencedDatedDraftImage(name, owner).values).toBeNull();
     expect(readDatedWriterEvidence(owner, name)).toEqual([]);
     expect(names.every(x => localStorage.getItem(protectedDeviceKey(x, owner)) === null)).toBe(true);
     expect(localStorage.getItem(protectedDeviceKey(name, owner))).toMatch(/^tlb-sealed:v1:/);
@@ -68,8 +69,8 @@ it('rejects sibling dated successors rather than adopting a concurrent shared dr
     const parent = writerParentReference(source);
     const a = createDatedWriterIntentName();
     const b = createDatedWriterIntentName();
-    writeDatedWriterIntent(a, owner, name, { weight: '76' }, null, undefined, parent);
-    writeDatedWriterIntent(b, owner, name, { weight: '77' }, null, undefined, parent);
+    writeDatedWriterIntent(a, owner, name, { weight: '76' }, null, parent);
+    writeDatedWriterIntent(b, owner, name, { weight: '77' }, null, parent);
     const before = readFencedDatedDraftImage(name, owner).raw;
     writeFencedDatedDraft(name, owner, { weight: '77' }, before);
 
@@ -97,7 +98,7 @@ it('fails closed when a dated successor references a missing predecessor', async
     const [source] = readDatedWriterEvidence(owner, name);
     const next = createDatedWriterIntentName();
     writeDatedWriterIntent(next, owner, name, { weight: '76' },
-        null, undefined, writerParentReference(source));
+        null, writerParentReference(source));
     writeFencedDatedDraft(name, owner, { weight: '76' },
         readFencedDatedDraftImage(name, owner).raw);
     const successorCipher = localStorage.getItem(protectedDeviceKey(next, owner));
@@ -200,7 +201,7 @@ it('preserves a mounted old editor\'s next edit when a second confirmed form con
     act(() => confirmer.result.current.setWeight('76'));
     await act(async () => { await confirmer.result.current.calculateAndSave(); });
     expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(readFencedDatedDraft(name, owner)).toBeNull();
+    expect(readFencedDatedDraftImage(name, owner).values).toBeNull();
     expect(readDatedWriterEvidence(owner, name)).toHaveLength(0);
     const tombstone = localStorage.getItem(protectedDeviceKey(name, owner));
     expect(tombstone).toMatch(/^tlb-sealed:v1:/);
@@ -215,7 +216,7 @@ it('preserves a mounted old editor\'s next edit when a second confirmed form con
     expect(newWitness.values.weight).toBe('77');
     expect(localStorage.getItem(protectedDeviceKey(newWitness.name, owner))).toMatch(/^tlb-sealed:v1:/);
     expect(localStorage.getItem(deviceKey(newWitness.name, owner))).toBeNull();
-    expect(readFencedDatedDraft(name, owner)).toBeNull();
+    expect(readFencedDatedDraftImage(name, owner).values).toBeNull();
     expect(localStorage.getItem(protectedDeviceKey(name, owner))).toBe(tombstone);
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
     expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
@@ -244,98 +245,6 @@ it('removes only committed editor evidence after durable business save', async (
     expect(localStorage.getItem(protectedDeviceKey(name, owner))).toMatch(/^tlb-sealed:v1:/);
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
     hook.unmount();
-});
-
-it('quarantines an unstamped account witness at epoch 1 but retains read-only recovery evidence', async () => {
-    localStorage.removeItem('logbook_is_guest');
-    invalidateSession();
-    const owner = 'user:' + testAccountSession.currentUser!.uid;
-    const name = 'draft:measurement:2026-09-11';
-    const unrelated = 'draft:sleep:2026-09-11';
-    localStorage.setItem(deviceKey('health-consent-generation', owner), '1');
-    await prepareUnlockedTestArchive(owner);
-    const witness = createDatedWriterIntentName();
-    const raw = JSON.stringify({
-        __logbookDatedWriterIntent: 1, owner, draftName: name,
-        values: { weight: '75' }, revisionId: 'a'.repeat(32),
-    });
-    writeDeviceValue(witness, raw, owner);
-    const sealedKey = protectedDeviceKey(witness, owner);
-    const ciphertext = localStorage.getItem(sealedKey);
-    expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
-
-    expect(() => readDatedWriterEvidence(owner, name))
-        .toThrow('Copia datata account senza revisione consenso');
-    expect(() => writeDatedWriterIntent(witness, owner, name, { weight: '80' }, raw, '1'))
-        .toThrow('Copia datata account senza revisione consenso');
-    expect(() => clearDatedWriterIntent(witness, owner, raw, '1'))
-        .toThrow('Copia datata account senza revisione consenso');
-
-    // Invalid provenance for a different field must not suppress valid evidence.
-    const other = createDatedWriterIntentName();
-    const current = writeDatedWriterIntent(other, owner, unrelated, { sleepHours: '08:00' }, null, '1');
-    expect(JSON.parse(current).consentRevision).toBe(1);
-    expect(readDatedWriterEvidence(owner, unrelated)).toHaveLength(1);
-    const preview = inspectDatedRecoveryEvidence(owner);
-    expect(preview.find(entry => entry.name === witness)).toMatchObject({
-        consentRevision: null, provenance: 'unknown',
-    });
-    expect(preview.find(entry => entry.name === witness)?.value).toContain('"weight": "75"');
-    expect(preview.find(entry => entry.name === other)?.provenance).toBe('current');
-
-    const hook = renderHook(() => useNutritionMeasurements('2026-09-11'));
-    expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
-    act(() => hook.result.current.setWeight('90'));
-    expect(localStorage.getItem(sealedKey)).toBe(ciphertext);
-    expect(localStorage.getItem(deviceKey(witness, owner))).toBeNull();
-    hook.unmount();
-});
-
-it('refuses new unstamped account witnesses without consent marker and accepts the current stamped format', async () => {
-    localStorage.removeItem('logbook_is_guest');
-    invalidateSession();
-    const owner = 'user:' + testAccountSession.currentUser!.uid;
-    const name = 'draft:measurement:2026-09-11';
-    const witness = createDatedWriterIntentName();
-    const marker = deviceKey('health-consent-generation', owner);
-    localStorage.removeItem(marker);
-    await prepareUnlockedTestArchive(owner);
-    expect(() => writeDatedWriterIntent(witness, owner, name, { weight: '75' }, null))
-        .toThrow('Generazione consenso copia datata non verificabile');
-    expect(localStorage.getItem(protectedDeviceKey(witness, owner))).toBeNull();
-
-    localStorage.setItem(marker, '1');
-    const raw = writeDatedWriterIntent(witness, owner, name, { weight: '75' }, null, '1');
-    expect(JSON.parse(raw)).toMatchObject({
-        __logbookDatedWriterIntent: 1, owner, draftName: name,
-        consentRevision: 1, values: { weight: '75' },
-    });
-    expect(readDatedWriterEvidence(owner, name)).toHaveLength(1);
-    clearDatedWriterIntent(witness, owner, raw, '1');
-    expect(readDatedWriterEvidence(owner, name)).toEqual([]);
-});
-
-it('quarantines consent-revoked writer evidence while retaining its bytes for explicit export', async () => {
-    localStorage.removeItem('logbook_is_guest');
-    invalidateSession();
-    const owner = 'user:' + testAccountSession.currentUser!.uid;
-    await prepareUnlockedTestArchive(owner);
-    const name = 'draft:measurement:2026-09-11';
-    const marker = `logbook:v2:${owner}:health-consent-generation`;
-    localStorage.setItem(marker, '3');
-    const witness = createDatedWriterIntentName();
-    const raw = writeDatedWriterIntent(witness, owner, name, { weight: '75' }, null, '3');
-    const ciphertext = localStorage.getItem(protectedDeviceKey(witness, owner));
-    expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
-    localStorage.setItem(marker, '5');
-    expect(() => readDatedWriterEvidence(owner, name)).toThrow();
-    const preview = inspectDatedRecoveryEvidence(owner);
-    expect(preview).toHaveLength(1);
-    expect(preview[0].provenance).toBe('previous');
-    expect(preview[0].value).toContain('75');
-    expect(localStorage.getItem(protectedDeviceKey(witness, owner))).toBe(ciphertext);
-    expect(localStorage.getItem(deviceKey(witness, owner))).toBeNull();
-    expect(JSON.parse(raw)).toMatchObject({ values: { weight: '75' }, consentRevision: 3 });
 });
 
 it('blocks malformed dated writer witness rather than treating recovery storage as empty', () => {
@@ -372,7 +281,7 @@ it('advances the observed image after consecutive edits and clears only its own 
 
     await act(async () => { await hook.result.current.calculateAndSave(); });
     expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(readFencedDatedDraft(name, owner)).toBeNull();
+    expect(readFencedDatedDraftImage(name, owner).values).toBeNull();
     expect(readFencedDatedDraftImage(name, owner).raw).toContain('"values":null');
     expect(localStorage.getItem(sealedKey)).toMatch(/^tlb-sealed:v1:/);
     expect(localStorage.getItem(sealedKey)).not.toBe(secondCiphertext);
@@ -398,7 +307,7 @@ it('allows the same mounted form to edit again after a confirmed save and retain
     expect(deletedCiphertext).toMatch(/^tlb-sealed:v1:/);
 
     act(() => hook.result.current.setWeight('76'));
-    expect(readFencedDatedDraft(name, owner)?.weight).toBe('76');
+    expect(readFencedDatedDraftImage(name, owner).values?.weight).toBe('76');
     expect(readFencedDatedDraftImage(name, owner).raw).not.toBe(deleted.raw);
     expect(localStorage.getItem(sealedKey)).toMatch(/^tlb-sealed:v1:/);
     expect(localStorage.getItem(sealedKey)).not.toBe(deletedCiphertext);

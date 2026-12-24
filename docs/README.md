@@ -59,7 +59,7 @@ La selezione completa dei contratti resta in [AGENTS](../AGENTS.md). Qui si indi
 | [Continuità e Recovery D1](operations/cloudflare-d1-recovery.md) | Guida di sicurezza e matrice di prove; rollback storico D1 ritirato | Custodia chiavi, continuità e registro Recovery |
 | [Collaudi E2E e affidabilità](operations/e2e-reliability.md) | Guida con matrice G52–G56: test Chromium con due build dello stesso candidato, WebKit simulato; collaudi Safari/iOS fisici separati | UI pubblica/candidata, PWA update, accessibilità, browser e multi-dispositivo |
 | [Rollout Recovery/identità](operations/cf03-recovery-identity-rollout.md) | Registro già armed; controlli e procedura di incidente, non ripetere apertura | Preflight CF-03/08 e arresto sicuro |
-| [Riconciliazione erasure CF-06](operations/cf06-deletion-receipt-and-reconciliation.md) | Runner e cron configurati, ledger 27/6 attestato; prove reali residue | Ricevute, retry e recupero dopo errori |
+| [Riconciliazione erasure CF-06](operations/cf06-deletion-receipt-and-reconciliation.md) | Runner e cron configurati; esito reale su due account di prova, residui nella guida operativa | Ricevute, retry e recupero dopo errori |
 
 ## Privacy, dati salute e accesso di utenti esterni
 
@@ -82,7 +82,7 @@ La tabella seguente evidenzia **solo i principali punti di ingresso**, non è il
 
 ## Guide delle suite
 
-Le guide [tests/README.md](../tests/README.md), [fuzz](../tests/fuzz/README.md), [recovery](../tests/recovery/README.md), [GC](../tests/gc/README.md) e [hardening](../tests/hardening/README.md) spiegano suite e oracle. I comandi `verify:m2`–`verify:m5` restano sottogate diagnostici inclusi nella catena corrente: non sostituiscono `verify:m8` o la CI equivalente exact-SHA.
+Le guide [tests/README.md](../tests/README.md), [fuzz](../tests/fuzz/README.md) e [hardening](../tests/hardening/README.md) spiegano suite e oracle. I comandi `verify:m2`–`verify:m5` restano sottogate diagnostici inclusi nella catena corrente: non sostituiscono `verify:m8` o la CI equivalente exact-SHA.
 
 ## Regole per la manutenzione
 

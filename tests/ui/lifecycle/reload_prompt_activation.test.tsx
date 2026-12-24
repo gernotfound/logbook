@@ -1,10 +1,9 @@
-import React from 'react';
 import type { UserData } from '../../../src/types';
 import { beforeEach, afterEach, describe, test, expect, vi } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import ReloadPrompt from '../../../src/components/UI/ReloadPrompt';
 import { useRegisterSW } from '../../../src/lib/pwaRegistration';
-import { idbStore, localStorageMock, testAccountSession } from '../../setup';
+import { idbStore, localStorageMock, endTestGuestSession } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
 import { initializeLocal } from '../../../src/lib/sync/localRepository';
@@ -48,7 +47,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('a chunk failure verifies local data and activates the new worker via the same update path', async () => {
-    await prepareUnlockedTestArchive('user:test-user-id');
+    await prepareUnlockedTestArchive('guest');
     const barrier = vi.spyOn(reloadBarrierModule, 'prepareForReload');
     vi.mocked(useRegisterSW).mockReturnValue({
       needRefresh: [false, mockSetNeedRefresh],
@@ -64,7 +63,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('never activates an update when an existing encrypted archive loses its vault control', async () => {
-    const owner = 'user:test-user-id';
+    const owner = 'guest';
     await prepareUnlockedTestArchive(owner);
     const userData = UserDataSchema.parse({ profile: { height: '181' } }) as unknown as UserData;
     await initializeLocal(owner, userData);
@@ -137,18 +136,15 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('a dirty buffered field leaves a sealed owner-scoped recovery copy before session invalidation', async () => {
-    const owner = 'user:test-user-id';
+    const owner = 'guest';
     await prepareUnlockedTestArchive(owner);
-    localStorage.setItem(`logbook:v2:${owner}:health-consent-generation`, '3');
     const update = vi.fn();
     const { unmount } = render(<BufferedInput id="recoverable-draft" value="" onChange={update} aria-label="Recoverable" />);
     fireEvent.change(screen.getByLabelText('Recoverable'), { target: { value: '82,5' } });
     const name = 'draft:buffered:input:recoverable-draft';
     const ciphertext = localStorage.getItem(protectedDeviceKey(name, owner));
     expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
-    expect(JSON.parse(readDeviceValueStrict(name, owner)!)).toMatchObject({
-      __logbookBufferedDraft: 1, owner, name, consentRevision: 3, value: '82,5',
-    });
+    expect(readDeviceValueStrict(name, owner)).toBe('82,5');
     invalidateSession();
     unmount();
     expect(localStorage.getItem(protectedDeviceKey(name, owner))).toBe(ciphertext);
@@ -180,7 +176,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('R2: Clicking "Aggiorna" uses the explicit SW activation and durable reload path', async () => {
-    await prepareUnlockedTestArchive('user:test-user-id');
+    await prepareUnlockedTestArchive('guest');
     vi.mocked(useRegisterSW).mockReturnValue({
       needRefresh: [true, mockSetNeedRefresh],
       offlineReady: [false, vi.fn()],
@@ -199,7 +195,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('updates from the login screen without reporting a changed guest session', async () => {
-    testAccountSession.currentUser = null;
+    endTestGuestSession();
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
     vi.mocked(useRegisterSW).mockReturnValue({
       needRefresh: [true, mockSetNeedRefresh],
@@ -217,7 +213,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('a native waiting signal also resolves the latest published release before activation', async () => {
-    testAccountSession.currentUser = null;
+    endTestGuestSession();
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
     const target = { version: '9.99.0', sha: 'b'.repeat(40) };
     vi.mocked(observePublishedRelease).mockResolvedValueOnce({ kind: 'available', release: target });
@@ -234,7 +230,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('an independently discovered release is refreshed on click and the progress/error survives a current observation', async () => {
-    testAccountSession.currentUser = null;
+    endTestGuestSession();
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
     const oldTarget = { version: '9.98.0', sha: 'a'.repeat(40) };
     const latest = { version: '9.99.0', sha: 'b'.repeat(40) };
@@ -269,7 +265,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('a Kinde fitness realm with unreadable ciphertext blocks the real PWA button on an otherwise empty login page', async () => {
-    testAccountSession.currentUser = null;
+    endTestGuestSession();
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null,
       syncing: false, localPersistenceBlocked: false });
     const readback = vi.fn().mockRejectedValue(new Error('Archivio Kinde non leggibile'));
@@ -291,7 +287,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('a Kinde fitness realm closing during IndexedDB verification cannot activate the waiting worker', async () => {
-    testAccountSession.currentUser = null;
+    endTestGuestSession();
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null,
       syncing: false, localPersistenceBlocked: false });
     let started!: () => void;
@@ -351,7 +347,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('slow worker activation offers cancellation without a false failure', async () => {
-    await prepareUnlockedTestArchive('user:test-user-id');
+    await prepareUnlockedTestArchive('guest');
     vi.mocked(useRegisterSW).mockReturnValue({
       needRefresh: [true, mockSetNeedRefresh],
       offlineReady: [false, vi.fn()],
@@ -386,7 +382,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('reports real browser phases and offers retry after a bounded update failure', async () => {
-    testAccountSession.currentUser = null;
+    endTestGuestSession();
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
     vi.mocked(useRegisterSW).mockReturnValue({
       needRefresh: [true, mockSetNeedRefresh],
@@ -416,7 +412,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('advances only after the actual four milestones and retains completion when navigation is requested', async () => {
-    testAccountSession.currentUser = null;
+    endTestGuestSession();
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
     vi.mocked(useRegisterSW).mockReturnValue({
       needRefresh: [true, mockSetNeedRefresh],
@@ -465,7 +461,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('does not report 100 percent if the final worker proof or navigation fails', async () => {
-    testAccountSession.currentUser = null;
+    endTestGuestSession();
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
     vi.mocked(useRegisterSW).mockReturnValue({
       needRefresh: [true, mockSetNeedRefresh],
@@ -488,7 +484,7 @@ describe('PWA reload activation and data barriers', () => {
   });
 
   test('revalidates local data immediately before navigating after activation', async () => {
-    testAccountSession.currentUser = null;
+    endTestGuestSession();
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
     vi.mocked(useRegisterSW).mockReturnValue({
       needRefresh: [true, mockSetNeedRefresh],

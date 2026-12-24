@@ -1,17 +1,19 @@
 # Backup, importazione e portabilità — TheLogBook
 
-**Quando leggere:** Backup JSON, share, merge/restore, recupero device e CSV.
-**Non inferire:** replica cloud, file JSON/CSV, prove grezze e journal riprodotto sono copie e autorizzazioni differenti.
+**Quando leggere:** Backup JSON, condivisione di esercizi/schede/cicli, recupero device e CSV.
+**Non inferire:** copia cloud, file JSON/CSV, prove grezze e journal riprodotto sono copie e autorizzazioni differenti.
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
-**Account pubblici:** [P4](account-online-sync.md), backup Schema 3/sync 4, senza importare P3. Verificare contro il server; copie non confermate in un file di recupero separato, non ripristinabile come backup. Il recupero di intenti non è rollback D1. I percorsi di replica sotto sono legacy; portabilità, integrità e diritti restano comuni.
+**Nessun ripristino da file (PO 23/12/2026):** il backup JSON del diario è una copia da consultare, per ospite e account. Nessun percorso può ricaricarlo, neppure in parte o dallo stesso owner; non reintrodurre restore, merge di backup o recupero di bozze/allenamenti da file. L'unico file importabile è la condivisione (`type: share`). Resta distinto il [ripristino d’emergenza D1](../../docs/operations/cloudflare-d1-recovery.md#ripristino-demergenza-della-d1-applicativa).
 
-**Inventario device:** usare l'elenco condiviso `ACCOUNT_EDITOR_DRAFT_KEYS` per i record account, inclusi misure, sonno e cicli; i testimoni account restano evidenze raw, non nuovi formati ripristinabili. Conservare i guard owner/vault e la doppia scansione stabile.
+**Account pubblici:** [P4](account-online-sync.md), backup Schema 3/sync 4. Verificare contro il server; copie non confermate in un file di recupero separato. Il recupero di intenti non è rollback D1.
+
+**Inventario device:** usare l'elenco condiviso `ACCOUNT_EDITOR_DRAFT_KEYS` per i record account, inclusi misure, sonno e cicli; i testimoni account restano evidenze raw, non formati importabili. Conservare i guard owner/vault e la doppia scansione stabile.
 
 ## Perimetro e fonti
 
-Applicare il fresh start e la protezione dei dati correnti di AGENTS. Fonti: `src/lib/backup.ts`, `src/lib/db/deviceBackupSnapshot.ts`, `src/lib/auth/kindeCandidatePortableBackup.ts`, `src/lib/backupDeviceRecovery.ts`, `src/lib/backupWorkoutRecovery.ts`, `src/lib/streamJsonImport.ts`, `src/lib/csvExport.ts`, hook delle impostazioni e importer.
+Applicare il fresh start e la protezione dei dati correnti di AGENTS. Fonti: `src/lib/backup.ts`, `src/lib/db/deviceBackupSnapshot.ts`, `src/lib/csvExport.ts`, hook delle impostazioni e importer.
 
 **MUST (UX):** nessun backup periodico manuale richiesto. Per il guest il salvataggio cifrato resta **solo sul dispositivo**; il salvataggio dei dati account avviene sul server tramite P4; il collaudo effettivo resta distinto. Backup JSON resta una funzione volontaria di portabilità. Non descriverlo come requisito ordinario di protezione, né promettere che sessioni guest, bozze device-only o modifiche mai sincronizzate sopravvivano alla perdita totale del profilo.
 
@@ -30,34 +32,19 @@ Un'immagine obsoleta può perdere sessioni, documenti e ricevute di un altro own
 | Percorso | Prova di completezza | Cosa non autorizza |
 |---|---|---|
 | Backup JSON account P4 | Scansione D1 completa con verifica AEAD, revisione e generazione Recovery attestate, rilettura stabile delle copie locali, Schema 3/sync 4 | Gli intenti irrisolti appartengono al recupero separato |
-| Recupero protetto con UI bloccata | Prove owner-scoped stabili; file marcato **parziale** | Non abilita hydration, upload o reimport automatico |
-| Export diritti dopo revoca Kinde (candidato) | Sessione e rights-only Worker, ADK esistente, verifica AEAD e checkpoint dei documenti **ancora disponibili** | Non riattiva fitness o sincronizzazione; non è un backup completo né ripristinabile; l'erasure può già aver rimosso documenti |
-| Import/restore business | Validazione lossless e commit con esito `SyncResult` | `local-pending` non è ACK cloud; witness grezzi non sono bozze portabili |
-| CSV | Campi esplicitamente mappati e output salvati | Non equivale a un backup JSON recuperabile |
+| Recupero protetto con UI bloccata | Prove owner-scoped stabili; file marcato **parziale** | Non abilita hydration, upload o reimport |
+| Export diritti dopo revoca Kinde (candidato) | Sessione e rights-only Worker, ADK esistente, verifica AEAD e checkpoint dei documenti **ancora disponibili** | Non riattiva fitness o sincronizzazione; non è un backup completo; l'erasure può già aver rimosso documenti |
+| Import di una condivisione | Validazione lossless e commit con esito `SyncResult` | `local-pending` non è ACK cloud; i backup del diario sono rifiutati |
+| CSV | Campi esplicitamente mappati e output salvati | Non equivale a un backup JSON completo |
 
-Il percorso rapido `Exporter.exportEmergencyJSON()` richiamato dalla protezione del logout e dal dialogo dei conflitti nutrizionali è **distinto** dal recupero protetto della tabella: esporta il solo `userData` in memoria con copertura `device`, senza scansione cloud, envelope/journal o testimoni `recovery.device`. Non prova che tutte le modifiche e le copie device-only siano incluse e non costituisce conferma del salvataggio effettivo da parte del browser. L'azione «Esporta» nel dialogo di logout interrompe il logout; il file rapido non è una prova che un successivo logout forzato sia privo di rischio. Il download rapido MUST rifiutare un `userData` non più identico allo stato dell'owner/sessione corrente: un dialogo asincrono può conservare un riferimento del precedente account, che non deve essere etichettato come backup del nuovo proprietario. Non attribuire a questo percorso le garanzie del backup completo o del recupero protetto.
+La copia cloud automatica non costituisce un backup indipendente dalla custodia delle chiavi. Perdita del profilo con dati solo offline o della KEK cloud senza copia ripristinabile può rendere irrecuperabili i dati: vedere [Archivio e cifratura](secure-storage.md).
 
-**Fixture storica P3, versioni concorrenti di replica ritirata:** il campo
-`retiredReplicaConflictCapsule` dell'envelope owner-scoped è una copia
-cifrata **locale e storica** delle alternative business, delle rispettive
-prove causali, delle baseline dei documenti toccati e del journal originale,
-acquisita soltanto con preflight
-autenticato e commit IndexedDB fenced. Un export che comprende l'envelope
-grezzo deve preservare integralmente anche questa capsula; l'importer
-business non deve trasformarla in un winner, trapiantare la vecchia replica
-o dichiarare un ACK. Non equivale a una copia indipendente dalla perdita
-totale del dispositivo, né al JSON volontario delle evidenze cloud/device,
-che resta non ripristinabile. Senza trasferimento e risoluzione esplicita,
-SYNC-7D/7E rimangono aperti.
+## Backup JSON
 
-La replica cloud automatica non costituisce un backup indipendente dalla custodia delle chiavi. Perdita del profilo con dati solo offline o della KEK cloud senza copia ripristinabile può rendere irrecuperabili i dati: vedere [Archivio e cifratura](secure-storage.md).
-
-## Backup JSON e importazione
-
-**MUST (CRITICAL, backup di recupero con UI bloccata):** quando il consenso è attivo ma una copia device-local di workout non è attribuibile con certezza alla revisione corrente e impedisce la hydration, l'esportazione esplicita dei dati locali deve rimanere accessibile. Il backup è solo device-only, marcato parziale e deve richiedere conferma informata, senza tentare flush, reimport automatico o abilitazione della replica. Deve includere anche i witness immutabili `workout-intent:<id>` e `history-editor-context` validi per nome nello spazio owner-scoped, come prove originali grezze non automaticamente riproducibili. Nessun backup locale sintetico se mancano sia envelope sia record di recupero; se un record esiste ma scompare durante la lettura, rifiutare la copia vuota. La revoca del consenso conserva il boundary separato di esportazione diritti via backend trusted **solo negli stati in cui il job di cancellazione lo consente**: la revoca trusted accoda automaticamente l'erasure e l'export completo non è garantito dopo la conferma. Il backup facoltativo è quindi proposto prima della revoca, senza impedire di revocare. I file JSON di backup sono in chiaro: l'utente deve custodirli in modo riservato.
+**MUST (CRITICAL, backup di recupero con UI bloccata):** quando il consenso è attivo ma una copia device-local di workout non è attribuibile con certezza alla revisione corrente e impedisce la hydration, l'esportazione esplicita dei dati locali deve rimanere accessibile. Il backup è solo device-only, marcato parziale e deve richiedere conferma informata, senza tentare flush, reimport o abilitazione dell'invio cloud. Deve includere anche i testimoni `draft:*-intent:<id>` e `history-editor-context` validi per nome nello spazio owner-scoped, come prove originali grezze non automaticamente riproducibili. Nessun backup locale sintetico se mancano sia envelope sia record di recupero; se un record esiste ma scompare durante la lettura, rifiutare la copia vuota. La revoca del consenso conserva il boundary separato di esportazione diritti via backend trusted **solo negli stati in cui il job di cancellazione lo consente**: la revoca trusted accoda automaticamente l'erasure e l'export completo non è garantito dopo la conferma. Il backup facoltativo è quindi proposto prima della revoca, senza impedire di revocare. I file JSON di backup sono in chiaro: l'utente deve custodirli in modo riservato.
 
 
-`src/lib/backup.ts` usa il formato corrente `logbook-backup` **Backup Schema 3**, con owner, data di esportazione, copertura, `UserData`, versioni data/sync e recovery locale. `src/lib/db/deviceBackupSnapshot.ts` gestisce l'esportazione **device-only**. Per gli account pubblici, backup ed esportazione seguono il [contratto P4](account-online-sync.md). L’esportazione dopo la revoca è separata e non è un backup ripristinabile. Nessuna richiesta cloud per l’ospite né fallback in assenza di consenso o autorizzazione.
+`src/lib/backup.ts` usa il formato corrente `logbook-backup` **Backup Schema 3**, con owner, data di esportazione, copertura, `UserData`, versioni data/sync e recovery locale. `src/lib/db/deviceBackupSnapshot.ts` gestisce l'esportazione **device-only**. Per gli account pubblici, backup ed esportazione seguono il [contratto P4](account-online-sync.md). L’esportazione dopo la revoca è separata e non è un backup completo. Nessuna richiesta cloud per l’ospite né fallback in assenza di consenso o autorizzazione.
 
 L'esame in sola lettura delle testimonianze `draft:buffered-intent:*` e `draft:dated-intent:*` del dispositivo è disponibile solo su azione esplicita, con consenso e sessione corrente. Mostra le copie ma non recupera valori nel business state, non ripristina bozze da backup, non elimina gli originali e non sostituisce l'esportazione JSON.
 
@@ -65,45 +52,25 @@ Il backup completo rifiuta documenti mancanti o causalmente obsoleti rispetto al
 
 La lettura di tutti i documenti non costituisce uno snapshot atomico fra dispositivi. Il file registra la propria copertura; con modifiche concorrenti può essere necessario ripetere l'esportazione. Un errore di rete non deve produrre un backup dichiarato completo se la copertura richiesta non è stata acquisita.
 
-**MUST (CRITICAL, coerenza delle prove device in Backup JSON):** l'elenco fisico delle chiavi owner-scoped `workout`, `timer`, `history-editor-context`, `draft:*` e `workout-intent:<id>` va acquisito prima di leggere le copie. Un secondo elenco deve corrispondere all'insieme originale e ogni contenuto decifrato/validato deve risultare invariato a una seconda lettura. Una chiave scomparsa, aggiunta, ambigua o cambiata durante il backup invalida l'intera esportazione e richiede retry, senza generare un file apparentemente completo né modificare le copie.
+**MUST (CRITICAL, coerenza delle prove device in Backup JSON):** l'elenco fisico delle chiavi owner-scoped `workout`, `timer`, `history-editor-context` e `draft:*` va acquisito prima di leggere le copie. Un secondo elenco deve corrispondere all'insieme originale e ogni contenuto decifrato/validato deve risultare invariato a una seconda lettura. Una chiave scomparsa, aggiunta, ambigua o cambiata durante il backup invalida l'intera esportazione e richiede retry, senza generare un file apparentemente completo né modificare le copie.
 
 La verifica preliminare che decide se esiste una fonte di recupero locale deve usare la stessa acquisizione stabile dell'elenco e dei valori: una chiave non rilevata per spostamento degli indici durante la scansione non può autorizzare una conclusione «nessuna copia disponibile». In caso di concorrenza osservabile, bloccare il tentativo e permettere di riprovare conservando gli originali. Questa verifica individua gare osservabili tra schede, **non** è una transazione atomica di `localStorage` e non prova assenza di interleaving invisibili (ABA). Non escludere mai prove indipendenti per mascherare i conflitti.
 
-L'importazione JSON utilizza una lettura semplice fino a 64 MiB e un **parser JSON incrementale** sopra tale soglia: 64 MiB è la soglia di scelta del percorso, **non** un limite alla dimensione recuperabile. Il parser legge blocchi da 256 KiB e non materializza una seconda stringa con l'intero contenuto del file. Mantiene gli stessi controlli di schema, owner e validazione prima della conferma e del salvataggio. I dati decodificati, le normalizzazioni e la preparazione del merge richiedono ancora memoria proporzionale all'archivio: su dispositivi con poca RAM non è garantito il ripristino di qualunque dimensione.
+Una copia JSON esplicita non è un'attività periodica obbligatoria e non può essere ricaricata: non presentarla come mezzo di ripristino. Prima di consegnare un backup account, `verifyBackupBusiness` prova in memoria che ogni valore business sopravviva al gateway Zod e che i totali siano rappresentabili.
 
-Errori di lettura/parsing o cambio sessione non devono modificare i dati. Non cambia Backup Schema 3 e non tronca il backup. Il CSV è un export analitico, non un backup ripristinabile. La replica cloud non è un backup versionato indipendente: cancellazione account, browser storage cancellato o chiave locale perduta possono rendere irrecuperabili le copie disponibili. Una copia JSON esplicita, protetta e verificata dall'utente può fornire recupero esterno; non è un'attività periodica obbligatoria per usare la PWA.
+## Importazione di una condivisione
 
-La baseline clean-cut corrente **non importa Backup Schema V1/V2**: `decodeImport()` li rifiuta tramite `LegacyVersionError`. Anche versioni future sconosciute falliscono chiuso e richiedono aggiornamento. Non esiste più un percorso prodotto che legga, preservi o esporti la vecchia cache locale non attribuita `logbook_cached_user_data`: il compatibility layer fu rimosso nella baseline pre-lancio. La baseline fresh start elimina il supporto di tali formati, non i controlli sulla sicurezza dei nuovi dati.
+`decodeShareImport` accetta solo il contenitore corrente con `type: share`; rifiuta backup di qualunque owner, protocollo o copertura, formati V1/V2 (`LegacyVersionError`) e versioni future (`FutureVersionError`). Seleziona soltanto `library`, `routines` e `trainingCycles`; `prepareShareImport` aggiunge gli elementi mancanti, conserva quelli esistenti in collisione e non modifica gli altri dati né gli input. File oltre 64 MiB rifiutati prima della lettura.
 
-- **Importa JSON:** opera soltanto su formati supportati e applica l'unione prevista senza mutazioni in place. Un `activeWorkout` non nullo ma invalido nel backup blocca l'importazione con un errore esplicito, senza scartarlo in silenzio; il file sorgente resta invariato. Le collisioni e i ricalcoli seguono il contratto corrente dell'importer.
-
-### Recuperi device separati dall'importazione business
-
-Dopo l'importazione business, un consenso separato permette di recuperare solo bozze device presenti nel backup e ancora assenti sul dispositivo. **MUST (CRITICAL, testimonianze non portabili):** `draft:buffered-intent:*`, `draft:dated-intent:*` e le altre testimonianze tecniche restano nella sezione grezza `recovery.device` del file esportato, ma NON sono bozze portabili: non vengono contate nel limite delle bozze ripristinabili, non sono ripristinate automaticamente o con il consenso generico alle bozze, e la funzione di restore deve rifiutarle anche se invocata direttamente. Mostrare nell'anteprima che tali prove restano soltanto nel file originale, senza promettere replay o conversione di owner/epoch. Il recupero delle bozze vere continua a prevedere: il flush delle bozze correnti precede il controllo strict e le write cifrate owner-scoped, senza sovrascrivere copie locali. Il recupero opzionale ammette fino a 1.024 bozze, ciascuna non oltre 100.000 caratteri e massimo 1.000.000 di caratteri complessivi; il limite non è quello di 64 testimoni concorrenti per singolo campo. Se la sezione opzionale supera tali limiti o contiene bozze malformate, l'anteprima avvisa chiaramente che **nessuna bozza** verrà ripristinata durante l'importazione, ma consente l'importazione separata dei dati business validi; il file originale deve essere conservato per recupero ulteriore. Nessuno scarto silenzioso o replay cross-epoch. Fallimenti parziali delle bozze sono segnalati e il backup originale rimane fonte di recovery.
-
-Un recupero separato e confermato dell'allenamento device-local può eseguire una nuova DomainOperation solo se non esiste una sessione locale, non è già nello storico e non sostituisce un diverso activeWorkout. I vecchi intenti/generazioni e il journal NON vengono trapiantati: il commit locale crea il journal corrente.
-
-Solo dopo quel commit è ammesso ripristinare un timer mancante, convertendo lo stato running in paused all'istante dell'export. Non promettere continuità temporale tra dispositivi e non sovrascrivere alcun record esistente.
-
-### Restore e conferma della specifica importazione
-
-- **Ripristina:** sostituisce i campi presenti nel formato supportato rispetto allo stato locale disponibile; non autorizza a trattare dati cloud mai caricati come assenti.
-
+- **MUST (CRITICAL, senza perdita):** verificare che i campi selezionati sopravvivano al gateway Zod prima che le collisioni nascondano i valori originali, e di nuovo sul risultato. In caso di perdita interrompere senza salvare.
 - L'anteprima/commit deve invalidarsi se cambia sessione o baseline rilevante durante l'operazione.
-
-- La conferma segue la persistenza locale; offline non va presentata come conferma cloud. **MUST:** l'importazione controlla l'esito tipizzato `SyncResult` di `saveUserData`: il solo completamento della Promise non è prova di commit; `failed`/`rejected` arrestano il flusso prima di recuperi device e conferme, mentre `local-pending` può essere dichiarato solo come dato salvato localmente e non cloud-acknowledged. Il messaggio deve usare l'esito della specifica importazione, non uno stato di sync globale che può essere cambiato da altre operazioni.
-
-- **MUST (CRITICAL, import senza perdita):** prima dell'anteprima e prima che collisioni o parsing dell'allenamento attivo nascondano valori originali, verificare che tutti i campi business selezionati del backup corrente sopravvivano al gateway Zod. Ripetere il confronto sul risultato di merge/restore prima dei ricalcoli derivati e del commit. Chiavi scartate, record quarantinati e fallback che sostituiscono valori interrompono l'importazione senza salvataggio o recuperi device successivi; preservare file originale e dati locali. Restano ammesse conversioni scalari reversibili, default per campi assenti, la policy esplicita delle collisioni e il ricalcolo dei totali nutrizionali. Le esclusioni intenzionali share/consenso e le prove grezze opzionali di recovery non sono campi business da importare. Anche il recupero opzionale del workout confronta lo snapshot business originale con quello validato prima della nuova Domain Operation: un fallback lossy blocca quel recupero, preserva il file e non avvia il ripristino del timer. Il formato e le versioni del backup restano invariati.
-
-- I consensi importati non sostituiscono l'accettazione corrente.
-
-- Nel merge ospite → account, il consenso legale ospite non è trasferibile: `legalConsent` resta quello già associato all'account, se presente; per un account nuovo serve una nuova accettazione esplicita.
-
-- Non inventare conversioni V1/V2 per aggirare la baseline clean-cut.
+- **MUST:** l'importazione controlla l'esito tipizzato `SyncResult` di `saveUserData`: il solo completamento della Promise non è prova di commit; ogni esito non riuscito arresta il flusso, `local-pending` si dichiara solo come salvato localmente. Usare l'esito della specifica importazione, non uno stato di sync globale.
+- **Account P4:** `importKindeOnlineShare`; anteprima e conferma con grant rilasciati, poi nuova verifica di sessione, revisione, Recovery e business prima di un singolo intento. Il file resta nel browser.
+- Nel trasferimento ospite → account il consenso legale ospite non è trasferibile: `legalConsent` resta quello già associato all'account; per un account nuovo serve una nuova accettazione esplicita.
 
 ## Esportazione CSV
 
-`buildCsvFiles` in `src/lib/csvExport.ts` genera in modo deterministico dal dataset disponibile in memoria `allenamenti.csv`, `misurazioni.csv` e, quando presenti, `passi.csv` e `cardio.csv`. `Exporter.exportToCSV` orchestra esclusivamente l'avviso per lo storico vuoto e il salvataggio sequenziale, con annullamento che interrompe gli output successivi. `Exporter.downloadFile` aggiunge il BOM UTF-8 al contenuto CSV prima del salvataggio. È un export analitico tabellare: il CSV non ha la completezza del percorso Backup JSON cloud paginato e la UI non deve presentarlo come copia completa o ripristinabile.
+`buildCsvFiles` in `src/lib/csvExport.ts` genera in modo deterministico dal dataset disponibile in memoria `allenamenti.csv`, `misurazioni.csv` e, quando presenti, `passi.csv` e `cardio.csv`. `Exporter.exportToCSV` orchestra esclusivamente l'avviso per lo storico vuoto e il salvataggio sequenziale, con annullamento che interrompe gli output successivi. `Exporter.downloadFile` aggiunge il BOM UTF-8 al contenuto CSV prima del salvataggio. È un export analitico tabellare: il CSV non ha la completezza del percorso Backup JSON cloud paginato e la UI non deve presentarlo come copia completa.
 
 - **MUST:** I CSV includono il BOM UTF-8 per compatibilità Excel. Markdown, sorgenti e JSON restano UTF-8 senza BOM.
 - **MUST:** Nuove metriche business da esportare devono essere mappate esplicitamente nel contratto tipizzato CSV oppure classificate deliberatamente come escluse.
@@ -112,7 +79,7 @@ Solo dopo quel commit è ammesso ripristinare un timer mancante, convertendo lo 
 
 ## Condivisione selettiva
 
-Il file di condivisione Schema 3 usa `buildShareExportData` (`src/lib/shareExport.ts`) e `createShareBackup`: contiene esclusivamente libreria, schede e cicli selezionati con le dipendenze necessarie; non include storico personale, nutrizione, biometria, consenso, owner, journal o prove di recupero. Guest e account riusano lo stesso builder e i selettori. L'account prepara il file soltanto dallo snapshot del realm verificato, con witness dello stesso owner e download esplicito; cambio snapshot, selezione o uscita dalla sezione invalidano il file temporaneo. Il file è leggibile: verificare i contenuti di esercizi e schede prima della condivisione. L'importazione incrementale account accetta share Schema 3 o backup del medesimo owner, anche device-only, conserva i valori esistenti in collisione e non adotta recovery, consenso o journal del file. Il restore completo conserva il requisito cloud-and-device e non accetta share. Entrambi usano anteprima sul baseline autenticato, conferma esplicita, rilettura della revisione locale e checkpoint cloud prima del commit bulk fenced; un cambiamento invalida l'anteprima.
+Il file di condivisione Schema 3 usa `buildShareExportData` (`src/lib/shareExport.ts`) e `createShareBackup`: contiene esclusivamente libreria, schede e cicli selezionati con le dipendenze necessarie; non include storico personale, nutrizione, biometria, consenso, owner, journal o prove di recupero. Guest e account riusano lo stesso builder e i selettori. L'account prepara il file soltanto dallo snapshot del realm verificato, con witness dello stesso owner e download esplicito; cambio snapshot, selezione o uscita dalla sezione invalidano il file temporaneo. Il file è leggibile: verificare i contenuti di esercizi e schede prima della condivisione. L'importazione segue la [sezione dedicata](#importazione-di-una-condivisione).
 
 ## Metadati e recovery del formato corrente
 
@@ -130,71 +97,4 @@ L’export esplicito P4 pre-revoca è di sola lettura e non ripristinabile. Entr
 
 ## CF-05 — preparazione di un Backup Schema 3 Kinde prima della revoca (candidato 19/11/2026)
 
-Il backup ripristinabile `logbook-backup` Schema 3 richiede dati business verificati, scansione AEAD completa e copia locale coerente. P4 usa metadata sync 4; per i dettagli e i divieti P3 seguire il [contratto P4](account-online-sync.md). Intenti irrisolti, conflitti, dati corrotti o mancanti bloccano il backup, non giustificano una fusione delle evidenze. `decodeImport` e `prepareImport` provano il ripristino senza perdita in memoria, non un ripristino effettivo. Non importare testimoni o journal come ACK; il download non attesta disponibilità della copia.
-
-## CF-05 — restore Kinde business candidato con commit locale (19/11/2026)
-
-**Ambito:** da qui il commit locale via replica e journal descrive solo il restore legacy P3 e le relative regressioni. Per gli account pubblici usare il [restore P4](account-online-sync.md): backup completo dello stesso account, consenso corrente verificato, anteprima e conferma; non importare consensi, sessioni o prove dal file.
-
-L'ingresso restore di `src/lib/auth/kindeCandidateRestore.ts` accetta esclusivamente un
-`logbook-backup` Schema 3 completo (`cloud-and-device`), attribuito
-all'owner Kinde atteso; non accetta share, copie device-only, owner
-sconosciuti o backup di altri account. L'ingresso incrementale distinto condivide il commit bulk ma usa `prepareImport('merge')`; il restore usa `prepareImport('restore')`. Il parser e il preparatore restano quelli dell'importatore corrente: **il consenso del file non
-sostituisce quello autorevole dell'account destinatario**.
-
-Prima di una mutazione, l'ingresso candidato richiede il bootstrap trusted,
-recupera eventuali consegne D1 precedenti e verifica replica, vault,
-consenso, journal vuoto e scansione cloud cifrata completa. Un preflight
-riproduce la proiezione semantica del bulk restore: un campo business
-non rappresentabile nel journal rifiuta il commit. Il commit reale usa
-`commitLocal` con revisione catturata, guard di sessione e update
-IndexedDB atomico per business e journal. L'eventuale consegna usa
-`deliverKindeCandidateJournal`: solo una ricevuta D1 verificata e la
-successiva lettura del journal vuoto consentono `cloud-acknowledged`.
-Se la ricevuta copre le operazioni del ripristino ma l'archivio contiene
-anche altre modifiche, l'esito è `cloud-acknowledged-with-other-edits`.
-`local-pending` conta soltanto le operazioni di quel ripristino ancora
-presenti nel journal con il payload originale. Ogni operazione restante
-deve risultare coperta dalla frontiera cloud verificata.
-Un errore o ACK perso **non** elimina l'intento cifrato e non è successo
-cloud. Il riavvio recupera prima il batch originario.
-
-Il ripristino installa soltanto i campi business validati: le bozze
-device-only, i witness di recupero, le vecchie chiavi, le replica identity
-e i journal sorgente non vengono copiati nel nuovo dispositivo. L'adapter
-non abilita fitness; il suo montaggio nel percorso pubblico autorizzato
-non prova salvataggio fisico del file, browser Safari reale, KEK indipendente
-o runtime D1 Production.
-
-Un ripristino che cambia soltanto `pendingConflicts` restituisce
-`local-metadata-restored`: la revisione cifrata locale avanza, ma non
-esiste alcuna operazione business D1 da inviare e nessuna ricevuta cloud.
-`already-current` rimane riservato all'assenza di modifiche reali.
-Il confronto confronta la forma JSON canonica, ignorando soltanto
-proprietà `undefined` che la serializzazione IndexedDB elimina;
-un campo definito diverso continua a essere una violazione.
-
-
-### UI di importazione e ripristino Kinde
-
-Questi esiti descrivono il ripristino legacy P3, non il writer pubblico. La vista delle Impostazioni richiede verifiche di accesso e consenso; il suo montaggio non identifica il protocollo di scrittura. Selezione del file, scelta merge/restore e conferma dell'anteprima verificata sono azioni distinte. Il file JSON resta nel browser, con parser incrementale
-sopra 64 MiB; il backend riceve soltanto i documenti cifrati attraverso il
-journal, mai il file plaintext. L'adapter rifiuta backup personali altrui o anonimi, consenso non corrente, vault/replica incoerenti e sessioni stale; il restore rifiuta anche backup parziali e share.
-La UI distingue ACK cloud verificato, sola variazione locale e journal pending.
-Un errore dopo commit locale non autorizza a dichiarare i dati immutati.
-Il binding `D1_API` da solo non rende accessibile la feature:
-policy, sessione e consenso verificati restano obbligatori. Il montaggio
-della vista non attesta il collaudo del ripristino su Production.
-
-
-### CF-05 — rilascio obbligatorio della DEK durante il ripristino (20/11/2026)
-
-Nel restore JSON candidato Kinde, `unlockVaultForOwner()` restituisce una
-capacità segreta anche se una verifica immediatamente successiva
-(`requireUnlockedLocalKey()`) fallisce perché un'altra scheda ha cambiato
-il controllo della chiave o è intervenuto un purge. **Ogni verifica successiva
-all'unlock deve rimanere dentro il relativo `try/finally`**: conservare
-ciphertext e journal, non confermare import/ACK e rilasciare sempre la capacità
-esatta, senza bloccare un grant nuovo appartenente a un'altra sessione.
-La regressione provoca il fallimento immediatamente dopo un bootstrap Kinde
-reale con Worker/D1 sintetici, prima di qualsiasi commit business.
+Il backup `logbook-backup` Schema 3 richiede dati business verificati, scansione AEAD completa e copia locale coerente. P4 usa metadata sync 4; per i dettagli seguire il [contratto P4](account-online-sync.md). Intenti irrisolti, conflitti, dati corrotti o mancanti bloccano il backup, non giustificano una fusione delle evidenze. Il download non attesta disponibilità della copia.

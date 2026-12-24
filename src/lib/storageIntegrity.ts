@@ -1,4 +1,3 @@
-import { UserDataSchema } from './schema';
 import { deviceKey } from './sync/deviceStorageKeys';
 import { storageOwner } from './sync/session';
 
@@ -89,25 +88,12 @@ export function updateStorageMarker(timestamp: number = Date.now(), customStorag
 }
 
 /**
- * Clears the owner-scoped storage marker (e.g. on logout or cache deletion).
- */
-export function clearStorageMarker(customStorage?: Storage, owner?: string): void {
-  try {
-    const storage = customStorage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
-    if (!storage) return;
-    storage.removeItem(getStorageMarkerKey(owner));
-  } catch {
-    // Ignore removal errors
-  }
-}
-
-/**
  * Explicitly evaluates the IndexedDB storage read outcome against 5 states:
  * - 'read_error': IndexedDB throw/rejection
  * - 'missing': Cache is null/undefined
  * - 'empty_guest': Cache is null/undefined in uninitialized guest session with no prior marker
- * - 'invalid': Cache is present but cannot be parsed or fails UserDataSchema
- * - 'valid': Cache is present, parseable and valid according to UserDataSchema
+ * - 'invalid': Cache is present but is not a readable object
+ * - 'valid': Cache is a readable object; readLocal() owns business validation
  */
 export function diagnoseStorageState(ctx: StorageDiagnosticContext): StorageReadStatus {
   if (ctx.readError) {
@@ -139,13 +125,7 @@ export function diagnoseStorageState(ctx: StorageDiagnosticContext): StorageRead
     return 'invalid';
   }
 
-  try {
-    const validated = UserDataSchema.safeParse(parsed);
-    if (!validated.success || !validated.data || typeof validated.data !== 'object') {
-      return 'invalid';
-    }
-    return 'valid';
-  } catch {
-    return 'invalid';
-  }
+  // readLocal() has already validated every business field and refused lossy
+  // archives; the schema itself recovers from any object, so it cannot fail here.
+  return 'valid';
 }

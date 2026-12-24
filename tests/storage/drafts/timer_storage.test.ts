@@ -7,9 +7,9 @@ import {
     resetGlobalWorkoutTimer,
     stoppedWorkoutTimer,
     writeWorkoutTimerSnapshot,
-} from '../../../src/lib/utils/timer';
+} from '../../../src/lib/workoutTimerStorage';
 
-const OWNER = 'user:timer-test';
+const OWNER = 'guest';
 
 describe('atomic workout timer storage', () => {
     beforeEach(async () => {

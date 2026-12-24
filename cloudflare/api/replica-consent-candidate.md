@@ -1,6 +1,6 @@
-# API private — consenso, chiavi e riferimento replica legacy
+# API private — consenso, chiavi e diritti
 
-**Quando leggere:** consenso, rights-only e chiavi. Le sezioni replica/ACK causale sono riferimenti per le fixture storiche P3. Le corrispondenti route account sono ritirate e rispondono 404 nel gateway pubblico e nel Worker D1 standard. Per le operazioni account usare il [contratto P4](../../.agents/rules/account-online-sync.md).
+**Quando leggere:** consenso, rights-only e chiavi. Le vecchie route di replica sono ritirate e rispondono 404. Per le operazioni account usare il [contratto P4](../../.agents/rules/account-online-sync.md).
 
 **Non inferire:** test isolati o status 200 non attestano consenso cloud, dati accessibili o GO pubblico.
 
@@ -24,7 +24,7 @@ a private API behind the first-party v2 gateway, not an independent authorizatio
 ## CF-05 rights-only encrypted document read
 
 `POST /v1/rights/scan` is deliberately separate from the active-fitness
-`/v1/sync/scan` endpoint. After the original consent is withdrawn, an
+`/v1/sync/online/page` endpoint. After the original consent is withdrawn, an
 authenticated current Kinde session may retrieve **ciphertext only** while the
 original health-erasure job remains pending/processing and the independent
 `RECOVERY_DB` still authorizes rights without an erasure cutoff. The private
@@ -44,27 +44,7 @@ formats the authenticated checkpoint as a downloadable rights JSON;
 `KindeCandidateRightsPanel` requires an explicit browser gesture to request
 the download. This JSON is not a restorable backup; the panel is mounted in fitness mode under the rights-only guard. Device-only edits and drafts cannot be recovered from the cloud. Actual tenant/browser lifecycle still requires acceptance evidence.
 
-## Candidate CF-03/04: cloud-key precondition and Kinde read boundary
-
-An ADK-free replica claim now returns `428 {"error":"cloud-key-required"}`
-only if the D1 primary confirms both key and issuance marker absent,
-**revision zero and no existing ciphertext, replicas, receipts, mutations or
-erasure job** after trusted session/consent, immutable receipt and CAS
-checks. Session, consent, CAS and key state are read in **one primary SQL
-snapshot**: an intervening revocation yields 403 and a competing committed
-claim yields 409, not a stale 428. The ADK fence suite loads every canonical
-migration and proves key deletion only through the real atomic finalizer.
-A corrupt marker/old key or transient outage remains
-`503 cloud-unavailable`; stale revision remains 409 and revoked
-consent is denied. The network-only candidate client maps only the
-exact 428 response to `CloudReplicaCloudKeyRequiredError` without
-discarding the staged journal, rekeying automatically or inventing ACK.
-`inspectKindeCandidateReplicaControl` binds trusted Kinde identity
-and consent to an advisory D1 control read with a second session
-check **and an authenticated owner UID returned by the control Worker**.
-Even an A→B→A tab switch with equal revisions must reject the middle
-owner; a missing control UID fails closed. The adapter cannot claim a
-replica or open the local vault or authorize public fitness.
+## Private D1 API boundary
 
 This API is private; only allowlisted routes are reachable through the first-party fitness v2 gateway. The device vault and IndexedDB journal remain the local persistence boundary.
 
@@ -129,137 +109,16 @@ This API is private; only allowlisted routes are reachable through the first-par
   status 409 or missing receipt is not success. No Kinde identity deletion or
   user-data migration is performed by this SQL.
 - The database contains ciphertext envelopes and public causal metadata only.
-  Root and monthly paths retain the existing cloud cipher v1 / Sync Protocol 3.
+  Root and monthly paths use cloud cipher v1 with P4 metadata.
 - Account identity, consent and epoch remain provisioned only by a separate
-  trusted service. An isolated Auth/CSRF-gated replica membership API now
-  handles slot registration, checkpoint and expired-lease retirement; it must
-  not be used until real Auth and full-scan adoption are integrated.
+  trusted service.
 - AUTH_GATE must be a **private service binding** that verifies an actual
   session, verified email, health consent, rate gate before D1, and session-bound CSRF for writes.
   It returns uid, fenceEpoch, healthConsentRevision and csrfVerified. No
   caller-supplied UID or static header is accepted as an identity.
 - API_ORIGIN must be an exact HTTPS origin. When missing, requests fail closed.
-  Origin, session, consent, account fence, replica lease and D1 CAS are distinct
+  Origin, session, consent, account fence and D1 CAS are distinct
   checks. No CORS wildcard or public debug endpoint is provided.
-- POST /v1/sync/control reads the authenticated Protocol 3 replica registry,
-  consent, account epoch and revision in one D1 batch. The client rejects
-  invalid actors/checkpoint clocks and derives the stable frontier only from
-  active replicas. POST /v1/sync/replica/claim and /v1/sync/replica/retire now change membership
-  only after private Auth/CSRF, expected account revision/consent/epoch and
-  lease/generation checks. The first SQL statement stores a digest-bound
-  mutation event whose trigger fences the entire atomic D1 batch. A lost
-  response can be matched to the original immutable mutation, even after
-  a later global revision or slot reuse (within the same active account epoch).
-  The response includes currentRevision and reconciliationRequired. An old
-  receipt proves historical commit but NEVER authorizes local adoption:
-  client claim/retire throws a typed reconciliation-required error. A claim
-  needs a fresh AEAD-verified full scan before adoption; retirement remains
-  pending until the register can be reconciled without inventing an ACK.
-- Candidate encrypted claim workflow: `cloudReplicaClaimRecovery.ts` writes an
-  immutable claim mutationId/body to the owner-vault IndexedDB before sending
-  it; the next session replays the exact same request. Only an authenticated
-  matching request-bound receipt followed by a fresh complete ADK-open scan,
-  the original unchanged checkpoint clock, the exact still-active replica
-  membership (including sequence/lease and checkpoint clock), and two stable control reads can
-  authorize an atomic `adoptReplicaCheckpoint()` that removes the stored
-  intent. A historical receipt after an unrelated control revision can pass
-  ONLY these same tests; changed cloud documents, retired/reused slots, lease
-  or consent mismatch preserve the intent and journal. No business ACK is
-  inferred from a claim receipt. On HTTP 409 with NO original receipt, the
-  read-only POST /v1/sync/replica/status executes a SINGLE primary D1 SELECT
-  joining the account revision and the mutation ledger under trusted
-  Auth/consent/epoch/CSRF. Only `not-committed` after revision advance
-  proves the original CAS can never commit. The client then performs a new
-  complete ADK-open scan and two identical control reads, replacing the
-  original intent with a NEW mutationId and checkpoint clock in the SAME
-  encrypted IndexedDB record while preserving the business journal.
-  It returns `retry-staged`: this is NOT a remotely committed claim;
-  another guarded resume sends the new immutable request. `committed`,
-  `inconclusive`, stale/corrupt scans or races preserve the old intent.
-  When a proven committed historical claim still has its exact active
-  incarnation/lease/sequence and a complete ADK-authenticated scan finds
-  only an advanced cloud causal clock, two matching control reads allow a
-  NEW mutationId/revision/clock to replace the original encrypted request
-  atomically in IndexedDB. It returns `retry-staged`, not a grant, and the
-  next resume sends that immutable request. A missing, retired, expired or
-  reused incarnation, altered server checkpoint/lease/sequence, unstable
-  control, forged AEAD or changed session cannot take this path. Those
-  broader historical cases, real Auth wiring and HTTP provider proof remain
-  TODO.
-- Candidate durable retirement workflow: `cloudReplicaRetirementRecovery.ts`
-  writes an immutable expired-lease target/mutationId into the same
-  owner-encrypted vault before sending anything. `replayStoredRetirement()`
-  reuses those bytes after a lost reply. A fresh matching retired register
-  (checked twice) removes only the intent in one IndexedDB transaction; it
-  does NOT ACK business operations or prove a stable frontier. A historical,
-  request-bound receipt may be reconciled after unrelated account revisions
-  only if two fresh identical control reads still show the exact target
-  incarnation retired under the same consent/epoch, with its receipt's
-  membership metadata. A historically committed retirement may also close
-  as `superseded` when two identical controls prove a strictly newer generation
-  with a different ID in the same slot. This only clears the retired intent:
-  no business ACK, grant or causal GC. Same-generation replacements, changed
-  consent, unstable controls and torn intents still fail closed.
-  Claim, retirement and document delivery intents are mutually exclusive.
-  After HTTP 409 with no receipt, the same strict primary-SQL status endpoint
-  also accepts the original retirement body. Only `not-committed` after a
-  strictly advanced revision allows a new retirement request. It requires the
-  SAME still-active slot/replicaId/generation with elapsed lease and 5-minute
-  skew, plus two stable control reads under unchanged consent/epoch. The new
-  mutationId/revision replaces the encrypted intent in one IndexedDB update,
-  preserving the business journal: `retry-staged` is NOT an ACK or successful
-  retirement. Renewed leases, already-retired or reused slots, altered
-  session/consent, and any unproven outcome preserve the original. Retirement
-  of the device's own local writer is forbidden to avoid silently stranding
-  unsent journal operations. Runtime integration and remediation of a
-  historically committed claim that cannot be safely adopted remains TODO; this
-  is not a working end-to-end logout/erasure path.
-- POST /v1/sync/read reads up to eight ciphertext envelopes under one D1
-  snapshot; POST /v1/sync/scan reads a bounded page with a revision-fenced
-  cursor for a complete account checkpoint. Reads/scans carry an explicit
-  consent revision to prevent cross-consent hydration or merge. SQL triggers
-  reject revision and replica sequence regressions. POST /v1/sync/commit atomically
-  advances a guarded replica, up to eight documents and a receipt;
-  POST /v1/sync/receipt retrieves the content-bound receipt.
-- POST /v1/sync/commit/status is a small-body, CSRF-gated
-  primary SQL read. The SAME SELECT checks account revision and the original
-  batch receipt under the current session/owner/consent/fence. Absence of a
-  receipt at the expected revision is `inconclusive`; only a later revision
-  without that batch is `not-committed`. An existing digest-bound receipt
-  yields `committed` (historical status), but status NEVER authorizes journal
-  ACK: the client must still validate the exact `/receipt` before local
-  acknowledgement. The candidate can restage only a proven uncommitted batch
-  after a complete AEAD scan, two stable control reads and one atomic local
-  intent replacement; the fitness bootstrap uses this recovery boundary.
-- The client must verify AEAD and perform Protocol 3 merge **before** commit.
-  The shared `cloudMergeEngine.ts` is shared with the D1
-  candidate (`cloudReplicaCommit.ts`); each D1 write binds
-  `expectedFenceEpoch` and health consent generation from the same authenticated
-  document/control snapshot. Stable frontier and lastSeq are derived from the
-  validated server replica register, not arbitrary caller parameters. A replica
-  checkpoint is computed from a complete AEAD-verified scan; the server also
-  compares the submitted clock with JSON1 aggregation of public `_sync.clock`
-  metadata, **not** with encrypted private health/candidate fields. This does
-  not prove the client actually decrypted every document. Local replica adoption and journal delivery are integrated in the account bootstrap; the client stores the **exact ciphertext, nonce, batch ID
-  and delivered causal prefix** into the owner-encrypted IndexedDB envelope
-  before any D1 commit. On a lost response, it replays these same bytes and
-  acknowledges only a content-bound receipt. The receipt and journal prefix
-  are reconciled in the very same IndexedDB transaction; unrelated concurrent
-  local edits remain pending. No second writer is introduced.
-  Public writer/HTTP replica objects contain only slot, replicaId and
-  generation; never spread local lease/checkpoint timestamps into strict Zod
-  or AEAD metadata. The public v2 path requires trusted Auth/ADK and consent.
-  A rejected/stale CAS requires a fresh read and merge. Receipt replay requires
-  the same immutable sealed bytes, batch ID and SHA-256 receipt digest; it never
-  infers success from a timeout. Full checkpoint, account-key transport and consent/erasure flows
-  remain CF-03/04/05/06 responsibilities.
-- The global Protocol 3 `_sync.writer.seq` is the batch's last sequence;
-  a particular document's `_sync.clock[writer.slot]` can legitimately be
-  lower. Require a positive actor dot **at most equal to writer.seq**, never inflate clocks to pass validation.
-  The API allows up to eight 950 KB ciphertext envelopes per request plus
-  bounded JSON overhead; this does NOT establish that an 8-envelope canonical
-  hash/parse fits the Workers Free **10 ms CPU** limit. Benchmark on real
-  provider Free and verify bounded recovery for final acceptance.
 - Migration 0002 fences reused replica identities against the immutable mutation ledger even after their original slot is replaced. Do not recreate the retired test D1; verify the current Production ledger and HTTP enforcement independently.
 - The SQL subject fence prevents consent/epoch rollback, same-generation
   reactivation and revival of a deleted UID. It does not itself erase data,
@@ -340,7 +199,7 @@ complete rights-only archive export, a final erasure receipt or proof that
 the lifecycle has run on Production. Missing migrations, an unavailable D1
 or an ambiguous readback must still fail closed.
 
-**Current acceptance boundary:** public fitness v2 is deployed. Rights-only export, terminal erasure, reacceptance, KEK recoverability, account deletion, actual session/consent lifecycle, multi-device recovery and capacity still require independent evidence under #1063. No pre-launch data transfer, no new cutover, no destructive Production fixtures.
+**Current acceptance boundary:** public fitness v2 is deployed. Rights-only export, terminal erasure, reacceptance, KEK recoverability, account deletion, actual session/consent lifecycle, multi-device recovery and capacity still require independent evidence ([lavori ancora aperti](../../docs/operations/current-guide.md#lavori-ancora-aperti)). No pre-launch data transfer, no new cutover, no destructive Production fixtures.
 
 ## CF-05 — candidate ADK/KEK custody in Workers/D1 (historical implementation baseline)
 
@@ -385,7 +244,7 @@ exact HTTPS same-origin POST routes with **empty request bodies**:
   CSRF-bound fitness session and independent recovery fence as `sync`, but
   reads only the existing primary-issued ADK. Missing or inconsistent key
   records fail closed without an INSERT or issuance; the distinct response
-  purpose restricts the client to retired-replica preflight, not sync.
+  purpose restricts the client to read-only export and inspection, not sync.
 - `/v1/cloud-key/rights-export`: requires the same authenticated
   CSRF-bound session but may read the existing ADK after an authorized
   health-consent withdrawal with a pending/processing erasure job. It must

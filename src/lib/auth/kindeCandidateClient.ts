@@ -4,10 +4,6 @@ import { LEGAL_VERSIONS } from '../legalVersions';
 import type { LegalConsent } from '../../types';
 import { readRecoveryGenerationProof } from '../sync/recoveryGenerationProof';
 import { isKindeSessionDeadlineCurrent, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
-import {
-    CloudReplicaTransportError, createCloudflareReplicaTransport,
-    type CloudReplicaControlSnapshot,
-} from '../sync/cloudReplicaTransport';
 
 const UID = /^k_[A-Za-z0-9_-]{43}$/;
 const VERSION = /^[A-Za-z0-9._-]{1,32}$/;
@@ -355,47 +351,6 @@ export async function readKindeCandidateAccess({
     return status;
 }
 
-export type KindeCandidateReplicaObservation =
-    | Exclude<KindeCandidateAccess, { kind: 'consent-confirmed' }>
-    | { kind: 'replica-control-observed'; principal: CandidatePrincipal; control: CloudReplicaControlSnapshot };
-
-/**
- * Candidate-only read bridge between Kinde session/consent and D1 control.
- * Recheck trusted owner, epoch and consent after the network boundary; never
- * claim a replica, touch the vault or acknowledge the journal from this hint.
- */
-export async function inspectKindeCandidateReplicaControl({
-    send = fetch, stillCurrent, browserCookies = () => document.cookie,
-}: {
-    send?: typeof fetch; stillCurrent: () => boolean; browserCookies?: () => string;
-}): Promise<KindeCandidateReplicaObservation> {
-    const fence = captureKindeCandidatePresenceFence({ stillCurrent, browserCookies });
-    const first = await readKindeCandidateAccess({
-        send, stillCurrent: fence.stillCurrent, browserCookies,
-    });
-    if (first.kind !== 'consent-confirmed') return first;
-    let control: CloudReplicaControlSnapshot;
-    try { control = await createCloudflareReplicaTransport(send).control(); }
-    catch (error) {
-        throw new KindeCandidateBoundaryError(error instanceof CloudReplicaTransportError ? error.status : 0);
-    }
-    assertCurrent(fence.stillCurrent);
-    const last = await readKindeCandidateAccess({
-        send, stillCurrent: fence.stillCurrent, browserCookies,
-    });
-    if (last.kind !== 'consent-confirmed' || last.principal.uid !== first.principal.uid
-        || last.principal.fenceEpoch !== first.principal.fenceEpoch
-        || last.principal.healthConsentRevision !== first.principal.healthConsentRevision
-        // Equal revision and consent are insufficient under A→B→A reuse.
-        || control.uid !== first.principal.uid
-        || control.fenceEpoch !== first.principal.fenceEpoch
-        || control.consentRevision !== first.principal.healthConsentRevision) {
-        throw new KindeCandidateBoundaryError();
-    }
-    assertCurrent(fence.stillCurrent);
-    return { kind: 'replica-control-observed', principal: last.principal, control };
-}
-
 const CSRF_COOKIE = '__Host-logbook_csrf';
 const CSRF_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -557,7 +512,7 @@ export async function revokeKindeCandidateSession({
  * guest->account intent and vault barriers must be handled by the eventual UI.
  */
 export function submitKindeHostedSignIn(documentRef: Document, stillCurrent: () => boolean,
-    mode: 'login' | 'register' = 'login', shortcut?: 'training' | 'nutrition'): void {
+    mode: 'login' | 'register' | 'other-account' = 'login', shortcut?: 'training' | 'nutrition'): void {
     assertCurrent(stillCurrent);
     if (!documentRef?.body || typeof documentRef.createElement !== 'function') {
         throw new KindeCandidateBoundaryError();
@@ -568,7 +523,7 @@ export function submitKindeHostedSignIn(documentRef: Document, stillCurrent: () 
         throw new KindeCandidateBoundaryError();
     }
     form.action = (mode === 'register' ? '/api/auth/kinde/register' : '/api/auth/kinde/start')
-        + (shortcut === undefined ? '' : '?tab=' + shortcut);
+        + (mode === 'other-account' ? '?account=other' : shortcut === undefined ? '' : '?tab=' + shortcut);
     form.enctype = 'application/x-www-form-urlencoded';
     form.hidden = true;
     documentRef.body.appendChild(form);

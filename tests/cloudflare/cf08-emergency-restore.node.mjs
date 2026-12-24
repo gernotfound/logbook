@@ -10,7 +10,7 @@ import { requireIndependentAccountAccess } from '../../cloudflare/recovery/accou
 import { APP_OWNERS_SQL, classifyOwners, RECOVERY_OWNERS_SQL, reconciliationSql }
   from '../../scripts/plan-d1-emergency-restore.mjs';
 import { d1For } from './cf06-kinde-erasure-fixture.mjs';
-import { followDate, HOUR, operatorWorld } from './cf06-operator-erasure-fixture.mjs';
+import { followDate, operatorWorld } from './cf06-operator-erasure-fixture.mjs';
 
 const KEK = Buffer.alloc(32, 71).toString('base64');
 const schema = db => db.prepare('SELECT type, name, sql FROM sqlite_master ORDER BY type, name').all().map(row => ({ ...row }));
@@ -96,23 +96,49 @@ void test('an emergency restore recovers diaries and erases again whoever left a
   assert.deepEqual(again.unknown.toSorted(), [erased.uid, late.uid, withdrawn.uid].toSorted());
 });
 
-void test('an erasure already decided at the restore point is finished by the ordinary runner', async (t) => {
+const decide = (world, uid) => world.app.prepare(`INSERT INTO kinde_account_erasure_intents
+  (uid,auth_epoch,receipt_hash,reauthenticated_at_ms,confirmed_at_ms) VALUES (?,1,?,?,?)`)
+  .run(uid, 'a'.repeat(64), Date.now() - 1000, Date.now());
+
+void test('no moment of an erasure leaves data behind once it is restored', async (t) => {
   const world = await operatorWorld(t);
   const account = await world.createAccount('in-progress');
-  let restore;
-  assert.equal((await world.run(await world.request(account.subject, 'richiesta-utente'), {
-    onSleep: async () => {
-      if (!restore && world.count('kinde_account_erasure_requests', account.uid)) restore = timeTravel(t, world);
-    },
-  })).esito, 'eliminato');
-  assert.ok(restore, 'restore point inside the erasure');
-  const restored = restore();
+  const { app } = world;
+  const progress = () => JSON.stringify(ownerTables(app).map(name =>
+    app.prepare(`SELECT * FROM ${name} WHERE uid=?`).all(account.uid)));
+  decide(world, account.uid);
+  const moments = [];
+  let last;
+  for (let tick = 0; tick < 30; tick += 1) {
+    if (progress() !== last) { last = progress(); moments.push(timeTravel(t, world)); }
+    await world.engine();
+  }
+  world.assertErased(account);
+  assert.ok(moments.length >= 6, 'restore points inside the erasure');
+  for (const [index, restore] of moments.entries()) {
+    const restored = restore();
+    const plan = planFor(world, restored);
+    const closed = index === moments.length - 1;
+    assert.deepEqual(plan, { keep: closed ? [account.uid] : [], resume: [], purge: closed ? [] : [account.uid], unknown: [] });
+    restored.exec(reconciliationSql(plan));
+    for (const table of ['auth_sessions', 'sync_documents', 'cloud_account_keys', 'kinde_erasure_targets']) {
+      assert.equal(restored.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE uid=?`).get(account.uid).n, 0, table);
+    }
+    await assert.rejects(requireIndependentAccountAccess(world.env.RECOVERY_DB, account.uid));
+  }
+});
+
+void test('a decision Recovery has not armed yet is finished by the ordinary runner', async (t) => {
+  const world = await operatorWorld(t);
+  const account = await world.createAccount('decided');
+  decide(world, account.uid);
+  const restored = timeTravel(t, world)();
   const plan = planFor(world, restored);
   assert.deepEqual(plan, { keep: [], resume: [account.uid], purge: [], unknown: [] });
   restored.exec(reconciliationSql(plan));
-  for (let elapsed = 0; elapsed < 3 * HOUR; elapsed += HOUR) await world.engine(60);
+  await world.engine(60);
   assert.equal(restored.prepare('SELECT status FROM auth_principals WHERE uid=?').get(account.uid).status, 'deleted');
-  assert.equal(restored.prepare('SELECT COUNT(*) AS n FROM sync_documents WHERE uid=?').get(account.uid).n, 0);
+  assert.equal(world.kinde.users.has(account.subject), false);
 });
 
 void test('the planner refuses malformed readbacks', () => {
