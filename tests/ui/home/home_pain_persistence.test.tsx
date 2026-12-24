@@ -8,12 +8,18 @@ import { UserDataSchema } from '../../../src/lib/schema';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useHomeView } from '../../../src/hooks/useHomeView';
 import { useAppStore } from '../../../src/store/useAppStore';
-import { emptyUserData, renderWithProviders } from '../../setup';
+import { emptyUserData, renderWithProviders, renderWithReadyGuest } from '../../setup';
+import HomeView from '../../../src/components/Home/HomeView';
 
 const originalDispatch = useAppStore.getState().dispatchDomainOperation;
 afterEach(() => {
     cleanup();
     useAppStore.setState({ dispatchDomainOperation: originalDispatch });
+});
+
+it('shows that data are loading until they are ready', () => {
+    const { getByRole } = renderWithReadyGuest(<HomeView onNavigate={vi.fn()} />, { userData: null });
+    expect(getByRole('status').textContent).toBe('Recupero dei dati in corso...');
 });
 
 describe('home pain persistence', () => {
