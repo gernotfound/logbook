@@ -801,6 +801,31 @@ describe('an interrupted save after a new login', () => {
         } finally { warned.mockRestore(); f.close(); }
     });
 
+    it('never reopens a workout deleted by the interrupted save', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            const workout = { id: 'w1', date, routineName: 'Push', exercises: [] };
+            const start = { type: 'active-workout.set' as const, workout };
+            await switchedAccount(f);
+            expect(await submitKindeOnlineDomainIntent({ ...await login(f), expectedBase: await editBase(f, 1), operation: start }))
+                .toEqual({ kind: 'acknowledged' });
+            const first = firstPartySession(f, (_path, _init, response) => response);
+            const blocked: typeof fetch = (input, init) => String(input) === '/v1/sync/online/commit'
+                ? Promise.reject(Error('not delivered')) : first.send(input, init);
+            expect(await submitKindeOnlineDomainIntent({ ...first, send: blocked, expected: principal, expectedBase: await editBase(f, 2),
+                operation: { type: 'active-workout.set', workout: null, deletedWorkoutId: 'w1' } })).toEqual({ kind: 'pending' });
+            await onAnotherDevice(async () => {
+                expect(await submitKindeOnlineDomainIntent({ ...await login(f), expectedBase: await editBase(f, 2),
+                    operation: { type: 'profile.patch', patch: { height: '190' } } })).toEqual({ kind: 'acknowledged' });
+            });
+            const state = await withKindeOnlineFitnessReadiness(await login(f), async ({ snapshot }) => snapshot);
+            expect(state).toMatchObject({ kind: 'ready', value: { data: { activeWorkout: null, profile: { height: '190' } } } });
+            if (state.kind !== 'ready') return;
+            await expect(submitKindeOnlineDomainIntent({ ...await login(f), expectedBase: await editBase(f, state.value.revision), operation: start }))
+                .rejects.toThrow();
+        } finally { f.close(); }
+    });
+
     it('delivers the interrupted save once and accepts a later change', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
