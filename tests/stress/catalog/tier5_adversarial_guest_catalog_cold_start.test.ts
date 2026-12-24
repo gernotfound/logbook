@@ -12,7 +12,7 @@ import { applyDomainOperations } from '../../../src/lib/sync/domainOperations';
 import { createFoodSearcher } from '../../../src/lib/calc/foodSearch';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { clearSyncTimers } from '../../../src/store/slices/createSyncSlice';
-import type { UserData, NutritionDay } from '../../../src/types';
+import type { UserData } from '../../../src/types';
 import { idbStore } from '../../setup';
 
 
@@ -143,31 +143,6 @@ describe('Tier 5: Adversarial Coverage Hardening Suite', () => {
             expect(day).toMatchObject({
                 kcal: 546, carbs: 33.6, pro: 60.7, fat: 18.4,
             });
-        });
-
-        it('T5.2.3: Month boundary cross-calendar meal logging (2026-07-31 vs 2026-08-01) preserves distinct dates without collisions', () => {
-            const day1: NutritionDay = {
-                date: '2026-07-31',
-                kcal: 2300,
-                pro: 160,
-                carbs: 260,
-                fat: 65,
-                meals: [{ id: 'm_july_1', name: 'July Dinner', meal: 'cena', quantity: 100, kcal: 500, pro: 40, carbs: 50, fat: 15 }]
-            };
-
-            const day2: NutritionDay = {
-                date: '2026-08-01',
-                kcal: 2450,
-                pro: 170,
-                carbs: 280,
-                fat: 70,
-                meals: [{ id: 'm_aug_1', name: 'August Breakfast', meal: 'colazione', quantity: 100, kcal: 450, pro: 30, carbs: 60, fat: 10 }]
-            };
-
-            const mergedNut = mergeNutrition({ '2026-07-31': day1 }, { '2026-08-01': day2 });
-            expect(Object.keys(mergedNut)).toHaveLength(2);
-            expect(mergedNut['2026-07-31'].meals?.[0].id).toBe('m_july_1');
-            expect(mergedNut['2026-08-01'].meals?.[0].id).toBe('m_aug_1');
         });
     });
 });

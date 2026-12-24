@@ -3,9 +3,11 @@ import { get, set } from 'idb-keyval';
 import { describe, expect, it, vi } from 'vitest';
 import { UserDataSchema } from '../../../src/lib/schema';
 import type { UserData } from '../../../src/types';
+import type { LocalEnvelope } from '../../../src/lib/sync/localEnvelopeValidation';
+import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { LocalCiphertextError } from '../../../src/lib/sync/secureArchiveCipher';
 import {
-    commitLocal, initializeLocal, readLocal, StaleLocalRevisionError,
+    commitDomainOperations, commitLocal, initializeLocal, readLocal, StaleLocalRevisionError,
 } from '../../../src/lib/sync/localRepository';
 import { installLocalRepositoryFixture, data, prepareOwnerVault, prepareGuestVault } from './localRepositoryFixture';
 
@@ -92,6 +94,48 @@ describe('durable owner-scoped journal', () => {
         vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(() => { throw new DOMException('Quota exceeded', 'QuotaExceededError'); });
         await expect(commitLocal('a', data(171), data(170))).rejects.toThrow('Quota exceeded');
         expect(await readLocal('a')).toEqual(before);
+    });
+
+    it('keeps the guest envelope unchanged when IndexedDB aborts after the write is queued', async () => {
+        await prepareGuestVault();
+        await initializeLocal('guest', data(170));
+        const before = await readLocal('guest');
+        const sealedBefore = await get('logbook:v2:guest');
+        const nativePut = IDBObjectStore.prototype.put;
+        let aborted = false;
+        const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+            this: IDBObjectStore, value: unknown, key?: IDBValidKey,
+        ) {
+            const request = nativePut.call(this, value, key);
+            if (!aborted && key === 'logbook:v2:guest' && this.transaction.mode === 'readwrite') {
+                aborted = true;
+                const transaction = this.transaction;
+                queueMicrotask(() => transaction.abort());
+            }
+            return request;
+        });
+
+        await expect(commitDomainOperations(
+            'guest', { type: 'profile.patch', patch: { height: '171' } }, data(170),
+        )).rejects.toBeDefined();
+        put.mockRestore();
+
+        expect(aborted).toBe(true);
+        expect(await get('logbook:v2:guest')).toEqual(sealedBefore);
+        expect(await readLocal('guest')).toEqual(before);
+    });
+
+    it('fails closed when a current-version guest envelope loses its journal field', async () => {
+        await prepareGuestVault();
+        await initializeLocal('guest', data(170));
+        const invalid = structuredClone((await readLocal('guest'))!) as Partial<LocalEnvelope>;
+        delete invalid.pending;
+        await updateArchiveRecord<LocalEnvelope>('guest', () => invalid as LocalEnvelope);
+        const sealed = await get('logbook:v2:guest');
+
+        await expect(readLocal('guest')).rejects.toThrow();
+        await expect(commitLocal('guest', data(171), data(170))).rejects.toThrow();
+        expect(await get('logbook:v2:guest')).toEqual(sealed);
     });
 
     it('isolates accounts and guest, and protects pending changes from hydration', async () => {

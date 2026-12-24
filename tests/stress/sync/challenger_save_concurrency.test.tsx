@@ -19,7 +19,6 @@ describe('Concurrent save rejection and durability', () => {
         });
 
         let useAppStore: any;
-        let DB: any;
 
         beforeEach(async () => {
             for (const k in idbStore) delete idbStore[k];
@@ -29,9 +28,7 @@ describe('Concurrent save rejection and durability', () => {
             await prepareUnlockedTestArchive('guest');
             vi.useFakeTimers();
             const storeMod = await import('../../../src/store/useAppStore');
-            const dbMod = await import('../../fixtures/accountReplica/db');
             useAppStore = storeMod.useAppStore;
-            DB = dbMod.DB;
             useAppStore.getState().resetStore();
             vi.clearAllMocks();
         });

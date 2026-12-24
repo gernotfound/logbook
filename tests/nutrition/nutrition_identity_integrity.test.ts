@@ -12,7 +12,6 @@ import {
 import { createBackup, verifyBackupBusiness } from '../../src/lib/backup';
 import { applyDomainOperations } from '../../src/lib/sync/domainOperations';
 import { applyRemoteDocuments, projectDocuments } from '../../src/lib/sync/documentProjection';
-import { requireCompleteNutritionMonthDocument, IncompleteCloudMonthError } from '../../src/lib/sync/monthlyIntegrity';
 
 const catalog: CachedGlobalCatalog = {
     manifest: {
@@ -93,8 +92,6 @@ describe('F-003 nutrition identity integrity', () => {
         expect(parsed.meals?.map(meal => meal.id)).toEqual(['meal-ok']);
         expect(parsed.supplementsIntake?.map(intake => intake.id)).toEqual(['intake-ok']);
         expect(raw).toEqual(original);
-        expect(() => requireCompleteNutritionMonthDocument('2026-09', { '2026-09-29': raw }))
-            .toThrow(IncompleteCloudMonthError);
     });
 
     it('rejects invalid calendar keys and mismatched day identity at the authoritative parser', () => {

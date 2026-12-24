@@ -9,8 +9,8 @@ import { storageOwner } from '../../../src/lib/sync/session';
 import { useAuth } from '../../../src/hooks/useAuth';
 
 const ReadyOwner = () => {
-  const { isGuest, loading } = useAuth();
-  return <output data-testid="guest-ready">{!loading && isGuest ? 'ready' : 'pending'}</output>;
+  const { isGuest } = useAuth();
+  return <output data-testid="guest-ready">{isGuest ? 'ready' : 'pending'}</output>;
 };
 
 describe('Workout timer and session fail-safe', () => {

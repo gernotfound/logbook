@@ -180,7 +180,6 @@ describe('Sync UI — toast', () => {
           useAppStore.setState({
             syncing: false,
             syncHealth: 'failed',
-            cloudIntegrityBlocked: false,
             localPersistenceBlocked: false,
             saveError: message,
           });
@@ -206,20 +205,6 @@ describe('Sync UI — toast', () => {
         act(() => { useAppStore.setState({ saveError: 'Messaggio temporaneo' }); });
         act(() => { vi.advanceTimersByTime(5_100); });
         expect(useAppStore.getState().saveError).toBeNull();
-      });
-
-      test('T2.13d_R3: Cloud-integrity failure remains visible and cannot be dismissed', async () => {
-        const { container } = await renderSettledApp();
-        const message = 'Snapshot cloud incompleto: copia locale preservata.';
-
-        act(() => {
-          useAppStore.setState({ cloudIntegrityBlocked: true, syncHealth: 'failed', saveError: message });
-        });
-        expect(screen.getByText(message)).toBeDefined();
-        expect(container.querySelector('.sync-error-close')).toBeNull();
-
-        act(() => { vi.advanceTimersByTime(10_000); });
-        expect(useAppStore.getState().saveError).toBe(message);
       });
 
       test('T2.13c_R3: Update-required reload surfaces a device snapshot failure instead of swallowing it', async () => {

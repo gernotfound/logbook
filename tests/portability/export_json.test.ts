@@ -152,7 +152,7 @@ describe('JSON Export/Import Logic', () => {
         const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue(blobUrl);
         const downloadSpy = vi.spyOn(Exporter, 'downloadFile');
         const data: any = { profile: { dob: '2000-01-01' }, history: [] };
-        const url = Exporter.prepareBackupJsonUrl(data, { uid: 'user123' },
+        const url = Exporter.prepareBackupJsonUrl(data,
             { scope: 'cloud-and-device', months: ['2026-09'] }, { envelope: { revision: 2 } });
 
         expect(url).toBe(blobUrl);

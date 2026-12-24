@@ -24,8 +24,8 @@ describe('Audit regression: React time boundaries', () => {
         // unlocks the encrypted device snapshot in the full application.
         vi.useRealTimers();
         function AuthReady() {
-            const { isGuest, loading } = useAuth();
-            return <output data-testid="timer-auth-ready">{!loading && isGuest ? 'ready' : ''}</output>;
+            const { isGuest } = useAuth();
+            return <output data-testid="timer-auth-ready">{isGuest ? 'ready' : ''}</output>;
         }
         renderWithProviders(<><AuthReady /><WorkoutTimer /></>);
         await waitFor(() => expect(screen.getByTestId('timer-auth-ready').textContent).toBe('ready'));
@@ -56,8 +56,8 @@ describe('Audit regression: React time boundaries', () => {
             return <><button onClick={() => setActive(value => !value)}>Cambia sezione</button><WorkoutTimer isActive={active} /></>;
         }
         function AuthReady() {
-            const { isGuest, loading } = useAuth();
-            return <output data-testid="hidden-timer-auth-ready">{!loading && isGuest ? 'ready' : ''}</output>;
+            const { isGuest } = useAuth();
+            return <output data-testid="hidden-timer-auth-ready">{isGuest ? 'ready' : ''}</output>;
         }
         renderWithProviders(<><AuthReady /><Host /></>);
         await waitFor(() => expect(screen.getByTestId('hidden-timer-auth-ready').textContent).toBe('ready'));
