@@ -332,7 +332,7 @@ export async function captureOnlineLocalSession(
 }
 
 // Internal recovery read, not UI readiness. Candidate V6 uses the existing
-// owner archive key; the guest/P3 readers reject it. A replaced session must
+// owner archive key; the guest readers reject it. A replaced session must
 // refresh before business display or staging.
 /** Read-only evidence may belong to a superseded session, but never a
  * different owner/consent generation or an unrecognizable format. */

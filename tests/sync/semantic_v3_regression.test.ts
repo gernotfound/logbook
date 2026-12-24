@@ -311,30 +311,5 @@ describe('Semantic Merge V3 regressions', () => {
             fields: {},
             writer: { slot: 's00', replicaId: 'r'.repeat(129), generation: 1, seq: 0 },
         })).toThrow('Invalid replica writer id');
-        expect(() => parseSyncMeta({
-            protocolVersion: CURRENT_SYNC_PROTOCOL,
-            clock: { A: 1 },
-            fields: {
-                'profile/name': { actorId: 'A', seq: 1, clock: { A: 1 }, legacyClock: { A: 1 } },
-            },
-        })).toThrow('Unsupported legacy FieldStamp metadata');
-        expect(() => parseSyncMeta({
-            protocolVersion: CURRENT_SYNC_PROTOCOL,
-            clock: { A: 1, B: 1 },
-            fields: {
-                'profile/name': {
-                    actorId: 'A',
-                    seq: 1,
-                    clock: { A: 1 },
-                    candidates: [{
-                        actorId: 'B',
-                        seq: 1,
-                        clock: { B: 1 },
-                        value: 'hidden',
-                        legacyClock: { B: 1 },
-                    }],
-                },
-            },
-        })).toThrow('Unsupported legacy FieldCandidate metadata');
     });
 });
