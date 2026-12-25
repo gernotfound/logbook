@@ -66,6 +66,12 @@ test('Home empty charts and nutrition remain within their cards with large text'
   await page.locator('#weekly-volume-chart-card[aria-busy="false"]').waitFor();
   await page.locator('#volume-calories-correlation-card[aria-busy="false"]').waitFor();
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  const guestActionLines = await page.getByRole('button', { name: 'Accedi', exact: true }).evaluate(button => {
+    const range = document.createRange();
+    range.selectNodeContents(button);
+    return range.getClientRects().length;
+  });
+  expect(guestActionLines).toBe(1);
   const checks = await page.evaluate(() => {
     const contained = (child: Element, parent: Element) => {
       const a = child.getBoundingClientRect();
