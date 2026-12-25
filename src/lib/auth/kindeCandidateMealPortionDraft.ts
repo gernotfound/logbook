@@ -27,14 +27,12 @@ export type KindeMealPortionDraft = {
     initial: RecordDraft;
     start: (date: string, id: string) => ActiveMealPortionDraft;
     write: (values: MealPortionValues) => ActiveMealPortionDraft;
-    reviewRecovery: () => MealPortionRecoveryReview;
     close: () => void;
     discard: () => void;
     discardPristine: () => boolean;
 };
 export type KindeMealPortionController = KindeCatalogDraftController<KindeMealPortionDraft> & {
     prepareRemoval: KindeCatalogDraftController<KindeMealPortionDraft>['prepare'];
-    prepareRecovery: (data: UserData, selection: MealPortionRecoveryReview) => ReturnType<KindeCatalogDraftController<KindeMealPortionDraft>['prepare']>;
 };
 const findMeal = (data: UserData, date: string, id: string) => data.nutrition?.[date]?.meals?.find(item => item.id === id);
 const matches = (active: ActiveMealPortionDraft, data: UserData) =>
@@ -57,49 +55,6 @@ function compatiblePortion(active: ActiveMealPortionDraft, data: UserData): Acti
     return { ...active, basis: current, values: { quantity, meal } };
 }
 
-export type MealPortionRecoveryReview = {
-    kind: 'meal-portion-recovery';
-    date: string;
-    original: LoggedMealItem;
-    proposed: MealPortionValues;
-    current: LoggedMealItem | null;
-    changes: { quantity?: number; meal?: string } | null;
-    result: LoggedMealItem | null;
-    status: 'available' | 'already-current' | 'conflict' | 'invalid';
-};
-function reviewPortion(active: ActiveMealPortionDraft, data: UserData): MealPortionRecoveryReview {
-    const current = sanitizeDocumentValues(findMeal(data, active.date, active.basis.id) ?? null);
-    const changes = mealPortionChanges(active.basis, active.values);
-    const review: MealPortionRecoveryReview = {
-        kind: 'meal-portion-recovery', date: active.date, original: active.basis, proposed: active.values,
-        current, changes: null, result: null, status: 'conflict',
-    };
-    if (!changes || (changes.quantity === undefined && changes.meal === undefined)) {
-        return structuredClone({ ...review, status: 'invalid' });
-    }
-    if (!current) return structuredClone(review);
-    const { quantity: _oldQuantity, meal: _oldMeal, ...oldContext } = active.basis;
-    const { quantity: _newQuantity, meal: _newMeal, ...newContext } = current;
-    // Quantity and meal label are independently editable only with the
-    // same food/serving context. A quick-entry transition can change the
-    // implicit serving base, so never merge across that boundary.
-    const before = mealPortionValues(active.basis);
-    const now = mealPortionValues(current);
-    if (!equal(oldContext, newContext)
-        || (before.meal === 'quick') !== (now.meal === 'quick')
-        || (before.meal === 'quick') !== ((changes.meal ?? before.meal) === 'quick')
-        || (changes.quantity !== undefined && now.quantity !== before.quantity && now.quantity !== changes.quantity)
-        || (changes.meal !== undefined && now.meal !== before.meal && now.meal !== changes.meal)) {
-        return structuredClone(review);
-    }
-    const patch = {
-        ...(changes.quantity !== undefined && now.quantity !== changes.quantity ? { quantity: changes.quantity } : {}),
-        ...(changes.meal !== undefined && now.meal !== changes.meal ? { meal: changes.meal } : {}),
-    };
-    return structuredClone({ ...review, changes: patch, result: { ...current, ...patch },
-        status: Object.keys(patch).length ? 'available' : 'already-current' });
-}
-
 export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope, data: UserData): Promise<KindeMealPortionController> {
     const device = await openKindeCatalogDraft<RecordDraft>({
         ...scope, key: 'draft_meal_portion', parse: value => recordSchema.parse(value),
@@ -115,20 +70,15 @@ export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope,
                 await device.discardConflict({ ...original, active, retained }, Boolean(active || retained?.length));
             }
         }
-        const prepare = (current: UserData, removing: boolean, selection?: MealPortionRecoveryReview) => {
+        const prepare = (current: UserData, removing: boolean) => {
             const submitted = device.editable();
             const active = submitted.active;
             if (!active) throw new Error('Pasto cambiato: bozza conservata.');
-            const selected = selection && structuredClone(selection);
             const verify = (data: UserData) => {
-                if (selected) {
-                    const fresh = reviewPortion(active, data);
-                    if (removing || (fresh.status !== 'available' && fresh.status !== 'already-current')
-                        || !equal(fresh, selected)) throw new KindeDraftConflictError('Pasto cambiato: anteprima non più valida, bozza conservata.');
-                } else if (!matches(active, data)) throw new KindeDraftConflictError('Pasto cambiato: bozza conservata.');
+                if (!matches(active, data)) throw new KindeDraftConflictError('Pasto cambiato: bozza conservata.');
             };
             verify(current);
-            const changes = selected ? selected.changes : mealPortionChanges(active.basis, active.values);
+            const changes = mealPortionChanges(active.basis, active.values);
             if (!removing && !changes) throw new KindeDraftConflictError('Porzione non valida: bozza conservata.');
             const operation: DomainOperation = removing
                 ? { type: 'nutrition-meal.delete', date: active.date, mealId: active.basis.id }
@@ -162,11 +112,6 @@ export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope,
                     device.persist({ ...current, active });
                     return structuredClone(active);
                 },
-                reviewRecovery: () => {
-                    const active = device.editable().active;
-                    if (!active) throw new Error('Bozza porzione non aperta.');
-                    return reviewPortion(active, data);
-                },
                 discardPristine: () => {
                     const current = device.editable();
                     if (!current.active || !matches(current.active, data) || !equal(current.active.values, mealPortionValues(current.active.basis))) return false;
@@ -181,7 +126,6 @@ export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope,
             },
             prepare: current => prepare(current, false),
             prepareRemoval: current => prepare(current, true),
-            prepareRecovery: (current, selection) => prepare(current, false, selection),
         };
     } catch (error) {
         device.close();

@@ -1,23 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { reconcileDraftGroups } from '../../../src/lib/auth/kindeDraftRecovery';
 import { parseKindeWorkoutSnapshot } from '../../../src/lib/auth/kindeCandidateWorkoutSnapshot';
 import { onlineBusiness } from '../../../src/lib/sync/onlineSessionBusiness';
 import { applyDomainOperations } from '../../../src/lib/sync/domainOperations';
 import type { LegalConsent, UserData } from '../../../src/types';
-
-describe('a device draft beside newer online data', () => {
-    const groups = [['weight', 'unit'], ['note']];
-    it('keeps the newer value of fields the person did not touch', () => {
-        expect(reconcileDraftGroups<object>({ weight: 80, note: 'a' }, { weight: 81, note: 'a' }, { weight: 80, note: 'b', other: 1 }, groups))
-            .toEqual({ weight: 81, note: 'b', other: 1 });
-    });
-    it('removes the field the person cleared', () => {
-        expect(reconcileDraftGroups<object>({ weight: 80, note: 'a' }, { weight: 80 }, { weight: 80, note: 'a' }, groups)).toEqual({ weight: 80 });
-    });
-    it('refuses to choose when the same group changed on both sides', () => {
-        expect(reconcileDraftGroups<object>({ weight: 80, unit: 'kg' }, { weight: 81, unit: 'kg' }, { weight: 80, unit: 'lb' }, groups)).toBeNull();
-    });
-});
 
 describe('a stored workout session', () => {
     const set = (id: string) => ({ id, reps: '5', kg: '100' });

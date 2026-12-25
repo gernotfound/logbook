@@ -185,9 +185,7 @@ describe('online account: supplements, meals and foods', () => {
                 expect(next.snapshot()?.data.nutrition?.[date]).toBeUndefined();
                 expect(f.count('online_sync_receipts', uid)).toBe(2);
                 if (mode === 'dose-update') {
-                    const review = restored.reviewIntakeRecovery(selected.id);
-                    expect(review.result).toEqual({ date, supplement: supplement.name, unit: 'g', amount: 3 });
-                    expect(await next.saveSupplementDraft(restored, review)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
+                    expect(await next.saveSupplementIntakeDraft(restored, { kind: 'supplement-intake', date, supplementId: supplement.id })).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
                     expect(next.snapshot()?.data.nutrition?.[date]?.supplementsIntake).toEqual([
                         expect.objectContaining({ id: selected.id, supplementId: supplement.id, amount: 3 })]);
                     expect(f.count('online_sync_receipts', uid)).toBe(3);

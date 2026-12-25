@@ -15,21 +15,17 @@ const schema = z.strictObject({
         && record.selected.every(name => !!record.edits[name]))));
 type Draft = z.infer<typeof schema>;
 
-type ProfileRecoveryEntry = {
+type ProfileEntry = {
     field: ProfileField; basis: string | null; proposed: string; current: string | null;
     status: 'available' | 'already-current' | 'conflict';
 };
-export type ProfileRecoverySelection = { kind: 'profile-recovery'; entries: ProfileRecoveryEntry[] };
 export type KindeProfileDraft = ProfileDraftInput & {
     hasRetainedInput: boolean;
-    reviewRecovery: () => ProfileRecoveryEntry[];
     close: () => void; discard: () => void;
 };
-export type KindeProfileController = KindeCatalogDraftController<KindeProfileDraft> & {
-    prepareRecovery: (data: UserData, selection: ProfileRecoverySelection) => ReturnType<KindeCatalogDraftController<KindeProfileDraft>['prepare']>;
-};
+export type KindeProfileController = KindeCatalogDraftController<KindeProfileDraft>;
 
-function review(edits: Draft['edits'], profile: UserProfile | undefined): ProfileRecoveryEntry[] {
+function review(edits: Draft['edits'], profile: UserProfile | undefined): ProfileEntry[] {
     return PROFILE_FIELDS.flatMap(name => {
         const edit = edits[name];
         if (!edit) return [];
@@ -69,16 +65,14 @@ export async function openKindeCandidateProfileDraft(scope: KindeDraftScope, dat
         const draft = device.current();
         const eligible = (edits: Draft['edits'], current: UserProfile | undefined) =>
             review(edits, current).filter(entry => entry.status !== 'conflict');
-        const prepare = (current: UserData, selection?: ProfileRecoverySelection) => {
+        const prepare = (current: UserData) => {
             const submitted = device.editable();
-            const entries = structuredClone(selection ? selection.entries : eligible(submitted.edits, current.profile));
-            if (!entries.length || new Set(entries.map(entry => entry.field)).size !== entries.length) {
+            const entries = eligible(submitted.edits, current.profile);
+            if (!entries.length) {
                 throw new KindeDraftConflictError('Profilo cambiato: nessuna modifica applicabile. Bozza conservata.');
             }
             const verify = (profile: UserProfile | undefined) => {
-                const fresh = eligible(submitted.edits, profile);
-                if (selection ? entries.some(entry => !equal(entry, fresh.find(candidate => candidate.field === entry.field)))
-                    : !equal(entries, fresh)) {
+                if (!equal(entries, eligible(submitted.edits, profile))) {
                     throw new KindeDraftConflictError('Profilo cambiato: bozza conservata.');
                 }
             };
@@ -98,11 +92,9 @@ export async function openKindeCandidateProfileDraft(scope: KindeDraftScope, dat
                     const basis = data.profile?.[name] ?? null;
                     device.persist({ ...current, edits: { ...current.edits, [name]: { value, basis } } });
                 },
-                reviewRecovery: () => review(device.editable().edits, data.profile),
                 close: device.close, discard: device.discard,
             },
-            prepare: current => prepare(current),
-            prepareRecovery: (current, selection) => prepare(current, selection),
+            prepare,
         };
     } catch (error) {
         device.close();

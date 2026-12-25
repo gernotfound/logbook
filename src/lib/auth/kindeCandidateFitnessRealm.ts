@@ -5,11 +5,11 @@ import { assertOnlineLocalArchiveDurable } from '../sync/onlineSessionLocal';
 import { inspectOnlineDraftAttempt } from '../sync/onlineSessionRecovery';
 import type { OnlineDraftAttempt, OnlineDraftOutcome } from '../sync/onlineDraftAttempt';
 import { isKindeSessionDeadlineCurrent, kindeServerNow, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
-import { openKindeCandidateSupplementDraft, type KindeSupplementDraft, type KindeSupplementController, type SupplementIntakeSelection, type SupplementRecoveryReview } from './kindeCandidateSupplementDraft';
-import { openKindeCandidateMealPortionDraft, type KindeMealPortionDraft, type KindeMealPortionController, type MealPortionRecoveryReview } from './kindeCandidateMealPortionDraft';
-import { openKindeCandidateCustomFoodDraft, type KindeCustomFoodDraft, type KindeCustomFoodController, type CustomFoodRecoveryReview } from './kindeCandidateCustomFoodDraft';
-import { openKindeCandidateProfileDraft, type KindeProfileDraft, type KindeProfileController, type ProfileRecoverySelection } from './kindeCandidateProfileDraft';
-import { openKindeCandidatePlanningDraft, type KindePlanningDraft, type KindePlanningController, type PlanningRecoveryReview } from './kindeCandidatePlanningDraft';
+import { openKindeCandidateSupplementDraft, type KindeSupplementDraft, type KindeSupplementController, type SupplementIntakeSelection } from './kindeCandidateSupplementDraft';
+import { openKindeCandidateMealPortionDraft, type KindeMealPortionDraft, type KindeMealPortionController } from './kindeCandidateMealPortionDraft';
+import { openKindeCandidateCustomFoodDraft, type KindeCustomFoodDraft, type KindeCustomFoodController } from './kindeCandidateCustomFoodDraft';
+import { openKindeCandidateProfileDraft, type KindeProfileDraft, type KindeProfileController } from './kindeCandidateProfileDraft';
+import { openKindeCandidatePlanningDraft, type KindePlanningDraft, type KindePlanningController } from './kindeCandidatePlanningDraft';
 import { openKindeCandidateRoutineDraft, type KindeRoutineDraft } from './kindeCandidateRoutineDraft';
 import { openKindeCandidateExerciseDraft, type KindeExerciseDraft } from './kindeCandidateExerciseDraft';
 import { openKindeCandidateMeasurementDraft, type KindeMeasurementDraft } from './kindeCandidateMeasurementDraft';
@@ -79,17 +79,17 @@ export type KindeCandidateFitnessRealm = {
     revalidateForeground: () => Promise<boolean>;
     submit: (operation: DomainOperationBatch, verifyBasis?: (data: Readonly<UserData>) => boolean) => Promise<MutationOutcome>;
     openSupplementDraft: () => Promise<KindeSupplementDraft>;
-    saveSupplementDraft: (draft: KindeSupplementDraft, selection?: SupplementRecoveryReview) => Promise<DraftSave>;
+    saveSupplementDraft: (draft: KindeSupplementDraft) => Promise<DraftSave>;
     saveSupplementIntakeDraft: (draft: KindeSupplementDraft, selection: SupplementIntakeSelection) => Promise<DraftSave>;
     openMealPortionDraft: () => Promise<KindeMealPortionDraft>;
-    saveMealPortionDraft: (draft: KindeMealPortionDraft, selection?: MealPortionRecoveryReview) => Promise<DraftSave>;
+    saveMealPortionDraft: (draft: KindeMealPortionDraft) => Promise<DraftSave>;
     removeMealPortionDraft: (draft: KindeMealPortionDraft) => Promise<DraftSave>;
     openCustomFoodDraft: () => Promise<KindeCustomFoodDraft>;
-    saveCustomFoodDraft: (draft: KindeCustomFoodDraft, selection?: CustomFoodRecoveryReview) => Promise<DraftSave>;
+    saveCustomFoodDraft: (draft: KindeCustomFoodDraft) => Promise<DraftSave>;
     openProfileDraft: () => Promise<KindeProfileDraft>;
-    saveProfileDraft: (draft: KindeProfileDraft, selection?: ProfileRecoverySelection) => Promise<DraftSave>;
+    saveProfileDraft: (draft: KindeProfileDraft) => Promise<DraftSave>;
     openPlanningDraft: () => Promise<KindePlanningDraft>;
-    savePlanningDraft: (draft: KindePlanningDraft, selection?: PlanningRecoveryReview) => Promise<DraftSave>;
+    savePlanningDraft: (draft: KindePlanningDraft) => Promise<DraftSave>;
     openRoutineDraft: (routineId?: string) => Promise<KindeRoutineDraft>;
     saveRoutineDraft: (draft: KindeRoutineDraft) => Promise<DraftSave>;
     openExerciseDraft: (exerciseId?: string) => Promise<KindeExerciseDraft>;
@@ -525,35 +525,30 @@ export async function openKindeOnlineFitnessRealm({
             closeDraft('supplement');
             return openKindeCandidateSupplementDraft(scope, data);
         }),
-        saveSupplementDraft: (draft, selection) => saveDraft(draft, selection
-            ? data => requireDraft('supplement', draft).prepareRecovery(data, selection) : undefined),
+        saveSupplementDraft: saveDraft,
         saveSupplementIntakeDraft: (draft, selection) => saveDraft(draft,
             data => requireDraft('supplement', draft).prepareIntake(data, selection)),
         openMealPortionDraft: () => openDraft('mealPortion', (data, scope) => {
             closeDraft('mealPortion');
             return openKindeCandidateMealPortionDraft(scope, data);
         }),
-        saveMealPortionDraft: (draft, selection) => saveDraft(draft, selection
-            ? data => requireDraft('mealPortion', draft).prepareRecovery(data, selection) : undefined),
+        saveMealPortionDraft: saveDraft,
         removeMealPortionDraft: draft => saveDraft(draft, data => requireDraft('mealPortion', draft).prepareRemoval(data)),
         openCustomFoodDraft: () => openDraft('customFood', (data, scope) => {
             closeDraft('customFood');
             return openKindeCandidateCustomFoodDraft(scope, data);
         }),
-        saveCustomFoodDraft: (draft, selection) => saveDraft(draft, selection
-            ? data => requireDraft('customFood', draft).prepareRecovery(data, selection) : undefined),
+        saveCustomFoodDraft: saveDraft,
         openProfileDraft: () => openDraft('profile', (data, scope) => {
             closeDraft('profile');
             return openKindeCandidateProfileDraft(scope, data);
         }),
-        saveProfileDraft: (draft, selection) => saveDraft(draft, selection
-            ? data => requireDraft('profile', draft).prepareRecovery(data, selection) : undefined),
+        saveProfileDraft: saveDraft,
         openPlanningDraft: () => openDraft('planning', (data, scope) => {
             closeDraft('planning');
             return openKindeCandidatePlanningDraft(scope, data);
         }),
-        savePlanningDraft: (draft, selection) => saveDraft(draft, selection
-            ? data => requireDraft('planning', draft).prepareRecovery(data, selection) : undefined),
+        savePlanningDraft: saveDraft,
         openRoutineDraft: routineId => openDraft('routine', (data, scope) => {
             const routine = routineId === undefined ? undefined : data.routines?.find(item => item.id === routineId);
             if (routineId !== undefined && !routine) throw new KindeCandidateBoundaryError();

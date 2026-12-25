@@ -29,36 +29,11 @@ const basisFor = (data: PlanningSource) => basisSchema.parse(JSON.parse(JSON.str
     planning: data.nutritionPlanning ?? null, origin: data.nutritionPlanningOrigin ?? null,
 })));
 
-type PlanningBasis = z.infer<typeof basisSchema>;
-export type PlanningRecoveryReview = {
-    kind: 'planning-recovery';
-    original: PlanningBasis;
-    proposed: RecordDraft['values'];
-    current: PlanningBasis;
-    normalized: ReturnType<typeof normalizeNutritionPlanningDraft>;
-    result: PlanningBasis | null;
-    status: 'available' | 'already-current' | 'conflict' | 'invalid';
-};
 export type KindePlanningDraft = PlanningDraftInput & {
     hasRetainedInput: boolean;
-    reviewRecovery: () => PlanningRecoveryReview;
     discard: () => void; close: () => void;
 };
-export type KindePlanningController = KindeCatalogDraftController<KindePlanningDraft> & {
-    prepareRecovery: (data: UserData, selection: PlanningRecoveryReview) => ReturnType<KindeCatalogDraftController<KindePlanningDraft>['prepare']>;
-};
-
-function reviewPlanning(draft: RecordDraft, data: UserData): PlanningRecoveryReview {
-    const current = basisFor(data);
-    const normalized = normalizeNutritionPlanningDraft(draft.values, getLatestUserWeight(data.nutrition));
-    // The existing journal recovery treats the plan and origin as one unit.
-    // In particular, derived ON/OFF macros must never be merged fieldwise.
-    const result = normalized ? basisFor({ nutritionPlanning: normalized, nutritionPlanningOrigin: 'user-edited' }) : null;
-    const status = !draft.dirty || !result ? 'invalid'
-        : equal(current, result) ? 'already-current'
-            : equal(current, draft.basis) ? 'available' : 'conflict';
-    return structuredClone({ kind: 'planning-recovery', original: draft.basis, proposed: draft.values, current, normalized, result, status });
-}
+export type KindePlanningController = KindeCatalogDraftController<KindePlanningDraft>;
 
 /** Raw inputs, including incomplete numeric strings, are device evidence.
  * Only the shared form normalizer can turn them into a business intent. */
@@ -90,18 +65,11 @@ export async function openKindeCandidatePlanningDraft(scope: KindeDraftScope, da
             const active = device.current();
             return equal(active.dirty ? active.basis : observed.basis, basisFor(current));
         };
-        const prepare = (current: UserData, selection?: PlanningRecoveryReview) => {
+        const prepare = (current: UserData) => {
             const submitted = device.editable();
-            const observed = reviewPlanning(submitted, current);
-            const value = observed.normalized;
-            const selected = selection && structuredClone(selection);
+            const value = normalizeNutritionPlanningDraft(submitted.values, getLatestUserWeight(current.nutrition));
             const verify = (data: UserData) => {
-                if (selected) {
-                    const fresh = reviewPlanning(submitted, data);
-                    if ((fresh.status !== 'available' && fresh.status !== 'already-current') || !equal(selected, fresh)) {
-                        throw new KindeDraftConflictError('La pianificazione è cambiata: anteprima non più valida, bozza conservata.');
-                    }
-                } else if (!matchesBasis(data)) throw new KindeDraftConflictError('La pianificazione è cambiata: bozza conservata.');
+                if (!matchesBasis(data)) throw new KindeDraftConflictError('La pianificazione è cambiata: bozza conservata.');
             };
             verify(current);
             if (!value) throw new KindeDraftConflictError('Pianificazione non valida: bozza conservata.');
@@ -116,10 +84,9 @@ export async function openKindeCandidatePlanningDraft(scope: KindeDraftScope, da
                     const active = device.editable();
                     device.persist({ ...observed, values: valuesSchema.parse(values), dirty: true, retained: active.retained });
                 },
-                reviewRecovery: () => reviewPlanning(device.editable(), data), discard: device.discard, close: device.close,
+                discard: device.discard, close: device.close,
             },
-            prepare: current => prepare(current),
-            prepareRecovery: (current, selection) => prepare(current, selection),
+            prepare,
         };
     } catch (error) {
         device.close();

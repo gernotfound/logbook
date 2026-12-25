@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createDefaultNutritionPlanning } from '../../../src/lib/nutritionDefaults';
+import { getLatestUserWeight } from '../../../src/lib/calc/workoutVolume';
+import { normalizeNutritionPlanningDraft } from '../../../src/lib/nutrition/planningDraft';
 import { editBase, firstPartySession, owner, principal, serializeAccountLocks, switchedAccount, uid } from './kindeOnlineAccountFixture';
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
@@ -94,9 +96,6 @@ describe('online account: profile, plan, activity, sleep and measurements', () =
             try {
                 const recovered = await next.openProfileDraft();
                 expect(recovered.initial.edits).toEqual({ gender: { basis: null, value: 'F' } });
-                expect(recovered.reviewRecovery()).toEqual([
-                    { field: 'gender', basis: null, current: null, proposed: 'F', status: 'available' },
-                ]);
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
                 recovered.write('gender', 'M');
                 expect(await next.saveProfileDraft(recovered)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
@@ -251,15 +250,15 @@ describe('online account: profile, plan, activity, sleep and measurements', () =
             const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
             const first = await openKindeOnlineFitnessRealm(options);
             const original = await first.openPlanningDraft();
-            original.write({ ...original.initial.values, notes: 'Piano equivalente', onDaysCount: '3' });
-            const initialReview = original.reviewRecovery();
-            expect(initialReview.status).toBe('available');
-            if (!initialReview.normalized) throw new Error('Missing fixture plan');
+            const input = { ...original.initial.values, notes: 'Piano equivalente', onDaysCount: '3' };
+            original.write(input);
+            const equivalent = normalizeNutritionPlanningDraft(input, getLatestUserWeight(first.snapshot()?.data.nutrition));
+            if (!equivalent) throw new Error('Missing fixture plan');
             first.close();
             const slot = protectedDeviceKey('draft_nutrition_planning', owner);
             const raw = localStorage.getItem(slot);
             expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
-                operation: { type: 'nutrition-planning.replace', value: initialReview.normalized, origin: 'user-edited' } }))
+                operation: { type: 'nutrition-planning.replace', value: equivalent, origin: 'user-edited' } }))
                 .toEqual({ kind: 'acknowledged' });
             const next = await openKindeOnlineFitnessRealm(options);
             try {
@@ -267,7 +266,7 @@ describe('online account: profile, plan, activity, sleep and measurements', () =
                 expect(recovered.initial.dirty).toBe(false);
                 expect(recovered.initial.values.notes).toBe('Piano equivalente');
                 expect(raw).toMatch(/^tlb-sealed:v1:/);
-                expect(next.snapshot()?.data.nutritionPlanning).toEqual(initialReview.normalized);
+                expect(next.snapshot()?.data.nutritionPlanning).toEqual(equivalent);
                 expect(localStorage.getItem(slot)).toBeNull();
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
             } finally { next.close(); }
