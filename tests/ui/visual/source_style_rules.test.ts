@@ -95,7 +95,8 @@ describe('style rules in the source', () => {
 
   it('keeps the guest account action readable on warning surfaces', () => {
     const components = read('src/styles/components.css');
-    expect(components).toMatch(/\.guest-banner \.btn\s*\{[^}]*background:\s*var\(--warning-color\)[^}]*color:\s*var\(--on-warning\)/);
+    expect(components).toMatch(/\.guest-banner \.btn\s*\{[^}]*background:\s*transparent[^}]*color:\s*var\(--text-main\)/);
+    expect(components).toMatch(/\.guest-banner\s*\{[^}]*background:\s*var\(--warning-soft\)/);
   });
 
   it('uses semantic danger and muscle-state colors instead of dark-theme red/orange literals', () => {

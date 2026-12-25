@@ -183,6 +183,7 @@ describe('terminal palette contrast', () => {
       return (high + 0.05) / (low + 0.05);
     };
     expect(contrast(tokens['--text-main'], tokens['--surface-color'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(tokens['--text-main'], tokens['--warning-soft'])).toBeGreaterThanOrEqual(4.5);
     expect(contrast(tokens['--text-muted'], tokens['--surface-color'])).toBeGreaterThanOrEqual(4.5);
     expect(contrast(tokens['--text-meta'], tokens['--surface-color'])).toBeGreaterThanOrEqual(4.5);
     expect(contrast(tokens['--border-strong'], tokens['--surface-color'])).toBeGreaterThanOrEqual(3);
