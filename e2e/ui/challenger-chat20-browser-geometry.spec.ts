@@ -74,7 +74,7 @@ test('Home empty charts and nutrition remain within their cards with large text'
     };
     const nutrition = document.querySelector('.home-nutrition')!;
     const nutritionParts = [...nutrition.querySelectorAll('.home-calorie-ring, .home-nutrition-details')].map(part => contained(part, nutrition));
-    const emptyCharts = [...document.querySelectorAll('.home-chart-canvas .home-chart-empty')].flatMap(empty =>
+    const emptyCharts = [...document.querySelectorAll('.home-chart-empty')].flatMap(empty =>
       [...empty.children].map(child => contained(child, empty.parentElement!)));
     return { nutritionParts, emptyCharts, overflow: document.documentElement.scrollWidth > innerWidth };
   });
