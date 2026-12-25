@@ -8,6 +8,7 @@ import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveReposito
 import { LEGAL_VERSIONS } from '../../../src/lib/legalVersions';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { projectDocuments } from '../../../src/lib/sync/documentProjection';
+import { calculateLoggedMealTotals } from '../../../src/lib/nutrition/calculateLoggedMealTotals';
 import type { DomainOperation } from '../../../src/lib/sync/domainOperations';
 import type { OnlineDraftAttempt } from '../../../src/lib/sync/onlineDraftAttempt';
 import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
@@ -663,6 +664,44 @@ describe('ordinary account saves project only the touched documents', () => {
         expect(desired.history?.map(item => item.id)).toEqual(['w2']);
         expect((await readOnlineLocalArchive(scope)).documents.find(doc => doc.path === 'history_months/2026-11')?.business)
             .toEqual({});
+    });
+
+    it('saves a meal without dropping the other day or recomputing another month', async () => {
+        const meal = { id: 'meal-1', name: 'Riso', meal: 'pranzo', quantity: 100, baseQty: 100, kcal: 350, carbs: 75, pro: 7, fat: 1 };
+        const other = { id: 'meal-2', name: 'Pane', meal: 'pranzo', quantity: 50, baseQty: 100, kcal: 100, carbs: 20, pro: 4, fat: 1 };
+        const cloud = server({
+            nutrition: {
+                '2026-11-11': day('2026-11-11', { steps: 10 }),
+                '2026-12-10': day('2026-12-10', { meals: [other], ...calculateLoggedMealTotals([other]) }),
+                '2026-12-11': day('2026-12-11', { weight: 80 }),
+            },
+        });
+        await open(cloud);
+        const current = (await snapshot()).data;
+        expect(await submit(cloud, { type: 'nutrition-meal.upsert', date: '2026-12-10', meal })).toBe('acknowledged');
+        const desired = (await snapshot()).data;
+        expect(committedPaths(cloud)).toEqual(replacementsFromFullProjection(current, desired));
+        expect(committedPaths(cloud)).toEqual(['nutrition_months/2026-12']);
+        expect(calculateLoggedMealTotals([meal, other])).toEqual({ kcal: 400, carbs: 85, pro: 9, fat: 1.5 });
+        expect(desired.nutrition?.['2026-12-10']).toMatchObject({ kcal: 400, carbs: 85, pro: 9, fat: 1.5 });
+        expect(desired.nutrition?.['2026-12-10'].meals?.map(item => item.id).sort()).toEqual(['meal-1', 'meal-2']);
+        expect(desired.nutrition?.['2026-12-11'].weight).toBe(80);
+        expect(desired.nutrition?.['2026-11-11'].steps).toBe(10);
+    });
+
+    it('completes a workout into history without rewriting another month', async () => {
+        const cloud = server({
+            activeWorkout: workout('w-dec'),
+            history: [workout('w-nov', '2026-11-10'), workout('w-kept', '2026-12-09')],
+        });
+        await open(cloud);
+        const current = (await snapshot()).data;
+        expect(await submit(cloud, complete(workout('w-dec')))).toBe('acknowledged');
+        const desired = (await snapshot()).data;
+        expect(committedPaths(cloud)).toEqual(replacementsFromFullProjection(current, desired));
+        expect(committedPaths(cloud)).toEqual(['', 'history_months/2026-12']);
+        expect(desired.activeWorkout).toBeNull();
+        expect(desired.history?.map(item => item.id).sort()).toEqual(['w-dec', 'w-kept', 'w-nov']);
     });
 
     it('refuses a save against another revision without writing', async () => {

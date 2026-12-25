@@ -128,6 +128,15 @@ describe('Domain Operations projection scope regressions', () => {
             .get('history_months/2026-08')).toEqual({});
         expect(() => projectDocumentsAtPaths(before, withGlobalCatalog, new Set(['history_months/2026-13'])))
             .toThrow('Scope mensile non valido');
+        const damaged = base({
+            nutrition: {
+                '2026-09-30': { date: '2026-09-30', kcal: 0, carbs: 0, pro: 0, fat: 0, meals: [], supplementsIntake: [] },
+                '2026-02-30': { date: '2026-02-30', kcal: 0, carbs: 0, pro: 0, fat: 0, meals: [], supplementsIntake: [] },
+            },
+        });
+        expect(() => projectDocuments(damaged, catalog)).toThrow('Data nutrizione non valida');
+        expect(() => projectDocumentsAtPaths(damaged, catalog, new Set(['nutrition_months/2026-09'])))
+            .toThrow('Data nutrizione non valida');
     });
 
     it('never files a workout or a day under a month it does not belong to', () => {

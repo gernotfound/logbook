@@ -154,6 +154,29 @@ function projectUserDocuments(data: UserData, catalog: CachedGlobalCatalog, scop
 
 const monthPath = /^(history_months|nutrition_months)\/(\d{4}-(?:0[1-9]|1[0-2]))$/;
 
+/** Same monthly identity checks as a full projection, without building every
+ * shard. A scoped save must still refuse a damaged untouched month. */
+function assertProjectableMonthlyData(data: UserData) {
+    const historyIds = new Map<string, Set<string>>();
+    for (const workout of data.history ?? []) {
+        const date = requireCanonicalWorkoutDate(workout);
+        const month = date.slice(0, 7);
+        const id = String(workout.id ?? '');
+        if (!monthPattern.test(month) || !id || id.includes('/')) {
+            throw new Error('Data o identificativo non valido: operazione conservata localmente');
+        }
+        const ids = historyIds.get(month) ?? new Set<string>();
+        if (ids.has(id)) throw new Error(`Identificativo duplicato nello storico: ${id}`);
+        ids.add(id);
+        historyIds.set(month, ids);
+    }
+    for (const [date, day] of Object.entries(data.nutrition ?? {})) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || getLocalDateString(new Date(`${date}T12:00:00`)) !== date || day.date !== date) {
+            throw new Error('Data nutrizione non valida o incoerente con la chiave');
+        }
+    }
+}
+
 /** Complete P4 documents for the given paths. A monthly shard always contains
  * every entity of that month: the guest compiler may project a single entity,
  * but replacing a cloud month with a partial shard would erase the rest. */
@@ -168,13 +191,15 @@ export function projectDocumentsAtPaths(
         if (!match) throw new Error('Scope mensile non valido');
         (match[1] === 'history_months' ? historyMonths : nutritionMonths).add(match[2]);
     }
+    const parsed = UserDataSchema.parse(input) as unknown as UserData;
+    assertProjectableMonthlyData(parsed);
     const selected: UserData = {
-        ...input,
+        ...parsed,
         history: historyMonths.size
-            ? (input.history ?? []).filter(workout => historyMonths.has(requireCanonicalWorkoutDate(workout).slice(0, 7)))
+            ? (parsed.history ?? []).filter(workout => historyMonths.has(requireCanonicalWorkoutDate(workout).slice(0, 7)))
             : [],
         nutrition: nutritionMonths.size
-            ? Object.fromEntries(Object.entries(input.nutrition ?? {})
+            ? Object.fromEntries(Object.entries(parsed.nutrition ?? {})
                 .filter(([date]) => nutritionMonths.has(date.slice(0, 7))))
             : {},
     };
