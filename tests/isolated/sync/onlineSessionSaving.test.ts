@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import equal from 'fast-deep-equal';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clear, get } from 'idb-keyval';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
@@ -570,5 +571,107 @@ describe('server answers that contradict the save or the archive', () => {
         cloud.apply('fixture', entries as Batch['documents']);
         await expect(open(cloud)).rejects.toThrow();
         expect(await get(storageKey)).toBeUndefined();
+    });
+});
+
+describe('ordinary account saves project only the touched documents', () => {
+    const day = (date: string, fields: Record<string, unknown> = {}) => ({
+        date, kcal: 0, carbs: 0, pro: 0, fat: 0, meals: [], supplementsIntake: [], ...fields,
+    });
+    const committedPaths = (cloud: Server) =>
+        [...cloud.transport.commit.mock.lastCall![0].documents.map(entry => entry.path)].sort();
+    const replacementsFromFullProjection = (current: UserData, desired: UserData) => {
+        const before = projectDocuments(current, catalog);
+        const after = projectDocuments(desired, catalog);
+        return [...new Set([...before.keys(), ...after.keys()])]
+            .filter(path => !equal(before.get(path) ?? {}, after.get(path) ?? {}))
+            .sort();
+    };
+
+    it('writes the same documents as a full projection and leaves other months untouched', async () => {
+        const cloud = server({
+            history: [workout('w-nov', '2026-11-10'), workout('w-dec', '2026-12-10')],
+            nutrition: {
+                '2026-11-11': day('2026-11-11', { steps: 10 }),
+                '2026-12-10': day('2026-12-10', { weight: 80 }),
+                '2026-12-11': day('2026-12-11', { steps: 20 }),
+            },
+        });
+        await open(cloud);
+        const current = (await snapshot()).data;
+        const beforeArchive = await readOnlineLocalArchive(scope);
+        expect(await submit(cloud, { type: 'activity-steps.set', date: '2026-12-14', steps: 1234 })).toBe('acknowledged');
+        const desired = (await snapshot()).data;
+        expect(committedPaths(cloud)).toEqual(replacementsFromFullProjection(current, desired));
+        expect(committedPaths(cloud)).toEqual(['nutrition_months/2026-12']);
+        const afterArchive = await readOnlineLocalArchive(scope);
+        for (const path of ['', 'history_months/2026-11', 'history_months/2026-12', 'nutrition_months/2026-11']) {
+            expect(afterArchive.documents.find(doc => doc.path === path)?.business)
+                .toEqual(beforeArchive.documents.find(doc => doc.path === path)?.business);
+        }
+        expect(desired.nutrition?.['2026-12-10'].weight).toBe(80);
+        expect(desired.nutrition?.['2026-12-11'].steps).toBe(20);
+        expect(desired.nutrition?.['2026-12-14'].steps).toBe(1234);
+        expect(desired.history?.map(item => item.id).sort()).toEqual(['w-dec', 'w-nov']);
+    });
+
+    it('moves a workout across months without dropping the other sessions', async () => {
+        const cloud = server({ history: [workout('w1', '2026-11-10'), workout('w2', '2026-11-11')] });
+        await open(cloud);
+        const current = (await snapshot()).data;
+        expect(await submit(cloud, { type: 'history.upsert', workout: workout('w1', '2026-12-02') })).toBe('acknowledged');
+        const desired = (await snapshot()).data;
+        expect(committedPaths(cloud)).toEqual(replacementsFromFullProjection(current, desired));
+        expect(committedPaths(cloud)).toEqual(['history_months/2026-11', 'history_months/2026-12']);
+        expect(desired.history?.map(item => item.id).sort()).toEqual(['w1', 'w2']);
+        expect((await readOnlineLocalArchive(scope)).documents.find(doc => doc.path === 'history_months/2026-11')?.business)
+            .toEqual({ w2: expect.objectContaining({ id: 'w2' }) });
+    });
+
+    it('adds the first month of an opened account without rewriting the existing root', async () => {
+        const cloud = server({});
+        await open(cloud);
+        const before = await readOnlineLocalArchive(scope);
+        expect(before.documents.map(doc => doc.path)).toEqual(['']);
+        expect(await submit(cloud, { type: 'activity-steps.set', date: '2026-12-14', steps: 50 })).toBe('acknowledged');
+        expect(committedPaths(cloud)).toEqual(['nutrition_months/2026-12']);
+        expect((await snapshot()).data.nutrition?.['2026-12-14'].steps).toBe(50);
+        expect((await readOnlineLocalArchive(scope)).documents.find(doc => doc.path === '')?.business)
+            .toEqual(before.documents.find(doc => doc.path === '')?.business);
+    });
+
+    it('merges a stale editor against later data in the same month', async () => {
+        const cloud = server({ nutrition: { '2026-12-10': day('2026-12-10', { steps: 10, weight: 80 }) } });
+        await open(cloud);
+        const shown = (await snapshot()).data;
+        expect(await submit(cloud, { type: 'activity-steps.set', date: '2026-12-10', steps: 99 })).toBe('acknowledged');
+        expect(await submitOnlineDomainOperations(scope, (await snapshot()).revision,
+            { type: 'nutrition-day.patch', date: '2026-12-10', patch: { weight: 81 } },
+            legalConsent, catalog, key, cloud.transport, undefined, { shown })).toBe('acknowledged');
+        const saved = (await snapshot()).data.nutrition?.['2026-12-10'];
+        expect(saved).toMatchObject({ steps: 99, weight: 81 });
+    });
+
+    it('empties a month shard when its last workout is removed and keeps the other month', async () => {
+        const cloud = server({ history: [workout('w1', '2026-11-10'), workout('w2', '2026-12-10')] });
+        await open(cloud);
+        const current = (await snapshot()).data;
+        expect(await submit(cloud, { type: 'history.delete', id: 'w1' })).toBe('acknowledged');
+        const desired = (await snapshot()).data;
+        expect(committedPaths(cloud)).toEqual(replacementsFromFullProjection(current, desired));
+        expect(committedPaths(cloud)).toEqual(['history_months/2026-11']);
+        expect(desired.history?.map(item => item.id)).toEqual(['w2']);
+        expect((await readOnlineLocalArchive(scope)).documents.find(doc => doc.path === 'history_months/2026-11')?.business)
+            .toEqual({});
+    });
+
+    it('refuses a save against another revision without writing', async () => {
+        const cloud = server({ history: [workout('w1')] });
+        await open(cloud);
+        const bytes = await get(storageKey);
+        await expect(submitOnlineDomainOperations(scope, 6, { type: 'profile.patch', patch: { height: '171' } },
+            legalConsent, catalog, key, cloud.transport)).rejects.toThrow('copia locale preservata');
+        expect(await get(storageKey)).toBe(bytes);
+        expect(cloud.transport.commit).not.toHaveBeenCalled();
     });
 });

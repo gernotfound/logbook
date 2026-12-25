@@ -152,6 +152,36 @@ function projectUserDocuments(data: UserData, catalog: CachedGlobalCatalog, scop
     return documents;
 }
 
+const monthPath = /^(history_months|nutrition_months)\/(\d{4}-(?:0[1-9]|1[0-2]))$/;
+
+/** Complete P4 documents for the given paths. A monthly shard always contains
+ * every entity of that month: the guest compiler may project a single entity,
+ * but replacing a cloud month with a partial shard would erase the rest. */
+export function projectDocumentsAtPaths(
+    input: UserData, catalog: CachedGlobalCatalog, paths: ReadonlySet<string>,
+): Map<string, DocumentData> {
+    const historyMonths = new Set<string>();
+    const nutritionMonths = new Set<string>();
+    for (const path of paths) {
+        if (path === '') continue;
+        const match = monthPath.exec(path);
+        if (!match) throw new Error('Scope mensile non valido');
+        (match[1] === 'history_months' ? historyMonths : nutritionMonths).add(match[2]);
+    }
+    const selected: UserData = {
+        ...input,
+        history: historyMonths.size
+            ? (input.history ?? []).filter(workout => historyMonths.has(requireCanonicalWorkoutDate(workout).slice(0, 7)))
+            : [],
+        nutrition: nutritionMonths.size
+            ? Object.fromEntries(Object.entries(input.nutrition ?? {})
+                .filter(([date]) => nutritionMonths.has(date.slice(0, 7))))
+            : {},
+    };
+    const projected = projectDocuments(selected, catalog);
+    return new Map([...paths].map(path => [path, projected.get(path) ?? {}]));
+}
+
 export function applyRemoteDocuments(local: UserData, documents: Map<string, DocumentData>, catalog: CachedGlobalCatalog): UserData {
     let next = { ...local };
     const root = documents.get('');

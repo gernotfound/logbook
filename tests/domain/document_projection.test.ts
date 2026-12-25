@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CachedGlobalCatalog, WorkoutSession } from '../../src/types';
 import { applyDomainOperations, compileDomainOperations, type DomainOperation } from '../../src/lib/sync/domainOperations';
 import { applySemanticOperations } from '../../src/lib/sync/semanticProjection';
-import { projectDocuments, type DocumentProjectionScope } from '../../src/lib/sync/documentProjection';
+import { projectDocuments, projectDocumentsAtPaths, type DocumentProjectionScope } from '../../src/lib/sync/documentProjection';
 import { base, catalog } from './domainFixture';
 
 describe('Batched history lookup and semantic projection', () => {
@@ -111,6 +111,23 @@ describe('Domain Operations projection scope regressions', () => {
         expect(projection.get('nutrition_months/2026-10')).toEqual({
             '2026-10-01': full.get('nutrition_months/2026-10')!['2026-10-01'],
         });
+    });
+
+    it('projects complete account shards for the requested paths only', () => {
+        const full = projectDocuments(before, withGlobalCatalog);
+        const paths = new Set(['nutrition_months/2026-09', 'history_months/2026-09']);
+        const scoped = projectDocumentsAtPaths(before, withGlobalCatalog, paths);
+        expect([...scoped.keys()].sort()).toEqual([...paths].sort());
+        expect(scoped.get('nutrition_months/2026-09')).toEqual(full.get('nutrition_months/2026-09'));
+        expect(scoped.get('history_months/2026-09')).toEqual(full.get('history_months/2026-09'));
+        expect(scoped.has('')).toBe(false);
+        const withRoot = projectDocumentsAtPaths(before, withGlobalCatalog, new Set(['']));
+        expect(withRoot.get('')).toEqual(full.get(''));
+        expect([...withRoot.keys()]).toEqual(['']);
+        expect(projectDocumentsAtPaths(before, withGlobalCatalog, new Set(['history_months/2026-08']))
+            .get('history_months/2026-08')).toEqual({});
+        expect(() => projectDocumentsAtPaths(before, withGlobalCatalog, new Set(['history_months/2026-13'])))
+            .toThrow('Scope mensile non valido');
     });
 
     it('never files a workout or a day under a month it does not belong to', () => {

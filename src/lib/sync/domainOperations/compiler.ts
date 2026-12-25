@@ -36,7 +36,7 @@ function firstHistoryById(history: UserData['history']): Map<string, WorkoutSess
     return indexed;
 }
 
-function collectScope(before: UserData, after: UserData, operations: readonly DomainOperation[]): Scope {
+export function collectScope(before: UserData, after: UserData, operations: readonly DomainOperation[]): Scope {
     const scope: Scope = { rootKeys: new Set(), monthly: new Map() };
     const root = (...keys: string[]) => keys.forEach(key => scope.rootKeys.add(key));
     const multipleHistoryEdits = operations.filter(operation => operation.type === 'history.upsert'

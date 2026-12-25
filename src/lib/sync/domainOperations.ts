@@ -8,4 +8,4 @@ export {
     normalizeDomainOperationBatch,
 } from './domainOperations/reducer';
 
-export { compileDomainOperations } from './domainOperations/compiler';
+export { compileDomainOperations, collectScope } from './domainOperations/compiler';
