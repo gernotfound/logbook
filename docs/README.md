@@ -56,6 +56,7 @@ La selezione completa dei contratti resta in [AGENTS](../AGENTS.md). Qui si indi
 | [Registro servizi esterni](operations/external-services-register.md) | Perimetro e controlli stabili, non dashboard live | Dipendenze e fonti di verità dei provider |
 | [Setup Kinde](operations/kinde-auth-setup.md) | Guida di configurazione e verifiche, senza diario dei deploy | OAuth, Google e password; stato live da verificare |
 | [Guida operativa breve](operations/current-guide.md) | Ingresso corrente, fonti di prova e controlli minimi prima di agire | Lavori ancora aperti |
+| [DNS, HSTS e recupero frontend](operations/dns-hsts-frontend.md) | Vincoli operativi stabili; ogni intervento richiede un GO specifico | DNSSEC, HSTS, ripristino di una versione del frontend |
 | [Inventario dati D1](operations/cloudflare-d1-data-inventory.json) | Classificazione tecnica verificata dallo schema sintetico; retention legale e provider separati | Cancellazione, inventario e Recovery |
 | [Continuità e Recovery D1](operations/cloudflare-d1-recovery.md) | Guida di sicurezza e matrice di prove; rollback storico D1 ritirato | Custodia chiavi, continuità e registro Recovery |
 | [Collaudi E2E e affidabilità](operations/e2e-reliability.md) | Guida con matrice G52–G56: test Chromium con due build dello stesso candidato, WebKit simulato; collaudi Safari/iOS fisici separati | UI pubblica/candidata, PWA update, accessibilità, browser e multi-dispositivo |

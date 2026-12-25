@@ -109,9 +109,11 @@ Un documento remoto presente senza marker data/sync correnti è incompatibile; n
 
 **MUST:** introdurre una migrazione soltanto quando esiste un formato già rilasciato e supportato da preservare. Gli eventuali step N→N+1 devono essere puri, deterministici e privi di side effect, eseguiti in sequenza senza salti, e devono coprire esplicitamente tutti gli scope persistiti pertinenti. Fino ad allora versioni diverse da quelle correnti sono rifiutate senza riscrittura.
 
-### Storico CF-03: marker ospite V5 (non procedura P4)
+### Trasferimento ospite → account: marcatore, escrow e annullamento
 
-L'Envelope V5 ora ammette l'opzionale `guestKindeHandoff` **solo**
+Contratto del lato ospite V5; il protocollo dell'account è [P4](account-online-sync.md).
+
+L'Envelope V5 ammette l'opzionale `guestKindeHandoff` **solo**
 nell'owner `guest`, con parser strict `guestKindeHandoffRecord.ts`.
 Questa è un'osservazione owner-neutral dell'account di destinazione
 registrata **nel solo vault guest AEAD**, non un trasferimento
@@ -142,7 +144,7 @@ un consenso account, ma la sua assenza viene ricontrollata sotto Web
 Lock prima del commit. Un import già registrato nel journal account
 vieta il falso rollback. Nessuna di queste operazioni autorizza purge.
 
-La nuova barriera `assertNoPendingKindeGuestTransferForLifecycle`
+La barriera `assertNoPendingKindeGuestTransferForLifecycle`
 rifiuta il normale **Esci** guest prima della conferma e dopo
 la conferma sotto `thelogbook:guest-lifecycle`; rifiuta anche
 una nuova attivazione guest sotto lo stesso lock. Il percorso
@@ -160,7 +162,7 @@ Questa protezione vale per i chiamanti e la PWA aggiornati; non
 impedisce a una vecchia versione già aperta di scrivere fuori dai
 nuovi boundary e non concede un cutover.
 
-Il candidato prepara ora anche un secondo ciphertext separato,
+È previsto anche un secondo ciphertext separato,
 `guestKindeAccountEscrowStorageKey(owner)`, sigillato con la DEK
 dell'account dopo OAuth e consenso account trusted. Il record è
 create-only, con retry idempotente e parser strict; dopo il cambio
@@ -172,9 +174,9 @@ nuova DEK sopra un escrow orfano non riconciliato.
 Non assumere che la presenza del marker o dell'escrow basti per
 trasferire business o passare automaticamente il guest a
 `logbook_is_guest=false`: il vault guest non è apribile dopo il
-cambio di modalità. Il candidato dispone già di escrow account, commit atomico
-business+journal+testimone e orchestratore D1 con ACK e readback
-integrale, e dispone anche del flusso candidato di consenso Kinde indipendente
+cambio di modalità. Il percorso comprende escrow account, commit atomico
+business+journal+testimone, orchestratore D1 con ACK e readback
+integrale e consenso Kinde indipendente
 seguito dalla preparazione esplicita guest→escrow. Il trasferimento pubblico in modalità fitness usa
 `selectKindeGuestAccountModeCandidate`: attesta
 di nuovo sessione, consenso, intent, envelope guest, escrow owner e RAM
@@ -189,11 +191,11 @@ business da IndexedDB. I due boundary sono collegati alla UI del trasferimento e
 il dialogo guest richiede un'ulteriore scelta esplicita e ricarica
 dopo il pivot; il recupero account propone il ritorno offline alla
 copia originale soltanto fuori dal flusso D1 attivo e impone reload.
-Il gate di import account ora tratta anche ciphertext guest orfani
+Il gate di import account tratta anche ciphertext guest orfani
 senza prenotazione come recupero irrisolto: nessun editor account
-può interpretarli come assenza di dati. Non è stato collaudato
-il flusso integrato fra UI/Worker reali, né sono protette
-atomicamente le vecchie schede PWA.
+può interpretarli come assenza di dati. Le schede PWA con una versione
+precedente non sono protette atomicamente; per i collaudi reali vedere i
+[lavori ancora aperti](../../docs/operations/current-guide.md#lavori-ancora-aperti).
 `inspectKindeGuestOwnerSwitchPreflight`
 confronta in sola lettura il business guest AEAD **esatto** con
 escrow account AEAD, snapshot RAM e relativa base pulita, oltre a
