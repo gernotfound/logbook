@@ -45,6 +45,33 @@ describe('CustomFoodForm — calories and edit lifecycle', () => {
         expect(kcal.value).toBe('165');
     });
 
+    it('keeps calories written by hand while the macros change, even when they briefly match', () => {
+        renderFoodForm();
+        const kcal = screen.getByLabelText('Kcal') as HTMLInputElement;
+        fireEvent.change(kcal, { target: { value: '20' } });
+        fireEvent.change(screen.getByLabelText('Pro (g)'), { target: { value: '1' } });
+        fireEvent.change(screen.getByLabelText('Carbo (g)'), { target: { value: '4' } });
+        fireEvent.change(screen.getByLabelText('Grassi (g)'), { target: { value: '0.2' } });
+        expect(kcal.value).toBe('20');
+    });
+
+    it('keeps the overwritten calories of a food opened again for editing', () => {
+        renderFoodForm({ carbs: '10', pro: '10', fat: '10', kcal: '165' });
+        fireEvent.change(screen.getByLabelText('Carbo (g)'), { target: { value: '12' } });
+        expect((screen.getByLabelText('Kcal') as HTMLInputElement).value).toBe('165');
+    });
+
+    it('returns to the calculation when the calories are emptied', () => {
+        renderFoodForm({ carbs: '10', pro: '10', fat: '10', kcal: '165' });
+        const kcal = screen.getByLabelText('Kcal') as HTMLInputElement;
+        fireEvent.change(kcal, { target: { value: '' } });
+        expect(kcal.value).toBe('');
+        fireEvent.blur(kcal);
+        expect(kcal.value).toBe('170');
+        fireEvent.change(screen.getByLabelText('Carbo (g)'), { target: { value: '20' } });
+        expect(kcal.value).toBe('210');
+    });
+
     it('empties the calories, instead of showing zero, when every macro is removed', () => {
         renderFoodForm({ carbs: '10' });
         fireEvent.change(screen.getByLabelText('Pro (g)'), { target: { value: '5' } });

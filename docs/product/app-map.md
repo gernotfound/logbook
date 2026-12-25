@@ -95,7 +95,7 @@
 ### Pasti
 
 - **Serve a:** registrare cosa si mangia in un giorno.
-- **Si può:** cambiare giorno; indicare se è ON (allenamento), OFF o non specificato; cercare un alimento e aggiungerlo a Colazione, Pranzo, Cena o Spuntini; creare un alimento; cambiare quantità o pasto; rimuovere; vedere calorie e macro rispetto all'obiettivo e gli integratori assunti.
+- **Si può:** cambiare giorno; indicare se è ON (allenamento), OFF o non specificato; cercare un alimento e aggiungerlo a Colazione, Pranzo, Cena o Spuntini; creare un alimento (le calorie si calcolano dai macro e si possono sovrascrivere); cambiare quantità o pasto; rimuovere; vedere calorie e macro rispetto all'obiettivo e gli integratori assunti.
 
 ### Pianificazione
 
