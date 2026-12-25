@@ -77,6 +77,9 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
     });
 
     it('asks again when the server refuses the registration start', async () => {
+        // A refused start did not navigate to the provider and cannot have a
+        // verified return, even if the local reservation was already created.
+        vi.mocked(inspectKindeGuestTransferOAuthReturn).mockRejectedValue(new KindeCandidateBoundaryError());
         vi.mocked(beginKindeGuestTransferOAuth).mockImplementation(async () => {
             reservation = { kind: 'own-tab', intent, expired: false };
             throw new KindeCandidateBoundaryError(403);
@@ -86,9 +89,12 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         confirmAdultForRegistration();
         fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
         expect(await screen.findByText(/Il codice non è più valido/)).toBeTruthy();
-        expect(screen.getByLabelText('Codice invito')).toBeTruthy();
+        expect(await screen.findByLabelText('Codice invito')).toBeTruthy();
         // The hint is cleared by an effect after the message is on screen.
         await waitFor(() => expect(localStorage.getItem('logbook_invite_entered')).toBeNull());
+        await waitFor(() => expect(inspectKindeGuestTransferOAuthReturn).toHaveBeenCalled());
+        expect(screen.getByLabelText('Codice invito')).toBeTruthy();
+        expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
     });
 
