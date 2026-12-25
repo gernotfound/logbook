@@ -1,7 +1,9 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KindeCandidateMeasurementTabs } from '../../../src/components/Data/KindeCandidateMeasurements';
 import { getLocalDateString, shiftDateString } from '../../../src/lib/utils/date';
+import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
 import type { NutritionDay, UserData } from '../../../src/types';
 import { accountRealm, confirmed, dayOf, deferred, deviceDraft, dialogs, type Realm } from './accountEditorFixture';
 
@@ -26,13 +28,16 @@ function fixture(initial: Record<string, unknown> = {}, nutrition: Record<string
 function renderTabs(realm: Realm, activeTab = 'measurements') {
     const onSelectHistory = vi.fn();
     const onSelectMeasurements = vi.fn();
-    const tabs = (tab: string) => <KindeCandidateMeasurementTabs realm={realm} dataId="data" activeTab={tab}
-        onSelectMeasurements={onSelectMeasurements} onSelectHistory={onSelectHistory} onSelectSleepDate={vi.fn()} />;
-    const view = render(tabs(activeTab));
-    return { onSelectHistory, onSelectMeasurements, show: (tab: string) => view.rerender(tabs(tab)) };
+    const Tabs = ({ tab }: { tab: string }) => {
+        const [date, setDate] = useState<string | null>(null);
+        return <KindeCandidateMeasurementTabs realm={realm} dataId="data" activeTab={tab}
+        chosenDate={date} onChooseDate={setDate} onSelectMeasurements={onSelectMeasurements} onSelectHistory={onSelectHistory} onSelectSleepDate={vi.fn()} />;
+    };
+    const view = render(<Tabs tab={activeTab} />);
+    return { onSelectHistory, onSelectMeasurements, show: (tab: string) => view.rerender(<Tabs tab={tab} />) };
 }
 async function openEditor() {
-    fireEvent.click(button(/riprendi misurazione/));
+    fireEvent.click(button('Inserisci misurazione'));
     await screen.findByRole('region', { name: 'Bozza misurazione account' });
 }
 const weight = () => screen.getByLabelText<HTMLInputElement>(/^Peso/);
@@ -93,7 +98,7 @@ describe('account measurement editor', () => {
         const opening = deferred<typeof draft>();
         openMeasurementDraft.mockReturnValueOnce(opening.promise);
         renderTabs(realm);
-        fireEvent.click(button(/riprendi misurazione/));
+        fireEvent.click(button('Inserisci misurazione'));
         endSession();
         await act(async () => { opening.resolve(draft); });
         expect(draft.close).toHaveBeenCalledOnce();
@@ -136,8 +141,39 @@ describe('account measurement editor', () => {
         const { realm, openMeasurementDraft } = fixture();
         openMeasurementDraft.mockRejectedValueOnce(new Error('locked'));
         renderTabs(realm);
-        fireEvent.click(button(/riprendi misurazione/));
+        fireEvent.click(button('Inserisci misurazione'));
         await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith(expect.stringContaining('Impossibile aprire la misurazione')));
+    });
+});
+
+describe('account measurement of the chosen day', () => {
+    const recorded = () => within(screen.getByRole('region', { name: 'Misurazioni corporee account' }));
+    const day = dayOf(today, { weight: 80.5, waist: 86, measurementTime: '07:50', kcal: 2000 });
+
+    it('shows the recorded values and offers to edit them', async () => {
+        const { realm, openMeasurementDraft } = fixture({}, { [today]: day });
+        renderTabs(realm);
+        expect(recorded().getByText('80,5 kg')).toBeDefined();
+        expect(recorded().getByText('86 cm')).toBeDefined();
+        expect(screen.getByText('Rilevata alle 07:50')).toBeDefined();
+        expect(recorded().queryByText('Collo')).toBeNull();
+        expect(screen.queryByText(/bozza|riprendi/i)).toBeNull();
+        fireEvent.click(button('Modifica'));
+        await waitFor(() => expect(openMeasurementDraft).toHaveBeenCalledExactlyOnceWith(today));
+    });
+
+    it('mentions a draft only when this account has one on the device', () => {
+        const { realm } = fixture({}, { [today]: day });
+        const key = protectedDeviceKey('draft_measurement', 'user:k_' + 'X'.repeat(43));
+        localStorage.setItem(protectedDeviceKey('draft_measurement', 'user:k_' + 'Y'.repeat(43)), 'altrui');
+        renderTabs(realm);
+        expect(button('Modifica')).toBeDefined();
+        cleanup();
+        localStorage.setItem(key, 'cifrata');
+        renderTabs(realm);
+        expect(button('Riprendi bozza')).toBeDefined();
+        expect(recorded().getByText('80,5 kg')).toBeDefined();
+        localStorage.clear();
     });
 });
 

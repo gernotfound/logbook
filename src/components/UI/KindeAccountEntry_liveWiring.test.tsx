@@ -8,7 +8,8 @@ import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentit
 import { KindeCandidateBoundaryError, observePinnedKindeFitnessAccess, readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
 import { verified, required, confirmed, B, browserWitness, REPLACEMENT_CSRF } from './KindeAccountEntryTestFixture';
-import type { KindeDiaryEntryFailure, KindeDiaryNavigation } from './KindeCandidateFitnessPanel';
+import type { KindeDiaryEntryFailure } from './KindeCandidateFitnessPanel';
+import type { KindeDiaryNavigation } from '../../lib/reloadNavigation';
 import { KindeAccountEntry } from './KindeAccountEntry';
 
 vi.mock('../../lib/auth/kindeCandidateIdentity', () => ({
@@ -44,7 +45,7 @@ vi.mock('./KindeCandidateFitnessPanel', () => ({
             data-entry-failure={initialEntryFailure ?? ''} data-startup-tab={initialNavigation?.section ?? startupTab ?? ''}
             data-nutrition-tab={initialNavigation?.nutritionTab ?? ''}>
             <button type="button" onClick={() => onNavigationChange?.({ section: 'nutrition',
-                nutritionTab: 'archive', lastDiaryTab: 'archive', trainingTab: 'session', dataTab: 'measurements' })}>Seleziona nutrizione</button>
+                nutritionTab: 'archive', lastDiaryTab: 'archive', trainingTab: 'session', dataTab: 'measurements', settings: null })}>Seleziona nutrizione</button>
             <button type="button" onClick={() => onPauseAutoOpen?.('archive')}>Simula archivio non verificato</button>
             {managementFixture.visible ? <>{management.account}{management.privacy}{management.data}</> : null}
         </div>
@@ -72,7 +73,10 @@ function renderAccount(isGuest = false) {
 }
 
 // The device already accepted an invite code; KindeInviteGate.test.tsx covers it.
-beforeEach(() => localStorage.setItem('logbook_invite_entered', 'true'));
+beforeEach(() => {
+    localStorage.setItem('logbook_invite_entered', 'true');
+    sessionStorage.clear();
+});
 
 describe('shared Kinde session → candidate account entry', () => {
     it('keeps the default public provider identity-only without a consent or fitness probe', async () => {
@@ -253,6 +257,43 @@ describe('shared Kinde session → candidate account entry', () => {
         const replacement = await screen.findByTestId('verified-fitness-realm-entry');
         expect(replacement.getAttribute('data-startup-tab')).toBe('');
         expect(replacement.getAttribute('data-nutrition-tab')).toBe('');
+    });
+
+    it('reopens the page left before a reload for the same account only, unless a shortcut asks for another', async () => {
+        const identity = { ...verified, principal: { ...verified.principal, healthConsentRevision: 1 } };
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue(identity);
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        const load = (startupTab?: string) => render(
+            <KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled autoOpenDiary startupTab={startupTab} />);
+        const page = async () => (await screen.findByTestId('verified-fitness-realm-entry')).dataset;
+        const first = load();
+        expect(await page()).toMatchObject({ startupTab: '' });
+        fireEvent.click(screen.getByRole('button', { name: 'Seleziona nutrizione' }));
+        first.unmount();
+
+        const reloaded = load();
+        expect(await page()).toMatchObject({ startupTab: 'nutrition', nutritionTab: 'archive' });
+        reloaded.unmount();
+
+        const shortcut = load('training');
+        expect(await page()).toMatchObject({ startupTab: 'training', nutritionTab: '' });
+        fireEvent.click(screen.getByRole('button', { name: 'Seleziona nutrizione' }));
+        shortcut.unmount();
+
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
+        const signedOut = load();
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
+        signedOut.unmount();
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue(identity);
+        const again = load();
+        expect(await page()).toMatchObject({ startupTab: '' });
+        fireEvent.click(screen.getByRole('button', { name: 'Seleziona nutrizione' }));
+        again.unmount();
+
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ ...identity, principal: { ...identity.principal, uid: B } });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue({ ...confirmed, principal: { ...confirmed.principal, uid: B } });
+        load();
+        expect(await page()).toMatchObject({ startupTab: '', nutritionTab: '' });
     });
 
     it('ignores appearance storage changes and follows a relevant change with a trusted session observation', async () => {
