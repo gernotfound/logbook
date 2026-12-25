@@ -59,3 +59,32 @@ test('measurements focus remains observable within a short real Chromium viewpor
   expect(bounds.top).toBeGreaterThanOrEqual(0);
   expect(bounds.bottom).toBeLessThanOrEqual(bounds.visibleHeight + 1);
 });
+
+test('Home empty charts and nutrition remain within their cards with large text', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await continueAsGuest(page);
+  await page.locator('#weekly-volume-chart-card[aria-busy="false"]').waitFor();
+  await page.locator('#volume-calories-correlation-card[aria-busy="false"]').waitFor();
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  const checks = await page.evaluate(() => {
+    const contained = (child: Element, parent: Element) => {
+      const a = child.getBoundingClientRect();
+      const b = parent.getBoundingClientRect();
+      return { label: child.className, left: a.left - b.left, right: b.right - a.right, top: a.top - b.top, bottom: b.bottom - a.bottom };
+    };
+    const nutrition = document.querySelector('.home-nutrition')!;
+    const nutritionParts = [...nutrition.querySelectorAll('.home-calorie-ring, .home-nutrition-details')].map(part => contained(part, nutrition));
+    const emptyCharts = [...document.querySelectorAll('.home-chart-canvas .home-chart-empty')].flatMap(empty =>
+      [...empty.children].map(child => contained(child, empty.parentElement!)));
+    return { nutritionParts, emptyCharts, overflow: document.documentElement.scrollWidth > innerWidth };
+  });
+  expect(checks.overflow).toBe(false);
+  expect(checks.nutritionParts).toHaveLength(2);
+  expect(checks.emptyCharts.length).toBeGreaterThan(0);
+  for (const rect of [...checks.nutritionParts, ...checks.emptyCharts]) {
+    expect(rect.left, `${rect.label} left`).toBeGreaterThanOrEqual(-1);
+    expect(rect.right, `${rect.label} right`).toBeGreaterThanOrEqual(-1);
+    expect(rect.top, `${rect.label} top`).toBeGreaterThanOrEqual(-1);
+    expect(rect.bottom, `${rect.label} bottom`).toBeGreaterThanOrEqual(-1);
+  }
+});
