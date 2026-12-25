@@ -8,7 +8,7 @@ describe('bottom navigation notice clearance', () => {
         const tokens = source('tokens.css');
         const styles = source('components.css') + '\n' + source('ui-surfaces.css');
         expect(tokens).toMatch(/--nav-height:\s*3\.25rem/);
-        expect(tokens).toMatch(/--notice-bottom:\s*calc\(var\(--nav-height\)\s*\+\s*env\(safe-area-inset-bottom,\s*0px\)\s*\+\s*0\.5rem\)/);
+        expect(tokens).toMatch(/--notice-bottom:\s*calc\(var\(--nav-occupied-height,\s*var\(--nav-height\)\s*\+\s*env\(safe-area-inset-bottom,\s*0px\)\)\s*\+\s*0\.5rem\)/);
         for (const selector of ['sync-indicator', 'sync-error-toast', 'reload-prompt-toast']) {
             const block = styles.match(new RegExp(`\\.${selector}\\s*\\{([^}]+)\\}`));
             expect(block, selector).not.toBeNull();

@@ -138,3 +138,31 @@ test('measurement date and disclosure remain readable with large text', async ({
     }
   }
 });
+
+test('fixed notices clear navigation as text size and viewport change', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await continueAsGuest(page);
+  await page.evaluate(() => {
+    for (const name of ['sync-indicator', 'sync-error-toast', 'reload-prompt-toast']) {
+      const notice = document.createElement('div');
+      notice.className = name;
+      notice.textContent = 'Avviso di prova';
+      document.body.appendChild(notice);
+    }
+  });
+  for (const size of ['100%', '200%']) {
+    await page.evaluate(value => { document.documentElement.style.fontSize = value; }, size);
+    for (const width of [320, 390, 768]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect.poll(() => page.evaluate(() => {
+        const navHeight = document.querySelector('.bottom-nav')!.getBoundingClientRect().height;
+        return parseFloat(getComputedStyle(document.body).paddingBottom) - navHeight;
+      }), { message: `body clearance: ${width}px, ${size}` }).toBeGreaterThan(0);
+      for (const name of ['sync-indicator', 'sync-error-toast', 'reload-prompt-toast']) {
+        await expect.poll(() => page.locator(`.${name}`).last().evaluate(notice =>
+          document.querySelector('.bottom-nav')!.getBoundingClientRect().top - notice.getBoundingClientRect().bottom),
+        { message: `${name}: ${width}px, ${size}` }).toBeGreaterThanOrEqual(0);
+      }
+    }
+  }
+});

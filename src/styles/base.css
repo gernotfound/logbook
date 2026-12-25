@@ -17,7 +17,7 @@ body {
     font-variant-numeric: tabular-nums;
     color: var(--text-main);
     background: var(--bg-color);
-    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 1rem) env(safe-area-inset-left, 0px);
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) calc(var(--nav-occupied-height, var(--nav-height) + env(safe-area-inset-bottom, 0px)) + 1rem) env(safe-area-inset-left, 0px);
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: contain;
 }

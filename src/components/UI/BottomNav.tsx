@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Dumbbell, Utensils, Home, Activity } from 'lucide-react';
 
 interface BottomNavProps {
@@ -9,8 +9,28 @@ interface BottomNavProps {
 /** Navigation shared by guest and account: no owner or storage dependency. */
 const BottomNav: React.FC<BottomNavProps> = React.memo(({
   activeTab, setActiveTab,
-}) => (
+}) => {
+  const navRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const root = document.documentElement;
+    const updateHeight = () => root.style.setProperty('--nav-occupied-height', `${nav.getBoundingClientRect().height}px`);
+    updateHeight();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateHeight);
+    observer?.observe(nav);
+    window.addEventListener('resize', updateHeight);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', updateHeight);
+      root.style.removeProperty('--nav-occupied-height');
+    };
+  }, []);
+
+  return (
   <nav
+    ref={navRef}
     className="bottom-nav safe-bottom"
     aria-label="Navigazione principale"
     style={{ position: 'fixed', bottom: 0, left: 0, right: 0, width: '100%', zIndex: 10000 }}
@@ -31,7 +51,8 @@ const BottomNav: React.FC<BottomNavProps> = React.memo(({
       </button>
     </div>
   </nav>
-));
+  );
+});
 
 BottomNav.displayName = 'BottomNav';
 

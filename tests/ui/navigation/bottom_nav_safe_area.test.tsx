@@ -28,7 +28,7 @@ describe('BottomNav & Safe Area Layout Conformance', () => {
     expect(bodyMatch).not.toBeNull();
     const bodyBlock = bodyMatch![1];
 
-    expect(bodyBlock).toMatch(/padding:\s*env\(safe-area-inset-top,\s*0px\).*calc\(var\(--nav-height\)\s*\+\s*env\(safe-area-inset-bottom,\s*0px\)\s*\+\s*1rem\)/);
+    expect(bodyBlock).toMatch(/padding:\s*env\(safe-area-inset-top,\s*0px\).*calc\(var\(--nav-occupied-height,\s*var\(--nav-height\)\s*\+\s*env\(safe-area-inset-bottom,\s*0px\)\)\s*\+\s*1rem\)/);
   });
 
   it('uses one deterministic icon highlight layer and clears it when the active tab changes', () => {
