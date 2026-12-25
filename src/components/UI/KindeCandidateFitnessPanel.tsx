@@ -360,6 +360,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     // arrives. Mounting stays unchanged; this only avoids a blank ready diary.
     const visibleChunkPending = phase === 'ready' && !settingsOpen && visibleChunk !== null
         && !loadedSectionChunks.has(visibleChunk);
+    const diaryChromeVisible = phase === 'ready' && !visibleChunkPending;
     const appVisible = phase === 'ready' || showSettings;
     return (
         <section id={appVisible ? 'app-container' : undefined}
@@ -389,7 +390,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                         }}>Torna alla gestione account</button>
                     )}
                     {phase === 'ready' && (
-                        <div>
+                        <div style={{ display: diaryChromeVisible ? undefined : 'none' }}>
                             <div className="kinde-candidate-app-content" inert={saving} style={{ display: settingsOpen ? 'none' : 'block' }}>
                                 <div style={{ display: section === 'home' ? 'block' : 'none' }}>
                                     <Suspense fallback={null}>
@@ -406,7 +407,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             but unmount editors on explicit archive closure. */}
                         <div id="view-training" className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione allenamento account"
                             inert={saving && trainingTab !== 'session'}
-                            style={{ display: phase === 'ready' && !settingsOpen && section === 'training' ? 'block' : 'none' }}>
+                            style={{ display: diaryChromeVisible && !settingsOpen && section === 'training' ? 'block' : 'none' }}>
                             {phase === 'ready' && <SubNav id={trainingId} label="Sotto-menu Allenamento account"
                                 items={TRAINING_TABS} value={trainingTab} onChange={setTrainingTab} />}
                             <div id={`${trainingId}-panel-session`} role="tabpanel" aria-labelledby={`${trainingId}-tab-session`}
@@ -425,7 +426,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             </>}
                         </div>
                         <div id="view-nutrition" className="kinde-candidate-app-content view-section active tracking-view" role="group" aria-label="Sezione nutrizione account" inert={saving}
-                            style={{ display: phase === 'ready' && !settingsOpen && section === 'nutrition' ? 'block' : 'none' }}>
+                            style={{ display: diaryChromeVisible && !settingsOpen && section === 'nutrition' ? 'block' : 'none' }}>
                             {phase === 'ready' && <SubNav id={nutritionId} label="Sotto-menu Nutrizione account"
                                 items={NUTRITION_TABS} value={nutritionTab} onChange={changeNutritionTab} />}
                             <div id={`${nutritionId}-panel-${lastDiaryTab}`} role="tabpanel" aria-labelledby={`${nutritionId}-tab-${lastDiaryTab}`}
@@ -448,7 +449,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             </div>}
                         </div>
                         <div id="view-data" className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione dati account" inert={saving}
-                            style={{ display: phase === 'ready' && !settingsOpen && section === 'data' ? 'block' : 'none' }}>
+                            style={{ display: diaryChromeVisible && !settingsOpen && section === 'data' ? 'block' : 'none' }}>
                             {phase === 'ready' && <SubNav id={dataId} label="Sotto-menu Dati account"
                                 items={DATA_TABS} value={dataTab} onChange={setDataTab} />}
                             {phase === 'ready' && <>
@@ -469,7 +470,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                                 style={{ display: phase === 'ready' && dataTab === 'biometry' ? 'block' : 'none' }}><Suspense fallback={null}><KindeCandidateBiometry realm={realm} isActive={!settingsOpen && section === 'data' && dataTab === 'biometry'} /><DiarySectionScrollRestore pendingScrollRef={pendingScrollRef} phase={phase} /></Suspense></div>
                         </div>
                     </>}
-                    {phase === 'ready' && <div inert={saving}><BottomNav
+                    {diaryChromeVisible && <div inert={saving}><BottomNav
                         activeTab={settingsOpen ? 'home' : section}
                         setActiveTab={selectMainSection} /></div>}
                 </>
