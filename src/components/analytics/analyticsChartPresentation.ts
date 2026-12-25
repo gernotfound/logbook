@@ -1,3 +1,4 @@
+import { formatDecimal } from '../../lib/utils/displayText';
 export const ANALYTICS_WEEK_PERIOD_OPTIONS = [
   { id: 4, label: '4 sett' },
   { id: 8, label: '8 sett' },
@@ -27,5 +28,5 @@ export function formatWeeklyVolumeTooltip(volumeKg: number, workoutCount?: numbe
 
 export function formatVolumeAxisTick(value: unknown): string {
   const numeric = Number(value);
-  return numeric >= 1000 ? `${(numeric / 1000).toFixed(1)} t` : `${numeric} kg`;
+  return numeric >= 1000 ? `${formatDecimal(numeric / 1000, 1, 1)} t` : `${numeric} kg`;
 }

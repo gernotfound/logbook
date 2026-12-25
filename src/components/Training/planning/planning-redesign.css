@@ -365,7 +365,7 @@
 }
 .planning-next-icon { display: grid; width: 3rem; height: 3rem; place-items: center; border-radius: .875rem; background: var(--primary-color); color: var(--on-primary); }
 .planning-next-session div { min-width: 0; }
-.planning-next-session span { display: block; color: var(--text-muted); font-size: var(--font-size-meta); }
+.planning-next-session div span { display: block; color: var(--text-muted); font-size: var(--font-size-meta); }
 .planning-next-session strong { display: block; margin: .125rem 0; overflow: hidden; color: var(--text-main); font-size: var(--font-size-control); text-overflow: ellipsis; white-space: nowrap; }
 
 .planning-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }

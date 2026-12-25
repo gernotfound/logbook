@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Scale } from 'lucide-react';
 import type { HomeViewState } from '../../hooks/useHomeView';
 import HomeChartLoading from './HomeChartLoading';
+import { formatDecimal } from '../../lib/utils/displayText';
 
 const WeightChart = lazy(() => import('./WeightChart'));
 
@@ -65,7 +66,7 @@ export default function HomeWeightTrendCard({ chartData, weightStats, weightPeri
                             {weightStats.recentWeeklyAverages.map(point => (
                                 <div key={point.weekStart} style={{ padding: '10px', borderRadius: '8px', background: 'var(--surface-light)', border: '1px solid var(--glass-border)' }}>
                                     <span className="text-xs home-muted">{point.label}</span>
-                                    <strong style={{ display: 'block' }}>{point.averageWeightKg.toFixed(1)} kg</strong>
+                                    <strong style={{ display: 'block' }}>{formatDecimal(point.averageWeightKg, 1, 1)} kg</strong>
                                     <span className="text-xs home-muted">{point.recordedDaysCount}/{point.daysConsidered} giorni</span>
                                 </div>
                             ))}

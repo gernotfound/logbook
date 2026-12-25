@@ -59,7 +59,7 @@ it('planning stores each target and each training-day change under its own field
     fill('Variazione grassi (%)', '-10');
     expect(average.mock.calls).toEqual([['proPerKg', '2'], ['carbsPerKg', '4'], ['fatPerKg', '1']]);
     expect(boost.mock.calls).toEqual([['proPercent', '0'], ['carbsPercent', '20'], ['fatPercent', '-10']]);
-    expect(screen.getByText('rapporto car/gra:').textContent).toBe('rapporto car/gra: 3.75');
+    expect(screen.getByText('rapporto car/gra:').textContent).toBe('rapporto car/gra: 3,75');
 });
 
 describe('supplement of the day', () => {

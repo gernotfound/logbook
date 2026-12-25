@@ -17,6 +17,6 @@ describe('shared analytics chart labels', () => {
 
   it('preserves the kg-to-ton axis threshold', () => {
     expect(formatVolumeAxisTick(999)).toBe('999 kg');
-    expect(formatVolumeAxisTick(1000)).toBe('1.0 t');
+    expect(formatVolumeAxisTick(1000)).toBe('1,0 t');
   });
 });

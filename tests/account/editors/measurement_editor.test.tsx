@@ -126,7 +126,7 @@ describe('account measurement editor', () => {
         const { realm } = fixture({ date: '2026-01-10' });
         renderTabs(realm);
         await openEditor();
-        expect(screen.getByText(/È aperta la bozza del 2026-01-10/)).toBeDefined();
+        expect(screen.getByText(/È aperta la bozza del 10\/01\/2026/)).toBeDefined();
         const date = screen.getByLabelText<HTMLInputElement>('Data della misurazione');
         expect(date.value).toBe('2026-01-10');
         expect(date.disabled).toBe(true);

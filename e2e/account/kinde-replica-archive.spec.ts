@@ -75,7 +75,7 @@ test('edits a Kinde measurement from history without replacing a draft for anoth
         await history.getByRole('button', { name: 'Apri dettaglio del 18/10/2026' }).click();
         await history.getByRole('dialog', { name: 'Dettaglio dati' }).getByRole('button', { name: 'Modifica', exact: true }).click();
         await expect(tabs.getByRole('tab', { name: 'Misurazioni' })).toHaveAttribute('aria-selected', 'true');
-        await expect(measurements.getByText(/^Bozza del 2026-10-18\./)).toBeVisible();
+        await expect(measurements.getByText(/^Bozza del 18\/10\/2026\./)).toBeVisible();
         const weight = measurements.getByLabel(/^Peso/);
         await expect(weight).toHaveValue('78');
         await weight.fill('79');
@@ -87,7 +87,7 @@ test('edits a Kinde measurement from history without replacing a draft for anoth
         await history.getByRole('button', { name: /17 ottobre 2026, 1 rilevazione/i }).click();
         await history.getByRole('button', { name: 'Opzioni' }).click();
         await history.getByRole('menuitem', { name: 'Modifica misurazione' }).click();
-        await expect(measurements.getByText(/È aperta la bozza del 2026-10-18, non del 2026-10-17/)).toBeVisible();
+        await expect(measurements.getByText(/È aperta la bozza del 18\/10\/2026, non del 17\/10\/2026/)).toBeVisible();
         await expect(weight).toHaveValue('79');
         await tabs.getByRole('tab', { name: 'Sonno' }).click();
         await expect(first.getByRole('region', { name: 'Sonno account' }).getByLabel('Data della notte')).toHaveValue(dates[0]);
@@ -96,7 +96,7 @@ test('edits a Kinde measurement from history without replacing a draft for anoth
         await measurements.getByRole('button', { name: 'Chiudi e conserva bozza' }).click();
         await expect(measurements.getByLabel('Data della misurazione')).toHaveValue(dates[0]);
         await measurements.getByRole('button', { name: 'Modifica o riprendi misurazione' }).click();
-        await expect(measurements.getByText(/^Bozza del 2026-10-18\./)).toBeVisible();
+        await expect(measurements.getByText(/^Bozza del 18\/10\/2026\./)).toBeVisible();
         await expect(weight).toHaveValue('79');
         expect(receipts()).toBe(before);
         expect(firstCommitStatuses).toEqual([]);

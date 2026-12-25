@@ -6,6 +6,7 @@ import { formatDuration } from '../../../lib/utils/duration';
 import { WorkoutReportContent } from './WorkoutReportContent';
 import type { WorkoutSession, Exercise, UserData } from '../../../types';
 import { useDialogStore } from '../../../store/useDialogStore';
+import { countLabel } from '../../../lib/utils/displayText';
 
 interface WorkoutReportViewProps {
     workout: WorkoutSession;
@@ -133,7 +134,7 @@ export const WorkoutReportView: React.FC<WorkoutReportViewProps> = ({
                             </span>
                             <span style={{ fontSize: 'var(--font-size-micro)', background: 'var(--surface-light)', padding: '4px 8px', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                                 <Layers size={12} />
-                                {workout.exercises?.length || 0} Esercizi
+                                {countLabel(workout.exercises?.length || 0, 'esercizio', 'esercizi')}
                             </span>
                         </div>
                         <button 

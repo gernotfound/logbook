@@ -17,6 +17,7 @@ import { useAnalyticsWorker } from '../../hooks/useAnalyticsWorker';
 import { ANALYTICS_WEEK_PERIOD_OPTIONS, formatWeeklyVolumeTooltip, formatWeekIntervalTooltip, formatVolumeAxisTick } from './analyticsChartPresentation';
 import type { WorkoutSession, Exercise } from '../../types';
 import type { WeeklyVolumePoint, WeeklyVolumeStats } from '../../lib/calc/analytics';
+import { formatDecimal } from '../../lib/utils/displayText';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
 
@@ -174,7 +175,7 @@ export default function WeeklyVolumeChart({
           {!isCalculating && !calcError && stats.hasData && <div className="analytics-stat-line">
             <span>Attuale: <strong>{stats.currentWeekVolumeKg.toLocaleString('it-IT')} kg</strong></span>
             <span>Media: <strong>{stats.avgWeeklyVolumeKg.toLocaleString('it-IT')} kg</strong></span>
-            {stats.percentageChange !== null && <span className="analytics-change">{stats.percentageChange > 0 ? '+' : ''}{stats.percentageChange.toFixed(1)}%</span>}
+            {stats.percentageChange !== null && <span className="analytics-change">{stats.percentageChange > 0 ? '+' : ''}{formatDecimal(stats.percentageChange, 1, 1)}%</span>}
           </div>}
         </div>
         <div className="chart-period-control" role="group" aria-label="Periodo del volume di allenamento">

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { computeReadinessTrends } from '../../../lib/calc/analytics';
 import type { WorkoutSession } from '../../../types';
+import { countLabel, formatDecimal } from '../../../lib/utils/displayText';
 
 const labels = {
     energy: 'Energia',
@@ -23,7 +24,7 @@ export default function ReadinessTrendCard({ history }: { history: WorkoutSessio
                 <div>
                     <h2 id="readiness-trends-title">Trend readiness</h2>
                     <p className="text-sm home-muted" style={{ margin: '4px 0 0' }}>
-                        Ultimi {stats.sessionsWithReadiness} check-in readiness. Le dimensioni restano separate e non vengono combinate in un punteggio unico.
+                        {stats.sessionsWithReadiness === 1 ? 'Ultimo check-in' : `Ultimi ${stats.sessionsWithReadiness} check-in`} readiness. Le dimensioni restano separate e non vengono combinate in un punteggio unico.
                     </p>
                 </div>
             </div>
@@ -37,12 +38,12 @@ export default function ReadinessTrendCard({ history }: { history: WorkoutSessio
                         <div key={key} style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--glass-border)', background: 'var(--surface-light)' }}>
                             <dt className="text-sm home-muted">{label}</dt>
                             <dd style={{ margin: '4px 0 0', fontSize: 'var(--font-size-display-sm)', fontWeight: 700 }}>
-                                {value.latest === null ? '—' : `${value.latest.toFixed(1)}/5`}
+                                {value.latest === null ? '—' : `${formatDecimal(value.latest, 1, 1)}/5`}
                             </dd>
                             <span className="text-xs home-muted">
-                                Media {value.average === null ? '—' : value.average.toFixed(1)}
-                                {value.deltaFromPrevious !== null ? ` · Δ ultima/precedente ${value.deltaFromPrevious > 0 ? '+' : ''}${value.deltaFromPrevious.toFixed(1)}` : ''}
-                                {' · '}{value.count} valori
+                                Media {value.average === null ? '—' : formatDecimal(value.average, 1, 1)}
+                                {value.deltaFromPrevious !== null ? ` · Δ ultima/precedente ${value.deltaFromPrevious > 0 ? '+' : ''}${formatDecimal(value.deltaFromPrevious, 1, 1)}` : ''}
+                                {' · '}{countLabel(value.count, 'valore', 'valori')}
                             </span>
                         </div>
                     ))}

@@ -5,6 +5,7 @@ import { getMuscleName } from '../../../lib/calc/muscleNames';
 import { getCycleStrategyLabel } from '../../../lib/trainingCycleStrategy';
 import type { WorkoutSession } from '../../../types';
 import { WorkoutExerciseComparisons } from './WorkoutExerciseComparisons';
+import { formatDecimal } from '../../../lib/utils/displayText';
 
 interface WorkoutReportContentProps {
     workout: WorkoutSession;
@@ -13,8 +14,8 @@ interface WorkoutReportContentProps {
 }
 
 const formatKg = (val: number) => {
-    if (val >= 1000) return `${(val / 1000).toFixed(2)} t`;
-    return `${val.toFixed(1).replace(/\.0$/, '')} kg`;
+    if (val >= 1000) return `${formatDecimal(val / 1000, 2)} t`;
+    return `${formatDecimal(val, 0, 1)} kg`;
 };
 
 export function WorkoutReportContent({ workout, report, titleId }: WorkoutReportContentProps) {

@@ -80,7 +80,7 @@ describe('analytics chart failure isolation', () => {
       .mockRejectedValueOnce(new Error('Worker and fallback failed'));
     render(<VolumeCaloriesCorrelationChart />);
     await screen.findByText(/Associazione positiva forte osservata/);
-    expect(screen.getByText('r = +0.87')).toBeDefined();
+    expect(screen.getByText('r = +0,87')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: '4 sett' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Impossibile aggiornare'));
     expect(screen.queryByText(/Associazione positiva forte osservata/)).toBeNull();
@@ -119,7 +119,7 @@ describe('analytics chart failure isolation', () => {
 
     expect(screen.getByRole('status').textContent).toContain('Aggiornamento grafico');
     expect(screen.queryByText(/Associazione positiva forte osservata/)).toBeNull();
-    expect(screen.queryByText('r = +0.87')).toBeNull();
+    expect(screen.queryByText('r = +0,87')).toBeNull();
     await act(async () => { resolveCalculation(validCorrelationResult); });
     expect(await screen.findByText(/Associazione positiva forte osservata/)).toBeDefined();
   });

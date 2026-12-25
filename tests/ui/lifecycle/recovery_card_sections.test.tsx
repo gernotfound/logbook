@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import RecoveryBentoCard from '../../../src/components/Home/widgets/RecoveryBentoCard';
+import { getPainMuscleColors } from '../../../src/lib/calc/muscleMapPresentation';
 import { getMuscleName } from '../../../src/lib/calc/muscleNames';
 import { searchMuscles } from '../../../src/lib/calc/workoutMuscleSearch';
 
@@ -15,7 +16,7 @@ describe('recovery card extracted controls', () => {
             activePains={[muscle.id]} painColors={{}} onTogglePain={onTogglePain}
         />);
 
-        const toggle = screen.getByRole('button', { name: '1 dolori attivi' });
+        const toggle = screen.getByRole('button', { name: '1 dolore attivo' });
         const panelId = toggle.getAttribute('aria-controls');
         expect(panelId).toBeTruthy();
         const panel = document.getElementById(panelId!);
@@ -29,6 +30,17 @@ describe('recovery card extracted controls', () => {
         const remove = screen.getByRole('button', { name: `Rimuovi dolore ${getMuscleName(muscle.id)}` });
         fireEvent.click(remove);
         expect(onTogglePain).toHaveBeenCalledExactlyOnceWith(muscle.id);
+    });
+
+    it('names the muscles it colors, without the parts of a painful group', () => {
+        const props = { painColors: {}, onTogglePain: vi.fn() };
+        const view = render(<RecoveryBentoCard {...props} activePains={[]} />);
+        expect(screen.getByText('Nessun muscolo evidenziato.')).toBeDefined();
+        view.rerender(<RecoveryBentoCard {...props} activePains={[]} muscleColors={{ biceps: 'var(--muscle-recent)' }} />);
+        expect(screen.queryByText('Nessun muscolo evidenziato.')).toBeNull();
+        expect(screen.getByText(`Evidenziati: ${getMuscleName('biceps')}.`)).toBeDefined();
+        view.rerender(<RecoveryBentoCard {...props} activePains={['chest']} painColors={getPainMuscleColors(['chest'])} />);
+        expect(screen.getByText(`Evidenziati: ${getMuscleName('chest')}.`)).toBeDefined();
     });
 
     it('preserves search during same-state rerenders but clears it when all pains disappear', () => {

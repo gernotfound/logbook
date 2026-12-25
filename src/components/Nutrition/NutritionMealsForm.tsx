@@ -69,7 +69,7 @@ export function NutritionMealsForm({
                     <h2 className={`tracking-heading ${isDayOn === true ? 'tracking-accent' : ''}`}>
                         {isDayOn === true ? 'Giorno ON' : isDayOn === false ? 'Giorno OFF' : 'Giorno non specificato'}
                     </h2>
-                    <div className="tracking-row" role="group" aria-label="Tipo di giornata">
+                    <div className="tracking-row tracking-day-type" role="group" aria-label="Tipo di giornata">
                         {([
                             { label: 'ON', value: true },
                             { label: 'OFF', value: false },

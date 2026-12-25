@@ -3,6 +3,7 @@ import MuscleModel from '../../Training/MuscleModel';
 import { Activity, ChevronDown } from 'lucide-react';
 import { RecoveryPainSearch } from './RecoveryPainSearch';
 import { RecoveryPainBadges } from './RecoveryPainBadges';
+import { countLabel } from '../../../lib/utils/displayText';
 
 interface RecoveryBentoCardProps {
     activePains: string[];
@@ -44,7 +45,7 @@ const RecoveryBentoCardContent: React.FC<RecoveryBentoCardProps> = ({ activePain
                         transition: 'all 0.2s ease'
                     }}
                 >
-                    {activePains.length > 0 ? `${activePains.length} dolori attivi` : '0 dolori attivi'}
+                    {countLabel(activePains.length, 'dolore attivo', 'dolori attivi')}
                     {activePains.length > 0 && (
                         <ChevronDown 
                             size={14} 

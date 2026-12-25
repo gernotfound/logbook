@@ -1,6 +1,7 @@
 import React from 'react';
 import { Play, CheckCircle2, Dumbbell } from 'lucide-react';
 import type { WorkoutSession } from '../../../types';
+import { countLabel } from '../../../lib/utils/displayText';
 
 interface HomeWorkoutWidgetProps {
     isRestDay?: boolean;
@@ -25,7 +26,7 @@ const HomeWorkoutWidget: React.FC<HomeWorkoutWidgetProps> = ({
             </div>
             <div>
                 <h3>{inProgress ? activeWorkout.routineName || 'Allenamento libero' : completed ? 'Allenamento completato' : 'Pronto ad allenarti?'}</h3>
-                <p className="text-sm home-muted">{inProgress ? `Sessione in corso · ${activeWorkout.exercises.length} esercizi` : completed ? `${todaysWorkout.routineName || 'Sessione'} · ${todaysWorkout.exercises.length} esercizi` : 'Nessun allenamento registrato oggi.'}</p>
+                <p className="text-sm home-muted">{inProgress ? `Sessione in corso · ${countLabel(activeWorkout.exercises.length, 'esercizio', 'esercizi')}` : completed ? `${todaysWorkout.routineName || 'Sessione'} · ${countLabel(todaysWorkout.exercises.length, 'esercizio', 'esercizi')}` : 'Nessun allenamento registrato oggi.'}</p>
             </div>
             <button
                 className={completed ? 'btn btn-secondary' : 'btn btn-primary'}

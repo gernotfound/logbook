@@ -176,6 +176,9 @@ const TrainingSession = ({ onNavigateToHistory, onNavigateToPlanning, isActive =
         }
         wasStartedRef.current = isStarted;
     }, [activeWorkout?.globalStartTime]);
+    useEffect(() => {
+        if (pendingEndTime !== null) window.scrollTo({ top: 0, behavior: 'instant' });
+    }, [pendingEndTime]);
     const handleCloseReport = useCallback(() => {
         setReportWorkout(null);
         window.dispatchEvent(new CustomEvent('app:navigate', { detail: 'home' }));

@@ -54,7 +54,7 @@ describe('Kinde candidate sleep UI', () => {
         await waitFor(() => expect(screen.getByLabelText('Ore di sonno totali')).toBeDefined());
         rerender(<KindeCandidateSleep realm={realm} chosenDate="2026-11-19" onChooseDate={onChooseDate} />);
         expect(screen.getByLabelText('Data della notte')).toHaveProperty('value', '2026-11-20');
-        expect(screen.getByText(/È aperta la bozza del 2026-11-20, non del 2026-11-19/)).toBeDefined();
+        expect(screen.getByText(/È aperta la bozza del 20\/11\/2026, non del 19\/11\/2026/)).toBeDefined();
         fireEvent.click(screen.getByRole('button', { name: 'Chiudi e conserva bozza' }));
         expect(screen.getByLabelText('Data della notte')).toHaveProperty('value', '2026-11-19');
         expect(draft.close).toHaveBeenCalledOnce();

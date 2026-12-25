@@ -17,13 +17,13 @@ describe('Home biometry: most recently recorded weight', () => {
         });
 
         const value = container.querySelector('.home-biometry dt + dd');
-        expect(value?.textContent).toContain('78.4 kg');
+        expect(value?.textContent).toContain('78,4 kg');
         const period = within(screen.getByRole('group', { name: 'Periodo del peso corporeo' }));
         expect(period.getByRole('button', { name: '1 sett' }).getAttribute('aria-pressed')).toBe('true');
         fireEvent.click(period.getByRole('button', { name: '1 mese' }));
-        expect(value?.textContent).toContain('78.4 kg');
+        expect(value?.textContent).toContain('78,4 kg');
         fireEvent.click(period.getByRole('button', { name: '1 sett' }));
-        expect(value?.textContent).toContain('78.4 kg');
+        expect(value?.textContent).toContain('78,4 kg');
     });
 
     it('keeps the empty value when no valid weight measurement is recorded', () => {
