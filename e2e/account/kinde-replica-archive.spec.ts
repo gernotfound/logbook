@@ -111,6 +111,9 @@ test('edits a Kinde measurement from history without replacing a draft for anoth
         expect(data?.[dates[1]]?.weight).toBe(79);
 
         await tabs.getByRole('tab', { name: 'Storico' }).click();
+        // The page keeps the day chosen before the save.
+        await expect(history.getByRole('button', { name: 'Apri dettaglio del 17/10/2026' })).toBeVisible();
+        await history.getByRole('button', { name: /18 ottobre 2026, 1 rilevazione/i }).click();
         await history.getByRole('button', { name: 'Apri dettaglio del 18/10/2026' }).click();
         await first.getByRole('dialog', { name: 'Dettaglio dati' }).getByRole('button', { name: 'Modifica', exact: true }).click();
         await expect(weight).toHaveValue('79');

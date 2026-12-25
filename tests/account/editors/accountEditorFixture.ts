@@ -27,6 +27,9 @@ export function accountRealm(data: Partial<UserData>, methods: Record<string, un
     return { realm, submit, endSession: () => { current = false; } };
 }
 
+/** The same page after a save made elsewhere in the diary: a new verified copy, the same data. */
+export const afterSave = (realm: Realm) => ({ ...realm, state: structuredClone(realm.state) }) as Realm;
+
 /** A stored day with only the fields relevant to the test. */
 export const dayOf = (date: string, fields: Partial<NutritionDay>): NutritionDay =>
     ({ date, kcal: 0, carbs: 0, pro: 0, fat: 0, ...fields });

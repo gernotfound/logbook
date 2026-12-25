@@ -14,9 +14,12 @@ export function KindeOnlineEditor<Draft extends { close: () => void; discard: ()
     View: ComponentType<{ realm: Realm; snapshot: Snapshot; draft: Draft; save: (commit?: (realm: Realm, draft: Draft) => Promise<DraftSave>) => Promise<DraftSave>; discard: () => void }>;
     label: string;
 }) {
-    const { entry, failed, reopen, save, discard } = useKindeOnlineEditor({ realm, snapshot, open, saveDraft });
-    if (!entry) return failed
+    const { entry, closing, failed, reopen, save, discard } = useKindeOnlineEditor({ realm, snapshot, open, saveDraft });
+    const visible = entry ?? closing;
+    if (!visible) return failed
         ? <p role="alert">Impossibile aprire {label}. La bozza esistente è conservata. <button type="button" className="btn" onClick={reopen}>Riprova</button></p>
         : <p role="status">Apertura in corso…</p>;
-    return <View realm={realm} snapshot={snapshot} draft={entry.draft} save={save} discard={() => { void discard(); }} />;
+    return <div key={visible.id} inert={!entry} aria-busy={!entry}>
+        <View realm={realm} snapshot={visible.snapshot} draft={visible.draft} save={save} discard={() => { void discard(); }} />
+    </div>;
 }

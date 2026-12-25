@@ -73,10 +73,15 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
         },
     });
 
+    const pending = (draft: { ready: boolean; failed: boolean }) => !draft.ready && !draft.failed;
+    const opening = !!snapshot && isActive && (((tab === 'meals' || tab === 'archive') && pending(customFood))
+        || (tab === 'meals' && pending(portion)) || (tab === 'supplements' && pending(supplementDraft)));
+    // Every save opens the drafts again: a page already shown stays there, not editable, until they are ready.
+    const [shownTab, setShownTab] = useState<typeof tab | null>(null);
+    if (snapshot && isActive && !opening && shownTab !== tab) setShownTab(tab);
+
     if (!snapshot) return null;
-    if (isActive && (tab === 'meals' || tab === 'archive') && !customFood.ready && !customFood.failed) return <p role="status">Apertura in corso…</p>;
-    if (isActive && tab === 'meals' && !portion.ready && !portion.failed) return <p role="status">Apertura in corso…</p>;
-    if (isActive && tab === 'supplements' && !supplementDraft.ready && !supplementDraft.failed) return <p role="status">Apertura in corso…</p>;
+    if (opening && shownTab !== tab) return <p role="status">Apertura in corso…</p>;
     const portionStatus = tab === 'meals' && <>
         {portion.failed && <p role="alert">Impossibile aprire la bozza porzione. <button type="button" className="btn" onClick={portion.reopen}>Riprova</button></p>}
         {portion.active && !portion.stale && <div>
@@ -94,7 +99,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
         </div>}
     </>;
     return (
-        <div key={tab} className="nutrition-sub-view active">
+        <div key={tab} className="nutrition-sub-view active" inert={opening} aria-busy={opening}>
                 {foodStatus}
                 {portionStatus}
                 {tab === 'meals' && <NutritionMealsForm hook={{

@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { AccountDataDateNavigation } from './AccountDataDateNavigation';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
+import { useKindeSnapshotEditor } from '../../hooks/useKindeSnapshotEditor';
 import { useLocalToday } from '../../hooks/useLocalToday';
 import { captureActivitySteps } from '../../lib/activity';
 import { computeWeeklyActivitySeries, computeWeeklyTrainingActivityContext } from '../../lib/calc/analytics';
@@ -35,18 +36,20 @@ function ActivityDay({ realm, data, date, today, select }: {
     today: string;
     select: (date: string) => void;
 }) {
-    const active = useRef<Editor | null>(null);
-    const [locked, setLocked] = useState<Editor | null>(null);
+    // Held at once, before the render, and only for the data it was claimed on: a save frees it.
+    const active = useRef<{ editor: Editor; data: UserData } | null>(null);
+    const held = () => active.current?.data === data;
+    const [locked, setLocked] = useKindeSnapshotEditor<Editor>(realm.state);
     const access = (editor: Editor): ActivityEditorAccess => ({
         disabled: !date || date > today || (locked !== null && locked !== editor),
         claim: () => {
-            if (!date || date > today || active.current !== null) return false;
-            active.current = editor;
+            if (!date || date > today || held()) return false;
+            active.current = { editor, data };
             setLocked(editor);
             return true;
         },
         release: () => {
-            if (active.current !== editor) return;
+            if (active.current?.editor !== editor) return;
             active.current = null;
             setLocked(null);
         },
@@ -68,7 +71,7 @@ function ActivityDay({ realm, data, date, today, select }: {
             <div className="activity-view data-page-grid">
                 <AccountDataDateNavigation date={date} today={today} label="Navigazione data attività"
                     inputLabel="Giorno attività" disabled={locked !== null}
-                    onChange={value => { if (active.current === null) select(value); }} />
+                    onChange={value => { if (!held()) select(value); }} />
                 <ActivityOverview {...overview} />
                 <KindeCandidateSteps realm={realm} date={date} saved={captureActivitySteps(day)} access={access('steps')} />
                 <KindeCandidateCardio realm={realm} date={date} sessions={day?.cardioSessions} access={access('cardio')} />

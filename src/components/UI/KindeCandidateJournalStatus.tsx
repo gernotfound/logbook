@@ -18,6 +18,11 @@ export function KindeCandidateJournalStatus({ state, onRetry }: { state: State; 
         return () => window.clearTimeout(timer);
     }, [attempt]);
 
+    if (state.phase === 'ready' && state.saving) {
+        return <div className="sync-indicator" role="status">
+            <div className="sync-indicator-spinner" aria-hidden="true" /><span>Salvataggio in corso…</span>
+        </div>;
+    }
     if (state.phase === 'opening' && state.saving) {
         return <div className="kinde-diary-loading" role="status">Salvataggio in corso…</div>;
     }

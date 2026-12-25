@@ -131,7 +131,8 @@ export function useNutritionPlanningEditor(source: Source, showAlert: (message: 
             // A superseded Auth epoch must not clear the next session's edits or status.
             if (!isCurrent(witness)) return;
             if (draftRevision.current === revisionAtSubmit) {
-                setLocalPlanning(null);
+                // A device draft is replaced as a whole after the save: its form keeps the saved values until then.
+                if (!source.draft) setLocalPlanning(null);
                 setSave({ witness, status: result === 'local-pending' ? result : 'idle' });
             } else {
                 setSave({ witness, status: 'unsaved' });
