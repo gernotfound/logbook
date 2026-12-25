@@ -114,17 +114,17 @@ L'editor Kinde degli esercizi personali applica lo stesso contratto a
 confronta i campi modificabili di partenza e ricontrolla l'unicità del
 nome. Una bozza di scheda e una bozza di esercizio possono coesistere.
 In Protocollo 4 gli editor di schede, esercizi e cicli mostrano i campi
-verificati quando la base è cambiata. Una nuova modifica preserva la
-bozza precedente come prova cifrata non portabile. Dopo una cancellazione
-solo un nuovo input può creare un elemento con un nuovo ID.
+verificati quando la base è cambiata. L'input in conflitto confermato si
+scarta in silenzio secondo il [contratto P4](account-online-sync.md); restano
+gli input compatibili e i tentativi senza esito.
+Dopo una cancellazione solo un nuovo input può creare un elemento con un nuovo ID.
 
 Il candidato Kinde conserva l'editor dei cicli in `draft_training_cycle`.
 Ogni modifica, compresi i campi data derivati, viene scritta come una sola
 copia cifrata prima di aggiornare il form. Update e reload verificano la
 copia osservata. L'upsert del ciclo confronta la versione osservata e
 ricontrolla le schede collegate nel commit dell'intento. Crea e seleziona il
-primo ciclo atomicamente se l'archivio resta vuoto. Una bozza la cui
-origine è cambiata o è stata eliminata resta consultabile per verifica.
+primo ciclo atomicamente se l'archivio resta vuoto.
 
 **MUST (CRITICAL, recupero check-in/fine allenamento, ospite):** le copie sincrone `draft:pre-session:<workoutId>` e `draft:post-session:<workoutId>` si usano soltanto per il workout del loro nome. Bootstrap dei componenti, edit, flush di update/reload, avvio, finalizzazione e cleanup verificano la sessione e la copia osservata prima di usarla o sostituirla; una copia illeggibile resta intatta. Nell'account le stesse fasi stanno in `draft:active-workout`. Una mutazione di business già durabile e la successiva pulizia device sono risultati distinti.
 
@@ -164,10 +164,8 @@ agire di nuovo. Un salvataggio confermato lascia il tombstone datato.
 La bozza cardio è recuperabile per giorno e contiene l'identità della
 sessione osservata. Il Protocollo 4 mostra la sessione verificata quando
 la base della bozza è cambiata. Una sessione eliminata può essere seguita
-da una nuova sessione con un nuovo ID e solo dopo un nuovo input. Il
-precedente tentativo di modifica resta nel recupero cifrato, anche dopo
-un salvataggio confermato. Il commit ricontrolla la sessione e la bozza
-osservate.
+da una nuova sessione con un nuovo ID e solo dopo un nuovo input.
+Il commit ricontrolla la sessione e la bozza osservate.
 
 **MUST (annullamento in UI):** la vista Misurazioni può uscire dalla modifica e navigare allo Storico solo quando `draft.clear()` conferma la pulizia della copia device; un errore o un esito `false` conservano il form e la bozza persistente, senza segnalare falsamente l'annullamento.
 
@@ -191,10 +189,11 @@ Il candidato Kinde conserva `draft:history-workout` sotto un Web Lock
 proprio, separato da `draft:active-workout`. Il commit aggiorna la sola
 seduta dello storico se lo snapshot originale coincide ancora nella
 transazione. Il Protocollo 4 riapre la seduta verificata dopo una modifica
-della base. Il nuovo edit mantiene la bozza precedente come prova cifrata.
+della base. L'input in conflitto confermato si
+scarta in silenzio secondo il [contratto P4](account-online-sync.md); restano
+gli input compatibili e i tentativi senza esito.
 Una seduta eliminata non può essere ripubblicata. L’editor può aprire
-un’altra seduta esistente, mantenendo la bozza precedente se viene scritta
-una nuova modifica.
+un’altra seduta esistente.
 La chiusura o la pulizia della bozza dello storico lascia intatta la
 seduta attiva, insieme al suo cronometro.
 
