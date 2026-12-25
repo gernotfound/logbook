@@ -84,11 +84,14 @@ describe('Kinde account navigation', () => {
     it('does not paint the blocking diary splash while a section chunk is still loading', async () => {
         render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
         await screen.findByRole('navigation', { name: 'Navigazione principale' });
-        expect(document.querySelector('.brand-loading-screen')).toBeNull();
+        // The existing archive wait may remain until Home arrives; it must be the
+        // same screen already used for verification, not a second splash stacked
+        // from hidden Suspense fallbacks.
+        expect(screen.queryAllByRole('status', { name: 'Verifica dell’archivio in corso' }).length).toBeLessThanOrEqual(1);
         expect(screen.queryByRole('status', { name: 'Caricamento del diario' })).toBeNull();
-        expect(screen.queryByRole('status', { name: 'Verifica dell’archivio in corso' })).toBeNull();
         await waitForReadyDiary();
         expect(document.querySelector('.brand-loading-screen')).toBeNull();
+        expect(screen.queryByRole('status', { name: 'Verifica dell’archivio in corso' })).toBeNull();
     });
 
     it('honors the initial PWA shortcut only after archive verification', async () => {

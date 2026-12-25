@@ -45,19 +45,20 @@ const KindeCandidateTrainingCycles = lazy(async () => ({ default: (await loadKin
 const KindeCandidateRoutines = lazy(async () => ({ default: (await loadKindeCandidateRoutines()).KindeCandidateRoutines }));
 const KindeCandidateExercises = lazy(async () => ({ default: (await loadKindeCandidateExercises()).KindeCandidateExercises }));
 
-const ACCOUNT_SECTION_PRELOAD_ORDER = [
-    loadKindeCandidateHome,
-    loadKindeCandidateTrainingCycles,
-    loadKindeCandidateRoutines,
-    loadKindeCandidateExercises,
-    loadKindeCandidateTrainingHistory,
-    loadKindeCandidateNutritionMeals,
-    loadKindeCandidateNutritionPlanning,
-    loadKindeCandidateMeasurements,
-    loadKindeCandidateSleep,
-    loadKindeCandidateActivity,
-    loadKindeCandidateBiometry,
-] as const;
+const ACCOUNT_SECTION_LOADERS = {
+    home: loadKindeCandidateHome,
+    'training-planning': loadKindeCandidateTrainingCycles,
+    'training-routines': loadKindeCandidateRoutines,
+    'training-exercises': loadKindeCandidateExercises,
+    'training-history': loadKindeCandidateTrainingHistory,
+    'nutrition-meals': loadKindeCandidateNutritionMeals,
+    'nutrition-planning': loadKindeCandidateNutritionPlanning,
+    'data-measurements': loadKindeCandidateMeasurements,
+    'data-sleep': loadKindeCandidateSleep,
+    'data-activity': loadKindeCandidateActivity,
+    'data-biometry': loadKindeCandidateBiometry,
+} as const;
+type AccountSectionChunk = keyof typeof ACCOUNT_SECTION_LOADERS;
 
 /** Re-applies a pending section scroll after the lazy chunk actually commits. */
 function DiarySectionScrollRestore({ pendingScrollRef, phase }: {
@@ -92,6 +93,27 @@ const DATA_TABS = [
     { id: 'biometry', label: 'Biometria' },
     { id: 'history', label: 'Storico' },
 ] as const;
+
+function visibleAccountSectionChunk(
+    section: Section,
+    trainingTab: typeof TRAINING_TABS[number]['id'],
+    nutritionTab: NutritionSubTab,
+    dataTab: typeof DATA_TABS[number]['id'],
+): AccountSectionChunk | null {
+    if (section === 'home') return 'home';
+    if (section === 'training') {
+        if (trainingTab === 'planning') return 'training-planning';
+        if (trainingTab === 'routines') return 'training-routines';
+        if (trainingTab === 'exercises') return 'training-exercises';
+        if (trainingTab === 'history') return 'training-history';
+        return null;
+    }
+    if (section === 'nutrition') return nutritionTab === 'planning' ? 'nutrition-planning' : 'nutrition-meals';
+    if (dataTab === 'sleep') return 'data-sleep';
+    if (dataTab === 'activity') return 'data-activity';
+    if (dataTab === 'biometry') return 'data-biometry';
+    return 'data-measurements';
+}
 
 export type KindeDiaryEntryFailure = 'rate-limited' | 'archive';
 
@@ -132,6 +154,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     const [nutritionTab, setNutritionTab] = useState<NutritionSubTab>(initialNavigation?.nutritionTab ?? 'meals');
     const [lastDiaryTab, setLastDiaryTab] = useState<Exclude<NutritionSubTab, 'planning'>>(initialNavigation?.lastDiaryTab ?? 'meals');
     const [dataTab, setDataTab] = useState<typeof DATA_TABS[number]['id']>(initialNavigation?.dataTab ?? 'measurements');
+    const [loadedSectionChunks, setLoadedSectionChunks] = useState<ReadonlySet<AccountSectionChunk>>(() => new Set());
     const [measurementDate, setMeasurementDate] = useState<string | null>(null);
     const [sleepDate, setSleepDate] = useState<string | null>(null);
     const trainingId = useId();
@@ -211,7 +234,22 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     useEffect(() => {
         // Warm the split section modules during the existing diary wait. Mounting
         // still happens together after readiness; this only fetches code.
-        void Promise.all(ACCOUNT_SECTION_PRELOAD_ORDER.map(load => load())).catch(() => undefined);
+        let cancelled = false;
+        const markLoaded = (chunk: AccountSectionChunk) => {
+            if (cancelled) return;
+            setLoadedSectionChunks(previous => {
+                if (previous.has(chunk)) return previous;
+                const next = new Set(previous);
+                next.add(chunk);
+                return next;
+            });
+        };
+        for (const [chunk, load] of Object.entries(ACCOUNT_SECTION_LOADERS) as [AccountSectionChunk, () => Promise<unknown>][]) {
+            // A failed preload still marks the chunk settled so the mounted lazy
+            // boundary can surface the error instead of waiting forever.
+            void load().then(() => markLoaded(chunk), () => markLoaded(chunk));
+        }
+        return () => { cancelled = true; };
     }, []);
     const workoutBlocked = (phase === 'closed' && !startingAutomatically) || phase === 'unavailable' || phase === 'refresh-required';
     const latestRealm = useRef(realm);
@@ -317,6 +355,11 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
         run(openRealm);
     }, [onResumeAutoOpen, suspendRealm, openRealm, run]);
 
+    const visibleChunk = visibleAccountSectionChunk(section, trainingTab, nutritionTab, dataTab);
+    // Keep the existing archive wait on screen until the visible section chunk
+    // arrives. Mounting stays unchanged; this only avoids a blank ready diary.
+    const visibleChunkPending = phase === 'ready' && !settingsOpen && visibleChunk !== null
+        && !loadedSectionChunks.has(visibleChunk);
     const appVisible = phase === 'ready' || showSettings;
     return (
         <section id={appVisible ? 'app-container' : undefined}
@@ -331,7 +374,9 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                 </div>)
             ) : (
                 <>
-                    {phase === 'opening' && !realm.state.saving && (autoOpenDiary ? <KindeDiaryLoading /> : <BrandLoadingScreen variant="content" label="Verifica dell’archivio in corso" />)}
+                    {(phase === 'opening' && !realm.state.saving) || visibleChunkPending
+                        ? (autoOpenDiary ? <KindeDiaryLoading /> : <BrandLoadingScreen variant="content" label="Verifica dell’archivio in corso" />)
+                        : null}
                     {phase === 'suspended' && (autoOpenDiary ? <KindeDiaryLoading /> : <button type="button" className="btn btn-primary"
                         disabled={session.busy} onClick={retryDiary}>Riapri il diario</button>)}
                     <KindeCandidateJournalStatus state={realm.state} onRetry={() => run(realm.recheck)} />
