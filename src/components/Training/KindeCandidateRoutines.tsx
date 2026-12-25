@@ -1,6 +1,7 @@
 import { useRef, useState, type MouseEvent } from 'react';
 import { Plus } from 'lucide-react';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
+import { useKindeSnapshotEditor } from '../../hooks/useKindeSnapshotEditor';
 import type { KindeRoutineDraft } from '../../lib/auth/kindeCandidateRoutineDraft';
 import { generateId } from '../../lib/utils/date';
 import { buildRoutineDuplicateOperation } from '../../lib/routineSaveIntent';
@@ -16,7 +17,7 @@ export function KindeCandidateRoutines({ realm }: { realm: Realm }) {
     const [expandedRoutineId, setExpandedRoutineId] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
     const operationInFlight = useRef(false);
-    const [editing, setEditing] = useState<{ draft: KindeRoutineDraft; isCurrent: () => boolean } | null>(null);
+    const [editing, setEditing] = useKindeSnapshotEditor<{ draft: KindeRoutineDraft; isCurrent: () => boolean }>(realm.state);
     const [opening, setOpening] = useState(false);
     const showConfirm = useDialogStore(state => state.showConfirm);
     const showAlert = useDialogStore(state => state.showAlert);

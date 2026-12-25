@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { KindeDraftDiscarded } from '../../lib/auth/kindeCandidateCatalogDraft';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
+import { useKindeSnapshotEditor } from '../../hooks/useKindeSnapshotEditor';
 import { ActivityCardioSection, type ActivityCardioProps } from './activity/ActivityCardioSection';
 import type { ActivityEditorAccess } from './KindeCandidateActivity';
 import { EMPTY_CARDIO_DRAFT, prepareCardioSessionFields } from '../../lib/activityCardioForm';
@@ -17,7 +18,7 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
     sessions?: CardioSession[];
     access: ActivityEditorAccess;
 }) {
-    const [editor, setEditor] = useState<Editor | null>(null);
+    const [editor, setEditor] = useKindeSnapshotEditor<Editor>(realm.state);
     const [values, setValues] = useState(EMPTY_CARDIO_DRAFT);
     const currentValues = useRef(values);
     const [opening, setOpening] = useState(false);

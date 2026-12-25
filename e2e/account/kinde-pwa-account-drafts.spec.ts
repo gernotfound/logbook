@@ -273,7 +273,7 @@ test('P4 reopens the verified exercise and preserves a divergent local copy', as
         await name.fill('Rematore confermato');
         await save.click();
         await expect.poll(receipts).toBe(3);
-        await expect(first.getByRole('button', { name: 'Apri dettaglio di Rematore confermato', exact: true })).toBeVisible();
+        await expect(first.getByRole('region', { name: 'Dettaglio esercizio' }).getByRole('heading', { name: 'Rematore confermato' })).toBeVisible();
     });
 });
 
@@ -523,6 +523,55 @@ test('P4 food creation shares one encrypted draft between archive and meals, wit
         await expect.poll(receipts).toBe(1);
         await expect.poll(rawDraft).toEqual([]);
         await expect(first.getByText('Alimento privato', { exact: true })).toBeVisible();
+    });
+});
+
+test('P4 keeps the page and its position while a save is running', async ({ browser }) => {
+    test.setTimeout(120_000);
+    await withKindeHostedPwa(browser, async ({ first, receipts }) => {
+        await first.bringToFront();
+        await signIn(first);
+        await acceptHealthConsent(first);
+        await openKindeAccountArchive(first, 'nutrition', 'Alimenti');
+        await first.getByRole('button', { name: 'Crea alimento', exact: true }).click();
+        await first.getByLabel('Nome alimento *').fill('Alimento sintetico');
+        await first.getByLabel('Carbo (g)', { exact: true }).fill('20');
+        await first.getByRole('button', { name: 'Salva alimento', exact: true }).click();
+        await expect.poll(receipts).toBe(1);
+        await first.getByRole('button', { name: 'Aggiungi Alimento sintetico a Spuntini' }).click();
+        await expect.poll(receipts).toBe(2);
+        await openKindeAccountArchive(first, 'nutrition', 'Pasti');
+        await first.setViewportSize({ width: 390, height: 500 });
+
+        let release!: () => void;
+        const held = new Promise<void>(resolve => { release = resolve; });
+        await first.route('**/online/commit', async route => { await held; await route.fallback(); });
+        const meal = first.getByRole('button', { name: 'Modifica porzione di Alimento sintetico' });
+        await first.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
+        const scroll = () => first.evaluate(() => window.scrollY);
+        await meal.click();
+        await first.getByLabel(/^Quantità \(/).fill('50');
+        const save = first.getByRole('button', { name: 'Salva', exact: true });
+        await save.scrollIntoViewIfNeeded();
+        const before = await scroll();
+        expect(before).toBeGreaterThan(100);
+        await save.click();
+        const notice = first.getByText('Salvataggio in corso…', { exact: true });
+        await expect(notice).toBeVisible();
+        await expect(first.getByText('Spuntini', { exact: true })).toBeVisible();
+        expect(await scroll()).toBe(before);
+        // Not editable meanwhile: a second press cannot reach the button.
+        expect(await save.evaluate(button => {
+            const { x, y, width, height } = button.getBoundingClientRect();
+            return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        })).toBe(false);
+
+        release();
+        await expect(notice).toHaveCount(0);
+        await expect(meal).toContainText('50');
+        await expect(first.getByText('Spuntini', { exact: true })).toBeInViewport();
+        expect(await scroll()).toBeGreaterThan(0);
+        expect(receipts()).toBe(3);
     });
 });
 

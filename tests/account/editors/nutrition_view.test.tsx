@@ -4,7 +4,7 @@ import { KindeCandidateNutritionMeals } from '../../../src/components/Nutrition/
 import { emptyCustomFoodDraft } from '../../../src/lib/nutrition/customFoodDraft';
 import { getLocalDateString } from '../../../src/lib/utils/date';
 import type { LoggedMealItem, UserData } from '../../../src/types';
-import { accountRealm, dayOf, deviceDraft, dialogs } from './accountEditorFixture';
+import { accountRealm, afterSave, dayOf, deviceDraft, dialogs } from './accountEditorFixture';
 
 const TODAY = getLocalDateString();
 const rice: LoggedMealItem = { id: 'm1', name: 'Riso', meal: 'Pranzo', quantity: 100, kcal: 350, carbs: 78, pro: 7, fat: 1 };
@@ -36,9 +36,10 @@ function setup(tab: Tab, { food = null, portion = null, supplements = {}, submit
     };
     const account = accountRealm({ nutrition: {}, customFoods: [], supplements: [creatine], ...data }, open);
     const navigate = { onSelectMeals: vi.fn(), onSelectArchive: vi.fn() };
-    const element = (current: Tab) => <KindeCandidateNutritionMeals realm={account.realm} tab={current} diaryId="diary" {...navigate} />;
+    const element = (current: Tab, realm = account.realm) => <KindeCandidateNutritionMeals realm={realm} tab={current} diaryId="diary" {...navigate} />;
     const view = render(element(tab));
-    return { ...account, ...open, ...navigate, foodDraft, portionDraft, supplementDraft, go: (next: Tab) => view.rerender(element(next)) };
+    return { ...account, ...open, ...navigate, foodDraft, portionDraft, supplementDraft, go: (next: Tab) => view.rerender(element(next)),
+        saved: () => view.rerender(element(tab, afterSave(account.realm))) };
 }
 
 describe('account nutrition view', () => {
@@ -47,6 +48,18 @@ describe('account nutrition view', () => {
         expect(screen.getByRole('status').textContent).toBe('Apertura in corso…');
         expect(await screen.findByRole('region', { name: 'Riepilogo alimentazione' })).toBeDefined();
         expect(screen.queryByText('Apertura in corso…')).toBeNull();
+    });
+
+    it.each(['meals', 'supplements'] as const)('keeps %s in place after a save, not editable until its drafts are open again', async tab => {
+        const { saved } = setup(tab);
+        const search = await screen.findByText(tab === 'meals' ? 'Colazione' : 'Creatina');
+        saved();
+        expect(screen.queryByText('Apertura in corso…')).toBeNull();
+        expect(search.isConnected).toBe(true);
+        expect(search.closest('[inert]')).not.toBeNull();
+        await act(async () => {});
+        expect(search.isConnected).toBe(true);
+        expect(search.closest('[inert]')).toBeNull();
     });
 
     it('keeps the diary visible when a draft cannot be opened, and lets the person retry', async () => {

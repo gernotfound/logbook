@@ -34,7 +34,8 @@ type State =
     | { phase: 'unavailable' | 'suspended' | 'offline-pending' | 'refresh-required'; view: ObserverView }
     /** Not saved online yet. The write is on this device; `attempt` counts the failed deliveries. */
     | { phase: 'recheck-required'; view: ObserverView; attempt: number }
-    | { phase: 'ready'; view: ObserverView; snapshot: KindeCandidateFitnessSnapshot };
+    /** While `saving`, the snapshot is the one already on screen: it stays readable, never editable. */
+    | { phase: 'ready'; view: ObserverView; snapshot: KindeCandidateFitnessSnapshot; saving?: true };
 
 const isOffline = () => navigator.onLine === false;
 const CLOSED: State = { phase: 'closed' };
@@ -157,7 +158,7 @@ export function useKindeCandidateFitnessLifecycle({
         const onOffline = () => {
             const active = realm.current;
             // An in-flight save owns the durability proof until it settles.
-            // It already hides editors, and its commit checks connectivity.
+            // The page on screen is read-only meanwhile, and its commit checks connectivity.
             if (saving.current) return;
             if (active && (active.isOfflinePendingCurrent() || active.isConfirmedRefreshCurrent())) return;
             if (active || busy.current) discard(true);
@@ -278,9 +279,9 @@ export function useKindeCandidateFitnessLifecycle({
             || state.phase !== 'ready' || state.view !== session.view) {
             throw new KindeCandidateBoundaryError();
         }
-        const view = state.view;
+        const { view, snapshot: shown } = state;
         busy.current = true;
-        setState({ phase: 'opening', view, saving: true });
+        setState({ phase: 'ready', view, snapshot: shown, saving: true });
         saving.current = true;
         try {
             const result = await run(active);
@@ -339,7 +340,7 @@ export function useKindeCandidateFitnessLifecycle({
 
     const submit = async (operation: DomainOperationBatch, verifyBasis?: (data: Readonly<UserData>) => boolean) => {
         if (verifyBasis) {
-            // Refuse an already-observable divergence before hiding the editor.
+            // Refuse an already-observable divergence before locking the editor.
             // The realm repeats the guard at the atomic archive transaction.
             const snapshot = realm.current?.snapshot();
             if (!snapshot || !verifyBasis(snapshot.data)) throw new KindeCandidateBoundaryError();

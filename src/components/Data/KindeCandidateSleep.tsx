@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Moon } from 'lucide-react';
 import { AccountDataDateNavigation } from './AccountDataDateNavigation';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
+import { useKindeSnapshotEditor } from '../../hooks/useKindeSnapshotEditor';
 import type { KindeSleepDraft } from '../../lib/auth/kindeCandidateSleepDraft';
 import { useLocalToday } from '../../hooks/useLocalToday';
 import { useDialogStore } from '../../store/useDialogStore';
@@ -105,7 +106,6 @@ function SleepDraftEditor({ editor, realm, onClose }: {
                     }}
                 />
             )}
-            {working && <p role="status">Salvataggio in corso…</p>}
             {blockedUi && (
                 <p role="alert">Modifica non conservata sul dispositivo. Chiudi e riapri il sonno.</p>
             )}
@@ -119,7 +119,7 @@ export function KindeCandidateSleep({ realm, chosenDate, onChooseDate }: {
     onChooseDate: (date: string | null) => void;
 }) {
     const today = useLocalToday();
-    const [editor, setEditor] = useState<ActiveEditor | null>(null);
+    const [editor, setEditor] = useKindeSnapshotEditor<ActiveEditor>(realm.state);
     const opening = useRef(false);
     const [isOpening, setIsOpening] = useState(false);
     const showAlert = useDialogStore(state => state.showAlert);

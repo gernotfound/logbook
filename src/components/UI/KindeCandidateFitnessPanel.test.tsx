@@ -299,6 +299,40 @@ describe('Kinde account navigation', () => {
         expect(recheck).toHaveBeenCalledOnce();
     });
 
+    it('keeps the open page in place during a save, with a notice and nothing to press', () => {
+        const props = { session, management: { account: null, privacy: null, data: null } };
+        const view = render(<KindeCandidateFitnessPanel {...props} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Nutrizione' }));
+        const diary = screen.getByText('Diario account');
+        const navigation = screen.getByRole('navigation', { name: 'Navigazione principale' });
+        vi.mocked(window.scrollTo).mockClear();
+
+        setRealmState({ ...ready, saving: true } as typeof ready);
+        view.rerender(<KindeCandidateFitnessPanel {...props} />);
+        expect(screen.getByRole('status').textContent).toBe('Salvataggio in corso…');
+        expect(screen.getByText('Diario account')).toBe(diary);
+        expect(diary.closest('[aria-label="Sezione nutrizione account"]')).toHaveProperty('style.display', 'block');
+        expect(diary.closest('[inert]')).not.toBeNull();
+        expect(navigation.closest('[inert]')).not.toBeNull();
+
+        setRealmState({ ...ready } as typeof ready);
+        view.rerender(<KindeCandidateFitnessPanel {...props} />);
+        expect(screen.queryByRole('status')).toBeNull();
+        expect(screen.getByText('Diario account')).toBe(diary);
+        expect(diary.closest('[inert]')).toBeNull();
+        expect(navigation.closest('[inert]')).toBeNull();
+        expect(window.scrollTo).not.toHaveBeenCalled();
+    });
+
+    it('leaves the running workout usable while something else is being saved', () => {
+        const props = { session, management: { account: null, privacy: null, data: null } };
+        const view = render(<DiaryWithWorkout {...props} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Allenamento' }));
+        setRealmState({ ...ready, saving: true } as typeof ready);
+        view.rerender(<DiaryWithWorkout {...props} />);
+        expect(screen.getByRole('textbox', { name: 'Bozza allenamento' }).closest('[inert]')).toBeNull();
+    });
+
     it('says that a save is running and retries a failed one by itself, less and less often', () => {
         vi.useFakeTimers();
         try {

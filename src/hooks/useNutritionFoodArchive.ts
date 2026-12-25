@@ -30,13 +30,13 @@ export function useNutritionFoodArchive({
     const showAlert = useDialogStore(state => state.showAlert);
     const showConfirm = useDialogStore(state => state.showConfirm);
     const [searchQuery, setSearchQuery] = useState('');
-    const [page, setPage] = useState(() => ({ query: '', source: customFoods, count: PAGE_SIZE }));
+    const [page, setPage] = useState({ query: '', count: PAGE_SIZE });
     const [showModal, setShowModal] = useState(false);
     const [editingFoodId, setEditingFoodId] = useState<string | number | null>(null);
     const [cfData, setCfData] = useState(emptyCustomFoodDraft);
     const searchFoods = useMemo(() => createFoodSearcher(customFoods), [customFoods]);
     const filteredFoods = useMemo(() => searchFoods(searchQuery), [searchFoods, searchQuery]);
-    const visibleCount = page.query === searchQuery && page.source === customFoods ? page.count : PAGE_SIZE;
+    const visibleCount = page.query === searchQuery ? page.count : PAGE_SIZE;
     const visibleFoods = filteredFoods.slice(0, visibleCount);
 
     const openCreateModal = () => {
@@ -122,10 +122,10 @@ export function useNutritionFoodArchive({
         openCreateModal, openEditModal, closeModal, handleSaveFood, handleDuplicateFood, handleDeleteFood, handleQuickAddToMeal,
         updateSearchQuery(value: string) {
             setSearchQuery(value);
-            setPage({ query: value, source: customFoods, count: PAGE_SIZE });
+            setPage({ query: value, count: PAGE_SIZE });
         },
         showMore() {
-            setPage({ query: searchQuery, source: customFoods, count: visibleCount + PAGE_SIZE });
+            setPage({ query: searchQuery, count: visibleCount + PAGE_SIZE });
         },
     };
 }

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Plus, Pencil, Ruler } from 'lucide-react';
 import { AccountDataDateNavigation } from './AccountDataDateNavigation';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
+import { useKindeSnapshotEditor } from '../../hooks/useKindeSnapshotEditor';
 import type { KindeMeasurementDraft, KindeMeasurementValues } from '../../lib/auth/kindeCandidateMeasurementDraft';
 import { useLocalToday } from '../../hooks/useLocalToday';
 import { hasMeasurementData } from '../../lib/nutrition/measurementPresence';
@@ -121,7 +122,6 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
                     onOpenBiometry={onOpenBiometry}
                 />
             )}
-            {working && <p role="status">Salvataggio in corso…</p>}
             {failed && <p role="alert">Modifica non conservata sul dispositivo. Chiudi e riapri la misurazione.</p>}
         </section>
     );
@@ -139,7 +139,7 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, isActi
 }) {
     const today = useLocalToday();
     const [chosenDate, setChosenDate] = useState<string | null>(null);
-    const [editor, setEditor] = useState<ActiveEditor | null>(null);
+    const [editor, setEditor] = useKindeSnapshotEditor<ActiveEditor>(realm.state);
     const opening = useRef(false);
     const [isOpening, setIsOpening] = useState(false);
     const showAlert = useDialogStore(state => state.showAlert);

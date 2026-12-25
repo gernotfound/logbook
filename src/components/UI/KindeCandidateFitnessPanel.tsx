@@ -96,6 +96,8 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     const nutritionId = useId();
     const dataId = useId();
     const { phase } = realm.state;
+    // The page stays in place during a save, but nothing on it can be edited or sent twice.
+    const saving = realm.state.phase === 'ready' && !!realm.state.saving;
     useEffect(() => {
         if (phase === 'ready') onNavigationChange?.({ section, trainingTab, nutritionTab, lastDiaryTab, dataTab });
     }, [phase, section, trainingTab, nutritionTab, lastDiaryTab, dataTab, onNavigationChange]);
@@ -281,7 +283,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                     )}
                     {phase === 'ready' && (
                         <div>
-                            <div className="kinde-candidate-app-content" style={{ display: settingsOpen ? 'none' : 'block' }}>
+                            <div className="kinde-candidate-app-content" inert={saving} style={{ display: settingsOpen ? 'none' : 'block' }}>
                                 <div style={{ display: section === 'home' ? 'block' : 'none' }}>
                                     <KindeCandidateHome realm={realm} runningWorkout={runningWorkout} isActive={!settingsOpen && section === 'home'}
                                         onNavigate={navigateFromHome} onOpenSettings={() => openSettingsFromDiary()} />
@@ -293,6 +295,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                         {/* Preserve device drafts and nested tabs during receipt recheck,
                             but unmount editors on explicit archive closure. */}
                         <div id="view-training" className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione allenamento account"
+                            inert={saving && trainingTab !== 'session'}
                             style={{ display: phase === 'ready' && !settingsOpen && section === 'training' ? 'block' : 'none' }}>
                             {phase === 'ready' && <SubNav id={trainingId} label="Sotto-menu Allenamento account"
                                 items={TRAINING_TABS} value={trainingTab} onChange={setTrainingTab} />}
@@ -311,7 +314,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                                     style={{ display: trainingTab === 'history' ? 'block' : 'none' }}><KindeCandidateTrainingHistory realm={realm} isActive={!settingsOpen && section === 'training' && trainingTab === 'history'} /></div>
                             </>}
                         </div>
-                        <div id="view-nutrition" className="kinde-candidate-app-content view-section active tracking-view" role="group" aria-label="Sezione nutrizione account"
+                        <div id="view-nutrition" className="kinde-candidate-app-content view-section active tracking-view" role="group" aria-label="Sezione nutrizione account" inert={saving}
                             style={{ display: phase === 'ready' && !settingsOpen && section === 'nutrition' ? 'block' : 'none' }}>
                             {phase === 'ready' && <SubNav id={nutritionId} label="Sotto-menu Nutrizione account"
                                 items={NUTRITION_TABS} value={nutritionTab} onChange={changeNutritionTab} />}
@@ -328,7 +331,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                                 <KindeCandidateNutritionPlanning realm={realm} isActive={!settingsOpen && section === 'nutrition' && nutritionTab === 'planning'} />
                             </div>}
                         </div>
-                        <div id="view-data" className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione dati account"
+                        <div id="view-data" className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione dati account" inert={saving}
                             style={{ display: phase === 'ready' && !settingsOpen && section === 'data' ? 'block' : 'none' }}>
                             {phase === 'ready' && <SubNav id={dataId} label="Sotto-menu Dati account"
                                 items={DATA_TABS} value={dataTab} onChange={setDataTab} />}
@@ -346,16 +349,16 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                                 style={{ display: phase === 'ready' && dataTab === 'biometry' ? 'block' : 'none' }}><KindeCandidateBiometry realm={realm} isActive={!settingsOpen && section === 'data' && dataTab === 'biometry'} /></div>
                         </div>
                     </>}
-                    {phase === 'ready' && <BottomNav
+                    {phase === 'ready' && <div inert={saving}><BottomNav
                         activeTab={settingsOpen ? 'home' : section}
-                        setActiveTab={selectMainSection} />}
+                        setActiveTab={selectMainSection} /></div>}
                 </>
             )}
             {/* Account operations close the fitness realm while they work.
                 Keep the settings subtree mounted so the operation can present its result. */}
             {showSettings && (
                 <div>
-                    <div className="kinde-candidate-app-content">
+                    <div className="kinde-candidate-app-content" inert={saving}>
                         <KindeCandidateSettings management={management} busy={session.busy} initialSection={settingsStartSection}
                             shareExport={phase === 'ready' && <KindeCandidateSharePanel realm={realm} busy={session.busy} />}
                             dataExports={phase === 'ready' && <KindeCandidateCsvPanel realm={realm} busy={session.busy} />}

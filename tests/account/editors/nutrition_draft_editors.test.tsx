@@ -64,12 +64,13 @@ describe('account meal portion draft', () => {
     it('does not send an unchanged or invalid portion', async () => {
         const { result, draft, saveMealPortionDraft } = setup({ active: activeOf() });
         await waitFor(() => expect(result.current.ready).toBe(true));
-        await act(async () => { expect(await result.current.save()).toBe(true); });
         act(() => result.current.input!.write({ quantity: '-5', meal: 'Pranzo' }));
         expect(draft.write).toHaveBeenCalled();
-        saveMealPortionDraft.mockClear();
         await act(async () => { expect(await result.current.save()).toBe(false); });
         expect(saveMealPortionDraft).not.toHaveBeenCalled();
+        act(() => result.current.input!.write({ quantity: '150', meal: 'Pranzo' }));
+        await act(async () => { expect(await result.current.save()).toBe(true); });
+        expect(saveMealPortionDraft).toHaveBeenCalledOnce();
     });
 
     it('refuses to overwrite a meal changed on the server', async () => {

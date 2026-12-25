@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
+import { useKindeSnapshotEditor } from '../../hooks/useKindeSnapshotEditor';
 import { useDialogStore } from '../../store/useDialogStore';
 import { TrainingHistoryView } from './history/TrainingHistoryView';
 import { WorkoutReportView } from './report/WorkoutReportView';
@@ -14,7 +15,7 @@ type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 /** Only the ready owner-scoped snapshot may supply reports or deletion intents; never the guest writer. */
 export function KindeCandidateTrainingHistory({ realm, isActive = true }: { realm: Realm; isActive?: boolean }) {
     const operationInFlight = useRef(false);
-    const [editor, setEditor] = useState<{ draft: KindeHistoryWorkoutDraft; isCurrent: () => boolean } | null>(null);
+    const [editor, setEditor] = useKindeSnapshotEditor<{ draft: KindeHistoryWorkoutDraft; isCurrent: () => boolean }>(realm.state);
     const showConfirm = useDialogStore(state => state.showConfirm);
     const showAlert = useDialogStore(state => state.showAlert);
     if (realm.state.phase !== 'ready') return null;

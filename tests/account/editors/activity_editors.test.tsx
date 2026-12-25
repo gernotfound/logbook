@@ -5,7 +5,7 @@ import { KindeDraftDiscarded } from '../../../src/lib/auth/kindeCandidateCatalog
 import { EMPTY_CARDIO_DRAFT } from '../../../src/lib/activityCardioForm';
 import { getLocalDateString, shiftDateString } from '../../../src/lib/utils/date';
 import type { CardioSession, NutritionDay } from '../../../src/types';
-import { accountRealm, confirmed, dayOf, deferred, deviceDraft, dialogs, type Realm } from './accountEditorFixture';
+import { accountRealm, afterSave, confirmed, dayOf, deferred, deviceDraft, dialogs, type Realm } from './accountEditorFixture';
 
 const today = getLocalDateString();
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name });
@@ -52,6 +52,20 @@ describe('account steps editor', () => {
         submitSteps();
         await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Inserisci un numero intero di passi uguale o maggiore di zero.'));
         expect(saveStepsDraft).not.toHaveBeenCalled();
+    });
+
+    it('closes with its device draft when something else is saved, and frees the day for the next editor', async () => {
+        const { realm, openStepsDraft } = stepsFixture();
+        const view = render(<KindeCandidateActivity realm={realm} />);
+        fireEvent.click(button('Modifica o riprendi passi'));
+        await screen.findByRole('form', { name: 'Bozza passi account' });
+        expect(button('Aggiungi o riprendi cardio').disabled).toBe(true);
+        view.rerender(<KindeCandidateActivity realm={afterSave(realm)} />);
+        expect(screen.queryByRole('form', { name: 'Bozza passi account' })).toBeNull();
+        expect(button('Aggiungi o riprendi cardio').disabled).toBe(false);
+        await act(async () => { fireEvent.click(button('Modifica o riprendi passi')); });
+        expect(openStepsDraft).toHaveBeenCalledTimes(2);
+        expect(screen.getByRole('form', { name: 'Bozza passi account' })).toBeDefined();
     });
 
     it('never displays a value the device could not store', async () => {

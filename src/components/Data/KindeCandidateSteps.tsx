@@ -2,6 +2,7 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { Save } from 'lucide-react';
 import { ActivityStepsSection } from './activity/ActivityStepsSection';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
+import { useKindeSnapshotEditor } from '../../hooks/useKindeSnapshotEditor';
 import type { ActivitySteps } from '../../lib/activity';
 import type { KindeStepsDraft } from '../../lib/auth/kindeCandidateStepsDraft';
 import { useDialogStore } from '../../store/useDialogStore';
@@ -17,7 +18,7 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
     saved: ActivitySteps;
 }) {
     const id = useId();
-    const [editor, setEditor] = useState<Editor | null>(null);
+    const [editor, setEditor] = useKindeSnapshotEditor<Editor>(realm.state);
     const [steps, setSteps] = useState('');
     const [working, setWorking] = useState(false);
     const [blocked, setBlocked] = useState(false);
