@@ -162,7 +162,7 @@ Questa protezione vale per i chiamanti e la PWA aggiornati; non
 impedisce a una vecchia versione già aperta di scrivere fuori dai
 nuovi boundary e non concede un cutover.
 
-È previsto anche un secondo ciphertext separato,
+Esiste anche un secondo ciphertext separato,
 `guestKindeAccountEscrowStorageKey(owner)`, sigillato con la DEK
 dell'account dopo OAuth e consenso account trusted. Il record è
 create-only, con retry idempotente e parser strict; dopo il cambio

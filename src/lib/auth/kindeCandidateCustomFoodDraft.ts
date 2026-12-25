@@ -5,7 +5,6 @@ import { validateCustomFood } from '../calc/nutrition';
 import { customFoodDraftFrom, customFoodValidationInput, emptyCustomFoodDraft, type CustomFoodDraft } from '../nutrition/customFoodDraft';
 import { generateId } from '../utils/date';
 import { sanitizeDocumentValues } from '../utils/object';
-import { reconcileDraftGroups } from './kindeDraftRecovery';
 import type { Food, UserData } from '../../types';
 import { openKindeCatalogDraft, KindeDraftConflictError, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
@@ -30,7 +29,6 @@ export type KindeCustomFoodDraft = {
     start: (location: CustomFoodLocation, editingId?: string | number) => ActiveCustomFoodDraft;
     write: (values: CustomFoodDraft) => ActiveCustomFoodDraft;
     matchesBasis: (foods: Food[] | undefined) => boolean;
-    reviewRecovery: () => CustomFoodRecoveryReview;
     close: () => void;
     discard: () => void;
     discardPristine: () => boolean;
@@ -88,17 +86,7 @@ function compatibleCustomFood(active: ActiveCustomFoodDraft, foods: Food[] | und
     if (equal(foodFormSignature(values), foodFormSignature(now))) return null;
     return { ...active, basis: basisFor(current), values };
 }
-export type CustomFoodRecoveryReview = {
-    kind: 'food-recovery';
-    original: ActiveCustomFoodDraft['basis'];
-    proposed: CustomFoodDraft;
-    current: Food | null;
-    result: IdentifiedFood | null;
-    status: 'available' | 'already-current' | 'conflict' | 'invalid';
-};
-export type KindeCustomFoodController = KindeCatalogDraftController<KindeCustomFoodDraft> & {
-    prepareRecovery: (data: UserData, selection: CustomFoodRecoveryReview) => ReturnType<KindeCatalogDraftController<KindeCustomFoodDraft>['prepare']>;
-};
+export type KindeCustomFoodController = KindeCatalogDraftController<KindeCustomFoodDraft>;
 
 function proposedFood(active: ActiveCustomFoodDraft): IdentifiedFood | null {
     const { isValid, cleanData } = validateCustomFood(customFoodValidationInput(active.values));
@@ -123,28 +111,6 @@ function proposedFood(active: ActiveCustomFoodDraft): IdentifiedFood | null {
     return sanitizeDocumentValues(result);
 }
 
-function reviewFood(active: ActiveCustomFoodDraft, data: UserData): CustomFoodRecoveryReview {
-    const current = sanitizeDocumentValues(findFood(data.customFoods, active.id) ?? null);
-    const proposed = proposedFood(active);
-    const review: CustomFoodRecoveryReview = {
-        kind: 'food-recovery', original: active.basis, proposed: active.values, current, result: null, status: 'conflict',
-    };
-    if (!proposed) return structuredClone({ ...review, status: 'invalid' });
-    let result: IdentifiedFood | null;
-    if (active.basis === null) result = current === null || equal(current, proposed) ? proposed : null;
-    else {
-        const original = active.basis as unknown as IdentifiedFood;
-        if (!current || current.id !== original.id) return structuredClone(review);
-        // Keep calorie/macronutrient changes, reference unit and any other
-        // nutritional metadata together; a new name alone need not reset them.
-        const nutrition = foodNutritionKeys(original, proposed, current);
-        const merged = reconcileDraftGroups<Food>(original, proposed, current, [['name', 'brand'], nutrition]);
-        result = merged ? { ...merged, id: active.id, isCustom: current.isCustom ?? true } : null;
-        if (equal(original, proposed)) return structuredClone({ ...review, status: 'invalid' });
-    }
-    return structuredClone(result ? { ...review, result, status: equal(current, result) ? 'already-current' : 'available' } : review);
-}
-
 /** Both food entry points use one slot. New IDs and the original food are
  * captured before any raw input can be displayed or a batch prepared. */
 export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, data: UserData): Promise<KindeCustomFoodController> {
@@ -162,21 +128,15 @@ export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, 
                 await device.discardConflict({ ...original, active, retained }, Boolean(active || retained?.length));
             }
         }
-        const prepare = (current: UserData, selection?: CustomFoodRecoveryReview) => {
+        const prepare = (current: UserData) => {
             const submitted = device.editable();
             const active = submitted.active;
             if (!active) throw new Error('Alimento cambiato: bozza conservata.');
-            const selected = selection && structuredClone(selection);
             const verify = (data: UserData) => {
-                if (selected) {
-                    const fresh = reviewFood(active, data);
-                    if ((fresh.status !== 'available' && fresh.status !== 'already-current') || !equal(fresh, selected)) {
-                        throw new KindeDraftConflictError('Alimento cambiato: anteprima non più valida, bozza conservata.');
-                    }
-                } else if (!matches(active, data.customFoods)) throw new KindeDraftConflictError('Alimento cambiato: bozza conservata.');
+                if (!matches(active, data.customFoods)) throw new KindeDraftConflictError('Alimento cambiato: bozza conservata.');
             };
             verify(current);
-            const food = selected ? selected.result : proposedFood(active);
+            const food = proposedFood(active);
             if (!food) throw new KindeDraftConflictError('Alimento non valido: bozza conservata.');
             return device.prepareCommit(submitted, {
                 type: findFood(current.customFoods, active.id) ? 'food.edit' : 'food.upsert', food,
@@ -214,11 +174,6 @@ export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, 
                     const active = device.current().active;
                     return !!active && matches(active, foods);
                 },
-                reviewRecovery: () => {
-                    const active = device.editable().active;
-                    if (!active) throw new Error('Bozza alimento non aperta.');
-                    return reviewFood(active, data);
-                },
                 discardPristine: () => {
                     const current = device.editable();
                     if (!current.active || !matches(current.active, data.customFoods)) return false;
@@ -233,8 +188,7 @@ export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, 
                 },
                 close: device.close, discard: device.discard,
             },
-            prepare: current => prepare(current),
-            prepareRecovery: (current, selection) => prepare(current, selection),
+            prepare,
         };
     } catch (error) {
         device.close();

@@ -9,11 +9,11 @@ import {
 } from '../../lib/auth/kindeCandidateFitnessRealm';
 import type { DomainOperationBatch } from '../../lib/sync/domainOperations';
 import type { UserData } from '../../types';
-import type { KindeSupplementDraft, SupplementIntakeSelection, SupplementRecoveryReview } from '../../lib/auth/kindeCandidateSupplementDraft';
-import type { KindeMealPortionDraft, MealPortionRecoveryReview } from '../../lib/auth/kindeCandidateMealPortionDraft';
-import type { KindeCustomFoodDraft, CustomFoodRecoveryReview } from '../../lib/auth/kindeCandidateCustomFoodDraft';
-import type { KindeProfileDraft, ProfileRecoverySelection } from '../../lib/auth/kindeCandidateProfileDraft';
-import type { KindePlanningDraft, PlanningRecoveryReview } from '../../lib/auth/kindeCandidatePlanningDraft';
+import type { KindeSupplementDraft, SupplementIntakeSelection } from '../../lib/auth/kindeCandidateSupplementDraft';
+import type { KindeMealPortionDraft } from '../../lib/auth/kindeCandidateMealPortionDraft';
+import type { KindeCustomFoodDraft } from '../../lib/auth/kindeCandidateCustomFoodDraft';
+import type { KindeProfileDraft } from '../../lib/auth/kindeCandidateProfileDraft';
+import type { KindePlanningDraft } from '../../lib/auth/kindeCandidatePlanningDraft';
 import type { KindeRoutineDraft } from '../../lib/auth/kindeCandidateRoutineDraft';
 import type { KindeExerciseDraft } from '../../lib/auth/kindeCandidateExerciseDraft';
 import type { KindeMeasurementDraft } from '../../lib/auth/kindeCandidateMeasurementDraft';
@@ -349,14 +349,14 @@ export function useKindeCandidateFitnessLifecycle({
             ? await active.submit(operation, verifyBasis) : await active.submit(operation) }))).outcome;
     };
 
-    const saveSupplementDraft = (draft: KindeSupplementDraft, selection?: SupplementRecoveryReview) => runMutation(active => active.saveSupplementDraft(draft, selection));
+    const saveSupplementDraft = (draft: KindeSupplementDraft) => runMutation(active => active.saveSupplementDraft(draft));
     const saveSupplementIntakeDraft = (draft: KindeSupplementDraft, selection: SupplementIntakeSelection) => runMutation(active => active.saveSupplementIntakeDraft(draft, selection));
-    const saveMealPortionDraft = (draft: KindeMealPortionDraft, selection?: MealPortionRecoveryReview) => runMutation(active => active.saveMealPortionDraft(draft, selection));
+    const saveMealPortionDraft = (draft: KindeMealPortionDraft) => runMutation(active => active.saveMealPortionDraft(draft));
     const removeMealPortionDraft = (draft: KindeMealPortionDraft) => runMutation(active => active.removeMealPortionDraft(draft));
-    const saveCustomFoodDraft = (draft: KindeCustomFoodDraft, selection?: CustomFoodRecoveryReview) => runMutation(active => active.saveCustomFoodDraft(draft, selection));
-    const saveProfileDraft = (draft: KindeProfileDraft, selection?: ProfileRecoverySelection) =>
-        runMutation(active => active.saveProfileDraft(draft, selection));
-    const savePlanningDraft = (draft: KindePlanningDraft, selection?: PlanningRecoveryReview) => runMutation(active => active.savePlanningDraft(draft, selection));
+    const saveCustomFoodDraft = (draft: KindeCustomFoodDraft) => runMutation(active => active.saveCustomFoodDraft(draft));
+    const saveProfileDraft = (draft: KindeProfileDraft) =>
+        runMutation(active => active.saveProfileDraft(draft));
+    const savePlanningDraft = (draft: KindePlanningDraft) => runMutation(active => active.savePlanningDraft(draft));
     const saveRoutineDraft = (draft: KindeRoutineDraft) => runMutation(active => active.saveRoutineDraft(draft));
     const saveExerciseDraft = (draft: KindeExerciseDraft) => runMutation(active => active.saveExerciseDraft(draft));
     const saveMeasurementDraft = (draft: KindeMeasurementDraft) => runMutation(active => active.saveMeasurementDraft(draft));

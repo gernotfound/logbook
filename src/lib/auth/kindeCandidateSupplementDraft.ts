@@ -9,7 +9,6 @@ import { generateId } from '../utils/date';
 import { supplementFormFrom, validateSupplementForm, parseOptionalDose, type SupplementEditorFormValues } from '../nutrition/supplementDraft';
 import type { DomainOperation } from '../sync/domainOperations';
 import { openKindeCatalogDraft, KindeDraftConflictError, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
-import { reconcileDraftGroups } from './kindeDraftRecovery';
 
 const idSchema = z.string().refine(id => normalizeBusinessId(id) === id);
 const dateSchema = z.string().refine(date => { try { return requireDate(date) === date; } catch { return false; } });
@@ -50,14 +49,11 @@ export type KindeSupplementDraft = {
     ensureIntake: (date: string, supplementId: string) => SupplementDraftRecord;
     discardForm: (expected: NonNullable<SupplementDraftRecord['form']>) => SupplementDraftRecord;
     discardIntake: (expected: SupplementIntakeDraft) => SupplementDraftRecord;
-    reviewFormRecovery: () => SupplementFormRecoveryReview;
-    reviewIntakeRecovery: (id: string) => SupplementIntakeRecoveryReview;
     close: () => void;
     discard: () => void;
 };
 export type KindeSupplementController = KindeCatalogDraftController<KindeSupplementDraft> & {
     prepareIntake: (data: UserData, selection: SupplementIntakeSelection) => ReturnType<KindeCatalogDraftController<KindeSupplementDraft>['prepare']>;
-    prepareRecovery: (data: UserData, selection: SupplementRecoveryReview) => ReturnType<KindeCatalogDraftController<KindeSupplementDraft>['prepare']>;
 };
 const initial = (): SupplementDraftRecord => ({ version: 1, submitted: false, selection: null, form: null, intakes: [] });
 const findSupplement = (data: UserData, id: string) => data.supplements?.find(item => item.id === id);
@@ -96,20 +92,6 @@ export function supplementIntakeMatches(entry: SupplementIntakeDraft, data: User
 }
 
 type FormDraft = NonNullable<SupplementDraftRecord['form']>;
-type RecoveryStatus = 'available' | 'already-current' | 'conflict' | 'invalid';
-type SupplementFormRecoveryReview = {
-    kind: 'supplement-form-recovery'; original: Supplement | null;
-    proposed: FormDraft['values']; current: Supplement | null; result: Supplement | null; status: RecoveryStatus;
-    id: string;
-};
-type SupplementIntakeRecoveryReview = {
-    kind: 'supplement-intake-recovery'; original: Supplement; proposed: { date: string; amount: string };
-    current: { supplement: Supplement | null; duplicates: ReturnType<typeof findIntake> };
-    result: { date: string; supplement: string; unit: string; amount: number } | null; status: RecoveryStatus;
-    id: string;
-};
-export type SupplementRecoveryReview = SupplementFormRecoveryReview | SupplementIntakeRecoveryReview;
-
 function proposedSupplement(form: FormDraft): Supplement | null {
     const validated = validateSupplementForm(form.values);
     if (!validated.ok) return null;
@@ -124,39 +106,6 @@ function proposedSupplement(form: FormDraft): Supplement | null {
         else Object.assign(result, { [field]: value });
     }
     return sanitizeDocumentValues(result);
-}
-
-function reviewSupplement(form: FormDraft, data: UserData): SupplementFormRecoveryReview {
-    const current = basisFor(data, form.id);
-    const proposed = proposedSupplement(form);
-    const review: SupplementFormRecoveryReview = {
-        kind: 'supplement-form-recovery', id: form.id, original: form.basis, proposed: form.values,
-        current, result: null, status: 'conflict',
-    };
-    if (!proposed || equal(form.basis, proposed)) return structuredClone({ ...review, status: 'invalid' });
-    const result = form.basis
-        ? current && reconcileDraftGroups(form.basis, proposed, current, [['name'], ['unit', 'target', 'portion']])
-        : current === null || equal(current, proposed) ? proposed : null;
-    return structuredClone(result ? { ...review, result, status: equal(current, result) ? 'already-current' : 'available' } : review);
-}
-
-function reviewIntake(entry: SupplementIntakeDraft, data: UserData): SupplementIntakeRecoveryReview {
-    const supplement = basisFor(data, entry.basis.id);
-    const duplicates = findIntake(data, entry.id);
-    const review: SupplementIntakeRecoveryReview = {
-        kind: 'supplement-intake-recovery', id: entry.id, original: entry.basis,
-        proposed: { date: entry.date, amount: entry.amount }, current: { supplement, duplicates },
-        result: null, status: 'conflict',
-    };
-    const amount = parseOptionalDose(entry.amount);
-    if (amount == null) return structuredClone({ ...review, status: 'invalid' });
-    // The draft has no saved intake timestamp until the user actually records
-    // it. An existing ID is not a receipt or proof of the same intended intake.
-    if (!supplement || !supplementIntakeMatches(entry, data)) {
-        return structuredClone(review);
-    }
-    return structuredClone({ ...review, status: 'available',
-        result: { date: entry.date, supplement: supplement.name, unit: supplement.unit, amount } });
 }
 
 function afterResolution(record: SupplementDraftRecord): SupplementDraftRecord | null {
@@ -208,42 +157,29 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
             });
             return store({ ...current, intakes: [...current.intakes.filter(item => item.id !== existing?.id), entry] });
         };
-        const prepareForm = (current: UserData, selection?: SupplementFormRecoveryReview) => {
+        const prepareForm = (current: UserData) => {
             const submitted = device.editable();
             const form = submitted.form;
             if (!form) throw new Error('Integratore cambiato: scheda conservata.');
-            const selected = selection && structuredClone(selection);
             const verify = (data: UserData) => {
-                if (selected) {
-                    const fresh = reviewSupplement(form, data);
-                    if ((fresh.status !== 'available' && fresh.status !== 'already-current') || !equal(fresh, selected)) {
-                        throw new KindeDraftConflictError('Integratore cambiato: anteprima non più valida, scheda conservata.');
-                    }
-                } else if (!supplementFormMatches(form, data)) throw new KindeDraftConflictError('Integratore cambiato: scheda conservata.');
+                if (!supplementFormMatches(form, data)) throw new KindeDraftConflictError('Integratore cambiato: scheda conservata.');
             };
             verify(current);
             const validated = validateSupplementForm(form.values);
             if (!validated.ok) throw new KindeDraftConflictError(validated.message);
-            const supplement = selected ? selected.result : proposedSupplement(form);
+            const supplement = proposedSupplement(form);
             if (!supplement) throw new Error('Scheda integratore non verificabile.');
             const operation: DomainOperation = {
                 type: findSupplement(current, form.id) ? 'supplement.edit' : 'supplement.upsert', supplement,
             };
             return device.prepareCommit(submitted, operation, envelope => verify(envelope.data), { selection: { kind: 'form' } });
         };
-        const prepareIntake = (current: UserData, selection: SupplementIntakeSelection | SupplementIntakeRecoveryReview) => {
+        const prepareIntake = (current: UserData, selection: SupplementIntakeSelection) => {
             const submitted = device.editable();
-            const selected = selection.kind === 'supplement-intake-recovery' ? structuredClone(selection) : null;
-            const entry = submitted.intakes.find(item => selection.kind === 'supplement-intake-recovery'
-                ? item.id === selection.id : item.date === selection.date && item.basis.id === selection.supplementId);
+            const entry = submitted.intakes.find(item => item.date === selection.date && item.basis.id === selection.supplementId);
             if (!entry) throw new Error('Integratore cambiato: quantità conservata.');
             const verify = (data: UserData) => {
-                if (selected) {
-                    const fresh = reviewIntake(entry, data);
-                    if (fresh.status !== 'available' || !equal(fresh, selected)) {
-                        throw new KindeDraftConflictError('Integratore cambiato: anteprima non più valida, quantità conservata.');
-                    }
-                } else if (!supplementIntakeMatches(entry, data)) throw new KindeDraftConflictError('Integratore cambiato: quantità conservata.');
+                if (!supplementIntakeMatches(entry, data)) throw new KindeDraftConflictError('Integratore cambiato: quantità conservata.');
             };
             verify(current);
             const amount = parseOptionalDose(entry.amount);
@@ -292,22 +228,10 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
                     if (!equal(observed, expected)) throw new Error('Bozza cambiata dopo la conferma: copia conservata.');
                     return store({ ...current, intakes: current.intakes.filter(item => item.id !== expected.id) });
                 },
-                reviewFormRecovery: () => {
-                    const form = device.editable().form;
-                    if (!form) throw new Error('Scheda integratore non aperta.');
-                    return reviewSupplement(form, data);
-                },
-                reviewIntakeRecovery: id => {
-                    const entry = device.editable().intakes.find(item => item.id === id);
-                    if (!entry) throw new Error('Bozza quantità non disponibile.');
-                    return reviewIntake(entry, data);
-                },
                 close: device.close, discard: device.discard,
             },
-            prepare: current => prepareForm(current),
+            prepare: prepareForm,
             prepareIntake,
-            prepareRecovery: (current, selection) => selection.kind === 'supplement-form-recovery'
-                ? prepareForm(current, selection) : prepareIntake(current, selection),
         };
     } catch (error) { device.close(); throw error; }
 }

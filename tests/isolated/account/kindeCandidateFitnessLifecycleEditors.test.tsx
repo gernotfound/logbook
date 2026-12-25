@@ -20,7 +20,7 @@ registerKindeCandidateFitnessLifecycleFixture();
 
 const planningDraft = (weight: number): KindePlanningDraft => ({
     initial: { values: { ...planningEditorValues(createDefaultNutritionPlanning(), weight), weight }, submitted: false, dirty: false },
-    hasRetainedInput: false, write: vi.fn(), reviewRecovery: vi.fn(),
+    hasRetainedInput: false, write: vi.fn(),
     discard: vi.fn(), close: vi.fn(),
 });
 const unconfirmed = { outcome: { kind: 'local-pending' as const, pendingCount: 1 }, draftCleared: false };
