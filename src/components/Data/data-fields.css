@@ -131,6 +131,7 @@
 
 #view-data .data-date-current {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     min-width: 0;
     place-items: center;
     gap: .1rem;
