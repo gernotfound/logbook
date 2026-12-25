@@ -95,4 +95,4 @@ Le guide [tests/README.md](../tests/README.md), [fuzz](../tests/fuzz/README.md) 
 
 ## Attività pianificate
 
-Le attività future si gestiscono in [GitHub Issues](https://github.com/gernotfound/logbook/issues), non in file `ToDo.md` della root. L'ambiente remoto Test separato è stato **dismesso il 18 ottobre 2026**: la [issue #426](https://github.com/gernotfound/logbook/issues/426) è chiusa come non pianificata. Restano attivi i test locali/CI; non programmare collaudi cloud distruttivi su Production.
+I lavori aperti stanno nella [guida operativa](operations/current-guide.md#lavori-ancora-aperti); i promemoria con scadenza in `TODO/`. L'ambiente remoto Test separato è **dismesso**: restano attivi i test locali/CI; non programmare collaudi cloud distruttivi su Production.
