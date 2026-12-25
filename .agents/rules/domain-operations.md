@@ -110,7 +110,7 @@ Il diff semantico viene poi delegato a `diffDocuments()` sulle sole projection s
 
 **MUST:** il compiler riusa merge policy, keyed identity, `$order`, tombstone e active-workout guard del protocollo corrente; non deve duplicarne una variante incompatibile.
 
-Il salvataggio ordinario dell’account P4 riusa lo stesso `collectScope`. Proietta per intero soltanto il documento root e gli shard mensili toccati: uno shard cloud incompleto cancellerebbe il resto del mese. Importazione, unione di un salvataggio interrotto e scansioni restano a proiezione completa. La prova finale di ricostruzione, la CAS e il fail-closed non cambiano.
+Il salvataggio ordinario dell’account P4 riusa lo stesso `collectScope`. Proietta per intero soltanto il documento root e gli shard mensili toccati: uno shard cloud incompleto cancellerebbe il resto del mese. Se l’editor è stale, i documenti scritti sono quelli che cambiano tra lo stato corrente e il risultato unito, così un mese già spostato da un’altra scheda non resta duplicato. Importazione, unione di un salvataggio interrotto e scansioni restano a proiezione completa. La prova finale di ricostruzione, la CAS e il fail-closed non cambiano.
 
 ## Monthly data
 
