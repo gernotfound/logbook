@@ -50,7 +50,7 @@ describe('Kinde candidate sleep UI', () => {
         const { draft, realm } = fixture();
         const onChooseDate = vi.fn();
         const { rerender } = render(<KindeCandidateSleep realm={realm} chosenDate="2026-11-20" onChooseDate={onChooseDate} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Inserisci o riprendi sonno' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Inserisci sonno' }));
         await waitFor(() => expect(screen.getByLabelText('Ore di sonno totali')).toBeDefined());
         rerender(<KindeCandidateSleep realm={realm} chosenDate="2026-11-19" onChooseDate={onChooseDate} />);
         expect(screen.getByLabelText('Data della notte')).toHaveProperty('value', '2026-11-20');
@@ -71,7 +71,7 @@ describe('Kinde candidate sleep UI', () => {
         try {
             render(<SleepHarness realm={realm} />);
             fireEvent.change(screen.getByLabelText('Data della notte'), { target: { value: '2026-11-20' } });
-            fireEvent.click(screen.getByRole('button', { name: 'Inserisci o riprendi sonno' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Inserisci sonno' }));
             await waitFor(() => expect(realm.openSleepDraft).toHaveBeenCalledWith('2026-11-20'));
             await waitFor(() => expect((screen.getByRole('button', { name: 'Giorno precedente' }) as HTMLButtonElement).disabled).toBe(true));
             expect((screen.getByLabelText('Data della notte') as HTMLInputElement).disabled).toBe(true);
@@ -89,7 +89,7 @@ describe('Kinde candidate sleep UI', () => {
     it('stores every phase of the night under its own field', async () => {
         const { draft, realm } = fixture();
         render(<KindeCandidateSleep realm={realm} chosenDate="2026-11-20" onChooseDate={vi.fn()} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Inserisci o riprendi sonno' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Inserisci sonno' }));
         await screen.findByLabelText('Ore di sonno totali');
         const fields = [['Ore di sonno totali', 'sleepHours', '07:30'], ['Sonno profondo', 'sleepDeep', '01:10'],
             ['Sonno leggero', 'sleepLight', '04:20'], ['Sonno REM', 'sleepRem', '02:00'], ['Tempo sveglio', 'sleepAwake', '00:15']];
@@ -110,7 +110,7 @@ describe('Kinde candidate sleep UI', () => {
     it('does not allow input writes after an owner/session witness becomes invalid', async () => {
         const { draft, realm, invalidate } = fixture();
         render(<SleepHarness realm={realm} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Inserisci o riprendi sonno' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Inserisci sonno' }));
         await waitFor(() => expect(screen.getByLabelText('Ore di sonno totali')).toBeDefined());
         invalidate();
         fireEvent.change(screen.getByLabelText('Ore di sonno totali'), { target: { value: '08:00' } });
@@ -125,7 +125,7 @@ describe('Kinde candidate sleep UI', () => {
         render(<SleepHarness realm={realm} />);
         const press = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
         for (const leave of ['Salva sonno', 'Elimina bozza', 'Chiudi e conserva bozza']) {
-            await press('Inserisci o riprendi sonno');
+            await press('Inserisci sonno');
             expect(screen.getByRole('region', { name: 'Bozza sonno account' })).toBeDefined();
             await press(leave);
             expect(screen.queryByRole('region', { name: 'Bozza sonno account' })).toBeNull();
@@ -144,7 +144,7 @@ describe('Kinde candidate sleep UI', () => {
         async function opened() {
             const setup = fixture();
             render(<SleepHarness realm={setup.realm} />);
-            await act(async () => { fireEvent.click(button('Inserisci o riprendi sonno')); });
+            await act(async () => { fireEvent.click(button('Inserisci sonno')); });
             return setup;
         }
 
@@ -184,9 +184,9 @@ describe('Kinde candidate sleep UI', () => {
             render(<SleepHarness realm={realm} />);
             vi.mocked(realm.openSleepDraft).mockRejectedValueOnce(new Error('locked'))
                 .mockImplementationOnce(async () => { invalidate(); return draft; });
-            await act(async () => { fireEvent.click(button('Inserisci o riprendi sonno')); });
+            await act(async () => { fireEvent.click(button('Inserisci sonno')); });
             expect(showAlert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Impossibile aprire il sonno'));
-            await act(async () => { fireEvent.click(button('Inserisci o riprendi sonno')); });
+            await act(async () => { fireEvent.click(button('Inserisci sonno')); });
             expect(draft.close).toHaveBeenCalledOnce();
             expect(screen.queryByLabelText('Ore di sonno totali')).toBeNull();
         });

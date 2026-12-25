@@ -3,14 +3,10 @@ import { getLocalDateString, parseDateInput } from '../utils/date';
 import { captureMeasurement } from '../nutrition/measurementHistory';
 import { hasMeasurementData } from '../nutrition/measurementPresence';
 import { parseMeasurementNumber, prepareBodyMeasurements, type BodyMeasurementDraft } from '../nutrition/measurementInput';
-import { readBrowserValueStrict } from '../sync/browserStorage';
-import { protectedDeviceKey } from '../sync/deviceStorageKeys';
 import { z } from '../zod';
 import type { BodyFatProvenance, NutritionDay, UserProfile } from '../../types';
 import type { DomainOperation } from '../sync/domainOperations';
 import { KindeDraftConflictError, openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
-
-const MEASUREMENT_DRAFT_KEY = 'draft_measurement';
 
 export type KindeMeasurementValues = BodyMeasurementDraft & {
     measureTime: string;
@@ -110,13 +106,6 @@ function measurementPatch(values: KindeMeasurementValues, profile?: UserProfile)
     };
 }
 
-/** Presence only, without opening the record: its day is known once it is opened.
- * A copy that cannot be read still counts, because opening it explains the problem. */
-export function hasStoredMeasurementDraft(owner: string): boolean {
-    try { return readBrowserValueStrict(protectedDeviceKey(MEASUREMENT_DRAFT_KEY, owner)) !== null; }
-    catch { return true; }
-}
-
 export async function openKindeCandidateMeasurementDraft({
     owner, revision, permitted, resolveAttempt, verifyDraftView, date, dayAtDate, profile,
 }: KindeDraftScope & {
@@ -135,7 +124,7 @@ export async function openKindeCandidateMeasurementDraft({
         };
     };
     const device = await openKindeCatalogDraft<RecordDraft>({
-        owner, key: MEASUREMENT_DRAFT_KEY, revision, permitted, resolveAttempt, verifyDraftView,
+        owner, key: 'draft_measurement', revision, permitted, resolveAttempt, verifyDraftView,
         parse: value => draftSchema.parse(value),
         initialize: () => observe(date),
         afterResolution: record => record.retained?.length

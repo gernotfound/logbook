@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import { Plus, Pencil, Ruler } from 'lucide-react';
 import { AccountDataDateNavigation } from './AccountDataDateNavigation';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
-import { hasStoredMeasurementDraft, type KindeMeasurementDraft, type KindeMeasurementValues } from '../../lib/auth/kindeCandidateMeasurementDraft';
+import { hasStoredCatalogDraft } from '../../lib/auth/kindeCandidateCatalogDraft';
+import type { KindeMeasurementDraft, KindeMeasurementValues } from '../../lib/auth/kindeCandidateMeasurementDraft';
 import { useLocalToday } from '../../hooks/useLocalToday';
 import { hasMeasurementData } from '../../lib/nutrition/measurementPresence';
 import { useDialogStore } from '../../store/useDialogStore';
@@ -151,7 +152,7 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, isActi
     const date = chosenDate ?? today;
     const day = ready.snapshot.data.nutrition?.[date];
     const recorded = day && hasMeasurementData(day) ? day : null;
-    const hasDraft = !editor && hasStoredMeasurementDraft(ready.snapshot.owner);
+    const hasDraft = !editor && hasStoredCatalogDraft(ready.snapshot.owner, 'draft_measurement');
     const open = async (requestedDate: string, fromHistory = false) => {
         if (opening.current || editor || !requestedDate || requestedDate > today) return;
         const witness = realm.captureEditWitness();

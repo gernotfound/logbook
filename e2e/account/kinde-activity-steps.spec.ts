@@ -19,7 +19,7 @@ test('recovers Kinde steps after reload, then confirms save and removal on anoth
             await selectKindeAccountSubTab(first, 'data', 'Attività');
             await first.getByLabel('Giorno attività').fill(date);
         };
-        const edit = steps.getByRole('button', { name: 'Modifica o riprendi passi' });
+        const edit = steps.getByRole('button', { name: /^(Inserisci|Modifica) passi$/ });
         const input = steps.getByRole('spinbutton', { name: 'Numero di passi' });
 
         await open();
