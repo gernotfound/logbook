@@ -286,37 +286,144 @@ describe('PWA reload activation and data barriers', () => {
     } finally { close(); }
   });
 
-  test('a Kinde fitness realm closing during IndexedDB verification cannot activate the waiting worker', async () => {
+  const accountPage = () => {
     endTestGuestSession();
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null,
       syncing: false, localPersistenceBlocked: false });
+    vi.mocked(useRegisterSW).mockReturnValue({
+      needRefresh: [true, mockSetNeedRefresh],
+      offlineReady: [false, vi.fn()],
+      updateServiceWorker: mockUpdateServiceWorker,
+    });
+  };
+
+  test('a Kinde fitness realm replaced during IndexedDB verification activates only after the new realm is proved', async () => {
+    accountPage();
     let started!: () => void;
     let complete!: () => void;
     const began = new Promise<void>(resolve => { started = resolve; });
     const heldReadback = new Promise<void>(resolve => { complete = resolve; });
-    const close = registerKindeCandidateReloadGuard({ current: () => true, verifyDurable: async () => {
+    const closeFirst = registerKindeCandidateReloadGuard({ current: () => true, verifyDurable: async () => {
       started();
       await heldReadback;
+      // The real realm rejects its own readback once it has been closed.
+      throw new Error('Realm chiuso');
     } });
+    let closeSecond = () => {};
     try {
-      vi.mocked(useRegisterSW).mockReturnValue({
-        needRefresh: [true, mockSetNeedRefresh],
-        offlineReady: [false, vi.fn()],
-        updateServiceWorker: mockUpdateServiceWorker,
-      });
       render(<ReloadPrompt />);
       fireEvent.click(screen.getByRole('button', { name: /Aggiorna applicazione/i }));
       await began;
-      await act(async () => {
-        close();
-        complete();
-      });
+      const replacement = vi.fn(async () => { expect(pwaUpdateModule.applyPWAUpdate).not.toHaveBeenCalled(); });
+      closeFirst();
+      closeSecond = registerKindeCandidateReloadGuard({ current: () => true, verifyDurable: replacement });
+      await act(async () => { complete(); });
       expect(pwaUpdateModule.applyPWAUpdate).not.toHaveBeenCalled();
-      expect(screen.getByText(/Archivio account in verifica/i)).not.toBeNull();
+      await vi.waitFor(() => expect(pwaUpdateModule.applyPWAUpdate).toHaveBeenCalledOnce());
+      expect(replacement).toHaveBeenCalledOnce();
+      expect(screen.queryByText(/in verifica|Realm chiuso|Sessione cambiata/i)).toBeNull();
     } finally {
-      close();
+      closeFirst();
+      closeSecond();
       complete();
     }
+  });
+
+  test('a realm that never settles blocks the update after a bounded wait', async () => {
+    accountPage();
+    vi.useFakeTimers();
+    let settled = true;
+    const readback = vi.fn().mockResolvedValue(undefined);
+    const close = registerKindeCandidateReloadGuard({ current: () => settled, verifyDurable: readback });
+    settled = false;
+    try {
+      render(<ReloadPrompt />);
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+      expect(screen.queryByText(/Archivio account in verifica/i)).toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(6_000); });
+      screen.getByText(/Archivio account in verifica/i);
+      expect(readback).not.toHaveBeenCalled();
+      expect(pwaUpdateModule.applyPWAUpdate).not.toHaveBeenCalled();
+    } finally { close(); }
+  });
+
+  test.each([
+    ['opens', false], ['reopens', true],
+  ])('the update completes at the first attempt when the diary %s during activation, after proving the new realm', async (_label, openBefore) => {
+    accountPage();
+    let close = openBefore
+      ? registerKindeCandidateReloadGuard({ current: () => true, verifyDurable: async () => {} }) : () => {};
+    const readback = vi.fn().mockResolvedValue(undefined);
+    const reloadDocument = vi.fn(() => { expect(readback).toHaveBeenCalledOnce(); });
+    vi.mocked(pwaUpdateModule.applyPWAUpdate).mockImplementationOnce(async (_container, navigate) => {
+      close();
+      close = registerKindeCandidateReloadGuard({ current: () => true, verifyDurable: readback });
+      await navigate(() => {});
+    });
+    try {
+      render(<ReloadPrompt reloadDocument={reloadDocument} />);
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
+      expect(reloadDocument).toHaveBeenCalledOnce();
+      expect(screen.queryByText(/Sessione cambiata/i)).toBeNull();
+    } finally { close(); }
+  });
+
+  test('a diary opened during activation with an unreadable archive still blocks the navigation', async () => {
+    accountPage();
+    let close = () => {};
+    const reloadDocument = vi.fn();
+    vi.mocked(pwaUpdateModule.applyPWAUpdate).mockImplementationOnce(async (_container, navigate) => {
+      close = registerKindeCandidateReloadGuard({ current: () => true, verifyDurable: async () => {
+        throw new Error('Archivio Kinde non leggibile');
+      } });
+      await navigate(() => {});
+    });
+    try {
+      render(<ReloadPrompt reloadDocument={reloadDocument} />);
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
+      screen.getByText('Archivio Kinde non leggibile');
+      expect(reloadDocument).not.toHaveBeenCalled();
+    } finally { close(); }
+  });
+
+  test.each([
+    ['a second release published during the download is installed in the same attempt', 'c', 2],
+    ['a release that is simply not installed yet is not retried', 'b', 1],
+  ])('%s', async (_label, latestSha, attempts) => {
+    accountPage();
+    const target = { version: '9.98.0', sha: 'b'.repeat(40) };
+    const latest = { version: latestSha === 'b' ? '9.98.0' : '9.99.0', sha: latestSha.repeat(40) };
+    vi.mocked(observePublishedRelease)
+      .mockResolvedValueOnce({ kind: 'available', release: target })
+      .mockResolvedValueOnce({ kind: 'available', release: latest });
+    const reloadDocument = vi.fn();
+    vi.mocked(pwaUpdateModule.applyPWAUpdate)
+      .mockRejectedValueOnce(new pwaUpdateModule.PWAReleaseNotInstalledError())
+      .mockImplementationOnce(async (_container, navigate) => { await navigate(() => {}); });
+    render(<ReloadPrompt reloadDocument={reloadDocument} />);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
+    const calls = vi.mocked(pwaUpdateModule.applyPWAUpdate).mock.calls;
+    expect(calls.map(call => call[3]?.expectedRelease)).toEqual([target, latest].slice(0, attempts));
+    expect(reloadDocument).toHaveBeenCalledTimes(attempts - 1);
+    expect(screen.queryAllByText(/non è ancora installata/)).toHaveLength(2 - attempts);
+  });
+
+  test('a diary opened during the network check is proved before the worker is activated', async () => {
+    accountPage();
+    let close = () => {};
+    vi.mocked(observePublishedRelease).mockImplementationOnce(async () => {
+      close = registerKindeCandidateReloadGuard({ current: () => true, verifyDurable: async () => {
+        throw new Error('Archivio Kinde non leggibile');
+      } });
+      return { kind: 'unknown' };
+    });
+    try {
+      render(<ReloadPrompt />);
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
+      screen.getByText('Archivio Kinde non leggibile');
+      expect(pwaUpdateModule.applyPWAUpdate).not.toHaveBeenCalled();
+    } finally { close(); }
   });
 
   test('a failed durable reload barrier never attempts worker activation', async () => {

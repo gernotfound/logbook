@@ -1,5 +1,6 @@
 import { isReloadSessionCurrent, prepareForReload, prepareForRequiredUpdateReload } from './reloadBarrier';
 import { isCurrentSession } from './session';
+import { KindeCandidateReloadUnsettledError } from './kindeCandidateReloadFence';
 import { checkForWaitingServiceWorker } from '../pwaUpdate';
 
 const REQUIRED_UPDATE_SW_TIMEOUT_MS = 3000;
@@ -101,4 +102,25 @@ export async function requiredUpdateHardReload(reload: () => void = () => window
     // workout snapshot; repeat the synchronous safety barrier just before navigation.
     prepareForRequiredUpdateReload();
     reload();
+}
+
+const SETTLE_TIMEOUT_MS = 10_000;
+const SETTLE_RETRY_MS = 250;
+
+/**
+ * The complete barrier, repeated for a bounded time while the account realm is
+ * saving, closing or reopening. Every attempt proves the current state from
+ * scratch and any other failure is final, so waiting never weakens the check.
+ */
+export async function prepareForSettledReload(signal: AbortSignal): ReturnType<typeof prepareForReload> {
+    const deadline = performance.now() + SETTLE_TIMEOUT_MS;
+    for (;;) {
+        try {
+            return await prepareForReload();
+        } catch (error) {
+            if (!(error instanceof KindeCandidateReloadUnsettledError)
+                || signal.aborted || performance.now() >= deadline) throw error;
+        }
+        await new Promise(resolve => setTimeout(resolve, SETTLE_RETRY_MS));
+    }
 }

@@ -15,9 +15,15 @@ export type KindeCandidateReloadGuard = {
 const guards = new Set<KindeCandidateReloadGuard>();
 let epoch = 0;
 
-const reloadBlocked = () => new Error(
-    'Archivio account in verifica: aggiornamento sospeso. I dati locali sono conservati.',
-);
+/** The realm is saving, closing or reopening: the same check can pass once it
+ * settles. An unreadable archive is never reported with this error. */
+export class KindeCandidateReloadUnsettledError extends Error {
+    constructor() {
+        super('Archivio account in verifica: aggiornamento sospeso. I dati locali sono conservati.');
+        this.name = 'KindeCandidateReloadUnsettledError';
+    }
+}
+const reloadBlocked = () => new KindeCandidateReloadUnsettledError();
 
 export function registerKindeCandidateReloadGuard(guard: KindeCandidateReloadGuard): () => void {
     if (!guard.current()) throw reloadBlocked();
@@ -53,7 +59,14 @@ export async function verifyKindeCandidateReload(): Promise<number> {
     const expectedEpoch = epoch;
     for (const guard of guards) {
         if (!isKindeCandidateReloadCurrent(expectedEpoch)) throw reloadBlocked();
-        await guard.verifyDurable();
+        try {
+            await guard.verifyDurable();
+        } catch (error) {
+            // A realm closed under its own readback rejects it generically.
+            // Only a realm that is still current proves a storage failure.
+            if (!isKindeCandidateReloadCurrent(expectedEpoch)) throw reloadBlocked();
+            throw error;
+        }
         if (!isKindeCandidateReloadCurrent(expectedEpoch)) throw reloadBlocked();
     }
     if (!isKindeCandidateReloadCurrent(expectedEpoch)) throw reloadBlocked();
