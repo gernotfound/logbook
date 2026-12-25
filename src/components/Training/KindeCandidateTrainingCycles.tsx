@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Copy, Pencil, Trash2 } from 'lucide-react';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
+import { useKindeSnapshotEditor } from '../../hooks/useKindeSnapshotEditor';
 import type { KindeCycleDraft } from '../../lib/auth/kindeCandidateCycleDraft';
 import type { DomainOperation } from '../../lib/sync/domainOperations';
 import { generateId } from '../../lib/utils/date';
@@ -13,7 +14,7 @@ import './planning/planning-redesign.css';
 
 export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: ReturnType<typeof useKindeCandidateFitnessLifecycle>; onOpenSession?: () => void }) {
     const pending = useRef(false);
-    const [editor, setEditor] = useState<{ draft: KindeCycleDraft; isCurrent: () => boolean } | null>(null);
+    const [editor, setEditor] = useKindeSnapshotEditor<{ draft: KindeCycleDraft; isCurrent: () => boolean }>(realm.state);
     const [opening, setOpening] = useState(false);
     const showConfirm = useDialogStore(state => state.showConfirm);
     const showAlert = useDialogStore(state => state.showAlert);

@@ -99,7 +99,8 @@ test('recovers a Kinde exercise draft and replicates its creation, edit and conf
         await archive.getByRole('button', { name: 'Modifica', exact: true }).click();
         await draft.getByRole('textbox', { name: 'Nome esercizio' }).fill('Panca modificata');
         await draft.getByRole('button', { name: 'Salva', exact: true }).click();
-        await expect(archive.getByRole('button', { name: 'Apri dettaglio di Panca modificata' })).toBeVisible();
+        // The save leads back to the detail it was opened from.
+        await expect(archive.getByRole('region', { name: 'Dettaglio esercizio' }).getByRole('heading', { name: 'Panca modificata' })).toBeVisible();
         expect(receipts()).toBe(start + 2);
         const updated = await second.evaluate(async () => (await window.kindeReplicaFixture!.refresh()).data.library?.[0]);
         expect(updated).toMatchObject({ name: 'Panca modificata', notes: 'Presa stretta', equipmentWeight: 12.5, muscles: ['chest'] });

@@ -6,7 +6,7 @@ import NutritionFoodArchive from '../../src/components/Nutrition/NutritionFoodAr
 import { createMockUserData, renderWithReadyGuest } from '../setup';
 
 describe('catalog archive progressive rendering', () => {
-    it('limits exercise rows while preserving search, selection and new library snapshots', () => {
+    it('limits exercise rows while preserving search, selection and the rows already shown after a save', () => {
         const library = Array.from({ length: 125 }, (_, index) => ({
             id: `exercise-${index}`,
             name: index === 124 ? 'Esercizio assolutamenteunico' : `Esercizio ${index}`,
@@ -33,7 +33,11 @@ describe('catalog archive progressive rendering', () => {
         fireEvent.click(screen.getByRole('button', { name: /Mostra altri esercizi/ }));
         expect(view.container.querySelectorAll('button[aria-label^="Apri dettaglio di "]')).toHaveLength(125);
         expect(screen.queryByRole('button', { name: /Mostra altri esercizi/ })).toBeNull();
-        view.rerender(<ExerciseArchive library={[...library]} {...props} />);
+        // A save brings a new library: the list keeps the place reached.
+        view.rerender(<ExerciseArchive library={library.slice(0, 124)} {...props} />);
+        expect(view.container.querySelectorAll('button[aria-label^="Apri dettaglio di "]')).toHaveLength(124);
+        // Another list starts from its first page.
+        view.rerender(<ExerciseArchive library={library} {...props} heading="Catalogo esercizi" />);
         expect(view.container.querySelectorAll('button[aria-label^="Apri dettaglio di "]')).toHaveLength(50);
         fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'assolutamenteunico' } });
         expect(view.container.querySelectorAll('button[aria-label^="Apri dettaglio di "]')).toHaveLength(1);

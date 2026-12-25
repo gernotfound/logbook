@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
+import { useKindeSnapshotEditor } from '../../hooks/useKindeSnapshotEditor';
 import { buildExerciseDuplicateOperation } from '../../lib/exerciseDuplicateIntent';
 import { exerciseRoutineReferences } from '../../lib/exerciseRoutineReferences';
 import type { KindeExerciseDraft } from '../../lib/auth/kindeCandidateExerciseDraft';
@@ -17,7 +18,7 @@ const EMPTY_ROUTINES: readonly WorkoutRoutine[] = [];
 export function KindeCandidateExercises({ realm }: { realm: ReturnType<typeof useKindeCandidateFitnessLifecycle> }) {
     const [source, setSource] = useState<'personal' | 'catalog'>('personal');
     const [selectedExId, setSelectedExId] = useState<string | null>(null);
-    const [editing, setEditing] = useState<{ draft: KindeExerciseDraft; isCurrent: () => boolean } | null>(null);
+    const [editing, setEditing] = useKindeSnapshotEditor<{ draft: KindeExerciseDraft; isCurrent: () => boolean }>(realm.state);
     const [opening, setOpening] = useState(false);
     const openingRef = useRef(false);
     const showAlert = useDialogStore(state => state.showAlert);

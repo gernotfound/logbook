@@ -41,10 +41,10 @@ export function ExerciseArchive({
     onDelete,
 }: ExerciseArchiveProps) {
     const [query, setQuery] = useState('');
-    const [page, setPage] = useState(() => ({ query: '', source: library, count: ARCHIVE_PAGE_SIZE }));
+    const [page, setPage] = useState(() => ({ query: '', source: heading, count: ARCHIVE_PAGE_SIZE }));
     const updateQuery = (value: string) => {
         setQuery(value);
-        setPage({ query: value, source: library, count: ARCHIVE_PAGE_SIZE });
+        setPage({ query: value, source: heading, count: ARCHIVE_PAGE_SIZE });
     };
     const routineCounts = useMemo(() => {
         const counts = new Map<string, number>();
@@ -81,7 +81,7 @@ export function ExerciseArchive({
             .map(({ exercise }) => exercise);
     }, [library, searchableLibrary, query]);
 
-    const visibleCount = page.query === query && page.source === library ? page.count : ARCHIVE_PAGE_SIZE;
+    const visibleCount = page.query === query && page.source === heading ? page.count : ARCHIVE_PAGE_SIZE;
     const visibleLibrary = filteredLibrary.slice(0, visibleCount);
 
     const selectedExercise = useMemo(
@@ -178,7 +178,7 @@ export function ExerciseArchive({
                     <button
                         type="button"
                         className="btn btn-secondary"
-                        onClick={() => setPage({ query, source: library, count: visibleCount + ARCHIVE_PAGE_SIZE })}
+                        onClick={() => setPage({ query, source: heading, count: visibleCount + ARCHIVE_PAGE_SIZE })}
                         aria-label={`Mostra altri esercizi (${filteredLibrary.length - visibleLibrary.length} rimanenti)`}
                     >
                         Mostra altri esercizi

@@ -38,6 +38,31 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         expect(fake.submit).toHaveBeenCalledOnce();
     });
 
+    it('keeps the diary on screen during a save, without letting it be edited or sent twice', async () => {
+        const fake = mockRealm();
+        vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
+        const session = confirmed();
+        const { result } = renderHook(() => useKindeCandidateFitnessLifecycle({ session, enabled: true }));
+        await act(async () => { await result.current.open(); });
+        const before = result.current.state;
+        let finish!: () => void;
+        fake.submit.mockImplementationOnce(() => new Promise(resolve => {
+            finish = () => resolve({ kind: 'cloud-acknowledged', operations: 1 });
+        }));
+        const patch = { type: 'profile.patch', patch: { height: '181' } } as const;
+        let saving!: Promise<unknown>;
+        act(() => { saving = result.current.submit(patch); });
+        expect(result.current.state).toEqual({ ...before, saving: true });
+        expect(result.current.captureEditWitness()).toBeNull();
+        await expect(result.current.submit(patch)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        expect(fake.submit).toHaveBeenCalledOnce();
+
+        await act(async () => { finish(); await saving; });
+        expect(result.current.state).toMatchObject({ phase: 'ready' });
+        expect(result.current.state).not.toHaveProperty('saving');
+        expect(result.current.captureEditWitness()?.isCurrent()).toBe(true);
+    });
+
     it('reports the verified local save after losing the offline view and hides it on invalidation', async () => {
         const fake = mockRealm();
         vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
@@ -194,7 +219,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         await waitFor(() => expect(result.current.editor.entry?.draft).toBe(first));
         let rejected!: Promise<unknown>;
         act(() => { rejected = result.current.editor.save().catch(error => error); });
-        expect(result.current.realm.state.phase).toBe('opening');
+        expect(result.current.realm.state).toMatchObject({ phase: 'ready', saving: true });
         expect(first.close).not.toHaveBeenCalled();
         const conflict = new KindeDraftConflictError('Anteprima non più valida');
         await act(async () => { reject(conflict); expect(await rejected).toBe(conflict); });

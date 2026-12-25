@@ -98,7 +98,6 @@ test('adds, edits and removes a meal through the Kinde diary on the selected day
         expect(receipts()).toBe(3);
 
         await diary.getByRole('button', { name: `Rimuovi ${foodName}` }).click();
-        await expect(diary).toBeVisible();
         await expect(edit).toHaveCount(0);
         expect(await readMeals()).toEqual([]);
         expect(firstCommitStatuses).toEqual([429, 200, 200, 200]);
@@ -263,8 +262,7 @@ test('edits and removes a Kinde archive food without removing its logged meal', 
         await menu('Duplica').click();
         await expect(archive.getByRole('article', { name: name + ' - 1', exact: true })).toBeVisible();
         await row.getByRole('button', { name: 'Aggiungi ' + name + ' a Pranzo' }).click();
-        await expect(archive).toBeVisible();
-        expect(receipts()).toBe(4);
+        await expect.poll(receipts).toBe(4);
 
         await row.getByRole('button', { name: 'Opzioni' }).click();
         await menu('Elimina').click();

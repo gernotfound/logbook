@@ -14,7 +14,9 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
 }) {
     const latest = useRef({ realm, open });
     const saving = useRef<Draft | null>(null);
-    const [opened, setOpened] = useState<{ snapshot: Snapshot; draft: Draft; isCurrent: () => boolean } | null>(null);
+    // A confirmed save ends its draft at once, before the page receives the next one.
+    const saved = useRef<Draft | null>(null);
+    const [opened, setOpened] = useState<{ id: number; snapshot: Snapshot; draft: Draft; isCurrent: () => boolean; abandoned: () => boolean } | null>(null);
     const [error, setError] = useState<Snapshot | null>(null);
     const [retry, setRetry] = useState(0);
     const showConfirm = useDialogStore(state => state.showConfirm);
@@ -36,7 +38,9 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
                     if (cancelled || !witness.isCurrent()) { handle.close(); return; }
                     // The same snapshot may be shown again after leaving this tab.
                     // A released device lease must not become visible again.
-                    setOpened({ snapshot, draft: handle, isCurrent: () => !cancelled && witness.isCurrent() });
+                    const draft = handle;
+                    setOpened(previous => ({ id: (previous?.id ?? 0) + 1, snapshot, draft, abandoned: () => cancelled,
+                        isCurrent: () => !cancelled && saved.current !== draft && witness.isCurrent() }));
                     setError(null);
                 } catch {
                     if (!cancelled) setError(snapshot);
@@ -50,17 +54,22 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
         };
     }, [snapshot, retry]);
     const entry = snapshot && opened?.snapshot === snapshot && opened.isCurrent() && error !== snapshot ? opened : null;
+    // After a save the form just used may stay on screen, not editable, until its successor is open.
+    const closing = snapshot && !entry && error !== snapshot && opened && opened.snapshot !== snapshot ? opened : null;
     const reopen = () => { setError(null); setOpened(null); setRetry(value => value + 1); };
     const save = async (commit = saveDraft) => {
         if (saving.current || !entry?.isCurrent()) throw new Error('Sessione cambiata.');
         saving.current = entry.draft;
         try {
-            return await commit(realm, entry.draft);
+            const result = await commit(realm, entry.draft);
+            if (result.draftCleared) saved.current = entry.draft;
+            return result;
         } finally {
             saving.current = null;
             // Cleanup may have deferred releasing the lease while a save
             // was running. A rejected pre-stage save need not close its realm.
-            if (!entry.isCurrent()) entry.draft.close();
+            // A cleanup still to come releases the lease itself.
+            if (entry.abandoned()) entry.draft.close();
         }
     };
     const discard = async () => {
@@ -72,6 +81,6 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
             return true;
         } catch { if (entry.isCurrent()) await showAlert('Impossibile eliminare la bozza.'); return false; }
     };
-    return { entry, failed: !!snapshot && error === snapshot, reopen, save, discard };
+    return { entry, closing, failed: !!snapshot && error === snapshot, reopen, save, discard };
 }
 
