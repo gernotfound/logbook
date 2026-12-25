@@ -26,7 +26,10 @@ vi.mock('../Home/KindeCandidateHome', async () => {
         </div>,
     };
 });
-vi.mock('../Training/KindeCandidateTrainingHistory', () => ({ KindeCandidateTrainingHistory: () => <div>Storico account</div> }));
+vi.mock('../Training/KindeCandidateTrainingHistory', async () => {
+    await new Promise(resolve => setTimeout(resolve, 120));
+    return { KindeCandidateTrainingHistory: () => <div>Storico account</div> };
+});
 vi.mock('../Training/KindeCandidateTrainingCycles', () => ({ KindeCandidateTrainingCycles: () => <div>Cicli account</div> }));
 vi.mock('../Training/KindeCandidateRoutines', () => ({ KindeCandidateRoutines: () => <div>Schede account</div> }));
 vi.mock('../Training/KindeCandidateExercises', () => ({ KindeCandidateExercises: () => null }));
@@ -34,7 +37,12 @@ vi.mock('../Nutrition/KindeCandidateNutritionPlanning', () => ({ KindeCandidateN
 vi.mock('../Nutrition/KindeCandidateNutritionMeals', () => ({ KindeCandidateNutritionMeals: () => <div>Diario account</div> }));
 vi.mock('../Data/KindeCandidateBiometry', () => ({ KindeCandidateBiometry: () => null }));
 vi.mock('../Data/KindeCandidateMeasurements', () => ({ KindeCandidateMeasurementTabs: () => <div>Misure account</div> }));
-vi.mock('../Data/KindeCandidateSleep', () => ({ KindeCandidateSleep: () => null }));
+vi.mock('../Data/KindeCandidateSleep', async () => {
+    // Finish after Home is visible but before History, so a hidden commit
+    // cannot consume the restore that belongs to the visible section.
+    await new Promise(resolve => setTimeout(resolve, 60));
+    return { KindeCandidateSleep: () => null };
+});
 vi.mock('../Data/KindeCandidateActivity', () => ({ KindeCandidateActivity: () => <div>Passi account</div> }));
 vi.mock('../../store/useAppStore', () => ({
     useAppStore: () => { throw new Error('The Kinde navigation must not read guest state'); },
@@ -201,6 +209,27 @@ describe('Kinde account navigation', () => {
             expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' });
             fireEvent.click(screen.getByRole('button', { name: 'Torna alla Home' }));
             expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 75, behavior: 'instant' });
+        } finally {
+            if (original) Object.defineProperty(window, 'scrollY', original);
+            else Reflect.deleteProperty(window, 'scrollY');
+        }
+    });
+
+    it('restores section scroll after the visible lazy chunk commits, even if a hidden chunk arrives first', async () => {
+        const original = Object.getOwnPropertyDescriptor(window, 'scrollY');
+        const setScroll = (value: number) => Object.defineProperty(window, 'scrollY', { configurable: true, value });
+        try {
+            render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
+            await waitForReadyDiary();
+            const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
+            setScroll(180);
+            fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
+            fireEvent.click(screen.getByRole('tab', { name: 'Storico' }));
+            expect(await screen.findByText('Storico account')).toBeDefined();
+            expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' });
+            setScroll(90);
+            fireEvent.click(within(nav).getByRole('button', { name: 'Home' }));
+            expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 180, behavior: 'instant' });
         } finally {
             if (original) Object.defineProperty(window, 'scrollY', original);
             else Reflect.deleteProperty(window, 'scrollY');
