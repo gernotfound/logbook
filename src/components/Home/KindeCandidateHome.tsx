@@ -1,5 +1,6 @@
-import { useRef, useState, type ComponentProps } from 'react';
+import { useMemo, useRef, useState, type ComponentProps } from 'react';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
+import type { Exercise, NutritionDay, WorkoutSession } from '../../types';
 import { buildHomeWeightChart, selectLatestHomeMeasurements, calculateHomeWeightSeries, summarizeHomeNutrition, type HomeWeightPeriod } from '../../lib/calc/homeHealthMetrics';
 import { buildHomeMuscleExposureIndex, calculateHomeWorkoutStreak, getHomeWorkoutDate, getRecentHomeMuscles } from '../../lib/calc/homeTrainingMetrics';
 import { getPainMuscleColors } from '../../lib/calc/muscleMapPresentation';
@@ -9,6 +10,11 @@ import { useDialogStore } from '../../store/useDialogStore';
 import { HomeDashboard } from './HomeDashboard';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
+
+const EMPTY_HISTORY: WorkoutSession[] = [];
+const EMPTY_NUTRITION: Record<string, NutritionDay> = {};
+const EMPTY_LIBRARY: Exercise[] = [];
+const EMPTY_PAINS: string[] = [];
 
 /** Account Home uses only the verified realm; the guest Zustand writer stays isolated. */
 export function KindeCandidateHome({ realm, onNavigate, onOpenSettings, isActive = true, runningWorkout }: {
@@ -24,20 +30,40 @@ export function KindeCandidateHome({ realm, onNavigate, onOpenSettings, isActive
     const showAlert = useDialogStore(state => state.showAlert);
     const today = useLocalToday();
     const homeClockNow = useHomeClock(isActive);
-    if (realm.state.phase !== 'ready') return null;
-    const { data } = realm.state.snapshot;
-    const history = data.history ?? [];
-    const nutrition = data.nutrition ?? {};
-    const library = data.library ?? [];
-    const activePains = data.activePains ?? [];
-    const latest = selectLatestHomeMeasurements(nutrition);
-    const summary = summarizeHomeNutrition(nutrition[today], data.nutritionPlanning, latest);
-    const weightSeries = calculateHomeWeightSeries(nutrition, weightPeriod, today);
-    const todaysWorkout = history.find(workout => getHomeWorkoutDate(workout) === today);
-    const exposure = buildHomeMuscleExposureIndex(history, new Map(library.map(exercise => [exercise.id, exercise])));
-    const muscleColors = Object.fromEntries(
-        [...getRecentHomeMuscles(exposure, homeClockNow)].map(id => [id, 'var(--muscle-recent)']),
+    // Hooks stay unconditional: the same memoization as the guest Home, even before readiness.
+    const snapshot = realm.state.phase === 'ready' ? realm.state.snapshot : null;
+    const data = snapshot?.data;
+    const history = data?.history ?? EMPTY_HISTORY;
+    const nutrition = data?.nutrition ?? EMPTY_NUTRITION;
+    const library = data?.library ?? EMPTY_LIBRARY;
+    const activePains = data?.activePains ?? EMPTY_PAINS;
+    const nutritionPlanning = data?.nutritionPlanning;
+
+    const painColors = useMemo(() => getPainMuscleColors(activePains), [activePains]);
+    const streak = useMemo(
+        () => calculateHomeWorkoutStreak(history, new Date(`${today}T12:00:00`).getTime()),
+        [history, today],
     );
+    const libraryMap = useMemo(() => new Map(library.map(exercise => [exercise.id, exercise])), [library]);
+    const exposure = useMemo(
+        () => buildHomeMuscleExposureIndex(history, libraryMap),
+        [history, libraryMap],
+    );
+    const muscleColors = useMemo(() => Object.fromEntries(
+        [...getRecentHomeMuscles(exposure, homeClockNow)].map(id => [id, 'var(--muscle-recent)']),
+    ), [exposure, homeClockNow]);
+    const latest = useMemo(() => selectLatestHomeMeasurements(nutrition), [nutrition]);
+    const { chartData, weightStats } = useMemo(() => {
+        const series = calculateHomeWeightSeries(nutrition, weightPeriod, today);
+        return { chartData: buildHomeWeightChart(series), weightStats: series.stats };
+    }, [nutrition, weightPeriod, today]);
+    const todaysWorkout = useMemo(
+        () => history.find(workout => getHomeWorkoutDate(workout) === today),
+        [history, today],
+    );
+
+    if (!snapshot || !data) return null;
+    const summary = summarizeHomeNutrition(nutrition[today], nutritionPlanning, latest);
 
     const togglePain = async (muscleId: string) => {
         if (submittingPain.current || typeof muscleId !== 'string' || !muscleId) return;
@@ -61,11 +87,11 @@ export function KindeCandidateHome({ realm, onNavigate, onOpenSettings, isActive
             kcalEaten: summary.kcalEaten, kcalTarget: summary.kcalTarget,
             carbs: summary.carbs, pro: summary.pro, fat: summary.fat,
             bf: summary.bf, bfSource: summary.bfSource,
-            streak: calculateHomeWorkoutStreak(history, new Date(`${today}T12:00:00`).getTime()),
-            totalWorkouts: history.length, chartData: buildHomeWeightChart(weightSeries),
-            weightStats: weightSeries.stats, weightPeriod, setWeightPeriod,
+            streak,
+            totalWorkouts: history.length, chartData,
+            weightStats, weightPeriod, setWeightPeriod,
             lastRecordedWeight: latest.recentWeight ?? null,
-            activePains, muscleColors, painColors: getPainMuscleColors(activePains),
+            activePains, muscleColors, painColors,
             toggleActivePain: id => { void togglePain(id); },
             history, nutrition, library, userWeight: summary.userWeight,
         }}
