@@ -182,15 +182,24 @@ export async function readOnlineFitnessSnapshot(scope: Scope, legalConsent: Lega
 }
 
 /** Authenticated head only: revision and Recovery generation, no documents.
- * A mismatch is not adopted here; the caller falls back to a complete scan. */
+ * A mismatch is not adopted here; the caller falls back to a complete scan.
+ * An unreadable or malformed head cannot prove reuse, so the same scan runs. */
 async function readOnlineArchiveHead(scope: Scope, transport: OnlineArchivePrepareTransport) {
     const protocolStatus = transport.protocolStatus;
     if (!protocolStatus) return null;
     checkOnline(scope);
-    const head = headSchema.parse(await protocolStatus({
-        expectedRecoveryGeneration: scope.recoveryGeneration,
-    }, scope.csrfToken));
+    let raw: unknown;
+    try {
+        raw = await protocolStatus({
+            expectedRecoveryGeneration: scope.recoveryGeneration,
+        }, scope.csrfToken);
+    } catch {
+        return null;
+    }
     checkCurrent(scope);
+    const parsed = headSchema.safeParse(raw);
+    if (!parsed.success) return null;
+    const head = parsed.data;
     if (head.uid !== scope.uid || head.fenceEpoch !== scope.fenceEpoch
         || head.consentRevision !== scope.consentRevision
         || head.recoveryGeneration !== scope.recoveryGeneration) fail();

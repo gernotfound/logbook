@@ -474,6 +474,34 @@ describe('ordinary save reuses a verified archive only while the head still matc
         expect(cloud.transport.page).toHaveBeenCalled();
     });
 
+    it('downloads the archive again when another writer advances the head during the reuse check', async () => {
+        const cloud = server({ profile: { height: '170' } });
+        await open(cloud);
+        const other = projectDocuments(userData({ profile: { height: '170', neck: '37' } }), catalog).get('')!;
+        let moved = false;
+        cloud.transport.protocolStatus.mockImplementation(async () => {
+            if (!moved) {
+                moved = true;
+                cloud.apply('other-tab', [{ path: '', document: sealOnlineCloudDocument(key, uid, '', other, 8, 1) }]);
+            }
+            return { uid, writeProtocol: 4, revision: cloud.revision(), fenceEpoch: 5, consentRevision: 1, recoveryGeneration: 2 };
+        });
+        cloud.transport.page.mockClear();
+        expect(await reuse(cloud)).toMatchObject({
+            kind: 'ready', snapshot: { revision: 8, data: { profile: { height: '170', neck: '37' } } },
+        });
+        expect(cloud.transport.page).toHaveBeenCalled();
+    });
+
+    it('downloads the archive again when the head cannot be read', async () => {
+        const cloud = server({ profile: { height: '170' } });
+        await open(cloud);
+        cloud.transport.protocolStatus.mockRejectedValueOnce(new Error('head unavailable'));
+        cloud.transport.page.mockClear();
+        expect(await reuse(cloud)).toMatchObject({ kind: 'ready', snapshot: { revision: 7, data: { profile: { height: '170' } } } });
+        expect(cloud.transport.page).toHaveBeenCalled();
+    });
+
     it('does not reuse the archive while a receipt is still pending', async () => {
         const cloud = server({ profile: { height: '170' } });
         await open(cloud);
