@@ -113,7 +113,7 @@ Usa gli elementi condivisi con gli stessi dati e le stesse azioni di prima. Le c
 | **5. Impostazioni e accesso** | Applica lo stile alle quattro sottosezioni, accesso, modalità ospite, account, consenso, blocchi, stati operativi, messaggi offline e recupero. | Parità visiva delle funzioni equivalenti, nessuna azione nuova, testi e avvisi completi, accesso ai documenti legali e comandi sempre raggiungibili. |
 
 - [ ] **5.1** Controlli comuni verificati su tutte le varianti, compresi caricamento e disabilitazione.
-- [ ] **5.2** Nutrizione verificata con campi vuoti, zero, decimali e nomi lunghi. Nessun cambiamento alle quantità.
+- [x] **5.2** Nutrizione verificata con campi vuoti, zero, decimali e nomi lunghi. Nessun cambiamento alle quantità.
 - [ ] **5.3** Allenamento verificato con sessione attiva, editor, timer e report. Nessuna perdita di stato durante il passaggio fra viste.
 - [ ] **5.4** Dati verificati per ospite e account, inclusi dettaglio e ritorno allo Storico.
 - [ ] **5.5** Impostazioni, accesso e stati operativi verificati con flussi equivalenti e azioni correttamente distinte.
