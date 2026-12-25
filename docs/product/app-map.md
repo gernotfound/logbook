@@ -128,8 +128,8 @@
 
 ### Sonno
 
-- **Serve a:** registrare il riposo della notte.
-- **Si può:** inserire le ore totali e, se si vuole, sonno profondo, leggero, REM e tempo sveglio.
+- **Serve a:** registrare e vedere il riposo della notte.
+- **Si può:** vedere i valori già registrati nella notte scelta; inserire le ore totali e, se si vuole, sonno profondo, leggero, REM e tempo sveglio.
 
 ### Attività
 

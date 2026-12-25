@@ -52,7 +52,7 @@ export function ActivityCardioSection({ activity, disabled = false, accountDraft
                     <p>Sessioni autonome, separate dagli esercizi cardio inseriti negli allenamenti.</p>
                 </div>
                 <button type="button" className="btn btn-primary activity-action" onClick={() => { if (!mutationInFlight.current) activity.startNewCardio(); }} disabled={controlsDisabled || editing}>
-                    <Plus size={18} aria-hidden="true" /> {accountDraft ? 'Aggiungi o riprendi cardio' : 'Aggiungi cardio'}
+                    <Plus size={18} aria-hidden="true" /> Aggiungi cardio
                 </button>
             </div>
             {activity.cardioSessions.length === 0 ? (

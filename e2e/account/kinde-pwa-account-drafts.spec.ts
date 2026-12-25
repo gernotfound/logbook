@@ -145,7 +145,7 @@ test('P4 prefers verified steps and discards the divergent draft', async ({ brow
             await openKindeAccountArchive(page, 'data', 'Attività');
             await page.getByLabel('Giorno attività').fill(date);
             const steps = page.getByRole('region', { name: 'Passi account' });
-            await steps.getByRole('button', { name: 'Modifica o riprendi passi' }).click();
+            await steps.getByRole('button', { name: /^(Inserisci|Modifica) passi$/ }).click();
             return steps;
         };
         const steps = await openSteps(first);
@@ -194,7 +194,7 @@ test('P4 reopens verified cardio instead of a divergent device draft', async ({ 
         const duration = cardio.getByRole('spinbutton', { name: 'Durata (min)' });
         const edit = cardio.getByRole('button', { name: 'Modifica Camminata' });
         const save = cardio.getByRole('button', { name: 'Salva cardio' });
-        await cardio.getByRole('button', { name: 'Aggiungi o riprendi cardio' }).click();
+        await cardio.getByRole('button', { name: 'Aggiungi cardio' }).click();
         await cardio.getByRole('combobox', { name: /^Modalità/ }).selectOption('walk');
         await duration.fill('30');
         await cardio.getByRole('combobox', { name: /^Intensità/ }).selectOption('moderate');

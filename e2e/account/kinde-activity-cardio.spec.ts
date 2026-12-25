@@ -18,7 +18,7 @@ test('recovers cardio on the selected day and discards the draft of a session re
         const activity = first.getByRole('region', { name: 'Attività account' });
         const datePicker = activity.getByLabel('Giorno attività');
         const cardio = activity.getByRole('region', { name: 'Cardio del giorno' });
-        const start = cardio.getByRole('button', { name: 'Aggiungi o riprendi cardio' });
+        const start = cardio.getByRole('button', { name: 'Aggiungi cardio' });
         const duration = cardio.getByRole('spinbutton', { name: 'Durata (min)' });
         const confirmation = first.getByRole('alertdialog', { name: 'Conferma' });
         const open = async () => {
@@ -33,7 +33,7 @@ test('recovers cardio on the selected day and discards the draft of a session re
         await expect(activity.getByText(/^4[.\s]?100 passi$/)).toBeVisible();
         await start.click();
         await expect(datePicker).toBeDisabled();
-        await expect(activity.getByRole('button', { name: 'Modifica o riprendi passi' })).toBeDisabled();
+        await expect(activity.getByRole('button', { name: /^(Inserisci|Modifica) passi$/ })).toBeDisabled();
         await cardio.getByRole('combobox', { name: /^Modalità/ }).selectOption('walk');
         await duration.fill('35');
         await cardio.getByRole('combobox', { name: /^Intensità/ }).selectOption('moderate');

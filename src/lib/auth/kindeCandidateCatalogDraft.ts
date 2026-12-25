@@ -1,7 +1,8 @@
 import { openScopedDeviceRecord } from '../sync/scopedDeviceRecord';
 import { draftRegistry } from '../utils/draftRegistry';
 import { requiredUpdateRecoveryRegistry } from '../sync/requiredUpdateRecovery';
-import type { ACCOUNT_EDITOR_DRAFT_KEYS } from '../sync/deviceStorageKeys';
+import { protectedDeviceKey, type ACCOUNT_EDITOR_DRAFT_KEYS } from '../sync/deviceStorageKeys';
+import { readBrowserValueStrict } from '../sync/browserStorage';
 import { decodeWorkoutRecoveryDraft, encodeAccountWorkoutRecoveryDraft } from '../sync/workoutRecoveryDraftRecord';
 import type { DomainOperationBatch } from '../sync/domainOperations';
 import type { UserData } from '../../types';
@@ -63,6 +64,13 @@ export type KindeCatalogDraftController<Handle> = {
         writtenAt?: number;
     };
 };
+
+/** Presence only, without opening the record. A copy that cannot be read still
+ * counts, because opening it is what explains the problem. */
+export function hasStoredCatalogDraft(owner: string, key: typeof ACCOUNT_EDITOR_DRAFT_KEYS[number]): boolean {
+    try { return readBrowserValueStrict(protectedDeviceKey(key, owner)) !== null; }
+    catch { return true; }
+}
 
 export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
     owner, key, revision, permitted, parse, initialize, resolveAttempt, verifyDraftView, resetAfterAbort, afterResolution,

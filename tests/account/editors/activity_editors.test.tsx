@@ -23,7 +23,7 @@ function stepsFixture({ day, submitted = false }: { day?: Partial<NutritionDay>;
 
 async function openSteps(realm: Realm) {
     render(<KindeCandidateActivity realm={realm} />);
-    fireEvent.click(button('Modifica o riprendi passi'));
+    fireEvent.click(button(/^(Inserisci|Modifica) passi$/));
     await screen.findByRole('form', { name: 'Bozza passi account' });
 }
 const typeSteps = (value: string) => fireEvent.change(screen.getByLabelText('Numero di passi'), { target: { value } });
@@ -81,7 +81,7 @@ describe('account steps editor', () => {
         const opening = deferred<typeof draft>();
         openStepsDraft.mockReturnValueOnce(opening.promise);
         render(<KindeCandidateActivity realm={realm} />);
-        fireEvent.click(button('Modifica o riprendi passi'));
+        fireEvent.click(button(/^(Inserisci|Modifica) passi$/));
         endSession();
         await act(async () => { opening.resolve(draft); });
         expect(draft.close).toHaveBeenCalledOnce();
@@ -92,9 +92,9 @@ describe('account steps editor', () => {
         const { realm, openStepsDraft } = stepsFixture();
         openStepsDraft.mockRejectedValueOnce(new Error('locked'));
         render(<KindeCandidateActivity realm={realm} />);
-        fireEvent.click(button('Modifica o riprendi passi'));
+        fireEvent.click(button(/^(Inserisci|Modifica) passi$/));
         await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Impossibile aprire i passi. Riprova.'));
-        fireEvent.click(button('Modifica o riprendi passi'));
+        fireEvent.click(button(/^(Inserisci|Modifica) passi$/));
         expect(await screen.findByRole('form', { name: 'Bozza passi account' })).toBeDefined();
     });
 
@@ -140,8 +140,8 @@ describe('account steps editor', () => {
         fireEvent.click(button('Elimina bozza'));
         await waitFor(() => expect(screen.queryByRole('form', { name: 'Bozza passi account' })).toBeNull());
         expect(draft.discard).toHaveBeenCalledOnce();
-        expect(button('Aggiungi o riprendi cardio').disabled).toBe(false);
-        expect(button('Modifica o riprendi passi').disabled).toBe(false);
+        expect(button('Aggiungi cardio').disabled).toBe(false);
+        expect(button(/^(Inserisci|Modifica) passi$/).disabled).toBe(false);
     });
 
     it('keeps the draft on screen when the device cannot delete it', async () => {
@@ -159,8 +159,8 @@ describe('account steps editor', () => {
         render(<KindeCandidateActivity realm={realm} />);
         fireEvent.click(button('Rimuovi passi registrati'));
         await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile rimuovere i passi. Verifica il dato corrente.'));
-        await waitFor(() => expect(button('Modifica o riprendi passi').disabled).toBe(false));
-        fireEvent.click(button('Modifica o riprendi passi'));
+        await waitFor(() => expect(button(/^(Inserisci|Modifica) passi$/).disabled).toBe(false));
+        fireEvent.click(button(/^(Inserisci|Modifica) passi$/));
         await screen.findByRole('form', { name: 'Bozza passi account' });
         saveStepsDraft.mockResolvedValueOnce({ outcome: { kind: 'local-pending' }, draftCleared: false });
         submitSteps();
@@ -191,7 +191,7 @@ function cardioFixture(initial: Record<string, unknown> = {}) {
 }
 async function openCardio(realm: Realm) {
     render(<KindeCandidateActivity realm={realm} />);
-    fireEvent.click(button('Aggiungi o riprendi cardio'));
+    fireEvent.click(button('Aggiungi cardio'));
     await screen.findByRole('button', { name: 'Salva cardio' });
 }
 
@@ -266,13 +266,13 @@ describe('account cardio editor', () => {
         const { realm, openCardioDraft } = cardioFixture();
         openCardioDraft.mockRejectedValueOnce(new KindeDraftDiscarded());
         render(<KindeCandidateActivity realm={realm} />);
-        fireEvent.click(button('Aggiungi o riprendi cardio'));
-        await waitFor(() => expect(button('Aggiungi o riprendi cardio').disabled).toBe(false));
+        fireEvent.click(button('Aggiungi cardio'));
+        await waitFor(() => expect(button('Aggiungi cardio').disabled).toBe(false));
         expect(dialog.alert).not.toHaveBeenCalled();
         openCardioDraft.mockRejectedValueOnce(new Error('locked'));
-        fireEvent.click(button('Aggiungi o riprendi cardio'));
+        fireEvent.click(button('Aggiungi cardio'));
         await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Impossibile aprire la sessione.')));
-        await waitFor(() => expect(button('Modifica o riprendi passi').disabled).toBe(false));
+        await waitFor(() => expect(button(/^(Inserisci|Modifica) passi$/).disabled).toBe(false));
     });
 
     it('releases a draft that finishes opening after the session ended', async () => {
@@ -280,7 +280,7 @@ describe('account cardio editor', () => {
         const opening = deferred<typeof draft>();
         openCardioDraft.mockReturnValueOnce(opening.promise);
         render(<KindeCandidateActivity realm={realm} />);
-        fireEvent.click(button('Aggiungi o riprendi cardio'));
+        fireEvent.click(button('Aggiungi cardio'));
         endSession();
         await act(async () => { opening.resolve(draft); });
         expect(draft.close).toHaveBeenCalledOnce();
@@ -301,7 +301,7 @@ describe('account cardio editor', () => {
         fireEvent.click(button('Elimina bozza cardio'));
         await waitFor(() => expect(screen.queryByRole('button', { name: 'Salva cardio' })).toBeNull());
         expect(draft.discard).toHaveBeenCalledTimes(2);
-        expect(button('Modifica o riprendi passi').disabled).toBe(false);
+        expect(button(/^(Inserisci|Modifica) passi$/).disabled).toBe(false);
     });
 
     it.each([
@@ -332,11 +332,11 @@ describe('account activity day', () => {
     it('edits one section at a time and freezes the day until the editor closes', async () => {
         const { realm } = stepsFixture({ day: { steps: 5, cardioSessions: [walk] } });
         await openSteps(realm);
-        expect(button('Aggiungi o riprendi cardio').disabled).toBe(true);
+        expect(button('Aggiungi cardio').disabled).toBe(true);
         const day = screen.getByLabelText<HTMLInputElement>('Giorno attività');
         expect(day.disabled).toBe(true);
         fireEvent.click(button('Chiudi e conserva bozza'));
-        expect(button('Aggiungi o riprendi cardio').disabled).toBe(false);
+        expect(button('Aggiungi cardio').disabled).toBe(false);
         expect(day.disabled).toBe(false);
     });
 
@@ -347,7 +347,7 @@ describe('account activity day', () => {
         fireEvent.change(screen.getByLabelText('Giorno attività'), { target: { value: shiftDateString(today, 1) } });
         expect(screen.getByLabelText<HTMLInputElement>('Giorno attività').value).toBe(today);
         fireEvent.change(screen.getByLabelText('Giorno attività'), { target: { value: yesterday } });
-        fireEvent.click(button('Modifica o riprendi passi'));
+        fireEvent.click(button(/^(Inserisci|Modifica) passi$/));
         await waitFor(() => expect(openStepsDraft).toHaveBeenCalledExactlyOnceWith(yesterday));
     });
 
