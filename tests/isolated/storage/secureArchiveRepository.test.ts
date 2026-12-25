@@ -12,7 +12,10 @@ import {
     beginLocalPurge, cancelUnstartedLocalPurge, LocalPurgePendingError,
 } from '../../../src/lib/sync/localPurgeFence';
 import { LocalCiphertextError } from '../../../src/lib/sync/secureArchiveCipher';
-import { getArchiveRecord, updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
+import {
+    getArchiveRecord, openArchiveRecord, readArchiveCiphertext, updateArchiveRecord, LocalArchiveChangedError,
+} from '../../../src/lib/sync/secureArchiveRepository';
+import * as cipher from '../../../src/lib/sync/secureArchiveCipher';
 
 vi.mock('idb-keyval', async importOriginal => {
     const actual = await importOriginal<typeof import('idb-keyval')>();
@@ -247,5 +250,25 @@ describe('secure archive repository capability and transaction boundaries', () =
         await updateArchiveRecord(owner, changeHeight);
         expect((await readLocal(owner))?.data.profile?.height).toBe('171');
         expect(await get(archive)).not.toBe(ciphertext);
+    });
+
+    it('reuses an opened envelope only while the ciphertext is unchanged', async () => {
+        const opened = await openArchiveRecord<LocalEnvelope>(owner);
+        expect(opened?.ciphertext).toBe(await readArchiveCiphertext(owner));
+        const decrypt = vi.spyOn(cipher, 'openLocalJson');
+        const sealed = await updateArchiveRecord(owner, current => {
+            if (!current) throw new Error('Expected the initialized archive');
+            return { ...current, data: { ...current.data, profile: { ...current.data.profile, height: '172' } } };
+        }, { expectedCiphertext: opened!.ciphertext, opened: opened!.value });
+        expect(decrypt).not.toHaveBeenCalled();
+        expect(sealed).toBe(await get(archive));
+        expect((await readLocal(owner))?.data.profile?.height).toBe('172');
+        decrypt.mockRestore();
+        const before = await get(archive);
+        await expect(updateArchiveRecord(owner, changeHeight, {
+            expectedCiphertext: opened!.ciphertext, opened: opened!.value,
+        })).rejects.toBeInstanceOf(LocalArchiveChangedError);
+        expect(await get(archive)).toBe(before);
+        expect((await readLocal(owner))?.data.profile?.height).toBe('172');
     });
 });

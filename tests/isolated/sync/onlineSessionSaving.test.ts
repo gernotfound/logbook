@@ -4,6 +4,7 @@ import { clear, get } from 'idb-keyval';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
+import * as cipher from '../../../src/lib/sync/secureArchiveCipher';
 import { LEGAL_VERSIONS } from '../../../src/lib/legalVersions';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { projectDocuments } from '../../../src/lib/sync/documentProjection';
@@ -249,6 +250,32 @@ describe('preparing a save on the device', () => {
         const first = await stageOnlineLocalSave(scope, 7, [change], key);
         await expect(stageOnlineLocalSave(scope, 7, [change], key)).rejects.toThrow('copia locale preservata');
         expect((await readOnlineLocalArchive(scope)).pending).toEqual(first);
+    });
+
+    it('decrypts the local envelope once during an ordinary save', async () => {
+        const cloud = server({});
+        await open(cloud);
+        const revision = (await snapshot()).revision;
+        const decrypt = vi.spyOn(cipher, 'openLocalJson');
+        expect(await submitOnlineDomainOperations(scope, revision, { type: 'profile.patch', patch: { height: '181' } },
+            legalConsent, catalog, key, cloud.transport)).toBe('acknowledged');
+        // One decrypt opens the save; the fixture reads pending again while committing.
+        expect(decrypt.mock.calls.filter(call => call[2] === storageKey)).toHaveLength(2);
+        expect((await snapshot()).data.profile?.height).toBe('181');
+    });
+
+    it('fails closed if the local envelope changes before the locked write', async () => {
+        const cloud = server({});
+        await open(cloud);
+        const before = await readOnlineLocalArchive(scope);
+        vi.stubGlobal('navigator', { locks: { request: async (_name: string, _options: unknown, run: () => Promise<unknown>) => {
+            await updateArchiveRecord<typeof before>(owner, current => ({ ...current!, revision: current!.revision + 1 }));
+            return run();
+        } } });
+        await expect(submit(cloud, { type: 'profile.patch', patch: { height: '181' } })).rejects.toThrow('copia locale preservata');
+        expect((await readOnlineLocalArchive(scope)).revision).toBe(before.revision + 1);
+        expect((await snapshot()).data.profile?.height).not.toBe('181');
+        expect(cloud.transport.commit).not.toHaveBeenCalled();
     });
 });
 

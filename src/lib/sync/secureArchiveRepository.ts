@@ -8,6 +8,16 @@ import { GuestKindeTransferFrozenError } from './guestKindeTransferMutationFence
 import { archiveProofDigest } from './archiveProofDigest';
 export { GuestKindeTransferFrozenError } from './guestKindeTransferMutationFence';
 
+/** The IndexedDB record is no longer the ciphertext opened earlier in this
+ * operation. Callers must fail closed and re-read; they must not reuse RAM. */
+export class LocalArchiveChangedError extends Error {
+    readonly code = 'local-archive-changed';
+    constructor() {
+        super('L’archivio locale è cambiato. I dati originali sono conservati.');
+        this.name = 'LocalArchiveChangedError';
+    }
+}
+
 /**
  * The ONE LocalEnvelope IndexedDB gateway, used by local repository modules.
  * Ordinary reads and writes require the active, unlocked owner vault.
@@ -28,10 +38,29 @@ async function readArchiveBytes(owner: string) {
 }
 
 export async function getArchiveRecord<T>(owner: string): Promise<T | undefined> {
+    const opened = await openArchiveRecord<T>(owner);
+    return opened?.value;
+}
+
+/** Decrypt once and keep the authenticated ciphertext so a later step in the
+ * same operation can prove the IndexedDB record is still that envelope. */
+export async function openArchiveRecord<T>(owner: string): Promise<{ value: T; ciphertext: string } | undefined> {
     const read = await readArchiveBytes(owner);
     if (!read) return undefined;
     if (requireUnlockedLocalKey(owner) !== read.sessionKey) throw new LocalVaultLockedError();
-    return openLocalJson(read.sessionKey, owner, read.storageKey, read.stored) as T;
+    return {
+        value: openLocalJson(read.sessionKey, owner, read.storageKey, read.stored) as T,
+        ciphertext: read.stored,
+    };
+}
+
+/** Read the sealed bytes without decrypting. Used only to prove that a
+ * previously opened envelope is still the current IndexedDB record. */
+export async function readArchiveCiphertext(owner: string): Promise<string | undefined> {
+    const read = await readArchiveBytes(owner);
+    if (!read) return undefined;
+    if (requireUnlockedLocalKey(owner) !== read.sessionKey) throw new LocalVaultLockedError();
+    return read.stored;
 }
 
 /** Read-only copy opened with its own short-lived key. It never touches the
@@ -127,27 +156,40 @@ function assertGuestHandoffWriteBarrier(
     }
 }
 
-/** The change callback remains *synchronous* inside idb-keyval.update. */
+/** The change callback remains *synchronous* inside idb-keyval.update.
+ * When `expectedCiphertext` and `opened` are both supplied, a matching
+ * record reuses that already authenticated value instead of decrypting
+ * again. Any other bytes fail closed without adopting the new record. */
 export async function updateArchiveRecord<T>(
     owner: string, transform: (current: T | undefined) => T | undefined,
-    options: { guestHandoffRetirementIntentId?: string } = {},
-): Promise<void> {
+    options: { guestHandoffRetirementIntentId?: string; expectedCiphertext?: string; opened?: T } = {},
+): Promise<string | undefined> {
     const storageKey = 'logbook:v2:' + owner;
     assertNoLocalPurge(owner);
     const control = readVaultControl(owner);
     if (!control || control.phase !== 'active') throw new LocalVaultLockedError();
     const sessionKey = requireUnlockedLocalKey(owner);
+    if (options.opened !== undefined && options.expectedCiphertext === undefined) {
+        throw new Error('Il riuso dell’archivio aperto richiede il ciphertext già autenticato');
+    }
     // idb-keyval.update always calls put(), even when the callback returns
     // undefined. Reject only an absent-record no-op before put(), then
     // recognize that sentinel as success; the transaction has not written.
     const absentNoOp = Symbol('absent-archive-no-op');
+    let stored: string | undefined;
     try {
         await update<unknown>(storageKey, raw => {
             if (requireUnlockedLocalKey(owner) !== sessionKey) throw new LocalVaultLockedError();
             if (raw !== undefined && (typeof raw !== 'string' || !raw.startsWith(SEALED_LOCAL_PREFIX))) {
                 throw new LocalCiphertextError();
             }
-            const current = raw === undefined ? undefined : openLocalJson(sessionKey, owner, storageKey, raw) as T;
+            if (options.expectedCiphertext !== undefined && raw !== options.expectedCiphertext) {
+                throw new LocalArchiveChangedError();
+            }
+            const reused = options.opened !== undefined && raw === options.expectedCiphertext;
+            const current = reused
+                ? structuredClone(options.opened) as T
+                : raw === undefined ? undefined : openLocalJson(sessionKey, owner, storageKey, raw) as T;
             // Keep the original marker and business fields independent of a
             // callback that mutates its input before returning a fresh object.
             const originalGuest = owner === 'guest' && current && typeof current === 'object'
@@ -162,11 +204,14 @@ export async function updateArchiveRecord<T>(
             if (requireUnlockedLocalKey(owner) !== sessionKey) throw new LocalVaultLockedError();
             if (next === current) {
                 if (raw === undefined) throw absentNoOp;
+                stored = raw;
                 return raw;
             }
-            return next === undefined ? undefined : sealLocalJson(sessionKey, owner, storageKey, next);
+            stored = next === undefined ? undefined : sealLocalJson(sessionKey, owner, storageKey, next);
+            return stored;
         });
     } catch (error) {
         if (error !== absentNoOp) throw error;
     }
+    return stored;
 }
