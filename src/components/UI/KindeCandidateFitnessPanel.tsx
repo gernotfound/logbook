@@ -1,21 +1,10 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateFitnessInterruptedError, useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
 import BrandLoadingScreen from './BrandLoadingScreen';
 import KindeDiaryLoading from './KindeDiaryLoading';
-import { KindeCandidateHome } from '../Home/KindeCandidateHome';
-import { KindeCandidateBiometry } from '../Data/KindeCandidateBiometry';
-import { KindeCandidateMeasurementTabs } from '../Data/KindeCandidateMeasurements';
-import { KindeCandidateSleep } from '../Data/KindeCandidateSleep';
-import { KindeCandidateActivity } from '../Data/KindeCandidateActivity';
-import { KindeCandidateNutritionMeals } from '../Nutrition/KindeCandidateNutritionMeals';
-import { KindeCandidateNutritionPlanning } from '../Nutrition/KindeCandidateNutritionPlanning';
 import { KindeCandidateJournalStatus } from './KindeCandidateJournalStatus';
-import { KindeCandidateTrainingHistory } from '../Training/KindeCandidateTrainingHistory';
-import { KindeCandidateTrainingCycles } from '../Training/KindeCandidateTrainingCycles';
-import { KindeCandidateRoutines } from '../Training/KindeCandidateRoutines';
-import { KindeCandidateExercises } from '../Training/KindeCandidateExercises';
 import type { KindeWorkoutHost, KindeWorkoutStatus } from '../Training/KindeWorkoutSession';
 import BottomNav from './BottomNav';
 import type { SettingsSection } from '../Settings/SettingsNavigation';
@@ -26,6 +15,48 @@ import SubNav from './SubNav';
 import { NUTRITION_TABS } from '../Nutrition/nutritionTabs';
 import type { NutritionSubTab } from '../../types';
 import type { KindeDiaryNavigation } from '../../lib/reloadNavigation';
+
+// Diary sections stay in separate chunks, like the guest views. Mounting is
+// unchanged: every section still mounts after readiness. Chunks warm while the
+// archive is already showing its existing wait screen, so a late module does
+// not introduce a new loading surface.
+const loadKindeCandidateHome = () => import('../Home/KindeCandidateHome');
+const loadKindeCandidateBiometry = () => import('../Data/KindeCandidateBiometry');
+const loadKindeCandidateMeasurements = () => import('../Data/KindeCandidateMeasurements');
+const loadKindeCandidateSleep = () => import('../Data/KindeCandidateSleep');
+const loadKindeCandidateActivity = () => import('../Data/KindeCandidateActivity');
+const loadKindeCandidateNutritionMeals = () => import('../Nutrition/KindeCandidateNutritionMeals');
+const loadKindeCandidateNutritionPlanning = () => import('../Nutrition/KindeCandidateNutritionPlanning');
+const loadKindeCandidateTrainingHistory = () => import('../Training/KindeCandidateTrainingHistory');
+const loadKindeCandidateTrainingCycles = () => import('../Training/KindeCandidateTrainingCycles');
+const loadKindeCandidateRoutines = () => import('../Training/KindeCandidateRoutines');
+const loadKindeCandidateExercises = () => import('../Training/KindeCandidateExercises');
+
+const KindeCandidateHome = lazy(async () => ({ default: (await loadKindeCandidateHome()).KindeCandidateHome }));
+const KindeCandidateBiometry = lazy(async () => ({ default: (await loadKindeCandidateBiometry()).KindeCandidateBiometry }));
+const KindeCandidateMeasurementTabs = lazy(async () => ({ default: (await loadKindeCandidateMeasurements()).KindeCandidateMeasurementTabs }));
+const KindeCandidateSleep = lazy(async () => ({ default: (await loadKindeCandidateSleep()).KindeCandidateSleep }));
+const KindeCandidateActivity = lazy(async () => ({ default: (await loadKindeCandidateActivity()).KindeCandidateActivity }));
+const KindeCandidateNutritionMeals = lazy(async () => ({ default: (await loadKindeCandidateNutritionMeals()).KindeCandidateNutritionMeals }));
+const KindeCandidateNutritionPlanning = lazy(async () => ({ default: (await loadKindeCandidateNutritionPlanning()).KindeCandidateNutritionPlanning }));
+const KindeCandidateTrainingHistory = lazy(async () => ({ default: (await loadKindeCandidateTrainingHistory()).KindeCandidateTrainingHistory }));
+const KindeCandidateTrainingCycles = lazy(async () => ({ default: (await loadKindeCandidateTrainingCycles()).KindeCandidateTrainingCycles }));
+const KindeCandidateRoutines = lazy(async () => ({ default: (await loadKindeCandidateRoutines()).KindeCandidateRoutines }));
+const KindeCandidateExercises = lazy(async () => ({ default: (await loadKindeCandidateExercises()).KindeCandidateExercises }));
+
+const ACCOUNT_SECTION_PRELOAD_ORDER = [
+    loadKindeCandidateHome,
+    loadKindeCandidateTrainingCycles,
+    loadKindeCandidateRoutines,
+    loadKindeCandidateExercises,
+    loadKindeCandidateTrainingHistory,
+    loadKindeCandidateNutritionMeals,
+    loadKindeCandidateNutritionPlanning,
+    loadKindeCandidateMeasurements,
+    loadKindeCandidateSleep,
+    loadKindeCandidateActivity,
+    loadKindeCandidateBiometry,
+] as const;
 
 type Session = ReturnType<typeof useKindeAccountSession>;
 type KindeDiarySection = 'home' | 'training' | 'nutrition' | 'data';
@@ -157,6 +188,14 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
         }
     };
     const startingAutomatically = autoOpenDiary && !openingAttempted && !failed;
+    const sectionFallback = autoOpenDiary
+        ? <KindeDiaryLoading />
+        : <BrandLoadingScreen variant="content" label="Verifica dell’archivio in corso" />;
+    useEffect(() => {
+        // Warm the split section modules during the existing diary wait. Mounting
+        // still happens together after readiness; this only fetches code.
+        void Promise.all(ACCOUNT_SECTION_PRELOAD_ORDER.map(load => load())).catch(() => undefined);
+    }, []);
     const workoutBlocked = (phase === 'closed' && !startingAutomatically) || phase === 'unavailable' || phase === 'refresh-required';
     const latestRealm = useRef(realm);
     useLayoutEffect(() => { latestRealm.current = realm; });
@@ -291,8 +330,10 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                         <div>
                             <div className="kinde-candidate-app-content" inert={saving} style={{ display: settingsOpen ? 'none' : 'block' }}>
                                 <div style={{ display: section === 'home' ? 'block' : 'none' }}>
-                                    <KindeCandidateHome realm={realm} runningWorkout={runningWorkout} isActive={!settingsOpen && section === 'home'}
-                                        onNavigate={navigateFromHome} onOpenSettings={() => openSettingsFromDiary()} />
+                                    <Suspense fallback={sectionFallback}>
+                                        <KindeCandidateHome realm={realm} runningWorkout={runningWorkout} isActive={!settingsOpen && section === 'home'}
+                                            onNavigate={navigateFromHome} onOpenSettings={() => openSettingsFromDiary()} />
+                                    </Suspense>
                                 </div>
                             </div>
                         </div>
@@ -311,13 +352,13 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             </div>
                             {phase === 'ready' && <>
                                 <div id={`${trainingId}-panel-planning`} role="tabpanel" aria-labelledby={`${trainingId}-tab-planning`}
-                                    style={{ display: trainingTab === 'planning' ? 'block' : 'none' }}><KindeCandidateTrainingCycles realm={realm} onOpenSession={() => setTrainingTab('session')} /></div>
+                                    style={{ display: trainingTab === 'planning' ? 'block' : 'none' }}><Suspense fallback={sectionFallback}><KindeCandidateTrainingCycles realm={realm} onOpenSession={() => setTrainingTab('session')} /></Suspense></div>
                                 <div id={`${trainingId}-panel-routines`} role="tabpanel" aria-labelledby={`${trainingId}-tab-routines`}
-                                    style={{ display: trainingTab === 'routines' ? 'block' : 'none' }}><KindeCandidateRoutines realm={realm} /></div>
+                                    style={{ display: trainingTab === 'routines' ? 'block' : 'none' }}><Suspense fallback={sectionFallback}><KindeCandidateRoutines realm={realm} /></Suspense></div>
                                 <div id={`${trainingId}-panel-exercises`} role="tabpanel" aria-labelledby={`${trainingId}-tab-exercises`}
-                                    style={{ display: trainingTab === 'exercises' ? 'block' : 'none' }}><KindeCandidateExercises realm={realm} /></div>
+                                    style={{ display: trainingTab === 'exercises' ? 'block' : 'none' }}><Suspense fallback={sectionFallback}><KindeCandidateExercises realm={realm} /></Suspense></div>
                                 <div id={`${trainingId}-panel-history`} role="tabpanel" aria-labelledby={`${trainingId}-tab-history`}
-                                    style={{ display: trainingTab === 'history' ? 'block' : 'none' }}><KindeCandidateTrainingHistory realm={realm} isActive={!settingsOpen && section === 'training' && trainingTab === 'history'} /></div>
+                                    style={{ display: trainingTab === 'history' ? 'block' : 'none' }}><Suspense fallback={sectionFallback}><KindeCandidateTrainingHistory realm={realm} isActive={!settingsOpen && section === 'training' && trainingTab === 'history'} /></Suspense></div>
                             </>}
                         </div>
                         <div id="view-nutrition" className="kinde-candidate-app-content view-section active tracking-view" role="group" aria-label="Sezione nutrizione account" inert={saving}
@@ -326,15 +367,19 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                                 items={NUTRITION_TABS} value={nutritionTab} onChange={changeNutritionTab} />}
                             <div id={`${nutritionId}-panel-${lastDiaryTab}`} role="tabpanel" aria-labelledby={`${nutritionId}-tab-${lastDiaryTab}`}
                                 style={{ display: phase === 'ready' && nutritionTab !== 'planning' ? 'block' : 'none' }}>
-                                <KindeCandidateNutritionMeals realm={realm} tab={lastDiaryTab} diaryId={nutritionId}
-                                    isActive={!settingsOpen && section === 'nutrition' && nutritionTab !== 'planning'}
-                                    onSelectMeals={() => changeNutritionTab('meals')}
-                                    onSelectArchive={() => changeNutritionTab('archive')} />
+                                <Suspense fallback={sectionFallback}>
+                                    <KindeCandidateNutritionMeals realm={realm} tab={lastDiaryTab} diaryId={nutritionId}
+                                        isActive={!settingsOpen && section === 'nutrition' && nutritionTab !== 'planning'}
+                                        onSelectMeals={() => changeNutritionTab('meals')}
+                                        onSelectArchive={() => changeNutritionTab('archive')} />
+                                </Suspense>
                             </div>
                             {(phase === 'ready' || phase === 'opening' || phase === 'recheck-required') && <div id={`${nutritionId}-panel-planning`} role="tabpanel"
                                 aria-labelledby={`${nutritionId}-tab-planning`} className="nutrition-sub-view active"
                                 style={{ display: phase === 'ready' && nutritionTab === 'planning' ? 'block' : 'none' }}>
-                                <KindeCandidateNutritionPlanning realm={realm} isActive={!settingsOpen && section === 'nutrition' && nutritionTab === 'planning'} />
+                                <Suspense fallback={sectionFallback}>
+                                    <KindeCandidateNutritionPlanning realm={realm} isActive={!settingsOpen && section === 'nutrition' && nutritionTab === 'planning'} />
+                                </Suspense>
                             </div>}
                         </div>
                         <div id="view-data" className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione dati account" inert={saving}
@@ -342,18 +387,20 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             {phase === 'ready' && <SubNav id={dataId} label="Sotto-menu Dati account"
                                 items={DATA_TABS} value={dataTab} onChange={setDataTab} />}
                             {phase === 'ready' && <>
-                                <KindeCandidateMeasurementTabs realm={realm} dataId={dataId} activeTab={dataTab}
-                                    isActive={!settingsOpen && section === 'data'}
-                                    chosenDate={measurementDate} onChooseDate={setMeasurementDate}
-                                    onSelectMeasurements={() => setDataTab('measurements')} onSelectHistory={() => setDataTab('history')}
-                                    onSelectSleepDate={setSleepDate} onOpenBiometry={() => setDataTab('biometry')} />
+                                <Suspense fallback={sectionFallback}>
+                                    <KindeCandidateMeasurementTabs realm={realm} dataId={dataId} activeTab={dataTab}
+                                        isActive={!settingsOpen && section === 'data'}
+                                        chosenDate={measurementDate} onChooseDate={setMeasurementDate}
+                                        onSelectMeasurements={() => setDataTab('measurements')} onSelectHistory={() => setDataTab('history')}
+                                        onSelectSleepDate={setSleepDate} onOpenBiometry={() => setDataTab('biometry')} />
+                                </Suspense>
                                 <div id={`${dataId}-panel-sleep`} role="tabpanel" className="data-sub-view active" aria-labelledby={`${dataId}-tab-sleep`}
-                                    style={{ display: dataTab === 'sleep' ? 'block' : 'none' }}><KindeCandidateSleep realm={realm} chosenDate={sleepDate} onChooseDate={setSleepDate} /></div>
+                                    style={{ display: dataTab === 'sleep' ? 'block' : 'none' }}><Suspense fallback={sectionFallback}><KindeCandidateSleep realm={realm} chosenDate={sleepDate} onChooseDate={setSleepDate} /></Suspense></div>
                             </>}
                             <div id={`${dataId}-panel-activity`} role="tabpanel" className="data-sub-view active" aria-labelledby={`${dataId}-tab-activity`}
-                                style={{ display: phase === 'ready' && dataTab === 'activity' ? 'block' : 'none' }}><KindeCandidateActivity realm={realm} /></div>
+                                style={{ display: phase === 'ready' && dataTab === 'activity' ? 'block' : 'none' }}><Suspense fallback={sectionFallback}><KindeCandidateActivity realm={realm} /></Suspense></div>
                             <div id={`${dataId}-panel-biometry`} role="tabpanel" className="data-sub-view active" aria-labelledby={`${dataId}-tab-biometry`}
-                                style={{ display: phase === 'ready' && dataTab === 'biometry' ? 'block' : 'none' }}><KindeCandidateBiometry realm={realm} isActive={!settingsOpen && section === 'data' && dataTab === 'biometry'} /></div>
+                                style={{ display: phase === 'ready' && dataTab === 'biometry' ? 'block' : 'none' }}><Suspense fallback={sectionFallback}><KindeCandidateBiometry realm={realm} isActive={!settingsOpen && section === 'data' && dataTab === 'biometry'} /></Suspense></div>
                         </div>
                     </>}
                     {phase === 'ready' && <div inert={saving}><BottomNav
