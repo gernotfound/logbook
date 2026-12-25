@@ -29,9 +29,12 @@ const NutritionView = ({ subTab = 'meals', setSubTab }: NutritionViewProps) => {
     const selectedDate = chosenDate ?? today;
     const setSelectedDate = (date: string) => setChosenDate(date === today ? null : date);
     const [historyVisibleCount, setHistoryVisibleCount] = useState(NUTRITION_HISTORY_PAGE_SIZE);
-    const mealsHook = useNutritionMeals(selectedDate);
+    // L'editor pasti costruisce il cercatore alimenti e scorre tutti i giorni.
+    // Resta acceso solo su Pasti: da Alimenti si annota quale alimento aprire,
+    // poi il pannello pasti avvia l'hook e applica la modifica.
+    const [pendingArchiveFood, setPendingArchiveFood] = useState<Food | null>(null);
     const handleEditFoodFromArchive = (food: Food) => {
-        mealsHook.startEditCustomFood(food);
+        setPendingArchiveFood(food);
         if (setSubTab) {
             setSubTab('meals');
         }
@@ -42,6 +45,11 @@ const NutritionView = ({ subTab = 'meals', setSubTab }: NutritionViewProps) => {
         if (setSubTab) {
             setSubTab('meals');
         }
+    };
+
+    const closeArchiveFoodEdit = () => {
+        setPendingArchiveFood(null);
+        if (setSubTab) setSubTab('archive');
     };
 
     return (
@@ -56,23 +64,11 @@ const NutritionView = ({ subTab = 'meals', setSubTab }: NutritionViewProps) => {
 
             {activeSubTab === 'meals' && (
                 <div id="nutrition-panel-meals" role="tabpanel" aria-labelledby="nutrition-tab-meals" className="nutrition-sub-view active">
-                    <NutritionMeals
-                        mealsHook={{
-                            ...mealsHook,
-                            saveCustomFood: async () => {
-                                const wasEditing = mealsHook.editingFoodId !== null;
-                                const saved = await mealsHook.saveCustomFood();
-                                if (wasEditing && saved && setSubTab) setSubTab('archive');
-                                return saved;
-                            },
-                            cancelCustomFood: () => {
-                                const wasEditing = mealsHook.editingFoodId !== null;
-                                mealsHook.cancelCustomFood();
-                                if (wasEditing && setSubTab) setSubTab('archive');
-                            }
-                        }}
+                    <NutritionMealsPanel
                         selectedDate={selectedDate}
                         setSelectedDate={setSelectedDate}
+                        pendingArchiveFood={pendingArchiveFood}
+                        onArchiveEditClosed={closeArchiveFoodEdit}
                     />
                 </div>
             )}
@@ -109,6 +105,45 @@ const NutritionView = ({ subTab = 'meals', setSubTab }: NutritionViewProps) => {
         </div>
     );
 };
+
+function NutritionMealsPanel({
+    selectedDate, setSelectedDate, pendingArchiveFood, onArchiveEditClosed,
+}: {
+    selectedDate: string;
+    setSelectedDate: (date: string) => void;
+    pendingArchiveFood: Food | null;
+    onArchiveEditClosed: () => void;
+}) {
+    const mealsHook = useNutritionMeals(selectedDate);
+    const [appliedArchiveFood, setAppliedArchiveFood] = useState<Food | null>(null);
+    // Applicare in render così il primo disegno di Pasti mostra già l'editor
+    // dell'archivio, come il ponte precedente che lo apriva prima del cambio scheda.
+    if (pendingArchiveFood && appliedArchiveFood !== pendingArchiveFood) {
+        setAppliedArchiveFood(pendingArchiveFood);
+        mealsHook.startEditCustomFood(pendingArchiveFood);
+    }
+
+    return (
+        <NutritionMeals
+            mealsHook={{
+                ...mealsHook,
+                saveCustomFood: async () => {
+                    const wasEditing = mealsHook.editingFoodId !== null;
+                    const saved = await mealsHook.saveCustomFood();
+                    if (wasEditing && saved) onArchiveEditClosed();
+                    return saved;
+                },
+                cancelCustomFood: () => {
+                    const wasEditing = mealsHook.editingFoodId !== null;
+                    mealsHook.cancelCustomFood();
+                    if (wasEditing) onArchiveEditClosed();
+                }
+            }}
+            selectedDate={selectedDate}
+            setSelectedDate={setSelectedDate}
+        />
+    );
+}
 
 function NutritionHistoryPanel(props: Omit<ComponentProps<typeof NutritionHistory>, 'nutritionHistory'>) {
     const { nutritionHistory } = useNutritionHistory();
