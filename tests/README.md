@@ -54,3 +54,13 @@ Per l'erasure Kinde CF-06, le suite native `cf06-kinde-erasure-{target,sweep,pro
 - Il runner generale è `npm run test`. I vecchi alias `test:unit`/`test:integration` sono stati rimossi perché dividevano per percorso (`src/` e `tests/`), non per tipo reale di test.
 - `test:discovery` deve dimostrare che ogni test è assegnato una sola volta; `test:coverage:critical` deve conservare la selezione critica indipendentemente dalla profondità della cartella.
 - Dopo ogni gruppo, verificare lint, TypeScript, test normativi, suite dedicate e CI canonica. Non ridurre asserzioni, coverage o controlli per agevolare il riordino.
+
+## Vincoli da sapere
+
+- **Suite Node pure:** l'elenco sta in tre file da aggiornare insieme: `tests/runner/pureNodeSuitePaths.ts`, `scripts/check-test-discovery.mjs`, `scripts/test-discovery-regressions.mjs` (due liste).
+- **File da non rinominare:** `tests/account/deletion/m7_*`, `tests/domain/m8_domain_operations`, `tests/isolated/domain/m8_domain_commit` e `tests/cloudflare/*.node.mjs`, elencati uno a uno in `package.json`. I file normativi richiesti da `scripts/check-m5-test-quality.mjs` non si cancellano.
+- **Pannelli caricati in ritardo (lazy):** importarli in testa al file di test, altrimenti con una CI lenta il primo caricamento consuma l'attesa.
+- **`act`:** mai `await findBy…` dentro `act`, non trova nulla; un evento lanciato fuori da `act` non è ancora elaborato.
+- **Controlli negativi:** un'azione può non fare nulla solo perché nella preparazione mancano dati o archivio aperto. Provare sempre che il test fallisca togliendo la protezione.
+- **Stryker:** con jsdom è troppo lento, usarlo solo sulle suite Node.
+- **Durata della CI:** se gli shard E2E si allungano, riequilibrare `SHARD_WEIGHTS` in `scripts/e2e-safari-workers.mjs` con le durate reali dei gruppi Playwright.

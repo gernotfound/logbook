@@ -22,7 +22,12 @@ Una regola non prova implementazione o rilascio. Verificare divergenze fra codic
 4. **MUST:** prima di allineamento o rilascio autorizzato, verificare gli avanzamenti della base. Non sovrascrivere lavori concorrenti né integrare modifiche estranee.
 5. **MUST:** verificare direttamente i provider pertinenti quando il task riguarda configurazioni live o rilascio; se l'accesso manca, dichiarare precisamente quale prova manca.
 
-Versioni, comandi, formati, token CSS e variabili: riferire i file eseguibili, non duplicarne i valori.
+Versioni, formati, token CSS, variabili e altri comandi: riferire i file eseguibili, non duplicarne i valori.
+
+**Comandi base** (Node in `.node-version`, poi `npm ci`):
+
+- Un file di test: `npx vitest run <file>`; suite Node (`tests/isolated/**/*.test.ts`, calcolo puro): `--config vitest.isolated.config.ts`.
+- Tipi e lint: `npm run test:typecheck:m5`, `npm run test:typecheck:cloudflare`, `npm run lint`.
 
 ## Mappa dei contratti
 
@@ -53,7 +58,7 @@ Per il completamento funzionale leggere **prima la [guida breve](docs/operations
 
 ## Perimetro supportato e fresh start
 
-**Kinde (CRITICAL):** email/password (minimo 15 caratteri), Google, verifica/reset. Cutover pubblico autorizzato 12/12/2026 ([#1796](https://github.com/gernotfound/logbook/pull/1796)): guest + account fitness v2. Il rilascio non prova tenant, dispositivi, consenso, sync o lifecycle completi.
+**Kinde (CRITICAL):** email/password (minimo 15 caratteri), Google, verifica/reset. Pubblico dal 12/12/2026: guest + account fitness v2. Il rilascio non prova tenant, dispositivi, consenso, sync o lifecycle completi.
 
 **Confine account:** `config/public-fitness-cutover.json` governa bootstrap, gateway e smoke. In `fitness` servono ammissione v2, sessione/consenso trusted, ADK/realm cifrato, isolamento guest e D1/Recovery; `identity` non concede fitness. I nomi storici `candidate` non indicano lo stato del rilascio. Il wiring React non prova il runtime: verificare [guida](docs/operations/current-guide.md) e provider.
 
@@ -63,7 +68,7 @@ Per il completamento funzionale leggere **prima la [guida breve](docs/operations
 
 **MUST (PO 24/12 — funzioni):** leggere la [mappa dell'app](docs/product/app-map.md) prima di toccare pagine o funzioni. Nessuna funzione si aggiunge, toglie o cambia in modo sostanziale senza il sì esplicito del PO; dopo il sì, aggiornare la mappa nella stessa PR.
 
-**PO 11–12/12:** niente chiusura registrazioni; revisione legale separata. Catalogo globale alimenti/esercizi: progetto futuro del PO, fuori dalla migrazione/#1063 (SYNC-4). Preservare librerie personali e predisposizione esistente; nessun lavoro sul catalogo in questo mandato. [Guida](docs/operations/current-guide.md).
+**PO 11–12/12:** registrazioni aperte in Kinde, da non chiudere; per creare un account serve un codice invito. Revisione legale separata. Catalogo globale alimenti/esercizi: progetto futuro del PO, solo con incarico dedicato; preservare librerie personali e predisposizione esistente. [Guida](docs/operations/current-guide.md).
 
 **Fresh start (PO):** migrare funzioni/contratti, non utenti, password, sessioni, chiavi/ADK, consensi, journal o dati salute pre-lancio. Vietati bridge, dual-write, backfill, import automatici e compatibilità pre-lancio. Archivi post-cutover non sacrificabili per questo motivo. **PO 15/12 — account P4:** nessun archivio V5/P3 da migrare: V6/P4 nuovo, niente copie, convertitori o recupero legacy. Rifiutare archivi inattesi senza modificarli. Preservare guest, nuovi dati e import/export supportati; fixture SQL sintetiche locali/CI, nessuna D1 remota di collaudo.
 
@@ -111,20 +116,19 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 
 ## Architettura e invarianti trasversali
 
-**Runtime:** React/Vite/TypeScript, Zustand, Zod, CSS nativo (no Tailwind). Pubblico: guest + Kinde fitness in modalità versionata, con API/AuthGate privati e D1. Il binding `D1_API` da solo non abilita `/v1/*`: servono ammissione v2, policy della route e prove trusted. Fonti: [ADR-4](docs/architecture/cloudflare-provider-seams.md) e [guida](docs/operations/current-guide.md).
+**Runtime:** React/Vite/TypeScript, Zustand, Zod, CSS nativo (no Tailwind). Pubblico: guest + Kinde fitness in modalità versionata, con API/AuthGate privati e D1. Il binding `D1_API` da solo non abilita `/v1/*`: servono ammissione v2, policy della route e prove trusted.
 
-**Cloudflare — prove distinte (CRITICAL):** schema/migrazioni D1, Worker, binding, route, HTTP autenticato, sessioni Kinde, consenso, ADK/KEK, ACK, erasure e continuità richiedono prove distinte. CI o deploy riusciti non dimostrano GO o comportamento pubblico. Usare la [guida di ingresso](docs/operations/current-guide.md) per individuare le fonti e verificare i provider. Istruzioni storiche in Git/PR: non sono runbook o prove live.
+**Cloudflare — prove distinte (CRITICAL):** schema/migrazioni D1, Worker, binding, route, HTTP autenticato, sessioni Kinde, consenso, ADK/KEK, ACK, erasure e continuità richiedono prove distinte. CI o deploy riusciti non dimostrano GO o comportamento pubblico. Usare la [guida di ingresso](docs/operations/current-guide.md) per individuare le fonti e verificare i provider.
 
 **PO 06/12 e 23/12:** no rollback storico D1, salvo [ripristino d’emergenza](docs/operations/cloudflare-d1-recovery.md#ripristino-demergenza-della-d1-applicativa) con GO specifico; [CF-08](.agents/rules/backup-and-portability.md).
 
-**SEC-1C (PO 05/12/2026):** KEK esterna già verificata dal custode. **Non ripetere** per routine/nuove chat/C3 parziale né chiedere token. Riaprire solo per eventi invalidanti e nuovo GO PO. Dichiarazione ≠ prova live/GO fitness. [Registro](docs/operations/cloudflare-d1-recovery.md#primo-campione-e-custodia).
+**SEC-1C (PO 05/12/2026):** KEK esterna già verificata dal custode. **Non ripetere** per routine o nuove chat né chiedere token; riaprire solo per eventi invalidanti e nuovo GO PO. Dichiarazione ≠ prova live/GO fitness. [Registro](docs/operations/cloudflare-d1-recovery.md#primo-campione-e-custodia).
 
-
-- **MUST:** nessun dato salute in chiaro lato server; nessun ACK inventato, bypass di consenso o downgrade di cifratura. La sessione Kinde e la prova legale non sono sostituite da un risultato SQL o da un token del browser.
 **Gateway di confine:** la risposta del Worker privato D1 non può impostare cookie o redirect; soltanto Kinde può controllare la sessione browser. Una risposta D1 anomala è errore fail-closed, mai ACK implicito. Il gateway non sostituisce Auth/consenso/ADK verificati nei Worker privati.
 
 **Gate tecnico:** Auth/email/Google, consenso e ADK, Workers/D1 fitness, quote Free, PWA/Safari, backup/erasure, privacy e OAuth/posta richiedono prove distinte per l'accettazione completa e permessi specifici per le operazioni protette. `thelogbook.me` è autorizzato come origin di sviluppo Static Assets, non per billing, dati reali, nuovi servizi pubblici o dismissioni. `jurisdiction=eu` D1 non localizza Workers, log, email/OAuth né dimostra conformità GDPR.
 
+- **MUST:** nessun dato salute in chiaro lato server; nessun ACK inventato, bypass di consenso o downgrade di cifratura. La sessione Kinde e la prova legale non sono sostituite da un risultato SQL o da un token del browser.
 - **MUST:** il nome pubblico è TheLogBook; non rinominare namespace tecnici/persistiti storici per uniformarli al marchio senza un cambiamento di contratto esplicito.
 - **MUST:** [P4 per gli account pubblici](.agents/rules/account-online-sync.md): sessione unica, server autorevole, bozze locali protette e nessun replay automatico fra sessioni. Ospite offline. Con l’account funziona senza rete soltanto la [sessione di allenamento](.agents/rules/device-drafts.md#sessione-di-allenamento-dellaccount-anche-senza-rete) (PO 24/12), salvata online una volta sola alla fine.
 - **MUST:** le mutazioni ordinarie usano [Domain Operations](.agents/rules/domain-operations.md). Persistenza e ricevute seguono il protocollo dello scope; snapshot-save solo nei boundary bulk/recovery autorizzati.
@@ -174,6 +178,6 @@ Gate locale: `npm run verify:m8`. Su PR: CI canonica, shard, E2E e CodeQL sullo 
 - **MUST:** prima di spostare o dividere un documento, leggere ogni voce, conservarne gli invarianti ancora validi, verificare codice/evidenze per modifiche sostanziali e aggiornare link e indice. Evitare nuove copie dello stesso contratto.
 - **MUST:** aggiornare in sede il quadro vigente; rimuovere dai contesti e dal piano operativo istruzioni superate, duplicazioni e cronache. Conservare invarianti, decisioni e prove durevoli; cronologia in Git/PR/commenti su richiesta. SHA passati non certificano il live.
 - **MUST (PO 11/12/2026):** conservare nei documenti canonici decisioni, configurazioni e procedure completate indispensabili anche dopo chiusura/eliminazione delle issue. Indicare data, limiti delle prove e cosa non ripetere; niente cronache duplicate, segreti o dati privati. Rileggere i provider per lo stato live.
-- **MUST (PO 09/12/2026):** non aggiungere al repository report di audit/refactoring, inventari CSV di task o registri temporanei. Analisi, piani ed evidenze restano in chat e nelle PR/issue; lo storico resta in Git. Nei percorsi canonici documentare soltanto contratti, decisioni e procedure durevoli, salvo richiesta esplicita del PO.
+- **MUST (PO 09/12/2026):** non aggiungere al repository report di audit/refactoring, inventari CSV di task o registri temporanei. Nei percorsi canonici documentare soltanto contratti, decisioni e procedure durevoli, salvo richiesta esplicita del PO.
 - **MUST:** sorgenti e Markdown UTF-8 senza BOM e senza mojibake. L'eccezione BOM per CSV è nel contratto di portabilità.
 - **MUST:** il repository pubblico non contiene credenziali, token, dati salute reali o informazioni private; `.env.example` documenta nomi/placeholder, i valori restano nei provider.
