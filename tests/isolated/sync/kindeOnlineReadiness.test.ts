@@ -363,6 +363,60 @@ describe('saving at the visible revision', () => {
         } finally { f.close(); }
     });
 
+    it('reuses the verified archive on an ordinary save and still reads session, consent and session again', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switchedAccount(f);
+            const paths: string[] = [];
+            const client = firstPartySession(f, (path, _init, response) => { paths.push(path); return response; });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected: principal });
+            try {
+                expect(paths).toContain('/v1/sync/online/page');
+                paths.length = 0;
+                expect(await realm.submit({ type: 'profile.patch', patch: { height: '181' } }))
+                    .toEqual({ kind: 'cloud-acknowledged' });
+                expect(realm.snapshot()?.data.profile?.height).toBe('181');
+                expect(paths.filter(path => path === '/v1/consent/status').length).toBeGreaterThanOrEqual(2);
+                expect(paths).toContain('/v1/sync/online/status');
+                expect(paths).toContain('/v1/sync/online/commit');
+                expect(paths).not.toContain('/v1/sync/online/page');
+            } finally { realm.close(); }
+        } finally { f.close(); }
+    });
+
+    it('scans the archive again when another writer advanced the head before the save', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switchedAccount(f);
+            const paths: string[] = [];
+            const client = firstPartySession(f, (path, _init, response) => { paths.push(path); return response; });
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected: principal });
+            try {
+                const legalConsent = realm.snapshot()?.data.legalConsent;
+                expect(legalConsent).toBeDefined();
+                const keyResponse = await f.call(uid, '/v1/cloud-key/sync');
+                expect(keyResponse.response.status).toBe(200);
+                const adk = decodeCloudAccountKey(keyResponse.body.key);
+                try {
+                    const session = f.sessions.get(uid);
+                    const committed = await f.call(uid, '/v1/sync/online/commit', { body: {
+                        batchId: 'other-writer-head-01', sessionWitness: await hashSessionSecret(session.csrf),
+                        expectedRevision: 1, expectedRecoveryGeneration: 2, expectedFenceEpoch: 1, consentRevision: 1,
+                        documents: [{ path: '', document: sealOnlineCloudDocument(adk, uid, '',
+                            { legalConsent, profile: { height: '175' } }, 2, 1) }],
+                    } });
+                    expect(committed.response.status).toBe(200);
+                    expect(committed.body.outcome).toBe('committed');
+                } finally { adk.fill(0); }
+                paths.length = 0;
+                expect(await realm.submit({ type: 'profile.patch', patch: { gender: 'F' } }))
+                    .toEqual({ kind: 'cloud-acknowledged' });
+                expect(paths).toContain('/v1/sync/online/page');
+                expect(realm.snapshot()?.data).toMatchObject({ profile: { height: '175', gender: 'F' } });
+            } finally { realm.close(); }
+        } finally { f.close(); }
+    });
+
     it('does not send an intent when the atomic editor witness refuses it', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {

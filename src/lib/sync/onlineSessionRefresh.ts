@@ -28,6 +28,20 @@ const pageSchema = z.strictObject({
     documents: z.array(z.strictObject({ path, revision: positive, document: sealed })).max(8),
     nextAfter: path.nullable(), complete: z.boolean(),
 });
+const headSchema = z.strictObject({
+    uid: z.string(), writeProtocol: z.union([z.literal(3), z.literal(4)]), revision: int,
+    fenceEpoch: positive, consentRevision: generation, recoveryGeneration: positive,
+});
+type OnlineArchivePrepareTransport = OnlineSessionTransport & OnlineSessionRefreshTransport & {
+    protocolStatus?: (query: { expectedRecoveryGeneration: number }, csrfToken: string) => Promise<unknown>;
+};
+type PrepareOnlineFitnessArchiveOptions = {
+    /** Ordinary save of an already opened diary: reuse the verified local
+     * archive when session, consent, Recovery, head revision and receipts
+     * still match. Opening, import, export and unresolved intents keep the
+     * complete scan. */
+    reuseVerifiedArchive?: boolean;
+};
 
 /** Fetch and AEAD-open every page at one revision. No partial read, stale
  * snapshot or pre-V6 archive can be installed by this candidate boundary. */
@@ -167,6 +181,50 @@ export async function readOnlineFitnessSnapshot(scope: Scope, legalConsent: Lega
     return { data, revision: archive.serverRevision };
 }
 
+/** Authenticated head only: revision and Recovery generation, no documents.
+ * A mismatch is not adopted here; the caller falls back to a complete scan. */
+async function readOnlineArchiveHead(scope: Scope, transport: OnlineArchivePrepareTransport) {
+    const protocolStatus = transport.protocolStatus;
+    if (!protocolStatus) return null;
+    checkOnline(scope);
+    const head = headSchema.parse(await protocolStatus({
+        expectedRecoveryGeneration: scope.recoveryGeneration,
+    }, scope.csrfToken));
+    checkCurrent(scope);
+    if (head.uid !== scope.uid || head.fenceEpoch !== scope.fenceEpoch
+        || head.consentRevision !== scope.consentRevision
+        || head.recoveryGeneration !== scope.recoveryGeneration) fail();
+    return head;
+}
+
+function canReuseVerifiedArchive(archive: Archive, scope: Scope) {
+    return sameScope(archive, scope) && !archive.pending && !archive.unsent
+        && archive.guestImport?.state !== 'staged';
+}
+
+/** Reuse already AEAD-verified local documents only when the live head still
+ * names this session's revision. Installing a newer remote state still
+ * requires a complete scan. */
+async function reuseVerifiedOnlineArchive(
+    scope: Scope, legalConsent: LegalConsent, catalog: CachedGlobalCatalog,
+    transport: OnlineArchivePrepareTransport,
+) {
+    return withOnlineSaveLock(scope, async () => {
+        const archive = await readOnlineLocalArchive(scope);
+        if (!canReuseVerifiedArchive(archive, scope)) return null;
+        const head = await readOnlineArchiveHead(scope, transport);
+        if (!head || head.writeProtocol !== 4 || head.revision !== archive.serverRevision) return null;
+        const latest = await readOnlineLocalArchive(scope);
+        if (!equal(latest, archive) || !canReuseVerifiedArchive(latest, scope)) return null;
+        const snapshot = await readOnlineFitnessSnapshot(scope, legalConsent, catalog);
+        const confirmed = await readOnlineArchiveHead(scope, transport);
+        if (!confirmed || confirmed.writeProtocol !== 4 || confirmed.revision !== snapshot.revision
+            || snapshot.revision !== latest.serverRevision) return null;
+        checkCurrent(scope);
+        return { kind: 'ready' as const, snapshot };
+    });
+}
+
 /** Prepare an already switched Protocol 4 owner. The guest lifecycle lock
  * excludes old escrow/import staging during the first local installation.
  * No cloud activation or old writer is invoked by readiness. An unfinished
@@ -174,8 +232,9 @@ export async function readOnlineFitnessSnapshot(scope: Scope, legalConsent: Lega
  * empty. Ordinary V6 refreshes need only the owner-specific save lock. */
 export async function prepareOnlineFitnessArchive(
     scope: Scope, legalConsent: LegalConsent, catalog: CachedGlobalCatalog,
-    accountKey: Uint8Array, transport: OnlineSessionTransport & OnlineSessionRefreshTransport,
+    accountKey: Uint8Array, transport: OnlineArchivePrepareTransport,
     activateEmpty?: (assertPristineDevice: () => Promise<void>) => Promise<void>,
+    options: PrepareOnlineFitnessArchiveOptions = {},
 ) {
     checkOnline(scope);
     const raw = await getArchiveRecord<unknown>(scope.owner);
@@ -199,6 +258,10 @@ export async function prepareOnlineFitnessArchive(
             // only after the complete/empty marker already exists.
             await assertGuestKindeTransferredSourceSettled(escrow.guestCiphertextDigest, scope.current);
         } else if (escrow) fail();
+        if (options.reuseVerifiedArchive) {
+            const reused = await reuseVerifiedOnlineArchive(scope, legalConsent, catalog, transport);
+            if (reused) return reused;
+        }
         refreshed = await refreshOnlineLocalArchive(scope, accountKey, transport, validateSnapshot);
     } else {
         refreshed = await withGuestLifecycleLock(async () => {
