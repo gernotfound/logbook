@@ -81,6 +81,9 @@ describe('Kinde account navigation', () => {
         rerender(<KindeCandidateFitnessPanel {...props} />);
         expect(screen.getByRole('button', { name: 'Nutrizione' }).getAttribute('aria-current')).toBe('page');
         expect(screen.getByRole('tab', { name: 'Pasti', selected: true })).toBeDefined();
+        expect(screen.getByText('Diario account')).toBeDefined();
+        expect(screen.queryByText('Riepilogo verificato')).toBeNull();
+        expect(screen.queryByRole('group', { name: 'Sezione allenamento account' })).toBeNull();
     });
 
     it('keeps an opening error on the ordinary recovery route', async () => {
@@ -148,6 +151,8 @@ describe('Kinde account navigation', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Torna alla Home' }));
         expect(remember).toHaveBeenLastCalledWith({ ...props.initialNavigation, settings: null });
         expect(screen.getByRole('tab', { name: 'Sonno', selected: true })).toBeDefined();
+        expect(screen.queryByText('Riepilogo verificato')).toBeNull();
+        expect(screen.queryByRole('group', { name: 'Sezione allenamento account' })).toBeNull();
     });
 
     it('restores section and Settings scroll positions and resets a reselected section', () => {
@@ -179,10 +184,79 @@ describe('Kinde account navigation', () => {
         }
     });
 
+    it('mounts an account section only on first visit and then keeps its editors', () => {
+        render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
+        expect(screen.getByText('Riepilogo verificato')).toBeDefined();
+        expect(screen.queryByRole('group', { name: 'Sezione allenamento account' })).toBeNull();
+        expect(screen.queryByRole('group', { name: 'Sezione nutrizione account' })).toBeNull();
+        expect(screen.queryByRole('group', { name: 'Sezione dati account' })).toBeNull();
+        expect(screen.queryByText('Diario account')).toBeNull();
+        expect(screen.queryByText('Piano alimentare account')).toBeNull();
+        expect(screen.queryByText('Storico account')).toBeNull();
+        expect(screen.queryByText('Cicli account')).toBeNull();
+        expect(screen.queryByText('Schede account')).toBeNull();
+        expect(screen.queryByText('Misure account')).toBeNull();
+        expect(screen.queryByText('Passi account')).toBeNull();
+
+        const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
+        fireEvent.click(within(nav).getByRole('button', { name: 'Nutrizione' }));
+        const diary = screen.getByText('Diario account');
+        expect(screen.getByText('Piano alimentare account')).toBeDefined();
+        expect(screen.queryByText('Storico account')).toBeNull();
+        expect(screen.queryByText('Misure account')).toBeNull();
+
+        fireEvent.click(within(nav).getByRole('button', { name: 'Home' }));
+        expect(screen.getByText('Riepilogo verificato')).toBeDefined();
+        expect(screen.getByText('Diario account')).toBe(diary);
+        expect(diary.closest('[aria-label="Sezione nutrizione account"]')).toHaveProperty('style.display', 'none');
+
+        fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
+        const history = screen.getByText('Storico account');
+        fireEvent.click(within(nav).getByRole('button', { name: 'Dati e statistiche' }));
+        expect(screen.getByText('Misure account')).toBeDefined();
+        expect(screen.getByText('Passi account')).toBeDefined();
+        fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
+        expect(screen.getByText('Storico account')).toBe(history);
+    });
+
+    it('keeps a visited section through receipt recheck and forgets it after an explicit close', () => {
+        const props = { session, management: { account: null, privacy: null, data: null } };
+        const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Nutrizione' }));
+        const diary = screen.getByText('Diario account');
+        expect(screen.queryByRole('group', { name: 'Sezione allenamento account' })).toBeNull();
+
+        setRealmState({ phase: 'recheck-required', view: trustedView, attempt: 0 } as typeof ready);
+        rerender(<KindeCandidateFitnessPanel {...props} />);
+        expect(screen.getByText('Diario account')).toBe(diary);
+        expect(diary.closest('[aria-label="Sezione nutrizione account"]')).toHaveProperty('style.display', 'none');
+        expect(screen.queryByRole('group', { name: 'Sezione allenamento account' })).toBeNull();
+
+        setRealmState(ready);
+        rerender(<KindeCandidateFitnessPanel {...props} />);
+        expect(screen.getByText('Diario account')).toBe(diary);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Home' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Apri impostazioni' }));
+        fireEvent.click(screen.getByRole('button', { name: /Account e accesso/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Chiudi archivio account' }));
+        setRealmState({ phase: 'closed' });
+        rerender(<KindeCandidateFitnessPanel {...props} />);
+        expect(screen.queryByText('Diario account')).toBeNull();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Apri archivio account' }));
+        setRealmState(ready);
+        rerender(<KindeCandidateFitnessPanel {...props} />);
+        expect(screen.getByText('Riepilogo verificato')).toBeDefined();
+        expect(screen.queryByText('Diario account')).toBeNull();
+        expect(screen.queryByRole('group', { name: 'Sezione nutrizione account' })).toBeNull();
+    });
+
     it('opens the verified Home and navigates without consulting the guest store', () => {
         render(<DiaryWithWorkout session={session} management={{ account: <div>Gestione repliche</div>, privacy: null, data: null }} />);
         expect(screen.getByText('Riepilogo verificato')).toBeDefined();
         expect(document.getElementById('app-container')).not.toBeNull();
+        expect(screen.queryByLabelText('Bozza allenamento')).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Vai allo storico' }));
         expect(screen.getByRole('tab', { name: 'Storico', selected: true })).toBeDefined();
         fireEvent.click(screen.getByRole('tab', { name: 'Sessione' }));
