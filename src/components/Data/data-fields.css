@@ -141,11 +141,10 @@
 
 #view-data .data-date-current strong {
     max-width: 100%;
-    overflow: hidden;
     font-size: var(--font-size-control);
     font-weight: 650;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    text-align: center;
 }
 
 #view-data .data-date-current span {
@@ -448,6 +447,7 @@
     display: flex;
     min-height: 3.5rem;
     align-items: center;
+    flex-wrap: wrap;
     gap: .65rem;
     padding: .75rem;
     cursor: pointer;
@@ -467,7 +467,9 @@
 #view-data .data-disclosure-copy {
     display: grid;
     min-width: 0;
-    flex: 1;
+    flex: 1 1 8rem;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
     gap: .1rem;
 }
 

@@ -94,3 +94,41 @@ test('Home empty charts and nutrition remain within their cards with large text'
     expect(rect.bottom, `${rect.label} bottom`).toBeGreaterThanOrEqual(-1);
   }
 });
+
+test('measurement date and disclosure remain readable with large text', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await continueAsGuest(page);
+  await page.getByRole('button', { name: 'Dati e statistiche', exact: true }).click();
+  await page.getByRole('tab', { name: 'Misurazioni', exact: true }).click();
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  const date = page.locator('#view-data .data-date-current strong');
+  const summary = page.locator('#view-data .data-disclosure-summary').first();
+  await expect(date).toBeVisible();
+  await expect(summary).toBeVisible();
+  const dateStyle = await date.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    const parent = el.parentElement!.getBoundingClientRect();
+    return { overflow: getComputedStyle(el).overflow, textOverflow: getComputedStyle(el).textOverflow, text: el.textContent, left: rect.left - parent.left, right: parent.right - rect.right, widthOverflow: el.scrollWidth - el.clientWidth };
+  });
+  expect(dateStyle.overflow).not.toBe('hidden');
+  expect(dateStyle.textOverflow).not.toBe('ellipsis');
+  expect(dateStyle.text?.trim().length).toBeGreaterThan(0);
+  expect(dateStyle.left).toBeGreaterThanOrEqual(-1);
+  expect(dateStyle.right).toBeGreaterThanOrEqual(-1);
+  expect(dateStyle.widthOverflow).toBeLessThanOrEqual(1);
+  const fit = await summary.evaluate(el => {
+    const container = el.getBoundingClientRect();
+    return [...el.querySelectorAll('.data-disclosure-copy strong, .data-disclosure-copy small')].map(child => {
+      const rect = child.getBoundingClientRect();
+      return { left: rect.left - container.left, right: container.right - rect.right, top: rect.top - container.top, bottom: container.bottom - rect.bottom, overflow: child.scrollWidth - child.clientWidth };
+    });
+  });
+  expect(fit).toHaveLength(2);
+  for (const rect of fit) {
+    expect(rect.left).toBeGreaterThanOrEqual(-1);
+    expect(rect.right).toBeGreaterThanOrEqual(-1);
+    expect(rect.top).toBeGreaterThanOrEqual(-1);
+    expect(rect.bottom).toBeGreaterThanOrEqual(-1);
+    expect(rect.overflow).toBeLessThanOrEqual(1);
+  }
+});
