@@ -30,6 +30,8 @@ describe('owner-bound UI mount', () => {
   });
 
   it('closes the diary as soon as the health consent is withdrawn in another tab', async () => {
+    // The screen is a lazy chunk: load it first, so the wait below measures the app and not the import.
+    await import('../../../src/components/UI/GuestHealthConsentSuspended');
     const key = 'logbook:v2:guest:health-consent-withdrawal';
     useAppStore.setState({ userData: data(), dataOwner: 'guest' });
     render(<AuthContext.Provider value={{ ...defaultAuthContext, isGuest: true }}><App /></AuthContext.Provider>);
