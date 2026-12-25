@@ -13,6 +13,10 @@ interface CustomFoodFormProps {
     onCancel?: () => void;
 }
 
+function macroKcal({ carbs, pro, fat }: CustomFoodDraft): number | '' {
+    return [carbs, pro, fat].some(value => String(value ?? '').trim()) ? calculateCustomFoodKcal(carbs, pro, fat) : '';
+}
+
 export default function CustomFoodForm({ 
     cfData, 
     setCfData, 
@@ -24,6 +28,8 @@ export default function CustomFoodForm({
 }: CustomFoodFormProps) {
     const [saving, setSaving] = useState(false);
     const submitting = useRef(false);
+    /** Calories typed by hand in this form: they stay even while they happen to match the macros. */
+    const typedKcal = useRef<string | null>(null);
 
     if (!showCustomModal) return null;
 
@@ -33,7 +39,7 @@ export default function CustomFoodForm({
         setSaving(true);
         try {
             // One user action must commit at most one new food ID, even on rapid taps.
-            await saveCustomFood();
+            if (await saveCustomFood() !== false) typedKcal.current = null;
         } catch (error) {
             console.error('Salvataggio alimento non completato:', error);
         } finally {
@@ -43,6 +49,7 @@ export default function CustomFoodForm({
     };
 
     const handleCancel = () => {
+        typedKcal.current = null;
         if (onCancel) {
             onCancel();
         } else {
@@ -50,20 +57,22 @@ export default function CustomFoodForm({
         }
     };
 
+    // Calories follow the macros until they are written by hand; emptying the field brings the calculation back.
     const handleMacroChange = (field: 'carbs' | 'pro' | 'fat', value: string) => {
         const updated = { ...cfData, [field]: value };
-        const cStr = field === 'carbs' ? value : String(updated.carbs ?? '');
-        const pStr = field === 'pro' ? value : String(updated.pro ?? '');
-        const fStr = field === 'fat' ? value : String(updated.fat ?? '');
+        const kcal = String(cfData.kcal ?? '');
+        const written = kcal !== '' && (kcal === typedKcal.current || Number(kcal) !== macroKcal(cfData));
+        setCfData(written ? updated : { ...updated, kcal: macroKcal(updated) });
+    };
 
-        const hasAnyMacro = Boolean(cStr.trim() || pStr.trim() || fStr.trim());
-        if (hasAnyMacro) {
-            updated.kcal = calculateCustomFoodKcal(cStr, pStr, fStr);
-        } else {
-            updated.kcal = '';
-        }
+    const handleKcalChange = (value: string) => {
+        typedKcal.current = value || null;
+        setCfData({ ...cfData, kcal: value });
+    };
 
-        setCfData(updated);
+    const handleKcalBlur = () => {
+        const calculated = macroKcal(cfData);
+        if (String(cfData.kcal ?? '') === '' && calculated !== '') setCfData({ ...cfData, kcal: calculated });
     };
 
     return (
@@ -144,7 +153,8 @@ export default function CustomFoodForm({
                         inputMode="decimal"
                         placeholder="0" 
                         value={cfData.kcal ?? ''} 
-                        onChange={e => setCfData({...cfData, kcal: e.target.value})} 
+                        onChange={e => handleKcalChange(e.target.value)} 
+                        onBlur={handleKcalBlur}
                         onFocus={e => e.target.select()}
                         style={{ marginBottom: 0, fontSize: '16px' }} 
                     />
