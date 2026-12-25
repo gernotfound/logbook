@@ -11,16 +11,21 @@ vi.mock(import('../../contexts/auth/useKindeCandidateFitnessLifecycle'), async i
     ...await importOriginal(),
     useKindeCandidateFitnessLifecycle: vi.fn(),
 }));
-vi.mock('../Home/KindeCandidateHome', () => ({
-    KindeCandidateHome: ({ onNavigate, onOpenSettings }: {
-        onNavigate: (section: 'training' | 'training-history' | 'nutrition') => void;
-        onOpenSettings: () => void;
-    }) => <div>Riepilogo verificato
-        <button onClick={() => onNavigate('nutrition')}>Vai al diario</button>
-        <button onClick={() => onNavigate('training-history')}>Vai allo storico</button>
-        <button onClick={onOpenSettings}>Apri impostazioni</button>
-    </div>,
-}));
+vi.mock('../Home/KindeCandidateHome', async () => {
+    // Keep the Home chunk pending long enough to observe the ready diary
+    // before the lazy section commits.
+    await new Promise(resolve => setTimeout(resolve, 30));
+    return {
+        KindeCandidateHome: ({ onNavigate, onOpenSettings }: {
+            onNavigate: (section: 'training' | 'training-history' | 'nutrition') => void;
+            onOpenSettings: () => void;
+        }) => <div>Riepilogo verificato
+            <button onClick={() => onNavigate('nutrition')}>Vai al diario</button>
+            <button onClick={() => onNavigate('training-history')}>Vai allo storico</button>
+            <button onClick={onOpenSettings}>Apri impostazioni</button>
+        </div>,
+    };
+});
 vi.mock('../Training/KindeCandidateTrainingHistory', () => ({ KindeCandidateTrainingHistory: () => <div>Storico account</div> }));
 vi.mock('../Training/KindeCandidateTrainingCycles', () => ({ KindeCandidateTrainingCycles: () => <div>Cicli account</div> }));
 vi.mock('../Training/KindeCandidateRoutines', () => ({ KindeCandidateRoutines: () => <div>Schede account</div> }));
@@ -74,6 +79,16 @@ describe('Kinde account navigation', () => {
     });
     afterEach(() => {
         vi.restoreAllMocks();
+    });
+
+    it('does not paint the blocking diary splash while a section chunk is still loading', async () => {
+        render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
+        await screen.findByRole('navigation', { name: 'Navigazione principale' });
+        expect(document.querySelector('.brand-loading-screen')).toBeNull();
+        expect(screen.queryByRole('status', { name: 'Caricamento del diario' })).toBeNull();
+        expect(screen.queryByRole('status', { name: 'Verifica dell’archivio in corso' })).toBeNull();
+        await waitForReadyDiary();
+        expect(document.querySelector('.brand-loading-screen')).toBeNull();
     });
 
     it('honors the initial PWA shortcut only after archive verification', async () => {

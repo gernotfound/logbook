@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateFitnessInterruptedError, useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
@@ -18,8 +18,9 @@ import type { KindeDiaryNavigation } from '../../lib/reloadNavigation';
 
 // Diary sections stay in separate chunks, like the guest views. Mounting is
 // unchanged: every section still mounts after readiness. Chunks warm while the
-// archive is already showing its existing wait screen, so a late module does
-// not introduce a new loading surface.
+// archive is already showing its existing wait screen. A late module must not
+// paint BrandLoadingScreen: that overlay is position:fixed and
+// html:has(.brand-loading-screen) locks scrolling even from a hidden section.
 const loadKindeCandidateHome = () => import('../Home/KindeCandidateHome');
 const loadKindeCandidateBiometry = () => import('../Data/KindeCandidateBiometry');
 const loadKindeCandidateMeasurements = () => import('../Data/KindeCandidateMeasurements');
@@ -57,6 +58,20 @@ const ACCOUNT_SECTION_PRELOAD_ORDER = [
     loadKindeCandidateActivity,
     loadKindeCandidateBiometry,
 ] as const;
+
+/** Re-applies a pending section scroll after the lazy chunk actually commits. */
+function DiarySectionScrollRestore({ pendingScrollRef, phase }: {
+    pendingScrollRef: RefObject<number | null>;
+    phase: string;
+}) {
+    useLayoutEffect(() => {
+        const top = pendingScrollRef.current;
+        if (top === null || phase !== 'ready') return;
+        pendingScrollRef.current = null;
+        window.scrollTo({ top, behavior: 'instant' });
+    }, [pendingScrollRef, phase]);
+    return null;
+}
 
 type Session = ReturnType<typeof useKindeAccountSession>;
 type KindeDiarySection = 'home' | 'training' | 'nutrition' | 'data';
@@ -107,7 +122,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     const [openingAttempted, setOpeningAttempted] = useState(false);
     const [section, setSection] = useState<Section>(() => initialNavigation?.section ?? (isSection(startupTab) ? startupTab : 'home'));
     const scrollPositions = useRef(new Map<Section, number>());
-    const pendingScroll = useRef<number | null>(null);
+    const pendingScrollRef = useRef<number | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [settingsFromDiary, setSettingsFromDiary] = useState(false);
     const [settingsStartSection, setSettingsStartSection] = useState<SettingsSection | null>(null);
@@ -142,15 +157,20 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     };
     // Restore only after the new section is committed. A delayed frame from a
     // previous account or suspended realm must not scroll the next surface.
+    // The pending value stays until the lazy section commits, so a late chunk
+    // can still apply the same restore.
     useLayoutEffect(() => {
-        const top = pendingScroll.current;
-        pendingScroll.current = null;
-        if (top !== null && phase === 'ready') window.scrollTo({ top, behavior: 'instant' });
+        if (phase !== 'ready') {
+            pendingScrollRef.current = null;
+            return;
+        }
+        const top = pendingScrollRef.current;
+        if (top !== null) window.scrollTo({ top, behavior: 'instant' });
     }, [phase, section, settingsOpen]);
 
     const navigateToSection = (tab: Section) => {
         if (!settingsOpen) scrollPositions.current.set(section, window.scrollY);
-        pendingScroll.current = scrollPositions.current.get(tab) ?? 0;
+        pendingScrollRef.current = scrollPositions.current.get(tab) ?? 0;
         setSettingsOpen(false);
         setSection(tab);
     };
@@ -166,7 +186,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     const openSettingsFromDiary = (start: SettingsSection | null = null) => {
         setSettingsStartSection(start);
         scrollPositions.current.set(section, window.scrollY);
-        pendingScroll.current = 0;
+        pendingScrollRef.current = 0;
         setSettingsFromDiary(true);
         setSettingsOpen(true);
     };
@@ -181,16 +201,13 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
         if (tab === 'data') setDataTab('measurements');
         scrollPositions.current.set(tab, 0);
         if (settingsOpen) {
-            pendingScroll.current = 0;
+            pendingScrollRef.current = 0;
             setSettingsOpen(false);
         } else {
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
     };
     const startingAutomatically = autoOpenDiary && !openingAttempted && !failed;
-    const sectionFallback = autoOpenDiary
-        ? <KindeDiaryLoading />
-        : <BrandLoadingScreen variant="content" label="Verifica dell’archivio in corso" />;
     useEffect(() => {
         // Warm the split section modules during the existing diary wait. Mounting
         // still happens together after readiness; this only fetches code.
@@ -330,9 +347,10 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                         <div>
                             <div className="kinde-candidate-app-content" inert={saving} style={{ display: settingsOpen ? 'none' : 'block' }}>
                                 <div style={{ display: section === 'home' ? 'block' : 'none' }}>
-                                    <Suspense fallback={sectionFallback}>
+                                    <Suspense fallback={null}>
                                         <KindeCandidateHome realm={realm} runningWorkout={runningWorkout} isActive={!settingsOpen && section === 'home'}
                                             onNavigate={navigateFromHome} onOpenSettings={() => openSettingsFromDiary()} />
+                                        <DiarySectionScrollRestore pendingScrollRef={pendingScrollRef} phase={phase} />
                                     </Suspense>
                                 </div>
                             </div>
@@ -352,13 +370,13 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             </div>
                             {phase === 'ready' && <>
                                 <div id={`${trainingId}-panel-planning`} role="tabpanel" aria-labelledby={`${trainingId}-tab-planning`}
-                                    style={{ display: trainingTab === 'planning' ? 'block' : 'none' }}><Suspense fallback={sectionFallback}><KindeCandidateTrainingCycles realm={realm} onOpenSession={() => setTrainingTab('session')} /></Suspense></div>
+                                    style={{ display: trainingTab === 'planning' ? 'block' : 'none' }}><Suspense fallback={null}><KindeCandidateTrainingCycles realm={realm} onOpenSession={() => setTrainingTab('session')} /><DiarySectionScrollRestore pendingScrollRef={pendingScrollRef} phase={phase} /></Suspense></div>
                                 <div id={`${trainingId}-panel-routines`} role="tabpanel" aria-labelledby={`${trainingId}-tab-routines`}
-                                    style={{ display: trainingTab === 'routines' ? 'block' : 'none' }}><Suspense fallback={sectionFallback}><KindeCandidateRoutines realm={realm} /></Suspense></div>
+                                    style={{ display: trainingTab === 'routines' ? 'block' : 'none' }}><Suspense fallback={null}><KindeCandidateRoutines realm={realm} /><DiarySectionScrollRestore pendingScrollRef={pendingScrollRef} phase={phase} /></Suspense></div>
                                 <div id={`${trainingId}-panel-exercises`} role="tabpanel" aria-labelledby={`${trainingId}-tab-exercises`}
-                                    style={{ display: trainingTab === 'exercises' ? 'block' : 'none' }}><Suspense fallback={sectionFallback}><KindeCandidateExercises realm={realm} /></Suspense></div>
+                                    style={{ display: trainingTab === 'exercises' ? 'block' : 'none' }}><Suspense fallback={null}><KindeCandidateExercises realm={realm} /><DiarySectionScrollRestore pendingScrollRef={pendingScrollRef} phase={phase} /></Suspense></div>
                                 <div id={`${trainingId}-panel-history`} role="tabpanel" aria-labelledby={`${trainingId}-tab-history`}
-                                    style={{ display: trainingTab === 'history' ? 'block' : 'none' }}><Suspense fallback={sectionFallback}><KindeCandidateTrainingHistory realm={realm} isActive={!settingsOpen && section === 'training' && trainingTab === 'history'} /></Suspense></div>
+                                    style={{ display: trainingTab === 'history' ? 'block' : 'none' }}><Suspense fallback={null}><KindeCandidateTrainingHistory realm={realm} isActive={!settingsOpen && section === 'training' && trainingTab === 'history'} /><DiarySectionScrollRestore pendingScrollRef={pendingScrollRef} phase={phase} /></Suspense></div>
                             </>}
                         </div>
                         <div id="view-nutrition" className="kinde-candidate-app-content view-section active tracking-view" role="group" aria-label="Sezione nutrizione account" inert={saving}
@@ -367,18 +385,20 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                                 items={NUTRITION_TABS} value={nutritionTab} onChange={changeNutritionTab} />}
                             <div id={`${nutritionId}-panel-${lastDiaryTab}`} role="tabpanel" aria-labelledby={`${nutritionId}-tab-${lastDiaryTab}`}
                                 style={{ display: phase === 'ready' && nutritionTab !== 'planning' ? 'block' : 'none' }}>
-                                <Suspense fallback={sectionFallback}>
+                                <Suspense fallback={null}>
                                     <KindeCandidateNutritionMeals realm={realm} tab={lastDiaryTab} diaryId={nutritionId}
                                         isActive={!settingsOpen && section === 'nutrition' && nutritionTab !== 'planning'}
                                         onSelectMeals={() => changeNutritionTab('meals')}
                                         onSelectArchive={() => changeNutritionTab('archive')} />
+                                    <DiarySectionScrollRestore pendingScrollRef={pendingScrollRef} phase={phase} />
                                 </Suspense>
                             </div>
                             {(phase === 'ready' || phase === 'opening' || phase === 'recheck-required') && <div id={`${nutritionId}-panel-planning`} role="tabpanel"
                                 aria-labelledby={`${nutritionId}-tab-planning`} className="nutrition-sub-view active"
                                 style={{ display: phase === 'ready' && nutritionTab === 'planning' ? 'block' : 'none' }}>
-                                <Suspense fallback={sectionFallback}>
+                                <Suspense fallback={null}>
                                     <KindeCandidateNutritionPlanning realm={realm} isActive={!settingsOpen && section === 'nutrition' && nutritionTab === 'planning'} />
+                                    <DiarySectionScrollRestore pendingScrollRef={pendingScrollRef} phase={phase} />
                                 </Suspense>
                             </div>}
                         </div>
@@ -387,20 +407,21 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             {phase === 'ready' && <SubNav id={dataId} label="Sotto-menu Dati account"
                                 items={DATA_TABS} value={dataTab} onChange={setDataTab} />}
                             {phase === 'ready' && <>
-                                <Suspense fallback={sectionFallback}>
+                                <Suspense fallback={null}>
                                     <KindeCandidateMeasurementTabs realm={realm} dataId={dataId} activeTab={dataTab}
                                         isActive={!settingsOpen && section === 'data'}
                                         chosenDate={measurementDate} onChooseDate={setMeasurementDate}
                                         onSelectMeasurements={() => setDataTab('measurements')} onSelectHistory={() => setDataTab('history')}
                                         onSelectSleepDate={setSleepDate} onOpenBiometry={() => setDataTab('biometry')} />
+                                    <DiarySectionScrollRestore pendingScrollRef={pendingScrollRef} phase={phase} />
                                 </Suspense>
                                 <div id={`${dataId}-panel-sleep`} role="tabpanel" className="data-sub-view active" aria-labelledby={`${dataId}-tab-sleep`}
-                                    style={{ display: dataTab === 'sleep' ? 'block' : 'none' }}><Suspense fallback={sectionFallback}><KindeCandidateSleep realm={realm} chosenDate={sleepDate} onChooseDate={setSleepDate} /></Suspense></div>
+                                    style={{ display: dataTab === 'sleep' ? 'block' : 'none' }}><Suspense fallback={null}><KindeCandidateSleep realm={realm} chosenDate={sleepDate} onChooseDate={setSleepDate} /><DiarySectionScrollRestore pendingScrollRef={pendingScrollRef} phase={phase} /></Suspense></div>
                             </>}
                             <div id={`${dataId}-panel-activity`} role="tabpanel" className="data-sub-view active" aria-labelledby={`${dataId}-tab-activity`}
-                                style={{ display: phase === 'ready' && dataTab === 'activity' ? 'block' : 'none' }}><Suspense fallback={sectionFallback}><KindeCandidateActivity realm={realm} /></Suspense></div>
+                                style={{ display: phase === 'ready' && dataTab === 'activity' ? 'block' : 'none' }}><Suspense fallback={null}><KindeCandidateActivity realm={realm} /><DiarySectionScrollRestore pendingScrollRef={pendingScrollRef} phase={phase} /></Suspense></div>
                             <div id={`${dataId}-panel-biometry`} role="tabpanel" className="data-sub-view active" aria-labelledby={`${dataId}-tab-biometry`}
-                                style={{ display: phase === 'ready' && dataTab === 'biometry' ? 'block' : 'none' }}><Suspense fallback={sectionFallback}><KindeCandidateBiometry realm={realm} isActive={!settingsOpen && section === 'data' && dataTab === 'biometry'} /></Suspense></div>
+                                style={{ display: phase === 'ready' && dataTab === 'biometry' ? 'block' : 'none' }}><Suspense fallback={null}><KindeCandidateBiometry realm={realm} isActive={!settingsOpen && section === 'data' && dataTab === 'biometry'} /><DiarySectionScrollRestore pendingScrollRef={pendingScrollRef} phase={phase} /></Suspense></div>
                         </div>
                     </>}
                     {phase === 'ready' && <div inert={saving}><BottomNav
@@ -419,7 +440,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             onBack={() => {
                                 if (phase === 'closed' && autoOpenDiary && settingsFromDiary && !session.busy) openDiary();
                                 else {
-                                    if (phase === 'ready') pendingScroll.current = scrollPositions.current.get(section) ?? 0;
+                                    if (phase === 'ready') pendingScrollRef.current = scrollPositions.current.get(section) ?? 0;
                                     setSettingsOpen(false);
                                 }
                             }}
