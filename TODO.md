@@ -114,7 +114,7 @@ Usa gli elementi condivisi con gli stessi dati e le stesse azioni di prima. Le c
 
 - [ ] **5.1** Controlli comuni verificati su tutte le varianti, compresi caricamento e disabilitazione.
 - [x] **5.2** Nutrizione verificata con campi vuoti, zero, decimali e nomi lunghi. Nessun cambiamento alle quantità.
-- [ ] **5.3** Allenamento verificato con sessione attiva, editor, timer e report. Nessuna perdita di stato durante il passaggio fra viste.
+- [x] **5.3** Allenamento verificato con sessione attiva, editor, timer e report. Nessuna perdita di stato durante il passaggio fra viste.
 - [ ] **5.4** Dati verificati per ospite e account, inclusi dettaglio e ritorno allo Storico.
 - [ ] **5.5** Impostazioni, accesso e stati operativi verificati con flussi equivalenti e azioni correttamente distinte.
 

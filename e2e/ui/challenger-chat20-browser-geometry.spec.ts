@@ -166,3 +166,20 @@ test('fixed notices clear navigation as text size and viewport change', async ({
     }
   }
 });
+
+test('guest workout and recovery timer survive navigation between sections', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await continueAsGuest(page);
+  const nav = page.getByRole('navigation', { name: 'Navigazione principale' });
+  await nav.getByRole('button', { name: 'Allenamento', exact: true }).click();
+  await page.getByRole('tab', { name: 'Sessione', exact: true }).click();
+  await page.getByRole('button', { name: 'Allenamento libero' }).click();
+  await page.getByRole('button', { name: 'Salta check-in e inizia' }).click();
+  await page.getByRole('button', { name: 'Avvia recupero', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pausa recupero', exact: true })).toBeVisible();
+
+  await nav.getByRole('button', { name: 'Nutrizione', exact: true }).click();
+  await nav.getByRole('button', { name: 'Allenamento', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pausa recupero', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Termina/ })).toBeVisible();
+});
