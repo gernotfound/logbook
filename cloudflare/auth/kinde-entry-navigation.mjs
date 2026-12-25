@@ -4,8 +4,8 @@ export function isKindeEntryShortcut(value) {
   return value === 'training' || value === 'nutrition';
 }
 
-/** A login that must not silently reuse the identity Kinde still remembers. */
-export function isKindeAccountChoice(url) {
+/** A login with another identity: it carries no destination of the refused one. */
+function isKindeAccountChoice(url) {
   return url.pathname === '/api/auth/kinde/start' && url.search === '?account=other';
 }
 
