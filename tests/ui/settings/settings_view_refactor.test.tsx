@@ -67,13 +67,13 @@ describe('SettingsView hierarchical navigation', () => {
     it.each([
         ['Informativa sulla privacy', 'Chiudi informativa'],
         ['Termini e condizioni', 'Chiudi termini'],
-    ])('opens and dismisses the %s dialog without leaving settings', (label, closeLabel) => {
+    ])('opens and dismisses the %s dialog without leaving settings', async (label, closeLabel) => {
         const onClose = vi.fn();
         renderGuestSettings(<SettingsView onClose={onClose} />);
         fireEvent.click(screen.getByRole('button', { name: /^Privacy/i }));
 
         fireEvent.click(screen.getByRole('button', { name: label }));
-        const dialog = screen.getByRole('dialog', { name: label });
+        const dialog = await screen.findByRole('dialog', { name: label });
         expect(dialog.getAttribute('aria-modal')).toBe('true');
         expect(screen.getByRole('button', { name: closeLabel })).toBeDefined();
         fireEvent.click(screen.getByRole('button', { name: closeLabel }));

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useGuestSettings } from '../../hooks/useGuestSettings';
 import type { GuestHealthConsentStatus } from '../../lib/healthConsent';
 import { PrivacyPolicy } from '../../pages/PrivacyPolicy';
-import { TermsAndConditions } from '../../pages/TermsAndConditions';
+import { LazyTermsAndConditions } from './LazyTermsAndConditions';
 import { reloadSuspendedConsent } from '../../lib/sync/reloadSuspendedConsent';
 
 export function GuestHealthConsentSuspended({ status }: { status: GuestHealthConsentStatus }) {
@@ -49,6 +49,6 @@ export function GuestHealthConsentSuspended({ status }: { status: GuestHealthCon
             {error && <p role="alert">{error}</p>}
         </section>
         {privacy && <PrivacyPolicy onClose={() => setPrivacy(false)} />}
-        {terms && <TermsAndConditions onClose={() => setTerms(false)} />}
+        {terms && <LazyTermsAndConditions onClose={() => setTerms(false)} />}
     </main>;
 }

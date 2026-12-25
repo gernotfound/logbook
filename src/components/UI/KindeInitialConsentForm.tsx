@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { PrivacyPolicy } from '../../pages/PrivacyPolicy';
-import { TermsAndConditions } from '../../pages/TermsAndConditions';
+import { LazyTermsAndConditions } from './LazyTermsAndConditions';
 
 export type KindeInitialConsentDecision = {
     confirmsOver18: boolean;
@@ -23,6 +23,7 @@ export function KindeInitialConsentForm({
     const [health, setHealth] = useState(false);
     const privacyDetails = useRef<HTMLDetailsElement>(null);
     const termsDetails = useRef<HTMLDetailsElement>(null);
+    const [termsOpen, setTermsOpen] = useState(false);
 
     return (
         <section aria-label={legalUpdate ? 'Nuovi testi legali' : 'Consenso iniziale'}>
@@ -37,7 +38,7 @@ export function KindeInitialConsentForm({
             <label className="auth-registration-adult"><input type="checkbox" checked={health} disabled={busy}
                 onChange={event => setHealth(event.target.checked)} /> Acconsento esplicitamente al trattamento dei dati sanitari per il servizio.</label>
             <details ref={privacyDetails}><summary className="disclosure-summary">Leggi l'informativa sulla privacy</summary><PrivacyPolicy onClose={() => { if (privacyDetails.current) privacyDetails.current.open = false; }} /></details>
-            <details ref={termsDetails}><summary className="disclosure-summary">Leggi i Termini e Condizioni</summary><TermsAndConditions onClose={() => { if (termsDetails.current) termsDetails.current.open = false; }} /></details>
+            <details ref={termsDetails} onToggle={event => setTermsOpen(event.currentTarget.open)}><summary className="disclosure-summary">Leggi i Termini e Condizioni</summary>{termsOpen && <LazyTermsAndConditions onClose={() => { if (termsDetails.current) termsDetails.current.open = false; setTermsOpen(false); }} />}</details>
             <button type="button" className="btn btn-primary" disabled={busy || !over18 || !terms || !health}
                 onClick={() => { void onAccept({
                     confirmsOver18: over18, acceptedTerms: terms, acceptedHealthData: health,

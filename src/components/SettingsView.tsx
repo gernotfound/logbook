@@ -8,7 +8,7 @@ import { withdrawGuestHealthConsent } from '../lib/healthConsent';
 import { captureSession, isCurrentSession } from '../lib/sync/session';
 import { useDialogStore } from '../store/useDialogStore';
 import { PrivacyPolicy } from '../pages/PrivacyPolicy';
-import { TermsAndConditions } from '../pages/TermsAndConditions';
+import { LazyTermsAndConditions } from './UI/LazyTermsAndConditions';
 import type { ExportSelection } from './ExportSelector';
 import { AccountSettingsTab } from './Settings/AccountSettingsTab';
 import { PrivacySettingsTab } from './Settings/PrivacySettingsTab';
@@ -175,7 +175,7 @@ const SettingsView = ({ onClose, onGuestAccount, initialSection = null, onSectio
             )}
 
             {showPrivacy && <PrivacyPolicy onClose={() => setShowPrivacy(false)} />}
-            {showTerms && <TermsAndConditions onClose={() => setShowTerms(false)} />}
+            {showTerms && <LazyTermsAndConditions onClose={() => setShowTerms(false)} />}
         </div>
     );
 };

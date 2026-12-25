@@ -15,7 +15,6 @@ import { GlobalDialog } from './components/UI/GlobalDialog';
 import { ConsentOverlay } from './components/UI/ConsentOverlay';
 import { getGuestHealthConsentStatus, refreshHealthConsentFromStorage, subscribeHealthConsent } from './lib/healthConsent';
 import { needsLegalUpdate } from './lib/legalVersions';
-import { KindeAccountEntry } from './components/UI/KindeAccountEntry';
 import type { SettingsSection } from './components/Settings/SettingsNavigation';
 import { AlertTriangle, X } from 'lucide-react';
 
@@ -31,6 +30,8 @@ const NutritionView = lazy(loadNutritionView);
 const DataView = lazy(loadDataView);
 const SettingsView = lazy(loadSettingsView);
 const GuestHealthConsentSuspended = lazy(() => import('./components/UI/GuestHealthConsentSuspended').then(module => ({ default: module.GuestHealthConsentSuspended })));
+// Guest startup never mounts the account entry; keep that module off the index graph.
+const KindeAccountEntry = lazy(() => import('./components/UI/KindeAccountEntry').then(module => ({ default: module.KindeAccountEntry })));
 
 const BACKGROUND_VIEW_PRELOAD_ORDER = [
   ['home', loadHomeView],
@@ -239,9 +240,11 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
         <GlobalDialog />
         <div className="auth-entry">
           <h1 className="auth-entry-title">TheLogBook</h1>
-          {kindeFitnessCandidate
-            ? <KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled candidateActivityEnabled autoOpenDiary startupTab={startupTab} onStartupTabConsumed={onStartupTabConsumed} onLocalGuest={loginAsGuest} />
-            : <KindeAccountEntry identityOnly onLocalGuest={loginAsGuest} />}
+          <Suspense fallback={<p role="status">Caricamento accesso in corso</p>}>
+            {kindeFitnessCandidate
+              ? <KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled candidateActivityEnabled autoOpenDiary startupTab={startupTab} onStartupTabConsumed={onStartupTabConsumed} onLocalGuest={loginAsGuest} />
+              : <KindeAccountEntry identityOnly onLocalGuest={loginAsGuest} />}
+          </Suspense>
         </div>
       </div>
     );

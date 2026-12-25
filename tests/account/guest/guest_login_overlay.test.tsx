@@ -75,36 +75,36 @@ describe('guest login overlay presentation only (useAuth mocked; not a Account l
         useAppStore.setState({ syncing: false });
     });
 
-    it('mounts only the identity Kinde account entry for unauthenticated visitors', () => {
+    it('mounts only the identity Kinde account entry for unauthenticated visitors', async () => {
         authState.isGuest = false;
         render(<App />);
         expect(screen.getByTestId('global-dialog')).toBeTruthy();
-        const entry = screen.getByTestId('kinde-identity-entry');
+        const entry = await screen.findByTestId('kinde-identity-entry');
         expect(entry.getAttribute('data-identity-only')).toBe('true');
         expect(entry.getAttribute('data-candidate-mode')).toBe('');
         expect(entry.getAttribute('data-lifecycle')).toBe('false');
         expect(screen.queryByRole('dialog', { name: 'Passaggio a Kinde non disponibile' })).toBeNull();
     });
 
-    it('does not reopen retired fitness trial through its former query parameter', () => {
+    it('does not reopen retired fitness trial through its former query parameter', async () => {
         authState.isGuest = false;
         window.history.replaceState({}, '', '/?collaudo-kinde=1');
         render(<App />);
-        const entry = screen.getByTestId('kinde-identity-entry');
+        const entry = await screen.findByTestId('kinde-identity-entry');
         expect(entry.getAttribute('data-candidate-mode')).toBe('');
         expect(entry.getAttribute('data-identity-only')).toBe('true');
         expect(entry.getAttribute('data-lifecycle')).toBe('false');
         expect(screen.queryByText('Torna all’accesso normale')).toBeNull();
     });
 
-    it('ignores test query strings and always selects the same account entry', () => {
+    it('ignores test query strings and always selects the same account entry', async () => {
         authState.isGuest = false;
         window.history.replaceState({}, '', '/?collaudo-kinde=1&altro=1');
         render(<App />);
-        expect(screen.getByTestId('kinde-identity-entry').getAttribute('data-candidate-mode')).toBe('');
+        expect((await screen.findByTestId('kinde-identity-entry')).getAttribute('data-candidate-mode')).toBe('');
     });
 
-    it('blocks bottom navigation and closes once the guest session ends', () => {
+    it('blocks bottom navigation and closes once the guest session ends', async () => {
         const view = render(<App />);
         expect(screen.getByTestId('bottom-nav')).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Accedi' }));
@@ -116,7 +116,7 @@ describe('guest login overlay presentation only (useAuth mocked; not a Account l
         view.rerender(<App />);
 
         expect(screen.queryByRole('dialog', { name: 'Passaggio a Kinde non disponibile' })).toBeNull();
-        expect(screen.getByTestId('kinde-identity-entry')).toBeTruthy();
+        expect(await screen.findByTestId('kinde-identity-entry')).toBeTruthy();
     });
 
     it('traps focus and restores the guest entry after Escape without invoking sign-in', () => {

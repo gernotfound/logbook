@@ -62,6 +62,6 @@ describe('guest archive suspended after the consent was withdrawn', () => {
         await press('Leggi l’informativa privacy');
         expect(screen.getByRole('dialog').textContent).toMatch(/privacy/i);
         await press('Leggi i termini e condizioni');
-        expect(screen.getAllByRole('dialog').at(-1)!.textContent).toMatch(/termini/i);
+        expect((await screen.findByRole('dialog', { name: 'Termini e condizioni' })).textContent).toMatch(/termini/i);
     });
 });

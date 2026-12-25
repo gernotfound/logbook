@@ -65,7 +65,9 @@ describe('Kinde candidate entry: identity and verified consent', () => {
         const boxes = screen.getAllByRole('checkbox');
         expect(boxes).toHaveLength(3);
         expect(screen.getByText(/Informativa privacy di prova/)).not.toBeNull();
-        expect(screen.getByText(/Termini di prova/)).not.toBeNull();
+        expect(screen.queryByText(/Termini di prova/)).toBeNull();
+        fireEvent.click(screen.getByText('Leggi i Termini e Condizioni'));
+        expect(await screen.findByText(/Termini di prova/)).not.toBeNull();
         fireEvent.click(boxes[0]);
         fireEvent.click(boxes[1]);
         expect(accept.hasAttribute('disabled')).toBe(true);

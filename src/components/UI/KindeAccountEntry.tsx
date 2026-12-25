@@ -4,7 +4,7 @@ import { KindeCandidateRenewedDevicePanel } from './KindeCandidateRenewedDeviceP
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type ReactNode, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { PrivacyPolicy } from '../../pages/PrivacyPolicy';
-import { TermsAndConditions } from '../../pages/TermsAndConditions';
+import { LazyTermsAndConditions } from './LazyTermsAndConditions';
 import { useSharedKindeAccountSession } from '../../contexts/auth/kindeAccountSessionContext';
 import { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateBackupPanel } from './KindeCandidateBackupPanel';
@@ -106,7 +106,7 @@ function KindeEntryLegalLinks() {
             {legalDocument && createPortal(
                 legalDocument === 'privacy'
                     ? <PrivacyPolicy onClose={() => setLegalDocument(null)} />
-                    : <TermsAndConditions onClose={() => setLegalDocument(null)} />,
+                    : <LazyTermsAndConditions onClose={() => setLegalDocument(null)} />,
                 document.body,
             )}
         </nav>

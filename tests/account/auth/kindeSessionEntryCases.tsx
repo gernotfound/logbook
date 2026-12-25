@@ -33,7 +33,7 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         for (const name of ['Informativa sulla privacy', 'Termini e condizioni']) {
             const link = screen.getByRole('link', { name });
             expect(fireEvent.click(link)).toBe(false);
-            const dialog = await screen.findByRole('dialog');
+            const dialog = await screen.findByRole('dialog', { name });
             expect(dialog.getAttribute('aria-modal')).toBe('true');
             fireEvent.click(within(dialog).getAllByRole('button', { name: /chiudi/i })[0]);
             await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
