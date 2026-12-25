@@ -44,7 +44,7 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
             setBlocked(false);
             opened = true;
         } catch (reason) {
-            if (!(reason instanceof KindeDraftDiscarded) && witness.isCurrent()) await showAlert('Impossibile aprire la sessione. Usa “Aggiungi o riprendi cardio” per verificare la bozza del giorno.');
+            if (!(reason instanceof KindeDraftDiscarded) && witness.isCurrent()) await showAlert('Impossibile aprire la sessione. Usa “Aggiungi cardio” per verificare la bozza del giorno.');
         } finally {
             setOpening(false);
             if (!opened) access.release();

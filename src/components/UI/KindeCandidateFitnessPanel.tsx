@@ -25,6 +25,7 @@ import { KindeCandidateSharePanel } from './KindeCandidateSharePanel';
 import SubNav from './SubNav';
 import { NUTRITION_TABS } from '../Nutrition/nutritionTabs';
 import type { NutritionSubTab } from '../../types';
+import type { KindeDiaryNavigation } from '../../lib/reloadNavigation';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
 type KindeDiarySection = 'home' | 'training' | 'nutrition' | 'data';
@@ -47,14 +48,6 @@ const DATA_TABS = [
 ] as const;
 
 export type KindeDiaryEntryFailure = 'rate-limited' | 'archive';
-/** Static destinations only: no record IDs, dates, editors or authority. */
-export type KindeDiaryNavigation = {
-    section: Section;
-    trainingTab: typeof TRAINING_TABS[number]['id'];
-    nutritionTab: NutritionSubTab;
-    lastDiaryTab: Exclude<NutritionSubTab, 'planning'>;
-    dataTab: typeof DATA_TABS[number]['id'];
-};
 
 /** Account diary is opened only after consent and archive verification. */
 export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary = false, startupTab, initialNavigation, initialEntryFailure, onNavigationChange, onPauseAutoOpen, onResumeAutoOpen, onWorkoutHost, runningWorkout }: {
@@ -87,10 +80,13 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [settingsFromDiary, setSettingsFromDiary] = useState(false);
     const [settingsStartSection, setSettingsStartSection] = useState<SettingsSection | null>(null);
+    // Reopened with the diary, never before it is verified.
+    const [settingsToRestore, setSettingsToRestore] = useState(initialNavigation?.settings ?? null);
     const [trainingTab, setTrainingTab] = useState<typeof TRAINING_TABS[number]['id']>(initialNavigation?.trainingTab ?? 'session');
     const [nutritionTab, setNutritionTab] = useState<NutritionSubTab>(initialNavigation?.nutritionTab ?? 'meals');
     const [lastDiaryTab, setLastDiaryTab] = useState<Exclude<NutritionSubTab, 'planning'>>(initialNavigation?.lastDiaryTab ?? 'meals');
     const [dataTab, setDataTab] = useState<typeof DATA_TABS[number]['id']>(initialNavigation?.dataTab ?? 'measurements');
+    const [measurementDate, setMeasurementDate] = useState<string | null>(null);
     const [sleepDate, setSleepDate] = useState<string | null>(null);
     const trainingId = useId();
     const nutritionId = useId();
@@ -98,9 +94,16 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     const { phase } = realm.state;
     // The page stays in place during a save, but nothing on it can be edited or sent twice.
     const saving = realm.state.phase === 'ready' && !!realm.state.saving;
+    if (phase === 'ready' && settingsToRestore) {
+        setSettingsToRestore(null);
+        setSettingsStartSection(settingsToRestore === 'menu' ? null : settingsToRestore);
+        setSettingsFromDiary(true);
+        setSettingsOpen(true);
+    }
+    const settings = settingsOpen ? settingsStartSection ?? 'menu' : null;
     useEffect(() => {
-        if (phase === 'ready') onNavigationChange?.({ section, trainingTab, nutritionTab, lastDiaryTab, dataTab });
-    }, [phase, section, trainingTab, nutritionTab, lastDiaryTab, dataTab, onNavigationChange]);
+        if (phase === 'ready') onNavigationChange?.({ section, trainingTab, nutritionTab, lastDiaryTab, dataTab, settings });
+    }, [phase, section, trainingTab, nutritionTab, lastDiaryTab, dataTab, settings, onNavigationChange]);
     const showSettings = settingsOpen && (phase === 'ready' || phase === 'closed');
     const changeNutritionTab = (tab: NutritionSubTab) => {
         setNutritionTab(tab);
@@ -227,10 +230,12 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
         attempted.current = true;
         setOpeningAttempted(true);
         onResumeAutoOpen?.();
+        setSettingsToRestore(null);
         setSettingsOpen(false);
         setTrainingTab('session');
         changeNutritionTab('meals');
         setDataTab('measurements');
+        setMeasurementDate(null);
         setSleepDate(null);
         run(realm.open);
     };
@@ -239,6 +244,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
         attempted.current = true;
         setOpeningAttempted(true);
         onPauseAutoOpen?.();
+        setSettingsToRestore(null);
         setSettingsOpen(false);
         realm.suspend();
     };
@@ -338,6 +344,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             {phase === 'ready' && <>
                                 <KindeCandidateMeasurementTabs realm={realm} dataId={dataId} activeTab={dataTab}
                                     isActive={!settingsOpen && section === 'data'}
+                                    chosenDate={measurementDate} onChooseDate={setMeasurementDate}
                                     onSelectMeasurements={() => setDataTab('measurements')} onSelectHistory={() => setDataTab('history')}
                                     onSelectSleepDate={setSleepDate} onOpenBiometry={() => setDataTab('biometry')} />
                                 <div id={`${dataId}-panel-sleep`} role="tabpanel" className="data-sub-view active" aria-labelledby={`${dataId}-tab-sleep`}
@@ -359,7 +366,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
             {showSettings && (
                 <div>
                     <div className="kinde-candidate-app-content" inert={saving}>
-                        <KindeCandidateSettings management={management} busy={session.busy} initialSection={settingsStartSection}
+                        <KindeCandidateSettings management={management} busy={session.busy} initialSection={settingsStartSection} onSectionChange={setSettingsStartSection}
                             shareExport={phase === 'ready' && <KindeCandidateSharePanel realm={realm} busy={session.busy} />}
                             dataExports={phase === 'ready' && <KindeCandidateCsvPanel realm={realm} busy={session.busy} />}
                             onBack={() => {

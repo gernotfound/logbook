@@ -124,7 +124,7 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
             ) : (
                 <div className="data-action-row">
                     <button type="button" className="btn btn-primary" disabled={working || access.disabled}
-                        onClick={() => { void open(); }}>Modifica o riprendi passi</button>
+                        onClick={() => { void open(); }}>{saved.steps === undefined ? 'Inserisci passi' : 'Modifica passi'}</button>
                     {saved.steps !== undefined && <button type="button" className="btn" disabled={working || access.disabled}
                         onClick={() => { void remove(); }}>Rimuovi passi registrati</button>}
                 </div>

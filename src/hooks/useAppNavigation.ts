@@ -3,6 +3,7 @@ import { useLocalStorage } from './useLocalStorage';
 import { ownerUiPreferenceKey } from '../lib/uiPreferenceKeys';
 import { LOCAL_STORAGE_ACTIVE_TAB, LOCAL_STORAGE_TRAINING_TAB, LOCAL_STORAGE_NUTRITION_TAB, LOCAL_STORAGE_DATA_TAB } from '../constants';
 import { AppTabSchema, TrainingSubTabSchema, NutritionSubTabSchema, DataSubTabSchema } from '../lib/schema';
+import { readGuestSettingsPage, writeGuestSettingsPage, type SettingsPage } from '../lib/reloadNavigation';
 import type { AppTab, TrainingSubTab, NutritionSubTab, DataSubTab } from '../types';
 
 // Navigation preferences and scroll positions belong to the owner-keyed app tree.
@@ -15,7 +16,12 @@ export function useAppNavigation(navigationOwner: string, startupTab: string | n
   const [trainingSubTab, setTrainingSubTab] = useLocalStorage<TrainingSubTab>(ownerUiPreferenceKey(navigationOwner, LOCAL_STORAGE_TRAINING_TAB), 'session', TrainingSubTabSchema);
   const [nutritionSubTab, setNutritionSubTab] = useLocalStorage<NutritionSubTab>(ownerUiPreferenceKey(navigationOwner, LOCAL_STORAGE_NUTRITION_TAB), 'meals', NutritionSubTabSchema);
   const [dataSubTab, setDataSubTab] = useLocalStorage<DataSubTab>(ownerUiPreferenceKey(navigationOwner, LOCAL_STORAGE_DATA_TAB), 'measurements', DataSubTabSchema);
-  const [settingsOpen, setSettingsOpen] = useState(() => startupTab === 'settings');
+  const [settingsPage, setSettingsPage] = useState<SettingsPage | null>(() =>
+    startupTab === 'settings' ? 'menu' : startupTab !== null || navigationOwner !== 'guest' ? null : readGuestSettingsPage());
+  const settingsOpen = settingsPage !== null;
+  const setSettingsOpen = (open: boolean) => setSettingsPage(open ? 'menu' : null);
+  // Leaving guest mode mounts another owner, which forgets the page.
+  useEffect(() => writeGuestSettingsPage(settingsPage), [settingsPage]);
 
   // PWA shortcuts override the saved initial tab during state initialization.
   // Only the URL cleanup belongs in an effect; no extra render is required.
@@ -111,7 +117,7 @@ export function useAppNavigation(navigationOwner: string, startupTab: string | n
 
   return {
     activeTab, trainingSubTab, setTrainingSubTab, nutritionSubTab, setNutritionSubTab,
-    dataSubTab, setDataSubTab, settingsOpen, visitedTabs,
+    dataSubTab, setDataSubTab, settingsOpen, settingsPage, setSettingsPage, visitedTabs,
     handleOpenSettings, handleCloseSettings, handleTabChange, handleHomeNavigate,
   };
 }

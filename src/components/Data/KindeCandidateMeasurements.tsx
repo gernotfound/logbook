@@ -3,6 +3,7 @@ import { Plus, Pencil, Ruler } from 'lucide-react';
 import { AccountDataDateNavigation } from './AccountDataDateNavigation';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { useKindeSnapshotEditor } from '../../hooks/useKindeSnapshotEditor';
+import { hasStoredCatalogDraft } from '../../lib/auth/kindeCandidateCatalogDraft';
 import type { KindeMeasurementDraft, KindeMeasurementValues } from '../../lib/auth/kindeCandidateMeasurementDraft';
 import { useLocalToday } from '../../hooks/useLocalToday';
 import { hasMeasurementData } from '../../lib/nutrition/measurementPresence';
@@ -10,6 +11,7 @@ import { useDialogStore } from '../../store/useDialogStore';
 import { formatItalianDate } from '../../lib/utils/date';
 import type { UserProfile } from '../../types';
 import DataMeasurements from './DataMeasurements';
+import { MeasurementValues } from './MeasurementValues';
 import { KindeCandidateMeasurementHistory } from './KindeCandidateMeasurementHistory';
 import './data.css';
 
@@ -127,18 +129,20 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
     );
 }
 
-export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, isActive = true, onSelectMeasurements, onSelectHistory, onSelectSleepDate, onOpenBiometry }: {
+export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, isActive = true, chosenDate, onChooseDate, onSelectMeasurements, onSelectHistory, onSelectSleepDate, onOpenBiometry }: {
     realm: Realm;
     dataId: string;
     activeTab: string;
     isActive?: boolean;
+    /** Kept by the diary: this view is unmounted while a save is being confirmed. */
+    chosenDate: string | null;
+    onChooseDate: (date: string | null) => void;
     onSelectMeasurements: () => void;
     onSelectHistory: () => void;
     onSelectSleepDate: (date: string) => void;
     onOpenBiometry?: () => void;
 }) {
     const today = useLocalToday();
-    const [chosenDate, setChosenDate] = useState<string | null>(null);
     const [editor, setEditor] = useKindeSnapshotEditor<ActiveEditor>(realm.state);
     const opening = useRef(false);
     const [isOpening, setIsOpening] = useState(false);
@@ -146,7 +150,9 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, isActi
     const ready = realm.state.phase === 'ready' ? realm.state : null;
     if (!ready) return null;
     const date = chosenDate ?? today;
-    const hasData = hasMeasurementData(ready.snapshot.data.nutrition?.[date]);
+    const day = ready.snapshot.data.nutrition?.[date];
+    const recorded = day && hasMeasurementData(day) ? day : null;
+    const hasDraft = !editor && hasStoredCatalogDraft(ready.snapshot.owner, 'draft_measurement');
     const open = async (requestedDate: string, fromHistory = false) => {
         if (opening.current || editor || !requestedDate || requestedDate > today) return;
         const witness = realm.captureEditWitness();
@@ -167,7 +173,7 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, isActi
 
     const editFromHistory = (requestedDate: string) => {
         if (!realm.captureEditWitness()?.isCurrent()) return;
-        setChosenDate(requestedDate);
+        onChooseDate(requestedDate);
         onSelectSleepDate(requestedDate);
         onSelectMeasurements();
         // Keep the existing editor and its original date, including an open
@@ -181,7 +187,7 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, isActi
             <section className="data-page-grid" aria-label="Misurazioni corporee account">
                 <AccountDataDateNavigation date={editor?.draft.initial.date ?? date} today={today}
                     inputLabel="Data della misurazione" disabled={isOpening || !!editor}
-                    onChange={value => { if (!opening.current && !editor) setChosenDate(value === today ? null : value); }} />
+                    onChange={value => { if (!opening.current && !editor) onChooseDate(value === today ? null : value); }} />
                 {editor ? (
                     <>
                         {editor.draft.initial.date !== date && (
@@ -200,16 +206,23 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, isActi
                     <div className="section-divider data-panel">
                         <div className="data-panel-head">
                             <div>
-                                <h2 className="data-panel-title">{hasData ? <Pencil size={20} aria-hidden="true" /> : <Plus size={20} aria-hidden="true" />}
-                                    {hasData ? 'Modifica misurazione' : 'Nuova misurazione'}</h2>
-                                <p>Registra peso, massa grassa e circonferenze corporee.</p>
+                                <h2 className="data-panel-title">{!recorded && <Plus size={20} aria-hidden="true" />}
+                                    {recorded ? 'Misurazione' : 'Nuova misurazione'}</h2>
+                                {recorded
+                                    ? recorded.measurementTime && <p>Rilevata alle {recorded.measurementTime}</p>
+                                    : <p>Registra peso, massa grassa e circonferenze corporee.</p>}
                             </div>
                             <span className="data-icon-tile" aria-hidden="true"><Ruler size={20} /></span>
                         </div>
-                        <button type="button" className="btn btn-primary" disabled={isOpening}
-                            onClick={() => { void open(date); }}>
-                            {hasData ? 'Modifica o riprendi misurazione' : 'Inserisci o riprendi misurazione'}
-                        </button>
+                        {recorded && <div className="data-detail-grid"><MeasurementValues day={recorded} /></div>}
+                        {hasDraft && <p>Hai una bozza non ancora salvata.</p>}
+                        <div className="data-action-row">
+                            <button type="button" className="btn btn-primary" disabled={isOpening}
+                                onClick={() => { void open(date); }}>
+                                {(recorded || hasDraft) && <Pencil size={16} aria-hidden="true" />}
+                                {hasDraft ? 'Riprendi bozza' : recorded ? 'Modifica' : 'Inserisci misurazione'}
+                            </button>
+                        </div>
                     </div>
                 )}
             </section>

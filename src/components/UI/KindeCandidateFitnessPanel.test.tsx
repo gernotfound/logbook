@@ -130,6 +130,26 @@ describe('Kinde account navigation', () => {
         expect(remember).toHaveBeenLastCalledWith(expect.objectContaining({ section: 'training', trainingTab: 'session' }));
     });
 
+    it('reopens the settings page only once the archive is verified', async () => {
+        const remember = vi.fn();
+        setRealmState({ phase: 'closed' });
+        const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true, onNavigationChange: remember,
+            initialNavigation: { section: 'data', trainingTab: 'session', nutritionTab: 'meals', lastDiaryTab: 'meals',
+                dataTab: 'sleep', settings: 'application' } as const };
+        const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
+        await waitFor(() => expect(open).toHaveBeenCalledOnce());
+        expect(screen.queryByRole('heading', { name: 'Aspetto e applicazione' })).toBeNull();
+        setRealmState(ready);
+        rerender(<KindeCandidateFitnessPanel {...props} />);
+        expect(screen.getByRole('heading', { name: 'Aspetto e applicazione' })).toBeDefined();
+        expect(remember).toHaveBeenLastCalledWith(props.initialNavigation);
+        fireEvent.click(screen.getByRole('button', { name: 'Torna alle impostazioni' }));
+        expect(remember).toHaveBeenLastCalledWith({ ...props.initialNavigation, settings: 'menu' });
+        fireEvent.click(screen.getByRole('button', { name: 'Torna alla Home' }));
+        expect(remember).toHaveBeenLastCalledWith({ ...props.initialNavigation, settings: null });
+        expect(screen.getByRole('tab', { name: 'Sonno', selected: true })).toBeDefined();
+    });
+
     it('restores section and Settings scroll positions and resets a reselected section', () => {
         const original = Object.getOwnPropertyDescriptor(window, 'scrollY');
         const setScroll = (value: number) => Object.defineProperty(window, 'scrollY', { configurable: true, value });

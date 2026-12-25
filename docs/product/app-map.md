@@ -16,6 +16,7 @@
 - **Serve a:** tenere un diario personale di allenamento, alimentazione e misure del corpo.
 - **Quattro pagine principali:** Home, Allenamento, Nutrizione, Dati. Le Impostazioni si aprono dalla Home.
 - **Due modi d'uso, con le stesse pagine:** ospite (funziona anche senza rete, dati solo sul dispositivo) e account (dati cifrati online; senza rete funziona solo la sessione di allenamento).
+- **Funziona da sé:** ricaricando si resta nella pagina e nella scheda in cui si era.
 - **Non deve:**
   - mostrare conflitti, chiedere quale valore tenere o far scaricare file di recupero: nell'account i dati diversi si uniscono e sullo stesso dato vince l'ultimo valore scritto;
   - dire «salvato» prima della conferma. Nell'account, se la rete manca o il salvataggio fallisce, lo dice, riprova da sola e, se il salvataggio non riesce, offre «Riprova»;
@@ -121,14 +122,14 @@
 
 ### Misurazioni
 
-- **Serve a:** registrare le misure del corpo di un giorno.
-- **Si può:** inserire, correggere ed eliminare peso, orario e circonferenze; stimare la massa grassa con il metodo US Navy.
+- **Serve a:** registrare e vedere le misure del corpo di un giorno.
+- **Si può:** vedere peso e altre misure già registrate nel giorno scelto; inserire, correggere ed eliminare peso, orario e circonferenze; stimare la massa grassa con il metodo US Navy.
 - **Non deve:** rendere obbligatoria la stima della massa grassa o presentarla come una misura esatta.
 
 ### Sonno
 
-- **Serve a:** registrare il riposo della notte.
-- **Si può:** inserire le ore totali e, se si vuole, sonno profondo, leggero, REM e tempo sveglio.
+- **Serve a:** registrare e vedere il riposo della notte.
+- **Si può:** vedere i valori già registrati nella notte scelta; inserire le ore totali e, se si vuole, sonno profondo, leggero, REM e tempo sveglio.
 
 ### Attività
 

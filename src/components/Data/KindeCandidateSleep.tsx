@@ -1,19 +1,23 @@
 import { useRef, useState } from 'react';
-import { Moon } from 'lucide-react';
+import { Moon, Pencil } from 'lucide-react';
 import { AccountDataDateNavigation } from './AccountDataDateNavigation';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { useKindeSnapshotEditor } from '../../hooks/useKindeSnapshotEditor';
+import { hasStoredCatalogDraft } from '../../lib/auth/kindeCandidateCatalogDraft';
 import type { KindeSleepDraft } from '../../lib/auth/kindeCandidateSleepDraft';
 import { useLocalToday } from '../../hooks/useLocalToday';
 import { useDialogStore } from '../../store/useDialogStore';
-import { formatItalianDate } from '../../lib/utils/date';
+import { formatItalianDate, formatSleepTime } from '../../lib/utils/date';
 import type { SleepDraftValues } from '../../lib/sleepForm';
 import DataSleep from './DataSleep';
 import './data.css';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type ActiveEditor = { draft: KindeSleepDraft; isCurrent: () => boolean };
-const SLEEP_FIELDS = ['sleepHours', 'sleepDeep', 'sleepLight', 'sleepRem', 'sleepAwake'] as const;
+const SLEEP_FIELDS = [
+    ['sleepHours', 'Sonno totale'], ['sleepDeep', 'Sonno profondo'], ['sleepLight', 'Sonno leggero'],
+    ['sleepRem', 'Sonno REM'], ['sleepAwake', 'Tempo sveglio'],
+] as const;
 
 function SleepDraftEditor({ editor, realm, onClose }: {
     editor: ActiveEditor;
@@ -127,8 +131,9 @@ export function KindeCandidateSleep({ realm, chosenDate, onChooseDate }: {
     if (!ready) return null;
     const date = chosenDate ?? today;
     const day = ready.snapshot.data.nutrition?.[date];
-    const hasExisting = SLEEP_FIELDS.some(field => day?.[field] !== undefined
+    const hasExisting = SLEEP_FIELDS.some(([field]) => day?.[field] !== undefined
         && day?.[field] !== null && day?.[field] !== '');
+    const hasDraft = !editor && hasStoredCatalogDraft(ready.snapshot.owner, 'draft_sleep');
     const open = async () => {
         if (opening.current || editor || !date || date > today) return;
         const witness = realm.captureEditWitness();
@@ -168,15 +173,25 @@ export function KindeCandidateSleep({ realm, chosenDate, onChooseDate }: {
                     <div className="data-panel-head">
                         <div>
                             <h2 className="data-panel-title"><Moon size={20} aria-hidden="true" />
-                                {hasExisting ? 'Modifica sonno' : 'Dati sonno'}</h2>
-                            <p>Registra durata totale e fasi della notte.</p>
+                                {hasExisting ? 'Sonno' : 'Dati sonno'}</h2>
+                            {!hasExisting && <p>Registra durata totale e fasi della notte.</p>}
                         </div>
                         <span className="data-icon-tile" aria-hidden="true"><Moon size={20} /></span>
                     </div>
-                    <button type="button" className="btn btn-primary" disabled={isOpening}
-                        onClick={() => { void open(); }}>
-                        {hasExisting ? 'Modifica o riprendi sonno' : 'Inserisci o riprendi sonno'}
-                    </button>
+                    {hasExisting && <div className="data-detail-grid">
+                        {SLEEP_FIELDS.map(([field, label]) => {
+                            const time = formatSleepTime(day?.[field]);
+                            return time && <div key={field}><strong>{time}</strong><span>{label}</span></div>;
+                        })}
+                    </div>}
+                    {hasDraft && <p>Hai una bozza non ancora salvata.</p>}
+                    <div className="data-action-row">
+                        <button type="button" className="btn btn-primary" disabled={isOpening}
+                            onClick={() => { void open(); }}>
+                            {(hasExisting || hasDraft) && <Pencil size={16} aria-hidden="true" />}
+                            {hasDraft ? 'Riprendi bozza' : hasExisting ? 'Modifica' : 'Inserisci sonno'}
+                        </button>
+                    </div>
                 </div>
             )}
         </section>

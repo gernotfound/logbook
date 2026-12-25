@@ -4,8 +4,8 @@ import { useKindeSnapshotEditor } from '../../hooks/useKindeSnapshotEditor';
 import { useDialogStore } from '../../store/useDialogStore';
 import { TrainingHistoryView } from './history/TrainingHistoryView';
 import { WorkoutReportView } from './report/WorkoutReportView';
-import { KindeDraftDiscarded } from '../../lib/auth/kindeCandidateCatalogDraft';
-import { hasStoredHistoryWorkoutDraft, type KindeHistoryWorkoutDraft } from '../../lib/auth/kindeCandidateHistoryWorkoutDraft';
+import { hasStoredCatalogDraft, KindeDraftDiscarded } from '../../lib/auth/kindeCandidateCatalogDraft';
+import type { KindeHistoryWorkoutDraft } from '../../lib/auth/kindeCandidateHistoryWorkoutDraft';
 import { KindeHistoryWorkoutEditor } from './KindeHistoryWorkoutEditor';
 import './training-history.css';
 import './training-overview.css';
@@ -60,7 +60,7 @@ export function KindeCandidateTrainingHistory({ realm, isActive = true }: { real
         realm={realm} onClose={() => setEditor(null)} />;
 
     return (<>
-        {hasStoredHistoryWorkoutDraft(realm.state.snapshot.owner)
+        {hasStoredCatalogDraft(realm.state.snapshot.owner, 'draft:history-workout')
             && <button type="button" className="btn" onClick={() => { void openEditor(); }}>Riprendi bozza dello storico</button>}
         <TrainingHistoryView
             history={history}

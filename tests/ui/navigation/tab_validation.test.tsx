@@ -21,6 +21,7 @@ const accountTabKey = ownerUiPreferenceKey('guest', LOCAL_STORAGE_ACTIVE_TAB);
 describe('Tab Zod Schema & LocalStorage Fallback Resilience (ARCH-05)', () => {
     beforeEach(() => {
         window.localStorage.clear();
+        window.sessionStorage.clear();
         vi.clearAllMocks();
     });
 
@@ -128,6 +129,19 @@ describe('Tab Zod Schema & LocalStorage Fallback Resilience (ARCH-05)', () => {
             expect([...result.current.visitedTabs]).toEqual(['home', 'training', 'nutrition']);
             act(() => result.current.handleTabChange('training'));
             expect([...result.current.visitedTabs]).toEqual(['home', 'training', 'nutrition']);
+        });
+
+        it('keeps the open settings page across a reload and forgets it on leaving guest mode', () => {
+            const load = (owner: string, startupTab: string | null = null) => renderHook(() => useAppNavigation(owner, startupTab));
+            const first = load('guest');
+            act(() => first.result.current.handleOpenSettings());
+            act(() => first.result.current.setSettingsPage('data'));
+            first.unmount();
+            const reloaded = load('guest');
+            expect(reloaded.result.current.settingsPage).toBe('data');
+            reloaded.unmount();
+            load('unbound').unmount();
+            expect(load('guest').result.current.settingsOpen).toBe(false);
         });
 
         it('rebinds a mounted useLocalStorage hook when the owner key changes', () => {

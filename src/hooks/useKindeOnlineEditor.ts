@@ -16,7 +16,7 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
     const saving = useRef<Draft | null>(null);
     // A confirmed save ends its draft at once, before the page receives the next one.
     const saved = useRef<Draft | null>(null);
-    const [opened, setOpened] = useState<{ id: number; snapshot: Snapshot; draft: Draft; isCurrent: () => boolean } | null>(null);
+    const [opened, setOpened] = useState<{ id: number; snapshot: Snapshot; draft: Draft; isCurrent: () => boolean; abandoned: () => boolean } | null>(null);
     const [error, setError] = useState<Snapshot | null>(null);
     const [retry, setRetry] = useState(0);
     const showConfirm = useDialogStore(state => state.showConfirm);
@@ -39,7 +39,8 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
                     // The same snapshot may be shown again after leaving this tab.
                     // A released device lease must not become visible again.
                     const draft = handle;
-                    setOpened(previous => ({ id: (previous?.id ?? 0) + 1, snapshot, draft, isCurrent: () => !cancelled && saved.current !== draft && witness.isCurrent() }));
+                    setOpened(previous => ({ id: (previous?.id ?? 0) + 1, snapshot, draft, abandoned: () => cancelled,
+                        isCurrent: () => !cancelled && saved.current !== draft && witness.isCurrent() }));
                     setError(null);
                 } catch {
                     if (!cancelled) setError(snapshot);
@@ -67,7 +68,8 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
             saving.current = null;
             // Cleanup may have deferred releasing the lease while a save
             // was running. A rejected pre-stage save need not close its realm.
-            if (!entry.isCurrent()) entry.draft.close();
+            // A cleanup still to come releases the lease itself.
+            if (entry.abandoned()) entry.draft.close();
         }
     };
     const discard = async () => {

@@ -219,7 +219,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         await waitFor(() => expect(result.current.editor.entry?.draft).toBe(first));
         let rejected!: Promise<unknown>;
         act(() => { rejected = result.current.editor.save().catch(error => error); });
-        expect(result.current.realm.state.phase).toBe('opening');
+        expect(result.current.realm.state).toMatchObject({ phase: 'ready', saving: true });
         expect(first.close).not.toHaveBeenCalled();
         const conflict = new KindeDraftConflictError('Anteprima non più valida');
         await act(async () => { reject(conflict); expect(await rejected).toBe(conflict); });

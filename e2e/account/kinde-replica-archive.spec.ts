@@ -95,7 +95,8 @@ test('edits a Kinde measurement from history without replacing a draft for anoth
 
         await measurements.getByRole('button', { name: 'Chiudi e conserva bozza' }).click();
         await expect(measurements.getByLabel('Data della misurazione')).toHaveValue(dates[0]);
-        await measurements.getByRole('button', { name: 'Modifica o riprendi misurazione' }).click();
+        await expect(measurements.getByText('77,5 kg', { exact: true })).toBeVisible();
+        await measurements.getByRole('button', { name: 'Riprendi bozza' }).click();
         await expect(measurements.getByText(/^Bozza del 18\/10\/2026\./)).toBeVisible();
         await expect(weight).toHaveValue('79');
         expect(receipts()).toBe(before);

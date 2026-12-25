@@ -8,10 +8,7 @@ import { parseManualDuration } from '../utils/duration';
 import { z } from '../zod';
 import { KindeDraftConflictError, KindeDraftDiscarded, openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 import { parseKindeWorkoutSnapshot } from './kindeCandidateWorkoutSnapshot';
-import { readBrowserValueStrict } from '../sync/browserStorage';
-import { protectedDeviceKey } from '../sync/deviceStorageKeys';
 
-const HISTORY_WORKOUT_DRAFT_KEY = 'draft:history-workout';
 const workoutSchema = z.unknown().transform((value): WorkoutSession => parseKindeWorkoutSnapshot(value));
 const ratingsSchema = z.object({ mood: z.string(), pump: z.string(), fatigue: z.string(), water: z.string() }).strict();
 const editSchema = z.object({ workout: workoutSchema, ratings: ratingsSchema }).strict();
@@ -43,13 +40,6 @@ export type KindeHistoryWorkoutDraft = {
     close: () => void;
 };
 
-/** Presence only, without opening the record. A copy that cannot be read still counts:
- * opening it is what explains the problem. */
-export function hasStoredHistoryWorkoutDraft(owner: string): boolean {
-    try { return readBrowserValueStrict(protectedDeviceKey(HISTORY_WORKOUT_DRAFT_KEY, owner)) !== null; }
-    catch { return true; }
-}
-
 export async function openKindeCandidateHistoryWorkoutDraft({
     owner, revision, permitted, resolveAttempt, verifyDraftView, history, workoutId,
 }: KindeDraftScope & {
@@ -71,7 +61,7 @@ export async function openKindeCandidateHistoryWorkoutDraft({
     const matchesBasis = (record: Pick<StoredHistoryDraft, 'expected'>, archive: UserData['history']) =>
         equivalentWorkoutSnapshot(archive?.find(workout => workout.id === record.expected.id), record.expected);
     const device = await openKindeCatalogDraft<StoredHistoryDraft>({
-        owner, revision, permitted, resolveAttempt, verifyDraftView, key: HISTORY_WORKOUT_DRAFT_KEY,
+        owner, revision, permitted, resolveAttempt, verifyDraftView, key: 'draft:history-workout',
         parse: value => draftSchema.parse(value),
         initialize: () => {
             if (!requested) throw new Error('Nessuna seduta dello storico da modificare.');

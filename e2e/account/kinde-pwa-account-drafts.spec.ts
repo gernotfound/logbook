@@ -145,7 +145,7 @@ test('P4 prefers verified steps and discards the divergent draft', async ({ brow
             await openKindeAccountArchive(page, 'data', 'Attività');
             await page.getByLabel('Giorno attività').fill(date);
             const steps = page.getByRole('region', { name: 'Passi account' });
-            await steps.getByRole('button', { name: 'Modifica o riprendi passi' }).click();
+            await steps.getByRole('button', { name: /^(Inserisci|Modifica) passi$/ }).click();
             return steps;
         };
         const steps = await openSteps(first);
@@ -194,7 +194,7 @@ test('P4 reopens verified cardio instead of a divergent device draft', async ({ 
         const duration = cardio.getByRole('spinbutton', { name: 'Durata (min)' });
         const edit = cardio.getByRole('button', { name: 'Modifica Camminata' });
         const save = cardio.getByRole('button', { name: 'Salva cardio' });
-        await cardio.getByRole('button', { name: 'Aggiungi o riprendi cardio' }).click();
+        await cardio.getByRole('button', { name: 'Aggiungi cardio' }).click();
         await cardio.getByRole('combobox', { name: /^Modalità/ }).selectOption('walk');
         await duration.fill('30');
         await cardio.getByRole('combobox', { name: /^Intensità/ }).selectOption('moderate');
@@ -535,7 +535,9 @@ test('P4 keeps the page and its position while a save is running', async ({ brow
         await openKindeAccountArchive(first, 'nutrition', 'Alimenti');
         await first.getByRole('button', { name: 'Crea alimento', exact: true }).click();
         await first.getByLabel('Nome alimento *').fill('Alimento sintetico');
+        await first.getByLabel('Pro (g)', { exact: true }).fill('5');
         await first.getByLabel('Carbo (g)', { exact: true }).fill('20');
+        await first.getByLabel('Grassi (g)', { exact: true }).fill('0');
         await first.getByRole('button', { name: 'Salva alimento', exact: true }).click();
         await expect.poll(receipts).toBe(1);
         await first.getByRole('button', { name: 'Aggiungi Alimento sintetico a Spuntini' }).click();
@@ -558,7 +560,7 @@ test('P4 keeps the page and its position while a save is running', async ({ brow
         await save.click();
         const notice = first.getByText('Salvataggio in corso…', { exact: true });
         await expect(notice).toBeVisible();
-        await expect(first.getByText('Spuntini', { exact: true })).toBeVisible();
+        await expect(first.getByRole('heading', { name: 'Spuntini' })).toBeVisible();
         expect(await scroll()).toBe(before);
         // Not editable meanwhile: a second press cannot reach the button.
         expect(await save.evaluate(button => {
@@ -569,7 +571,7 @@ test('P4 keeps the page and its position while a save is running', async ({ brow
         release();
         await expect(notice).toHaveCount(0);
         await expect(meal).toContainText('50');
-        await expect(first.getByText('Spuntini', { exact: true })).toBeInViewport();
+        await expect(first.getByRole('heading', { name: 'Spuntini' })).toBeInViewport();
         expect(await scroll()).toBeGreaterThan(0);
         expect(receipts()).toBe(3);
     });
@@ -699,3 +701,42 @@ test('P4 supplement form and separate dated amounts survive navigation, reload a
     });
 });
 
+
+test('a saved measurement shows at once on its day and a reload stays on the open page', async ({ browser }) => {
+    test.setTimeout(120_000);
+    await withKindeHostedPwa(browser, async ({ first, receipts }) => {
+        await first.bringToFront();
+        await signIn(first);
+        await acceptHealthConsent(first);
+        await openKindeAccountArchive(first, 'data', 'Misurazioni');
+        const measurements = first.getByRole('region', { name: 'Misurazioni corporee account' });
+        const today = await measurements.getByLabel('Data della misurazione').inputValue();
+        const save = async (weight: string) => {
+            await measurements.getByRole('button', { name: 'Inserisci misurazione' }).click();
+            await measurements.getByLabel(/^Peso/).fill(weight);
+            await measurements.getByRole('button', { name: 'Salva misurazione' }).click();
+            await expect(measurements.getByText(weight.replace('.', ',') + ' kg', { exact: true })).toBeVisible();
+            await expect(measurements.getByRole('button', { name: 'Modifica', exact: true })).toBeVisible();
+            await expect(measurements.getByText(/bozza|riprendi/i)).toHaveCount(0);
+        };
+        await save('80.5');
+        await measurements.getByRole('button', { name: /giorno precedente/i }).click();
+        await save('81.2');
+        await expect(measurements.getByLabel('Data della misurazione')).not.toHaveValue(today);
+        expect(receipts()).toBe(2);
+
+        const nav = first.getByRole('navigation', { name: 'Navigazione principale' });
+        await first.reload();
+        await expect(nav.getByRole('button', { name: 'Dati' })).toHaveAttribute('aria-current', 'page');
+        await expect(measurements.getByText('80,5 kg', { exact: true })).toBeVisible();
+        await first.getByRole('tab', { name: 'Biometria' }).click();
+        await first.reload();
+        await expect(first.getByRole('tab', { name: 'Biometria', selected: true })).toBeVisible();
+        await nav.getByRole('button', { name: 'Home' }).click();
+        await first.getByRole('button', { name: 'Apri impostazioni' }).click();
+        await first.getByRole('button', { name: /Aspetto e applicazione/ }).click();
+        await expect(first.getByRole('heading', { name: 'Aspetto e applicazione' })).toBeVisible();
+        await first.reload();
+        await expect(first.getByRole('heading', { name: 'Aspetto e applicazione' })).toBeVisible();
+    });
+});

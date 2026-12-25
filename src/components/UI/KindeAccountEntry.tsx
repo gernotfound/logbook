@@ -11,7 +11,8 @@ import { KindeCandidateBackupPanel } from './KindeCandidateBackupPanel';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { KindeInitialConsentForm } from './KindeInitialConsentForm';
 import { readBrowserValueStrict } from '../../lib/sync/browserStorage';
-import type { KindeDiaryEntryFailure, KindeDiaryNavigation } from './KindeCandidateFitnessPanel';
+import type { KindeDiaryEntryFailure } from './KindeCandidateFitnessPanel';
+import { readDiaryRoute, writeDiaryRoute, type DiaryRoute, type KindeDiaryNavigation } from '../../lib/reloadNavigation';
 import KindeDiaryLoading from './KindeDiaryLoading';
 import { KindeInviteGate } from './KindeInviteGate';
 import { consumeInviteRefusal, hasEnteredInvite, readInviteRefusal } from '../../lib/auth/inviteAccess';
@@ -37,7 +38,7 @@ type Phase = ReturnType<typeof useKindeAccountSession>['view']['phase'];
 
 /** A workout that kept the screen while the diary was verified stays on it. */
 const WORKOUT_NAVIGATION: KindeDiaryNavigation = {
-    section: 'training', trainingTab: 'session', nutritionTab: 'meals', lastDiaryTab: 'meals', dataTab: 'measurements',
+    section: 'training', trainingTab: 'session', nutritionTab: 'meals', lastDiaryTab: 'meals', dataTab: 'measurements', settings: null,
 };
 
 const copy: Record<Exclude<Phase, 'checking' | 'signed-out' | 'consent-required' | 'guest-blocked'>, string> = {
@@ -157,9 +158,14 @@ function KindeAccountEntryView({
     const diaryScope = view.phase === 'consent-confirmed'
         ? JSON.stringify([view.principal.uid, view.principal.fenceEpoch, view.principal.healthConsentRevision]) : null;
     const entryBlock = diaryBlock?.scope === diaryScope ? diaryBlock?.reason : undefined;
-    // Only fixed navigation IDs survive a discarded realm. Never retain a
-    // selected health record, editor, confirmation, draft or permission here.
-    const [diaryRoute, setDiaryRoute] = useState<{ scope: string; navigation: KindeDiaryNavigation } | null>(null);
+    // Only fixed navigation IDs survive a discarded realm or a reload. Never
+    // retain a selected health record, editor, confirmation, draft or permission
+    // here. An explicit shortcut wins over the page left before the reload.
+    const [diaryRoute, setDiaryRoute] = useState<DiaryRoute | null>(() => startupTab ? null : readDiaryRoute());
+    useEffect(() => writeDiaryRoute(diaryRoute), [diaryRoute]);
+    // A running workout takes the screen first unless another page was reloaded.
+    const [reloadedElsewhere] = useState(() => diaryRoute !== null && (diaryRoute.navigation.settings !== null
+        || diaryRoute.navigation.section !== 'training' || diaryRoute.navigation.trainingTab !== 'session'));
     const rememberNavigation = useCallback((navigation: KindeDiaryNavigation) => {
         if (!diaryScope) return;
         consumeStartupDestination();
@@ -169,6 +175,7 @@ function KindeAccountEntryView({
             && previous.navigation.nutritionTab === navigation.nutritionTab
             && previous.navigation.lastDiaryTab === navigation.lastDiaryTab
             && previous.navigation.dataTab === navigation.dataTab
+            && previous.navigation.settings === navigation.settings
             ? previous : { scope: diaryScope, navigation });
     }, [diaryScope, consumeStartupDestination]);
     useEffect(() => {
@@ -261,7 +268,7 @@ function KindeAccountEntryView({
             aria-labelledby={titleId}>
             {candidateEnabled && candidateMode === 'fitness' && !fitnessLifecycleMissing && <Suspense fallback={null}>
                 <KindeWorkoutSession phase={phase} host={workoutHost} busy={busy} onStatus={updateWorkout}
-                    startOnWorkout={autoOpenDiary && startupTab !== 'nutrition'} onRetry={() => { resumeDiary(); void retry(); }} />
+                    startOnWorkout={autoOpenDiary && startupTab !== 'nutrition' && !reloadedElsewhere} onRetry={() => { resumeDiary(); void retry(); }} />
             </Suspense>}
             <h2 id={titleId}>{phase === 'signed-out' ? 'Il tuo diario fitness' : 'Il tuo account'}</h2>
             {phase === 'checking' && (ordinaryDiaryEntry
