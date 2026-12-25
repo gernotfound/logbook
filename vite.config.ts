@@ -181,12 +181,33 @@ export default defineConfig({
     chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
-        manualChunks(id) {
-          if (id.includes('chart.js') || id.includes('react-chartjs-2')) return 'chartjs';
-          if (id.includes('node_modules/zod')) return 'vendor-zod';
-          if (id.includes('node_modules/date-fns')) return 'vendor-dates';
-          if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/') || id.includes('node_modules/zustand') || id.includes('node_modules/lucide-react')) return 'vendor';
-        }
+        // Vite 8/Rolldown: function-form chunk names can weld React into the
+        // chartjs chunk, so the entry statically imports Chart.js at startup.
+        // test + static name keeps React/jsx in vendor; chartjs stays lazy.
+        codeSplitting: {
+          groups: [
+            {
+              name: 'chartjs',
+              test: /node_modules[\\/](?:chart\.js|react-chartjs-2)[\\/]/,
+              priority: 1,
+            },
+            {
+              name: 'vendor-zod',
+              test: /node_modules[\\/]zod[\\/]/,
+              priority: 2,
+            },
+            {
+              name: 'vendor-dates',
+              test: /node_modules[\\/]date-fns[\\/]/,
+              priority: 2,
+            },
+            {
+              name: 'vendor',
+              test: /node_modules[\\/](?:react|react-dom|scheduler|zustand|lucide-react)[\\/]/,
+              priority: 3,
+            },
+          ],
+        },
       }
     }
   }
