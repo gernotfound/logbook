@@ -1,6 +1,7 @@
 import { KindeCandidateBoundaryError, KindeCandidateIncompleteBodyError, readKindeCandidateJson } from '../auth/kindeCandidateClient';
 import {
-    OnlineDeliveryUnavailableError, type OnlineSessionTransport, type OnlineSessionRefreshTransport,
+    OnlineDeliveryUnavailableError, ONLINE_SESSION_PAGE_RESPONSE_BYTES,
+    type OnlineSessionTransport, type OnlineSessionRefreshTransport,
 } from './onlineSessionLocal';
 import type { OnlineActivationTransport } from './onlineSessionConversion';
 
@@ -30,7 +31,7 @@ export function createOnlineSessionTransport(send: typeof fetch = fetch): Online
         }
         try {
             const result = await readKindeCandidateJson(response, signal, route === 'page'
-                ? { maxBytes: 8 * 950_000 + 16_384, maxChunks: 32_768 }
+                ? { maxBytes: ONLINE_SESSION_PAGE_RESPONSE_BYTES, maxChunks: 32_768 }
                 : { maxBytes: 16_384, maxChunks: 256 });
             signal.throwIfAborted();
             return result;

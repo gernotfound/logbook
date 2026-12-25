@@ -10,7 +10,7 @@ import { UserDataSchema } from '../../../src/lib/schema';
 import { rootDocument, projectDocuments } from '../../../src/lib/sync/documentProjection';
 import type { UserData, CachedGlobalCatalog, LegalConsent } from '../../../src/types';
 import {
-    captureOnlineLocalSession, readOnlineLocalArchive, type OnlineSessionTransport,
+    captureOnlineLocalSession, ONLINE_SESSION_PAGE_SIZE, readOnlineLocalArchive, type OnlineSessionTransport,
 } from '../../../src/lib/sync/onlineSessionLocal';
 import { stageOnlineLocalSave, resumeOnlineLocalSave } from '../../../src/lib/sync/onlineSessionDelivery';
 import {
@@ -19,7 +19,7 @@ import {
 import { submitOnlineDomainOperations } from '../../../src/lib/sync/onlineSessionSave';
 import { newOnlineDraftLedger, newOnlineAttemptId, prepareOnlineDraftAttempt, classifyOnlineDraftAttempt, type OnlineDraftAttempt } from '../../../src/lib/sync/onlineDraftAttempt';
 import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
-import { onlineBatchHash, parseOnlineBatch } from '../../../cloudflare/api/online-session-contract.mjs';
+import { onlineBatchHash, parseOnlineBatch, ONLINE_SESSION_PAGE_SIZE as WORKER_ONLINE_SESSION_PAGE_SIZE } from '../../../cloudflare/api/online-session-contract.mjs';
 import { owner as fixtureUid, withFixture, D1SqliteAdapter, makeEnv, syntheticSessionHash } from '../../cloudflare/cf02-documents-fixture.mjs';
 import { commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage, writeOnlineBulk } from '../../../cloudflare/api/online-session-store.mjs';
 import { finishOnlineConversion } from '../../../cloudflare/api/online-conversion-store.mjs';
@@ -307,13 +307,14 @@ describe('online account candidate hydration and session replacement', () => {
 it('pins every page and preserves the prior archive if a later page changes or fails', async () => {
     const bytes = await get(storageKey);
     const first = pageAt(9, '175');
-    for (let month = 1; month <= 7; month++) {
-        const path = 'nutrition_months/2026-0' + month;
+    for (let month = 1; month < ONLINE_SESSION_PAGE_SIZE; month++) {
+        const year = 2025 + Math.floor((month - 1) / 12);
+        const path = 'nutrition_months/' + year + '-' + String(((month - 1) % 12) + 1).padStart(2, '0');
         first.documents.push({ path, revision: 9, document: sealOnlineCloudDocument(key, uid, path, {}, 9, 1) });
     }
-    const last = 'nutrition_months/2026-07';
+    const last = first.documents.at(-1)!.path;
     const head = { ...first, complete: false, nextAfter: last };
-    const tailPath = 'nutrition_months/2026-08';
+    const tailPath = 'nutrition_months/2026-12';
     const tail = { ...first, documents: [{ path: tailPath, revision: 9,
         document: sealOnlineCloudDocument(key, uid, tailPath, {}, 9, 1) }] };
     const page = vi.fn(async (_query: unknown) => head as unknown)
@@ -325,7 +326,13 @@ it('pins every page and preserves the prior archive if a later page changes or f
     expect(page.mock.calls.map(call => call[0])).toEqual([
         { after: null, expectedRevision: null, expectedRecoveryGeneration: 2 }, { after: last, expectedRevision: 9, expectedRecoveryGeneration: 2 },
     ]);
-    expect((await readOnlineLocalArchive(scope)).documents).toHaveLength(9);
+    expect((await readOnlineLocalArchive(scope)).documents).toHaveLength(ONLINE_SESSION_PAGE_SIZE + 1);
+});
+
+it('keeps the client and Worker P4 scan page size aligned and under the D1 result cap', () => {
+    expect(ONLINE_SESSION_PAGE_SIZE).toBe(WORKER_ONLINE_SESSION_PAGE_SIZE);
+    expect(ONLINE_SESSION_PAGE_SIZE).toBeGreaterThan(8);
+    expect((ONLINE_SESSION_PAGE_SIZE + 1) * 950_000).toBeLessThan(50 * 1024 * 1024);
 });
 
 // Real SQLite, KEK and a nine-shard bulk exceed the isolated runner's 5s

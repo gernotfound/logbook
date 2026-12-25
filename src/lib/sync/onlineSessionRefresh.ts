@@ -13,6 +13,7 @@ import { newOnlineDraftLedger, settleOnlineDraftAttempt, newOnlineAttemptId } fr
 import { discardUnsentDraftsOfReplacedSession } from './replacedSessionDrafts';
 import {
     int, positive, generation, path, sealed, checkOnline, checkCurrent, fail, MAX_ONLINE_CIPHERTEXT_BYTES,
+    ONLINE_SESSION_PAGE_SIZE,
     validatedBusiness, withOnlineSaveLock, checkAccountKey, parseArchive, closureLedger, readOnlineLocalArchive,
     sameScope, matchesOnlineGuestSource, type Scope, type OnlineSessionRefreshTransport, type localDocument,
     type Archive, type OnlineSessionTransport,
@@ -25,7 +26,7 @@ import { deliverUnsentSave } from './onlineSessionSave';
 
 const pageSchema = z.strictObject({
     uid: z.string(), revision: int, fenceEpoch: positive, consentRevision: generation, recoveryGeneration: positive,
-    documents: z.array(z.strictObject({ path, revision: positive, document: sealed })).max(8),
+    documents: z.array(z.strictObject({ path, revision: positive, document: sealed })).max(ONLINE_SESSION_PAGE_SIZE),
     nextAfter: path.nullable(), complete: z.boolean(),
 });
 
@@ -45,7 +46,7 @@ export async function readCompleteOnlineSnapshot(scope: Scope, accountKey: Uint8
             || page.fenceEpoch !== scope.fenceEpoch || page.recoveryGeneration !== scope.recoveryGeneration || (revision !== null && page.revision !== revision)
             || (after !== null && page.documents.length === 0)
             || (page.complete ? page.nextAfter !== null
-                : page.documents.length !== 8 || page.nextAfter !== page.documents.at(-1)?.path)) fail();
+                : page.documents.length !== ONLINE_SESSION_PAGE_SIZE || page.nextAfter !== page.documents.at(-1)?.path)) fail();
         revision = page.revision;
         for (const item of page.documents) {
             if ((after !== null && item.path <= after) || item.revision > revision

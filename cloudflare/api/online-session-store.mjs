@@ -1,5 +1,5 @@
 import { acceptedLegalVersionsSql } from '../sql/accepted-legal-versions.mjs';
-import { parseOnlineBatch, onlineBatchHash, parseOnlinePage, parseOnlineDocument, parseOnlineReceiptQuery, parseOnlineBulk } from './online-session-contract.mjs';
+import { parseOnlineBatch, onlineBatchHash, parseOnlinePage, parseOnlineDocument, parseOnlineReceiptQuery, parseOnlineBulk, ONLINE_SESSION_PAGE_SIZE } from './online-session-contract.mjs';
 import { activeSessionPredicateSql, activeSessionArgs } from '../auth/session-write-fence.mjs';
 import { requireCurrentIndependentSyncFence } from '../recovery/runtime-sync-fence.mjs';
 
@@ -146,9 +146,10 @@ export async function readOnlineSessionPage(env, claims, input) {
   checkClaims(claims,{ expectedFenceEpoch:claims?.fenceEpoch,consentRevision:claims?.healthConsentRevision });
   const generation = await requireCurrentIndependentSyncFence(env,claims,page.expectedRecoveryGeneration);
   const primary = env.DB.withSession('first-primary');
+  const pageFetch = ONLINE_SESSION_PAGE_SIZE + 1;
   const sql = page.after === null
-    ? 'SELECT path,envelope_json,revision FROM sync_documents WHERE uid=? ORDER BY path LIMIT 9'
-    : 'SELECT path,envelope_json,revision FROM sync_documents WHERE uid=? AND path>? ORDER BY path LIMIT 9';
+    ? `SELECT path,envelope_json,revision FROM sync_documents WHERE uid=? ORDER BY path LIMIT ${pageFetch}`
+    : `SELECT path,envelope_json,revision FROM sync_documents WHERE uid=? AND path>? ORDER BY path LIMIT ${pageFetch}`;
   const [head,list] = await primary.batch([
     primary.prepare(`SELECT h.revision,s.consent_revision,s.fence_epoch
       FROM sync_state h JOIN sync_subjects s ON s.uid=h.uid
@@ -163,18 +164,18 @@ export async function readOnlineSessionPage(env, claims, input) {
   ]);
   const row = head?.results?.[0];
   if (!row || !Number.isSafeInteger(row.revision) || row.revision < 0
-    || !Array.isArray(list?.results) || list.results.length > 9) throw new OnlineCommitConflict('online-state-unavailable');
+    || !Array.isArray(list?.results) || list.results.length > pageFetch) throw new OnlineCommitConflict('online-state-unavailable');
   if (page.expectedRevision !== null && row.revision !== page.expectedRevision) {
     throw new OnlineCommitConflict('revision-changed');
   }
-  const documents = list.results.slice(0,8).map(item=>{
+  const documents = list.results.slice(0,ONLINE_SESSION_PAGE_SIZE).map(item=>{
     if (!Number.isSafeInteger(item.revision) || item.revision < 1 || item.revision > row.revision) {
       throw new OnlineCommitConflict('online-state-unavailable');
     }
     return {path:item.path,revision:item.revision,
       document:parseOnlineDocument(JSON.parse(item.envelope_json),item.revision,row.consent_revision)};
   });
-  const complete=list.results.length<=8;
+  const complete=list.results.length<=ONLINE_SESSION_PAGE_SIZE;
   await requireCurrentIndependentSyncFence(env,claims,generation);
   return {uid:claims.uid,revision:row.revision,fenceEpoch:row.fence_epoch,consentRevision:row.consent_revision,recoveryGeneration:generation,
     documents,nextAfter:complete?null:documents.at(-1).path,complete};

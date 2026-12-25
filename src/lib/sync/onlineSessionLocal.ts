@@ -38,6 +38,11 @@ export const sealed = z.strictObject({
 export const MAX_ONLINE_DOCUMENTS = 8192;
 export const MAX_ONLINE_CIPHERTEXT_BYTES = 64 * 1024 * 1024;
 export const WIRE_BATCH_DOCUMENTS = 8;
+// Read pages are independent of the 8-document write batch. 16 keeps a
+// worst-case LIMIT 17 page of 950_000-byte documents under D1's 50 MB
+// result cap and leaves Worker memory headroom, while halving scan trips.
+export const ONLINE_SESSION_PAGE_SIZE = 16;
+export const ONLINE_SESSION_PAGE_RESPONSE_BYTES = ONLINE_SESSION_PAGE_SIZE * 950_000 + 16_384;
 export const batchSchema = z.strictObject({
     batchId: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
     sessionWitness: hash, expectedRevision: int.max(Number.MAX_SAFE_INTEGER - 1), expectedRecoveryGeneration: positive,

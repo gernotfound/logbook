@@ -11,7 +11,7 @@ import type { DomainOperation } from '../../../src/lib/sync/domainOperations';
 import type { OnlineDraftAttempt } from '../../../src/lib/sync/onlineDraftAttempt';
 import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import {
-    assertOnlineLocalArchiveDurable, captureOnlineLocalSession, OnlineDeliveryUnavailableError, readOnlineLocalArchive, type OnlineSessionTransport,
+    assertOnlineLocalArchiveDurable, captureOnlineLocalSession, OnlineDeliveryUnavailableError, ONLINE_SESSION_PAGE_SIZE, readOnlineLocalArchive, type OnlineSessionTransport,
 } from '../../../src/lib/sync/onlineSessionLocal';
 import { inspectOnlineDraftAttempt } from '../../../src/lib/sync/onlineSessionRecovery';
 import {
@@ -84,10 +84,10 @@ function server(initial: Partial<UserData>) {
         page: vi.fn(async (query: { after: string | null }): Promise<unknown> => {
             const rest = [...documents.values()].sort((a, b) => a.path < b.path ? -1 : 1)
                 .filter(entry => query.after === null || entry.path > query.after);
-            const complete = rest.length <= 8;
-            const entries = rest.slice(0, 8);
+            const complete = rest.length <= ONLINE_SESSION_PAGE_SIZE;
+            const entries = rest.slice(0, ONLINE_SESSION_PAGE_SIZE);
             return { uid, revision, fenceEpoch: 5, consentRevision: 1, recoveryGeneration: 2, complete,
-                nextAfter: complete ? null : entries[7].path, documents: entries };
+                nextAfter: complete ? null : entries[ONLINE_SESSION_PAGE_SIZE - 1].path, documents: entries };
         }),
     };
     return { transport, apply, receipts, revision: () => revision };
@@ -529,14 +529,17 @@ describe('server answers that contradict the save or the archive', () => {
     });
 
     describe('while downloading several pages', () => {
-        const months = Array.from({ length: 10 }, (_, index) => '2026-' + String(index + 1).padStart(2, '0') + '-10');
+        const months = Array.from({ length: ONLINE_SESSION_PAGE_SIZE }, (_, index) => {
+            const year = 2025 + Math.floor(index / 12);
+            return year + '-' + String((index % 12) + 1).padStart(2, '0') + '-10';
+        });
         type Page = { revision: number; nextAfter: string | null; complete: boolean; documents: unknown[] };
         it.each<[string, 0 | 1, (page: Page) => object]>([
             ['another account', 0, () => ({ uid: 'k_' + 'T'.repeat(43) })],
             ['another consent', 0, () => ({ consentRevision: 3 })],
             ['another epoch', 0, () => ({ fenceEpoch: 6 })],
             ['another generation', 0, () => ({ recoveryGeneration: 3 })],
-            ['fewer documents than a full page', 0, page => ({ documents: page.documents.slice(0, 7) })],
+            ['fewer documents than a full page', 0, page => ({ documents: page.documents.slice(0, ONLINE_SESSION_PAGE_SIZE - 1) })],
             ['a position different from its last document', 0, () => ({ nextAfter: 'history_months/2026-01' })],
             ['an end that still points further', 0, () => ({ complete: true })],
             ['a revision changed half way', 1, page => ({ revision: page.revision + 1 })],
@@ -545,7 +548,7 @@ describe('server answers that contradict the save or the archive', () => {
             const cloud = server({ history: months.map((date, index) => workout('w' + index, date)) });
             const page = cloud.transport.page.getMockImplementation()!;
             const honest = await readCompleteOnlineSnapshot(scope, key, cloud.transport);
-            expect(honest.documents).toHaveLength(11);
+            expect(honest.documents).toHaveLength(ONLINE_SESSION_PAGE_SIZE + 1);
             let index = 0;
             cloud.transport.page.mockImplementation(async query => {
                 const answer = await page(query) as Page;

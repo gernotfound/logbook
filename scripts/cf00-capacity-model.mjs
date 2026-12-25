@@ -1,6 +1,7 @@
 // Hypothetical CF-00 budget, not real provider metering.
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import { ONLINE_SESSION_PAGE_SIZE } from '../cloudflare/api/online-session-contract.mjs';
 
 export const FREE_LIMITS_2026_12_01 = Object.freeze({
   workerRequestsPerDay: 100_000, d1RowsReadPerDay: 5_000_000,
@@ -53,8 +54,8 @@ export function estimateMonthlyAccountFlows(users, {
 
 /**
  * Hypothetical complete pagination of monthly encrypted documents. The
- * 8-document page size comes from the production D1 readDocumentPage
- * boundary; statement count excludes authorization and D1 provider metering.
+ * page size comes from the production P4 online-session scan boundary;
+ * statement count excludes authorization and D1 provider metering.
  * This is a pressure scenario, not telemetry or an entitlement estimate.
  */
 export function estimateFullScanSensitivity(users, {
@@ -69,7 +70,7 @@ export function estimateFullScanSensitivity(users, {
   // One root plus two month shards (training and nutrition) per month:
   // 25 documents at year 1, 121 at year 5. Real sparsity can be lower.
   const documentsPerOwner = 1 + years * 24;
-  const pagesPerFullScan = Math.ceil(documentsPerOwner / 8);
+  const pagesPerFullScan = Math.ceil(documentsPerOwner / ONLINE_SESSION_PAGE_SIZE);
   const ownersScanningPerDay = Number(
     (BigInt(users) * BigInt(dailyScanPercent) + 99n) / 100n
   );
@@ -82,7 +83,7 @@ export function estimateFullScanSensitivity(users, {
     users, years, activeDevicesPerUser, dailyScanPercent,
     documentsPerOwner, pagesPerFullScan, ownersScanningPerDay,
     pageRequestsPerDay, pageSqlStatementsPerDay,
-    // The full clock query uses json_each per document. It has no 8-doc page cap.
+    // The full clock query uses json_each per document. It has no scan page cap.
     clockDocumentsParsedPerInvocation: documentsPerOwner,
   };
 }

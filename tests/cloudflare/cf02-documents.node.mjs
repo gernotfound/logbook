@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { withFixture, owner, makeEnv } from './cf02-documents-fixture.mjs';
 import { activateFixture, claims, input, receiptQuery, replaceSession, snapshot, witness } from './cf02-online-session-fixture.mjs';
-import { onlineBatchHash } from '../../cloudflare/api/online-session-contract.mjs';
+import { onlineBatchHash, ONLINE_SESSION_PAGE_SIZE } from '../../cloudflare/api/online-session-contract.mjs';
 import { commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage } from '../../cloudflare/api/online-session-store.mjs';
 
 void test('online candidate commits through one session and revision despite five old memberships',()=>withFixture(async db=>{
@@ -32,21 +32,29 @@ void test('online candidate commits through one session and revision despite fiv
 void test('online reader uses bounded pages pinned to the same authoritative revision',()=>withFixture(async db=>{
   await activateFixture(db);
   const env=makeEnv(db);
-  const paths=['',...Array.from({length:7},(_,i)=>'history_months/2026-0'+(i+1))];
-  await commitOnlineSessionBatch(env,claims,input('online-page-0001',1,witness,paths));
-  await commitOnlineSessionBatch(env,claims,input('online-page-0002',2,witness,['nutrition_months/2026-12']));
+  const monthPath=i=>{
+    const year=2025+Math.floor(i/12), month=String((i%12)+1).padStart(2,'0');
+    return 'history_months/'+year+'-'+month;
+  };
+  const firstPaths=['',...Array.from({length:ONLINE_SESSION_PAGE_SIZE-1},(_,i)=>monthPath(i))];
+  let revision=1, batch=1;
+  for (let offset=0; offset<firstPaths.length; offset+=8) {
+    await commitOnlineSessionBatch(env,claims,input('online-page-000'+batch,revision,witness,firstPaths.slice(offset,offset+8)));
+    revision+=1; batch+=1;
+  }
+  await commitOnlineSessionBatch(env,claims,input('online-page-000'+batch,revision,witness,['nutrition_months/2026-12']));
   const first=await readOnlineSessionPage(env,claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:2});
-  assert.equal(first.revision,3);
-  assert.equal(first.documents.length,8);
+  assert.equal(first.revision,revision+1);
+  assert.equal(first.documents.length,ONLINE_SESSION_PAGE_SIZE);
   assert.equal(first.complete,false);
-  assert.ok(first.documents.every(d=>d.revision===2));
+  assert.ok(first.documents.every(d=>d.revision>=2 && d.revision<=first.revision));
   const tail=await readOnlineSessionPage(env,claims,{after:first.nextAfter,expectedRevision:first.revision,expectedRecoveryGeneration:2});
   assert.equal(tail.complete,true);
   assert.equal(tail.documents[0].path,'nutrition_months/2026-12');
-  assert.equal(tail.documents[0].revision,3);
-  await commitOnlineSessionBatch(env,claims,input('online-page-0003',3));
+  assert.equal(tail.documents[0].revision,revision+1);
+  await commitOnlineSessionBatch(env,claims,input('online-page-000'+(batch+1),revision+1));
   await assert.rejects(readOnlineSessionPage(env,claims,{after:first.nextAfter,expectedRevision:first.revision,expectedRecoveryGeneration:2}),/revision-changed/);
   const next=replaceSession(db);
   await assert.rejects(readOnlineSessionPage(env,claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:2}));
-  assert.equal((await readOnlineSessionPage(env,next.claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:2})).revision,4);
+  assert.equal((await readOnlineSessionPage(env,next.claims,{after:null,expectedRevision:null,expectedRecoveryGeneration:2})).revision,revision+2);
 }));

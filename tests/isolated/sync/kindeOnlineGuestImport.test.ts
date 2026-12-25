@@ -19,6 +19,7 @@ import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../.
 import { lockAllVaults, requireUnlockedLocalKey, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
 import { getArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { inspectOnlineGuestLocalAdmission } from '../../../src/lib/sync/onlineGuestImport';
+import { ONLINE_SESSION_PAGE_SIZE } from '../../../src/lib/sync/onlineSessionLocal';
 import { retireTransferredGuestCopyAfterVerifiedImport } from '../../../src/lib/auth/kindeCandidateGuestTransferredCopyRetirement';
 import { guestKindeAccountEscrowStorageKey } from '../../../src/lib/sync/guestKindeAccountEscrowRecord';
 import { sealLocalJson } from '../../../src/lib/sync/secureArchiveCipher';
@@ -449,7 +450,11 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             }))).toMatchObject({ kind: 'original-guest-mode-restored-reload-required', generation });
 
             expect(queries).toEqual(outcome === 'empty' ? [] : [originalSession, originalSession]);
-            expect(calls.filter(path => path === '/v1/sync/online/page')).toHaveLength(2);
+            // Empty destination is proven by two complete scans. A transferred
+            // diary of 12 documents now fits in one P4 scan page.
+            const transferredDocuments = 12;
+            expect(calls.filter(path => path === '/v1/sync/online/page')).toHaveLength(
+                outcome === 'empty' ? 2 : Math.ceil(transferredDocuments / ONLINE_SESSION_PAGE_SIZE));
             expect(calls).not.toContain('/v1/sync/online/commit');
             expect(calls).not.toContain('/v1/sync/online/bulk');
             expect(calls).not.toContain('/v1/cloud-key/sync');

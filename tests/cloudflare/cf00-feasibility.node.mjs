@@ -235,16 +235,16 @@ void test('CF-00 isolates Kinde M2M erasure tokens from auth mail and identifies
   assert.throws(() => estimateMonthlyAccountFlows(100, { providerAttemptsPerErasure: 0 }), RangeError);
 });
 
-void test('CF-00 multi-year monthly shard scans account for 8-document pages and up to 5 devices', () => {
+void test('CF-00 multi-year monthly shard scans account for P4 scan pages and up to 5 devices', () => {
   const normal = estimateFullScanSensitivity(1000);
   assert.deepEqual([normal.documentsPerOwner, normal.pagesPerFullScan,
     normal.ownersScanningPerDay, normal.pageRequestsPerDay,
-    normal.pageSqlStatementsPerDay], [25, 4, 200, 800, 1600]);
+    normal.pageSqlStatementsPerDay], [25, 2, 200, 400, 800]);
   const fiveYears = estimateFullScanSensitivity(1000, { years: 5 });
   assert.deepEqual([fiveYears.documentsPerOwner, fiveYears.pagesPerFullScan,
-    fiveYears.pageRequestsPerDay, fiveYears.pageSqlStatementsPerDay], [121, 16, 3200, 6400]);
+    fiveYears.pageRequestsPerDay, fiveYears.pageSqlStatementsPerDay], [121, 8, 1600, 3200]);
   assert.equal(estimateFullScanSensitivity(1000,
-    { years: 5, activeDevicesPerUser: 5 }).pageRequestsPerDay, 16000);
+    { years: 5, activeDevicesPerUser: 5 }).pageRequestsPerDay, 8000);
   assert.equal(estimateFullScanSensitivity(100, { dailyScanPercent: 0 }).pageRequestsPerDay, 0);
   assert.throws(() => estimateFullScanSensitivity(100, { activeDevicesPerUser: 6 }), RangeError);
   assert.throws(() => estimateFullScanSensitivity(100, { dailyScanPercent: 101 }), RangeError);
