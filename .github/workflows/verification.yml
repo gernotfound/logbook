@@ -153,9 +153,74 @@ jobs:
             dist/sw.js
             dist/manifest.webmanifest
 
+  e2e-build:
+    if: github.event_name == 'pull_request'
+    name: "Verification / Playwright E2E build"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+
+    steps:
+      - name: Checkout exact event head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual_sha="$(git rev-parse HEAD)"
+          echo "Expected SHA: ${EXPECTED_SHA}"
+          echo "Actual SHA:   ${actual_sha}"
+          if [ "${actual_sha}" != "${EXPECTED_SHA}" ]; then
+            echo "Exact-head verification failed" >&2
+            exit 1
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Verify npm 11 runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm_version="$(npm --version)"
+          echo "npm runtime: ${npm_version}"
+          if [[ "${npm_version}" != 11.* ]]; then
+            echo "Expected npm 11.x; found ${npm_version}" >&2
+            exit 1
+          fi
+
+      - name: Reject unreviewed dependency install scripts
+        run: node scripts/check-install-scripts.mjs
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build exact-SHA E2E bundles
+        run: npm run build:e2e
+
+      - name: Upload exact-SHA E2E bundles
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-bundles-${{ env.EXPECTED_SHA }}
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+          path: |
+            dist/
+            e2e-pwa-bundles/
 
   e2e:
     if: github.event_name == 'pull_request'
+    needs: e2e-build
     name: "Verification / Playwright E2E ${{ matrix.project }} ${{ matrix.shard }}/4"
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -215,10 +280,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Download exact-SHA E2E bundles
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: e2e-bundles-${{ env.EXPECTED_SHA }}
+          path: .
+
+      - name: Verify exact-SHA E2E bundles
+        run: npm run build:e2e -- --verify
+
       - name: Run Playwright E2E
         run: |
           set -o pipefail
-          npm run test:e2e -- --project=${{ matrix.project }} --shard=${{ matrix.shard }}/4 2>&1 | tee "verification-e2e-${{ matrix.project }}-${{ matrix.shard }}.log"
+          npm run test:e2e -- --reuse-bundles --project=${{ matrix.project }} --shard=${{ matrix.shard }}/4 2>&1 | tee "verification-e2e-${{ matrix.project }}-${{ matrix.shard }}.log"
 
       - name: Upload Playwright evidence
         if: ${{ always() }}
@@ -278,6 +352,7 @@ jobs:
     runs-on: ubuntu-24.04
     needs:
       - shards
+      - e2e-build
       - e2e
       - codeql
     if: ${{ always() && github.event_name == 'pull_request' }}
@@ -285,15 +360,21 @@ jobs:
       - name: Require verification and security analysis
         env:
           SHARD_RESULT: ${{ needs.shards.result }}
+          E2E_BUILD_RESULT: ${{ needs.e2e-build.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
           CODEQL_RESULT: ${{ needs.codeql.result }}
         shell: bash
         run: |
           echo "Parallel verification result: ${SHARD_RESULT}"
+          echo "Playwright E2E build result: ${E2E_BUILD_RESULT}"
           echo "Playwright E2E result: ${E2E_RESULT}"
           echo "CodeQL result: ${CODEQL_RESULT}"
           if [ "${SHARD_RESULT}" != "success" ]; then
             echo "At least one verification shard failed or was cancelled" >&2
+            exit 1
+          fi
+          if [ "${E2E_BUILD_RESULT}" != "success" ]; then
+            echo "Playwright E2E build failed or was cancelled" >&2
             exit 1
           fi
           if [ "${E2E_RESULT}" != "success" ]; then

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertLoopbackE2eUrl, createIsolatedE2eEnvironment } from '../../scripts/e2e-environment.mjs';
+import { applyIsolatedE2eEnvironment, assertLoopbackE2eUrl, createIsolatedE2eEnvironment } from '../../scripts/e2e-environment.mjs';
 import { needsAlternatePwaBuild } from '../../scripts/e2e-safari-workers.mjs';
 import { withoutLegacyBackend } from '../../scripts/public-frontend-environment.mjs';
 
@@ -71,6 +71,18 @@ describe('E2E runner isolation', () => {
       'CRON_SECRET', 'GOOGLE_APPLICATION_CREDENTIALS',
     ]) expect(safe[key]).toBeUndefined();
     expect(inherited.GOOGLE_APPLICATION_CREDENTIALS).toBe('/private/key');
+  });
+
+  it('keeps the candidate SHA while stripping inherited E2E preview URLs', () => {
+    const target = {
+      PATH: '/usr/bin',
+      EXPECTED_SHA: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      LOGBOOK_E2E_NEXT_URL: 'https://production.example',
+    };
+    applyIsolatedE2eEnvironment(target);
+    expect(target.EXPECTED_SHA).toBe('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+    expect(target.LOGBOOK_E2E_NEXT_URL).toBeUndefined();
+    expect(target.PATH).toBe('/usr/bin');
   });
 
   it('does not forward client variables into the E2E child process', () => {

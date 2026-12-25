@@ -195,7 +195,7 @@ const codeqlCheckout = codeqlWorkflow.split(/^      - /m)
   .find(step => /^\s*uses:\s*actions\/checkout@/m.test(step));
 const checkoutSteps = workflow.split(/^      - /m)
   .filter(step => /^\s*uses:\s*actions\/checkout@/m.test(step));
-if (checkoutSteps.length !== 4) failures.push(`Expected four pinned, credential-free checkout steps, got ${checkoutSteps.length}`);
+if (checkoutSteps.length !== 5) failures.push(`Expected five pinned, credential-free checkout steps, got ${checkoutSteps.length}`);
 let prCheckouts = 0;
 let codeqlCheckouts = 0;
 let mainCheckouts = 0;
@@ -225,16 +225,16 @@ for (const step of checkoutSteps) {
     failures.push('Checkout ref must be exact PR head or exact main SHA');
   }
 }
-if (prCheckouts !== 2 || codeqlCheckouts !== 1 || mainCheckouts !== 1) {
-  failures.push('Checkout policy: expected two full-history PR checkouts, CodeQL and one main release checkout');
+if (prCheckouts !== 3 || codeqlCheckouts !== 1 || mainCheckouts !== 1) {
+  failures.push('Checkout policy: expected three full-history PR checkouts, CodeQL and one main release checkout');
 }
 requirePattern('Node setup action pin', workflow, /^        uses: actions\/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7\s*$/m);
 requirePattern('Node 24 runtime', workflow, /^          node-version: ['"]?24['"]?\s*$/m);
 requirePattern('npm cache', workflow, /^          cache: npm\s*$/m);
 const preinstallReviews = workflow.match(/^      - name: Reject unreviewed dependency install scripts\n        run: node scripts\/check-install-scripts\.mjs$/gm) ?? [];
-if (preinstallReviews.length !== 2) failures.push('Missing pre-install lifecycle review in one or more CI jobs');
+if (preinstallReviews.length !== 3) failures.push('Missing pre-install lifecycle review in one or more CI jobs');
 const dependencyInstalls = workflow.match(/^        run: npm ci\s*$/gm) ?? [];
-if (dependencyInstalls.length !== 2) failures.push(`dependency install: expected matrix + E2E npm ci steps, found ${dependencyInstalls.length}`);
+if (dependencyInstalls.length !== 3) failures.push(`dependency install: expected matrix + E2E build + E2E npm ci steps, found ${dependencyInstalls.length}`);
 requirePattern('failure artifact action pin', workflow, /^        uses: actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7\s*$/m);
 requirePattern('exact event SHA binding', workflow, /^      EXPECTED_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}\s*$/m);
 requirePattern('Gitleaks event base binding', workflow, /^      GITLEAKS_BASE_SHA: \$\{\{ github\.event\.pull_request\.base\.sha \|\| github\.event\.before \}\}\s*$/m);
@@ -243,12 +243,21 @@ requirePattern('runtime SHA read', workflow, /^          actual_sha="\$\(git rev
 requirePattern('container runtime SHA read', workflow, /^          actual_sha="\$\(git -c safe\.directory="\$\{GITHUB_WORKSPACE\}" rev-parse HEAD\)"\s*$/m);
 requirePattern('runtime SHA comparison', workflow, /^          if \[ "\$\{actual_sha\}" != "\$\{EXPECTED_SHA\}" \]; then\s*$/m);
 const actualShaAssignments = workflow.match(/^\s*actual_sha=/gm) ?? [];
-if (actualShaAssignments.length !== 3) failures.push(`runtime SHA guard: expected matrix + E2E + CodeQL assignments, found ${actualShaAssignments.length}`);
+if (actualShaAssignments.length !== 4) failures.push(`runtime SHA guard: expected matrix + E2E build + E2E + CodeQL assignments, found ${actualShaAssignments.length}`);
 requirePattern('release exact checkout', workflow, /^          test "\$\(git rev-parse HEAD\)" = "\$EXPECTED_SHA"\s*$/m);
+requirePattern('dedicated Playwright E2E build job', workflow, /^  e2e-build:\s*$/m);
 requirePattern('dedicated Playwright E2E job', workflow, /^  e2e:\s*$/m);
 requirePattern('Playwright container IPC sharing', workflow, /^      options: --ipc=host\s*$/m);
-requirePattern('E2E matrix complete for both browser projects', workflow, /^  e2e:\n    if: github\.event_name == 'pull_request'\n    name: "Verification \/ Playwright E2E \$\{\{ matrix\.project \}\} \$\{\{ matrix\.shard \}\}\/4"\n    runs-on: ubuntu-24\.04\n    timeout-minutes: 30\n    strategy:\n      fail-fast: false\n      matrix:\n        project: \[chromium, mobile-safari\]\n        shard: \[1, 2, 3, 4\]\s*$/m);
-requirePattern('Playwright E2E project sharded execution', workflow, /^          npm run test:e2e -- --project=\$\{\{ matrix\.project \}\} --shard=\$\{\{ matrix\.shard \}\}\/4 2>&1 \| tee "verification-e2e-\$\{\{ matrix\.project \}\}-\$\{\{ matrix\.shard \}\}\.log"\s*$/m);
+requirePattern('E2E build job exact-SHA production', workflow, /^  e2e-build:\n    if: github\.event_name == 'pull_request'\n    name: "Verification \/ Playwright E2E build"\n    runs-on: ubuntu-24\.04\n    timeout-minutes: 20\n    env:\n      EXPECTED_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}\s*$/m);
+requirePattern('E2E matrix complete for both browser projects', workflow, /^  e2e:\n    if: github\.event_name == 'pull_request'\n    needs: e2e-build\n    name: "Verification \/ Playwright E2E \$\{\{ matrix\.project \}\} \$\{\{ matrix\.shard \}\}\/4"\n    runs-on: ubuntu-24\.04\n    timeout-minutes: 30\n    strategy:\n      fail-fast: false\n      matrix:\n        project: \[chromium, mobile-safari\]\n        shard: \[1, 2, 3, 4\]\s*$/m);
+requirePattern('E2E shared bundle build command', workflow, /^        run: npm run build:e2e\s*$/m);
+requirePattern('E2E shared bundle artifact name', workflow, /^          name: e2e-bundles-\$\{\{ env\.EXPECTED_SHA \}\}\s*$/m);
+requirePattern('E2E shared bundle upload includes hidden files', workflow, /^          include-hidden-files: true\s*$/m);
+requirePattern('E2E shared bundle download pin', workflow, /^        uses: actions\/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8\.0\.2\s*$/m);
+requirePattern('E2E shared bundle download name', workflow, /^          name: e2e-bundles-\$\{\{ env\.EXPECTED_SHA \}\}\s*$/m);
+requirePattern('E2E shared bundle verification', workflow, /^        run: npm run build:e2e -- --verify\s*$/m);
+requirePattern('Playwright E2E project sharded execution', workflow, /^          npm run test:e2e -- --reuse-bundles --project=\$\{\{ matrix\.project \}\} --shard=\$\{\{ matrix\.shard \}\}\/4 2>&1 \| tee "verification-e2e-\$\{\{ matrix\.project \}\}-\$\{\{ matrix\.shard \}\}\.log"\s*$/m);
+forbidPattern('E2E shards must not rebuild the candidate', workflow, /generateIcons|vite build/);
 requirePattern('Playwright unique project and shard artifacts', workflow, /^          name: verification-e2e-\$\{\{ matrix\.project \}\}-\$\{\{ matrix\.shard \}\}-\$\{\{ env\.EXPECTED_SHA \}\}\s*$/m);
 requirePattern('Playwright project and shard log retained', workflow, /^            verification-e2e-\$\{\{ matrix\.project \}\}-\$\{\{ matrix\.shard \}\}\.log\s*$/m);
 forbidPattern('host Playwright dependency install', workflow, /playwright install --with-deps/);
@@ -385,18 +394,22 @@ if (e2eOccurrences.length !== 1) failures.push(`Playwright E2E: expected one ded
 const canonicalNames = workflow.match(/name: ["']Canonical Verification["']/g) ?? [];
 if (canonicalNames.length !== 1) failures.push(`canonical aggregate: expected one stable check name, found ${canonicalNames.length}`);
 requirePattern('canonical needs verification shards', workflow, /^      - shards\s*$/m);
+requirePattern('canonical needs Playwright E2E build', workflow, /^      - e2e-build\s*$/m);
 requirePattern('canonical needs Playwright E2E', workflow, /^      - e2e\s*$/m);
 requirePattern('canonical needs CodeQL', workflow, /^      - codeql\s*$/m);
 requirePattern('canonical PR-only evaluation', workflow, /^    if: \$\{\{ always\(\) && github\.event_name == 'pull_request' \}\}\s*$/m);
 requirePattern('canonical shard result binding', workflow, /^          SHARD_RESULT: \$\{\{ needs\.shards\.result \}\}\s*$/m);
+requirePattern('canonical E2E build result binding', workflow, /^          E2E_BUILD_RESULT: \$\{\{ needs\.e2e-build\.result \}\}\s*$/m);
 requirePattern('canonical E2E result binding', workflow, /^          E2E_RESULT: \$\{\{ needs\.e2e\.result \}\}\s*$/m);
 requirePattern('canonical CodeQL result binding', workflow, /^          CODEQL_RESULT: \$\{\{ needs\.codeql\.result \}\}\s*$/m);
 requirePattern('canonical rejects failed shards', workflow, /^          if \[ "\$\{SHARD_RESULT\}" != "success" \]; then\s*$/m);
+requirePattern('canonical rejects failed E2E build', workflow, /^          if \[ "\$\{E2E_BUILD_RESULT\}" != "success" \]; then\s*$/m);
 requirePattern('canonical rejects failed E2E', workflow, /^          if \[ "\$\{E2E_RESULT\}" != "success" \]; then\s*$/m);
 requirePattern('canonical rejects failed CodeQL', workflow, /^          if \[ "\$\{CODEQL_RESULT\}" != "success" \]; then\s*$/m);
 
 
 requirePattern('PR-only verification shards', workflow, /^  shards:\n    if: github\.event_name == 'pull_request'\s*$/m);
+requirePattern('PR-only E2E build', workflow, /^  e2e-build:\n    if: github\.event_name == 'pull_request'\s*$/m);
 requirePattern('PR-only E2E', workflow, /^  e2e:\n    if: github\.event_name == 'pull_request'\s*$/m);
 requirePattern('main release gate job', workflow, /^  release:\n    name: "Main Release Gate"\n    if: github\.event_name == 'push'\s*$/m);
 requirePattern('main release gate script', workflow, /^        run: node scripts\/verify-main-release\.mjs\s*$/m);
@@ -426,4 +439,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
-console.log('M8 CI contract OK: exact-SHA verification, four unit shards, eight project-isolated Playwright shards, runtime discovery checks and critical coverage are leaf-equivalent to verify:m8; CodeQL and Canonical Verification remain required.');
+console.log('M8 CI contract OK: exact-SHA verification, four unit shards, one shared E2E build and eight project-isolated Playwright shards, runtime discovery checks and critical coverage are leaf-equivalent to verify:m8; CodeQL and Canonical Verification remain required.');

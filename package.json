@@ -1,7 +1,7 @@
 {
   "name": "logbook",
   "private": true,
-  "version": "3.0.69",
+  "version": "3.0.70",
   "type": "module",
   "packageManager": "npm@11.21.0",
   "engines": {
@@ -29,6 +29,7 @@
     "test:fuzz": "vitest run --config vitest.fuzz.config.ts",
     "test:hardening": "vitest run --config vitest.hardening.config.ts",
     "test:e2e": "node scripts/run-e2e.mjs",
+    "build:e2e": "node scripts/build-e2e-bundles.mjs",
     "test:isolated": "vitest run --config vitest.isolated.config.ts",
     "test:coverage": "vitest run --coverage",
     "test:no-skips": "node scripts/check-test-skips.mjs",

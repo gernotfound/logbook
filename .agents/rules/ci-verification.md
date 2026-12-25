@@ -21,7 +21,7 @@ Gerarchia corrente:
 - **check aggregato stabile della PR:** `Canonical Verification`; dopo lo squash merge il check di rilascio è `Main Release Gate` sul nuovo SHA di `main`;
 - **analisi SAST richiesta:** job `Security / CodeQL` su JavaScript/TypeScript con query `security-extended`, aggregato dentro `Canonical Verification`;
 - **comando repository umbrella:** `npm run verify:m8`;
-- **orchestrazione CI:** quattro shard Vitest generalisti, uno shard Node isolato indipendente dal core statico, uno shard per coverage diagnostica e gli altri leaf exact-SHA + matrice E2E di otto shard exact-SHA, quattro per progetto browser su container Playwright ufficiali, verificati da `scripts/check-ci-contract.mjs`.
+- **orchestrazione CI:** quattro shard Vitest generalisti, uno shard Node isolato indipendente dal core statico, uno shard per coverage diagnostica e gli altri leaf exact-SHA + un job di build E2E exact-SHA che produce `dist/` e i bundle PWA alternativi + matrice E2E di otto shard exact-SHA, quattro per progetto browser su container Playwright ufficiali, verificati da `scripts/check-ci-contract.mjs`. Gli shard E2E scaricano l'artefatto della stessa run e non rifanno icone né build.
 
 La parallelizzazione riguarda l'orchestrazione, non la semantica del gate **sulle PR**. Unit, integration, isolated, fuzz, hardening, stress, Playwright, build e controlli M7/M8 restano obbligatori sullo SHA candidato prima del merge. Il push di `main` riutilizza tali verifiche solo quando `scripts/verify-main-release.mjs` dimostra l'identità esatta del tree PR → squash commit, della base e della CI trusted già completata prima del merge; una prova incompleta fallisce chiusa.
 
@@ -181,6 +181,6 @@ Prima di attribuire garanzie attuali, verificare i ruleset GitHub di repository 
 
 ## Acceptance
 
-Localmente, un candidato è tecnicamente validato dal gate repository quando `npm run verify:m8` termina con exit code 0 sull'HEAD esatto. In GitHub Actions, l'evidenza equivalente è una run `Milestone Verification` sullo stesso SHA in cui matrice di shard, job dedicato `Verification / Playwright E2E` e `Security / CodeQL` sono verdi e il check aggregato `Canonical Verification` è `success`.
+Localmente, un candidato è tecnicamente validato dal gate repository quando `npm run verify:m8` termina con exit code 0 sull'HEAD esatto. In GitHub Actions, l'evidenza equivalente è una run `Milestone Verification` sullo stesso SHA in cui matrice di shard, job `Verification / Playwright E2E build`, job dedicato `Verification / Playwright E2E` e `Security / CodeQL` sono verdi e il check aggregato `Canonical Verification` è `success`.
 
 Per revisioni indipendenti richieste dal livello di rischio del task, congelare lo SHA candidato e far revisionare/testare quello stesso SHA. Non sostituire evidenza eseguibile con il solo consenso tra agenti.
