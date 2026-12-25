@@ -62,6 +62,8 @@ function DiaryWithWorkout(props: ComponentProps<typeof KindeCandidateFitnessPane
 
 async function waitForReadyDiary() {
     await screen.findByRole('navigation', { name: 'Navigazione principale' });
+    // Home stays mounted even when another section is selected; wait for its chunk.
+    await screen.findByText('Riepilogo verificato');
 }
 
 describe('Kinde account navigation', () => {
@@ -177,7 +179,7 @@ describe('Kinde account navigation', () => {
             expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'smooth' });
             fireEvent.click(within(nav).getByRole('button', { name: 'Home' }));
             setScroll(75);
-            fireEvent.click(screen.getByRole('button', { name: 'Apri impostazioni' }));
+            fireEvent.click(await screen.findByRole('button', { name: 'Apri impostazioni' }));
             expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' });
             fireEvent.click(screen.getByRole('button', { name: 'Torna alla Home' }));
             expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 75, behavior: 'instant' });
