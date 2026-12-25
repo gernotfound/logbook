@@ -66,32 +66,35 @@ test('Home empty charts and nutrition remain within their cards with large text'
   await page.locator('#weekly-volume-chart-card[aria-busy="false"]').waitFor();
   await page.locator('#volume-calories-correlation-card[aria-busy="false"]').waitFor();
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
-  const guestActionLines = await page.getByRole('button', { name: 'Accedi', exact: true }).evaluate(button => {
-    const range = document.createRange();
-    range.selectNodeContents(button);
-    return range.getClientRects().length;
-  });
-  expect(guestActionLines).toBe(1);
-  const checks = await page.evaluate(() => {
-    const contained = (child: Element, parent: Element) => {
-      const a = child.getBoundingClientRect();
-      const b = parent.getBoundingClientRect();
-      return { label: child.className, left: a.left - b.left, right: b.right - a.right, top: a.top - b.top, bottom: b.bottom - a.bottom };
-    };
-    const nutrition = document.querySelector('.home-nutrition')!;
-    const nutritionParts = [...nutrition.querySelectorAll('.home-calorie-ring, .home-nutrition-details')].map(part => contained(part, nutrition));
-    const emptyCharts = [...document.querySelectorAll('.home-chart-empty')].flatMap(empty =>
-      [...empty.children].map(child => contained(child, empty.parentElement!)));
-    return { nutritionParts, emptyCharts, overflow: document.documentElement.scrollWidth > innerWidth };
-  });
-  expect(checks.overflow).toBe(false);
-  expect(checks.nutritionParts).toHaveLength(2);
-  expect(checks.emptyCharts.length).toBeGreaterThan(0);
-  for (const rect of [...checks.nutritionParts, ...checks.emptyCharts]) {
-    expect(rect.left, `${rect.label} left`).toBeGreaterThanOrEqual(-1);
-    expect(rect.right, `${rect.label} right`).toBeGreaterThanOrEqual(-1);
-    expect(rect.top, `${rect.label} top`).toBeGreaterThanOrEqual(-1);
-    expect(rect.bottom, `${rect.label} bottom`).toBeGreaterThanOrEqual(-1);
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 844 });
+    const guestActionLines = await page.getByRole('button', { name: 'Accedi', exact: true }).evaluate(button => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      return range.getClientRects().length;
+    });
+    expect(guestActionLines).toBe(1);
+    const checks = await page.evaluate(() => {
+      const contained = (child: Element, parent: Element) => {
+        const a = child.getBoundingClientRect();
+        const b = parent.getBoundingClientRect();
+        return { label: child.className, left: a.left - b.left, right: b.right - a.right, top: a.top - b.top, bottom: b.bottom - a.bottom };
+      };
+      const nutrition = document.querySelector('.home-nutrition')!;
+      const nutritionParts = [...nutrition.querySelectorAll('.home-calorie-ring, .home-nutrition-details')].map(part => contained(part, nutrition));
+      const emptyCharts = [...document.querySelectorAll('.home-chart-empty')].flatMap(empty =>
+        [...empty.children].map(child => contained(child, empty.parentElement!)));
+      return { nutritionParts, emptyCharts, overflow: document.documentElement.scrollWidth > innerWidth };
+    });
+    expect(checks.overflow).toBe(false);
+    expect(checks.nutritionParts).toHaveLength(2);
+    expect(checks.emptyCharts.length).toBeGreaterThan(0);
+    for (const rect of [...checks.nutritionParts, ...checks.emptyCharts]) {
+      expect(rect.left, `${rect.label} left`).toBeGreaterThanOrEqual(-1);
+      expect(rect.right, `${rect.label} right`).toBeGreaterThanOrEqual(-1);
+      expect(rect.top, `${rect.label} top`).toBeGreaterThanOrEqual(-1);
+      expect(rect.bottom, `${rect.label} bottom`).toBeGreaterThanOrEqual(-1);
+    }
   }
 });
 

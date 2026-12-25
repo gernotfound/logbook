@@ -62,6 +62,7 @@
 .home-chart-canvas { height:15rem; position:relative; min-width:0; }
 .home-chart-canvas:has(.home-chart-empty) { height:auto; min-height:15rem; }
 .home-chart-empty, .home-chart-loading { min-height:13.75rem; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:.5rem; padding:1rem; color:var(--text-muted); text-align:center; }
+.home-chart-empty > *, .home-chart-loading > * { min-width:0; max-width:100%; overflow-wrap:anywhere; }
 .home-chart-loading .spinner { margin:.5rem; }
 .analytics-card { position:relative; margin:0; }
 .analytics-card[aria-busy="true"] .home-chart-canvas canvas { opacity:.6; }
