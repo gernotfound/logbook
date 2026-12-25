@@ -704,6 +704,29 @@ describe('ordinary account saves project only the touched documents', () => {
         expect(desired.history?.map(item => item.id).sort()).toEqual(['w-dec', 'w-kept', 'w-nov']);
     });
 
+    it('moves a workout from the month another tab already wrote, not only the stale month', async () => {
+        const cloud = server({ history: [workout('w1', '2026-11-10'), workout('w2', '2026-12-10')] });
+        await open(cloud);
+        const shown = (await snapshot()).data;
+        expect(await submit(cloud, { type: 'history.upsert', workout: workout('w1', '2026-12-02') })).toBe('acknowledged');
+        scope = await captureOnlineLocalSession({ uid, fenceEpoch: 5, healthConsentRevision: 1, recoveryGeneration: 2 },
+            () => true, () => cookie, () => online, () => Date.now() + 5_000);
+        expect(await submitOnlineDomainOperations(scope, (await snapshot()).revision,
+            { type: 'history.upsert', workout: workout('w1', '2026-10-03') },
+            legalConsent, catalog, key, cloud.transport, undefined, { shown })).toBe('acknowledged');
+        const saved = (await snapshot()).data;
+        expect(saved.history?.map(item => item.id).sort()).toEqual(['w1', 'w2']);
+        expect(saved.history?.find(item => item.id === 'w1')?.date).toBe('2026-10-03');
+        const archive = await readOnlineLocalArchive(scope);
+        expect(archive.documents.find(doc => doc.path === 'history_months/2026-12')?.business).toEqual({
+            w2: expect.objectContaining({ id: 'w2' }),
+        });
+        expect(archive.documents.find(doc => doc.path === 'history_months/2026-10')?.business).toEqual({
+            w1: expect.objectContaining({ id: 'w1', date: '2026-10-03' }),
+        });
+        expect(archive.documents.find(doc => doc.path === 'history_months/2026-11')?.business ?? {}).toEqual({});
+    });
+
     it('refuses a save against another revision without writing', async () => {
         const cloud = server({ history: [workout('w1')] });
         await open(cloud);

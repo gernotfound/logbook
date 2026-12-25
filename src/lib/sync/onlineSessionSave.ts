@@ -82,11 +82,17 @@ async function projectOperations(scope: Scope, archive: Archive, operation: Doma
     // documents: each touched month is projected complete, never as a
     // single entity. An empty archive still needs the root beside the first
     // monthly write.
-    const documentPaths = documentPathsForOperations(seen, written, operations, archive.documents.length === 0);
+    const emptyArchive = archive.documents.length === 0;
+    // Merge still starts from what the editor saw. The documents actually
+    // written are those current vs desired, because another tab may have
+    // moved a workout to a month the stale editor never showed.
+    const operationPaths = documentPathsForOperations(seen, written, operations, emptyArchive);
     const desired = seen === current ? written : onlineBusiness({ documents: mergedDocuments(archive, {
-        original: timed(projectDocumentsAtPaths(seen, catalog, documentPaths)),
-        proposed: projectDocumentsAtPaths(written, catalog, documentPaths), writtenAt: time,
+        original: timed(projectDocumentsAtPaths(seen, catalog, operationPaths)),
+        proposed: projectDocumentsAtPaths(written, catalog, operationPaths), writtenAt: time,
     }) }, legalConsent, catalog);
+    const documentPaths = seen === current ? operationPaths
+        : new Set([...operationPaths, ...documentPathsForOperations(current, desired, operations, emptyArchive)]);
     const target = withEffect ? onlineDraftTarget(operations) : undefined;
     const value = target && readOnlineDraftTarget(desired, target);
     const effect: OnlineDraftEffect | undefined = target && value !== null && value !== undefined
