@@ -10,13 +10,13 @@ import { generateIcons } from './resize_icons.mjs';
 
 const require = createRequire(import.meta.url);
 
-export const E2E_REUSE_BUNDLES_FLAG = '--reuse-bundles';
-export const E2E_BUNDLE_ROOT = 'e2e-pwa-bundles';
-export const E2E_DIST_DIR = 'dist';
+const E2E_REUSE_BUNDLES_FLAG = '--reuse-bundles';
+const E2E_BUNDLE_ROOT = 'e2e-pwa-bundles';
+const E2E_DIST_DIR = 'dist';
 export const E2E_NEXT_DIR = join(E2E_BUNDLE_ROOT, 'next');
 export const E2E_P4_PREVIOUS_DIR = join(E2E_BUNDLE_ROOT, 'p4-previous');
 export const E2E_P4_NEXT_DIR = join(E2E_BUNDLE_ROOT, 'p4-next');
-export const E2E_MANIFEST_PATH = join(E2E_BUNDLE_ROOT, 'manifest.json');
+const E2E_MANIFEST_PATH = join(E2E_BUNDLE_ROOT, 'manifest.json');
 
 const REQUIRED_DIST_FILES = ['index.html', 'sw.js', 'version.json', 'manifest.webmanifest'];
 
@@ -36,7 +36,7 @@ export function takeReuseBundlesFlag(args) {
   };
 }
 
-export function requireExactSha(value, label = 'EXPECTED_SHA') {
+function requireExactSha(value, label = 'EXPECTED_SHA') {
   if (typeof value !== 'string' || !/^[a-f0-9]{40}$/.test(value)) {
     throw new Error(`${label} must be the exact 40-character candidate SHA`);
   }
