@@ -16,6 +16,7 @@ import { ConsentOverlay } from './components/UI/ConsentOverlay';
 import { getGuestHealthConsentStatus, refreshHealthConsentFromStorage, subscribeHealthConsent } from './lib/healthConsent';
 import { needsLegalUpdate } from './lib/legalVersions';
 import { KindeAccountEntry } from './components/UI/KindeAccountEntry';
+import type { SettingsSection } from './components/Settings/SettingsNavigation';
 import { AlertTriangle, X } from 'lucide-react';
 
 const loadHomeView = () => import('./components/Home/HomeView');
@@ -123,9 +124,10 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
   const navigationOwner = isGuest ? 'guest' : 'unbound';
   const {
     activeTab, trainingSubTab, setTrainingSubTab, nutritionSubTab, setNutritionSubTab,
-    dataSubTab, setDataSubTab, settingsOpen, visitedTabs,
+    dataSubTab, setDataSubTab, settingsOpen, settingsPage, setSettingsPage, visitedTabs,
     handleOpenSettings, handleCloseSettings, handleTabChange, handleHomeNavigate,
   } = useAppNavigation(navigationOwner, startupTab);
+  const rememberSettingsSection = useCallback((section: SettingsSection | null) => setSettingsPage(section ?? 'menu'), [setSettingsPage]);
   const [requiredUpdateReloading, setRequiredUpdateReloading] = useState(false);
   // React may disable the button after a second update handler has entered.
   const requiredUpdateReloadInFlight = useRef(false);
@@ -307,6 +309,7 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
               {(visitedTabs.has('home') || activeTab === 'home') && (
                 settingsOpen
                   ? <SettingsView onClose={handleCloseSettings}
+                    initialSection={settingsPage === 'menu' ? null : settingsPage} onSectionChange={rememberSettingsSection}
                     onGuestAccount={kindeFitnessCandidate && kindeSession.guestTransferIssuerOrigin
                       ? openGuestLogin : undefined} />
                   : <HomeView onNavigate={handleHomeNavigate} onOpenSettings={handleOpenSettings} isActive={activeTab === 'home'} />

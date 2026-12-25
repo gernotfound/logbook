@@ -18,9 +18,10 @@ import { useAppearanceStore } from '../store/useAppearanceStore';
 import { checkForAvailablePWAUpdate } from '../lib/pwaUpdate';
 import './SettingsView.css';
 
-interface SettingsViewProps { onClose?: () => void; onGuestAccount?: () => void; }
+interface SettingsViewProps { onClose?: () => void; onGuestAccount?: () => void;
+    initialSection?: SettingsSection | null; onSectionChange?: (section: SettingsSection | null) => void; }
 
-const SettingsView = ({ onClose, onGuestAccount }: SettingsViewProps) => {
+const SettingsView = ({ onClose, onGuestAccount, initialSection = null, onSectionChange }: SettingsViewProps) => {
     const {
         handleExportCSV, handleExportShare, handleExportBackup, handleImportFile, importingData, exportingData,
         handleDeleteAccount
@@ -34,7 +35,12 @@ const SettingsView = ({ onClose, onGuestAccount }: SettingsViewProps) => {
     const [withdrawing, setWithdrawing] = useState(false);
     // Revocation writes a durable cross-session fence before the network request.
     const withdrawingRef = useRef(false);
-    const [activeSection, setActiveSection] = useState<SettingsSection | null>(null);
+    const [activeSection, setActiveSection] = useState<SettingsSection | null>(initialSection);
+    // Reported with the tap itself, so a reload right after it finds the open page.
+    const selectSection = (section: SettingsSection | null) => {
+        setActiveSection(section);
+        onSectionChange?.(section);
+    };
     const appearance = useAppearanceStore(state => state.preference);
     const setAppearance = useAppearanceStore(state => state.setPreference);
     const [appearanceNotSaved, setAppearanceNotSaved] = useState(false);
@@ -103,7 +109,7 @@ const SettingsView = ({ onClose, onGuestAccount }: SettingsViewProps) => {
 
     const handleBack = () => {
         if (activeSection) {
-            setActiveSection(null);
+            selectSection(null);
             return;
         }
         if (onClose) {
@@ -115,7 +121,7 @@ const SettingsView = ({ onClose, onGuestAccount }: SettingsViewProps) => {
 
     return (
         <div id="view-settings" className="view-section active settings-view">
-            <SettingsNavigation activeSection={activeSection} onSelect={setActiveSection} onBack={handleBack} />
+            <SettingsNavigation activeSection={activeSection} onSelect={selectSection} onBack={handleBack} />
 
             {activeSection === 'account' && (
                 <AccountSettingsTab onDeleteAccount={handleDeleteAccount} onGuestAccount={onGuestAccount} />

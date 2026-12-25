@@ -650,3 +650,42 @@ test('P4 supplement form and separate dated amounts survive navigation, reload a
     });
 });
 
+
+test('a saved measurement shows at once on its day and a reload stays on the open page', async ({ browser }) => {
+    test.setTimeout(120_000);
+    await withKindeHostedPwa(browser, async ({ first, receipts }) => {
+        await first.bringToFront();
+        await signIn(first);
+        await acceptHealthConsent(first);
+        await openKindeAccountArchive(first, 'data', 'Misurazioni');
+        const measurements = first.getByRole('region', { name: 'Misurazioni corporee account' });
+        const today = await measurements.getByLabel('Data della misurazione').inputValue();
+        const save = async (weight: string) => {
+            await measurements.getByRole('button', { name: 'Inserisci misurazione' }).click();
+            await measurements.getByLabel(/^Peso/).fill(weight);
+            await measurements.getByRole('button', { name: 'Salva misurazione' }).click();
+            await expect(measurements.getByText(weight.replace('.', ',') + ' kg', { exact: true })).toBeVisible();
+            await expect(measurements.getByRole('button', { name: 'Modifica', exact: true })).toBeVisible();
+            await expect(measurements.getByText(/bozza|riprendi/i)).toHaveCount(0);
+        };
+        await save('80.5');
+        await measurements.getByRole('button', { name: /giorno precedente/i }).click();
+        await save('81.2');
+        await expect(measurements.getByLabel('Data della misurazione')).not.toHaveValue(today);
+        expect(receipts()).toBe(2);
+
+        const nav = first.getByRole('navigation', { name: 'Navigazione principale' });
+        await first.reload();
+        await expect(nav.getByRole('button', { name: 'Dati' })).toHaveAttribute('aria-current', 'page');
+        await expect(measurements.getByText('80,5 kg', { exact: true })).toBeVisible();
+        await first.getByRole('tab', { name: 'Biometria' }).click();
+        await first.reload();
+        await expect(first.getByRole('tab', { name: 'Biometria', selected: true })).toBeVisible();
+        await nav.getByRole('button', { name: 'Home' }).click();
+        await first.getByRole('button', { name: 'Apri impostazioni' }).click();
+        await first.getByRole('button', { name: /Aspetto e applicazione/ }).click();
+        await expect(first.getByRole('heading', { name: 'Aspetto e applicazione' })).toBeVisible();
+        await first.reload();
+        await expect(first.getByRole('heading', { name: 'Aspetto e applicazione' })).toBeVisible();
+    });
+});
