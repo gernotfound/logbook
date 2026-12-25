@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { relative, resolve, isAbsolute } from 'node:path';
 import { createRequire } from 'node:module';
 import { trialCases } from '../stryker.trial.config.mjs';
+import { e2eShardEnvironment } from './e2e-safari-workers.mjs';
 import { validateMutationSelection } from './check-mutation-selection.mjs';
 import { fileURLToPath } from 'node:url';
 
@@ -144,11 +145,11 @@ export async function collectDiscoveryResults(tasks, concurrency = 2) {
   return results;
 }
 
-async function execute(label, command, args, lifecycle) {
+async function execute(label, command, args, lifecycle, environment = {}) {
   try {
     const { stdout } = await execFileAsync(command, args, {
       cwd: root,
-      env: { ...process.env, npm_lifecycle_event: lifecycle, NO_COLOR: '1', FORCE_COLOR: '0' },
+      env: { ...process.env, ...environment, npm_lifecycle_event: lifecycle, NO_COLOR: '1', FORCE_COLOR: '0' },
       encoding: 'utf8', timeout: 120_000, maxBuffer: 16 * 1024 * 1024,
     });
     return stdout;
@@ -237,8 +238,10 @@ export function playwrightDiscoveryArgs(project, shard) {
 }
 
 async function playwrightList(project, shard) {
-  const args = [require.resolve('@playwright/test/cli'), ...playwrightDiscoveryArgs(project, shard)];
-  const output = await execute('Playwright ' + project + (shard || 'all'), process.execPath, args, 'test:e2e');
+  const discovery = playwrightDiscoveryArgs(project, shard);
+  const args = [require.resolve('@playwright/test/cli'), ...discovery];
+  const output = await execute('Playwright ' + project + (shard || 'all'), process.execPath, args, 'test:e2e',
+    e2eShardEnvironment(discovery));
   const tests = [];
   for (const line of output.split(/\r?\n/)) {
     const match = line.match(/^\s*\[(chromium|mobile-safari)\]\s+›\s+((?:e2e\/)?[^\s:]+\.spec\.ts:\d+:\d+)\s+›\s+(.+)$/);

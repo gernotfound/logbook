@@ -6,7 +6,7 @@ import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mj
 import { submitKindeOnlineDomainIntent } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
 import { unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
-import { prepareKindeOnlineDeviceEvidenceJson } from '../../../src/lib/auth/kindeOnlineExport';
+import { deviceCopies } from './deviceCopiesFixture';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
 import { KindeDraftDiscarded } from '../../../src/lib/auth/kindeCandidateCatalogDraft';
 
@@ -62,7 +62,6 @@ describe('online account: profile, plan, activity, sleep and measurements', () =
             const next = await openKindeOnlineFitnessRealm(options);
             try {
                 const recovered = await next.openProfileDraft();
-                expect(recovered.matchesBasis(next.snapshot()?.data.profile)).toBe(false);
                 expect(recovered.initial.edits.height).toBeUndefined();
                 await expect(next.saveProfileDraft(recovered)).rejects.toThrow('Profilo cambiato');
                 expect(localStorage.getItem(slot)).toBeNull();
@@ -115,10 +114,10 @@ describe('online account: profile, plan, activity, sleep and measurements', () =
         } finally { f.close(); }
     });
 
-    it('drops only a confirmed profile conflict and keeps a newer edit plus an unverified save', async () => {
+    it('drops only a confirmed profile conflict, keeps a newer edit and delivers its interrupted save after a new login', async () => {
         // The second open is the late cleanup: only a field whose basis no longer
         // matches is removed. A newer compatible edit stays, and a save that never
-        // received a receipt stays submitted instead of being cleared.
+        // reached the server is completed by the next login.
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switchedAccount(f);
@@ -174,11 +173,8 @@ describe('online account: profile, plan, activity, sleep and measurements', () =
                 const pending = await next.openProfileDraft();
                 expect(pending.initial).toEqual({ submitted: false, edits: {} });
                 expect(localStorage.getItem(slot)).toBeNull();
-                expect(next.snapshot()?.recoveryCount).toBe(0);
-                expect(next.snapshot()?.data.profile).toMatchObject({ height: '190' });
-                expect(next.snapshot()?.data.profile?.dob).toBeUndefined();
-                expect(next.snapshot()?.data.profile?.gender).toBeUndefined();
-                expect(f.count('online_sync_receipts', uid)).toBe(1);
+                expect(next.snapshot()?.data.profile).toMatchObject({ height: '190', dob: '2001-02-02', gender: 'F' });
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
             } finally { next.close(); }
         } finally { f.close(); }
     });
@@ -236,7 +232,6 @@ describe('online account: profile, plan, activity, sleep and measurements', () =
                 expect(recovered.initial.values.notes).toBe('Piano server nuovo');
                 expect(recovered.initial.dirty).toBe(false);
                 expect(recovered.hasRetainedInput).toBe(false);
-                expect(recovered.matchesBasis(next.snapshot()!.data)).toBe(true);
                 expect(localStorage.getItem(slot)).toBeNull();
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
                 recovered.write({ ...recovered.initial.values, notes: 'Ultima modifica' });
@@ -269,7 +264,6 @@ describe('online account: profile, plan, activity, sleep and measurements', () =
             const next = await openKindeOnlineFitnessRealm(options);
             try {
                 const recovered = await next.openPlanningDraft();
-                expect(recovered.matchesBasis(next.snapshot()!.data)).toBe(true);
                 expect(recovered.initial.dirty).toBe(false);
                 expect(recovered.initial.values.notes).toBe('Piano equivalente');
                 expect(raw).toMatch(/^tlb-sealed:v1:/);
@@ -316,8 +310,8 @@ describe('online account: profile, plan, activity, sleep and measurements', () =
             } finally { next.close(); }
             const grant = await unlockVaultForOwner(owner);
             try {
-                const evidence = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
-                const stored = evidence.device.recovery[name];
+                const evidence = await deviceCopies(owner);
+                const stored = evidence.recovery[name];
                 if (stored !== undefined) expect(JSON.parse(stored).values).toBeNull();
             } finally { grant.release(); }
         } finally { f.close(); }
@@ -378,8 +372,8 @@ describe('online account: profile, plan, activity, sleep and measurements', () =
 
             const grant = await unlockVaultForOwner(owner);
             try {
-                const evidence = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
-                const stored = evidence.device.recovery[name];
+                const evidence = await deviceCopies(owner);
+                const stored = evidence.recovery[name];
                 if (stored !== undefined) expect(JSON.parse(stored).values).toBeNull();
             } finally { grant.release(); }
         } finally { f.close(); }
@@ -435,8 +429,8 @@ describe('online account: profile, plan, activity, sleep and measurements', () =
             } finally { next.close(); }
             const grant = await unlockVaultForOwner(owner);
             try {
-                const evidence = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
-                expect(evidence.device.recovery[name]).toBeUndefined();
+                const evidence = await deviceCopies(owner);
+                expect(evidence.recovery[name]).toBeUndefined();
             } finally { grant.release(); }
         } finally { f.close(); }
     });

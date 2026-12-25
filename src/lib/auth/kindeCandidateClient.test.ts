@@ -110,13 +110,36 @@ describe('candidate first-party Kinde client boundary', () => {
             legalConsent: {
                 hasAcceptedTerms: true, hasAcceptedHealthData: true,
                 acceptedAt: '2026-11-14T10:00:00.000Z',
-                privacyVersion: '2.3.0', termsVersion: '2.3.0',
+                privacyVersion: '2.5.0', termsVersion: '2.5.0',
             },
         });
         const oldLegal = responses(reply(session(A, 1, 1)), reply({
             ...status('active', 1), privacyVersion: '1.3.8',
         }), reply(session(A, 1, 1)));
         await expect(read(oldLegal)).resolves.toMatchObject({ kind: 'legal-update-required' });
+    });
+
+    it('authorizes with the texts accepted last and keeps the first acceptance as the proof', async () => {
+        const first = { ...status('active', 1), privacyVersion: '1.3.8', termsVersion: '1.3.8' };
+        const observedAtMs = first.observedAtMs! + 60_000;
+        const legalRenewal = { acceptedAt: new Date(observedAtMs).toISOString(), privacyVersion: '2.5.0', termsVersion: '2.5.0' };
+        const readRenewed = (renewal: unknown, proof: object = first) => read(responses(reply(session(A, 1, 1)),
+            reply({ ...proof, observedAtMs, legalRenewal: renewal }), reply(session(A, 1, 1))));
+        await expect(readRenewed(legalRenewal)).resolves.toEqual({
+            kind: 'consent-confirmed', principal: { uid: A, fenceEpoch: 1, healthConsentRevision: 1 },
+            legalConsent: {
+                hasAcceptedTerms: true, hasAcceptedHealthData: true,
+                acceptedAt: first.acceptedAt, privacyVersion: '1.3.8', termsVersion: '1.3.8',
+            },
+        });
+        // This app still shows other texts than the ones accepted elsewhere.
+        await expect(readRenewed({ ...legalRenewal, privacyVersion: '9.0.0' }, status('active', 1)))
+            .resolves.toMatchObject({ kind: 'legal-update-required' });
+        for (const forged of [null, {}, { ...legalRenewal, extra: true }, { ...legalRenewal, termsVersion: '' },
+            { ...legalRenewal, acceptedAt: new Date(observedAtMs + 1).toISOString() },
+            { ...legalRenewal, acceptedAt: new Date(Date.parse(first.acceptedAt!) - 1).toISOString() }]) {
+            await expect(readRenewed(forged)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        }
     });
 
     it('reads a future session deadline only after matching consent and session readback', async () => {

@@ -3,7 +3,7 @@ import equal from 'fast-deep-equal';
 import { z } from 'zod';
 import { getArchiveRecord, updateArchiveRecord } from './secureArchiveRepository';
 import { get } from 'idb-keyval';
-import { openOnlineCloudDocument } from './cloudDocumentCipher';
+import { openTimedCloudDocument } from './cloudDocumentCipher';
 import type { LegalConsent, CachedGlobalCatalog } from '../../types';
 import { readGuestKindeAccountEscrow } from './guestKindeAccountEscrowRepository';
 import { withGuestLifecycleLock } from './guestLifecycleLock';
@@ -18,10 +18,10 @@ import {
     type Archive, type OnlineSessionTransport,
 } from './onlineSessionLocal';
 import {
-    verifyResult, verifyPending, receiptQuery, confirmedRecoveryResolutions, resumeOnlineLocalSave,
+    verifyResult, verifyPending, receiptQuery, resumeOnlineLocalSave,
 } from './onlineSessionDelivery';
 import { onlineBusiness } from './onlineSessionBusiness';
-import { recoveryPreviews } from './onlineSessionRecovery';
+import { deliverUnsentSave } from './onlineSessionSave';
 
 const pageSchema = z.strictObject({
     uid: z.string(), revision: int, fenceEpoch: positive, consentRevision: generation, recoveryGeneration: positive,
@@ -52,10 +52,10 @@ export async function readCompleteOnlineSnapshot(scope: Scope, accountKey: Uint8
                 || ciphertextByPath.has(item.path)) fail();
             byteCount += new TextEncoder().encode(JSON.stringify(item.document)).byteLength;
             if (byteCount > MAX_ONLINE_CIPHERTEXT_BYTES) fail();
-            const decoded = openOnlineCloudDocument(accountKey, scope.uid, item.path, item.document,
+            const { business, edits } = openTimedCloudDocument(accountKey, scope.uid, item.path, item.document,
                 item.revision, scope.consentRevision);
-            validatedBusiness(item.path, decoded);
-            documents.push({ path: item.path, revision: item.revision, business: decoded });
+            validatedBusiness(item.path, business);
+            documents.push({ path: item.path, revision: item.revision, business, ...(edits ? { edits } : {}) });
             ciphertextByPath.set(item.path, item.document);
             after = item.path;
         }
@@ -68,13 +68,12 @@ export async function readCompleteOnlineSnapshot(scope: Scope, accountKey: Uint8
 }
 
 /**
- * Refresh from the server, not from stale local business. A pending save of
- * the same session is quarantined when its receipt is not a commit. A replaced
- * session discards that unsent editor draft instead, after the receipt is
- * read: no recovery choice, no resend. An exact committed receipt permits
- * removal only alongside a fresh full snapshot; it never installs the old
- * batch as today's authoritative state. A receipt that cannot be read leaves
- * the draft untouched.
+ * Refresh from the server, not from stale local business. A pending save whose
+ * receipt is not a commit moves to `unsent`: the caller merges it with this
+ * verified state, piece by piece, and the last write wins. An exact committed
+ * receipt permits removal only alongside a fresh full snapshot; it never
+ * installs the old batch as today's authoritative state. A receipt that cannot
+ * be read leaves everything untouched.
  */
 export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, transport: OnlineSessionRefreshTransport,
     validateSnapshot: (snapshot: Pick<Archive, 'documents'>) => void) {
@@ -87,7 +86,7 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
             || before.fenceEpoch > scope.fenceEpoch || before.recoveryGeneration > scope.recoveryGeneration
             || before.revision >= Number.MAX_SAFE_INTEGER)) fail();
         const pending = before?.pending;
-        const recovery = [...(before?.recovery ?? [])];
+        let unsent = before?.unsent;
         let proof: ReturnType<typeof verifyResult> | undefined;
         if (pending) {
             await verifyPending(pending, scope, accountKey);
@@ -97,21 +96,18 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
                 checkCurrent(scope);
                 if (proof.outcome === 'retryable') return 'pending';
             }
-            const sessionReplaced = !!before && before.sessionWitness !== scope.sessionWitness;
-            // The old session's editor draft is not a recovery choice once the
-            // receipt shows it never committed. Same-session uncertainty still
-            // keeps the encrypted preimage for an explicit decision.
-            if (proof?.outcome !== 'committed' && !(sessionReplaced && proof)) {
+            if (before && proof?.outcome !== 'committed') {
                 // The durable pending record and its preimages are read from
                 // the same authenticated archive; the transaction below
-                // requires that archive to remain unchanged until quarantine.
-                if (!before) fail();
+                // requires that archive to remain unchanged until then.
                 const prior = new Map(before.documents.map(doc => [doc.path, doc]));
-                const baseDocuments = pending.changes.map(({ path }) => {
-                    const previous = prior.get(path);
-                    return { path, previous: previous ? { revision: previous.revision, business: previous.business } : null };
-                });
-                recovery.push({ ...pending, baseDocuments });
+                unsent = { writtenAt: pending.writtenAt,
+                    changes: pending.changes.map(({ path, business }) => ({ path, business })),
+                    baseDocuments: pending.changes.map(({ path }) => {
+                        const { path: _path, ...previous } = prior.get(path) ?? { path };
+                        return { path, previous: 'business' in previous ? previous : null };
+                    }),
+                    ...(pending.closedWorkoutIds ? { closedWorkoutIds: pending.closedWorkoutIds } : {}) };
             }
         }
         const snapshot = await readCompleteOnlineSnapshot(scope, accountKey, transport);
@@ -127,8 +123,6 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
         }
         const closedWorkoutIds = closureLedger(before?.closedWorkoutIds,
             proof?.outcome === 'committed' ? pending?.closedWorkoutIds : undefined);
-        const recoveryResolutions = before && pending && proof?.outcome === 'committed'
-            ? confirmedRecoveryResolutions(before, pending, proof.committedRevision) : before?.recoveryResolutions;
         const priorDraftAttempts = before?.draftAttempts ?? newOnlineDraftLedger();
         const settledAttempts = pending ? settleOnlineDraftAttempt(priorDraftAttempts, pending,
             proof?.outcome === 'committed' ? 'confirmed' : 'recovery') : priorDraftAttempts;
@@ -138,13 +132,11 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
         const draftAttempts = before && before.recoveryGeneration !== scope.recoveryGeneration && settledAttempts
             ? { ...settledAttempts, archiveId: newOnlineAttemptId() } : settledAttempts;
         const sessionReplaced = !!before && before.sessionWitness !== scope.sessionWitness;
-        if (sessionReplaced && (!pending || proof)) {
+        if (sessionReplaced) {
             await discardUnsentDraftsOfReplacedSession({
                 owner: scope.owner,
                 consentRevision: scope.consentRevision,
                 permitted: () => { checkCurrent(scope); return true; },
-                dropAttemptId: proof?.outcome === 'committed' ? null : pending?.batch.batchId ?? null,
-                keepAttemptId: proof?.outcome === 'committed' ? pending?.batch.batchId ?? null : null,
             });
         }
         await updateArchiveRecord<unknown>(scope.owner, currentRaw => {
@@ -156,8 +148,7 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
                 sessionWitness: scope.sessionWitness, fenceEpoch: scope.fenceEpoch, consentRevision: scope.consentRevision,
                 recoveryGeneration: scope.recoveryGeneration,
                 revision: before ? before.revision + 1 : 0, serverRevision: snapshot.revision,
-                documents: snapshot.documents, draftAttempts, ...(recovery.length ? { recovery } : {}),
-                ...(recoveryResolutions ? { recoveryResolutions } : {}),
+                documents: snapshot.documents, draftAttempts, ...(unsent ? { unsent } : {}),
                 ...(before?.guestImport ? { guestImport: before.guestImport } : {}),
                 ...(closedWorkoutIds.length ? { closedWorkoutIds } : {}),
             }, scope.owner);
@@ -170,11 +161,10 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
 export async function readOnlineFitnessSnapshot(scope: Scope, legalConsent: LegalConsent, catalog: CachedGlobalCatalog) {
     checkOnline(scope);
     const archive = await readOnlineLocalArchive(scope);
-    if (!sameScope(archive, scope) || archive.pending) fail();
+    if (!sameScope(archive, scope) || archive.pending || archive.unsent) fail();
     const data = onlineBusiness(archive, legalConsent, catalog);
     checkOnline(scope);
-    const recoveryCount = recoveryPreviews(archive, data, catalog).filter(source => source.units.length > 0).length;
-    return { data, revision: archive.serverRevision, recoveryCount };
+    return { data, revision: archive.serverRevision };
 }
 
 /** Prepare an already switched Protocol 4 owner. The guest lifecycle lock
@@ -236,14 +226,21 @@ export async function prepareOnlineFitnessArchive(
             return refreshOnlineLocalArchive(scope, accountKey, transport, validateSnapshot);
         });
     }
-    if (refreshed === 'pending') {
-        // Refresh can report pending only after an exact, retryable receipt
-        // observation. Reconcile under the save lock; another tab may have
-        // finished it meanwhile. Never create a replacement semantic intent.
-        const outcome = await resumeOnlineLocalSave(scope, accountKey, transport);
-        if (outcome === 'pending') return { kind: 'pending' as const };
+    // Each round either finishes the interrupted save or meets a newer server
+    // state; another device cannot keep advancing it while this session is active.
+    for (let round = 0; ; round++) {
+        if (refreshed === 'pending') {
+            // Refresh can report pending only after an exact, retryable receipt
+            // observation. Reconcile under the save lock; another tab may have
+            // finished it meanwhile. Never create a replacement semantic intent.
+            if (await resumeOnlineLocalSave(scope, accountKey, transport) === 'pending') return { kind: 'pending' as const };
+        } else {
+            const outcome = await deliverUnsentSave(scope, legalConsent, catalog, accountKey, transport);
+            if (outcome === 'pending') return { kind: 'pending' as const };
+            if (outcome === 'idle' || outcome === 'unchanged' || outcome === 'acknowledged') break;
+        }
+        if (round >= 3) return { kind: 'pending' as const };
         refreshed = await refreshOnlineLocalArchive(scope, accountKey, transport, validateSnapshot);
-        if (refreshed === 'pending') return { kind: 'pending' as const };
     }
     const snapshot = await readOnlineFitnessSnapshot(scope, legalConsent, catalog);
     return { kind: 'ready' as const, snapshot };

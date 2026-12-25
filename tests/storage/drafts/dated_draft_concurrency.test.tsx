@@ -6,7 +6,7 @@ import { storageOwner } from '../../../src/lib/sync/session';
 import { deviceKey, protectedDeviceKey } from '../../../src/lib/sync/deviceStorage';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { readFencedDatedDraftImage, writeFencedDatedDraft } from '../../../src/lib/sync/datedDraftEpoch';
-import { createDatedWriterIntentName, inspectDatedRecoveryEvidence, readDatedWriterEvidence, writeDatedWriterIntent } from '../../../src/lib/sync/datedDraftWriterIntent';
+import { createDatedWriterIntentName, readDatedWriterEvidence, writeDatedWriterIntent } from '../../../src/lib/sync/datedDraftWriterIntent';
 import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
 import type { SyncResult } from '../../../src/types';
 import { installDatedDraftFixtures, storeItem } from './datedDraftFixtures';
@@ -90,9 +90,6 @@ it('retains two full writer values even if the shared canonical record is forcib
     expect(readFencedDatedDraftImage(name, owner).values?.sleepHours).toBe('08:00');
     expect(readDatedWriterEvidence(owner, name).map(x => x.values.sleepHours).sort())
         .toEqual(['07:00', '08:00']);
-    const inspected = inspectDatedRecoveryEvidence(owner);
-    expect(inspected).toHaveLength(2);
-    expect(inspected.map(x => JSON.parse(x.value).sleepHours).sort()).toEqual(['07:00', '08:00']);
     const names = [a, b, name];
     expect(names.every(x => localStorage.getItem(protectedDeviceKey(x, owner))?.startsWith('tlb-sealed:v1:'))).toBe(true);
     expect(names.every(x => localStorage.getItem(deviceKey(x, owner)) === null)).toBe(true);

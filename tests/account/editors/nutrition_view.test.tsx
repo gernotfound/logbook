@@ -19,12 +19,12 @@ function setup(tab: Tab, { food = null, portion = null, supplements = {}, submit
     food?: unknown; portion?: unknown; supplements?: Record<string, unknown>; submitted?: boolean; foodFailures?: number; data?: Partial<UserData>;
 } = {}) {
     const foodDraft = { ...deviceDraft({ active: food, submitted }), start: vi.fn(() => food), matchesBasis: () => true, discardPristine: () => false };
-    const portionDraft = { ...deviceDraft({ active: portion, submitted }), start: vi.fn(), matchesBasis: () => true, discardPristine: () => false };
+    const portionDraft = { ...deviceDraft({ active: portion, submitted }), start: vi.fn(), discardPristine: () => false };
     const record = { form: null, intakes: [], submitted, ...supplements };
     const supplementDraft = {
         ...deviceDraft(record),
         discardIntake: vi.fn(() => ({ ...record, intakes: [] })), discardForm: vi.fn(() => ({ ...record, form: null })),
-        startForm: vi.fn(() => record),
+        startForm: vi.fn(() => record), closePristineForm: vi.fn(() => record),
     };
     const open = {
         openCustomFoodDraft: vi.fn(async () => {
@@ -73,19 +73,6 @@ describe('account nutrition view', () => {
         expect(portionDraft.discard).toHaveBeenCalledOnce();
     });
 
-    it('offers no edit for a portion or a food whose save must be verified', async () => {
-        setup('meals', {
-            submitted: true,
-            portion: { date: TODAY, basis: rice, values: { quantity: '150', meal: 'Pranzo' } },
-            food: { location: 'meals', basis: null, id: 'f1', values: emptyCustomFoodDraft() },
-        });
-        expect(await screen.findByText('Salvataggio porzione da verificare. Bozza conservata.')).toBeDefined();
-        expect(screen.getByText('Salvataggio alimento da verificare. Bozza conservata.')).toBeDefined();
-        for (const name of ['Elimina bozza porzione', 'Elimina bozza locale', 'Riprendi bozza alimento']) {
-            expect(screen.queryByRole('button', { name })).toBeNull();
-        }
-    });
-
     it('finds a food draft again from the other tab', async () => {
         const { foodDraft } = setup('archive', {
             food: { location: 'meals', basis: null, id: 'f1', values: { ...emptyCustomFoodDraft(), name: 'Pane' } },
@@ -108,17 +95,35 @@ describe('account nutrition view', () => {
         expect(supplementDraft.discardIntake).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'b' }));
     });
 
-    it('locks supplement drafts whose save must be verified', async () => {
-        setup('supplements', { submitted: true, supplements: { intakes: [{ id: 'a', date: TODAY, basis: creatine, amount: '5' }] } });
-        expect(await screen.findByText('Salvataggio integratore da verificare. Bozze conservate.')).toBeDefined();
-        expect(screen.queryByRole('button', { name: 'Elimina bozza quantità' })).toBeNull();
-    });
-
     it('opens the chosen day of the history in the diary', async () => {
         const { onSelectMeals, go } = setup('history', { data: { nutrition: { '2026-01-10': dayOf('2026-01-10', { kcal: 350, meals: [rice] }) } } });
         fireEvent.click(button(/Apri il diario del/));
         expect(onSelectMeals).toHaveBeenCalledOnce();
         go('meals');
         expect((await screen.findAllByText('Riso')).length).toBeGreaterThan(0);
+    });
+
+    it('keeps a supplement form that was closed, and offers it again', async () => {
+        const form = { basis: null, values: { name: 'Magnesio', unit: 'mg', targetDosage: '', defaultPortion: '' } };
+        const { supplementDraft } = setup('supplements', { supplements: { form } });
+        expect(await screen.findByText('Bozza integratore cifrata conservata su questo dispositivo.')).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Riprendi scheda' })).toBeNull();
+        await act(async () => { fireEvent.click(button('Annulla')); });
+        expect(screen.queryByLabelText('Nome integratore')).toBeNull();
+        await act(async () => { fireEvent.click(button('Riprendi scheda')); });
+        expect(screen.getByLabelText<HTMLInputElement>('Nome integratore').value).toBe('Magnesio');
+        await act(async () => { fireEvent.click(button('Elimina bozza scheda')); });
+        expect(supplementDraft.discardForm).toHaveBeenCalledOnce();
+    });
+
+    it('starts a new food from the archive, and sends an archived food to the diary form', async () => {
+        const pasta = { id: 'c1', name: 'Pasta di casa', kcal: 350, carbs: 70, pro: 12, fat: 2, isCustom: true };
+        const { foodDraft } = setup('archive', { data: { customFoods: [pasta] } });
+        const create = await screen.findByRole('button', { name: 'Crea alimento' });
+        await act(async () => { fireEvent.click(create); });
+        expect(foodDraft.start).toHaveBeenLastCalledWith('archive', undefined);
+        fireEvent.click(button('Opzioni'));
+        await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: /Modifica/ })); });
+        expect(foodDraft.start).toHaveBeenLastCalledWith('meals', 'c1');
     });
 });

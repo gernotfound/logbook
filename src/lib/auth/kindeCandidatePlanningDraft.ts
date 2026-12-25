@@ -116,7 +116,7 @@ export async function openKindeCandidatePlanningDraft(scope: KindeDraftScope, da
                     const active = device.editable();
                     device.persist({ ...observed, values: valuesSchema.parse(values), dirty: true, retained: active.retained });
                 },
-                matchesBasis, reviewRecovery: () => reviewPlanning(device.editable(), data), discard: device.discard, close: device.close,
+                reviewRecovery: () => reviewPlanning(device.editable(), data), discard: device.discard, close: device.close,
             },
             prepare: current => prepare(current),
             prepareRecovery: (current, selection) => prepare(current, selection),

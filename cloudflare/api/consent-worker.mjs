@@ -51,13 +51,15 @@ async function trustedClaims(request, env, route) {
   return { ...claims, recoveryGeneration };
 }
 
-async function readConsent(db, claims, { forWithdrawal = false, includeSessionExpiry = false } = {}) {
+async function readConsent(db, claims, env, { forWithdrawal = false, includeSessionExpiry = false } = {}) {
   if (typeof db.withSession !== 'function') throw new Error('missing-primary-session');
   // The identity read must also be session-current after the private gate:
   // revocation can happen between the two Workers' D1 reads.
   const row = await db.withSession('first-primary').prepare(`
     SELECT p.uid AS uid, s.status, s.consent_revision, s.fence_epoch, state.revision AS sync_revision,
       a.privacy_version, a.terms_version, a.accepted_at_ms, a.over_18_confirmed,
+      l.privacy_version AS renewed_privacy_version, l.terms_version AS renewed_terms_version,
+      l.accepted_at_ms AS renewed_at_ms,
       t.idle_expires_at_ms AS session_expires_at_ms,
       s.erased_before_revision, ${D1_NOW_MS} AS observed_at_ms,
       CASE WHEN s.status = 'withdrawn' AND s.consent_revision % 2 = 0
@@ -70,12 +72,15 @@ async function readConsent(db, claims, { forWithdrawal = false, includeSessionEx
       OR a.consent_revision = CASE WHEN s.status = 'withdrawn'
         AND s.erased_before_revision = s.consent_revision THEN s.consent_revision - 1
         ELSE s.consent_revision END)
+    LEFT JOIN health_legal_renewals l ON l.uid = a.uid AND l.consent_revision = a.consent_revision
+      AND l.privacy_version = ? AND l.terms_version = ?
     WHERE p.uid = ? AND p.status = 'active' AND p.auth_epoch = ?
       AND t.token_hash = ? AND t.auth_epoch = p.auth_epoch
       AND t.revoked_at_ms IS NULL
       AND t.issued_at_ms <= ${D1_NOW_MS} AND t.idle_expires_at_ms > ${D1_NOW_MS}
       AND t.absolute_expires_at_ms > ${D1_NOW_MS}
-  `).bind(claims.uid, claims.fenceEpoch, claims.sessionHash).first();
+  `).bind(env.CONSENT_PRIVACY_VERSION ?? null, env.CONSENT_TERMS_VERSION ?? null,
+    claims.uid, claims.fenceEpoch, claims.sessionHash).first();
   if (!row || row.uid !== claims.uid || !Number.isSafeInteger(row.observed_at_ms)
     || row.observed_at_ms <= 0) throw new Error('identity-changed');
   if (row.status === null) {
@@ -113,6 +118,10 @@ async function readConsent(db, claims, { forWithdrawal = false, includeSessionEx
     // An active account missing an authenticated acceptance is not writable.
     throw new Error('missing-consent-proof');
   }
+  if (row.renewed_at_ms !== null && (!Number.isSafeInteger(row.renewed_at_ms)
+    || row.renewed_at_ms < row.accepted_at_ms || row.renewed_at_ms > row.observed_at_ms)) {
+    throw new Error('invalid-legal-renewal');
+  }
   return {
     uid: row.uid, status: row.status, revision: row.consent_revision, fenceEpoch: row.fence_epoch,
     ...(row.status === 'active' ? {
@@ -120,6 +129,12 @@ async function readConsent(db, claims, { forWithdrawal = false, includeSessionEx
       observedAtMs: row.observed_at_ms,
       privacyVersion: row.privacy_version,
       termsVersion: row.terms_version,
+      // The first acceptance above stays the witness of the encrypted archive.
+      // A later acceptance of the current texts is a proof of its own.
+      ...(row.renewed_at_ms !== null ? { legalRenewal: {
+        acceptedAt: new Date(row.renewed_at_ms).toISOString(),
+        privacyVersion: row.renewed_privacy_version, termsVersion: row.renewed_terms_version,
+      } } : {}),
       ...(includeSessionExpiry ? { sessionExpiresAtMs: row.session_expires_at_ms } : {}),
     } : {}),
   };
@@ -134,8 +149,8 @@ function independentDb(env) {
 }
 
 function sameLegalVersions(result, env) {
-  return result.privacyVersion === env.CONSENT_PRIVACY_VERSION
-    && result.termsVersion === env.CONSENT_TERMS_VERSION;
+  const { privacyVersion, termsVersion } = result.legalRenewal ?? result;
+  return privacyVersion === env.CONSENT_PRIVACY_VERSION && termsVersion === env.CONSENT_TERMS_VERSION;
 }
 
 function activeSubject(result) {
@@ -156,7 +171,9 @@ async function confirmActiveConsent(env, claims, result, includeSessionExpiry = 
   } catch (error) {
     // Only a current, verified request with CSRF can reconcile the existing
     // acceptance. Never enroll a missing floor from an application snapshot.
-    if (!claims.emailVerified || !claims.csrfVerified || !sameLegalVersions(result, env)) throw error;
+    // An acceptance of earlier texts is reconciled too: it grants nothing by
+    // itself, and otherwise neither the status nor a renewal could ever succeed.
+    if (!claims.emailVerified || !claims.csrfVerified) throw error;
     if (result.revision === 1) {
       await recordVerifiedInitialConsent(env.DB, recovery, result.uid, { requireOpen: true, expectedRecoveryGeneration: generation });
     } else {
@@ -165,10 +182,11 @@ async function confirmActiveConsent(env, claims, result, includeSessionExpiry = 
       await recordVerifiedRenewedConsent(env.DB, recovery, result.uid, generation);
     }
   }
-  const readback = await readConsent(env.DB, claims, { includeSessionExpiry });
+  const readback = await readConsent(env.DB, claims, env, { includeSessionExpiry });
   if (readback.status !== 'active' || readback.revision !== result.revision
     || readback.fenceEpoch !== result.fenceEpoch || readback.acceptedAt !== result.acceptedAt
-    || readback.privacyVersion !== result.privacyVersion || readback.termsVersion !== result.termsVersion) {
+    || readback.privacyVersion !== result.privacyVersion || readback.termsVersion !== result.termsVersion
+    || readback.legalRenewal?.acceptedAt !== result.legalRenewal?.acceptedAt) {
     throw new Error('ambiguous-consent');
   }
   await requireIndependentOwnerFence(recovery, subject, 'fitness', generation);
@@ -308,12 +326,15 @@ async function queueWithdrawal(db, claims, subjectFenceEpoch) {
   }
 }
 
-function validAcceptance(body, env, renewed = false) {
+function validAcceptance(body, env, route) {
   if (!body || typeof body !== 'object' || Array.isArray(body)
     || Object.keys(body).sort().join(',') !== 'acceptance,action,expectedRevision'
-    || (renewed ? body.action !== 'accept-new' || !Number.isSafeInteger(body.expectedRevision)
-      || body.expectedRevision < 2 || body.expectedRevision >= Number.MAX_SAFE_INTEGER || body.expectedRevision % 2 !== 0
-      : body.action !== 'accept-initial' || body.expectedRevision !== 0)
+    || !Number.isSafeInteger(body.expectedRevision) || body.expectedRevision >= Number.MAX_SAFE_INTEGER
+    || !(route === '/v1/consent/reaccept'
+      ? body.action === 'accept-new' && body.expectedRevision >= 2 && body.expectedRevision % 2 === 0
+      : route === '/v1/consent/renew'
+        ? body.action === 'accept-legal-update' && body.expectedRevision >= 1 && body.expectedRevision % 2 === 1
+        : body.action === 'accept-initial' && body.expectedRevision === 0)
     || !body.acceptance || typeof body.acceptance !== 'object'
     || Array.isArray(body.acceptance)
     || Object.keys(body.acceptance).sort().join(',')
@@ -357,11 +378,39 @@ async function acceptInitial(db, claims, env, generation) {
     // A transaction with a lost write response may already be committed.
     // Reconcile only the immutable proof for this still-current session.
   }
-  const result = await readConsent(db, claims);
+  const result = await readConsent(db, claims, env);
   if (result.status !== 'active' || result.revision !== 1
     || result.fenceEpoch !== claims.fenceEpoch
     || !sameLegalVersions(result, env)) {
     throw new Error('ambiguous-consent');
+  }
+  return await confirmActiveConsent(env, claims, result, false, generation);
+}
+
+/** New legal texts under an active consent. Nothing is erased and nothing is
+ * rewritten: the generation, session, archive and keys stay the same. */
+async function renewLegal(db, claims, env, current, generation) {
+  try {
+    await db.prepare(`
+      INSERT INTO health_legal_renewals
+        (uid,consent_revision,privacy_version,terms_version,accepted_at_ms,over_18_confirmed)
+      SELECT s.uid,s.consent_revision,?,?,${D1_NOW_MS},1
+      FROM sync_subjects s JOIN auth_principals p ON p.uid = s.uid
+      JOIN auth_sessions t ON t.uid = p.uid
+      WHERE s.uid = ? AND s.status = 'active' AND s.consent_revision = ? AND s.fence_epoch = p.auth_epoch
+        AND p.status = 'active' AND p.auth_epoch = ?
+        AND t.token_hash = ? AND t.auth_epoch = p.auth_epoch AND t.revoked_at_ms IS NULL
+        AND t.issued_at_ms <= ${D1_NOW_MS} AND t.idle_expires_at_ms > ${D1_NOW_MS}
+        AND t.absolute_expires_at_ms > ${D1_NOW_MS}
+    `).bind(env.CONSENT_PRIVACY_VERSION, env.CONSENT_TERMS_VERSION,
+      claims.uid, current.revision, claims.fenceEpoch, claims.sessionHash).run();
+  } catch {
+    // The row may be committed even without an answer. Only the readback counts.
+  }
+  const result = await readConsent(db, claims, env);
+  if (result.status !== 'active' || result.revision !== current.revision
+    || result.fenceEpoch !== claims.fenceEpoch || !sameLegalVersions(result, env)) {
+    throw new Error('ambiguous-legal-renewal');
   }
   return await confirmActiveConsent(env, claims, result, false, generation);
 }
@@ -373,8 +422,9 @@ export default {
       const statusRoute = url.pathname === '/v1/consent/status';
       const acceptRoute = url.pathname === '/v1/consent/initial';
       const reacceptRoute = url.pathname === '/v1/consent/reaccept';
+      const renewRoute = url.pathname === '/v1/consent/renew';
       const withdrawRoute = url.pathname === '/v1/consent/withdraw';
-      if (request.method !== 'POST' || (!statusRoute && !acceptRoute && !reacceptRoute && !withdrawRoute) || url.search !== '') {
+      if (request.method !== 'POST' || (!statusRoute && !acceptRoute && !reacceptRoute && !renewRoute && !withdrawRoute) || url.search !== '') {
         return json({ error: 'not-found' }, 404);
       }
       if (typeof env.API_ORIGIN !== 'string' || !/^https:\/\/[^/]+$/.test(env.API_ORIGIN)
@@ -398,10 +448,11 @@ export default {
         return json({ error: 'invalid-body' }, 400);
       }
       let body;
-      if (acceptRoute || reacceptRoute || withdrawRoute) {
+      const acceptsLegal = acceptRoute || reacceptRoute || renewRoute;
+      if (acceptsLegal || withdrawRoute) {
         try { body = await boundedJson(request, candidateApiRoutePolicy(url.pathname)?.maxBodyBytes); }
         catch { return json({ error: 'invalid-body' }, 400); }
-        if ((acceptRoute || reacceptRoute) && !validAcceptance(body, env, reacceptRoute)) {
+        if (acceptsLegal && !validAcceptance(body, env, url.pathname)) {
           return json({ error: 'invalid-acceptance' }, 400);
         }
         if (withdrawRoute && !validWithdrawal(body)) {
@@ -412,7 +463,7 @@ export default {
       if (!claims) return json({ error: 'unavailable' }, 503);
       if (claims.errorStatus) return json({ error: 'unauthorized' }, claims.errorStatus);
       if (statusRoute) {
-        const result = await readConsent(env.DB, claims);
+        const result = await readConsent(env.DB, claims, env);
         if (result.revision !== claims.healthConsentRevision) throw new Error('identity-changed');
         if (result.status === 'withdrawn' && result.revision % 2 === 1) {
           // A lost withdrawal response can be reconciled read-only only if
@@ -430,7 +481,7 @@ export default {
           const subject = { uid: result.uid, status: result.status, consentRevision: result.revision,
             fenceEpoch: result.fenceEpoch, erasedBeforeRevision: result.revision };
           const generation = await requireIndependentOwnerFence(recovery, subject, 'terminal', claims.recoveryGeneration);
-          const current = await readConsent(env.DB, claims);
+          const current = await readConsent(env.DB, claims, env);
           if (current.status !== result.status || current.revision !== result.revision
             || current.fenceEpoch !== result.fenceEpoch) throw new Error('unproven-terminal-status');
           await requireIndependentOwnerFence(recovery, subject, 'terminal', generation);
@@ -463,7 +514,7 @@ export default {
         }
         const recovery = independentDb(env);
         const generation = await readOpenRecoveryGeneration(recovery, claims.recoveryGeneration);
-        const state = await readConsent(env.DB, claims, { forWithdrawal: true });
+        const state = await readConsent(env.DB, claims, env, { forWithdrawal: true });
         if (state.revision !== body.expectedRevision || !['active','withdrawn'].includes(state.status)) {
           return json({ error: 'consent-conflict' }, 409);
         }
@@ -487,7 +538,17 @@ export default {
           fenceEpoch: claims.fenceEpoch, deletionStatus });
       }
       await requireCandidatePilotOperation(request, env, url.pathname);
-      const current = await readConsent(env.DB, claims);
+      const current = await readConsent(env.DB, claims, env);
+      if (renewRoute) {
+        if (current.status !== 'active' || current.revision !== body.expectedRevision
+          || claims.healthConsentRevision !== current.revision) return json({ error: 'consent-conflict' }, 409);
+        const recovery = independentDb(env);
+        const generation = await readOpenRecoveryGeneration(recovery, claims.recoveryGeneration);
+        // An armed withdrawal or erasure wins over a new acceptance.
+        await requireIndependentOwnerFence(recovery, activeSubject(current), 'fitness', generation);
+        await requireCandidatePilotOperation(request, env, url.pathname);
+        return json(sameLegalVersions(current, env) ? current : await renewLegal(env.DB, claims, env, current, generation));
+      }
       if (reacceptRoute) {
         if (current.status !== 'withdrawn' || current.revision !== body.expectedRevision
           || claims.healthConsentRevision !== current.revision) return json({ error: 'consent-conflict' }, 409);

@@ -1,7 +1,6 @@
 import type { ChangeEvent } from 'react';
 import { Archive, FileSpreadsheet, Share2, Upload } from 'lucide-react';
 import { ExportSelector, type ExportSelection, type ExportSelectorItem } from '../ExportSelector';
-import { BufferedRecoveryInspector } from './BufferedRecoveryInspector';
 
 const EMPTY_EXPORT_ITEMS: ExportSelectorItem[] = [];
 type ExportShareOptions = { exportLibrary?: boolean | string[]; exportRoutines?: boolean | string[]; exportTrainingCycles?: boolean | string[]; };
@@ -48,7 +47,6 @@ export function ExportSettingsTab(props: ExportSettingsTabProps) {
                     <button type="button" className="btn" onClick={onExportBackup} disabled={exportingData}><Archive size={18} aria-hidden="true" /> {exportingData ? 'Preparazione backup…' : 'Backup JSON'}</button>
                 </div>
             </div>
-            <BufferedRecoveryInspector />
             <div className="settings-detail-card">
                 <h2><FileSpreadsheet size={20} aria-hidden="true" /> Esportazione CSV</h2>
                 <p className="settings-help">Crea file tabellari dai dati attualmente caricati su questo dispositivo. Il CSV è pensato per analisi in un foglio di calcolo e non sostituisce il Backup JSON completo del cloud.</p>

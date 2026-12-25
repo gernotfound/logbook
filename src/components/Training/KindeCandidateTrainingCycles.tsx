@@ -93,17 +93,13 @@ export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: 
     );
 
     if (editor) {
-        const { cycle, values, submitted } = editor.draft.initial;
-        const status = submitted
-            ? 'Salvataggio già tentato. Verifica l’archivio prima di eliminare la bozza.'
-            : undefined;
+        const { cycle, values } = editor.draft.initial;
         return <section className="planning-page" aria-label="Cicli di allenamento account">
             <CycleEditor initialCycle={cycle} routines={routines} library={library}
                 hasRecordedSessions={cycle !== null && (history.some(session => session.cycleId === cycle.id) || activeWorkout?.cycleId === cycle.id)}
-                onCancel={close} onDiscardDraft={() => { void discard(); }} draftStatus={status}
+                onCancel={close} onDiscardDraft={() => { void discard(); }}
                 draft={{
                     values,
-                    canEdit: !status,
                     write: next => {
                         if (pending.current || !editor.isCurrent()) throw new Error('Sessione ciclo non verificabile.');
                         editor.draft.write(next);
@@ -112,10 +108,7 @@ export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: 
                         if (pending.current || !editor.isCurrent()) throw new Error('Sessione ciclo non verificabile.');
                         pending.current = true;
                         try {
-                            const saved = await realm.saveCycleDraft(editor.draft);
-                            if (saved.outcome.kind !== 'local-pending' && !saved.draftCleared && editor.isCurrent()) {
-                                await showAlert('Ciclo salvato. Verifica la copia di recupero sul dispositivo.');
-                            }
+                            await realm.saveCycleDraft(editor.draft);
                             setEditor(null);
                         } finally { pending.current = false; }
                     },

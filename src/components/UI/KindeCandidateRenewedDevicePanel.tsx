@@ -9,7 +9,7 @@ export function KindeCandidateRenewedDevicePanel({ session }: { session: Session
     return <section aria-label="Preparazione nuovo archivio">
         <h2>Prepara questo dispositivo</h2>
         <p>Il nuovo consenso è verificato. Per utilizzare il nuovo archivio occorre rimuovere eventuali dati sanitari, bozze e modifiche non sincronizzate della generazione precedente presenti su questo dispositivo. L’archivio cloud corrente non verrà cancellato.</p>
-        <label><input type="checkbox" checked={confirmed} disabled={session.busy}
+        <label className="auth-registration-adult"><input type="checkbox" checked={confirmed} disabled={session.busy}
             onChange={event => setConfirmed(event.target.checked)} /> Confermo la rimozione dei dati sanitari locali precedenti.</label>
         <button type="button" className="btn btn-primary" disabled={!confirmed || session.busy}
             onClick={() => {

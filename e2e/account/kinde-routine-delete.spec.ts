@@ -35,7 +35,7 @@ test('Kinde routine deletion requires confirmation and survives reload before it
         const confirmed = await requestDeletion();
         await confirmed.getByRole('button', { name: 'Conferma' }).click();
         await expect.poll(() => firstCommitStatuses, { timeout: 20_000 }).toEqual([429]);
-        await expect(first.getByRole('button', { name: 'Verifica salvataggio' })).toBeVisible();
+        await expect(first.getByRole('button', { name: 'Riprova' })).toBeVisible();
         await expect(library).toHaveCount(0);
         expect(receipts()).toBe(initialReceipts);
         const prior = await second.evaluate(async () =>

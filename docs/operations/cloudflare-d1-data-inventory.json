@@ -89,6 +89,14 @@
       "Separate immutable acceptance per consent generation: versions, time, adult confirmation; later generations additionally bind activation epoch and Recovery generation. No health payload. Legal retention review separate.",
       "Never treat restored proof as active consent without independent floor."
     ],
+    "health_legal_renewals": [
+      "uid",
+      "consent-proof",
+      "retain-proof",
+      "retain-proof",
+      "Separate immutable acceptance of new legal texts inside an active consent generation: versions, time, adult confirmation. The first acceptance is never rewritten. No health payload. Legal retention review separate.",
+      "Never treat restored proof as active consent without independent floor."
+    ],
     "health_erasure_jobs": [
       "uid",
       "erasure-proof",
@@ -424,6 +432,14 @@
         "terms_version",
         "uid"
       ],
+      "health_legal_renewals": [
+        "accepted_at_ms",
+        "consent_revision",
+        "over_18_confirmed",
+        "privacy_version",
+        "terms_version",
+        "uid"
+      ],
       "health_erasure_jobs": [
         "completed_at_ms",
         "consent_revision",
@@ -699,6 +715,10 @@
         "RESTRICT"
       ],
       "health_consent_acceptances": [
+        "sync_subjects",
+        "RESTRICT"
+      ],
+      "health_legal_renewals": [
         "sync_subjects",
         "RESTRICT"
       ],

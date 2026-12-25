@@ -28,4 +28,15 @@ describe('owner-bound UI mount', () => {
     expect(await screen.findByRole('heading', { name: 'Impostazioni' })).toBeDefined();
     expect(window.location.search).toBe('');
   });
+
+  it('closes the diary as soon as the health consent is withdrawn in another tab', async () => {
+    const key = 'logbook:v2:guest:health-consent-withdrawal';
+    useAppStore.setState({ userData: data(), dataOwner: 'guest' });
+    render(<AuthContext.Provider value={{ ...defaultAuthContext, isGuest: true }}><App /></AuthContext.Provider>);
+    expect(await screen.findByRole('navigation')).toBeDefined();
+    localStorage.setItem(key, 'withdrawn');
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key, newValue: 'withdrawn' })); });
+    expect(await screen.findByRole('heading', { name: 'Accesso a TheLogBook sospeso' })).toBeDefined();
+    expect(screen.queryByRole('navigation')).toBeNull();
+  });
 });

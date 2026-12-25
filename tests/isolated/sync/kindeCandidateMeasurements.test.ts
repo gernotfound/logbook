@@ -11,7 +11,6 @@ import api from '../../../cloudflare/api/worker.mjs';
 import kinde from '../../../cloudflare/auth/kinde-http-worker.mjs';
 import { routeCandidateFirstPartyApi } from '../../../cloudflare/first-party-api-candidate.mjs';
 import { createCloudKeyHttpFixture, ORIGIN } from '../../cloudflare/cloud-key-http-fixture.mjs';
-import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
 import { isVaultUnlocked, lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
@@ -142,7 +141,7 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
         } finally { fixture.close(); }
     });
 
-    it('rejects a stale measurement after another account view edits its day, preserving other day fields and ciphertext', async () => {
+    it('saves the last written measurement and keeps the different values another view saved', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
             await fixture.consent(uid);
@@ -154,13 +153,14 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
             const second = await openKindeOnlineFitnessRealm({ ...client, expected });
             const draft = await first.openMeasurementDraft(DATE);
             draft.write({ ...draft.initial.values, weight: '73' });
-            const sealed = localStorage.getItem(slot);
-            await second.submit({ type: 'nutrition-day.patch', date: DATE, patch: { weight: 76 } });
-            await expect(first.saveMeasurementDraft(draft)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
-            expect(localStorage.getItem(slot)).toBe(sealed);
-            expect(fixture.count('online_sync_receipts', uid)).toBe(2);
+            await second.submit({ type: 'nutrition-day.patch', date: DATE, patch: { weight: 76, chest: 101 } });
+            await expect(first.saveMeasurementDraft(draft)).resolves.toMatchObject({
+                outcome: { kind: 'cloud-acknowledged' }, draftCleared: true,
+            });
+            expect(localStorage.getItem(slot)).toBeNull();
+            expect(fixture.count('online_sync_receipts', uid)).toBe(3);
             expect((await first.refresh()).data.nutrition?.[DATE]).toMatchObject({
-                weight: 76, sleepHours: '07:30', waist: 88,
+                weight: 73, chest: 101, sleepHours: '07:30', waist: 88,
             });
             first.close();
             second.close();
@@ -212,7 +212,7 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
         } finally { fixture.close(); }
     });
 
-    it('rejects a profile change before commit even with BF disabled, preserving the female hip measurement draft', async () => {
+    it('saves a measurement beside a profile change made by another view', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
             await fixture.consent(uid);
@@ -222,12 +222,15 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
             const second = await openKindeOnlineFitnessRealm({ ...client, expected });
             const draft = await first.openMeasurementDraft(DATE);
             draft.write({ ...draft.initial.values, weight: '65', hip: '94', calculateBf: false });
-            const sealed = localStorage.getItem(slot);
             await second.submit({ type: 'profile.patch', patch: { height: '180', gender: 'M' } });
-            await expect(first.saveMeasurementDraft(draft)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
-            expect(localStorage.getItem(slot)).toBe(sealed);
-            expect(fixture.count('online_sync_receipts', uid)).toBe(2);
-            expect((await first.refresh()).data.nutrition?.[DATE]).toBeUndefined();
+            await expect(first.saveMeasurementDraft(draft)).resolves.toMatchObject({
+                outcome: { kind: 'cloud-acknowledged' }, draftCleared: true,
+            });
+            expect(localStorage.getItem(slot)).toBeNull();
+            expect(fixture.count('online_sync_receipts', uid)).toBe(3);
+            const { data } = await first.refresh();
+            expect(data.nutrition?.[DATE]).toMatchObject({ weight: 65, hip: 94 });
+            expect(data.profile).toMatchObject({ height: '180', gender: 'M' });
             first.close();
             second.close();
         } finally { fixture.close(); }

@@ -9,6 +9,21 @@ export function withSafariCIWorkers(args, isCI) {
   return [...args, '--workers=3'];
 }
 
+// Share of the listed tests that each of the four CI shards runs. An equal count
+// put most of the long account journeys in the first shard. Playwright always
+// assigns every test once whatever the weights: they change the duration only.
+const SHARD_WEIGHTS = {
+  chromium: '31:44:29:49',
+  'mobile-safari': '20:19:38:38',
+};
+
+/** Playwright reads the weights from its environment, for --list and for the run alike. */
+export function e2eShardEnvironment(args) {
+  const project = args.find(arg => arg.startsWith('--project='))?.slice('--project='.length);
+  return project in SHARD_WEIGHTS && args.some(arg => /^--shard=[1-4]\/4$/.test(arg))
+    ? { PWTEST_SHARD_WEIGHTS: SHARD_WEIGHTS[project] } : {};
+}
+
 /**
  * Playwright fullyParallel can move a PWA journey between shards as tests are
  * added. The runner passes the actual --list selection and only builds the
@@ -32,5 +47,5 @@ export function needsOnlinePwaBuild(listing) {
   const discovered = listing.split(/\r?\n/).filter(line => /^\s*\[(?:chromium|mobile-safari)\]\s+›\s+/.test(line));
   if (!discovered.length) throw new Error('Playwright --list did not report any recognized test identities');
   return discovered.some(line =>
-    /^\s*\[(?:chromium|mobile-safari)\]\s+›\s+(?:e2e[\\/])?pwa[\\/]kinde-online-pwa-upgrade\.spec\.ts:\d+:\d+\s+›\s+/.test(line));
+    /^\s*\[(?:chromium|mobile-safari)\]\s+›\s+(?:e2e[\\/])?pwa[\\/](?:kinde-online-pwa-upgrade|kinde-workout-offline)\.spec\.ts:\d+:\d+\s+›\s+/.test(line));
 }

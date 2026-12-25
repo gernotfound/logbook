@@ -1,9 +1,9 @@
 import equal from 'fast-deep-equal';
 import {
-    captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
+    captureKindeCandidateSessionFence, KindeCandidateBoundaryError, KindeCandidateIncompleteBodyError,
     readPinnedKindeFitnessAccess, type KindeCandidateAccess,
 } from './kindeCandidateClient';
-import { isKindeSessionDeadlineCurrent, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
+import { isKindeSessionDeadlineCurrent, kindeServerNow, type KindeSessionDeadline } from './kindeCandidateSessionDeadline';
 import { getCachedCatalog } from '../catalog/catalogService';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountKeyCandidate';
@@ -15,19 +15,19 @@ import { assertGuestKindeSourceCiphertextUnchanged, assertGuestKindeTransferredS
 import { createGuestKindeD1ReadFence } from './kindeCandidateGuestTransferD1ReadFence';
 import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransferPreflight';
 import {
-    captureOnlineLocalSession, parseOnlineRecoveryArchive, type OnlineSessionScope,
+    captureOnlineLocalSession, OnlineDeliveryUnavailableError, parseOnlineRecoveryArchive, type OnlineSessionScope,
 } from '../sync/onlineSessionLocal';
 import { prepareOnlineFitnessArchive, readOnlineFitnessSnapshot } from '../sync/onlineSessionRefresh';
 import {
-    submitOnlineDomainOperations, submitOnlinePortableSnapshot, submitOnlineRecoverySelection, type OnlineFitnessWriteGuard,
+    keepUnsentDomainOperations, submitOnlineDomainOperations, submitOnlinePortableSnapshot, type OnlineFitnessWriteGuard,
 } from '../sync/onlineSessionSave';
 import {
     runOnlineGuestImport, inspectOnlineGuestTransferReadback, type OnlineGuestImportOutcome, type OnlineGuestRestartWitness,
 } from '../sync/onlineGuestImport';
-import { inspectOnlineDraftAttempt, previewOnlineRecovery } from '../sync/onlineSessionRecovery';
+import { inspectOnlineDraftAttempt } from '../sync/onlineSessionRecovery';
 import type { DomainOperationBatch } from '../sync/domainOperations';
-import type { OnlineDraftAttempt, OnlineDraftAttemptState } from '../sync/onlineDraftAttempt';
-import type { CachedGlobalCatalog } from '../../types';
+import type { OnlineDraftAttempt, OnlineDraftOutcome } from '../sync/onlineDraftAttempt';
+import type { CachedGlobalCatalog, LegalConsent, UserData } from '../../types';
 import { createOnlineSessionTransport } from '../sync/onlineSessionTransport';
 import { activateFreshOnlineAccount, observeOnlineWriteProtocol } from '../sync/onlineSessionConversion';
 import { userOwner } from '../sync/owner';
@@ -90,6 +90,7 @@ async function withKindeOnlineScope<T>(
         if (first.recoveryGeneration === undefined || !first.sessionDeadline
             || (editorBase && editorBase.recoveryGeneration !== first.recoveryGeneration)) throw new KindeCandidateBoundaryError();
         deadline = first.sessionDeadline;
+        const serverClock = first.sessionDeadline;
         requireOnline(current);
         // Guest import must already have the independently encrypted escrow.
         const grant = await (mode === 'fitness' ? createAndMigrateVault : unlockVaultForOwner)(owner, () => current() && online());
@@ -98,7 +99,7 @@ async function withKindeOnlineScope<T>(
             requireOnline(scoped);
             const scope = await captureOnlineLocalSession({
                 ...principal, recoveryGeneration: first.recoveryGeneration,
-            }, scoped, browserCookies, online);
+            }, scoped, browserCookies, online, () => kindeServerNow(serverClock));
             if (editorBase && scope.sessionWitness !== editorBase.sessionWitness) throw new KindeCandidateBoundaryError();
             // Reject unsupported local account formats before obtaining a cloud
             // key or invoking any fitness/guest writer. The shared vault is
@@ -236,7 +237,7 @@ export function proveKindeOnlineDivergentGuest(options: Options & { intentId: st
 export function withKindeOnlineFitnessReadiness<T>(
     options: Options,
     visit: (ready: { owner: string; access: Access; snapshot: Snapshot; sessionWitness: string; isCurrent: () => boolean;
-        inspectDraftAttempt: (name: string, marker: OnlineDraftAttempt) => Promise<OnlineDraftAttemptState> }) => Promise<T>,
+        inspectDraftAttempt: (name: string, marker: OnlineDraftAttempt) => Promise<OnlineDraftOutcome> }) => Promise<T>,
     initializeFresh = false,
 ) {
     return withKindeOnlineArchive(options, async ({ owner, access, snapshot, scope }) => {
@@ -253,19 +254,64 @@ export function withKindeOnlineFitnessReadiness<T>(
     }, undefined, initializeFresh);
 }
 
+/** Remembers whether the server was not reached, or ended this session because
+ * of a login elsewhere. Any other refusal concerns the save itself. */
+function observeConnection(send: typeof fetch = fetch) {
+    let failed = false;
+    const observed: typeof fetch = async (input, init) => {
+        try {
+            const response = await send(input, init);
+            if ([401, 408, 429].includes(response.status) || response.status >= 500) failed = true;
+            return response;
+        } catch (error) {
+            failed = true;
+            throw error;
+        }
+    };
+    return { send: observed, failed: (error: unknown) => failed || navigator.onLine === false
+        || error instanceof KindeCandidateIncompleteBodyError || error instanceof OnlineDeliveryUnavailableError };
+}
+
+async function keepUnsentIntent<T>({ expected, stillCurrent, browserCookies }: Options, base: EditorBase,
+    writtenAt: number | undefined, keep: (scope: OnlineSessionScope) => Promise<T>) {
+    const grant = await unlockVaultForOwner(userOwner(expected.uid), stillCurrent);
+    try {
+        // Purely local: no connection is needed, only the session that wrote it.
+        const scope = await captureOnlineLocalSession({ ...expected, recoveryGeneration: base.recoveryGeneration },
+            () => stillCurrent() && grant.isCurrent(), browserCookies, () => true, writtenAt === undefined ? undefined : () => writtenAt);
+        if (scope.sessionWitness !== base.sessionWitness) throw new KindeCandidateBoundaryError();
+        return await keep(scope);
+    } finally { grant.release(); }
+}
+
 /** A revision can recur after Recovery; the editor's session and generation
  * must also match before readiness can hydrate or retry any pending work.
  * Readiness-pending means no new intent was submitted by this invocation. */
 export async function submitKindeOnlineDomainIntent({
-    expectedBase, operation, beforeCommit, ...options
-}: Options & { expectedBase: EditorBase; operation: DomainOperationBatch; beforeCommit?: OnlineFitnessWriteGuard }) {
+    expectedBase, operation, beforeCommit, shown, writtenAt, legalConsent, ...options
+}: Options & { expectedBase: EditorBase; operation: DomainOperationBatch; beforeCommit?: OnlineFitnessWriteGuard;
+    /** What the editor was showing, when its input depends on it. A direct
+     * command applies to the current data, with its own expected values. */
+    shown?: UserData; writtenAt?: number;
+    /** Verified consent of the open diary. With it, a save that the connection
+     * stops before sending is kept on the device instead of being lost. */
+    legalConsent?: LegalConsent }) {
     const base = { ...expectedBase };
     const captured = structuredClone(operation);
-    const result = await withKindeOnlineArchive(options, async ({ scope, snapshot, access, catalog, accountKey, transport }) => {
-        if (snapshot.revision !== base.revision) throw new KindeCandidateBoundaryError();
-        return submitOnlineDomainOperations(scope, base.revision, captured, access.legalConsent,
-            catalog, accountKey, transport, beforeCommit);
-    }, base);
+    const context = { shown, writtenAt };
+    const connection = observeConnection(options.send);
+    let result: Awaited<ReturnType<typeof withKindeOnlineArchive<Awaited<ReturnType<typeof submitOnlineDomainOperations>>>>>;
+    try {
+        result = await withKindeOnlineArchive({ ...options, send: connection.send }, ({ scope, snapshot, access, catalog, accountKey, transport }) =>
+            submitOnlineDomainOperations(scope, snapshot.revision, captured, access.legalConsent,
+                catalog, accountKey, transport, beforeCommit, context), base);
+    } catch (error) {
+        if (!legalConsent || !connection.failed(error)) throw error;
+        return { kind: await keepUnsentIntent(options, base, writtenAt, scope =>
+            getCachedCatalog().then(catalog => keepUnsentDomainOperations(scope, captured, legalConsent, catalog, beforeCommit, context)))
+            // The save may already be durable, or no longer be applicable: the first failure explains it.
+            .catch(() => { throw error; }) };
+    }
     return result.kind === 'pending' ? { kind: 'readiness-pending' as const } : { kind: result.value };
 }
 
@@ -314,41 +360,6 @@ export function importKindeOnlineShare(options: ShareImportOptions): Promise<Sha
         if (result.value === 'unchanged') return { kind: 'already-current' };
         if (result.value === 'acknowledged' || result.value === 'acknowledged-refresh-required') return { kind: 'cloud-acknowledged' };
         if (result.value === 'pending') return { kind: 'local-pending', pendingCount: 1 };
-        throw new KindeCandidateBoundaryError();
-    });
-}
-
-/** The chooser sees only the business differences, never keys, session
- * credentials or a writable archive. Release both grants during the choice
- * and re-pin the exact session, head, source and all three images before apply. */
-export function recoverKindeOnlineSelection(options: Options & {
-    choose: (preview: Pick<Awaited<ReturnType<typeof previewOnlineRecovery>>, 'sources'>) =>
-        Promise<{ sourceId: string; choices: unknown } | null>;
-}) {
-    return withKindeOnlineEditConnection(async connected => {
-        const fence = captureKindeCandidateSessionFence(options);
-        const request = { ...options, expected: { ...options.expected }, stillCurrent: () => connected() && fence.stillCurrent() };
-        const preview = await withKindeOnlineArchive(request, async ({ scope, snapshot, access, catalog, accountKey }) => {
-            const { sources } = await previewOnlineRecovery(scope, snapshot.revision, access.legalConsent, catalog, accountKey);
-            return { sources, base: { revision: snapshot.revision,
-                recoveryGeneration: scope.recoveryGeneration, sessionWitness: scope.sessionWitness } };
-        });
-        if (preview.kind !== 'ready' || !request.stillCurrent()) throw new KindeCandidateBoundaryError();
-        const { base, sources } = preview.value;
-        const chosen = await options.choose(structuredClone({ sources }));
-        if (!request.stillCurrent()) throw new KindeCandidateBoundaryError();
-        if (chosen === null) return { kind: 'cancelled' as const };
-        const source = sources.find(item => item.sourceId === chosen.sourceId);
-        if (!source) throw new KindeCandidateBoundaryError();
-        const choices = structuredClone(chosen.choices);
-        const result = await withKindeOnlineArchive(request, async ({ scope, snapshot, access, catalog, accountKey, transport }) => {
-            if (snapshot.revision !== base.revision) throw new KindeCandidateBoundaryError();
-            return submitOnlineRecoverySelection(scope, base.revision, source, choices, access.legalConsent, catalog, accountKey, transport);
-        }, base);
-        if (result.kind !== 'ready') throw new KindeCandidateBoundaryError();
-        if (result.value === 'unchanged') return { kind: 'resolved-without-cloud-write' as const };
-        if (result.value === 'acknowledged' || result.value === 'acknowledged-refresh-required') return { kind: 'cloud-acknowledged' as const };
-        if (result.value === 'pending') return { kind: 'local-pending' as const, pendingCount: 1 };
         throw new KindeCandidateBoundaryError();
     });
 }

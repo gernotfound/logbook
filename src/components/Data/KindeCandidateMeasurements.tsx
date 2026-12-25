@@ -22,7 +22,7 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
     onOpenBiometry?: () => void;
 }) {
     const { draft, isCurrent } = editor;
-    const { date, hasExisting, submitted } = draft.initial;
+    const { date, hasExisting } = draft.initial;
     const [values, setValues] = useState<KindeMeasurementValues>(draft.initial.values);
     const latest = useRef(values);
     const busy = useRef(false);
@@ -34,7 +34,7 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
     const showAlert = useDialogStore(state => state.showAlert);
 
     const update = (patch: Partial<KindeMeasurementValues>) => {
-        if (busy.current || blocked.current || submitted || !isCurrent()) return;
+        if (busy.current || blocked.current || !isCurrent()) return;
         const next = { ...latest.current, ...patch };
         try {
             // Each keystroke gets an authenticated device record before it can
@@ -71,16 +71,13 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
     };
     const save = async (event?: { preventDefault(): void }, calculateBf = false) => {
         event?.preventDefault();
-        if (busy.current || blocked.current || submitted || !isCurrent()) return false;
+        if (busy.current || blocked.current || !isCurrent()) return false;
         // The controlled BF toggle is persisted with the other form fields.
         if (latest.current.calculateBf !== calculateBf) return false;
         busy.current = true;
         setWorking(true);
         try {
-            const saved = await realm.saveMeasurementDraft(draft);
-            if (saved.outcome.kind !== 'local-pending' && !saved.draftCleared && isCurrent()) {
-                await showAlert('Misurazione salvata, ma la copia di recupero richiede una verifica.');
-            }
+            await realm.saveMeasurementDraft(draft);
             onClose();
             return true;
         } catch {
@@ -95,15 +92,12 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
     return (
         <section aria-label="Bozza misurazione account">
             <p>Bozza del {date}. Chiudendo l’editor, i dati già inseriti restano cifrati sul dispositivo.</p>
-            {submitted && (
-                <p role="status">Un salvataggio è già stato tentato. Verifica l’archivio prima di eliminare questa bozza.</p>
-            )}
             <div className="data-action-row">
                 <button type="button" className="btn" disabled={working} onClick={close}>Chiudi e conserva bozza</button>
                 <button type="button" className="btn btn-danger" disabled={working}
                     onClick={() => { void discard(); }}>Elimina bozza</button>
             </div>
-            {!submitted && !blockedUi && (
+            {!blockedUi && (
                 <DataMeasurements
                     profile={profile}
                     targetDateStr={date}
@@ -126,8 +120,8 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
                     onOpenBiometry={onOpenBiometry}
                 />
             )}
-            {working && <p role="status">Verifica del salvataggio…</p>}
-            {failed && <p role="alert">La bozza non è stata confermata. Chiudi e riapri l’archivio per verificare la copia cifrata.</p>}
+            {working && <p role="status">Salvataggio in corso…</p>}
+            {failed && <p role="alert">Modifica non conservata sul dispositivo. Chiudi e riapri la misurazione.</p>}
         </section>
     );
 }

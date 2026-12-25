@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { KINDE_ENDED_SESSION_HINT, matchesKindeEndedSession, rememberKindeEndedSession } from '../../../src/lib/auth/kindeEndedSessionHint';
+import { deviceKey, WORKOUT_GRANT_NAME } from '../../../src/lib/sync/deviceStorageKeys';
 import type { KindeSessionContext } from './kinde_session_runtime_boundary.test';
 
 export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
@@ -64,6 +65,17 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         expect(screen.getByTestId('kinde-presence').textContent)
             .toBe('signed-out|not-guest');
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
+    });
+    it('drops the requested opening screen when another person signs in, not before', async () => {
+        const consumed = vi.fn();
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValueOnce(verified)
+            .mockResolvedValue({ ...verified, principal: { ...verified.principal, uid: 'f'.repeat(verified.principal.uid.length) } });
+        render(<KindeAccountEntry identityOnly startupTab="nutrition" onStartupTabConsumed={consumed} />, { wrapper: host });
+        await screen.findByText(/Sessione Kinde verificata/);
+        expect(consumed).not.toHaveBeenCalled();
+        ctx.setCsrf('B'.repeat(42) + 'A');
+        await act(async () => { window.dispatchEvent(new Event('focus')); });
+        await waitFor(() => expect(consumed).toHaveBeenCalledOnce());
     });
      it('returns to sign-in when the server rejects an unchanged local cookie', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValueOnce(verified)
@@ -171,5 +183,17 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(2);
         expect(screen.getByTestId('kinde-presence').textContent)
             .toBe('signed-out|not-guest');
+    });
+    it('ends the offline workout permission on sign-out even when the answer is lost', async () => {
+        const key = deviceKey(WORKOUT_GRANT_NAME, 'user:k_' + 'A'.repeat(43));
+        localStorage.setItem(key, '{}');
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValueOnce(verified);
+        vi.mocked(revokeKindeCandidateSession).mockRejectedValueOnce(new Error('network'));
+        render(<KindeAccountEntry identityOnly />, { wrapper: host });
+        const button = await screen.findByRole('button', { name: 'Termina sessione TheLogBook' });
+        expect(localStorage.getItem(key)).toBe('{}');
+        fireEvent.click(button);
+        await waitFor(() => expect(revokeKindeCandidateSession).toHaveBeenCalledTimes(1));
+        expect(localStorage.getItem(key)).toBeNull();
     });
 }

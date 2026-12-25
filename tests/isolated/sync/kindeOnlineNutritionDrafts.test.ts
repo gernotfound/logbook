@@ -5,7 +5,7 @@ import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mj
 import { submitKindeOnlineDomainIntent } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
 import { unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
-import { prepareKindeOnlineDeviceEvidenceJson } from '../../../src/lib/auth/kindeOnlineExport';
+import { deviceCopies } from './deviceCopiesFixture';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
 
 describe('online account: supplements, meals and foods', () => {
@@ -58,7 +58,6 @@ describe('online account: supplements, meals and foods', () => {
                 expect(recovered.initial.form).toBeNull();
                 expect(recovered.initial.intakes).toEqual([]);
                 expect(localStorage.getItem(slot)).toBeNull();
-                expect(next.snapshot()?.recoveryCount).toBe(0);
                 expect(next.snapshot()?.data.nutrition?.[day]?.supplementsIntake).toEqual([expect.objectContaining({ id: selected.id, supplementId: a.id, amount: 3 })]);
                 expect(next.snapshot()?.data.nutrition?.[otherDay]).toBeUndefined();
                 expect(f.count('online_sync_receipts', uid)).toBe(3);
@@ -254,8 +253,8 @@ describe('online account: supplements, meals and foods', () => {
             const grant = await unlockVaultForOwner(owner);
             try {
                 const raw = localStorage.getItem(slot);
-                const evidence = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
-                expect(JSON.parse(evidence.device.recovery.draft_supplements)).toMatchObject({
+                const evidence = await deviceCopies(owner);
+                expect(JSON.parse(evidence.recovery.draft_supplements)).toMatchObject({
                     owner, consentRevision: 1, data: { submitted: false, form: { values: { target: '6' } },
                         intakes: [expect.objectContaining({ date: otherDate, amount: '' })] },
                 });
@@ -340,7 +339,6 @@ describe('online account: supplements, meals and foods', () => {
             const next = await openKindeOnlineFitnessRealm(options);
             try {
                 const restored = await next.openMealPortionDraft();
-                expect(restored.matchesBasis(next.snapshot()!.data)).toBe(true);
                 expect(restored.initial.active?.values).toEqual({ quantity: 120, meal: 'Cena' });
                 expect(next.snapshot()?.data.nutrition?.[date]?.meals).toEqual([expect.objectContaining({ id: meal.id, quantity: 120, meal: 'Pranzo' })]);
                 expect(localStorage.getItem(slot)).not.toBe(raw);

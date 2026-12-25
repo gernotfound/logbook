@@ -4,7 +4,7 @@ import { fireEvent } from '@testing-library/react';
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict, writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { readBufferedDraftSnapshot } from '../../../src/lib/sync/bufferedDraftEpoch';
-import { clearBufferedWriterIntent, createBufferedWriterIntentName, inspectBufferedRecoveryEvidence, readBufferedWriterEvidence, writeBufferedWriterIntent } from '../../../src/lib/sync/bufferedDraftWriterIntent';
+import { clearBufferedWriterIntent, createBufferedWriterIntentName, readBufferedWriterEvidence, writeBufferedWriterIntent } from '../../../src/lib/sync/bufferedDraftWriterIntent';
 import { captureSession } from '../../../src/lib/sync/session';
 import { useAppStore } from '../../../src/store/useAppStore';
 
@@ -61,9 +61,8 @@ describe.each(['input', 'textarea'] as const)('Buffered writer evidence: provena
         const cipherB = localStorage.getItem(protectedDeviceKey(nameB, owner));
         expect(cipherA).toMatch(/^tlb-sealed:v1:/);
         expect(cipherB).toMatch(/^tlb-sealed:v1:/);
-        const result = inspectBufferedRecoveryEvidence(owner);
+        const result = readBufferedWriterEvidence(owner, draftName);
         expect(result.map(x => x.value).sort()).toEqual(['Private value A', 'Private value B']);
-        expect(result.every(x => x.draftName === draftName)).toBe(true);
         expect(localStorage.getItem(protectedDeviceKey(nameA, owner))).toBe(cipherA);
         expect(localStorage.getItem(protectedDeviceKey(nameB, owner))).toBe(cipherB);
         expect(localStorage.getItem(deviceKey(nameA, owner))).toBeNull();
@@ -71,7 +70,6 @@ describe.each(['input', 'textarea'] as const)('Buffered writer evidence: provena
         expect(JSON.parse(a)).toMatchObject({ value: 'Private value A' });
         expect(JSON.parse(b)).toMatchObject({ value: 'Private value B' });
         expect(localStorage.getItem(protectedDeviceKey(draftName, owner))).toBeNull();
-        expect(readBufferedWriterEvidence(owner, draftName)).toHaveLength(2);
     });
 
     it('rejects malformed independent witness identities without selecting or deleting the copy', async () => {
@@ -86,8 +84,6 @@ describe.each(['input', 'textarea'] as const)('Buffered writer evidence: provena
         writeDeviceValue(invalidName, raw, owner);
         const originalCiphertext = localStorage.getItem(key);
         expect(() => readBufferedWriterEvidence(owner, draftName))
-            .toThrow('Metadati intenzione bozza non validi');
-        expect(() => inspectBufferedRecoveryEvidence(owner))
             .toThrow('Metadati intenzione bozza non validi');
         expect(localStorage.getItem(key)).toBe(originalCiphertext);
     });
@@ -119,7 +115,7 @@ describe.each(['input', 'textarea'] as const)('Buffered writer evidence: provena
         const brokenKey = protectedDeviceKey(broken, owner);
         const brokenCiphertext = localStorage.getItem(brokenKey);
         const originalCiphertext = localStorage.getItem(protectedDeviceKey(valid, owner));
-        expect(() => inspectBufferedRecoveryEvidence(owner)).toThrow();
+        expect(() => readBufferedWriterEvidence(owner, draftName)).toThrow();
         expect(readDeviceValueStrict(valid, owner)).toBe(raw);
         expect(localStorage.getItem(protectedDeviceKey(valid, owner))).toBe(originalCiphertext);
         expect(localStorage.getItem(brokenKey)).toBe(brokenCiphertext);

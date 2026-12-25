@@ -188,12 +188,12 @@ void test('exact-main gate denies stale, unverified or non-manual migration', as
     verifyGate: async () => { throw new Error('CodeQL failed'); } }), /CodeQL failed/);
 });
 
-void test('0031 D1 read-only preflight and postflight use a read credential distinct from migration writes', () => {
+void test('0032 D1 read-only preflight and postflight use a read credential distinct from migration writes', () => {
   const workflow = readFileSync('.github/workflows/cloudflare-d1-production-migrations.yml', 'utf8');
   const verifier = readFileSync('scripts/verify-sec3-d1-migration.mjs', 'utf8');
   assert.match(verifier, /token: process\.env\.CLOUDFLARE_D1_READ_TOKEN/);
   assert.doesNotMatch(verifier, /token: process\.env\.CLOUDFLARE_D1_API_TOKEN/);
-  for (const phase of ['before-invite-codes', 'after-invite-codes']) {
+  for (const phase of ['before-legal-renewals', 'after-legal-renewals']) {
     const step = workflow.split(/\n\s+- name: /).find(item =>
       item.includes('run: node scripts/verify-sec3-d1-migration.mjs ' + phase));
     assert.ok(step, 'missing migration ' + phase + ' readback step');
@@ -206,7 +206,7 @@ void test('0031 D1 read-only preflight and postflight use a read credential dist
   assert.ok(credential, 'missing dedicated write credential preflight');
   assert.match(credential, /\[\[ -z "\$CLOUDFLARE_API_TOKEN" \]\]/);
   assert.match(credential, /exit 1/);
-  assert.ok(workflow.indexOf('Require dedicated migration write credential') < workflow.indexOf('before-invite-codes'));
+  assert.ok(workflow.indexOf('Require dedicated migration write credential') < workflow.indexOf('before-legal-renewals'));
   const apply = workflow.split(/\n\s+- name: /).find(item =>
     item.includes('npx --yes wrangler@4.159.0 d1 migrations apply'));
   assert.ok(apply, 'missing reviewed Wrangler migration step');
@@ -222,12 +222,12 @@ void test('one-off reviewed migration workflow cannot run on branch or without e
   assert.doesNotMatch(file, /CLOUDFLARE_D1_MIGRATION_TOKEN/);
   assert.doesNotMatch(file, /secrets\.CLOUDFLARE_API_TOKEN/);
   assert.match(file, /verify-cf06-d1-release-gate\.mjs/g);
-  assert.match(file, /verify-sec3-d1-migration\.mjs before-invite-codes/);
-  assert.match(file, /verify-sec3-d1-migration\.mjs after-invite-codes/);
-  assert.match(file, /migrate-invite-codes-0031/);
-  assert.doesNotMatch(file, /migrate-operator-erasure-0030|migrate-online-session-0029|migrate-cf03-0027|migrate-cf03-0023|migrate-cf03-0022|migrate-cf06-0021/);
-  assert.ok(file.indexOf('before-invite-codes') < file.indexOf('d1 migrations apply'));
-  assert.ok(file.indexOf('d1 migrations apply') < file.indexOf('after-invite-codes'));
+  assert.match(file, /verify-sec3-d1-migration\.mjs before-legal-renewals/);
+  assert.match(file, /verify-sec3-d1-migration\.mjs after-legal-renewals/);
+  assert.match(file, /migrate-legal-renewals-0032/);
+  assert.doesNotMatch(file, /migrate-invite-codes-0031|migrate-operator-erasure-0030|migrate-online-session-0029|migrate-cf03-0027|migrate-cf03-0023|migrate-cf03-0022|migrate-cf06-0021/);
+  assert.ok(file.indexOf('before-legal-renewals') < file.indexOf('d1 migrations apply'));
+  assert.ok(file.indexOf('d1 migrations apply') < file.indexOf('after-legal-renewals'));
   assert.match(file, /thelogbook-prod-app-eu-fresh-20261129 --remote/);
   assert.doesNotMatch(file, /thelogbook-prod-recovery-eu-fresh-20261129 --remote/);
 });

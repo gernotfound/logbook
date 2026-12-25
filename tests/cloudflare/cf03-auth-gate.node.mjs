@@ -22,7 +22,7 @@ async function fixture(uid = 'account-a') {
     .run(uid, 'active', 1, epoch);
   sqlite.prepare('INSERT INTO sync_state(uid,revision) VALUES (?,?)').run(uid, 0);
   sqlite.prepare('INSERT INTO health_consent_acceptances(uid,consent_revision,privacy_version,terms_version,accepted_at_ms,over_18_confirmed) VALUES (?,1,?,?,?,1)')
-    .run(uid, '2.3.0', '2.3.0', Date.now() - 1000);
+    .run(uid, '2.5.0', '2.5.0', Date.now() - 1000);
   sqlite.prepare('INSERT INTO auth_principals(uid,status,verified_at_ms,auth_epoch) VALUES (?,?,?,?)')
     .run(uid, 'active', now - 10000, epoch);
   sqlite.prepare('INSERT INTO auth_sessions(token_hash,uid,auth_epoch,csrf_hash,issued_at_ms,idle_expires_at_ms,absolute_expires_at_ms) VALUES (?,?,?,?,?,?,?)')
@@ -51,7 +51,7 @@ async function fixture(uid = 'account-a') {
   };
   const env = {
     DB: db,
-    API_ORIGIN: ORIGIN, CONSENT_PRIVACY_VERSION: '2.3.0', CONSENT_TERMS_VERSION: '2.3.0',
+    API_ORIGIN: ORIGIN, CONSENT_PRIVACY_VERSION: '2.5.0', CONSENT_TERMS_VERSION: '2.5.0',
     API_RATE_LIMITER: {
       async limit({ key }) {
         rateChecks += 1;
@@ -105,6 +105,7 @@ void test('route policy covers the exact trusted D1 surface with independent aut
     ['/v1/consent/status', true, false, false, 0],
     ['/v1/consent/initial', true, true, true, 2048],
     ['/v1/consent/reaccept', true, true, true, 2048],
+    ['/v1/consent/renew', true, true, true, 2048],
     ['/v1/consent/withdraw', true, true, false, 2048],
     ['/v1/cloud-key/rights-export', true, true, false, 0],
     ['/v1/rights/scan', true, true, false, 256],
@@ -125,7 +126,7 @@ void test('route policy covers the exact trusted D1 surface with independent aut
       assert.equal(requiresCandidatePilotAdmission(route),
         route.startsWith('/v1/sync/') || route === '/v1/cloud-key/sync'
           || route === '/v1/cloud-key/recovery-inspect' || route === '/v1/consent/initial'
-          || route === '/v1/consent/reaccept',
+          || route === '/v1/consent/reaccept' || route === '/v1/consent/renew',
         'pilot admission must exclude rights and lifecycle: ' + route);
       if (route.startsWith('/v1/sync/') || route === '/v1/account/activity'
         || route === '/v1/rights/scan') {
@@ -242,6 +243,7 @@ void test('private pilot attestation binds exactly one verified Kinde owner to R
     assert.equal(approved.headers.get('cache-control'), 'no-store');
     assert.equal((await ask(configured, '/v1/consent/initial')).status, 204);
     assert.equal((await ask(configured, '/v1/consent/reaccept')).status, 204);
+    assert.equal((await ask(configured, '/v1/consent/renew')).status, 204);
     assert.equal((await ask(configured, '/v1/sync/control', undefined)).status, 204);
 
     // Rights and lifecycle remain accessible even after pilot access is disabled.
@@ -467,7 +469,7 @@ void test('rights-only AuthGate accepts a renewed unverified session, never sync
     assert.equal((await status(env, { route: '/v1/cloud-key/rights-export',
       csrfValue: csrf })).status, 401);
     for (const route of ['/v1/cloud-key/sync', '/v1/cloud-key/recovery-inspect',
-      '/v1/consent/initial', '/v1/consent/reaccept', '/v1/sync/read']) {
+      '/v1/consent/initial', '/v1/consent/reaccept', '/v1/consent/renew', '/v1/sync/read']) {
       assert.equal((await status(env, { route, cookie: newToken,
         csrfValue: newCsrf })).status, 401, route);
     }

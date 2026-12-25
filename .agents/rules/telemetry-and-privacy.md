@@ -37,7 +37,7 @@ Il client non scrive raccolte diagnostiche e il backend non ha più processi di 
 
 - Cercare import dei pacchetti di monitoraggio, variabili di build, chiamate outbound, code residue, CSP, test/fixture e riferimenti documentali.
 - Mantenere regressioni per marker, blocco dell'avvio non sicuro, errore React e fallimenti di salvataggio/sync, anche se il precedente test includeva uno spy del trasporto esterno.
-- Le modifiche materiali dell'informativa incrementano `LEGAL_VERSIONS.privacy`, indipendente dalla versione della PWA.
+- Le modifiche sostanziali dell'informativa incrementano `LEGAL_VERSIONS.privacy`, indipendente dalla versione della PWA; le altre solo la revisione ([criterio](health-consent.md#decisione-di-prodotto-e-boundary)).
 - I valori/configurazioni eventualmente presenti in GitHub o nel vecchio provider non dimostrano che il client li usi; la cancellazione dei dati storici e la chiusura del provider richiedono verifica separata.
 
 Collegamenti: [Servizi esterni](external-services.md), [Verifica CI](ci-verification.md), [Storage e sync](storage-and-sync.md), [Registro servizi](../../docs/operations/external-services-register.md).

@@ -3,9 +3,9 @@ import { draftRegistry } from '../utils/draftRegistry';
 import { requiredUpdateRecoveryRegistry } from '../sync/requiredUpdateRecovery';
 import type { ACCOUNT_EDITOR_DRAFT_KEYS } from '../sync/deviceStorageKeys';
 import { decodeWorkoutRecoveryDraft, encodeAccountWorkoutRecoveryDraft } from '../sync/workoutRecoveryDraftRecord';
-import type { DomainOperation } from '../sync/domainOperations';
+import type { DomainOperationBatch } from '../sync/domainOperations';
 import type { UserData } from '../../types';
-import { onlineDraftAttemptSchema, type OnlineDraftAttempt, type OnlineDraftAttemptState,
+import { onlineDraftAttemptSchema, type OnlineDraftAttempt,
     type RegisterOnlineDraftAttempt, type ResolveOnlineDraftAttempt } from '../sync/onlineDraftAttempt';
 
 // A known editor validation/conflict before staging is not an Auth failure.
@@ -29,7 +29,7 @@ export async function recoverOnlineDatedDraft(name: string, draft: {
     if (values.submitted !== 'yes') throw new Error('Tentativo bozza non verificabile.');
     const marker = onlineDraftAttemptSchema.parse(JSON.parse(values.onlineAttempt));
     const status = await resolveAttempt(name, marker);
-    if (status === 'equivalent' || status === 'kept-current') {
+    if (status !== 'aborted') {
         const remaining = afterResolution?.(values);
         if (remaining) {
             if (Object.hasOwn(remaining, 'onlineAttempt') || remaining.submitted === 'yes') {
@@ -39,7 +39,6 @@ export async function recoverOnlineDatedDraft(name: string, draft: {
         } else draft.clear();
         return;
     }
-    if (status !== 'aborted') return;
     const { onlineAttempt: _marker, ...original } = values;
     draft.replace({ ...original, submitted: 'no' });
 }
@@ -55,22 +54,24 @@ export async function discardOnlineDatedConflict(draft: {
 export type KindeCatalogDraftController<Handle> = {
     handle: Handle;
     prepare: (data: UserData) => {
-        operation: DomainOperation;
+        operation: DomainOperationBatch;
         beforeCommit: KindeDraftWriteGuard;
         clearAfterCommit?: () => void;
         verifyConfirmed?: () => Promise<boolean>;
+        /** Only for input written before this view was read: what it was written on, and when. */
+        shown?: UserData;
+        writtenAt?: number;
     };
 };
 
 export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
-    owner, key, revision, permitted, parse, initialize, expectedRaw, resolveAttempt, verifyDraftView, resetAfterAbort, afterResolution,
+    owner, key, revision, permitted, parse, initialize, resolveAttempt, verifyDraftView, resetAfterAbort, afterResolution,
 }: KindeDraftScope & {
     key: typeof ACCOUNT_EDITOR_DRAFT_KEYS[number];
     resetAfterAbort?: (submitted: T) => T;
     afterResolution?: (submitted: T) => T | null;
     parse: (value: unknown) => T;
     initialize: () => T;
-    expectedRaw?: string;
 }) {
     if (!owner.startsWith('user:') || !Number.isSafeInteger(revision) || revision < 1) {
         throw new Error('Consenso della bozza non verificabile.');
@@ -78,12 +79,8 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
     const device = await openScopedDeviceRecord(owner, key, permitted);
     try {
         const initial = device.read();
-        if (expectedRaw !== undefined && (initial.raw !== expectedRaw || initial.plaintext === null)) {
-            throw new Error('La bozza è cambiata. Riprendila esplicitamente.');
-        }
         let raw = initial.raw;
         let draft: T;
-        let attemptStatus: OnlineDraftAttemptState | undefined;
         let marker: OnlineDraftAttempt | undefined;
         if (initial.plaintext === null) draft = initialize();
         else {
@@ -93,19 +90,15 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
             if (decoded.onlineAttempt) {
                 if (!draft.submitted) throw new Error('Tentativo bozza non verificabile.');
                 marker = decoded.onlineAttempt;
-                attemptStatus = await resolveAttempt(key, marker);
-                // A continuing workout has device-only timer/check-in state.
-                // Reconcile it in its own controller, never delete that copy.
-                if ((attemptStatus === 'equivalent' || (attemptStatus === 'kept-current' && key !== 'draft:active-workout')) && expectedRaw === undefined
-                    && (key !== 'draft:active-workout' || ('closing' in draft && draft.closing === true))) {
+                const attemptStatus = await resolveAttempt(key, marker);
+                if (attemptStatus !== 'aborted') {
                     const remaining = afterResolution?.(draft) ?? null;
                     const next = remaining === null ? null : parse(remaining);
                     if (next?.submitted) throw new Error('Riconciliazione bozza non verificabile.');
                     raw = device.replace(raw, next === null ? null : encodeAccountWorkoutRecoveryDraft(key, owner, revision, next));
                     marker = undefined;
                     draft = next ?? initialize();
-                }
-                if (attemptStatus === 'aborted') {
+                } else {
                     const restored = parse(resetAfterAbort ? resetAfterAbort(draft) : { ...draft, submitted: false });
                     if (restored.submitted) throw new Error('Ripresa bozza non verificabile.');
                     raw = device.replace(raw, encodeAccountWorkoutRecoveryDraft(key, owner, revision, restored));
@@ -127,7 +120,7 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
         const close = () => {
             draftRegistry.unregister(verify);
             unregisterRecovery();
-            device.close();
+            void device.close();
         };
         const persist = (next: T, onlineAttempt?: OnlineDraftAttempt) => {
             const validated = parse(next);
@@ -165,15 +158,13 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
                 draft = validated;
                 return true;
             },
-            mayReconcileSubmitted: attemptStatus === 'equivalent',
-            captureRaw: () => { current(); return raw; },
             editable: () => {
                 const value = current();
                 if (value.submitted) throw new Error('Salvataggio già tentato. Verifica l’archivio.');
                 return value;
             },
             persist,
-            prepareCommit: (submitted: T, operation: DomainOperation, verify?: (envelope: KindeDraftCommitBasis) => void,
+            prepareCommit: <Operation extends DomainOperationBatch>(submitted: T, operation: Operation, verify?: (envelope: KindeDraftCommitBasis) => void,
                 attempt?: Partial<T>) => ({
                 operation,
                 beforeCommit: (envelope: KindeDraftCommitBasis | undefined, register: RegisterOnlineDraftAttempt) => {
@@ -188,12 +179,12 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
                 clearAfterCommit: clearConfirmed,
                 verifyConfirmed: async () => {
                     current();
-                    return Boolean(marker && await resolveAttempt(key, marker, true) === 'equivalent');
+                    return Boolean(marker && await resolveAttempt(key, marker, true) !== 'aborted');
                 },
             }),
         };
     } catch (error) {
-        device.close();
+        void device.close();
         throw error;
     }
 }

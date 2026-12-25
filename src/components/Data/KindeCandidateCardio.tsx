@@ -27,9 +27,7 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
     const displayed = [...(sessions ?? [])].sort((a, b) =>
         (a.startedAt ?? Number.MAX_SAFE_INTEGER) - (b.startedAt ?? Number.MAX_SAFE_INTEGER) || a.id.localeCompare(b.id));
 
-    let status: string | null = null;
-    if (editor?.draft.initial.submitted) status = 'Salvataggio già tentato. Verifica l’archivio prima di eliminare la bozza.';
-    else if (blocked) status = 'Bozza da verificare. Chiudi e riapri il giorno per rileggere la copia cifrata.';
+    const status = blocked ? 'Modifica non conservata sul dispositivo. Chiudi e riapri il giorno.' : null;
 
     const open = async (id: string | null) => {
         const witness = realm.captureEditWitness();
@@ -81,10 +79,7 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
         const prepared = prepareCardioSessionFields(currentValues.current, date);
         if (!prepared.ok) { await showAlert(prepared.message); return false; }
         try {
-            const saved = await realm.saveCardioDraft(editor.draft);
-            if (saved.outcome.kind !== 'local-pending' && !saved.draftCleared && editor.isCurrent()) {
-                await showAlert('Sessione salvata. Verifica la copia di recupero sul dispositivo.');
-            }
+            await realm.saveCardioDraft(editor.draft);
             return close();
         } catch {
             if (editor.isCurrent()) await showAlert('Impossibile salvare il cardio. La bozza cifrata resta sul dispositivo.');

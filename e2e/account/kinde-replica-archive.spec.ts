@@ -44,7 +44,7 @@ test('reads and deletes only the confirmed Kinde measurement, keeping meals and 
         expect(receipts()).toBe(before);
 
         allowFirstCommit();
-        await first.getByRole('button', { name: 'Verifica salvataggio' }).click();
+        await first.getByRole('button', { name: 'Riprova' }).click();
         await expect(history.getByText('Dati giornalieri', { exact: true })).toBeVisible();
         await expect(history.getByText('Sonno 07:20', { exact: true })).toBeVisible();
         expect(firstCommitStatuses).toEqual([429, 200]);
@@ -167,13 +167,13 @@ test('recovers an encrypted Kinde routine draft after reload, then creates and e
         await expect(editor.getByRole('textbox', { name: /Serie/ })).toHaveValue('5');
         await editor.getByRole('button', { name: 'Salva', exact: true }).click();
         await expect.poll(() => firstCommitStatuses).toEqual([429]);
-        await expect(first.getByRole('button', { name: 'Verifica salvataggio' })).toBeVisible();
+        await expect(first.getByRole('button', { name: 'Riprova' })).toBeVisible();
         // An unverified save keeps its sealed draft; reopening the editor after
         // the online check releases it.
         expect(await first.evaluate(key => localStorage.getItem(key), draftSlot)).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
         expect(receipts()).toBe(before);
         allowFirstCommit();
-        await first.getByRole('button', { name: 'Verifica salvataggio' }).click();
+        await first.getByRole('button', { name: 'Riprova' }).click();
         await expect(library.getByText(title, { exact: true })).toBeVisible();
 
         await library.getByRole('button', { name: 'Opzioni' }).click();
@@ -336,7 +336,7 @@ test('recovers a duplicated Kinde routine from the pending journal after reload 
         await library.getByRole('button', { name: 'Opzioni' }).click();
         await library.getByRole('menuitem', { name: 'Duplica' }).click();
 
-        await expect(first.getByRole('button', { name: 'Verifica salvataggio' })).toBeVisible();
+        await expect(first.getByRole('button', { name: 'Riprova' })).toBeVisible();
         await expect(library).toHaveCount(0);
         expect(firstCommitStatuses).toEqual([429]);
         expect(receipts()).toBe(before);
@@ -405,12 +405,12 @@ test('reads Kinde training history and report without writing another owner\'s d
     }, { planningUi: true });
 });
 
-test('reopens a biometric draft over newer online data and keeps its save pending until verified', async ({ browser }) => {
+test('joins a biometric edit with newer online data and keeps its save pending until verified', async ({ browser }) => {
     await withKindeReplicaDevices(browser, async ({ first, second, receipts, firstCommitStatuses, allowFirstCommit }) => {
         await first.bringToFront();
         await mountKindePlanning(first);
         const height = first.getByLabel(/^Altezza/);
-        const pending = first.getByText('Salvataggio online non confermato');
+        const pending = first.getByText(/^Salvataggio non riuscito/);
         const shareImport = first.getByRole('heading', { name: 'Importa esercizi e schede' });
         await expect(height).toHaveCount(0);
         await expect(shareImport).toHaveCount(0);
@@ -428,11 +428,6 @@ test('reopens a biometric draft over newer online data and keeps its save pendin
             type: 'profile.patch', patch: { gender: 'F' },
         }))).toMatchObject({ kind: 'cloud-acknowledged' });
         await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
-        await expect(first.getByRole('alert')).toContainText('Impossibile verificare l’archivio');
-        expect(firstCommitStatuses).toEqual([]);
-        await first.getByRole('button', { name: 'Riapri il diario' }).click();
-        await expect(height).toHaveValue('184');
-        await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
 
         await expect(pending).toBeVisible();
         await expect(height).toHaveCount(0);
@@ -440,7 +435,7 @@ test('reopens a biometric draft over newer online data and keeps its save pendin
         expect(receipts()).toBe(1);
 
         allowFirstCommit();
-        await first.getByRole('button', { name: 'Verifica salvataggio' }).click();
+        await first.getByRole('button', { name: 'Riprova' }).click();
         await expect(height).toHaveValue('184');
         await expect(pending).toHaveCount(0);
         expect(firstCommitStatuses).toEqual([429, 200]);

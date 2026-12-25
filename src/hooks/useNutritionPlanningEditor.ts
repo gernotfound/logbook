@@ -1,5 +1,4 @@
 import { useState, useMemo, useRef } from 'react';
-import equal from 'fast-deep-equal';
 import { getLatestUserWeight } from '../lib/calc/workoutVolume';
 import { calculateMacrosFromKg, calculateTDEEAndMacros } from '../lib/calc/nutrition';
 import type { NutritionPlanning, UserData } from '../types';
@@ -9,11 +8,10 @@ import type { DomainOperation } from '../lib/sync/domainOperations';
 type EditWitness = Readonly<{ owner: string; isCurrent: () => boolean }>;
 type Source = Readonly<{
     owner: string | null;
-    requireUnchangedBasis?: boolean;
     data?: Pick<UserData, 'nutritionPlanning' | 'nutrition' | 'profile' | 'nutritionPlanningOrigin'>;
     draft?: PlanningDraftInput;
     capture: () => EditWitness | null;
-    dispatch: (operation: Extract<DomainOperation, { type: 'nutrition-planning.replace' }>, expected?: { basis: NutritionPlanning | undefined })
+    dispatch: (operation: Extract<DomainOperation, { type: 'nutrition-planning.replace' }>)
         => Promise<'durable' | 'local-pending'>;
 }>;
 type SaveStatus = 'idle' | 'saving' | 'unsaved' | 'local-pending' | 'device-draft';
@@ -112,15 +110,6 @@ export function useNutritionPlanningEditor(source: Source, showAlert: (message: 
     const handleSave = async (e?: { preventDefault(): void }) => {
         if (e) e.preventDefault();
         if (savingWitness.current && isCurrent(savingWitness.current)) return;
-        if (source.draft?.initial.submitted) return;
-        if (source.draft && !source.draft.matchesBasis(source.data ?? {})) {
-            await showAlert('La pianificazione attuale è cambiata. La bozza cifrata è conservata; nessun dato del server è stato sovrascritto.');
-            return;
-        }
-        if (source.requireUnchangedBasis && activeDraft && localPlanning && !equal(localPlanning.basis, storePlanning)) {
-            await showAlert('La pianificazione attuale è cambiata. Le modifiche non salvate restano nel modulo; confrontale prima di chiuderlo. Nessun dato del server è stato sovrascritto.');
-            return;
-        }
 
         const updatedPlanning = normalizeNutritionPlanningDraft(planning, latestWeight);
         if (!updatedPlanning) {
@@ -138,11 +127,7 @@ export function useNutritionPlanningEditor(source: Source, showAlert: (message: 
         setSave({ witness, status: 'saving' });
         try {
             const operation = { type: 'nutrition-planning.replace', value: updatedPlanning, origin: 'user-edited' } as const;
-            // Carry the editor's original basis to the transactional writer;
-            // a fresh realm snapshot is not permission to overwrite that basis.
-            const result = source.requireUnchangedBasis
-                ? await source.dispatch(operation, { basis: structuredClone(activeDraft && localPlanning ? localPlanning.basis : storePlanning) })
-                : await source.dispatch(operation);
+            const result = await source.dispatch(operation);
             // A superseded Auth epoch must not clear the next session's edits or status.
             if (!isCurrent(witness)) return;
             if (draftRevision.current === revisionAtSubmit) {

@@ -7,11 +7,12 @@ import {
 } from '../../lib/auth/kindeCandidateClient';
 import { createKindeCandidateActivityReporter } from '../../lib/auth/kindeCandidateActivityReporter';
 import { matchesKindeEndedSession } from '../../lib/auth/kindeEndedSessionHint';
+import { forgetKindeWorkoutGrants } from '../../lib/auth/kindeWorkoutGrant';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 import { isKindeAccountLocalFitnessClear } from '../../lib/sync/kindeOwnerLocalFitnessFence';
 import { userOwner } from '../../lib/sync/owner';
 import { requiresKindeStorageRecheck } from '../../lib/auth/kindeBrowserLifecycle';
-import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
+import { acceptKindeCandidateInitialConsent, acceptKindeCandidateLegalUpdate } from '../../lib/auth/kindeCandidateConsent';
 import {
     withKindeCandidateActionLock, type KindeSessionActionContext, type KindeSessionView as View,
 } from './kindeSessionActionContext';
@@ -483,7 +484,8 @@ export function useKindeAccountSession({
         if (identityOnly || !('principal' in view)) return;
         const renewed = candidatePreparationEnabled && candidateLifecycleEnabled && view.phase === 'consent-suspended'
             && isTerminalConsentRevision(view.principal.healthConsentRevision);
-        if (view.phase !== 'consent-required' && !renewed) return;
+        const legalUpdate = candidatePreparationEnabled && candidateLifecycleEnabled && view.phase === 'legal-update-required';
+        if (view.phase !== 'consent-required' && !renewed && !legalUpdate) return;
         if (!decision.confirmsOver18 || !decision.acceptedTerms || !decision.acceptedHealthData) return;
         const { principal } = view;
         await runAction(async () => {
@@ -501,7 +503,15 @@ export function useKindeAccountSession({
                 }
                 return;
             }
-            const accepted = await acceptKindeCandidateInitialConsent({
+            if (legalUpdate) {
+                // A withdrawal already started on this device wins over the new texts.
+                const { readKindeCandidateWithdrawalMarker } = await import('../../lib/auth/kindeCandidateWithdrawal');
+                if (readKindeCandidateWithdrawalMarker(principal.uid, principal.healthConsentRevision) !== 'none') {
+                    throw new KindeCandidateBoundaryError();
+                }
+            }
+            const accept = legalUpdate ? acceptKindeCandidateLegalUpdate : acceptKindeCandidateInitialConsent;
+            const accepted = await accept({
                 expectedOwner: principal, decision,
                 stillCurrent: () => viewIsCurrent() && session.stillCurrent(),
             });
@@ -553,6 +563,8 @@ export function useKindeAccountSession({
         const completed = await runAction(async () => {
             const session = observed.current;
             if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
+            // Even if the answer is lost, leaving also ends the offline workout permission.
+            forgetKindeWorkoutGrants();
             await revokeKindeCandidateSession({
                 stillCurrent: viewIsCurrent, expectedCsrfToken: session.csrfToken,
             });

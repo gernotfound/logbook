@@ -276,7 +276,7 @@ function signedReleaseEnv(generation = '2') {
 }
 
 function releaseProvider({ control = opened, lastControl = control, gateFlag = true,
-  kindeFlag = true, pin = '2', kindePin = pin, apiLegalVersion = '2.3.0', apiPrivacyVersion = '2.3.0',
+  kindeFlag = true, pin = '2', kindePin = pin, apiLegalVersion = '2.5.0', apiPrivacyVersion = '2.5.0',
   gateDb = appDb, omitKindeSecret = false, credential = 'synthetic-worker-read',
   apiAdmission = [], gateAdmission = [], apiActiveAdmission = apiAdmission,
   kindeLifecycle = apiAdmission.length > 0 && gateAdmission.length > 0,
@@ -495,7 +495,7 @@ void test('normal release rejects partial rollout, drift and OAuth loss even dur
       target: 'api', beforeWorkerDeploy: true, env: signedReleaseEnv(), request,
     }), expected);
   }
-  const { request } = releaseProvider({ apiLegalVersion: '2.2.0', apiPrivacyVersion: '2.3.0' });
+  const { request } = releaseProvider({ apiLegalVersion: '2.4.0', apiPrivacyVersion: '2.4.0' });
   await verifyReleaseRecovery({ target: 'api', beforeWorkerDeploy: true,
     env: signedReleaseEnv(), request });
   await assert.rejects(verifyReleaseRecovery({ target: 'api',

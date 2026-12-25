@@ -1,7 +1,7 @@
 import { LEGAL_VERSIONS } from '../legalVersions';
 import { isTerminalConsentRevision } from './kindeConsentRevision';
 import {
-    captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
+    acceptsCurrentLegalVersions, captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
     parseKindeConsentProof, readKindeCandidateAccess, readKindeCandidateJson,
     type KindeCandidateAccess,
 } from './kindeCandidateClient';
@@ -11,6 +11,7 @@ type InitialDecision = {
     acceptedTerms: boolean;
     confirmsOver18: boolean;
 };
+type Owner = { uid: string; fenceEpoch: number; healthConsentRevision: number };
 type Confirmed = Extract<KindeCandidateAccess, { kind: 'consent-confirmed' }>;
 
 function approved(value: InitialDecision): boolean {
@@ -20,12 +21,58 @@ function approved(value: InitialDecision): boolean {
         && value.confirmsOver18 === true;
 }
 
-function confirmation(value: unknown, uid: string, epoch: number): boolean {
+function confirmation(value: unknown, { uid, fenceEpoch: epoch, healthConsentRevision: revision }: Owner): boolean {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
     const data = value as Record<string, unknown>;
-    const proof = parseKindeConsentProof(data);
-    return proof !== null && data.revision === 1 && data.uid === uid && data.fenceEpoch === epoch
-        && proof.privacyVersion === LEGAL_VERSIONS.privacy && proof.termsVersion === LEGAL_VERSIONS.terms;
+    const consent = parseKindeConsentProof(data);
+    return consent !== null && data.revision === revision && data.uid === uid && data.fenceEpoch === epoch
+        && acceptsCurrentLegalVersions(consent.accepted);
+}
+
+/** One POST of an explicit acceptance, then a fresh trusted readback. */
+async function submitAcceptance(route: '/v1/consent/initial' | '/v1/consent/renew', action: 'accept-initial' | 'accept-legal-update',
+    expectedRevision: number, confirmed: Owner,
+    { fence, send, browserCookies }: { fence: ReturnType<typeof captureKindeCandidateSessionFence>;
+        send: typeof fetch; browserCookies: () => string }): Promise<Confirmed> {
+    let response: Response | undefined;
+    try {
+        response = await send(route, {
+            method: 'POST', credentials: 'same-origin', mode: 'same-origin',
+            cache: 'no-store', redirect: 'error',
+            headers: {
+                'Content-Type': 'application/json', Accept: 'application/json',
+                'X-CSRF-Token': fence.csrfToken,
+            },
+            body: JSON.stringify({
+                action, expectedRevision,
+                acceptance: {
+                    acceptedHealthData: true, acceptedTerms: true, confirmsOver18: true,
+                    privacyVersion: LEGAL_VERSIONS.privacy, termsVersion: LEGAL_VERSIONS.terms,
+                },
+            }),
+            signal: AbortSignal.timeout(5000),
+        });
+    } catch {
+        // The SQL insert may have committed before the HTTP response failed.
+        // Never replay the POST; use only a fresh trusted consent readback.
+    }
+    if (!fence.stillCurrent()) throw new KindeCandidateBoundaryError();
+    if (response) {
+        if (response.redirected || ['opaque', 'opaqueredirect', 'error'].includes(response.type)
+            || ![200, 409, 500, 502, 503, 504].includes(response.status)) {
+            throw new KindeCandidateBoundaryError(response.status);
+        }
+        if (response.status === 200 && !confirmation(await readKindeCandidateJson(response), confirmed)) {
+            throw new KindeCandidateBoundaryError();
+        }
+    }
+
+    const after = await readKindeCandidateAccess({ send, stillCurrent: fence.stillCurrent, browserCookies });
+    if (after.kind !== 'consent-confirmed' || after.principal.uid !== confirmed.uid
+        || after.principal.fenceEpoch !== confirmed.fenceEpoch
+        || after.principal.healthConsentRevision !== confirmed.healthConsentRevision
+        || !fence.stillCurrent()) throw new KindeCandidateBoundaryError();
+    return after;
 }
 
 /**
@@ -55,45 +102,35 @@ export async function acceptKindeCandidateInitialConsent({
         || !fence.stillCurrent()) throw new KindeCandidateBoundaryError();
 
     const { uid, fenceEpoch } = initial.principal;
-    let response: Response | undefined;
-    try {
-        response = await send('/v1/consent/initial', {
-            method: 'POST', credentials: 'same-origin', mode: 'same-origin',
-            cache: 'no-store', redirect: 'error',
-            headers: {
-                'Content-Type': 'application/json', Accept: 'application/json',
-                'X-CSRF-Token': fence.csrfToken,
-            },
-            body: JSON.stringify({
-                action: 'accept-initial', expectedRevision: 0,
-                acceptance: {
-                    acceptedHealthData: true, acceptedTerms: true, confirmsOver18: true,
-                    privacyVersion: LEGAL_VERSIONS.privacy, termsVersion: LEGAL_VERSIONS.terms,
-                },
-            }),
-            signal: AbortSignal.timeout(5000),
-        });
-    } catch {
-        // The SQL insert may have committed before the HTTP response failed.
-        // Never replay the POST; use only a fresh trusted consent readback.
-    }
-    if (!fence.stillCurrent()) throw new KindeCandidateBoundaryError();
-    if (response) {
-        if (response.redirected || ['opaque', 'opaqueredirect', 'error'].includes(response.type)
-            || ![200, 409, 500, 502, 503, 504].includes(response.status)) {
-            throw new KindeCandidateBoundaryError(response.status);
-        }
-        if (response.status === 200 && !confirmation(
-            await readKindeCandidateJson(response), uid, fenceEpoch
-        )) throw new KindeCandidateBoundaryError();
-    }
+    return submitAcceptance('/v1/consent/initial', 'accept-initial', 0,
+        { uid, fenceEpoch, healthConsentRevision: 1 }, { fence, send, browserCookies });
+}
 
-    const after = await readKindeCandidateAccess({ send, stillCurrent: fence.stillCurrent, browserCookies });
-    if (after.kind !== 'consent-confirmed' || after.principal.uid !== uid
-        || after.principal.fenceEpoch !== fenceEpoch
-        || after.principal.healthConsentRevision !== 1
+/**
+ * New legal texts under a consent that is still active: the archive, the keys
+ * and the session stay the same. As above, only the readback confirms it.
+ */
+export async function acceptKindeCandidateLegalUpdate({
+    decision, expectedOwner, stillCurrent, send = fetch, browserCookies = () => document.cookie,
+}: {
+    decision: InitialDecision;
+    expectedOwner: Owner;
+    stillCurrent: () => boolean;
+    send?: typeof fetch;
+    browserCookies?: () => string;
+}): Promise<Confirmed> {
+    if (!approved(decision)) throw new KindeCandidateBoundaryError();
+    const { uid, fenceEpoch, healthConsentRevision } = expectedOwner;
+    const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
+    const before = await readKindeCandidateAccess({ send, stillCurrent: fence.stillCurrent, browserCookies });
+    if (!('principal' in before) || before.principal.uid !== uid || before.principal.fenceEpoch !== fenceEpoch
+        || before.principal.healthConsentRevision !== healthConsentRevision
         || !fence.stillCurrent()) throw new KindeCandidateBoundaryError();
-    return after;
+    // Another tab or device may have accepted the same texts in the meantime.
+    if (before.kind === 'consent-confirmed') return before;
+    if (before.kind !== 'legal-update-required') throw new KindeCandidateBoundaryError();
+    return submitAcceptance('/v1/consent/renew', 'accept-legal-update', healthConsentRevision,
+        { uid, fenceEpoch, healthConsentRevision }, { fence, send, browserCookies });
 }
 
 /** A renewal is not an active grant. Its commit invalidates the session;

@@ -20,7 +20,7 @@ vi.mock(import('../../lib/auth/kindeCandidateClient'), async importOriginal => (
     observePinnedKindeFitnessAccess: vi.fn(),
 }));
 vi.mock('../../lib/auth/kindeCandidateConsent', () => ({
-    acceptKindeCandidateInitialConsent: vi.fn(),
+    acceptKindeCandidateInitialConsent: vi.fn(), acceptKindeCandidateLegalUpdate: vi.fn(),
 }));
 const deletionNavigation = vi.hoisted(() => ({ prepare: vi.fn(), isCurrent: vi.fn(), request: vi.fn() }));
 vi.mock('../../lib/sync/reloadBarrier', () => ({
@@ -49,6 +49,10 @@ vi.mock('./KindeCandidateFitnessPanel', () => ({
             {managementFixture.visible ? <>{management.account}{management.privacy}{management.data}</> : null}
         </div>
     ),
+}));
+vi.mock('../Training/KindeWorkoutSession', () => ({
+    KindeWorkoutSession: ({ onRetry }: { onRetry: () => void }) =>
+        <button type="button" onClick={onRetry}>Riprova allenamento</button>,
 }));
 vi.mock('./KindeCandidateWithdrawalPanel', () => ({
     KindeCandidateWithdrawalPanel: () => <div data-testid="candidate-withdrawal" />,
@@ -192,6 +196,23 @@ describe('shared Kinde session → candidate account entry', () => {
         await act(async () => { window.dispatchEvent(new Event('focus')); });
         expect((await screen.findByTestId('verified-fitness-realm-entry')).getAttribute('data-entry-failure')).toBe('');
         expect(screen.getByTestId('verified-fitness-realm-entry').getAttribute('data-auto-open')).toBe('true');
+    });
+
+    it('reopens a failed diary when the workout asks to retry its save', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'email-verified', principal: { ...confirmed.principal, emailVerified: true } });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(confirmed);
+        render(
+            <AuthContext.Provider value={defaultAuthContext}>
+                <KindeAccountSessionProvider mode="fitness">
+                    <KindeAccountEntry candidateMode="fitness" candidateActivityEnabled candidateLifecycleEnabled autoOpenDiary />
+                </KindeAccountSessionProvider>
+            </AuthContext.Provider>,
+        );
+        await screen.findByTestId('verified-fitness-realm-entry');
+        fireEvent.click(screen.getByRole('button', { name: 'Simula archivio non verificato' }));
+        expect(screen.getByTestId('verified-fitness-realm-entry').dataset).toMatchObject({ autoOpen: 'false', entryFailure: 'archive' });
+        await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Riprova allenamento' })); });
+        expect((await screen.findByTestId('verified-fitness-realm-entry')).dataset).toMatchObject({ autoOpen: 'true', entryFailure: '' });
     });
 
     it('uses a neutral loading surface and restores only the same-owner navigation after a trusted foreground check', async () => {

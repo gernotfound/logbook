@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { get } from 'idb-keyval';
+import { clear, entries, get, setMany } from 'idb-keyval';
 import { abortMarkedArchiveWrite, editBase, firstPartySession, owner, principal, serializeAccountLocks, switchedAccount, uid, type Fixture } from './kindeOnlineAccountFixture';
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
-import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent, recoverKindeOnlineSelection } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
-import { isVaultUnlocked, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
+import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
+import { isVaultUnlocked, lockAllVaults, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
-import { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineDeviceEvidenceJson } from '../../../src/lib/auth/kindeOnlineExport';
+import { prepareKindeOnlinePortableBackupJson } from '../../../src/lib/auth/kindeOnlineExport';
+import { deviceCopies } from './deviceCopiesFixture';
 import { decodeCloudAccountKey } from '../../../src/lib/sync/cloudAccountKeyMaterial';
 import { sealOnlineCloudDocument, openOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
@@ -132,12 +133,12 @@ describe('online account: interrupted saves and replaced sessions', () => {
                     expect(f.count('online_sync_receipts', uid)).toBe(0);
                     const grant = await unlockVaultForOwner(owner);
                     try {
-                        const file = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
-                        const marked = JSON.parse(file.device.recovery[name]);
+                        const file = await deviceCopies(owner);
+                        const marked = JSON.parse(file.recovery[name]);
                         const marker = kind === 'routine' ? marked.onlineAttempt : JSON.parse(marked.values.onlineAttempt);
                         expect(marker).toMatchObject({ attemptId: expect.stringMatching(/^[a-f0-9]{32}$/), previousId: null });
-                        expect(classifyOnlineDraftAttempt(file.device.envelope.draftAttempts, name, marker)).toBe('aborted');
-                        expect(file.device.envelope).not.toHaveProperty('pending');
+                        expect(classifyOnlineDraftAttempt(file.envelope.draftAttempts, name, marker)).toBe('aborted');
+                        expect(file.envelope).not.toHaveProperty('pending');
                     } finally { grant.release(); }
                 } finally { realm.close(); }
 
@@ -198,9 +199,9 @@ describe('online account: interrupted saves and replaced sessions', () => {
             try {
                 const grant = await unlockVaultForOwner(owner);
                 try {
-                    const file = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
-                    const marker = JSON.parse(file.device.recovery.draft_routine).onlineAttempt;
-                    expect(classifyOnlineDraftAttempt(file.device.envelope.draftAttempts, 'draft_routine', marker)).toBe('confirmed');
+                    const file = await deviceCopies(owner);
+                    const marker = JSON.parse(file.recovery.draft_routine).onlineAttempt;
+                    expect(classifyOnlineDraftAttempt(file.envelope.draftAttempts, 'draft_routine', marker)).toBe('confirmed');
                 } finally { grant.release(); }
                 const routine = restarted.snapshot()?.data.routines?.[0];
                 expect(routine).toMatchObject({ name: 'Una sola scheda' });
@@ -295,7 +296,7 @@ describe('online account: interrupted saves and replaced sessions', () => {
         } finally { f.close(); }
     });
 
-    it.each([false, true])('classifies a historical receipt as acknowledged and keeps divergent targets (%s)', async divergent => {
+    it.each([false, true])('classifies a historical receipt as acknowledged and shows the later online value (%s)', async divergent => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switchedAccount(f);
@@ -332,25 +333,20 @@ describe('online account: interrupted saves and replaced sessions', () => {
                 const draft = await realm.openRoutineDraft();
                 draft.write({ name: 'Originale confermato', exercises: [] });
                 expect(await realm.saveRoutineDraft(draft)).toMatchObject({
-                    outcome: { kind: 'cloud-acknowledged' }, draftCleared: !divergent,
+                    outcome: { kind: 'cloud-acknowledged' }, draftCleared: true,
                 });
                 expect(advanced).toBe(true);
                 expect(f.count('online_sync_receipts', uid)).toBe(2);
                 expect(realm.snapshot()?.data).toMatchObject({ profile: { height: '185' },
                     routines: [{ name: divergent ? 'Modifica successiva' : 'Originale confermato' }] });
-                if (divergent) {
-                    expect(localStorage.getItem(slot)).toBe(captured);
-                    const recovered = await realm.openRoutineDraft();
-                    expect(recovered.initial).toMatchObject({ name: 'Originale confermato', submitted: true });
-                    expect(localStorage.getItem(slot)).toBe(captured);
-                    await expect(realm.saveRoutineDraft(recovered)).rejects.toThrow('già tentato');
-                } else expect(localStorage.getItem(slot)).toBeNull();
+                expect(captured).toMatch(/^tlb-sealed:v1:/);
+                expect(localStorage.getItem(slot)).toBeNull();
                 expect(f.count('online_sync_receipts', uid)).toBe(2);
             } finally { realm.close(); adk.fill(0); }
         } finally { f.close(); }
     });
 
-    it('discards an unsent draft after another login even when the online value matches', async () => {
+    it('completes an interrupted save at the next login and releases its draft', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switchedAccount(f);
@@ -374,27 +370,19 @@ describe('online account: interrupted saves and replaced sessions', () => {
             const cookies = issued.setCookies.map((value: string) => value.split(';')[0]).join('; ');
             const csrf = issued.setCookies[1].split(';')[0].split('=')[1];
             f.sessions.set(uid, { cookies, csrf });
-            const calls: string[] = [];
-            const options = { ...firstPartySession(f, (path, _init, response) => { calls.push(path); return response; }), expected: principal };
-            // Independently create identical visible content. Equality alone
-            // cannot prove that the original intent ever committed.
-            expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 1),
-                operation: { type: 'routine.create', routine: { id: id!, name: 'Bozza non inviata', exercises: [] } } })).toEqual({ kind: 'acknowledged' });
-            calls.length = 0;
+            const options = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
             const reopened = await openKindeOnlineFitnessRealm(options);
             try {
                 expect(reopened.snapshot()?.data.routines).toMatchObject([{ id: id!, name: 'Bozza non inviata' }]);
-                expect(reopened.snapshot()?.recoveryCount).toBe(0);
                 const recovered = await reopened.openRoutineDraft(id!);
                 expect(recovered.initial).toMatchObject({ name: 'Bozza non inviata', submitted: false });
                 expect(localStorage.getItem(slot)).toBeNull();
-                expect(calls).not.toContain('/v1/sync/online/commit');
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
             } finally { reopened.close(); }
         } finally { f.close(); }
     });
 
-    it('does not offer recovery for an unsent draft after the session is replaced', async () => {
+    it('saves an interrupted routine beside the current data when the session is replaced', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switchedAccount(f);
@@ -419,26 +407,19 @@ describe('online account: interrupted saves and replaced sessions', () => {
             f.sessions.set(uid, { cookies: issued.setCookies.map((value: string) => value.split(';')[0]).join('; '),
                 csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
             const next = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
-            expect(await recoverKindeOnlineSelection({ ...next, choose: async ({ sources }) => {
-                expect(sources).toHaveLength(0);
-                return null;
-            } })).toEqual({ kind: 'cancelled' });
-            expect(localStorage.getItem(slot)).toBeNull();
-            expect(f.count('online_sync_receipts', uid)).toBe(1);
             const restored = await openKindeOnlineFitnessRealm(next);
             try {
                 const draft = await restored.openRoutineDraft();
                 expect(draft.initial).toMatchObject({ name: '', submitted: false, editing: false });
-                expect(restored.snapshot()?.data.routines?.some(item => item.id === id!)).toBe(false);
+                expect(restored.snapshot()?.data.routines).toMatchObject([{ id: id!, name: 'Scheda recuperata' }]);
                 expect(restored.snapshot()?.data.profile).toMatchObject({ height: '170' });
-                expect(restored.snapshot()?.recoveryCount).toBe(0);
                 expect(localStorage.getItem(slot)).toBeNull();
-                expect(f.count('online_sync_receipts', uid)).toBe(1);
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
             } finally { restored.close(); }
         } finally { f.close(); }
     });
 
-    it('discards an unconfirmed profile save when the session is replaced', async () => {
+    it('completes an unconfirmed profile save when the session is replaced', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switchedAccount(f);
@@ -462,22 +443,17 @@ describe('online account: interrupted saves and replaced sessions', () => {
             f.sessions.set(uid, { cookies: issued.setCookies.map((value: string) => value.split(';')[0]).join('; '),
                 csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
             const next = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
-            expect(await recoverKindeOnlineSelection({ ...next, choose: async ({ sources }) => {
-                expect(sources).toHaveLength(0);
-                return null;
-            } })).toEqual({ kind: 'cancelled' });
             const complete = await openKindeOnlineFitnessRealm(next);
             try {
                 expect((await complete.openProfileDraft()).initial).toEqual({ edits: {}, submitted: false });
-                expect(complete.snapshot()?.data.profile).toMatchObject({ height: '170', gender: 'M' });
-                expect(complete.snapshot()?.recoveryCount).toBe(0);
+                expect(complete.snapshot()?.data.profile).toMatchObject({ height: '180', gender: 'F' });
                 expect(localStorage.getItem(slot)).toBeNull();
-                expect(f.count('online_sync_receipts', uid)).toBe(1);
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
             } finally { complete.close(); }
         } finally { f.close(); }
     });
 
-    it('discards an unconfirmed supplement draft, including its other inputs, when the session is replaced', async () => {
+    it('completes the saved supplement intake and returns the other inputs to the editor when the session is replaced', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switchedAccount(f);
@@ -503,19 +479,15 @@ describe('online account: interrupted saves and replaced sessions', () => {
             f.sessions.set(uid, { cookies: issued.setCookies.map((value: string) => value.split(';')[0]).join('; '),
                 csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
             const next = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
-            expect(await recoverKindeOnlineSelection({ ...next, choose: async ({ sources }) => {
-                expect(sources).toHaveLength(0);
-                return null;
-            } })).toEqual({ kind: 'cancelled' });
             const restored = await openKindeOnlineFitnessRealm(next);
             try {
                 const draft = await restored.openSupplementDraft();
-                expect(draft.initial.form).toBeNull();
-                expect(draft.initial.intakes).toEqual([]);
-                expect(restored.snapshot()?.recoveryCount).toBe(0);
-                expect(restored.snapshot()?.data.nutrition?.[date]).toBeUndefined();
+                expect(draft.initial.form?.values.target).toBe('6');
+                expect(draft.initial.intakes).toMatchObject([{ date: otherDate, amount: '' }]);
+                expect(restored.snapshot()?.data.nutrition?.[date]?.supplementsIntake)
+                    .toMatchObject([{ supplementId: supplement.id, amount: 4 }]);
                 expect(restored.snapshot()?.data.nutrition?.[otherDate]).toBeUndefined();
-                expect(f.count('online_sync_receipts', uid)).toBe(1);
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
             } finally { restored.close(); }
         } finally { f.close(); }
     });
@@ -679,9 +651,31 @@ describe('online account: interrupted saves and replaced sessions', () => {
     });
 });
 
-describe('an unsent change after a new login', () => {
+describe('an interrupted save after a new login', () => {
+    beforeEach(serializeAccountLocks);
+
     const date = '2026-12-10';
-    async function quarantine(f: Fixture) {
+    async function login(f: Fixture) {
+        const issued = await issueVerifiedSession(f.db, uid);
+        f.sessions.set(uid, { cookies: issued.setCookies.map((value: string) => value.split(';')[0]).join('; '),
+            csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
+        return { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+    }
+    /** This browser's storage is put aside while another device uses the account. */
+    async function onAnotherDevice<T>(run: () => Promise<T>) {
+        const database = await entries();
+        const values = Object.entries(localStorage) as [string, string][];
+        const swap = async (next: typeof database, local: typeof values) => {
+            lockAllVaults();
+            await clear();
+            localStorage.clear();
+            await setMany(next);
+            for (const [name, value] of local) localStorage.setItem(name, value);
+        };
+        await swap([], []);
+        try { return await run(); } finally { await swap(database, values); }
+    }
+    async function interrupted(f: Fixture) {
         await switchedAccount(f);
         const first = firstPartySession(f, (_path, _init, response) => response);
         const options = { ...first, expected: principal };
@@ -701,89 +695,150 @@ describe('an unsent change after a new login', () => {
                 { type: 'activity-steps.set', date, steps: 2000, capturedAt: 200 },
             ],
         })).toEqual({ kind: 'pending' });
-        const issued = await issueVerifiedSession(f.db, uid);
-        f.sessions.set(uid, { cookies: issued.setCookies.map((value: string) => value.split(';')[0]).join('; '),
-            csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
-        const next = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
-        expect(await submitKindeOnlineDomainIntent({ ...next, expectedBase: await editBase(f, 2),
-            operation: [
-                { type: 'activity-steps.set', date, steps: 3000, capturedAt: 300 },
-                { type: 'nutrition-day.patch', date, patch: { isDayOn: true } },
-            ],
-        })).toEqual({ kind: 'acknowledged' });
-        return next;
     }
 
-    it('discards an unsent multi-field intent when the session is replaced and keeps the later online writes', async () => {
+    it('joins different data from two devices and keeps the last written value of the same one', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
-            const options = await quarantine(f);
-            expect(f.count('online_sync_receipts', uid)).toBe(2);
+            await interrupted(f);
+            await onAnotherDevice(async () => {
+                expect(await submitKindeOnlineDomainIntent({ ...await login(f), expectedBase: await editBase(f, 2),
+                    operation: [
+                        { type: 'activity-steps.set', date, steps: 3000, capturedAt: 300 },
+                        { type: 'nutrition-day.patch', date, patch: { isDayOn: true } },
+                    ],
+                })).toEqual({ kind: 'acknowledged' });
+            });
+            const options = await login(f);
+            const merged = { profile: { height: '180' }, nutrition: { [date]: { weight: 81, steps: 3000, isDayOn: true } } };
             const state = await withKindeOnlineFitnessReadiness(options, async ({ snapshot }) => snapshot);
-            expect(state).toMatchObject({ kind: 'ready', value: { revision: 3, recoveryCount: 0, data: { profile: { height: '170' },
-                nutrition: { [date]: { weight: 80, steps: 3000, isDayOn: true } } } } });
-            expect(await recoverKindeOnlineSelection({ ...options, choose: async ({ sources }) => {
-                expect(isVaultUnlocked(owner)).toBe(false);
-                expect(sources).toHaveLength(0);
-                return null;
-            } })).toEqual({ kind: 'cancelled' });
+            expect(state).toMatchObject({ kind: 'ready', value: { revision: 4, data: merged } });
+            expect(f.count('online_sync_receipts', uid)).toBe(3);
             const grant = await unlockVaultForOwner(owner);
             try {
-                const envelope = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json).device.envelope;
-                expect(envelope.recovery).toBeUndefined();
-                expect(envelope.pending).toBeUndefined();
                 const backup = JSON.parse((await prepareKindeOnlinePortableBackupJson(options)).json);
-                expect(backup.userData.profile).toMatchObject({ height: '170' });
-                expect(backup.userData.nutrition[date]).toMatchObject({ weight: 80, steps: 3000, isDayOn: true });
-                expect(backup.recovery.envelope.recovery).toBeUndefined();
+                expect(backup.userData).toMatchObject(merged);
             } finally { grant.release(); }
-            expect(f.count('online_sync_receipts', uid)).toBe(2);
         } finally { f.close(); }
     });
 
-    it('accepts a later profile change after the unsent intent of the replaced session was discarded', async () => {
+    it('keeps a save the connection stopped before sending and joins it at the next login', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
-            const options = await quarantine(f);
+            await switchedAccount(f);
+            let connected = true;
+            const client = firstPartySession(f, (_path, _init, response) => response);
+            const send: typeof fetch = (input, init) => connected
+                ? client.send(input, init) : Promise.reject(Error('no network'));
+            const phone = await openKindeOnlineFitnessRealm({ ...client, send, expected: principal });
+            const draft = await phone.openMeasurementDraft(date);
+            draft.write({ ...draft.initial.values, weight: '80', waist: '88' });
+            connected = false;
+            expect(await phone.saveMeasurementDraft(draft)).toMatchObject({ outcome: { kind: 'local-pending' }, draftCleared: false });
+            phone.close();
+            expect(isVaultUnlocked(owner)).toBe(false);
+            expect(f.count('online_sync_receipts', uid)).toBe(0);
+            await onAnotherDevice(async () => {
+                expect(await submitKindeOnlineDomainIntent({ ...await login(f), expectedBase: await editBase(f, 1), operation: [
+                    { type: 'nutrition-day.patch', date, patch: { weight: 79 } },
+                    { type: 'activity-steps.set', date, steps: 3000, capturedAt: 300 },
+                ] })).toEqual({ kind: 'acknowledged' });
+            });
+
+            const reopened = await openKindeOnlineFitnessRealm(await login(f));
+            try {
+                // The weight written later elsewhere wins; the waist was written only here.
+                expect(reopened.snapshot()?.data.nutrition?.[date]).toMatchObject({ weight: 79, waist: 88, steps: 3000 });
+                expect((await reopened.openMeasurementDraft(date)).initial.values).toMatchObject({ weight: '79', waist: '88' });
+                expect(localStorage.getItem(protectedDeviceKey('draft_measurement', owner))).toBeNull();
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
+            } finally { reopened.close(); }
+        } finally { f.close(); }
+    });
+
+    it('does not keep a save the server refused for another reason', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switchedAccount(f);
+            let refuse = false;
+            const client = firstPartySession(f, (_path, _init, response) => response);
+            const send: typeof fetch = (input, init) => refuse
+                ? Promise.resolve(new Response('{}', { status: 403 })) : client.send(input, init);
+            const realm = await openKindeOnlineFitnessRealm({ ...client, send, expected: principal });
+            const before = await get('logbook:v2:' + owner);
+            refuse = true;
+            await expect(realm.submit({ type: 'profile.patch', patch: { height: '180' } })).rejects.toThrow();
+            expect(await get('logbook:v2:' + owner)).toBe(before);
+            realm.close();
+        } finally { f.close(); }
+    });
+
+    it('keeps the diary usable when the interrupted save no longer fits beside newer data', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            const recorded = (id: string) => ({ type: 'history.upsert' as const, workout: {
+                id, date, routineName: id, exercises: [{ id: 'e-' + id, exId: 'bench', sets: [], sessionNote: 'x'.repeat(450_000) }],
+            } });
+            await switchedAccount(f);
+            const first = firstPartySession(f, (_path, _init, response) => response);
+            const blocked: typeof fetch = (input, init) => String(input) === '/v1/sync/online/commit'
+                ? Promise.reject(Error('not delivered')) : first.send(input, init);
+            expect(await submitKindeOnlineDomainIntent({ ...first, send: blocked, expected: principal,
+                expectedBase: await editBase(f, 1), operation: recorded('phone') })).toEqual({ kind: 'pending' });
+            await onAnotherDevice(async () => {
+                expect(await submitKindeOnlineDomainIntent({ ...await login(f), expectedBase: await editBase(f, 1),
+                    operation: recorded('tablet') })).toEqual({ kind: 'acknowledged' });
+            });
+            const ids = async () => {
+                const state = await withKindeOnlineFitnessReadiness(await login(f), async ({ snapshot }) => snapshot);
+                if (state.kind !== 'ready') return state;
+                return state.value.data.history?.map(workout => workout.id);
+            };
+            expect(await ids()).toEqual(['tablet']);
+            expect(await ids()).toEqual(['tablet']);
+            expect(f.count('online_sync_receipts', uid)).toBe(1);
+        } finally { warned.mockRestore(); f.close(); }
+    });
+
+    it('never reopens a workout deleted by the interrupted save', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            const workout = { id: 'w1', date, routineName: 'Push', exercises: [] };
+            const start = { type: 'active-workout.set' as const, workout };
+            await switchedAccount(f);
+            expect(await submitKindeOnlineDomainIntent({ ...await login(f), expectedBase: await editBase(f, 1), operation: start }))
+                .toEqual({ kind: 'acknowledged' });
+            const first = firstPartySession(f, (_path, _init, response) => response);
+            const blocked: typeof fetch = (input, init) => String(input) === '/v1/sync/online/commit'
+                ? Promise.reject(Error('not delivered')) : first.send(input, init);
+            expect(await submitKindeOnlineDomainIntent({ ...first, send: blocked, expected: principal, expectedBase: await editBase(f, 2),
+                operation: { type: 'active-workout.set', workout: null, deletedWorkoutId: 'w1' } })).toEqual({ kind: 'pending' });
+            await onAnotherDevice(async () => {
+                expect(await submitKindeOnlineDomainIntent({ ...await login(f), expectedBase: await editBase(f, 2),
+                    operation: { type: 'profile.patch', patch: { height: '190' } } })).toEqual({ kind: 'acknowledged' });
+            });
+            const state = await withKindeOnlineFitnessReadiness(await login(f), async ({ snapshot }) => snapshot);
+            expect(state).toMatchObject({ kind: 'ready', value: { data: { activeWorkout: null, profile: { height: '190' } } } });
+            if (state.kind !== 'ready') return;
+            await expect(submitKindeOnlineDomainIntent({ ...await login(f), expectedBase: await editBase(f, state.value.revision), operation: start }))
+                .rejects.toThrow();
+        } finally { f.close(); }
+    });
+
+    it('delivers the interrupted save once and accepts a later change', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await interrupted(f);
+            const first = await withKindeOnlineFitnessReadiness(await login(f), async ({ snapshot }) => snapshot);
+            expect(first).toMatchObject({ kind: 'ready', value: { revision: 3, data: { profile: { height: '180' } } } });
+            const options = await login(f);
             expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 3),
                 operation: { type: 'profile.patch', patch: { height: '190' } } })).toEqual({ kind: 'acknowledged' });
+            const after = await withKindeOnlineFitnessReadiness(await login(f), async ({ snapshot }) => snapshot);
+            expect(after).toMatchObject({ kind: 'ready', value: { revision: 4, data: { profile: { height: '190' },
+                nutrition: { [date]: { weight: 81, steps: 2000 } } } } });
             expect(f.count('online_sync_receipts', uid)).toBe(3);
-            const after = await withKindeOnlineFitnessReadiness(options, async ({ snapshot }) => snapshot);
-            expect(after).toMatchObject({ kind: 'ready', value: { revision: 4, recoveryCount: 0, data: { profile: { height: '190' },
-                nutrition: { [date]: { weight: 80, steps: 3000, isDayOn: true } } } } });
-            const grant = await unlockVaultForOwner(owner);
-            try {
-                const envelope = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json).device.envelope;
-                expect(envelope.recovery).toBeUndefined();
-                expect(envelope.recoveryResolutions).toBeUndefined();
-            } finally { grant.release(); }
-        } finally { f.close(); }
-    });
-
-    it('does not resurrect a discarded intent on a later login', async () => {
-        const f = await createCloudKeyHttpFixture([uid]);
-        try {
-            await quarantine(f);
-            const issued = await issueVerifiedSession(f.db, uid);
-            f.sessions.set(uid, { cookies: issued.setCookies.map((value: string) => value.split(';')[0]).join('; '),
-                csrf: issued.setCookies[1].split(';')[0].split('=')[1] });
-            const calls: string[] = [];
-            const next = { ...firstPartySession(f, (path, _init, response) => { calls.push(path); return response; }), expected: principal };
-            const after = await withKindeOnlineFitnessReadiness(next, async ({ snapshot }) => snapshot);
-            expect(after).toMatchObject({ kind: 'ready', value: { recoveryCount: 0, data: { profile: { height: '170' },
-                nutrition: { [date]: { weight: 80, steps: 3000, isDayOn: true } } } } });
-            expect(await recoverKindeOnlineSelection({ ...next, choose: async ({ sources }) => {
-                expect(sources).toHaveLength(0);
-                return null;
-            } })).toEqual({ kind: 'cancelled' });
-            expect(calls).not.toContain('/v1/sync/online/commit');
-            expect(f.count('online_sync_receipts', uid)).toBe(2);
-            const last = await unlockVaultForOwner(owner);
-            try {
-                const envelope = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(next)).json).device.envelope;
-                expect(envelope.recovery).toBeUndefined();
-                expect(envelope.pending).toBeUndefined();
-            } finally { last.release(); }
         } finally { f.close(); }
     });
 });

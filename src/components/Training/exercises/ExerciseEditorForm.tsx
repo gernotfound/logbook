@@ -38,7 +38,6 @@ interface ExerciseEditorFormProps {
     onClose?: () => void;
     onSave: () => void | Promise<void>;
     onRestore?: () => void | Promise<void>;
-    preview?: boolean;
 }
 
 export function ExerciseEditorForm({
@@ -49,7 +48,6 @@ export function ExerciseEditorForm({
     onClose,
     onSave,
     onRestore,
-    preview = false,
 }: ExerciseEditorFormProps) {
     const {
         editingExId,
@@ -80,18 +78,18 @@ export function ExerciseEditorForm({
         <section
             id="exercise-creation-form"
             className="exercise-editor"
-            aria-label={preview ? 'Valori della bozza esercizio' : editingExId ? 'Modifica esercizio' : 'Crea esercizio'}
+            aria-label={editingExId ? 'Modifica esercizio' : 'Crea esercizio'}
         >
             <div className="exercise-editor-head">
-                <h2>{preview ? 'Anteprima bozza' : editingExId ? 'Modifica esercizio' : 'Nuovo esercizio'}</h2>
-                {!preview && <button
+                <h2>{editingExId ? 'Modifica esercizio' : 'Nuovo esercizio'}</h2>
+                <button
                     type="button"
                     className="btn exercise-editor-close"
                     onClick={onClose ?? onCancel}
                     disabled={isSaving}
                 >
                     Chiudi
-                </button>}
+                </button>
             </div>
 
             <div className="exercise-field">
@@ -214,7 +212,7 @@ export function ExerciseEditorForm({
                 removeMuscleById={removeMuscleById}
             />
 
-            {!preview && <div className="exercise-editor-actions">
+            <div className="exercise-editor-actions">
                 <button
                     type="button"
                     className="btn"
@@ -231,7 +229,7 @@ export function ExerciseEditorForm({
                 >
                     {isSaving ? 'Salvataggio…' : 'Salva'}
                 </button>
-            </div>}
+            </div>
 
             {editingExId && editingExercise?.isDefault && onRestore && (
                 <button

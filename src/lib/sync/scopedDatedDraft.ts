@@ -75,7 +75,7 @@ export async function openScopedDatedDraft({
         const close = () => {
             draftRegistry.unregister(verify);
             unregisterRecovery();
-            records.close();
+            void records.close();
         };
         const clear = () => {
             verify();
@@ -102,7 +102,7 @@ export async function openScopedDatedDraft({
             close,
         };
     } catch (error) {
-        records.close();
+        void records.close();
         throw error;
     }
 }

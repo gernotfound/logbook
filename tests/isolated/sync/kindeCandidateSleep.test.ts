@@ -123,7 +123,7 @@ describe('Kinde sleep: encrypted local draft, owner guards, authenticated domain
         } finally { fixture.close(); }
     });
 
-    it('refuses an old sleep baseline after another realm writes the same night', async () => {
+    it('saves the last written night after another realm wrote the same one', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {
             await fixture.consent(uid);
@@ -135,13 +135,14 @@ describe('Kinde sleep: encrypted local draft, owner guards, authenticated domain
             const second = await openKindeOnlineFitnessRealm({ ...client, expected });
             const draft = await first.openSleepDraft(date);
             draft.write({ ...draft.initial.values, sleepHours: '08:00' });
-            const sealed = localStorage.getItem(slot);
             await second.submit({ type: 'nutrition-day.patch', date, patch: { sleepHours: '06:30' } });
-            await expect(first.saveSleepDraft(draft)).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
-            expect(localStorage.getItem(slot)).toBe(sealed);
-            expect(fixture.count('online_sync_receipts', uid)).toBe(2);
+            await expect(first.saveSleepDraft(draft)).resolves.toMatchObject({
+                outcome: { kind: 'cloud-acknowledged' }, draftCleared: true,
+            });
+            expect(localStorage.getItem(slot)).toBeNull();
+            expect(fixture.count('online_sync_receipts', uid)).toBe(3);
             expect((await first.refresh()).data.nutrition?.[date]).toMatchObject({
-                weight: 79, sleepLight: '04:00', sleepHours: '06:30',
+                weight: 79, sleepLight: '04:00', sleepHours: '08:00',
             });
             first.close();
             second.close();

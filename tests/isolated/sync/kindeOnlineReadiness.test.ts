@@ -10,7 +10,7 @@ import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mj
 import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
 import { isVaultUnlocked } from '../../../src/lib/sync/secureArchiveSession';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
-import { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenceJson, prepareKindeOnlineDeviceEvidenceJson } from '../../../src/lib/auth/kindeOnlineExport';
+import { prepareKindeOnlinePortableBackupJson } from '../../../src/lib/auth/kindeOnlineExport';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { initializeLocal } from '../../../src/lib/sync/localArchiveBootstrap';
 import type { UserData } from '../../../src/types';
@@ -33,10 +33,8 @@ describe('opening an online account', () => {
                 await expect(withKindeOnlineFitnessReadiness(options, visit)).rejects.toThrow();
                 expect(visit).not.toHaveBeenCalled();
                 expect(await get('logbook:v2:' + owner)).toBe(bytes);
-                for (const exportFile of [prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenceJson, prepareKindeOnlineDeviceEvidenceJson]) {
-                    await expect(exportFile(options)).rejects.toThrow();
-                    expect(await get('logbook:v2:' + owner)).toBe(bytes);
-                }
+                await expect(prepareKindeOnlinePortableBackupJson(options)).rejects.toThrow();
+                expect(await get('logbook:v2:' + owner)).toBe(bytes);
                 expect(calls).not.toContain('/v1/sync/online/commit');
                 expect(f.count('online_sync_receipts', uid)).toBe(0);
             } finally { grant.release(); }
@@ -56,7 +54,6 @@ describe('opening an online account', () => {
                 expect(ready.owner).toBe(owner);
                 expect(ready.access.recoveryGeneration).toBe(2);
                 expect(ready.snapshot.revision).toBe(1);
-                expect(ready.snapshot.recoveryCount).toBe(0);
                 expect(ready.snapshot.data.legalConsent).toEqual(ready.access.legalConsent);
                 expect(isVaultUnlocked(owner)).toBe(true);
                 grant = ready.isCurrent;
@@ -308,7 +305,7 @@ describe('opening an online account', () => {
 });
 
 describe('saving at the visible revision', () => {
-    it('saves profile and nutrition at the visible revision; refuses a stale editor', async () => {
+    it('saves profile and nutrition, then applies a direct command from an older view to the current data', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switchedAccount(f);
@@ -328,10 +325,13 @@ describe('saving at the visible revision', () => {
             const state = await withKindeOnlineFitnessReadiness(options, async ({ snapshot }) => snapshot);
             expect(state).toMatchObject({ kind: 'ready', value: { revision: 2,
                 data: { profile: { height: '181' }, nutrition: { '2026-12-14': { steps: 2468 } } } } });
-            await expect(submitKindeOnlineDomainIntent({
-                ...options, expectedBase: await editBase(f, 1), operation: { type: 'profile.patch', patch: { height: '182' } },
-            })).rejects.toThrow();
-            expect(f.count('online_sync_receipts', uid)).toBe(1);
+            expect(await submitKindeOnlineDomainIntent({
+                ...options, expectedBase: await editBase(f, 1), operation: { type: 'profile.patch', patch: { gender: 'F' } },
+            })).toEqual({ kind: 'acknowledged' });
+            const after = await withKindeOnlineFitnessReadiness(options, async ({ snapshot }) => snapshot);
+            expect(after).toMatchObject({ kind: 'ready', value: { revision: 3,
+                data: { profile: { height: '181', gender: 'F' }, nutrition: { '2026-12-14': { steps: 2468 } } } } });
+            expect(f.count('online_sync_receipts', uid)).toBe(2);
             expect(f.count('sync_replicas', uid)).toBe(0);
         } finally { f.close(); }
     });

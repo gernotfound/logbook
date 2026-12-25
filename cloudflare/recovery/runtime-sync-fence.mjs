@@ -1,3 +1,4 @@
+import { acceptedLegalVersionsSql } from '../sql/accepted-legal-versions.mjs';
 import { requireIndependentOwnerFence } from './independent-owner-fence.mjs';
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
 import { renewedConsentDecisionDigest } from './renewed-consent-fence.mjs';
@@ -73,7 +74,7 @@ export async function requireCurrentIndependentSyncFence(env, claims, expectedRe
     AND s.erased_before_revision = s.consent_revision - 1
         AND c.over_18_confirmed = 1 AND c.accepted_at_ms > 0
         AND c.accepted_at_ms <= ${D1_NOW_MS}
-        AND c.privacy_version = ? AND c.terms_version = ?
+        AND ${acceptedLegalVersionsSql('c')}
         AND t.token_hash = ? AND t.uid = p.uid
         AND t.auth_epoch = p.auth_epoch AND t.revoked_at_ms IS NULL
         AND t.issued_at_ms <= ${D1_NOW_MS} AND t.idle_expires_at_ms > ${D1_NOW_MS}

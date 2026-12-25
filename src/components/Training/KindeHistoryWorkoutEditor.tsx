@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KindeHistoryWorkoutDraft, KindeHistoryWorkoutEdit } from '../../lib/auth/kindeCandidateHistoryWorkoutDraft';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { useWorkoutSetMutations } from '../../hooks/workout/useWorkoutSetMutations';
@@ -25,17 +25,17 @@ export function KindeHistoryWorkoutEditor({ draft, isCurrent, realm, onClose }: 
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const showConfirm = useDialogStore(state => state.showConfirm);
-    const canEdit = !draft.initial.stale && !draft.initial.submitted;
 
-    useEffect(() => {
+    // Ready before the fields are painted: a value entered in between would be lost.
+    useLayoutEffect(() => {
         mounted.current = true;
         return () => { mounted.current = false; };
     }, []);
 
     const capture = useCallback(() => {
         const current = () => mounted.current && !busy.current && isCurrent();
-        return canEdit && current() ? current : null;
-    }, [canEdit, isCurrent]);
+        return current() ? current : null;
+    }, [isCurrent]);
     const read = useCallback(() => capture()?.() ? edited.current.workout : null, [capture]);
     const write = useCallback((update: (current: KindeHistoryWorkoutEdit) => KindeHistoryWorkoutEdit) => {
         if (!capture()?.()) return;
@@ -111,7 +111,7 @@ export function KindeHistoryWorkoutEditor({ draft, isCurrent, realm, onClose }: 
             onClose();
         }}>Chiudi e conserva bozza</button>
         {error && <p role="alert">{error}</p>}
-        {canEdit ? <DurableWorkoutEditScope.Provider value={capture}>
+        <DurableWorkoutEditScope.Provider value={capture}>
             <WorkoutSessionEditor session={{
                 ...sets, activeWorkout: edit.workout, library, history,
                 deleteWorkout: discard,
@@ -143,12 +143,6 @@ export function KindeHistoryWorkoutEditor({ draft, isCurrent, realm, onClose }: 
                 const workout = read();
                 return Boolean(exerciseId && workout?.id === id && workout.exercises[index]?.id === exerciseId);
             }} onNavigateToHistory={onClose} />
-        </DurableWorkoutEditScope.Provider> : <>
-            <p role="status">La seduta dello storico è cambiata o il salvataggio va verificato. La bozza è conservata.</p>
-            <p>{edit.workout.routineName}</p>
-            <button type="button" className="btn btn-danger" onClick={() => {
-                void discard().then(discarded => { if (discarded) onClose(); });
-            }}>Scarta bozza dello storico</button>
-        </>}
+        </DurableWorkoutEditScope.Provider>
     </section>;
 }

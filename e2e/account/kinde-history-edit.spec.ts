@@ -26,6 +26,11 @@ test('recovers changes to Kinde history without replacing the current workout', 
         const editor = first.getByRole('region', { name: 'Editor dello storico allenamenti' });
         const duration = editor.getByLabel('Durata della sessione');
         await duration.fill('45:90');
+        // The first return to the app after the archive was created must not close the editor.
+        const verified = first.waitForResponse(response => new URL(response.url()).pathname === '/v1/sync/online/page');
+        await first.evaluate(() => { window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus')); });
+        await verified;
+        await expect(duration).toHaveValue('45:90');
         await editor.getByRole('button', { name: 'Salva modifiche' }).click();
         await expect(editor.getByRole('alert')).toContainText('Usa una durata valida');
         expect(receipts()).toBe(before);

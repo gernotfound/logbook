@@ -229,30 +229,14 @@ describe('nutrition planning edits and session ownership', () => {
 });
 
 describe('online planning continuity', () => {
-    it('carries the original planning basis to the writer after an unrelated same-session refresh', async () => {
-        const witness = { owner: 'user:online', isCurrent: () => true };
-        const dispatch = vi.fn(async () => 'durable' as const);
-        const alert = vi.fn(async () => undefined);
-        const original = data(75);
-        const { result, rerender } = renderHook(({ server }: { server: UserData }) =>
-            useNutritionPlanningEditor({ owner: witness.owner, data: server, capture: () => witness,
-                dispatch, requireUnchangedBasis: true }, alert), { initialProps: { server: original } });
-        act(() => result.current.handleUpdate('weight', '81'));
-        rerender({ server: { ...data(75), profile: { height: '181' } } });
-        await act(async () => { await result.current.handleSave(); });
-        expect(dispatch).toHaveBeenCalledOnce();
-        expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'nutrition-planning.replace',
-            value: expect.objectContaining({ weight: 81 }) }), { basis: original.nutritionPlanning });
-    });
-
-    it('retains unsaved input across a hidden same-session refresh and refuses a changed server planning basis', async () => {
+    it('retains unsaved input across a hidden same-session refresh and saves the value written last', async () => {
         const witness = { owner: 'user:online', isCurrent: () => true };
         const dispatch = vi.fn(async () => 'durable' as const);
         const alert = vi.fn(async () => undefined);
         const { result, rerender } = renderHook(({ visible, server }: { visible: boolean; server: UserData }) =>
             useNutritionPlanningEditor({ owner: visible ? witness.owner : null,
                 data: visible ? server : undefined, capture: () => visible ? witness : null,
-                dispatch, requireUnchangedBasis: true }, alert),
+                dispatch }, alert),
             { initialProps: { visible: true, server: data(75) } });
         act(() => result.current.handleUpdate('weight', '81'));
         rerender({ visible: false, server: data(75) });
@@ -261,8 +245,7 @@ describe('online planning continuity', () => {
         expect(result.current.saveStatus).toBe('unsaved');
         rerender({ visible: true, server: data(90) });
         await act(async () => { await result.current.handleSave(); });
-        expect(dispatch).not.toHaveBeenCalled();
-        expect(alert).toHaveBeenCalledWith(expect.stringContaining('Nessun dato del server'));
-        expect(result.current.planning.weight).toBe('81');
+        expect(dispatch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ value: expect.objectContaining({ weight: 81 }) }));
+        expect(alert).not.toHaveBeenCalled();
     });
 });

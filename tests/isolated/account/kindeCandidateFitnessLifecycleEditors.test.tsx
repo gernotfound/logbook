@@ -20,7 +20,7 @@ registerKindeCandidateFitnessLifecycleFixture();
 
 const planningDraft = (weight: number): KindePlanningDraft => ({
     initial: { values: { ...planningEditorValues(createDefaultNutritionPlanning(), weight), weight }, submitted: false, dirty: false },
-    hasRetainedInput: false, write: vi.fn(), matchesBasis: () => true, reviewRecovery: vi.fn(),
+    hasRetainedInput: false, write: vi.fn(), reviewRecovery: vi.fn(),
     discard: vi.fn(), close: vi.fn(),
 });
 const unconfirmed = { outcome: { kind: 'local-pending' as const, pendingCount: 1 }, draftCleared: false };
@@ -47,10 +47,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
             const realm = useKindeCandidateFitnessLifecycle({ session, enabled: true });
             return <>
                 <button type="button" onClick={realm.open}>Apri account</button>
-                {realm.state.phase === 'recheck-required' && (
-                    <button type="button" onClick={realm.recheck}>Verifica salvataggio</button>
-                )}
-                <KindeCandidateJournalStatus state={realm.state} />
+                <KindeCandidateJournalStatus state={realm.state} onRetry={() => { void realm.recheck(); }} />
                 {realm.state.phase === 'ready' && <KindeCandidateNutritionPlanning realm={realm} />}
             </>;
         }
@@ -61,12 +58,12 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         fireEvent.change(screen.getByRole('textbox', { name: /Note/ }), { target: { value: 'Prova' } });
         fireEvent.click(screen.getByRole('button', { name: 'Salva pianificazione' }));
 
-        await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Salvataggio online non confermato'));
+        await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/^Salvataggio non riuscito/));
         expect(draft.write).toHaveBeenLastCalledWith(expect.objectContaining({ onDaysCount: '3', weight: 78, notes: 'Prova' }));
         expect(fake.savePlanningDraft.mock.calls.map(([saved]) => saved)).toEqual([draft]);
         expect(fake.submit).not.toHaveBeenCalled();
         expect(screen.queryByRole('button', { name: 'Salva pianificazione' })).toBeNull();
-        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Verifica salvataggio' })); });
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Riprova' })); });
         expect(await screen.findByDisplayValue('Prova')).toBeDefined();
         expect(screen.queryByRole('status')).toBeNull();
         expect(fake.refresh).toHaveBeenCalledTimes(1);
@@ -91,7 +88,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         // Hold the verified realm open to inspect the editor's own receipt status.
         // The parent lifecycle independently covers its unmount/recheck transition.
         const realm = {
-            state: { phase: 'ready', view: confirmed().view, snapshot: localSnapshot, hasPendingJournal: false },
+            state: { phase: 'ready', view: confirmed().view, snapshot: localSnapshot },
             openPlanningDraft: async () => draft, savePlanningDraft,
             captureEditWitness: () => ({ owner, isCurrent: () => true }),
         } as unknown as ReturnType<typeof useKindeCandidateFitnessLifecycle>;
@@ -102,7 +99,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         });
         fireEvent.click(screen.getByRole('button', { name: 'Salva pianificazione' }));
 
-        expect(await screen.findByText('Salvataggio online non confermato')).toBeDefined();
+        expect(await screen.findByText('Non ancora salvato online')).toBeDefined();
         expect(draft.write).toHaveBeenLastCalledWith(expect.objectContaining({ weight: 78, notes: 'Solo sul dispositivo' }));
         expect(savePlanningDraft).toHaveBeenCalledExactlyOnceWith(draft);
     });
@@ -146,7 +143,7 @@ describe('each account editor reaches only its own archive writer', () => {
         ['Supplement', []], ['MealPortion', []], ['CustomFood', []], ['Profile', []], ['Planning', []],
         ['Routine', ['r1']], ['Exercise', ['e1']], ['Measurement', ['2026-12-01']], ['Sleep', ['2026-12-01']],
         ['Steps', ['2026-12-01']], ['Cardio', ['2026-12-01', 'c1']], ['Cycle', ['c1']],
-        ['Workout', [{ kind: 'free' }, 'raw']], ['HistoryWorkout', ['w1']],
+        ['Workout', []], ['HistoryWorkout', ['w1']],
     ] as const)('opens and saves %s', async (name, args) => {
         const { methods, hook, called } = await opened();
         const draft = { close: vi.fn() };
@@ -161,7 +158,7 @@ describe('each account editor reaches only its own archive writer', () => {
     });
 
     it.each([
-        ['saveSupplementIntakeDraft', { kind: 'intake' }], ['removeMealPortionDraft', undefined], ['closeWorkoutDraft', { kind: 'delete' }],
+        ['saveSupplementIntakeDraft', { kind: 'intake' }], ['removeMealPortionDraft', undefined],
     ])('sends %s with its own choice', async (name, choice) => {
         const { methods, hook, called } = await opened();
         const draft = {};

@@ -79,20 +79,18 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
     if (isActive && tab === 'supplements' && !supplementDraft.ready && !supplementDraft.failed) return <p role="status">Apertura in corso…</p>;
     const portionStatus = tab === 'meals' && <>
         {portion.failed && <p role="alert">Impossibile aprire la bozza porzione. <button type="button" className="btn" onClick={portion.reopen}>Riprova</button></p>}
-        {portion.active && (portion.submitted || !portion.stale) && <div>
-            <p role="status">{portion.submitted ? 'Salvataggio porzione da verificare. Bozza conservata.' : 'Bozza porzione cifrata conservata su questo dispositivo.'}</p>
-            {!portion.submitted && !portion.item && <button type="button" className="btn" onClick={portion.resume}>Riprendi bozza porzione</button>}
-            {!portion.submitted && <button type="button" className="btn" onClick={() => { void portion.discard(); }}>Elimina bozza porzione</button>}
+        {portion.active && !portion.stale && <div>
+            <p role="status">Bozza porzione cifrata conservata su questo dispositivo.</p>
+            {!portion.item && <button type="button" className="btn" onClick={portion.resume}>Riprendi bozza porzione</button>}
+            <button type="button" className="btn" onClick={() => { void portion.discard(); }}>Elimina bozza porzione</button>
         </div>}
     </>;
     const foodStatus = (tab === 'meals' || tab === 'archive') && <>
         {customFood.failed && <p role="alert">Impossibile aprire la bozza alimento. <button type="button" className="btn" onClick={customFood.reopen}>Riprova</button></p>}
-        {customFood.active && (customFood.submitted || !customFood.stale) && <div>
-            <p role="status">{customFood.submitted ? 'Salvataggio alimento da verificare. Bozza conservata.' : 'Bozza alimento cifrata conservata su questo dispositivo.'}</p>
-            {!customFood.submitted && <>
-                {!customFood.visibleIn(tab) && <button type="button" className="btn" onClick={() => customFood.start(tab)}>Riprendi bozza alimento</button>}
-                <button type="button" className="btn" onClick={() => { void customFood.discard(); }}>Elimina bozza locale</button>
-            </>}
+        {customFood.active && !customFood.stale && <div>
+            <p role="status">Bozza alimento cifrata conservata su questo dispositivo.</p>
+            {!customFood.visibleIn(tab) && <button type="button" className="btn" onClick={() => customFood.start(tab)}>Riprendi bozza alimento</button>}
+            <button type="button" className="btn" onClick={() => { void customFood.discard(); }}>Elimina bozza locale</button>
         </div>}
     </>;
     return (
@@ -118,17 +116,16 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
                         }} />}
                 {tab === 'supplements' && <>
                     {supplementDraft.failed && <p role="alert">Impossibile aprire le bozze integratori. <button type="button" className="btn" onClick={supplementDraft.reopen}>Riprova</button></p>}
-                    {supplementDraft.submitted && <p role="status">Salvataggio integratore da verificare. Bozze conservate.</p>}
                     {supplementDraft.form && !supplementDraft.staleForm && <div>
                         <p role="status">Bozza integratore cifrata conservata su questo dispositivo.</p>
                         {!supplementDraft.formVisible && <button type="button" className="btn" onClick={() => supplementDraft.editor.openForm()}>Riprendi scheda</button>}
-                        {!supplementDraft.submitted && <button type="button" className="btn" onClick={() => { void supplementDraft.discardForm(); }}>Elimina bozza scheda</button>}
+                        <button type="button" className="btn" onClick={() => { void supplementDraft.discardForm(); }}>Elimina bozza scheda</button>
                     </div>}
                     {supplementDraft.entries.filter(entry => !entry.stale).map(entry => (
                         <div key={entry.id}>
                             <p role="status">{entry.basis.name} · {entry.date}: {entry.amount || 'quantità incompleta'} {entry.basis.unit} — quantità non registrata</p>
                             {entry.date !== date && <button type="button" className="btn" onClick={() => selectDate(entry.date)}>Apri giornata</button>}
-                            {!supplementDraft.submitted && <button type="button" className="btn" onClick={() => { void supplementDraft.discardIntake(entry.id); }}>Elimina bozza quantità</button>}
+                            <button type="button" className="btn" onClick={() => { void supplementDraft.discardIntake(entry.id); }}>Elimina bozza quantità</button>
                         </div>
                     ))}
                     <NutritionSupplementsForm editor={{ ...supplementEditor, ...supplementDraft.editor }}

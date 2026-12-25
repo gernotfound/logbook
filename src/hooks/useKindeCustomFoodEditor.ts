@@ -19,12 +19,12 @@ export function useKindeCustomFoodEditor(realm: Realm, snapshot: Snapshot | null
     const [state, setState] = useState<{ handle: KindeCustomFoodDraft; active: ActiveCustomFoodDraft; visible: boolean } | null>(null);
     const visibleState = state?.handle === handle ? state : null;
     const active = handle ? visibleState?.active ?? handle.initial.active : null;
-    const submitted = !!handle?.initial.submitted;
-    const visible = !!active && !submitted && (visibleState?.visible ?? true);
+    const visible = !!active && (visibleState?.visible ?? true);
+    const stale = !!active && !!snapshot && !!handle && !handle.matchesBasis(snapshot.data.customFoods);
     const current = () => !!lease.entry?.isCurrent() && !!realm.captureEditWitness()?.isCurrent();
     const start = (location: CustomFoodLocation, food?: Food) => {
-        if (!handle || !current() || submitted) {
-            void showAlert(submitted ? 'Salvataggio da verificare. La bozza è conservata.' : 'Editor alimento non ancora disponibile. Riprova.');
+        if (!handle || !current()) {
+            void showAlert('Editor alimento non ancora disponibile. Riprova.');
             return;
         }
         try {
@@ -39,13 +39,13 @@ export function useKindeCustomFoodEditor(realm: Realm, snapshot: Snapshot | null
         try {
             // Closing a modified form preserves evidence. A pristine form
             // has no unsaved user input and must not reserve the editor slot.
-            if (!submitted && handle.discardPristine()) lease.reopen();
+            if (handle.discardPristine()) lease.reopen();
             else setState({ handle, active, visible: false });
             if (active.basis !== null && active.location === 'meals') select('archive');
         } catch { if (current()) void showAlert('Impossibile chiudere la bozza. Copia conservata.'); }
     };
     const setValues = (value: SetStateAction<CustomFoodDraft>) => {
-        if (!handle || !active || !current() || submitted) return;
+        if (!handle || !active || !current()) return;
         try {
             const next = handle.write(typeof value === 'function' ? value(active.values) : value);
             setState({ handle, active: next, visible: true });
@@ -53,26 +53,21 @@ export function useKindeCustomFoodEditor(realm: Realm, snapshot: Snapshot | null
     };
     const save = async (): Promise<boolean> => {
         const session = realm.captureEditWitness();
-        if (!handle || !active || !current() || !session?.isCurrent() || submitted) return false;
+        if (!handle || !active || !current() || !session?.isCurrent() || stale) return false;
         const validation = validateCustomFood(customFoodValidationInput(active.values));
         if (!validation.isValid || !validation.cleanData) {
             await showAlert('Attenzione: errori nei dati dell’alimento:\n' + Object.values(validation.errors).join('\n'));
             return false;
         }
         try {
-            if (!handle.matchesBasis(snapshot?.data.customFoods)) {
-                await showAlert('L’alimento è cambiato sul server. La bozza cifrata è conservata.');
-                return false;
-            }
             const result = await lease.save();
             if ((result.outcome.kind !== 'cloud-acknowledged' && result.outcome.kind !== 'local-only') || !result.draftCleared) return false;
             if (active.basis !== null && active.location === 'meals' && session.isCurrent()) select('archive');
             return true;
         } catch { if (current()) await showAlert('Errore durante il salvataggio dell’alimento.'); return false; }
     };
-    const stale = !!active && !!snapshot && !!handle && !handle.matchesBasis(snapshot.data.customFoods);
     return {
-        stale, active, submitted, ready: !!handle, failed: lease.failed, reopen: lease.reopen, discard: lease.discard,
+        stale, active, ready: !!handle, failed: lease.failed, reopen: lease.reopen, discard: lease.discard,
         start, close, save, setValues,
         values: active?.values ?? emptyCustomFoodDraft(),
         editingId: active && active.basis !== null ? active.id : null,

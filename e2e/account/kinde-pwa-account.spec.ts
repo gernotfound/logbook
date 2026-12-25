@@ -217,7 +217,7 @@ test('a late successful logout response does not erase a replacement login in th
     });
 });
 
-test('suspends public account editing on disconnect and never replays the interrupted intent after a new login', async ({ browser }) => {
+test('suspends public account editing on disconnect and completes the interrupted save after a new login', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeHostedPwa(browser, async ({ first, second, receipts, tokenExchanges, holdNextForegroundAccess }) => {
         await signIn(first);
@@ -234,7 +234,8 @@ test('suspends public account editing on disconnect and never replays the interr
         await expect.poll(() => first.evaluate(() => navigator.onLine)).toBe(false);
         await expect(nav).toHaveCount(0);
         await expect(first.getByLabel(/^Altezza/)).toHaveCount(0);
-        await expect(first.getByText('In attesa della connessione…')).toBeVisible();
+        // Without a connection only the workout is offered.
+        await expect(first.getByText(/^Senza rete\. L’allenamento funziona/)).toBeVisible();
         const reconnect = holdNextForegroundAccess();
         try {
             await first.context().setOffline(false);
@@ -252,7 +253,7 @@ test('suspends public account editing on disconnect and never replays the interr
         await first.route('**/v1/sync/online/commit', route => route.abort('failed'));
         await first.getByLabel(/^Altezza/).fill('185');
         await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
-        await expect(first.getByText('Salvataggio online non confermato')).toBeVisible();
+        await expect(first.getByText(/^Salvataggio non riuscito/)).toBeVisible();
         expect(await first.evaluate(() => navigator.onLine)).toBe(true);
         expect(receipts()).toBe(1);
         await expect(nav).toHaveCount(0);
@@ -279,17 +280,84 @@ test('suspends public account editing on disconnect and never replays the interr
 
         await signIn(first);
         await openKindeAccountArchive(first, 'data', 'Biometria');
-        // The verified online value wins over the unconfirmed one.
-        await expect(first.getByLabel(/^Altezza/)).toHaveValue('184');
-        expect(receipts()).toBe(1);
+        // The last written value is saved without asking anything.
+        await expect(first.getByLabel(/^Altezza/)).toHaveValue('185');
+        expect(receipts()).toBe(2);
         expect(tokenExchanges()).toBe(3);
-        await first.getByLabel(/^Altezza/).fill('185');
-        await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
-        await expect.poll(receipts).toBe(2);
         await first.reload();
         await openKindeAccountArchive(first, 'data', 'Biometria');
         await expect(first.getByLabel(/^Altezza/)).toHaveValue('185');
         expect(receipts()).toBe(2);
+    });
+});
+
+test('a save without connection says so, stays on the device and is retried until it is online', async ({ browser }) => {
+    test.setTimeout(90_000);
+    await withKindeHostedPwa(browser, async ({ first, receipts }) => {
+        await signIn(first);
+        await acceptHealthConsent(first);
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        const height = first.getByLabel(/^Altezza/);
+        const save = first.getByRole('button', { name: 'Salva profilo biometrico' });
+        const failed = first.getByText(/^Salvataggio non riuscito/);
+
+        // Nothing reaches the server, not even the check that precedes a save.
+        await first.route('**/v1/**', route => route.abort('failed'));
+        await height.fill('184');
+        await save.click();
+        await expect(failed).toBeVisible();
+        expect(receipts()).toBe(0);
+        await first.getByRole('button', { name: 'Riprova' }).click();
+        await expect(failed).toBeVisible();
+        await first.unroute('**/v1/**');
+        await first.getByRole('button', { name: 'Riprova' }).click();
+        await expect(height).toHaveValue('184');
+        await expect.poll(receipts).toBe(1);
+
+        // Without touching anything, the app completes the next one by itself.
+        await first.route('**/v1/**', route => route.abort('failed'));
+        await height.fill('185');
+        await save.click();
+        await expect(failed).toBeVisible();
+        await first.unroute('**/v1/**');
+        await expect(height).toHaveValue('185', { timeout: 20_000 });
+        expect(receipts()).toBe(2);
+    });
+});
+
+test('asks again for consent when the legal texts change and keeps the diary', async ({ browser }) => {
+    test.setTimeout(60_000);
+    await withKindeHostedPwa(browser, async ({ first, receipts, publishLegalTexts }) => {
+        const nav = first.getByRole('navigation', { name: 'Navigazione principale' });
+        const save = first.getByRole('button', { name: 'Salva profilo biometrico' });
+        await signIn(first);
+        await acceptHealthConsent(first);
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        await first.getByLabel(/^Altezza/).fill('184');
+        await save.click();
+        await expect.poll(receipts).toBe(1);
+
+        publishLegalTexts('9.9.9');
+        await first.reload();
+        const confirm = first.getByRole('button', { name: 'Conferma consenso' });
+        await expect(confirm).toBeDisabled();
+        await expect(nav).toHaveCount(0);
+        // Each statement starts with its own box: none may trail the previous one.
+        const boxes = await first.getByRole('region', { name: 'Nuovi testi legali' }).getByRole('checkbox')
+            .evaluateAll(items => items.map(item => Math.round(item.getBoundingClientRect().left)));
+        expect(boxes).toHaveLength(3);
+        expect(new Set(boxes).size).toBe(1);
+        await acceptHealthConsent(first);
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        await expect(first.getByLabel(/^Altezza/)).toHaveValue('184');
+        await first.getByLabel(/^Altezza/).fill('185');
+        await save.click();
+        await expect.poll(receipts).toBe(2);
+
+        await first.reload();
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        await expect(first.getByLabel(/^Altezza/)).toHaveValue('185');
+        await expect(confirm).toHaveCount(0);
     });
 });
 
@@ -307,11 +375,11 @@ test('starts and completes a workout from the styled account PWA', async ({ brow
         await workout.getByRole('button', { name: 'Allenamento libero', exact: true }).click();
         await workout.getByRole('button', { name: 'Energia: 4 su 5' }).click();
         await workout.getByRole('button', { name: 'Inizia allenamento', exact: true }).click();
-        await expect.poll(receipts).toBe(1);
         await workout.getByRole('button', { name: 'Termina allenamento', exact: true }).click();
         await workout.getByRole('button', { name: 'Umore: 4 su 5' }).click();
+        expect(receipts()).toBe(0);
         await workout.getByRole('button', { name: 'Salva e termina', exact: true }).click();
-        await expect.poll(receipts).toBe(2);
+        await expect.poll(receipts).toBe(1);
         const report = workout.getByRole('dialog');
         await expect(report.getByText('Allenamento completato', { exact: true })).toBeVisible();
         await report.getByRole('button', { name: 'Chiudi e torna alla Home' }).click();
@@ -322,7 +390,38 @@ test('starts and completes a workout from the styled account PWA', async ({ brow
         await signIn(second);
         await openKindeAccountArchive(second, 'training', 'Storico');
         await expect(second.getByText('1 sessione registrata', { exact: true })).toBeVisible();
-        expect(receipts()).toBe(2);
+        expect(receipts()).toBe(1);
+    });
+});
+
+test('keeps an account workout usable while the network is off and saves it once when it returns', async ({ browser }) => {
+    test.setTimeout(60_000);
+    await withKindeHostedPwa(browser, async ({ first, receipts }) => {
+        await signIn(first);
+        await acceptHealthConsent(first);
+        await openKindeAccountArchive(first, 'training', 'Sessione');
+        const nav = first.getByRole('navigation', { name: 'Navigazione principale' });
+        const workout = first.getByRole('region', { name: 'Allenamento account', exact: true });
+        await workout.getByRole('button', { name: 'Allenamento libero', exact: true }).click();
+        await workout.getByRole('button', { name: 'Inizia allenamento', exact: true }).click();
+        await workout.getByRole('button', { name: 'Avvia recupero', exact: true }).click();
+        await first.context().setOffline(true);
+        await expect(first.getByText(/^Senza rete\. L’allenamento funziona/)).toBeVisible();
+        await expect(nav).toHaveCount(0);
+        await expect(workout.getByRole('button', { name: 'Pausa recupero' })).toBeVisible();
+        expect(await first.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await workout.getByRole('button', { name: 'Termina allenamento', exact: true }).click();
+        await workout.getByRole('button', { name: 'Umore: 4 su 5' }).click();
+        await workout.getByRole('button', { name: 'Salva e termina', exact: true }).click();
+        await expect(workout.getByRole('dialog').getByText(/non ancora salvato online/)).toBeVisible();
+        expect(receipts()).toBe(0);
+        await first.context().setOffline(false);
+        await expect.poll(receipts).toBe(1);
+        await expect(first.getByText(/non ancora salvato online/)).toHaveCount(0);
+        await workout.getByRole('dialog').getByRole('button', { name: 'Chiudi e torna alla Home' }).click();
+        await openKindeAccountArchive(first, 'training', 'Storico');
+        await expect(first.getByText('1 sessione registrata', { exact: true })).toBeVisible();
+        expect(receipts()).toBe(1);
     });
 });
 
@@ -596,7 +695,7 @@ test('P4 opens the verified archive on a new login without replica registration'
     });
 });
 
-test('P4 Settings keep recovery copies without a manual interrupted-save chooser', async ({ browser }) => {
+test('P4 Settings offer the personal backup without recovery files or an interrupted-save chooser', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeHostedPwa(browser, async ({ first }) => {
         await signIn(first);
@@ -607,8 +706,8 @@ test('P4 Settings keep recovery copies without a manual interrupted-save chooser
         await first.getByRole('button', { name: /Dati e backup/ }).click();
         await expect(first.getByRole('heading', { name: 'Recupera modifiche interrotte' })).toHaveCount(0);
         await expect(first.getByRole('button', { name: 'Verifica modifiche da recuperare' })).toHaveCount(0);
-        await expect(first.getByRole('heading', { name: 'Copia di recupero' })).toBeVisible();
-        await expect(first.getByRole('button', { name: 'Prepara copia di recupero' })).toBeVisible();
+        await expect(first.getByRole('heading', { name: 'Backup personale' })).toBeVisible();
+        await expect(first.getByText(/copia di recupero/i)).toHaveCount(0);
     });
 });
 
@@ -673,14 +772,13 @@ test('cross-tab appearance keeps the diary; trusted re-entry restores navigation
             await expect(first.getByRole('tab', { name: 'Alimenti', selected: true })).toBeVisible();
             expect(receipts()).toBe(0);
 
-            // The foreground boundary must recover the durable workout/timer,
-            // not keep an old editor or replay the start operation.
+            // The workout is kept on this device: the foreground boundary closes
+            // the diary around it and never stops its timer.
             await nav.getByRole('button', { name: 'Allenamento', exact: true }).click();
             const workout = first.getByRole('region', { name: 'Allenamento account', exact: true });
             await workout.getByRole('button', { name: 'Allenamento libero', exact: true }).click();
             await workout.getByRole('button', { name: 'Energia: 4 su 5' }).click();
             await workout.getByRole('button', { name: 'Inizia allenamento', exact: true }).click();
-            await expect.poll(receipts).toBe(1);
             await workout.getByRole('button', { name: 'Avvia recupero', exact: true }).click();
             await expect(workout.getByRole('button', { name: 'Pausa recupero' })).toBeVisible();
             const elapsed = async () => {
@@ -698,6 +796,7 @@ test('cross-tab appearance keeps the diary; trusted re-entry restores navigation
                     });
                     await expect.poll(held.observed).toBe(true);
                     await expect(nav).toHaveCount(0);
+                    await expect(workout).toBeVisible();
                 } finally { held.release(); }
                 await expect(nav.getByRole('button', { name: 'Allenamento', exact: true })).toHaveAttribute('aria-current', 'page');
                 await expect(first.getByRole('tab', { name: 'Sessione', selected: true })).toBeVisible();
@@ -713,7 +812,7 @@ test('cross-tab appearance keeps the diary; trusted re-entry restores navigation
             await reenter();
             await expect(workout.getByRole('button', { name: 'Riprendi allenamento' })).toHaveCount(0);
             await expect(workout.getByLabel('Acqua bevuta (litri)')).toHaveValue('1.5');
-            expect(receipts()).toBe(1);
+            expect(receipts()).toBe(0);
         } finally { await writer.close(); }
     });
 });

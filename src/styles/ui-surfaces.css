@@ -56,7 +56,8 @@
 .auth-login-card--signed-out > .btn {
     margin: 0;
 }
-.auth-login-card--signed-out > .auth-registration-adult {
+.auth-login-card--signed-out > /* Every account confirmation: one statement per row, beside its own box. */
+.auth-registration-adult {
     padding: 0.75rem;
     border-radius: var(--radius-control);
     background: var(--surface-light);
@@ -193,6 +194,24 @@
     border: 0;
     border-radius: 0;
     background: var(--bg-color);
+}
+.auth-login-card--workout > :not(.kinde-candidate-app) {
+    display: none !important;
+}
+.auth-login-card--workout {
+    text-align: start;
+}
+.workout-save-status:not(:empty) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .5rem;
+    margin-bottom: 1rem;
+    color: var(--text-muted);
+    font-size: var(--font-size-secondary);
+}
+.workout-save-status > p {
+    margin: 0;
 }
 .kinde-candidate-app-content {
     width: 100%;

@@ -31,7 +31,7 @@ vi.mock(import('../../lib/auth/kindeCandidateClient'), async importOriginal => (
     submitKindeHostedSignIn: vi.fn(),
 }));
 vi.mock('../../lib/auth/kindeCandidateConsent', () => ({
-    acceptKindeCandidateInitialConsent: vi.fn(),
+    acceptKindeCandidateInitialConsent: vi.fn(), acceptKindeCandidateLegalUpdate: vi.fn(),
 }));
 vi.mock('../../lib/sync/secureArchiveSession', () => ({
     unlockVaultForOwner: vi.fn(),
@@ -50,8 +50,6 @@ vi.mock('../../lib/auth/kindeCandidateRightsExport', () => ({
 }));
 vi.mock('../../lib/auth/kindeOnlineExport', () => ({
     prepareKindeOnlinePortableBackupJson: vi.fn(),
-    prepareKindeOnlineRecoveryEvidenceJson: vi.fn(),
-    prepareKindeOnlineDeviceEvidenceJson: vi.fn(),
 }));
 vi.mock('../../pages/PrivacyPolicy', () => ({
     PrivacyPolicy: () => <p>Informativa privacy di prova</p>,
@@ -74,7 +72,7 @@ export const confirmed = {
     legalConsent: {
         hasAcceptedTerms: true, hasAcceptedHealthData: true,
         acceptedAt: '2026-11-15T10:00:00.000Z',
-        privacyVersion: '2.3.0', termsVersion: '2.3.0',
+        privacyVersion: '2.5.0', termsVersion: '2.5.0',
     },
 };
 

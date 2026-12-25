@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { StrictMode } from 'react';
+import { StrictMode, useState, type ComponentProps } from 'react';
+import { createPortal } from 'react-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateFitnessInterruptedError, useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
+import type { KindeWorkoutHost } from '../Training/KindeWorkoutSession';
 import { KindeCandidateFitnessPanel } from './KindeCandidateFitnessPanel';
 
 vi.mock(import('../../contexts/auth/useKindeCandidateFitnessLifecycle'), async importOriginal => ({
@@ -18,9 +20,6 @@ vi.mock('../Home/KindeCandidateHome', () => ({
         <button onClick={() => onNavigate('training-history')}>Vai allo storico</button>
         <button onClick={onOpenSettings}>Apri impostazioni</button>
     </div>,
-}));
-vi.mock('../Training/KindeCandidateWorkout', () => ({
-    KindeCandidateWorkout: ({ isActive }: { isActive: boolean }) => <label>Bozza allenamento<input aria-label="Bozza allenamento" data-active={String(isActive)} /></label>,
 }));
 vi.mock('../Training/KindeCandidateTrainingHistory', () => ({ KindeCandidateTrainingHistory: () => <div>Storico account</div> }));
 vi.mock('../Training/KindeCandidateTrainingCycles', () => ({ KindeCandidateTrainingCycles: () => <div>Cicli account</div> }));
@@ -44,13 +43,21 @@ const trustedView = { phase: 'consent-confirmed' };
 const ready = {
     phase: 'ready', view: trustedView,
     snapshot: { owner: 'user:k_' + 'F'.repeat(43), principal: { uid: 'k_' + 'F'.repeat(43), fenceEpoch: 1, healthConsentRevision: 1 }, data: { pendingConflicts: {} } },
-    hasPendingJournal: false,
 } as unknown as ReturnType<typeof useKindeCandidateFitnessLifecycle>['state'];
 
 function setRealmState(state: ReturnType<typeof useKindeCandidateFitnessLifecycle>['state']) {
     vi.mocked(useKindeCandidateFitnessLifecycle).mockReturnValue({
         state, open, suspend, recheck,
     } as unknown as ReturnType<typeof useKindeCandidateFitnessLifecycle>);
+}
+
+/** The workout session lives outside the diary and moves into the place it offers. */
+function DiaryWithWorkout(props: ComponentProps<typeof KindeCandidateFitnessPanel>) {
+    const [host, setHost] = useState<KindeWorkoutHost | null>(null);
+    return <>
+        <KindeCandidateFitnessPanel {...props} onWorkoutHost={setHost} />
+        {host?.slot && createPortal(<input aria-label="Bozza allenamento" data-active={String(host.visible)} />, host.slot)}
+    </>;
 }
 
 describe('Kinde account navigation', () => {
@@ -82,18 +89,9 @@ describe('Kinde account navigation', () => {
         render(<KindeCandidateFitnessPanel session={session}
             management={{ account: null, privacy: null, data: null }} />);
         fireEvent.click(screen.getByRole('button', { name: 'Apri archivio account' }));
-        await waitFor(() => expect(screen.getByRole('button', { name: 'Apri impostazioni e recupero' })).toBeDefined());
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Apri impostazioni' })).toBeDefined());
         expect(screen.queryByRole('region', { name: 'Registro repliche account' })).toBeNull();
         expect(screen.queryByText(/limite di cinque/)).toBeNull();
-    });
-
-    it('does not offer a manual interrupted-save chooser from the P4 Home', () => {
-        if (ready.phase !== 'ready') throw Error('Fixture readiness missing');
-        setRealmState({ ...ready, snapshot: { ...ready.snapshot, recoveryCount: 1 } });
-        render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: <div>Recupero verificato</div> }} />);
-        expect(screen.queryByRole('button', { name: 'Recupera modifiche' })).toBeNull();
-        expect(screen.queryByText('Ci sono modifiche precedenti da verificare. I dati attuali sono al sicuro.')).toBeNull();
-        expect(screen.getByText('Riepilogo verificato')).toBeTruthy();
     });
 
     it('keeps the P4 planning instance mounted but hidden during same-realm receipt verification', () => {
@@ -162,7 +160,7 @@ describe('Kinde account navigation', () => {
     });
 
     it('opens the verified Home and navigates without consulting the guest store', () => {
-        render(<KindeCandidateFitnessPanel session={session} management={{ account: <div>Gestione repliche</div>, privacy: null, data: null }} />);
+        render(<DiaryWithWorkout session={session} management={{ account: <div>Gestione repliche</div>, privacy: null, data: null }} />);
         expect(screen.getByText('Riepilogo verificato')).toBeDefined();
         expect(document.getElementById('app-container')).not.toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Vai allo storico' }));
@@ -196,7 +194,7 @@ describe('Kinde account navigation', () => {
     });
 
     it('returns to the default subtab when the selected main section is tapped again', () => {
-        render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
+        render(<DiaryWithWorkout session={session} management={{ account: null, privacy: null, data: null }} />);
         const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
         fireEvent.click(within(nav).getByRole('button', { name: 'Allenamento' }));
         const draft = screen.getByRole('textbox', { name: 'Bozza allenamento' });
@@ -284,47 +282,63 @@ describe('Kinde account navigation', () => {
     });
 
     it('hides health, navigation and Settings during a required receipt recheck', () => {
-        const view = render(<KindeCandidateFitnessPanel session={session} management={{ account: <div>Gestione repliche</div>, privacy: null, data: null }} />);
+        const view = render(<DiaryWithWorkout session={session} management={{ account: <div>Gestione repliche</div>, privacy: null, data: null }} />);
         fireEvent.click(screen.getByRole('button', { name: 'Allenamento' }));
         const draft = screen.getByRole('textbox', { name: 'Bozza allenamento' });
         fireEvent.change(draft, { target: { value: 'Bozza durevole' } });
-        setRealmState({ phase: 'recheck-required', view: trustedView } as typeof ready);
-        view.rerender(<KindeCandidateFitnessPanel session={session} management={{ account: <div>Gestione repliche</div>, privacy: null, data: null }} />);
+        setRealmState({ phase: 'recheck-required', view: trustedView, attempt: 0 } as typeof ready);
+        view.rerender(<DiaryWithWorkout session={session} management={{ account: <div>Gestione repliche</div>, privacy: null, data: null }} />);
         expect(screen.queryByRole('navigation', { name: 'Navigazione principale' })).toBeNull();
         expect(screen.queryByRole('tablist', { name: 'Sotto-menu Allenamento account' })).toBeNull();
         expect(screen.queryByText('Riepilogo verificato')).toBeNull();
         expect(draft.closest('[aria-label="Sezione allenamento account"]'))
             .toHaveProperty('style.display', 'none');
         expect((draft as HTMLInputElement).value).toBe('Bozza durevole');
-        fireEvent.click(screen.getByRole('button', { name: 'Verifica salvataggio' }));
+        expect(screen.getByRole('status').textContent).toMatch(/^Salvataggio non riuscito/);
+        fireEvent.click(screen.getByRole('button', { name: 'Riprova' }));
         expect(recheck).toHaveBeenCalledOnce();
     });
 
+    it('says that a save is running and retries a failed one by itself, less and less often', () => {
+        vi.useFakeTimers();
+        try {
+            const props = { session, management: { account: null, privacy: null, data: null } };
+            const view = render(<KindeCandidateFitnessPanel {...props} />);
+            setRealmState({ phase: 'opening', view: trustedView, saving: true } as typeof ready);
+            view.rerender(<KindeCandidateFitnessPanel {...props} />);
+            expect(screen.getByRole('status').textContent).toBe('Salvataggio in corso…');
+            setRealmState({ phase: 'recheck-required', view: trustedView, attempt: 0 } as typeof ready);
+            view.rerender(<KindeCandidateFitnessPanel {...props} />);
+            act(() => { vi.advanceTimersByTime(5_000); });
+            expect(recheck).toHaveBeenCalledOnce();
+        } finally { vi.useRealTimers(); }
+    });
+
     it('shows only the pending receipt status after the offline archive view was lost', () => {
-        const view = render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
+        const view = render(<DiaryWithWorkout session={session} management={{ account: null, privacy: null, data: null }} />);
         fireEvent.click(screen.getByRole('button', { name: 'Allenamento' }));
         expect(screen.getByRole('textbox', { name: 'Bozza allenamento' })).toBeDefined();
         setRealmState({ phase: 'offline-pending', view: trustedView } as typeof ready);
-        view.rerender(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
-        expect(screen.getByRole('status').textContent).toBe('Salvataggio online non confermato');
+        view.rerender(<DiaryWithWorkout session={session} management={{ account: null, privacy: null, data: null }} />);
+        expect(screen.getByRole('status').textContent).toMatch(/^Non ancora salvato: connessione assente/);
         expect(screen.queryByRole('navigation')).toBeNull();
         expect(screen.queryByLabelText('Bozza allenamento')).toBeNull();
         expect(screen.queryByText('Riepilogo verificato')).toBeNull();
         expect(screen.queryByRole('alert')).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Verifica salvataggio' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Riprova' })).toBeNull();
     });
 
     it('shows the confirmed cloud save and removes editors when the archive needs to be reopened', () => {
-        const view = render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
+        const view = render(<DiaryWithWorkout session={session} management={{ account: null, privacy: null, data: null }} />);
         fireEvent.click(screen.getByRole('button', { name: 'Allenamento' }));
         expect(screen.getByRole('textbox', { name: 'Bozza allenamento' })).toBeDefined();
         setRealmState({ phase: 'refresh-required', view: trustedView } as typeof ready);
-        view.rerender(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
-        expect(screen.getByRole('status').textContent).toBe('Salvataggio confermato dal cloud. Riapri l’archivio per continuare.');
+        view.rerender(<DiaryWithWorkout session={session} management={{ account: null, privacy: null, data: null }} />);
+        expect(screen.getByRole('status').textContent).toBe('Salvato. Riapri il diario per continuare.');
         expect(screen.queryByRole('navigation')).toBeNull();
         expect(screen.queryByLabelText('Bozza allenamento')).toBeNull();
         expect(screen.queryByRole('alert')).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Verifica salvataggio' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Riprova' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Torna alla gestione account' }));
         expect(suspend).toHaveBeenCalledOnce();
     });
@@ -459,7 +473,7 @@ describe('Kinde account navigation', () => {
 
     it('requires explicit opening in the isolated entry before exposing the account shell', () => {
         setRealmState({ phase: 'closed' });
-        render(<KindeCandidateFitnessPanel session={session} management={{ account: <div>Gestione repliche</div>, privacy: null, data: null }} />);
+        render(<DiaryWithWorkout session={session} management={{ account: <div>Gestione repliche</div>, privacy: null, data: null }} />);
         expect(screen.queryByRole('navigation', { name: 'Navigazione principale' })).toBeNull();
         expect(screen.queryByText('Riepilogo verificato')).toBeNull();
         expect(document.getElementById('app-container')).toBeNull();
@@ -475,22 +489,22 @@ describe('Kinde account navigation', () => {
         expect(open).toHaveBeenCalledOnce();
     });
 
-    it('drops the old workout editor after an explicit close but not during receipt recheck', () => {
-        const view = render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
+    it('takes the place of the workout away after an explicit close but not during receipt recheck', () => {
+        const view = render(<DiaryWithWorkout session={session} management={{ account: null, privacy: null, data: null }} />);
         fireEvent.click(screen.getByRole('button', { name: 'Allenamento' }));
         const previousDraft = screen.getByRole('textbox', { name: 'Bozza allenamento' });
         fireEvent.change(previousDraft, { target: { value: 'Bozza precedente' } });
 
-        setRealmState({ phase: 'recheck-required', view: trustedView } as typeof ready);
-        view.rerender(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
+        setRealmState({ phase: 'recheck-required', view: trustedView, attempt: 0 } as typeof ready);
+        view.rerender(<DiaryWithWorkout session={session} management={{ account: null, privacy: null, data: null }} />);
         expect(screen.getByRole('textbox', { name: 'Bozza allenamento', hidden: true })).toBe(previousDraft);
 
         setRealmState({ phase: 'closed' });
-        view.rerender(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
+        view.rerender(<DiaryWithWorkout session={session} management={{ account: null, privacy: null, data: null }} />);
         expect(screen.queryByLabelText('Bozza allenamento')).toBeNull();
 
         setRealmState(ready);
-        view.rerender(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} />);
+        view.rerender(<DiaryWithWorkout session={session} management={{ account: null, privacy: null, data: null }} />);
         const reopenedDraft = screen.getByRole('textbox', { name: 'Bozza allenamento' });
         expect(reopenedDraft).not.toBe(previousDraft);
         expect((reopenedDraft as HTMLInputElement).value).toBe('');

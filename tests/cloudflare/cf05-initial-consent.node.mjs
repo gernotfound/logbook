@@ -3,3 +3,4 @@
 import './cf05-consent-status-gate.mjs';
 import './cf05-consent-initial-atomicity.mjs';
 import './cf05-consent-recovery-registry.mjs';
+import './cf05-legal-renewal.mjs';

@@ -21,7 +21,7 @@ import type { KindeSleepDraft } from '../../lib/auth/kindeCandidateSleepDraft';
 import type { KindeStepsDraft } from '../../lib/auth/kindeCandidateStepsDraft';
 import type { KindeCardioDraft } from '../../lib/auth/kindeCandidateCardioDraft';
 import type { KindeCycleDraft } from '../../lib/auth/kindeCandidateCycleDraft';
-import type { KindeWorkoutClosure, KindeWorkoutDraft, KindeWorkoutOrigin } from '../../lib/auth/kindeCandidateWorkoutDraft';
+import type { KindeWorkoutDraft } from '../../lib/auth/kindeCandidateWorkoutDraft';
 import type { KindeHistoryWorkoutDraft } from '../../lib/auth/kindeCandidateHistoryWorkoutDraft';
 import type { useKindeAccountSession } from './useKindeAccountSession';
 import { requiresKindeStorageRecheck } from '../../lib/auth/kindeBrowserLifecycle';
@@ -30,8 +30,11 @@ type Session = ReturnType<typeof useKindeAccountSession>;
 type ObserverView = Session['view'];
 type State =
     | { phase: 'closed' }
-    | { phase: 'opening' | 'unavailable' | 'suspended' | 'recheck-required' | 'offline-pending' | 'refresh-required'; view: ObserverView }
-    | { phase: 'ready'; view: ObserverView; snapshot: KindeCandidateFitnessSnapshot; hasPendingJournal: boolean };
+    | { phase: 'opening'; view: ObserverView; saving?: true }
+    | { phase: 'unavailable' | 'suspended' | 'offline-pending' | 'refresh-required'; view: ObserverView }
+    /** Not saved online yet. The write is on this device; `attempt` counts the failed deliveries. */
+    | { phase: 'recheck-required'; view: ObserverView; attempt: number }
+    | { phase: 'ready'; view: ObserverView; snapshot: KindeCandidateFitnessSnapshot };
 
 const isOffline = () => navigator.onLine === false;
 const CLOSED: State = { phase: 'closed' };
@@ -188,6 +191,12 @@ export function useKindeCandidateFitnessLifecycle({
     const observeDeniedSession = (error: unknown) =>
         error instanceof KindeCandidateBoundaryError && error.status === 401 ? session.recheckSessionDenial() : Promise.resolve(false);
 
+    const openRealm = (view: ObserverView, stillCurrent: () => boolean) => {
+        if (view.phase !== 'consent-confirmed') throw new KindeCandidateBoundaryError();
+        const { uid, fenceEpoch, healthConsentRevision } = view.principal;
+        return openKindeOnlineFitnessRealm({ expected: { uid, fenceEpoch, healthConsentRevision }, stillCurrent });
+    };
+
     const open = async (): Promise<void> => {
         const view = session.view;
         if (isOffline()) throw new KindeCandidateFitnessInterruptedError();
@@ -200,14 +209,7 @@ export function useKindeCandidateFitnessLifecycle({
         busy.current = true;
         setState({ phase: 'opening', view });
         try {
-            const opened = await openKindeOnlineFitnessRealm({
-                expected: {
-                    uid: view.principal.uid,
-                    fenceEpoch: view.principal.fenceEpoch,
-                    healthConsentRevision: view.principal.healthConsentRevision,
-                },
-                stillCurrent: current,
-            });
+            const opened = await openRealm(view, current);
             if (!current() || !opened.isCurrent()) {
                 opened.close();
                 throw new KindeCandidateBoundaryError();
@@ -218,7 +220,7 @@ export function useKindeCandidateFitnessLifecycle({
                 throw new KindeCandidateBoundaryError();
             }
             realm.current = opened;
-            setState({ phase: 'ready', view, snapshot, hasPendingJournal: false });
+            setState({ phase: 'ready', view, snapshot });
         } catch (error) {
             if (current() && isOffline()) discard(true);
             if (!current() || await observeDeniedSession(error) || !current()) {
@@ -231,41 +233,39 @@ export function useKindeCandidateFitnessLifecycle({
         }
     };
 
+    /** Deliver the save kept on this device. A failed attempt leaves it
+     * there and stays visible: only a session refusal changes the screen. */
     const recheck = async (): Promise<void> => {
-        const active = realm.current;
-        if (!enabled || busy.current || isOffline() || !active?.isCurrent()
-            || state.phase !== 'recheck-required' || state.view !== session.view) {
+        const previous = realm.current;
+        if (!enabled || busy.current || state.phase !== 'recheck-required' || state.view !== session.view) {
             throw new KindeCandidateBoundaryError();
         }
-        const view = state.view;
+        if (isOffline()) { discard(true); setState({ phase: 'offline-pending', view: state.view }); return; }
+        const { view, attempt } = state;
+        const token = generation.current;
+        const current = () => mounted.current && token === generation.current && latestView.current === view;
         busy.current = true;
-        setState({ phase: 'opening', view });
+        saving.current = true;
+        setState({ phase: 'opening', view, saving: true });
+        let active = previous;
         try {
-            // The original encrypted journal is already durable. Re-enter the
-            // trusted readiness/receipt path, never dispatch the user's intent
-            // again: replaying it here would create a second semantic operation.
-            await active.refresh();
-            if (realm.current !== active || !active.isCurrent()
-                || latestView.current !== view) throw new KindeCandidateBoundaryError();
-            const snapshot = active.snapshot();
+            // Re-enter the trusted readiness/receipt path, never dispatch the
+            // user's operation again: it would create a second semantic one.
+            if (active?.isCurrent()) await active.refresh();
+            else active = await openRealm(view, current);
+            const snapshot = current() && active.isCurrent() ? active.snapshot() : null;
             if (!snapshot) throw new KindeCandidateBoundaryError();
-            setState({ phase: 'ready', view, snapshot, hasPendingJournal: false });
+            realm.current = active;
+            setState({ phase: 'ready', view, snapshot });
         } catch (error) {
-            if (realm.current !== active || latestView.current !== view) {
-                throw new KindeCandidateFitnessInterruptedError();
-            }
-            active.close();
+            if (active && (active !== previous || realm.current === active)) active.close();
+            if (!current()) throw new KindeCandidateFitnessInterruptedError();
             realm.current = null;
-            if (isOffline()) {
-                setState({ phase: 'suspended', view });
-                throw new KindeCandidateFitnessInterruptedError();
-            }
-            if (await observeDeniedSession(error) || latestView.current !== view) {
-                throw new KindeCandidateFitnessInterruptedError();
-            }
-            setState({ phase: 'unavailable', view });
-            throw error;
+            if (isOffline()) setState({ phase: 'offline-pending', view });
+            else if (await observeDeniedSession(error) || !current()) throw new KindeCandidateFitnessInterruptedError();
+            else setState({ phase: 'recheck-required', view, attempt: attempt + 1 });
         } finally {
+            saving.current = false;
             busy.current = false;
         }
     };
@@ -280,7 +280,7 @@ export function useKindeCandidateFitnessLifecycle({
         }
         const view = state.view;
         busy.current = true;
-        setState({ phase: 'opening', view });
+        setState({ phase: 'opening', view, saving: true });
         saving.current = true;
         try {
             const result = await run(active);
@@ -304,8 +304,8 @@ export function useKindeCandidateFitnessLifecycle({
             const snapshot = result.outcome.kind === 'local-pending' ? null : active.snapshot();
             if (!snapshot && result.outcome.kind !== 'local-pending') editEpoch.current += 1;
             setState(snapshot
-                ? { phase: 'ready', view, snapshot, hasPendingJournal: false }
-                : { phase: 'recheck-required', view });
+                ? { phase: 'ready', view, snapshot }
+                : { phase: 'recheck-required', view, attempt: 0 });
             return result;
         } catch (error) {
             if (error instanceof KindeDraftConflictError
@@ -315,7 +315,7 @@ export function useKindeCandidateFitnessLifecycle({
                     // A pre-stage rejection has not invalidated the verified
                     // archive. Reopen editor leases, not the entire account.
                     editEpoch.current += 1;
-                    setState({ phase: 'ready', view, snapshot, hasPendingJournal: false });
+                    setState({ phase: 'ready', view, snapshot });
                     throw error;
                 }
             }
@@ -364,8 +364,6 @@ export function useKindeCandidateFitnessLifecycle({
     const saveCardioDraft = (draft: KindeCardioDraft) => runMutation(active => active.saveCardioDraft(draft));
     const saveCycleDraft = (draft: KindeCycleDraft) => runMutation(active => active.saveCycleDraft(draft));
     const saveWorkoutDraft = (draft: KindeWorkoutDraft) => runMutation(active => active.saveWorkoutDraft(draft));
-    const closeWorkoutDraft = (draft: KindeWorkoutDraft, closure: KindeWorkoutClosure) =>
-        runMutation(active => active.closeWorkoutDraft(draft, closure));
     const saveHistoryWorkoutDraft = (draft: KindeHistoryWorkoutDraft) => runMutation(active => active.saveHistoryWorkoutDraft(draft));
 
     const captureEditWitness = () => {
@@ -423,8 +421,8 @@ export function useKindeCandidateFitnessLifecycle({
         saveCardioDraft,
         openCycleDraft: (id?: string) => openDraft(active => active.openCycleDraft(id)),
         saveCycleDraft,
-        openWorkoutDraft: (origin?: KindeWorkoutOrigin, expectedRaw?: string) => openDraft(active => active.openWorkoutDraft(origin, expectedRaw)),
-        saveWorkoutDraft, closeWorkoutDraft,
+        openWorkoutDraft: () => openDraft(active => active.openWorkoutDraft()),
+        saveWorkoutDraft,
         openHistoryWorkoutDraft: (id?: string) => openDraft(active => active.openHistoryWorkoutDraft(id)),
         saveHistoryWorkoutDraft,
     };

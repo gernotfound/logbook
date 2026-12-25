@@ -9,6 +9,9 @@ export const protectedDeviceKey = (name: string, owner = storageOwner()) => {
     return deviceKey('sealed:' + name, owner);
 };
 
+/** Session witness and deadline of the last verified access: no workout or health data. */
+export const WORKOUT_GRANT_NAME = 'workout-offline-grant';
+
 // Shared inventory of account catalog/editor records. These keys are raw
 // recovery evidence; their inclusion does not grant portable restore.
 export const ACCOUNT_EDITOR_DRAFT_KEYS = [

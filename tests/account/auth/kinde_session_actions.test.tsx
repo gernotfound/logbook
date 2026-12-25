@@ -28,7 +28,7 @@ const renewDevice = vi.mocked(prepareKindeCandidateRenewedDevice);
 const denied = () => new KindeCandidateBoundaryError(401);
 const principal = (revision: number) => ({ uid: 'k_' + 'A'.repeat(43), fenceEpoch: 1, healthConsentRevision: revision });
 const signedIn = (revision: number) => identity.mockResolvedValue({ kind: 'email-verified', principal: { ...principal(revision), emailVerified: true } });
-const legalConsent = { hasAcceptedTerms: true, hasAcceptedHealthData: true, acceptedAt: '2026-11-15T10:00:00.000Z', privacyVersion: '2.3.0', termsVersion: '2.3.0' };
+const legalConsent = { hasAcceptedTerms: true, hasAcceptedHealthData: true, acceptedAt: '2026-11-15T10:00:00.000Z', privacyVersion: '2.5.0', termsVersion: '2.5.0' };
 const consented = (revision: number) => {
     signedIn(revision);
     access.mockResolvedValue({ kind: 'consent-confirmed', principal: principal(revision), legalConsent } as Awaited<ReturnType<typeof readKindeCandidateAccess>>);
@@ -202,5 +202,60 @@ describe('signing in', () => {
         vi.mocked(submitKindeHostedSignIn).mockImplementationOnce(() => { throw new KindeCandidateBoundaryError(); });
         act(() => refused.current.signIn());
         expect(refused.current.view.phase).toBe('unavailable');
+    });
+});
+
+describe('coming back to the app with the diary open', () => {
+    const returnToApp = () => act(async () => { window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus')); });
+    async function open(verify: () => Promise<boolean>) {
+        consented(1);
+        const session = await mount('consent-confirmed');
+        const observer = { view: session.current.view, retain: vi.fn(() => true), verify: vi.fn(verify) };
+        act(() => { session.current.registerForegroundContinuity(observer); });
+        identity.mockClear();
+        return { session, observer, before: session.current.view };
+    }
+
+    it('keeps the same screen when the session is confirmed', async () => {
+        const { session, observer, before } = await open(async () => true);
+        await returnToApp();
+        expect(observer.verify).toHaveBeenCalledOnce();
+        expect(session.current.view).toBe(before);
+        expect(identity).not.toHaveBeenCalled();
+    });
+
+    it.each([['no longer confirmed', async () => false], ['refused', async () => { throw denied(); }]])(
+        'reads the account again when the session is %s', async (_case, verify) => {
+            const { session, before } = await open(verify);
+            identity.mockResolvedValue({ kind: 'signed-out' });
+            await returnToApp();
+            await waitFor(() => expect(session.current.view).toMatchObject({ phase: 'signed-out', sessionEnded: true }));
+            expect(session.current.view.generation).toBeGreaterThan(before.generation);
+        });
+
+    it.each([[503, false], [429, true]])('closes the diary when the check fails with status %i', async (status, rateLimited) => {
+        const { session } = await open(async () => { throw new KindeCandidateBoundaryError(status); });
+        await returnToApp();
+        expect(session.current.view).toMatchObject({ phase: 'unavailable', allowLocalGuest: false, rateLimited });
+        expect(identity).not.toHaveBeenCalled();
+    });
+
+    it('ignores an answer that arrives after the cookie was replaced', async () => {
+        let settle!: (retained: boolean) => void;
+        const { session, before } = await open(() => new Promise(resolve => { settle = resolve; }));
+        await returnToApp();
+        csrf = 'B'.repeat(42) + 'A';
+        identity.mockResolvedValue({ kind: 'signed-out' });
+        await act(async () => { settle(true); });
+        await waitFor(() => expect(session.current.view.phase).toBe('signed-out'));
+        expect(session.current.view).not.toBe(before);
+    });
+
+    it('always reads the account again after the browser froze the page', async () => {
+        const { session, observer, before } = await open(async () => true);
+        await act(async () => { document.dispatchEvent(new Event('resume')); });
+        await waitFor(() => expect(session.current.view.phase).toBe('consent-confirmed'));
+        expect(session.current.view.generation).toBeGreaterThan(before.generation);
+        expect(observer.verify).not.toHaveBeenCalled();
     });
 });

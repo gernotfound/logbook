@@ -9,7 +9,7 @@ import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mj
 import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent, importKindeOnlineShare } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
 import { isVaultUnlocked, unlockVaultForOwner, requireUnlockedLocalKey } from '../../../src/lib/sync/secureArchiveSession';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
-import { prepareKindeOnlinePortableBackupJson, prepareKindeOnlineRecoveryEvidenceJson, prepareKindeOnlineDeviceEvidenceJson } from '../../../src/lib/auth/kindeOnlineExport';
+import { prepareKindeOnlinePortableBackupJson } from '../../../src/lib/auth/kindeOnlineExport';
 import { getArchiveRecord, updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { decodeCloudAccountKey } from '../../../src/lib/sync/cloudAccountKeyMaterial';
 import { sealOnlineCloudDocument } from '../../../src/lib/sync/cloudDocumentCipher';
@@ -48,23 +48,17 @@ describe('online account: shared files and exports', () => {
             const grant = await unlockVaultForOwner(owner);
             try {
                 const portable = JSON.parse((await prepareKindeOnlinePortableBackupJson(options)).json);
-                const evidence = JSON.parse((await prepareKindeOnlineRecoveryEvidenceJson(options)).json);
-                const deviceOnly = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
                 const device = portable.recovery.device;
                 expect(Object.keys(device).sort()).toEqual([...names].sort());
                 expect(JSON.parse(device.draft_measurement)).toMatchObject({ owner, consentRevision: 1, data: { values: { weight: '81' } } });
                 expect(JSON.parse(device.draft_sleep)).toMatchObject({ owner, consentRevision: 1, data: { values: { sleepHours: '7' } } });
                 expect(JSON.parse(device.draft_training_cycle)).toMatchObject({ owner, consentRevision: 1, data: { values: { name: 'Ciclo da recuperare' } } });
-                expect(evidence.device.recovery).toEqual(device);
-                expect(deviceOnly.device.recovery).toEqual(device);
                 expect(names.map(name => localStorage.getItem(protectedDeviceKey(name, owner)))).toEqual(originals);
                 const slot = protectedDeviceKey('draft_measurement', owner);
                 const stale = sealLocalText(requireUnlockedLocalKey(owner), owner, slot,
                     JSON.stringify({ ...JSON.parse(device.draft_measurement), consentRevision: 3 }));
                 localStorage.setItem(slot, stale);
                 await expect(prepareKindeOnlinePortableBackupJson(options)).rejects.toThrow();
-                await expect(prepareKindeOnlineRecoveryEvidenceJson(options)).rejects.toThrow();
-                await expect(prepareKindeOnlineDeviceEvidenceJson(options)).rejects.toThrow();
                 expect(localStorage.getItem(slot)).toBe(stale);
                 expect(f.count('online_sync_receipts', uid)).toBe(0);
             } finally { grant.release(); }
@@ -287,7 +281,7 @@ describe('read-only exports', () => {
         } finally { f.close(); }
     });
 
-    it('keeps lost-ACK evidence distinct and permits a device-only file without reading the cloud', async () => {
+    it('refuses a personal backup while a save is still unconfirmed, without changing it', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switchedAccount(f);
@@ -309,18 +303,7 @@ describe('read-only exports', () => {
             const grant = await unlockVaultForOwner(owner);
             try {
                 await expect(prepareKindeOnlinePortableBackupJson(options)).rejects.toThrow();
-                const exported = JSON.parse((await prepareKindeOnlineRecoveryEvidenceJson(options)).json);
-                expect(exported).toMatchObject({ format: 'thelogbook-online-recovery-evidence',
-                    coverage: { restorableBackup: false, atomicAcrossSources: false },
-                    cloud: { revision: 2, documents: [{ path: '', business: { profile: { height: '181' } } }] },
-                    device: { envelope: { serverRevision: 1, pending: { changes: [{ path: '', business: { profile: { height: '181' } } }] } } } });
-                expect(() => decodeShareImport(exported)).toThrow();
-                paths.length = 0;
-                const device = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
-                expect(device.coverage).toMatchObject({ scope: 'device-only', restorableBackup: false });
-                expect(device.device).toEqual(exported.device);
-                expect(device).not.toHaveProperty('cloud');
-                expect(paths.every(path => path === '/v1/consent/status')).toBe(true);
+                expect(paths).not.toContain('/v1/cloud-key/recovery-inspect');
                 expect(await get('logbook:v2:' + owner)).toBe(bytes);
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
             } finally { grant.release(); }
@@ -411,8 +394,6 @@ describe('read-only exports', () => {
                 }), expected: principal };
                 await expect(prepareKindeOnlinePortableBackupJson(broken)).rejects.toThrow();
                 expect(corrupted).toBe(true);
-                const local = JSON.parse((await prepareKindeOnlineDeviceEvidenceJson(options)).json);
-                expect(local.coverage.scope).toBe('device-only');
                 expect(await get('logbook:v2:' + owner)).toBe(bytes);
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
             } finally { grant.release(); }
@@ -427,7 +408,6 @@ describe('read-only exports', () => {
             const options = { ...firstPartySession(f, (path, _init, response) => { paths.push(path); return response; }),
                 expected: principal };
             await expect(prepareKindeOnlinePortableBackupJson(options)).rejects.toThrow();
-            await expect(prepareKindeOnlineDeviceEvidenceJson(options)).rejects.toThrow();
             expect(paths).toEqual([]);
             expect(await get('logbook:v2:' + owner)).toBeUndefined();
             expect(f.count('online_sync_receipts', uid)).toBe(0);

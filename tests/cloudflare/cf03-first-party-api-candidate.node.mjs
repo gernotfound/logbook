@@ -227,7 +227,7 @@ void test('routes only explicitly named POST endpoints to private service bindin
   assert.equal(calls.kinde.length, 1);
   assert.equal(calls.data.length, 1);
   for (const path of [
-    '/v1/consent/status', '/v1/consent/initial', '/v1/consent/reaccept', '/v1/consent/withdraw', '/v1/account/activity',
+    '/v1/consent/status', '/v1/consent/initial', '/v1/consent/reaccept', '/v1/consent/renew', '/v1/consent/withdraw', '/v1/account/activity',
     '/v1/cloud-key/sync', '/v1/cloud-key/recovery-inspect', '/v1/cloud-key/rights-export', '/v1/rights/scan',
     '/v1/sync/read', '/v1/sync/scan', '/v1/sync/receipt',
     '/v1/sync/commit', '/v1/sync/commit/status', '/v1/sync/online/page', '/v1/sync/online/receipt', '/v1/sync/online/commit', '/v1/sync/online/bulk',
@@ -237,9 +237,9 @@ void test('routes only explicitly named POST endpoints to private service bindin
     const response = await routeCandidateFirstPartyApi(request(path), env);
     assert.equal(response.status, 200, path);
   }
-  assert.equal(calls.data.length, 25);
+  assert.equal(calls.data.length, 26);
   assert.equal((await routeCandidateFirstPartyApi(request('/v1/sync/online/convert/stage'), env)).status, 404);
-  assert.equal(calls.data.length, 25);
+  assert.equal(calls.data.length, 26);
 });
 
 void test('rejects wrong methods, queries and missing bindings before private I/O', async () => {

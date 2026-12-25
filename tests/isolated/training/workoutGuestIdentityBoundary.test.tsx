@@ -1,12 +1,14 @@
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useWorkoutSession } from '../../../src/hooks/useWorkoutSession';
 import TrainingView from '../../../src/components/Training/TrainingView';
 import { activateGuestSession, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';
+import { emptyUserData } from '../../setup';
+import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
+import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
 
 beforeEach(() => {
     localStorage.clear();
@@ -46,5 +48,50 @@ describe('Allenamento guest indipendente da Account', () => {
         } finally {
             act(() => { useAppStore.setState({ dispatchDomainOperation: originalDispatch }); });
         }
+    });
+
+    describe('chiusura con richieste sovrapposte', () => {
+        const originalDispatch = useAppStore.getState().dispatchDomainOperation;
+        const running = (id: string) => ({ id, routineName: 'Seduta', exercises: [] });
+        const dispatch = vi.fn();
+        let answer!: (accepted: boolean) => void;
+        beforeEach(async () => {
+            await prepareUnlockedTestArchive('guest');
+            dispatch.mockReset().mockResolvedValue({ ok: false, status: 'failed' });
+            vi.mocked(useDialogStore.getState().showConfirm).mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+            useAppStore.setState({ localWorkout: running('in-corso'), userData: { ...emptyUserData }, dataOwner: 'guest', dispatchDomainOperation: dispatch });
+        });
+        afterEach(() => { act(() => { useAppStore.setState({ dispatchDomainOperation: originalDispatch }); }); });
+
+        it('ignora un secondo "Termina" mentre il primo aspetta la conferma', async () => {
+            const { result } = renderHook(() => useWorkoutSession());
+            const first = result.current.endWorkout();
+            expect(await result.current.endWorkout(false)).toBeNull();
+            expect(dispatch).not.toHaveBeenCalled();
+            await act(async () => { answer(false); expect(await first).toBeNull(); });
+        });
+
+        it('non elimina la seduta che ne ha sostituita un’altra durante la conferma', async () => {
+            const { result } = renderHook(() => useWorkoutSession());
+            const pending = result.current.deleteWorkout();
+            act(() => { useAppStore.setState({ localWorkout: running('nuova') }); });
+            await act(async () => { answer(true); expect(await pending).toBe(false); });
+            expect(dispatch).not.toHaveBeenCalled();
+            expect(useAppStore.getState().localWorkout?.id).toBe('nuova');
+        });
+
+        it('avvisa e non termina quando le ultime modifiche non si possono conservare', async () => {
+            const showAlert = vi.mocked(useDialogStore.getState().showAlert);
+            showAlert.mockClear();
+            const unsaved = () => { throw new Error('memoria piena'); };
+            draftRegistry.register(unsaved);
+            try {
+                const { result } = renderHook(() => useWorkoutSession());
+                await act(async () => { expect(await result.current.endWorkout(false)).toBeNull(); });
+                expect(showAlert).toHaveBeenCalledWith(expect.stringContaining('non sono ancora al sicuro'));
+                expect(dispatch).not.toHaveBeenCalled();
+                expect(useAppStore.getState()).toMatchObject({ localPersistenceBlocked: true, localWorkout: { id: 'in-corso' } });
+            } finally { draftRegistry.unregister(unsaved); }
+        });
     });
 });

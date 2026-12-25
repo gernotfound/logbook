@@ -87,7 +87,7 @@ Ottimizzazioni (prestazioni, compressione, formati, WASM) solo con un collo di b
 
 ## Regole dopo il cutover
 
-**Account pubblici:** [P4](../../.agents/rules/account-online-sync.md), una sessione attiva e dato server autorevole. Il gateway e il Worker D1 rifiutano i percorsi account P3 ritirati. L’account P4 si apre senza registrare repliche e senza migrare archivi V5. Ospite offline invariato, bozze protette e nessun reinvio automatico fra sessioni.
+**Account pubblici:** [P4](../../.agents/rules/account-online-sync.md), una sessione attiva e dato server autorevole. Il gateway e il Worker D1 rifiutano i percorsi account P3 ritirati. L’account P4 si apre senza registrare repliche e senza migrare archivi V5. Ospite offline invariato, bozze protette e nessun reinvio automatico fra sessioni. Senza rete l’account può usare soltanto la [sessione di allenamento](../../.agents/rules/device-drafts.md#sessione-di-allenamento-dellaccount-anche-senza-rete).
 
 Un punto aperto si chiude con la prova sul percorso reale, non da solo merge/deploy.
 
@@ -109,6 +109,6 @@ La PR conserva diff, SHA, CI e prove puntuali; aggiornare i [lavori ancora apert
 
 ## SEC-3 — ciclo consenso rinnovato (integrato e distribuito)
 
-**D1 Production:** 0031 (codici invito) applicata all’app; ledger app/Recovery 31/6 verificato ([readback 23/12](https://github.com/gernotfound/logbook/actions/runs/51356073210)), Recovery invariata. Non rieseguire. Per nuove migrazioni: [Servizi esterni](../../.agents/rules/external-services.md), GO specifico, SHA esatto, credenziale dedicata e preflight/readback. Il [contratto multi-generazione](../../.agents/rules/health-cloudflare-candidate.md#sec-3--transazione-primaria-nuova-generazione-integrata-backend-distribuito) non riusa journal o chiavi della generazione precedente. I test sintetici non attestano un ciclo Production completo.
+**D1 Production:** 0032 (rinnovo dei testi legali, solo app) applicata; ledger app/Recovery 32/6 verificato ([readback 24/12](https://github.com/gernotfound/logbook/actions/runs/51606484962)), Recovery invariata. Non rieseguire. Per nuove migrazioni: [Servizi esterni](../../.agents/rules/external-services.md), GO specifico, SHA esatto, credenziale dedicata e preflight/readback. Il [contratto multi-generazione](../../.agents/rules/health-cloudflare-candidate.md#sec-3--transazione-primaria-nuova-generazione-integrata-backend-distribuito) non riusa journal o chiavi della generazione precedente. I test sintetici non attestano un ciclo Production completo.
 
 **Codici invito (PO 23/12/2026):** il PO gestisce i codici dal Workflow Cloudflare `thelogbook-codici-invito`: [uso](../../cloudflare/jobs/README.md#codici-invito).

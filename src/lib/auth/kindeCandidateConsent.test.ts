@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LEGAL_VERSIONS } from '../legalVersions';
 import { KindeCandidateBoundaryError } from './kindeCandidateClient';
-import { acceptKindeCandidateInitialConsent } from './kindeCandidateConsent';
+import { acceptKindeCandidateInitialConsent, acceptKindeCandidateLegalUpdate } from './kindeCandidateConsent';
 
 const A = 'k_' + 'A'.repeat(43);
 const B = 'k_' + 'B'.repeat(43);
@@ -186,5 +186,68 @@ describe('Kinde D1 first health-consent candidate (no UI/production calls)', () 
             })).resolves.toMatchObject({ kind: 'consent-confirmed' });
             expect(localStorage.getItem('logbook_is_guest')).toBe('true');
         } finally { localStorage.removeItem('logbook_is_guest'); }
+    });
+});
+
+describe('acceptance of new legal texts under an active consent', () => {
+    const owner = { uid: A, fenceEpoch: 1, healthConsentRevision: 3 };
+    const outdated = { ...accepted(), revision: 3, privacyVersion: '1.3.8', termsVersion: '1.3.8' };
+    const renewed = { ...outdated, legalRenewal: {
+        acceptedAt: outdated.acceptedAt, privacyVersion: LEGAL_VERSIONS.privacy, termsVersion: LEGAL_VERSIONS.terms,
+    } };
+    const access = (consent: unknown, uid = A) => [reply(session(uid, 3)), reply(consent), reply(session(uid, 3))];
+    const accept = (send: typeof fetch, options: Partial<Parameters<typeof acceptKindeCandidateLegalUpdate>[0]> = {}) =>
+        acceptKindeCandidateLegalUpdate({
+            expectedOwner: owner, decision, send, stillCurrent: () => true, browserCookies: cookie, ...options,
+        });
+    const posts = (send: ReturnType<typeof replies>) => send.mock.calls.filter(([url]) => url === '/v1/consent/renew');
+
+    it('sends the current texts for the same generation and keeps the first acceptance', async () => {
+        const send = replies(...access(outdated), reply(renewed), ...access(renewed));
+        await expect(accept(send)).resolves.toMatchObject({
+            kind: 'consent-confirmed', principal: owner,
+            legalConsent: { acceptedAt: outdated.acceptedAt, privacyVersion: '1.3.8', termsVersion: '1.3.8' },
+        });
+        expect(posts(send)).toHaveLength(1);
+        expect(JSON.parse(String(posts(send)[0][1]?.body))).toEqual({
+            action: 'accept-legal-update', expectedRevision: 3,
+            acceptance: { ...decision, privacyVersion: LEGAL_VERSIONS.privacy, termsVersion: LEGAL_VERSIONS.terms },
+        });
+    });
+
+    it('trusts only the readback after a lost answer', async () => {
+        for (const uncertain of [() => new Error('connection lost'), () => reply({ error: 'unavailable' }, 503)]) {
+            const settled = replies(...access(outdated), uncertain(), ...access(renewed));
+            await expect(accept(settled)).resolves.toMatchObject({ kind: 'consent-confirmed' });
+            expect(posts(settled)).toHaveLength(1);
+            await expect(accept(replies(...access(outdated), uncertain(), ...access(outdated))))
+                .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        }
+        await expect(accept(replies(...access(outdated), reply(outdated)))).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+    });
+
+    it('sends nothing when the texts were already accepted in another tab', async () => {
+        const send = replies(...access(renewed));
+        await expect(accept(send)).resolves.toMatchObject({ kind: 'consent-confirmed' });
+        expect(posts(send)).toHaveLength(0);
+    });
+
+    it('sends nothing without all three decisions, for another account or for a consent that is not active', async () => {
+        const untouched = replies();
+        await expect(accept(untouched, { decision: { ...decision, acceptedTerms: false } }))
+            .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+        expect(untouched).not.toHaveBeenCalled();
+        const withdrawn = { uid: A, status: 'withdrawn', revision: 3, fenceEpoch: 1 };
+        for (const [items, expectedOwner] of [
+            [access(outdated), { ...owner, uid: B }],
+            [access(outdated), { ...owner, fenceEpoch: 2 }],
+            [access(outdated), { ...owner, healthConsentRevision: 1 }],
+            [access(withdrawn), owner],
+            [preflight(), { ...owner, healthConsentRevision: 0 }],
+        ] as const) {
+            const send = replies(...items);
+            await expect(accept(send, { expectedOwner })).rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+            expect(posts(send)).toHaveLength(0);
+        }
     });
 });

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { useKindeCandidateFitnessLifecycle } from '../../../src/contexts/auth/useKindeCandidateFitnessLifecycle';
 import { KindeCandidateTrainingHistory } from '../../../src/components/Training/KindeCandidateTrainingHistory';
+import { KindeDraftDiscarded } from '../../../src/lib/auth/kindeCandidateCatalogDraft';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import type { KindeCandidateFitnessSnapshot } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
@@ -30,7 +31,7 @@ const account: KindeCandidateFitnessSnapshot = {
 function candidate(phase: 'ready' | 'closed') {
     return {
         state: phase === 'ready'
-            ? { phase, snapshot: account, view: {}, hasPendingJournal: false }
+            ? { phase, snapshot: account, view: {} }
             : { phase },
         submit: vi.fn().mockResolvedValue({ kind: 'cloud-acknowledged', operations: 1 }),
         captureEditWitness: () => phase === 'ready'
@@ -167,4 +168,60 @@ describe('Kinde training history: owner-scoped presentation and deletion', () =>
         expect(realm.submit).toHaveBeenCalledTimes(1);
     });
 
+
+    describe('editing a past session', () => {
+        const alert = () => vi.mocked(useDialogStore.getState().showAlert);
+        beforeEach(() => { alert().mockReset().mockResolvedValue(undefined); });
+
+        function editable() {
+            let current = true;
+            const draft = {
+                initial: { workout: accountWorkout, ratings: { mood: '', pump: '', fatigue: '', water: '' } }, hasRetainedInput: false,
+                write: vi.fn(), discard: vi.fn(), close: vi.fn(),
+            };
+            const openHistoryWorkoutDraft = vi.fn(async (_id?: string): Promise<unknown> => draft);
+            const realm = {
+                ...candidate('ready'), openHistoryWorkoutDraft,
+                captureEditWitness: () => ({ owner: account.owner, isCurrent: () => current }),
+            } as unknown as ReturnType<typeof useKindeCandidateFitnessLifecycle>;
+            render(<KindeCandidateTrainingHistory realm={realm} />);
+            return { draft, openHistoryWorkoutDraft, endSession: () => { current = false; } };
+        }
+        const edit = async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Opzioni' }));
+            await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Modifica allenamento' })); });
+        };
+        const history = () => screen.queryByRole('heading', { name: 'Storico allenamenti' });
+
+        it('opens the chosen session, or resumes the draft left on the device', async () => {
+            const { openHistoryWorkoutDraft } = editable();
+            await edit();
+            expect(openHistoryWorkoutDraft).toHaveBeenCalledExactlyOnceWith('account-workout');
+            expect(history()).toBeNull();
+            cleanup();
+            const resumed = editable();
+            await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Riprendi bozza dello storico' })); });
+            expect(resumed.openHistoryWorkoutDraft).toHaveBeenCalledExactlyOnceWith(undefined);
+            expect(history()).toBeNull();
+        });
+
+        it('explains a failed opening, except when the draft was discarded', async () => {
+            const { openHistoryWorkoutDraft } = editable();
+            openHistoryWorkoutDraft.mockRejectedValueOnce(new KindeDraftDiscarded());
+            await edit();
+            expect(alert()).not.toHaveBeenCalled();
+            openHistoryWorkoutDraft.mockRejectedValueOnce(new Error('locked'));
+            await edit();
+            expect(alert()).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Impossibile aprire la seduta'));
+            expect(history()).not.toBeNull();
+        });
+
+        it('releases a draft that finishes opening after the session ended', async () => {
+            const { draft, openHistoryWorkoutDraft, endSession } = editable();
+            openHistoryWorkoutDraft.mockImplementationOnce(async () => { endSession(); return draft; });
+            await edit();
+            expect(draft.close).toHaveBeenCalledOnce();
+            expect(history()).not.toBeNull();
+        });
+    });
 });

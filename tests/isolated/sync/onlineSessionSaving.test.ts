@@ -201,7 +201,7 @@ describe('reopening the account with an unfinished save', () => {
         const { cloud, intent } = await interrupted();
         await expect(snapshot()).rejects.toThrow('copia locale preservata');
         const opened = await open(cloud);
-        expect(opened).toMatchObject({ kind: 'ready', snapshot: { revision: 8, recoveryCount: 0 } });
+        expect(opened).toMatchObject({ kind: 'ready', snapshot: { revision: 8 } });
         expect(opened.kind === 'ready' && opened.snapshot.data.nutrition?.['2026-12-14'].steps).toBe(1234);
         expect(cloud.transport.commit).toHaveBeenCalledTimes(2);
         expect(cloud.transport.commit.mock.lastCall![0]).toEqual(intent.batch);
@@ -342,7 +342,7 @@ describe('evidence that a draft reached the account', () => {
         await submit(cloud, { type: 'profile.patch', patch: { height: '180' } });
         expect(await inspect()).toBe('equivalent');
         await submit(cloud, { type: 'activity-steps.set', date, steps: 99 });
-        expect(await inspect()).toBe('confirmed');
+        expect(await inspect()).toBe('superseded');
         const stale = await snapshot();
         await expect(inspectOnlineDraftAttempt(scope, name, marker, { ...stale, revision: stale.revision - 1 })).rejects.toThrow();
         await expect(inspectOnlineDraftAttempt({ ...scope, recoveryGeneration: 4 }, name, marker, stale)).rejects.toThrow();
