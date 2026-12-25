@@ -163,6 +163,15 @@ function assertGuestHandoffWriteBarrier(
 export async function updateArchiveRecord<T>(
     owner: string, transform: (current: T | undefined) => T | undefined,
     options: { guestHandoffRetirementIntentId?: string; expectedCiphertext?: string; opened?: T } = {},
+): Promise<void> {
+    await writeArchiveRecord(owner, transform, options);
+}
+
+/** Same atomic write as `updateArchiveRecord`, returning the ciphertext now
+ * stored so a locked account operation can keep using the opened envelope. */
+export async function writeArchiveRecord<T>(
+    owner: string, transform: (current: T | undefined) => T | undefined,
+    options: { guestHandoffRetirementIntentId?: string; expectedCiphertext?: string; opened?: T } = {},
 ): Promise<string | undefined> {
     const storageKey = 'logbook:v2:' + owner;
     assertNoLocalPurge(owner);

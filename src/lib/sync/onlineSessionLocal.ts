@@ -7,7 +7,7 @@ import { userOwner } from './owner';
 import { isKindeAccountLocalFitnessClear } from './kindeOwnerLocalFitnessFence';
 import { requireUnlockedLocalKey } from './secureArchiveSession';
 import {
-    getArchiveRecord, openArchiveRecord, readArchiveCiphertext, updateArchiveRecord, LocalArchiveChangedError,
+    getArchiveRecord, openArchiveRecord, readArchiveCiphertext, writeArchiveRecord, LocalArchiveChangedError,
 } from './secureArchiveRepository';
 import { normalizeRemote } from './cloudMergeEngine';
 import { assertCloudBusinessPreserved } from './cloudBusinessIntegrity';
@@ -329,7 +329,7 @@ export async function updateOpenedOnlineArchive(
     let written: Archive | undefined;
     let ciphertext: string | undefined;
     try {
-        ciphertext = await updateArchiveRecord<unknown>(scope.owner, raw => {
+        ciphertext = await writeArchiveRecord<unknown>(scope.owner, raw => {
             checkCurrent(scope);
             // The ciphertext CAS already proved this is the archive opened
             // earlier; re-validating every document here would repeat that work.
