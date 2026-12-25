@@ -5,7 +5,7 @@ import { createKindeDeletionReauthVerifier } from './kinde-login-proof.mjs';
 import { consumeKindeDeletionAttempt, saveKindeDeletionAttempt } from './kinde-deletion-attempts.mjs';
 import { CALLBACK_FAILURE_PHASE_HEADER, isCallbackFailurePhase } from './kinde-callback-failure.mjs';
 import { inviteIsOpen, requestInviteHash } from './invite-codes.mjs';
-import { isKindeAccountChoice, isKindeEntryShortcut, readKindeEntryShortcut } from './kinde-entry-navigation.mjs';
+import { isKindeEntryShortcut, readKindeEntryShortcut } from './kinde-entry-navigation.mjs';
 
 const START_PATH = '/api/auth/kinde/start';
 const REGISTER_PATH = '/api/auth/kinde/register';
@@ -235,7 +235,7 @@ async function requireProviderAuthenticationTime(config, fetchImpl) {
   }
 }
 
-function authorizeUrl(config, { state, nonce, codeChallenge }, prompt = null) {
+function authorizeUrl(config, { state, nonce, codeChallenge }, prompt) {
   const authorize = new URL(config.issuer + '/oauth2/auth');
   for (const [name, value] of Object.entries({
     response_type: 'code', client_id: config.clientId,
@@ -243,12 +243,7 @@ function authorizeUrl(config, { state, nonce, codeChallenge }, prompt = null) {
     audience: config.apiAudience, state, nonce,
     code_challenge: codeChallenge, code_challenge_method: 'S256',
   })) authorize.searchParams.set(name, value);
-  if (prompt === 'login') {
-    authorize.searchParams.set('prompt', 'login');
-    authorize.searchParams.set('max_age', '0');
-  } else if (prompt === 'create') {
-    authorize.searchParams.set('prompt', 'create');
-  }
+  authorize.searchParams.set('prompt', prompt);
   return authorize;
 }
 
@@ -372,8 +367,10 @@ export function createKindeOAuthFlow(configuration, {
       // yield a redirect. The unreturned PKCE attempt expires normally.
       if (await recoveryGeneration() !== generation) throw new KindeOAuthError();
 
+      // Kinde keeps its own browser session after our logout. Without a fresh
+      // sign-in, anyone using this browser could re-enter the closed account.
       const authorize = authorizeUrl(config, { state, nonce, codeChallenge },
-        url.pathname === REGISTER_PATH ? 'create' : isKindeAccountChoice(url) ? 'login' : null);
+        url.pathname === REGISTER_PATH ? 'create' : 'login');
       const headers = noStoreHeaders();
       headers.set('Location', authorize.href);
       headers.append('Set-Cookie', OAUTH_COOKIE + '=' + browser +
@@ -541,7 +538,10 @@ export function createKindeDeletionOAuthFlow(configuration, { rateLimit, fetchIm
       const codeChallenge = await pkceChallenge(verifier);
       await requireCurrentGeneration(generation);
       const headers = noStoreHeaders();
-      const authorizationUrl = authorizeUrl(config, { state, nonce, codeChallenge }, 'login').href;
+      const authorize = authorizeUrl(config, { state, nonce, codeChallenge }, 'login');
+      // Deletion also verifies auth_time, so it needs an explicit age limit.
+      authorize.searchParams.set('max_age', '0');
+      const authorizationUrl = authorize.href;
       headers.append('Set-Cookie', DELETION_BROWSER_COOKIE + '=' + browser +
         '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=300');
       // Stored before the provider redirect: a lost callback response cannot

@@ -161,7 +161,7 @@ export async function createKindeOAuthFixture() {
     assert.equal(auth.searchParams.get('code_challenge').length, 43);
     assert.equal(auth.searchParams.has('client_secret'), false);
     assert.equal(auth.searchParams.has('code_verifier'), false);
-    assert.equal(auth.searchParams.get('prompt'), mode === 'register' ? 'create' : null);
+    assert.equal(auth.searchParams.get('prompt'), mode === 'register' ? 'create' : 'login');
     assert.equal(response.headers.get('Cache-Control'), 'no-store');
     return { auth, cookie: boundCookie, state: auth.searchParams.get('state'), nonce: auth.searchParams.get('nonce') };
   }

@@ -363,7 +363,6 @@ void test('a login with another account asks Kinde for credentials again and com
     assert.equal(started.status, 303);
     const hosted = new URL(started.headers.get('Location')).searchParams;
     assert.equal(hosted.get('prompt'), 'login');
-    assert.equal(hosted.get('max_age'), '0');
     assert.match(hosted.get('state'), /^[A-Za-z0-9_-]{43}$/);
     assert.equal((await f.oauth.start(f.db, f.startRequest('', 'register', '?account=other'))).status, 403);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_oauth_attempts').get().n, 1);
