@@ -153,7 +153,7 @@ set -o pipefail
 ${{ matrix.command }} 2>&1 | tee "verification-${{ matrix.id }}.log"
 ```
 
-`pipefail` preserva il codice di uscita non-zero del leaf chain; `2>&1` unisce stdout e stderr nel log. La matrice generale e gli otto job E2E non usano `continue-on-error`; un risultato E2E `success` richiede il successo di tutti gli shard. Ogni shard conserva un artefatto distinto con indice e SHA. Il job `Canonical Verification` **sulle PR** usa `needs: shards`, `needs: e2e` e `needs: codeql` e fallisce se uno qualunque dei tre risultati non è `success`. Sui push a `main`, la verifica distinta `Main Release Gate` attesta le prove della PR senza eseguire né dichiarare rieseguiti quei test; CodeQL controlla nuovamente il branch predefinito.
+`pipefail` preserva il codice di uscita non-zero del leaf chain; `2>&1` unisce stdout e stderr nel log. La matrice generale e gli otto job E2E non usano `continue-on-error`; un risultato E2E `success` richiede il successo di tutti gli shard. Ogni shard conserva un artefatto distinto con indice e SHA. Il job `Canonical Verification` **sulle PR** usa `needs: shards`, `needs: e2e-build`, `needs: e2e` e `needs: codeql` e fallisce se uno qualunque dei quattro risultati non è `success`. Sui push a `main`, la verifica distinta `Main Release Gate` attesta le prove della PR senza eseguire né dichiarare rieseguiti quei test; CodeQL controlla nuovamente il branch predefinito.
 
 - MUST: il check aggregato resta denominato esattamente `Canonical Verification` in quanto required check del ruleset GitHub.
 - MUST: nessun documento può affermare che “qualsiasi stderr” è automaticamente bloccante finché tale controllo non viene implementato.
