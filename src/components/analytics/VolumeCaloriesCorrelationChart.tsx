@@ -20,6 +20,7 @@ import { useAnalyticsWorker } from '../../hooks/useAnalyticsWorker';
 import { ANALYTICS_WEEK_PERIOD_OPTIONS, formatWeeklyVolumeTooltip, formatWeekIntervalTooltip, formatVolumeAxisTick } from './analyticsChartPresentation';
 import type { WorkoutSession, NutritionDay, Exercise } from '../../types';
 import type { VolumeCaloriesPoint, VolumeCaloriesCorrelationStats } from '../../lib/calc/analytics';
+import { formatDecimal } from '../../lib/utils/displayText';
 
 ChartJS.register(
   CategoryScale,
@@ -238,7 +239,7 @@ export default function VolumeCaloriesCorrelationChart({
           <h2>Correlazione volume vs calorie</h2>
           {!isCalculating && !calcError && stats.correlationCoefficient !== null && (
             <div className="analytics-stat-line">
-              <span>r = {stats.correlationCoefficient > 0 ? '+' : ''}{stats.correlationCoefficient.toFixed(2)}</span>
+              <span>r = {stats.correlationCoefficient > 0 ? '+' : ''}{formatDecimal(stats.correlationCoefficient, 2)}</span>
               <span>{stats.validDataPointsCount} settimane confrontabili</span>
             </div>
           )}

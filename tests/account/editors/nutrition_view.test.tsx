@@ -107,12 +107,12 @@ describe('account nutrition view', () => {
         const form = { basis: null, values: { name: 'Magnesio', unit: 'mg', targetDosage: '', defaultPortion: '' } };
         const { supplementDraft } = setup('supplements', { supplements: { form } });
         expect(await screen.findByText('Bozza integratore cifrata conservata su questo dispositivo.')).toBeDefined();
-        expect(screen.queryByRole('button', { name: 'Riprendi scheda' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Riprendi bozza integratore' })).toBeNull();
         await act(async () => { fireEvent.click(button('Annulla')); });
         expect(screen.queryByLabelText('Nome integratore')).toBeNull();
-        await act(async () => { fireEvent.click(button('Riprendi scheda')); });
+        await act(async () => { fireEvent.click(button('Riprendi bozza integratore')); });
         expect(screen.getByLabelText<HTMLInputElement>('Nome integratore').value).toBe('Magnesio');
-        await act(async () => { fireEvent.click(button('Elimina bozza scheda')); });
+        await act(async () => { fireEvent.click(button('Elimina bozza integratore')); });
         expect(supplementDraft.discardForm).toHaveBeenCalledOnce();
     });
 

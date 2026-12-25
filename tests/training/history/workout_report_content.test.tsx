@@ -37,7 +37,7 @@ describe('workout report presentation', () => {
         expect(within(after).getByText('1.5 L')).toBeTruthy();
 
         rerender(<WorkoutReportContent workout={workout} report={{ ...baseReport, totalVolume: 1000 }} titleId="report" />);
-        expect(screen.getByText('1.00 t')).toBeTruthy();
+        expect(screen.getByText('1,00 t')).toBeTruthy();
     });
 
     it('does not present incomplete tonnage as confirmed and preserves the baseline explanation', () => {

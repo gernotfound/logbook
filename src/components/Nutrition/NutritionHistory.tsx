@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Utensils } from 'lucide-react';
 import { formatItalianDate } from '../../lib/utils/date';
 import type { NutritionDay } from '../../types';
+import { countLabel } from '../../lib/utils/displayText';
 
 type NutritionHistoryEntry = Pick<NutritionDay, 'date' | 'kcal' | 'carbs' | 'pro' | 'fat' | 'isDayOn'> & {
     meals?: readonly unknown[];
@@ -91,7 +92,7 @@ const NutritionHistory: React.FC<NutritionHistoryProps> = ({ nutritionHistory, o
 
                                 {day.meals && day.meals.length > 0 && (
                                     <div style={{ marginTop: '10px', fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-                                        🍽️ {day.meals.length} alimenti inseriti
+                                        🍽️ {countLabel(day.meals.length, 'alimento inserito', 'alimenti inseriti')}
                                     </div>
                                 )}
                                 

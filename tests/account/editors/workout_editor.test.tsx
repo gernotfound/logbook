@@ -248,6 +248,22 @@ describe('account workout session on the device', () => {
         expect(button(/Termina allenamento/)).toBeDefined();
     });
 
+    it('shows each step from its top, and leaves the page alone otherwise', async () => {
+        const scrollTo = vi.spyOn(window, 'scrollTo');
+        keep();
+        const account = fixture();
+        const view = show(account);
+        const end = await screen.findByRole('button', { name: /Termina allenamento/ });
+        scrollTo.mockClear();
+        view.update({}, false);
+        view.update({});
+        expect(scrollTo).not.toHaveBeenCalled();
+        fireEvent.click(end);
+        expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, behavior: 'instant' });
+        fireEvent.click(button('Umore: 4 su 5'));
+        expect(scrollTo).toHaveBeenCalledOnce();
+    });
+
     it('keeps the exercise note with the workout, not in a save of its own', async () => {
         keep();
         const account = fixture();

@@ -171,6 +171,7 @@ describe('Kinde training history: owner-scoped presentation and deletion', () =>
 
     describe('editing a past session', () => {
         const alert = () => vi.mocked(useDialogStore.getState().showAlert);
+        afterEach(() => { localStorage.clear(); });
         beforeEach(() => { alert().mockReset().mockResolvedValue(undefined); });
 
         function editable() {
@@ -199,6 +200,9 @@ describe('Kinde training history: owner-scoped presentation and deletion', () =>
             expect(openHistoryWorkoutDraft).toHaveBeenCalledExactlyOnceWith('account-workout');
             expect(history()).toBeNull();
             cleanup();
+            expect(editable() && screen.queryByRole('button', { name: 'Riprendi bozza dello storico' })).toBeNull();
+            cleanup();
+            localStorage.setItem(`logbook:v2:${account.owner}:sealed:draft:history-workout`, 'sealed');
             const resumed = editable();
             await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Riprendi bozza dello storico' })); });
             expect(resumed.openHistoryWorkoutDraft).toHaveBeenCalledExactlyOnceWith(undefined);

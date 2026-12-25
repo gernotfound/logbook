@@ -5,6 +5,7 @@ import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useK
 import type { KindeSleepDraft } from '../../lib/auth/kindeCandidateSleepDraft';
 import { useLocalToday } from '../../hooks/useLocalToday';
 import { useDialogStore } from '../../store/useDialogStore';
+import { formatItalianDate } from '../../lib/utils/date';
 import type { SleepDraftValues } from '../../lib/sleepForm';
 import DataSleep from './DataSleep';
 import './data.css';
@@ -82,7 +83,7 @@ function SleepDraftEditor({ editor, realm, onClose }: {
 
     return (
         <section aria-label="Bozza sonno account">
-            <p>Bozza del {date}. I valori inseriti restano cifrati sul dispositivo.</p>
+            <p>Bozza del {formatItalianDate(date)}. I valori inseriti restano cifrati sul dispositivo.</p>
             <div className="data-action-row">
                 <button type="button" className="btn" disabled={working} onClick={close}>Chiudi e conserva bozza</button>
                 <button type="button" className="btn btn-danger" disabled={working}
@@ -156,7 +157,7 @@ export function KindeCandidateSleep({ realm, chosenDate, onChooseDate }: {
             {editor ? (
                 <>
                     {editor.draft.initial.date !== date && (
-                        <p role="status">È aperta la bozza del {editor.draft.initial.date}, non del {date}.
+                        <p role="status">È aperta la bozza del {formatItalianDate(editor.draft.initial.date)}, non del {formatItalianDate(date)}.
                             Chiudila o completa il salvataggio prima di modificare un’altra data.</p>
                     )}
                     <SleepDraftEditor key={editor.draft.initial.date} editor={editor} realm={realm}

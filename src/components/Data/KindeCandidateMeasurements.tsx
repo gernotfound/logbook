@@ -6,6 +6,7 @@ import type { KindeMeasurementDraft, KindeMeasurementValues } from '../../lib/au
 import { useLocalToday } from '../../hooks/useLocalToday';
 import { hasMeasurementData } from '../../lib/nutrition/measurementPresence';
 import { useDialogStore } from '../../store/useDialogStore';
+import { formatItalianDate } from '../../lib/utils/date';
 import type { UserProfile } from '../../types';
 import DataMeasurements from './DataMeasurements';
 import { KindeCandidateMeasurementHistory } from './KindeCandidateMeasurementHistory';
@@ -91,7 +92,7 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
 
     return (
         <section aria-label="Bozza misurazione account">
-            <p>Bozza del {date}. Chiudendo l’editor, i dati già inseriti restano cifrati sul dispositivo.</p>
+            <p>Bozza del {formatItalianDate(date)}. Chiudendo l’editor, i dati già inseriti restano cifrati sul dispositivo.</p>
             <div className="data-action-row">
                 <button type="button" className="btn" disabled={working} onClick={close}>Chiudi e conserva bozza</button>
                 <button type="button" className="btn btn-danger" disabled={working}
@@ -184,7 +185,7 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, isActi
                 {editor ? (
                     <>
                         {editor.draft.initial.date !== date && (
-                            <p role="status">È aperta la bozza del {editor.draft.initial.date}, non del {date}.
+                            <p role="status">È aperta la bozza del {formatItalianDate(editor.draft.initial.date)}, non del {formatItalianDate(date)}.
                                 Chiudila o completa il salvataggio prima di modificare un’altra data.</p>
                         )}
                         <MeasurementDraftEditor key={editor.draft.initial.date} editor={editor}

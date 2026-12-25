@@ -2,7 +2,7 @@ import React, { useState, useMemo, useCallback, useId } from 'react';
 import MuscleModelPaths from './MuscleModelPaths';
 import { MUSCLES } from '../../lib/constants/muscles';
 import { getMuscleName } from '../../lib/calc/muscleNames';
-import { expandMusclePaths, getMuscleForPath, getMusclePathStyle } from '../../lib/calc/muscleMapPresentation';
+import { expandMusclePaths, getColoredMuscles, getMuscleForPath, getMusclePathStyle } from '../../lib/calc/muscleMapPresentation';
 
 const EMPTY_MUSCLES: string[] = [];
 
@@ -32,6 +32,7 @@ export default function MuscleModel({
     const instanceId = useId().replace(/:/g, '');
     const getPathId = useCallback((pathId: string) => `${instanceId}-${pathId}`, [instanceId]);
 
+    const coloredMuscles = getColoredMuscles(muscleColors);
     const primaryIds = useMemo(() => expandMusclePaths(selectedMuscles), [selectedMuscles]);
     const secondaryIds = useMemo(() => expandMusclePaths(secondaryMuscles), [secondaryMuscles]);
     const getPathStyle = useCallback(
@@ -99,7 +100,9 @@ export default function MuscleModel({
             {showLegend && (
                 <p id={descriptionId} className="muscle-legend">
                     {selectedMuscles.length === 0 && secondaryMuscles.length === 0
-                        ? 'Nessun muscolo evidenziato.'
+                        ? coloredMuscles.length > 0
+                            ? `Evidenziati: ${coloredMuscles.map(getMuscleName).join(', ')}.`
+                            : 'Nessun muscolo evidenziato.'
                         : (
                             <>
                                 {selectedMuscles.length > 0 ? `${selectedMusclesLabel}: ${selectedMuscles.map(getMuscleName).join(', ')}. ` : ''}

@@ -1,6 +1,7 @@
 import { HeartPulse } from 'lucide-react';
 import { useId } from 'react';
 import type { useActivityTracking } from '../../../hooks/useActivityTracking';
+import { formatDecimal } from '../../../lib/utils/displayText';
 
 type ActivityOverviewProps = Pick<ReturnType<typeof useActivityTracking>, 'currentWeek' | 'trainingActivityContext'>;
 
@@ -60,7 +61,7 @@ export function ActivityOverview({ currentWeek: week, trainingActivityContext }:
                                 <tr key={point.weekStart} style={{ borderTop: '1px solid var(--glass-border)' }}>
                                     <td style={{ padding: '8px 6px' }}>{point.label}</td>
                                     <td style={{ textAlign: 'right', padding: '8px 6px' }}>{point.workoutCount}</td>
-                                    <td style={{ textAlign: 'right', padding: '8px 6px' }}>{point.volumeKg > 0 ? `${(point.volumeKg / 1000).toFixed(1)} t` : '—'}</td>
+                                    <td style={{ textAlign: 'right', padding: '8px 6px' }}>{point.volumeKg > 0 ? `${formatDecimal(point.volumeKg / 1000, 1, 1)} t` : '—'}</td>
                                     <td style={{ textAlign: 'right', padding: '8px 6px' }}>{point.averageSteps === null ? '—' : integerFormatter.format(point.averageSteps)}</td>
                                     <td style={{ textAlign: 'right', padding: '8px 6px' }}>{point.stepDaysCount}/{point.daysConsidered}</td>
                                     <td style={{ textAlign: 'right', padding: '8px 6px' }}>{decimalFormatter.format(point.cardioMinutes)} min</td>

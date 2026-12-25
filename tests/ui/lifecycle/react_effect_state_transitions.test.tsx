@@ -16,14 +16,14 @@ describe('React effect replacement with derived state', () => {
             onTogglePain: vi.fn(),
         };
         const view = render(<RecoveryBentoCard {...props} />);
-        fireEvent.click(screen.getByRole('button', { name: '1 dolori attivi' }));
-        expect(screen.getByRole('button', { name: '1 dolori attivi' }).getAttribute('aria-expanded')).toBe('true');
+        fireEvent.click(screen.getByRole('button', { name: '1 dolore attivo' }));
+        expect(screen.getByRole('button', { name: '1 dolore attivo' }).getAttribute('aria-expanded')).toBe('true');
 
         view.rerender(<RecoveryBentoCard {...props} activePains={[]} />);
         expect(screen.getByRole('button', { name: '0 dolori attivi' }).getAttribute('aria-expanded')).toBe('false');
 
         view.rerender(<RecoveryBentoCard {...props} />);
-        expect(screen.getByRole('button', { name: '1 dolori attivi' }).getAttribute('aria-expanded')).toBe('false');
+        expect(screen.getByRole('button', { name: '1 dolore attivo' }).getAttribute('aria-expanded')).toBe('false');
     });
 
     it('gives the muscle pain search an accessible name and exposes toggle state', () => {

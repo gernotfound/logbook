@@ -1,6 +1,7 @@
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Search, Trash2 } from 'lucide-react';
 import type { Exercise, TrainingCycleRoutineItem, WorkoutRoutine } from '../../../types';
+import { countLabel } from '../../../lib/utils/displayText';
 
 interface CycleRoutinesListProps {
     cycleRoutines: TrainingCycleRoutineItem[];
@@ -146,7 +147,7 @@ export const CycleRoutinesList = memo(function CycleRoutinesList({
                                     onClick={() => addRoutine(routine.id)}
                                 >
                                     <strong>{routine.name}</strong>
-                                    <span>{names.length ? names.join(' · ') : `${routine.exercises?.length ?? 0} esercizi`}</span>
+                                    <span>{names.length ? names.join(' · ') : countLabel(routine.exercises?.length ?? 0, 'esercizio', 'esercizi')}</span>
                                 </button>
                             );
                         })}
@@ -166,7 +167,7 @@ export const CycleRoutinesList = memo(function CycleRoutinesList({
                                 <span className="planning-sequence-index" aria-hidden="true">{String.fromCharCode(65 + (index % 26))}</span>
                                 <div className="planning-sequence-name">
                                     <strong>{name}</strong>
-                                    <span>Posizione {index + 1} di {cycleRoutines.length} · {routine?.exercises?.length ?? 0} esercizi</span>
+                                    <span>Posizione {index + 1} di {cycleRoutines.length} · {countLabel(routine?.exercises?.length ?? 0, 'esercizio', 'esercizi')}</span>
                                 </div>
                                 <div className="planning-sequence-actions">
                                     <button

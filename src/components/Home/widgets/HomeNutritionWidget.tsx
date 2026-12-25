@@ -1,4 +1,5 @@
 import { ChevronRight, Utensils } from 'lucide-react';
+import { formatDecimal } from '../../../lib/utils/displayText';
 
 interface HomeNutritionWidgetProps {
     kcalEaten?: number;
@@ -34,9 +35,9 @@ const HomeNutritionWidget = ({
                 <div className="home-nutrition-details">
                     <p className="text-sm home-muted">{kcalTarget > 0 ? `Obiettivo: ${kcalTarget} kcal` : 'Obiettivo non impostato'}</p>
                     <dl className="home-macros">
-                        <div><dt>Carboidrati</dt><dd>{carbs} <span>g</span></dd></div>
-                        <div><dt>Proteine</dt><dd>{pro} <span>g</span></dd></div>
-                        <div><dt>Grassi</dt><dd>{fat} <span>g</span></dd></div>
+                        <div><dt>Carboidrati</dt><dd>{formatDecimal(carbs)} <span>g</span></dd></div>
+                        <div><dt>Proteine</dt><dd>{formatDecimal(pro)} <span>g</span></dd></div>
+                        <div><dt>Grassi</dt><dd>{formatDecimal(fat)} <span>g</span></dd></div>
                     </dl>
                 </div>
             </div>

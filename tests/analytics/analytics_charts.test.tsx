@@ -79,7 +79,7 @@ describe('volume and calories chart', () => {
             fireEvent.click(screen.getByRole('button', { name: weeks + ' sett' }));
             await waitFor(() => expect(chart().data.labels).toHaveLength(weeks));
         }
-        expect(await screen.findByText(/r = \+1\.00/)).toBeDefined();
+        expect(await screen.findByText(/r = \+1,00/)).toBeDefined();
         expect(screen.getByText(/Associazione positiva forte/)).toBeDefined();
     });
 

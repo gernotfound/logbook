@@ -5,6 +5,7 @@ import { getMuscleName } from '../../../lib/calc/muscleNames';
 import { MAX_ROUTINE_SETS } from '../../../lib/routineSessionLimits';
 import { ContextMenu, ContextMenuItem } from '../../UI/ContextMenu';
 import { ChevronDown, ClipboardList, Copy, Pencil, Trash2 } from 'lucide-react';
+import { countLabel } from '../../../lib/utils/displayText';
 
 interface RoutineCardProps {
     routine: Routine;
@@ -67,7 +68,7 @@ export const RoutineCard: React.FC<RoutineCardProps> = ({
         : '';
 
     const exerciseCount = (routine.exercises || []).length;
-    const routineDescription = `${exerciseCount} esercizi${focusSummary ? ` · ${focusSummary}` : ''}`;
+    const routineDescription = `${countLabel(exerciseCount, 'esercizio', 'esercizi')}${focusSummary ? ` · ${focusSummary}` : ''}`;
 
     const menuItems: ContextMenuItem[] = [];
     if (onEdit) {

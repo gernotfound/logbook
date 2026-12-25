@@ -1,4 +1,5 @@
 import type { useNutritionPlanning } from '../../hooks/useNutritionPlanning';
+import { formatDecimal } from '../../lib/utils/displayText';
 
 type NutritionPlanningFieldsProps = Pick<ReturnType<typeof useNutritionPlanning>,
     'planning' | 'avgMacrosCalc' | 'handleUpdateAvgMacros' | 'handleUpdateOnBoost'>;
@@ -41,7 +42,7 @@ export function NutritionPlanningFields({ planning, avgMacrosCalc, handleUpdateA
                 </div>
                     
                 <div style={{ marginTop: '10px', textAlign: 'right', fontSize: 'var(--font-size-control)', color: 'var(--text-muted)' }}>
-                    rapporto car/gra: <span style={{ fontWeight: 'bold', color: 'var(--text-main)' }}>{(avgMacrosCalc.fatGrams > 0 ? (avgMacrosCalc.carbsGrams / avgMacrosCalc.fatGrams).toFixed(2) : 0)}</span>
+                    rapporto car/gra: <span style={{ fontWeight: 'bold', color: 'var(--text-main)' }}>{(avgMacrosCalc.fatGrams > 0 ? formatDecimal(avgMacrosCalc.carbsGrams / avgMacrosCalc.fatGrams, 2) : 0)}</span>
                 </div>
             </div>
 

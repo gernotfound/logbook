@@ -1,6 +1,7 @@
 import type { TrainingCycleIntent } from '../../types';
 import type { NormalizedExposure, ProgressionQuality, ExerciseProgressionAnalysis } from './progression';
 import type { ProgressionClassification } from './progressionInternalTypes';
+import { formatDecimal } from '../utils/displayText';
 
 export function formatProgressionReference(exposure?: NormalizedExposure): string {
     const set = exposure?.referenceSet;
@@ -19,7 +20,7 @@ export function formatProgressionReference(exposure?: NormalizedExposure): strin
         return [minutes, repetitions].filter(Boolean).join(' · ') || 'dati cardio insufficienti';
     }
     const load = set.effectiveKg ?? set.kg;
-    const output = `${load !== undefined ? load : '?'} kg × ${set.reps ?? '?'}`;
+    const output = `${load !== undefined ? formatDecimal(load) : '?'} kg × ${set.reps ?? '?'}`;
     return set.rir === undefined ? output : `${output} · RIR ${set.rir}`;
 }
 

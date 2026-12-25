@@ -58,8 +58,8 @@ describe('Schede redesign', () => {
 
         fireEvent.change(search, { target: { value: '' } });
 
-        const upperToggle = screen.getByRole('button', { name: /^Apri scheda Upper body A 1 esercizi/ });
-        const lowerToggle = screen.getByRole('button', { name: /^Apri scheda Lower body A 1 esercizi/ });
+        const upperToggle = screen.getByRole('button', { name: /^Apri scheda Upper body A 1 esercizio/ });
+        const lowerToggle = screen.getByRole('button', { name: /^Apri scheda Lower body A 1 esercizio/ });
 
         fireEvent.click(upperToggle);
         expect(screen.getByText('Panca piana')).toBeTruthy();
@@ -71,7 +71,7 @@ describe('Schede redesign', () => {
         expect(screen.getByText('Squat')).toBeTruthy();
         expect(container.querySelectorAll('.routine-library-card.is-expanded')).toHaveLength(1);
 
-        fireEvent.click(screen.getByRole('button', { name: /^Chiudi scheda Lower body A 1 esercizi/ }));
+        fireEvent.click(screen.getByRole('button', { name: /^Chiudi scheda Lower body A 1 esercizio/ }));
         expect(container.querySelectorAll('.routine-library-card.is-expanded')).toHaveLength(0);
     });
 
@@ -106,7 +106,7 @@ describe('Schede redesign', () => {
             renderWithProviders(<TrainingRoutines />, {
                 userData: { ...emptyUserData, routines, library: indexedLibrary },
             });
-            fireEvent.click(screen.getByRole('button', { name: /^Apri scheda Upper body A 1 esercizi/ }));
+            fireEvent.click(screen.getByRole('button', { name: /^Apri scheda Upper body A 1 esercizio/ }));
             expect(screen.getByText('Panca piana')).toBeTruthy();
             expect(screen.getByText('3 × 8–10')).toBeTruthy();
             expect(linearLookup).not.toHaveBeenCalled();
@@ -128,7 +128,7 @@ describe('Schede redesign', () => {
         expect(screen.getByRole('menuitem', { name: 'Elimina' })).toBeTruthy();
         expect(card?.classList.contains('is-expanded')).toBe(false);
 
-        fireEvent.click(screen.getByRole('button', { name: /^Apri scheda Upper body A 1 esercizi/ }));
+        fireEvent.click(screen.getByRole('button', { name: /^Apri scheda Upper body A 1 esercizio/ }));
 
         const details = container.querySelector('.routine-muscle-details') as HTMLDetailsElement;
         expect(details).toBeTruthy();

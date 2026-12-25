@@ -118,8 +118,8 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
                     {supplementDraft.failed && <p role="alert">Impossibile aprire le bozze integratori. <button type="button" className="btn" onClick={supplementDraft.reopen}>Riprova</button></p>}
                     {supplementDraft.form && !supplementDraft.staleForm && <div>
                         <p role="status">Bozza integratore cifrata conservata su questo dispositivo.</p>
-                        {!supplementDraft.formVisible && <button type="button" className="btn" onClick={() => supplementDraft.editor.openForm()}>Riprendi scheda</button>}
-                        <button type="button" className="btn" onClick={() => { void supplementDraft.discardForm(); }}>Elimina bozza scheda</button>
+                        {!supplementDraft.formVisible && <button type="button" className="btn" onClick={() => supplementDraft.editor.openForm()}>Riprendi bozza integratore</button>}
+                        <button type="button" className="btn" onClick={() => { void supplementDraft.discardForm(); }}>Elimina bozza integratore</button>
                     </div>}
                     {supplementDraft.entries.filter(entry => !entry.stale).map(entry => (
                         <div key={entry.id}>

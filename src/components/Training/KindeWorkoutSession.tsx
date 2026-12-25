@@ -266,6 +266,14 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
     const workout = running?.workout;
     const review = running?.review;
     const endedAt = review?.endedAt;
+    // Each step starts from its top. Coming back to the same step keeps the place.
+    const step = workout && `${workout.id}:${!workout.globalStartTime ? 'check-in' : endedAt ? 'review' : 'session'}`;
+    const shownStep = useRef<string | undefined>(undefined);
+    useLayoutEffect(() => {
+        if (!step || !shown || shownStep.current === step) return;
+        shownStep.current = step;
+        window.scrollTo({ top: 0, behavior: 'instant' });
+    }, [step, shown]);
     const changeReview = (patch: Partial<NonNullable<KindeWorkoutEdit['review']>['values']>) =>
         edit(stored => stored.review ? { review: { ...stored.review, values: { ...stored.review.values, ...patch } } } : {});
     const startReview = () => {

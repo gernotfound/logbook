@@ -45,6 +45,13 @@ export function getPainMuscleColors(pains: readonly string[]): Record<string, st
     return colors;
 }
 
+/** The muscles to name for a colored map, without repeating the parts of a group already named. */
+export function getColoredMuscles(colors: Readonly<Record<string, string>> = {}): string[] {
+    const ids = Object.keys(colors);
+    const parts = new Set(ids.flatMap(id => (GROUP_MAP[id] ?? []).filter(part => part !== id)));
+    return ids.filter(id => !parts.has(id));
+}
+
 export function getMusclePathStyle(
     id: string,
     primaryIds: ReadonlySet<string>,
