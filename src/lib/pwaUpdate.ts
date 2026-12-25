@@ -4,6 +4,13 @@ const DEFAULT_UPDATE_SETTLE_TIMEOUT_MS = 5000;
 export const PWA_UPDATE_DEADLINE_MS = 60_000;
 const WORKER_STATE_RECHECK_MS = 500;
 const UPDATE_TIMEOUT_MESSAGE = 'Il browser non ha completato l’aggiornamento. Riprova; se il problema persiste, riapri TheLogBook senza cancellare i dati.';
+/** The browser holds a different release from the expected one. */
+export class PWAReleaseNotInstalledError extends Error {
+  constructor() {
+    super('La versione pubblicata non è ancora installata sul dispositivo. Riprova tra poco.');
+    this.name = 'PWAReleaseNotInstalledError';
+  }
+}
 export type PWAUpdatePhase = 'downloading' | 'installing' | 'activating' | 'verifying';
 
 function waitForWorkerStateChange(
@@ -467,7 +474,7 @@ async function applyPWAUpdateAttempt(
       assertStillInstalled = () => {
         throwIfCancelled(options.signal);
         if (!active || active.state !== 'activated' || activeWorker() !== active) {
-          throw new Error('La versione pubblicata non è ancora installata sul dispositivo. Riprova tra poco.');
+          throw new PWAReleaseNotInstalledError();
         }
       };
       assertStillInstalled();

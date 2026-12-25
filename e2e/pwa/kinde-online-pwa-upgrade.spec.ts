@@ -192,3 +192,64 @@ test('real P4 PWA update reconciles a committed lost ACK without resending or cl
         }, { pwaBuilds: pwa });
     } finally { await launched?.close(); }
 });
+
+/** Keep the replacement installed but not activated, as a slow device does. */
+async function holdActivation(page: Page) {
+    await page.evaluate(() => {
+        const original = ServiceWorker.prototype.postMessage;
+        const probe = window as Window & { activationRequested?: boolean; releaseActivation?: () => void };
+        ServiceWorker.prototype.postMessage = function(this: ServiceWorker, message: unknown, options?: unknown) {
+            const send = () => { Reflect.apply(original, this, [message, options]); };
+            if ((message as { type?: string }).type !== 'SKIP_WAITING') { send(); return; }
+            probe.activationRequested = true;
+            probe.releaseActivation = () => { ServiceWorker.prototype.postMessage = original; send(); };
+        } as typeof original;
+    });
+}
+const activationRequested = (page: Page) => page.evaluate(() =>
+    (window as Window & { activationRequested?: boolean }).activationRequested === true);
+const releaseActivation = (page: Page) => page.evaluate(() =>
+    (window as Window & { releaseActivation?: () => void }).releaseActivation!());
+
+for (const moment of ['opens for the first time', 'reopens after the device resumes'] as const) {
+    test(`real P4 PWA update completes at the first attempt when the diary ${moment} meanwhile`, async ({ browser, browserName }) => {
+        test.setTimeout(90_000);
+        const pwa = builds();
+        const launched = browserName === 'chromium' ? await chromium.launch({ args: ['--ignore-certificate-errors'] }) : null;
+        try {
+            await withKindeHostedPwa(launched ?? browser, async ({ first, receipts, switchPwaBuild, holdNextForegroundAccess }) => {
+                await startAccount(first);
+                await first.getByLabel(/^Altezza/).fill('184');
+                const sealed = await drafts(first);
+                expect(Object.keys(sealed)).toHaveLength(1);
+                const originalEntry = await appEntry(first);
+                await stageUpdate(first, switchPwaBuild);
+                const navigation = first.getByRole('navigation', { name: 'Navigazione principale' });
+                const update = first.getByRole('button', { name: 'Aggiorna applicazione', exact: true });
+                const access = holdNextForegroundAccess();
+                try {
+                    if (moment === 'opens for the first time') {
+                        await first.reload();
+                        await expect.poll(access.observed).toBe(true);
+                        await expect(navigation).toHaveCount(0);
+                    }
+                    await holdActivation(first);
+                    await update.click();
+                    await expect.poll(() => activationRequested(first)).toBe(true);
+                    if (moment !== 'opens for the first time') {
+                        await first.evaluate(() => document.dispatchEvent(new Event('resume')));
+                        await expect.poll(access.observed).toBe(true);
+                        await expect(navigation).toHaveCount(0);
+                    }
+                } finally { access.release(); }
+                await expect(navigation).toBeVisible();
+                await releaseActivation(first);
+                await updated(first, originalEntry, pwa.nextVersion);
+                await openKindeAccountArchive(first, 'data', 'Biometria');
+                await expect(first.getByLabel(/^Altezza/)).toHaveValue('184');
+                expect(await drafts(first)).toEqual(sealed);
+                expect(receipts()).toBe(0);
+            }, { pwaBuilds: pwa });
+        } finally { await launched?.close(); }
+    });
+}

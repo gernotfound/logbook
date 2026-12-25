@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from '../../lib/pwaRegistration';
-import { isReloadSessionCurrent, prepareForReload } from '../../lib/sync/reloadBarrier';
-import { applyPWAUpdate, checkForWaitingReplacement, type PWAUpdatePhase } from '../../lib/pwaUpdate';
+import { isReloadSessionCurrent } from '../../lib/sync/reloadBarrier';
+import { prepareForSettledReload } from '../../lib/sync/safeReload';
+import { applyPWAUpdate, checkForWaitingReplacement, PWAReleaseNotInstalledError, type PWAUpdatePhase } from '../../lib/pwaUpdate';
 import { usePublishedReleaseNotice } from '../../hooks/usePublishedReleaseNotice';
-import { observePublishedRelease } from '../../lib/pwaRelease';
+import { observePublishedRelease, samePWARelease, type PWARelease } from '../../lib/pwaRelease';
 
 type UpdatePhase = 'saving' | 'checking' | PWAUpdatePhase | 'reloading';
 const UPDATE_PHASE_LABEL: Record<UpdatePhase, string> = {
@@ -149,32 +150,34 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
       // A missing hashed module can leave the old app shell active just like
       // a waiting update. Both cases must use the same SW activation path.
       // Never activate or reload until the durable owner-scoped barrier passed.
-      const session = await prepareForReload();
+      const prepared = await prepareForSettledReload(activation.signal);
       if (activation.signal.aborted) throw new DOMException('Aggiornamento annullato.', 'AbortError');
-      if (!isReloadSessionCurrent(session)) throw new Error('Sessione cambiata.');
       setCompletedSteps(1);
       setUpdatePhase('checking');
       // A native waiting signal can precede the network observation, and a
       // shown version can be superseded. Resolve the target again on click.
       const observed = await observePublishedRelease(activation.signal);
       if (activation.signal.aborted) throw new DOMException('Aggiornamento annullato.', 'AbortError');
-      if (!isReloadSessionCurrent(session)) throw new Error('Sessione cambiata.');
+      // The diary may have opened or reopened during the network check: that
+      // is ordinary (startup, return to the app). Prove its data as well.
+      if (!isReloadSessionCurrent(prepared)) await prepareForSettledReload(activation.signal);
+      if (activation.signal.aborted) throw new DOMException('Aggiornamento annullato.', 'AbortError');
       const expectedRelease = observed.kind !== 'unknown'
         ? observed.release : published.release ?? undefined;
       setCompletedSteps(2);
       setUpdatePhase('verifying');
-      await applyPWAUpdate(
+      const apply = (target: PWARelease | undefined) => applyPWAUpdate(
         typeof navigator === 'undefined' ? undefined : navigator.serviceWorker,
         async (assertStillInstalled) => {
           if (activation.signal.aborted) throw new DOMException('Aggiornamento annullato.', 'AbortError');
-          if (!isReloadSessionCurrent(session)) throw new Error('Sessione cambiata. Ripeti l’aggiornamento.');
-          // The user can keep editing while the browser activates its worker.
-          // Recheck durable data immediately before the actual navigation.
+          // The user can keep editing, and the diary can reopen, while the
+          // browser activates its worker. Only this complete barrier permits
+          // the navigation; nothing is carried over from the earlier one.
           setCompletedSteps(3);
           setUpdatePhase('reloading');
-          const finalSession = await prepareForReload();
+          const finalSession = await prepareForSettledReload(activation.signal);
           if (activation.signal.aborted) throw new DOMException('Aggiornamento annullato.', 'AbortError');
-          if (!isReloadSessionCurrent(session) || !isReloadSessionCurrent(finalSession)) {
+          if (!isReloadSessionCurrent(finalSession)) {
             throw new Error('Sessione cambiata. Ripeti l’aggiornamento.');
           }
           // The owner-scoped final barrier awaits storage; a concurrent tab
@@ -190,10 +193,22 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
         undefined,
         {
           signal: activation.signal,
-          expectedRelease,
+          expectedRelease: target,
           onPhase: phase => { if (!activation.signal.aborted) setUpdatePhase(phase); },
         },
       );
+      try {
+        await apply(expectedRelease);
+      } catch (error) {
+        // Two releases in a row: the browser downloaded a newer one than the
+        // release observed at the click. Repeat once, only for a proven change.
+        if (!(error instanceof PWAReleaseNotInstalledError) || !expectedRelease) throw error;
+        const latest = await observePublishedRelease(activation.signal);
+        if (activation.signal.aborted) throw new DOMException('Aggiornamento annullato.', 'AbortError');
+        if (latest.kind === 'unknown' || samePWARelease(latest.release, expectedRelease)) throw error;
+        setCompletedSteps(2);
+        await apply(latest.release);
+      }
     } catch (err) {
       if (!activation.signal.aborted && !(err instanceof Error && err.name === 'AbortError')) {
         setUpdateError(err instanceof Error ? err.message : 'Aggiornamento non riuscito. Riprova.');
