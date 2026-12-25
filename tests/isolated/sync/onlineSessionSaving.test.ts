@@ -474,7 +474,7 @@ describe('ordinary save reuses a verified archive only while the head still matc
         expect(cloud.transport.page).toHaveBeenCalled();
     });
 
-    it('downloads the archive again when a receipt is still pending', async () => {
+    it('does not reuse the archive while a receipt is still pending', async () => {
         const cloud = server({ profile: { height: '170' } });
         await open(cloud);
         cloud.transport.commit.mockRejectedValueOnce(new OnlineDeliveryUnavailableError(503));
@@ -484,6 +484,17 @@ describe('ordinary save reuses a verified archive only while the head still matc
         const outcome = await reuse(cloud);
         expect(cloud.transport.inspect).toHaveBeenCalled();
         expect(['ready', 'pending']).toContain(outcome.kind);
+    });
+
+    it('scans again when the local archive still belongs to a previous fence', async () => {
+        const cloud = server({ profile: { height: '170' } });
+        await open(cloud);
+        const archive = await readOnlineLocalArchive(scope);
+        await updateArchiveRecord(owner, () => ({ ...archive, fenceEpoch: 4 }));
+        cloud.transport.page.mockClear();
+        expect(await reuse(cloud)).toMatchObject({ kind: 'ready', snapshot: { revision: 7, data: { profile: { height: '170' } } } });
+        expect(cloud.transport.page).toHaveBeenCalled();
+        expect((await readOnlineLocalArchive(scope)).fenceEpoch).toBe(5);
     });
 
     it('still scans on ordinary opening even if the local archive already matches the head', async () => {

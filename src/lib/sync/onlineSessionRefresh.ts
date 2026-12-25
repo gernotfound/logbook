@@ -210,11 +210,23 @@ async function reuseVerifiedOnlineArchive(
     transport: OnlineArchivePrepareTransport,
 ) {
     return withOnlineSaveLock(scope, async () => {
-        const archive = await readOnlineLocalArchive(scope);
+        const raw = await getArchiveRecord<unknown>(scope.owner);
+        checkCurrent(scope);
+        if (raw === undefined) return null;
+        // A replaced session can keep an older fence or Recovery generation.
+        // That is not a verified archive of this session: fall back to the
+        // complete scan instead of treating the older copy as current.
+        const archive = parseArchive(raw, scope.owner);
+        if (archive.consentRevision !== scope.consentRevision
+            || archive.fenceEpoch > scope.fenceEpoch
+            || archive.recoveryGeneration > scope.recoveryGeneration) fail();
         if (!canReuseVerifiedArchive(archive, scope)) return null;
         const head = await readOnlineArchiveHead(scope, transport);
         if (!head || head.writeProtocol !== 4 || head.revision !== archive.serverRevision) return null;
-        const latest = await readOnlineLocalArchive(scope);
+        const latestRaw = await getArchiveRecord<unknown>(scope.owner);
+        checkCurrent(scope);
+        if (latestRaw === undefined) return null;
+        const latest = parseArchive(latestRaw, scope.owner);
         if (!equal(latest, archive) || !canReuseVerifiedArchive(latest, scope)) return null;
         const snapshot = await readOnlineFitnessSnapshot(scope, legalConsent, catalog);
         const confirmed = await readOnlineArchiveHead(scope, transport);

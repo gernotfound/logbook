@@ -363,7 +363,7 @@ describe('saving at the visible revision', () => {
         } finally { f.close(); }
     });
 
-    it('reuses the verified archive on an ordinary save and still reads session, consent and session again', async () => {
+    it('reuses the verified archive on an ordinary save and still rechecks access', async () => {
         const f = await createCloudKeyHttpFixture([uid]);
         try {
             await switchedAccount(f);
