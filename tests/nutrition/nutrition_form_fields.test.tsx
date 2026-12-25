@@ -32,6 +32,21 @@ describe('custom food form', () => {
         expect(draft()).toEqual({ ...emptyCustomFoodDraft(), name: 'Uovo', brand: 'Coop', unit: 'pezzo', pieceWeight: '60' });
     });
 
+    it('keeps long names and empty, zero and decimal values distinct in the draft', () => {
+        const { draft } = show();
+        const name = 'Alimento sintetico con un nome molto lungo '.repeat(5);
+        fill('Nome alimento *', name);
+        fill('Kcal', '0');
+        expect(draft().kcal).toBe('0');
+        fill('Pro (g)', '1.5');
+        expect(draft().name).toBe(name);
+        expect(draft().kcal).toBe(6);
+        expect(draft().pro).toBe('1.5');
+        expect(draft().carbs).toBe('');
+        fill('Pro (g)', '');
+        expect(draft().pro).toBe('');
+    });
+
     it('closes when cancelled, through the owner of the draft if there is one', () => {
         const plain = show();
         fireEvent.click(screen.getByRole('button', { name: 'Annulla' }));
