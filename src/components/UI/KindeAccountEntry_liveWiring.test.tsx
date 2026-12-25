@@ -9,7 +9,7 @@ import { KindeCandidateBoundaryError, observePinnedKindeFitnessAccess, readKinde
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
 import { verified, required, confirmed, B, browserWitness, REPLACEMENT_CSRF } from './KindeAccountEntryTestFixture';
 import type { KindeDiaryEntryFailure } from './KindeCandidateFitnessPanel';
-import type { KindeDiaryNavigation } from '../../lib/reloadNavigation';
+import { readDiaryRoute, type KindeDiaryNavigation } from '../../lib/reloadNavigation';
 import { KindeAccountEntry } from './KindeAccountEntry';
 
 vi.mock('../../lib/auth/kindeCandidateIdentity', () => ({
@@ -283,6 +283,8 @@ describe('shared Kinde session → candidate account entry', () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
         const signedOut = load();
         await screen.findByRole('button', { name: 'Accedi al tuo account' });
+        // The page is forgotten just after the login screen is committed.
+        await waitFor(() => expect(readDiaryRoute()).toBeNull());
         signedOut.unmount();
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue(identity);
         const again = load();
