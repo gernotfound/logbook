@@ -165,7 +165,7 @@ async function withKindeOnlineArchive<T>(
     options: Options,
     visit: (ready: { owner: string; access: Access; snapshot: Snapshot; scope: OnlineSessionScope;
         accountKey: Uint8Array; catalog: CachedGlobalCatalog; transport: ReturnType<typeof createOnlineSessionTransport> }) => Promise<T>,
-    editorBase?: EditorBase, initializeFresh = false,
+    editorBase?: EditorBase, initializeFresh = false, reuseVerifiedArchive = false,
 ): Promise<{ kind: 'ready'; value: T } | { kind: 'pending' }> {
     return withKindeOnlineScope(options, async ({ owner, first, scope, accountKey, catalog, transport, recheckAccess }) => {
         const activateEmpty = initializeFresh ? async (assertPristineDevice: () => Promise<void>) => {
@@ -182,7 +182,8 @@ async function withKindeOnlineArchive<T>(
             };
             await activateFreshOnlineAccount(scope, accountKey, createOnlineSessionTransport(guardedSend));
         } : undefined;
-        const result = await prepareOnlineFitnessArchive(scope, first.legalConsent, catalog, accountKey, transport, activateEmpty);
+        const result = await prepareOnlineFitnessArchive(scope, first.legalConsent, catalog, accountKey, transport, activateEmpty,
+            { reuseVerifiedArchive });
         if (!scope.current() || !scope.online()) throw new KindeCandidateBoundaryError();
         if (result.kind === 'pending') return result;
         const access = await recheckAccess();
@@ -238,7 +239,7 @@ export function withKindeOnlineFitnessReadiness<T>(
     options: Options,
     visit: (ready: { owner: string; access: Access; snapshot: Snapshot; sessionWitness: string; isCurrent: () => boolean;
         inspectDraftAttempt: (name: string, marker: OnlineDraftAttempt) => Promise<OnlineDraftOutcome> }) => Promise<T>,
-    initializeFresh = false,
+    initializeFresh = false, reuseVerifiedArchive = false,
 ) {
     return withKindeOnlineArchive(options, async ({ owner, access, snapshot, scope }) => {
         const isCurrent = () => scope.current() && scope.online();
@@ -251,7 +252,7 @@ export function withKindeOnlineFitnessReadiness<T>(
         const value = await visit({ owner, access, snapshot, sessionWitness: scope.sessionWitness, isCurrent, inspectDraftAttempt });
         if (!isCurrent()) throw new KindeCandidateBoundaryError();
         return value;
-    }, undefined, initializeFresh);
+    }, undefined, initializeFresh, reuseVerifiedArchive);
 }
 
 /** Remembers whether the server was not reached, or ended this session because
@@ -304,7 +305,7 @@ export async function submitKindeOnlineDomainIntent({
     try {
         result = await withKindeOnlineArchive({ ...options, send: connection.send }, ({ scope, snapshot, access, catalog, accountKey, transport }) =>
             submitOnlineDomainOperations(scope, snapshot.revision, captured, access.legalConsent,
-                catalog, accountKey, transport, beforeCommit, context), base);
+                catalog, accountKey, transport, beforeCommit, context), base, false, true);
     } catch (error) {
         if (!legalConsent || !connection.failed(error)) throw error;
         return { kind: await keepUnsentIntent(options, base, writtenAt, scope =>
