@@ -29,7 +29,7 @@ export function SessionSetRirPicker({ set: s, sIndex, firstOptionRef, onEscape, 
                 gap: '6px',
                 background: 'var(--surface-light)',
                 border: '1px solid var(--glass-border)',
-                borderRadius: '10px',
+                borderRadius: 'var(--radius-control)',
                 boxSizing: 'border-box'
             }}
         >

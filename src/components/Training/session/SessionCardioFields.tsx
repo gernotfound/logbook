@@ -18,7 +18,7 @@ export default function SessionCardioFields({ set, exerciseInstanceId, exIndex, 
     };
 
     return (
-        <div style={{ background: 'var(--surface-light)', padding: '15px', borderRadius: '12px', border: '1px solid var(--glass-border)', marginTop: '10px' }}>
+        <div style={{ background: 'var(--surface-light)', padding: '15px', borderRadius: 'var(--radius-card)', border: '1px solid var(--glass-border)', marginTop: '10px' }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
                 <div>
                     <label className="text-muted text-xs mb-4 block" htmlFor={`cardio-time-${exerciseInstanceId}-${set.id}`}>Durata (min)</label>

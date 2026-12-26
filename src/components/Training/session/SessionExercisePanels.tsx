@@ -11,7 +11,7 @@ interface SessionExerciseHistoryProps {
 
 export function SessionExerciseHistory({ exIndex, pastWorkouts, trackingType }: SessionExerciseHistoryProps) {
     return (
-        <div id={`session-history-${exIndex}`} style={{ padding: '12px', background: 'var(--surface-light)', borderRadius: '8px', marginBottom: '15px', border: '1px solid var(--glass-border)' }}>
+        <div id={`session-history-${exIndex}`} style={{ padding: '12px', background: 'var(--surface-light)', borderRadius: 'var(--radius-control)', marginBottom: '15px', border: '1px solid var(--glass-border)' }}>
             <div style={{ marginBottom: '8px', fontSize: 'var(--font-size-meta)', fontWeight: 400, color: 'var(--text-muted)' }}>Ultimi 2 allenamenti:</div>
             {pastWorkouts.length === 0 ? (
                 <div style={{ fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>Nessun dato precedente trovato.</div>
@@ -72,7 +72,7 @@ interface SessionExerciseSetupProps {
 
 export function SessionExerciseSetup({ exItem, exIndex, exNotes, exerciseInstanceId, onUpdateTechnicalStandard, onUpdateSetupNote }: SessionExerciseSetupProps) {
     return (
-        <div id={`session-setup-${exIndex}`} style={{ padding: '12px', background: 'var(--surface-light)', borderRadius: '8px', marginBottom: '15px', border: '1px solid var(--glass-border)' }}>
+        <div id={`session-setup-${exIndex}`} style={{ padding: '12px', background: 'var(--surface-light)', borderRadius: 'var(--radius-control)', marginBottom: '15px', border: '1px solid var(--glass-border)' }}>
             <label className="text-muted" style={{ fontSize: 'var(--font-size-meta)', fontWeight: 400 }} htmlFor={`technical-standard-${exerciseInstanceId}`}>Standard tecnico di questa sessione</label>
             <BufferedInput
                 id={`technical-standard-${exerciseInstanceId}`}

@@ -29,7 +29,7 @@ export function WorkoutExerciseComparisons({ comparisons, formatKg }: WorkoutExe
                                 </span>
                             </div>
                             {ex.isPR && (
-                                <span style={{ background: 'var(--warning-color)', color: 'var(--on-warning)', fontSize: 'var(--font-size-micro)', padding: '3px 7px', borderRadius: '6px', fontWeight: 700, flexShrink: 0 }}>
+                                <span style={{ border: '1px solid var(--warning-color)', color: 'var(--warning-color)', fontSize: 'var(--font-size-micro)', padding: '3px 7px', borderRadius: 'var(--radius-control)', fontWeight: 700, flexShrink: 0 }}>
                                     PR
                                 </span>
                             )}

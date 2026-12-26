@@ -11,8 +11,10 @@ html {
 }
 
 body {
-    font-family: var(--font-system);
+    font-family: var(--font-family);
     font-size: var(--font-size-body);
+    letter-spacing: var(--letter-spacing);
+    font-variant-numeric: tabular-nums;
     line-height: 1.5;
     color: var(--text-main);
     background: var(--bg-color);
@@ -26,6 +28,7 @@ input,
 select,
 textarea {
     font: inherit;
+    letter-spacing: inherit;
     color: inherit;
 }
 
@@ -53,9 +56,14 @@ button,
     user-select: none;
 }
 
-:focus-visible {
-    outline: 0.1875rem solid var(--primary-color);
-    outline-offset: 0.1875rem;
+/* Anello di focus unico per tutta l'app; i comandi con il campo nascosto lo ricevono dal contenitore. */
+:focus-visible,
+.appearance-option:focus-within,
+.data-method-option:focus-within,
+.settings-file-button:focus-within,
+.exercise-switch input:focus-visible + .exercise-switch-track {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
 }
 
 button,
@@ -77,7 +85,6 @@ h5 {
     color: var(--text-main);
     font-weight: 700;
     line-height: 1.25;
-    letter-spacing: -0.025em;
     margin-bottom: 0.75rem;
     overflow-wrap: anywhere;
 }
@@ -157,10 +164,10 @@ textarea {
     min-height: 2.75rem;
     padding: 0.75rem;
     margin-bottom: 0.75rem;
-    background: var(--surface-color);
-    border: 1px solid var(--border-strong);
+    background: var(--field-bg);
+    border: 1px solid var(--field-border);
     color: var(--text-main);
-    border-radius: 0.75rem;
+    border-radius: var(--radius-control);
     display: block;
     appearance: none;
     -webkit-appearance: none;
@@ -172,6 +179,9 @@ textarea {
     font-size: 16px !important;
     touch-action: manipulation;
 }
+
+/* Con il carattere a larghezza fissa le opzioni lunghe restano intere anche nei campi affiancati. */
+select { letter-spacing: -0.08em; }
 
 input::placeholder,
 textarea::placeholder {

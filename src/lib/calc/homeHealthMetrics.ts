@@ -25,8 +25,6 @@ export function buildHomeWeightChart(series: ReturnType<typeof calculateHomeWeig
             pointRadius: numDays <= 7 ? 5 : (numDays <= 30 ? 4 : (numDays <= 180 ? 3 : 2)),
             pointHoverRadius: 7,
             pointBorderWidth: 2,
-            pointHoverBackgroundColor: '#ffffff',
-            pointHoverBorderColor: '#38bdf8',
             pointHoverBorderWidth: 3,
             spanGaps: true,
         }],

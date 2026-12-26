@@ -49,7 +49,7 @@ export function SessionSetOptionsMenu({ set: s, sIndex, exIndex, trackingType, i
                     height: '44px',
                     minHeight: '44px',
                     border: '1px solid var(--glass-border)',
-                    borderRadius: '12px',
+                    borderRadius: 'var(--radius-card)',
                     background: isOpenMenu ? 'var(--surface-light)' : 'transparent',
                     color: isOpenMenu ? 'var(--primary-color)' : 'var(--text-muted)',
                     flexShrink: 0,
@@ -76,18 +76,14 @@ export function SessionSetOptionsMenu({ set: s, sIndex, exIndex, trackingType, i
                         onClick={toggleSetMenu}
                     />
                     <div
-                        className="special-menu"
+                        className="special-menu floating-panel"
                         style={{
                             position: 'absolute',
                             right: 0,
                             top: '48px',
-                            background: 'var(--surface-color)',
                             padding: '10px',
-                            borderRadius: '10px',
                             zIndex: 50,
-                            width: 'min(220px, calc(100vw - 32px))',
-                            boxShadow: '0 8px 24px rgba(0,0,0,0.8)',
-                            border: '1px solid var(--glass-border)'
+                            width: 'min(220px, calc(100vw - 32px))'
                         }}
                     >
                         {trackingType !== 'time' && (

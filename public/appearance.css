@@ -1,136 +1,124 @@
-/* Critical theme tokens used before the React bundle is available. */
+/* Aspetto di TheLogBook: unica fonte di colori, caratteri, bordi e stile dei
+   controlli. index.html la carica prima di React, quindi vale già al primo
+   disegno e il bundle non ne contiene una copia.
+
+   Stile terminale: bianco e nero per tutto ciò che è struttura, il colore solo
+   dove porta un significato (esito, avviso, errore, dolore, muscoli, serie). */
 :root {
-    /* Scala tipografica normativa */
-    --font-size-micro: 0.75rem;      /* 12px: badge e micro-label */
-    --font-size-meta: 0.8125rem;     /* 13px: metadati compatti */
-    --font-size-secondary: 0.875rem; /* 14px: testo secondario */
-    --font-size-body: 0.9375rem;     /* 15px: testo normale */
-    --font-size-control: 1rem;       /* 16px: titoli di riga/controlli */
-    --font-size-section: 1.125rem;   /* 18px: titoli di sezione */
-    --font-size-page: 1.375rem;      /* 22px: titoli pagina */
-    --font-size-brand-title: 2.25rem; /* 36px: titolo del marchio nelle schermate di accesso */
-    --font-size-display-sm: 1.25rem; /* 20px: dati in evidenza */
-    --font-size-display-md: 1.5rem;  /* 24px: dati/display */
-    --font-size-display-xl: 1.75rem; /* 28px: dati/display */
-    --font-size-display-2xl: 2rem;   /* 32px: dati/display */
-    --font-size-timer: 2.25rem;      /* 36px: timer */
   color-scheme: dark;
+
+  /* Struttura */
   --bg-color: #000000;
-  --surface-color: #171719;
-  --surface-light: #242427;
-  --text-main: #f6f7f9;
-  --text-muted: #a4a9b2;
-  --primary-color: #00e5ff;
-  --primary-dark: #00bfd6;
-  --on-primary: #071214;
-  --primary-soft: #073139;
-  --accent-color: #c49aff;
-  --on-accent: #21102e;
-  --secondary-color: var(--accent-color);
-  --danger-color: #ff8392;
-  --danger-soft: #3b1920;
-  --warning-color: #ffc45b;
-  --warning-soft: #34270f;
+  --surface-color: #080808;
+  --surface-light: #141414;
+  --text-main: #f5f5f5;
+  --text-muted: #adadad;
+  --glass-border: #3a3a3a;
+  --border-strong: #808080;
+  --primary-color: #ffffff;
+  --on-primary: #000000;
+  --primary-soft: #1f1f1f;
+  --overlay: rgb(0 0 0 / 0.75);
+
+  /* Significati */
   --success-color: #59df9b;
-  --success-soft: #113325;
-  --on-success: #061c10;
-  --on-warning: #211500;
-  --on-danger: #241015;
-  --glass-border: #36363b;
-  --border-strong: #777780;
-  --chart-grid: #777780;
-  --shadow-color: #000000;
-  --muscle-base: #49494f;
-  --muscle-outline: #9b9ba4;
-  --muscle-active: #00e5ff;
-  --muscle-recent: #ffad57;
-  --muscle-pain: #ff8392;
-  --glass-bg: var(--surface-color);
-  --bg-card: var(--surface-color);
-  --border-color: var(--glass-border);
-  --primary-glow: var(--primary-soft);
-  --border-radius: 1.25rem;
-  --radius-card: 1.25rem;
-  --radius-control: 0.875rem;
+  --success-soft: #07190f;
+  --warning-color: #ffc933;
+  --warning-soft: #1c1500;
+  --danger-color: #ff8392;
+  --danger-soft: #260b10;
+
+  /* Grafici e mappa dei muscoli: indipendenti dal colore dei comandi */
+  --chart-grid: #808080;
+  --chart-series: #ffffff;
+  --chart-bar: #7a7a7a;
+  --chart-line: #8fd0ff;
+  --muscle-base: #1c1c1c;
+  --muscle-outline: #8c8c8c;
+  --muscle-recent: #ffe393;
+  --muscle-pain: #f0476a;
+  --muscle-primary: #b5f5ff;
+  --muscle-secondary: #a77bf3;
+  --muscle-volume-low: #2f6d78;
+  --muscle-volume-mid: #63b3c1;
+  --muscle-volume-high: #b5f5ff;
+
+  /* Controlli: ogni tasto, campo e riquadro dell'app legge questi ruoli */
+  --button-bg: transparent;
+  --button-text: var(--text-main);
+  --button-border: var(--border-strong);
+  --button-pressed: var(--primary-soft);
+  --button-primary-bg: transparent;
+  --button-primary-text: var(--primary-color);
+  --button-primary-border: var(--primary-color);
+  --selected-bg: var(--primary-color);
+  --selected-text: var(--on-primary);
+  --field-bg: transparent;
+  --field-border: var(--border-strong);
+  --radius-card: 0;
+  --radius-control: 0;
+
+  --font-family: ui-monospace, "SF Mono", Menlo, "Roboto Mono", Consolas, "DejaVu Sans Mono", monospace;
+  --letter-spacing: -0.05em;
   --spacing: 1rem;
-  --font-system: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  --font-family: var(--font-system);
+
+  /* Scala tipografica normativa */
+  --font-size-micro: 0.75rem;      /* 12px: badge e micro-label */
+  --font-size-meta: 0.78125rem;   /* 12,5px: metadati compatti */
+  --font-size-secondary: 0.8125rem; /* 13px: testo secondario */
+  --font-size-body: 0.875rem;      /* 14px: testo normale */
+  --font-size-control: 1rem;       /* 16px: titoli di riga/controlli */
+  --font-size-section: 1.0625rem;  /* 17px: titoli di sezione */
+  --font-size-page: 1.25rem;       /* 20px: titoli pagina */
+  --font-size-brand-title: 2.25rem; /* 36px: titolo del marchio nelle schermate di accesso */
+  --font-size-display-sm: 1.25rem; /* 20px: dati in evidenza */
+  --font-size-display-md: 1.5rem;  /* 24px: dati/display */
+  --font-size-display-xl: 1.75rem; /* 28px: dati/display */
+  --font-size-display-2xl: 2rem;   /* 32px: dati/display */
+  --font-size-timer: 2.25rem;      /* 36px: timer */
   --sticky-top: env(safe-area-inset-top, 0px);
   --nav-height: 3.25rem;
+  --notice-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 0.5rem);
 }
 
+/* appearance.js risolve la preferenza (sistema, chiaro, scuro) prima del disegno. */
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg-color: #f3f4f6;
+  --bg-color: #ffffff;
   --surface-color: #ffffff;
-  --surface-light: #e9ebef;
-  --text-main: #161719;
-  --text-muted: #5b626b;
-  --primary-color: #006978;
-  --primary-dark: #005561;
+  --surface-light: #f0f0f0;
+  --text-main: #0a0a0a;
+  --text-muted: #555555;
+  --glass-border: #c2c2c2;
+  --border-strong: #767676;
+  --primary-color: #000000;
   --on-primary: #ffffff;
-  --primary-soft: #d4f4f8;
-  --accent-color: #7934bd;
-  --on-accent: #ffffff;
-  --danger-color: #b3263d;
-  --danger-soft: #ffe9ed;
-  --warning-color: #855200;
-  --warning-soft: #fff0ce;
+  --primary-soft: #e4e4e4;
   --success-color: #12653e;
-  --success-soft: #dff5e8;
-  --on-success: #ffffff;
-  --on-warning: #ffffff;
-  --on-danger: #ffffff;
-  --glass-border: #d1d5dc;
-  --border-strong: #747b86;
-  --chart-grid: #747b86;
-  --shadow-color: #d1d5dc;
-  --muscle-base: #d1d5dc;
-  --muscle-outline: #59616c;
-  --muscle-active: #006978;
-  --muscle-recent: #a55400;
+  --success-soft: #ecf7f0;
+  --warning-color: #7a4d00;
+  --warning-soft: #fff7e0;
+  --danger-color: #b3263d;
+  --danger-soft: #fff0f2;
+  --chart-grid: #767676;
+  --chart-series: #000000;
+  --chart-bar: #8a8a8a;
+  --chart-line: #005fa3;
+  --muscle-base: #ececec;
+  --muscle-outline: #666666;
+  --muscle-recent: #d9a21b;
   --muscle-pain: #b3263d;
-}
-
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme]) {
-    color-scheme: light;
-    --bg-color: #f3f4f6;
-    --surface-color: #ffffff;
-    --surface-light: #e9ebef;
-    --text-main: #161719;
-    --text-muted: #5b626b;
-    --primary-color: #006978;
-    --primary-dark: #005561;
-    --on-primary: #ffffff;
-    --primary-soft: #d4f4f8;
-    --accent-color: #7934bd;
-    --on-accent: #ffffff;
-    --danger-color: #b3263d;
-    --danger-soft: #ffe9ed;
-    --warning-color: #855200;
-    --warning-soft: #fff0ce;
-    --success-color: #12653e;
-    --success-soft: #dff5e8;
-    --on-success: #ffffff;
-    --on-warning: #ffffff;
-    --on-danger: #ffffff;
-    --glass-border: #d1d5dc;
-    --border-strong: #747b86;
-    --chart-grid: #747b86;
-    --shadow-color: #d1d5dc;
-    --muscle-base: #d1d5dc;
-    --muscle-outline: #59616c;
-    --muscle-active: #006978;
-    --muscle-recent: #a55400;
-    --muscle-pain: #b3263d;
-  }
+  --muscle-primary: #007286;
+  --muscle-secondary: #9a63d8;
+  --muscle-volume-low: #a5d3db;
+  --muscle-volume-mid: #3f9dad;
+  --muscle-volume-high: #00505e;
 }
 
 html {
   background: var(--bg-color);
   color: var(--text-main);
-  font-family: var(--font-system);
+  font-family: var(--font-family);
 }
 
 body {
@@ -159,8 +147,8 @@ body:has(.brand-loading-screen) {
   overflow: hidden;
   overscroll-behavior: none;
   touch-action: none;
-  background: #000000;
-  color: #ffffff;
+  background: var(--bg-color);
+  color: var(--primary-color);
 }
 
 .brand-loading-screen--content {
@@ -192,24 +180,8 @@ body:has(.brand-loading-screen) {
   margin-inline: auto;
 }
 
-:root[data-theme="light"] .brand-loading-screen {
-  background: #ffffff;
-  color: #000000;
-}
-
 :root[data-theme="light"] .brand-loading-screen__mascot {
   filter: invert(1);
-}
-
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme]) .brand-loading-screen {
-    background: #ffffff;
-    color: #000000;
-  }
-
-  :root:not([data-theme]) .brand-loading-screen__mascot {
-    filter: invert(1);
-  }
 }
 
 .brand-loading-screen__wordmark {

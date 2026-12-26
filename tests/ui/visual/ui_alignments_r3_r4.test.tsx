@@ -366,7 +366,7 @@ describe('UI Alignments - R3 & R4', () => {
             expect(optionsButton.style.alignItems).toBe('center');
             expect(optionsButton.style.justifyContent).toBe('center');
             expect(optionsButton.style.alignSelf).toBe('center');
-            expect(optionsButton.style.borderRadius).toBe('12px');
+            expect(optionsButton.style.borderRadius).toBe('var(--radius-card)');
             expect(optionsButton.style.width).toBe('44px');
             expect(optionsButton.style.height).toBe('44px');
             fireEvent.click(optionsButton);

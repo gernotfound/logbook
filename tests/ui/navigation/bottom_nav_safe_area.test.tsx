@@ -44,7 +44,8 @@ describe('BottomNav & Safe Area Layout Conformance', () => {
     expect(screen.getByRole('button', { name: 'Home' }).classList.contains('active')).toBe(false);
     expect(screen.getByRole('button', { name: /Dati/i }).classList.contains('active')).toBe(true);
 
-    expect(navCss).toMatch(/\.nav-item\.active\s+\.nav-icon-shell\s*\{/);
+    const controlsCss = fs.readFileSync(path.resolve(process.cwd(), 'src/styles/controls.css'), 'utf8');
+    expect(controlsCss).toMatch(/\.nav-item\.active\s+\.nav-icon-shell\s*\{[^}]*background:\s*var\(--selected-bg\)/);
     expect(navCss).not.toMatch(/\.nav-item\.active\s+svg\s*\{[^}]*background/);
   });
 

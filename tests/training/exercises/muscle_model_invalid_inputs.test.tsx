@@ -17,7 +17,7 @@ describe('Muscle map missing and corrupt inputs', () => {
     const map = screen.getByRole('img', { name: 'Mappa dei muscoli, vista anteriore e posteriore' });
     const paths = map.querySelectorAll('path[data-muscle-path]');
     expect(paths.length).toBeGreaterThan(0);
-    expect([...paths].every(path => path.getAttribute('style')?.includes('fill: var(--surface-light)'))).toBe(true);
+    expect([...paths].every(path => path.getAttribute('style')?.includes('fill: var(--muscle-base)'))).toBe(true);
   });
 
   test('a valid muscle group highlights its mapped paths', () => {
@@ -25,6 +25,6 @@ describe('Muscle map missing and corrupt inputs', () => {
     const map = screen.getByRole('img', { name: 'Mappa dei muscoli, vista anteriore e posteriore' });
     const biceps = map.querySelector('path[data-muscle-path="biceps-left_1"]');
     expect(biceps).not.toBeNull();
-    expect(biceps?.getAttribute('style')).toContain('fill: var(--primary-color)');
+    expect(biceps?.getAttribute('style')).toContain('fill: var(--muscle-primary)');
   });
 });

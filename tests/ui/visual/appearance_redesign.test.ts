@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
 
@@ -66,7 +66,7 @@ describe('local appearance preference', () => {
     runBootstrap();
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(document.documentElement.style.colorScheme).toBe('light');
-    expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe('#f3f4f6');
+    expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe('#ffffff');
     const { initializeAppearance, useAppearanceStore } = await import('../../../src/store/useAppearanceStore');
     stop = initializeAppearance();
     expect(useAppearanceStore.getState()).toMatchObject({ preference: 'light', resolvedTheme: 'light' });
@@ -143,38 +143,84 @@ describe('local appearance preference', () => {
   });
 });
 
-/**
- * Both stylesheets participate in the first paint: CSS bootstrap is loaded
- * before the React bundle, while runtime tokens win once it mounts.
- * A mismatch causes an observable layout/color jump during hydration.
- */
+/** public/appearance.css is the only source of tokens: it paints before React and stays loaded. */
 function extractThemeTokens(css: string, selector: string): Record<string, string> {
   const escaped = selector.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
   const rules = [...css.matchAll(new RegExp('(?:^|\\n)\\s*' + escaped + '\\s*\\{([^}]*)\\}', 'g'))];
   if (rules.length !== 1) {
     throw new Error('Expected exactly one theme selector ' + selector + '; found ' + rules.length);
   }
-  const block = rules[0][1];
-  const entries = Array.from(block.matchAll(/(--[\w-]+|color-scheme)\s*:\s*([^;]+);/g), match => [match[1], match[2].trim()] as const);
+  const entries = Array.from(rules[0][1].matchAll(/(--[\w-]+|color-scheme)\s*:\s*([^;]+);/g), match => [match[1], match[2].trim()] as const);
   if (new Set(entries.map(([name]) => name)).size !== entries.length) {
     throw new Error(`Duplicate theme declaration in ${selector}`);
   }
   return Object.fromEntries(entries);
 }
 
-describe('prepaint and runtime theme-token contract', () => {
-  const bootstrapCss = readFileSync(resolve('public/appearance.css'), 'utf8');
-  const runtimeCss = readFileSync(resolve('src/styles/tokens.css'), 'utf8');
+function luminance(hex: string): number {
+  const channels = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(hex);
+  if (!channels) throw new Error(`Not a six-digit colour: ${hex}`);
+  const [r, g, b] = channels.slice(1).map(value => {
+    const channel = parseInt(value, 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function contrast(first: string, second: string): number {
+  const [light, dim] = [luminance(first), luminance(second)].sort((a, b) => b - a);
+  return (light + 0.05) / (dim + 0.05);
+}
 
-  it.each([
-    ['dark', ':root'],
-    ['light', ':root[data-theme="light"]'],
-    ['system-light', ':root:not([data-theme])'],
-  ])('keeps %s tokens identical across boot and React runtime', (_theme, selector) => {
-    const bootstrapTokens = extractThemeTokens(bootstrapCss, selector);
-    const runtimeTokens = extractThemeTokens(runtimeCss, selector);
-    expect(Object.keys(bootstrapTokens).length).toBeGreaterThan(10);
-    expect(bootstrapTokens).toEqual(runtimeTokens);
+describe('single source of colours', () => {
+  const css = readFileSync(resolve('public/appearance.css'), 'utf8');
+  const dark = extractThemeTokens(css, ':root');
+  const themes = { dark, light: { ...dark, ...extractThemeTokens(css, ':root[data-theme="light"]') } };
+  const sources = readdirSync(resolve('src'), { recursive: true, encoding: 'utf8' })
+    .filter(path => /\.(?:css|tsx?)$/.test(path) && !/\.test\.tsx?$/.test(path))
+    .map(path => ({ path, source: readFileSync(resolve('src', path), 'utf8') }));
+
+  it('loads the tokens before the application', () => {
+    expect(readFileSync(resolve('index.html'), 'utf8')).toMatch(/rel="stylesheet" href="%BASE_URL%appearance\.css"/);
+  });
+
+  it('gives every colour of the dark theme a light value', () => {
+    const colours = Object.entries(dark).filter(([, value]) => value.startsWith('#')).map(([name]) => name);
+    expect(colours.length).toBeGreaterThan(20);
+    const light = extractThemeTokens(css, ':root[data-theme="light"]');
+    expect(colours.filter(name => !(name in light))).toEqual([]);
+  });
+
+  it('defines every token the application uses, without fallback copies in the sections', () => {
+    const local = new Set(sources.flatMap(({ source }) => [...source.matchAll(/(--[\w-]+)['"]?\]?\s*:/g)].map(match => match[1])));
+    const missing = sources.flatMap(({ path, source }) => [...source.matchAll(/var\((--[\w-]+)/g)]
+      .filter(([, name]) => !(name in dark) && !local.has(name)).map(([, name]) => `${path}: ${name}`));
+    expect(missing).toEqual([]);
+  });
+
+  it('keeps colours out of the section stylesheets', () => {
+    const colours = sources
+      // tests/cssReadCompat.ts expands the imports of global.css: its modules are read on their own.
+      .filter(({ path }) => path.endsWith('.css') && !path.endsWith('global.css'))
+      .flatMap(({ path, source }) => [...source.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/#[\da-f]{3,8}\b(?=[^{}]*[;}])|rgba?\([^)]*\)/gi)].map(match => `${path}: ${match[0]}`));
+    // The installed iOS status bar has white system icons in both themes.
+    expect(colours).toEqual(['styles/utilities.css: #000000']);
+  });
+
+  it.each(['dark', 'light'] as const)('keeps %s text and state colours readable', name => {
+    const theme = themes[name];
+    for (const surface of ['--bg-color', '--surface-color', '--surface-light']) {
+      for (const text of ['--text-main', '--text-muted', '--primary-color', '--success-color', '--warning-color', '--danger-color']) {
+        expect(contrast(theme[text], theme[surface]), `${text} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(contrast(theme['--border-strong'], theme[surface]), `field border on ${surface}`).toBeGreaterThanOrEqual(3);
+    }
+    expect(contrast(theme['--primary-color'], theme['--on-primary'])).toBeGreaterThanOrEqual(4.5);
+    for (const state of ['success', 'warning', 'danger']) {
+      expect(contrast(theme[`--${state}-color`], theme[`--${state}-soft`]), state).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const mark of ['recent', 'pain', 'primary', 'secondary', 'volume-high']) {
+      expect(contrast(theme[`--muscle-${mark}`], theme['--muscle-base']), mark).toBeGreaterThanOrEqual(1.8);
+    }
   });
 
   it('rejects a duplicated theme rule that could override the first matching token block', () => {
@@ -182,8 +228,7 @@ describe('prepaint and runtime theme-token contract', () => {
       .toThrow('Expected exactly one theme selector');
   });
 
-  it('uses the same navigation clearance before and after React loads', () => {
-    expect(extractThemeTokens(bootstrapCss, ':root')['--nav-height']).toBe('3.25rem');
-    expect(extractThemeTokens(runtimeCss, ':root')['--nav-height']).toBe('3.25rem');
+  it('reserves the navigation space from the first paint', () => {
+    expect(dark['--nav-height']).toBe('3.25rem');
   });
 });

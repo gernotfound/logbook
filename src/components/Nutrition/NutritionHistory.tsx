@@ -71,7 +71,7 @@ const NutritionHistory: React.FC<NutritionHistoryProps> = ({ nutritionHistory, o
                                     </span>
                                 </div>
                                 
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--surface-light)', padding: '10px', borderRadius: '8px' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--surface-light)', padding: '10px', borderRadius: 'var(--radius-control)' }}>
                                     <div style={{ textAlign: 'center' }}>
                                         <div style={{ fontSize: 'var(--font-size-micro)', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Kcal</div>
                                         <div style={{ fontWeight: 'bold', color: 'var(--text-main)' }}>{Math.round(day.kcal || 0)}</div>

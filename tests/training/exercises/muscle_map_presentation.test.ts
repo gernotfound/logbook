@@ -22,17 +22,17 @@ describe('muscle model presentation projection', () => {
         const primary = expandMusclePaths(['chest']);
         const secondary = expandMusclePaths(['chest_upper']);
         expect(getMusclePathStyle('chest-upper-left', primary, secondary, undefined, false)).toMatchObject({
-            fill: 'var(--primary-color)',
+            fill: 'var(--muscle-primary)',
             cursor: 'default',
         });
         expect(getMusclePathStyle('chest-upper-left', new Set(), secondary, undefined, true)).toMatchObject({
-            fill: 'var(--accent-color)',
+            fill: 'var(--muscle-secondary)',
             cursor: 'pointer',
         });
         const aliases = { chest: '#112233', chest_upper_left: '#445566', 'chest-upper-left': '#778899' };
         expect(getMusclePathStyle('chest-upper-left', primary, secondary, aliases, true)).toMatchObject({
             fill: '#778899',
-            stroke: 'var(--bg-card)',
+            stroke: 'var(--surface-color)',
         });
         expect(getMusclePathStyle('chest-upper-left', primary, secondary, { chest: '#112233' }, true).fill)
             .toBe('#112233');

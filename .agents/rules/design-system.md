@@ -5,9 +5,27 @@
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
+## Stile terminale (decisione PO 26/12/2026)
+
+La grafica è in stile terminale: bianco e nero, carattere a larghezza fissa del dispositivo, angoli vivi, linee sottili, nessuna ombra, sfumatura o bagliore. Il cambio riguarda solo l'aspetto: posizione di tasti e testi, scritte, funzioni e scelta del tema restano quelle approvate.
+
+Il colore compare solo dove spiega qualcosa:
+
+| Aspetto | Significato |
+|---|---|
+| Pieno invertito | scelta attiva |
+| Bordo pieno (`--primary-color`) | azione principale |
+| Bordo grigio | altri tasti e campi |
+| Verde | avvio, conclusione, esito positivo |
+| Giallo | avviso, pausa, modalità ospite |
+| Rosso | eliminazione, arresto, errore, dolore |
+| Altri colori | soltanto serie dei grafici e mappa dei muscoli |
+
+**Dove si cambia:** colori, carattere, spessori e angoli in `public/appearance.css`; l'aspetto di un ruolo (tasto, azione principale, scelta attiva, riquadro, icona, etichetta) in `src/styles/controls.css`. **MUST:** i fogli delle sezioni contengono solo misure e posizione; un nuovo controllo entra nel gruppo del suo ruolo, senza ridisegnarlo e senza colori propri.
+
 ## Continuità dell'interfaccia (decisione PO 12/12/2026)
 
-La grafica e l'esperienza d'uso precedenti alla migrazione sono il riferimento approvato (baseline di confronto [`9fe52da`](https://github.com/gernotfound/logbook/commit/9fe52da92bc3df8494b9fec4514c39864f205e5b), non una versione da ridistribuire). La modalità ospite e l'account devono usare la stessa presentazione per le funzioni equivalenti: layout, gerarchia, navigazione, controlli, tema e componenti visuali. Adattare i controller al rispettivo archivio e riutilizzare i componenti originali. Correggere le difformità effettive; non ricostruire le schermate per il provider, non inventare un nuovo design system o un'interfaccia parallela. Modifiche sostanziali al design approvato richiedono una decisione distinta del PO. I checkpoint e le fixture con schermate candidate/tecniche non costituiscono riferimenti UX. Le nuove funzioni di sicurezza o recupero restano disponibili nel contesto appropriato, senza esporre strumenti di collaudo nel percorso ordinario. La condivisione della presentazione non autorizza il riuso dei writer o delle capability tra owner.
+Disposizione, gerarchia ed esperienza d'uso precedenti alla migrazione sono il riferimento approvato; l'aspetto è quello dello stile terminale (baseline di confronto [`9fe52da`](https://github.com/gernotfound/logbook/commit/9fe52da92bc3df8494b9fec4514c39864f205e5b), non una versione da ridistribuire). La modalità ospite e l'account devono usare la stessa presentazione per le funzioni equivalenti: layout, gerarchia, navigazione, controlli, tema e componenti visuali. Adattare i controller al rispettivo archivio e riutilizzare i componenti originali. Correggere le difformità effettive; non ricostruire le schermate per il provider, non inventare un nuovo design system o un'interfaccia parallela. Modifiche sostanziali al design approvato richiedono una decisione distinta del PO. I checkpoint e le fixture con schermate candidate/tecniche non costituiscono riferimenti UX. Le nuove funzioni di sicurezza o recupero restano disponibili nel contesto appropriato, senza esporre strumenti di collaudo nel percorso ordinario. La condivisione della presentazione non autorizza il riuso dei writer o delle capability tra owner.
 
 In Account e accesso, la modalità locale espone solo le azioni effettivamente abilitate, senza marchio del fornitore o messaggi di collaudo superati. L'account presenta separatamente sessione e zona pericolosa; le opzioni tecniche di recupero sono accessibili tramite disclosure. Non inventare email, avatar, metodi collegati o operazioni su credenziali senza un contratto trusted e un percorso realmente disponibile nel tenant. Le Impostazioni mantengono le quattro sezioni condivise: il backup personale JSON è accessibile direttamente in Dati e backup; la copia facoltativa prima della revoca resta in Privacy. Il cambio di sottosezione smonta anteprime/file temporanei, ma la sottosezione selezionata resta montata mentre un'operazione account sospende il realm. Il menu condiviso trasferisce il focus al titolo della sottosezione appena aperta e lo restituisce alla riga di origine al ritorno, senza dipendere da dati o permessi dell'archivio. Durante trasferimenti o recuperi, usare messaggi orientati all'utente che distinguano copia locale, verifica in corso, salvataggio remoto confermato e finalizzazione: nessuna semplificazione grafica autorizza un successo presunto o la rimozione dei controlli di recupero.
 
@@ -17,13 +35,14 @@ La navigazione conserva la sezione e le sottosezioni coerenti con il percorso ut
 
 ## Tema adattivo
 
-La presentazione usa superfici, controlli e navigazione ispirati alle app iPhone, conservando un layout leggibile su schermi piccoli e desktop. `src/styles/global.css` importa, nell'ordine, `tokens.css`, `base.css`, `sub-nav.css`, `components.css`, `utilities.css`, `context-menu.css` e `ui-surfaces.css`. Le sezioni possono importare il proprio CSS.
+`src/styles/global.css` importa, nell'ordine, `base.css`, `controls.css`, `sub-nav.css`, `components.css`, `utilities.css`, `context-menu.css` e `ui-surfaces.css`. Le sezioni possono importare il proprio CSS; il calendario degli storici è condiviso in `src/components/UI/history-calendar.css`.
 
-`tokens.css` definisce i temi dark e light. Usare token semantici, non colori di testo fissati per il solo tema scuro:
+`public/appearance.css` definisce i temi dark e light. Usare token semantici, non colori di testo fissati per il solo tema scuro:
 
-- Superfici e testo: `--bg-color`, `--surface-color`, `--surface-light`, `--text-main`, `--text-muted`, `--glass-border`.
-- Azioni e relativi colori leggibili: `--primary-color`/`--on-primary`, `--accent-color`/`--on-accent`, `--warning-color`/`--on-warning`, `--success-color`/`--on-success`, `--danger-color`/`--on-danger`.
-- Grafici e mappa: `--chart-grid`, `--muscle-base`, `--muscle-outline`, `--muscle-active`, `--muscle-recent`, `--muscle-pain`.
+- Superfici e testo: `--bg-color`, `--surface-color`, `--surface-light`, `--text-main`, `--text-muted`, `--glass-border`, `--border-strong`, `--overlay`.
+- Azioni e scelte: `--primary-color`/`--on-primary`, `--primary-soft` e i ruoli `--button-*`, `--selected-*`, `--field-*`, `--radius-*`.
+- Significati: `--success-color`, `--warning-color`, `--danger-color`, con il fondo `*-soft`.
+- Grafici e mappa: `--chart-*` e `--muscle-*`.
 
 La scelta `system | light | dark` è una preferenza del dispositivo salvata best-effort nella sola chiave `logbook:appearance:v1`. `index.html` carica `public/appearance.js` e `public/appearance.css` prima del bundle React: lo script imposta il tema e il CSS colora la pagina già al primo disegno.
 La splash di caricamento segue il tema risolto ed è esclusivamente in bianco e nero: in tema scuro usa sfondo nero, mascotte e scritta bianche; in tema chiaro usa sfondo bianco, mascotte e scritta nere, senza riquadri cromatici attorno all'SVG. Il titolo di caricamento è intenzionalmente “CARICAMENT” in maiuscolo grassetto, seguito da uno spinner circolare che rappresenta la O finale; lo spinner ruota senza pulsazioni o bagliori e diventa una O ferma con le preferenze di movimento ridotto.
@@ -33,11 +52,11 @@ La mascotte condivide fra bootstrap e React un limite di larghezza e altezza uti
 Entrambe le varianti sono overlay fissi e non scrollabili: durante la loro presenza il documento non deve poter scorrere, mentre la variante `content` lascia accessibile la bottom navigation. `useAppearanceStore` ascolta le variazioni del sistema e delle altre schede. **MUST:** non mettere questa scelta in `UserData`, nel backend o nei backup.
 Se lo storage non è scrivibile, il tema scelto resta applicato per la sessione e la UI comunica il limite.
 
-**MUST:** i token critici del tema duplicati nel CSS di bootstrap `public/appearance.css` devono restare coerenti con i corrispondenti token runtime in `src/styles/tokens.css`, sia per dark sia per light e per la preferenza di sistema. Quando cambia uno dei due file, verificare anche l'altro: sfondo, superfici, testo, colori delle azioni, bordi e `color-scheme` devono restare coerenti fra bootstrap e app montata. La splash di caricamento è anch'essa theme-aware e deve mantenere piena continuità cromatica con il tema risolto.
+**MUST:** `public/appearance.css` è l'unica fonte dei token, per il primo disegno e per l'app montata: non ricrearne una copia nel bundle. Ogni colore del tema scuro ha un valore chiaro; `appearance.js` risolve sempre la preferenza in `data-theme`, quindi non serve un blocco `prefers-color-scheme`. Le pagine pubbliche autonome usano `public/legal-pages.css`, che va tenuto coerente a mano. La splash di caricamento è anch'essa theme-aware e deve mantenere piena continuità cromatica con il tema risolto.
 
 ## Tipografia
 
-La scala tipografica ha come fonte canonica `src/styles/tokens.css`. Per il primo disegno, `public/appearance.css` ne replica i token, che devono restare identici fra bootstrap e runtime. **MUST:** usare `--font-size-body` per testo normale, `--font-size-secondary` per testo secondario, `--font-size-meta`/`--font-size-micro` per metadati e badge, e `--font-size-control`, `--font-size-section`, `--font-size-page` per titoli nella corretta gerarchia. Dati numerici e timer usano soltanto i token display/timer dedicati. Il marchio nella schermata iniziale e nel dialogo guest usa `--font-size-brand-title`, peso 800, adattato alla larghezza senza spezzare il nome; non si applica a normali titoli di pagina.
+La scala tipografica ha come fonte `public/appearance.css`. Il carattere è quello a larghezza fissa del dispositivo, senza file da scaricare; è più largo di uno proporzionale, perciò misure e `--letter-spacing` sono calibrati per non spostare i contenuti. **MUST:** usare `--font-size-body` per testo normale, `--font-size-secondary` per testo secondario, `--font-size-meta`/`--font-size-micro` per metadati e badge, e `--font-size-control`, `--font-size-section`, `--font-size-page` per titoli nella corretta gerarchia. Dati numerici e timer usano soltanto i token display/timer dedicati. Il marchio nella schermata iniziale e nel dialogo guest usa `--font-size-brand-title`, peso 800, adattato alla larghezza senza spezzare il nome; non si applica a normali titoli di pagina.
 
 - **MUST:** una stessa funzione visiva mantiene lo stesso token fra pagine: titoli di riga/card = `--font-size-control`, descrizioni = `--font-size-body`, metadati = `--font-size-meta`/`--font-size-secondary`. Non introdurre `fontSize` numerici inline o dimensioni arbitrarie; la misura di 16 px per input/select/textarea iOS è un'eccezione intenzionale descritta nella sezione accessibilità.
 - **MUST:** nessun testo informativo ordinario scende sotto 12 px; i token display non sostituiscono il testo discorsivo.
@@ -53,7 +72,7 @@ La scala tipografica ha come fonte canonica `src/styles/tokens.css`. Per il prim
 - **MUST:** input, select e textarea a `font-size: 16px !important` dove applicabile per evitare lo zoom automatico di iOS Safari.
 - **MUST:** usare nomi accessibili, stato e focus visibile per tab, menu, dialoghi, mappe interattive e pulsanti a icona. `SubNav<T>` fornisce il pattern condiviso dei tab.
 - **MUST:** il dettaglio dello Storico Dati acquisisce e trattiene il focus, chiude con Esc e restituisce il focus al comando di origine ancora presente. Blocca lo scroll sottostante e mantiene tutte le azioni sopra navigazione fissa e indicatori di stato; il contenuto lungo scorre dentro la scheda senza nascondere chiusura e modifica.
-- **MUST:** layout, overflow orizzontale, indicatori di bordo e stile base di `SubNav<T>` vivono esclusivamente in `src/styles/sub-nav.css`; i CSS delle singole sezioni non devono ridefinire `.sub-nav*`. Questo mantiene identici scroll e comportamento fra Allenamento, Nutrizione, Dati e future sezioni.
+- **MUST:** layout, overflow orizzontale, indicatori di bordo e stile base di `SubNav<T>` vivono esclusivamente in `src/styles/sub-nav.css` (colori e bordi in `controls.css`); i CSS delle singole sezioni non devono ridefinire `.sub-nav*`. Questo mantiene identici scroll e comportamento fra Allenamento, Nutrizione, Dati e future sezioni.
 - **NOTE:** `@axe-core/playwright` protegge automaticamente stati rappresentativi e un progetto WebKit/Mobile Safari mirato, ma non sostituisce verifica manuale di tastiera, focus, screen reader e comportamento iOS reale.
 - **SHOULD:** usare classi e token per gli stili statici; lasciare inline solo valori realmente dinamici o codice legacy non ancora migrato. Preferire `rem` per le dimensioni che devono seguire le preferenze di carattere; il valore di 16 px degli input è un'eccezione intenzionale.
 - **SHOULD:** applicare `min-width: 0` ai figli di layout flex/grid soggetti a overflow e controllare le viewport da 320 px in su.
@@ -86,5 +105,5 @@ Per errori, protezioni owner/epoch e seconda barriera di reload il contratto aut
 ## Verifica
 
 - **MUST:** durante i refactor dei token, controllare la sintassi CSS e che ogni custom property utilizzata sia definita o abbia un fallback deliberato.
-- **VERIFY:** testare light/dark e preferenza di sistema, caricamento iniziale senza flash, cambio di tema e indisponibilità dello storage; confrontare i token critici di `public/appearance.css` e `src/styles/tokens.css` dopo ogni modifica alla palette.
+- **VERIFY:** testare light/dark e preferenza di sistema, caricamento iniziale senza flash, cambio di tema e indisponibilità dello storage; dopo ogni modifica alla palette `tests/ui/visual/appearance_redesign.test.ts` verifica contrasto, token definiti e assenza di colori nelle sezioni.
 - **VERIFY:** controllare navigazione, timer sticky, report e mappa muscolare su viewport strette e desktop. Playwright WebKit è una verifica preventiva; la PWA installata su iPhone richiede accettazione reale sul dispositivo.

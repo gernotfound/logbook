@@ -1,6 +1,7 @@
 import { CalendarRange, ChevronLeft, ChevronRight } from 'lucide-react';
 import { getCalendarMonthGrid } from '../../lib/utils/date';
 import { HISTORY_MONTH_NAMES, dayLabel, historyMonthKey, monthLabel } from '../../lib/utils/historyCalendar';
+import './history-calendar.css';
 
 interface HistoryPeriodButtonProps {
     pickerId: string;

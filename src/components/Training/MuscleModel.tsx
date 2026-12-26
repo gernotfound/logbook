@@ -92,7 +92,7 @@ export default function MuscleModel({
                 onMouseLeave={handleMouseLeave}
                 onClick={handleClick}
             >
-                <g id={`${instanceId}-figures`} stroke="var(--text-muted)" strokeWidth="0.3" fill="var(--surface-light)">
+                <g id={`${instanceId}-figures`} stroke="var(--muscle-outline)" strokeWidth="0.3" fill="var(--muscle-base)">
                     <MuscleModelPaths getPathStyle={getPathStyle} getPathId={getPathId} />
                 </g>
             </svg>
@@ -143,7 +143,7 @@ export default function MuscleModel({
                     backgroundColor: 'var(--surface-color)',
                     color: 'var(--text-main)',
                     padding: '6px 12px',
-                    borderRadius: '6px',
+                    borderRadius: 'var(--radius-control)',
                     fontWeight: 'bold',
                     pointerEvents: 'none',
                     zIndex: 9999,

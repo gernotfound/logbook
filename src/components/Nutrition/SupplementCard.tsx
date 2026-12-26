@@ -72,7 +72,7 @@ export function SupplementCard({
             </div>
 
             {intakes.length > 0 && (
-                <div style={{ background: 'var(--surface-light)', borderRadius: '8px', padding: '10px' }}>
+                <div style={{ background: 'var(--surface-light)', borderRadius: 'var(--radius-control)', padding: '10px' }}>
                     <div style={{ fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)', marginBottom: '8px' }}>Storico odierno:</div>
                     {intakes.map(intake => {
                         const time = new Date(intake.time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });

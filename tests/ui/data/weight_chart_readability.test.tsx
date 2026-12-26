@@ -34,11 +34,10 @@ function theme(themeName: 'dark' | 'light', reducedMotion = false) {
             muted: dark ? '#a4a9b2' : '#5b626b',
             grid: dark ? '#777780' : '#747b86',
             surface: dark ? '#171719' : '#ffffff',
-            primary: dark ? '#00e5ff' : '#006978',
-            secondary: '#7934bd',
-            warning: '#855200',
-            success: '#12653e',
-            danger: '#b3263d',
+            series: dark ? '#00e5ff' : '#006978',
+            bar: '#7a7a7a',
+            line: '#8fd0ff',
+            font: 'monospace',
         },
     };
 }

@@ -74,7 +74,7 @@ export const GlobalDialog: React.FC = () => {
           {type === 'confirm' && (
             <button
               data-dialog-initial-focus="true"
-              className="btn btn-secondary ui-global-dialog-12"
+              className="btn btn-secondary"
               onClick={onCancel}
               style={{ flex: 1, padding: "0.75rem" }}
             >

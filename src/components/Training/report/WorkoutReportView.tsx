@@ -128,11 +128,11 @@ export const WorkoutReportView: React.FC<WorkoutReportViewProps> = ({
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '10px' }}>
                         <div style={{ display: 'flex', gap: '10px' }}>
-                            <span style={{ fontSize: 'var(--font-size-micro)', background: 'var(--surface-light)', padding: '4px 8px', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <span style={{ fontSize: 'var(--font-size-micro)', background: 'var(--surface-light)', padding: '4px 8px', borderRadius: 'var(--radius-control)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                                 <Clock size={12} />
                                 {formatDuration(report.durationSeconds)}
                             </span>
-                            <span style={{ fontSize: 'var(--font-size-micro)', background: 'var(--surface-light)', padding: '4px 8px', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <span style={{ fontSize: 'var(--font-size-micro)', background: 'var(--surface-light)', padding: '4px 8px', borderRadius: 'var(--radius-control)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                                 <Layers size={12} />
                                 {countLabel(workout.exercises?.length || 0, 'esercizio', 'esercizi')}
                             </span>
@@ -147,7 +147,7 @@ export const WorkoutReportView: React.FC<WorkoutReportViewProps> = ({
                                 color: 'var(--text-muted)', 
                                 cursor: 'pointer', 
                                 padding: '8px', 
-                                borderRadius: '8px', 
+                                borderRadius: 'var(--radius-control)', 
                                 display: 'flex', 
                                 alignItems: 'center', 
                                 justifyContent: 'center',
@@ -178,7 +178,7 @@ export const WorkoutReportView: React.FC<WorkoutReportViewProps> = ({
                         <div style={{
                             background: 'var(--surface-light)',
                             padding: '16px',
-                            borderRadius: '12px',
+                            borderRadius: 'var(--radius-card)',
                             display: 'flex',
                             flexDirection: 'column',
                             gap: '12px'

@@ -118,7 +118,7 @@ export const ConsentOverlay: React.FC = () => {
                     <p className="ui-consent-overlay-12" style={{ margin: "0 0 0.75rem 0" }}>Il file JSON esportato non è cifrato e, se il cloud non è disponibile, può contenere soltanto i dati locali. Conservalo in un luogo protetto.</p>
                     <div style={{ display: "flex", flexDirection: "column", gap: "0.625rem" }}>
                         <button
-                            className="btn ui-consent-overlay-13"
+                            className="btn"
                             onClick={() => void handleExportBackup()}
                             disabled={exportingData}
                         >

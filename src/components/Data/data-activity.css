@@ -58,7 +58,7 @@
 :is(#view-data, .kinde-candidate-activity) .activity-intensity-summary span {
     padding: .35rem .55rem;
     border: 1px solid var(--glass-border);
-    border-radius: 999px;
+    border-radius: var(--radius-control);
 }
 
 :is(#view-data, .kinde-candidate-activity) .activity-view .section-divider {
@@ -177,10 +177,6 @@
     align-items: center;
     justify-content: center;
     padding: .55rem;
-    border: 1px solid var(--glass-border);
-    border-radius: var(--radius-control);
-    background: var(--surface-color);
-    color: var(--text-main);
 }
 
 :is(#view-data, .kinde-candidate-activity) .activity-icon-btn:disabled {

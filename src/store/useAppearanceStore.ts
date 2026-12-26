@@ -32,7 +32,7 @@ function applyTheme(preference: ThemePreference, resolvedTheme: ResolvedTheme): 
   root.style.colorScheme = resolvedTheme;
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', resolvedTheme === 'dark' ? '#000000' : '#f3f4f6');
+    ?.setAttribute('content', resolvedTheme === 'dark' ? '#000000' : '#ffffff');
 }
 
 interface AppearanceState {
@@ -112,10 +112,9 @@ export function getChartColors() {
     muted: token('--text-muted'),
     grid: token('--chart-grid'),
     surface: token('--surface-color'),
-    primary: token('--primary-color'),
-    secondary: token('--accent-color'),
-    warning: token('--warning-color'),
-    success: token('--success-color'),
-    danger: token('--danger-color'),
+    series: token('--chart-series'),
+    bar: token('--chart-bar'),
+    line: token('--chart-line'),
+    font: token('--font-family'),
   };
 }

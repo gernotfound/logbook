@@ -34,7 +34,7 @@ function makeOptions(colors: ReturnType<typeof useChartAppearance>['colors'], re
         tooltip: {
             backgroundColor: colors.surface,
             titleColor: colors.text,
-            bodyColor: colors.primary,
+            bodyColor: colors.series,
             borderColor: colors.grid,
             borderWidth: 1,
             padding: 10,
@@ -56,7 +56,7 @@ function makeOptions(colors: ReturnType<typeof useChartAppearance>['colors'], re
             ticks: {
                 color: colors.muted,
                 callback: val => `${val} kg`,
-                font: { size: 12 }
+                font: { size: 12, family: colors.font }
             }
         },
         x: {
@@ -66,7 +66,7 @@ function makeOptions(colors: ReturnType<typeof useChartAppearance>['colors'], re
                 maxTicksLimit: 7,
                 maxRotation: 0,
                 autoSkip: true,
-                font: { size: 12 }
+                font: { size: 12, family: colors.font }
             }
         }
     }
@@ -77,9 +77,9 @@ export default function WeightChart({ chartData }: { chartData: ChartData<'line'
     const { colors, reducedMotion } = useChartAppearance();
     const options = useMemo(() => makeOptions(colors, reducedMotion), [colors, reducedMotion]);
     const data = useMemo<ChartData<'line'>>(() => ({ ...chartData, datasets: chartData.datasets.map(dataset => ({
-        ...dataset, borderColor: colors.primary, backgroundColor: colors.primary,
-        pointBackgroundColor: colors.primary, pointBorderColor: colors.surface,
-        pointHoverBackgroundColor: colors.surface, pointHoverBorderColor: colors.primary,
+        ...dataset, borderColor: colors.series, backgroundColor: colors.series,
+        pointBackgroundColor: colors.series, pointBorderColor: colors.surface,
+        pointHoverBackgroundColor: colors.surface, pointHoverBorderColor: colors.series,
         fill: false,
     })) }), [chartData, colors]);
     return <Line data={data} options={options} role="img" aria-label="Andamento del peso corporeo in chilogrammi" />;
