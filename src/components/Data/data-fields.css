@@ -22,9 +22,6 @@
     min-width: 0;
     margin: 0;
     padding: 1rem;
-    border: 1px solid var(--glass-border);
-    border-radius: var(--radius-card);
-    background: var(--surface-color);
 }
 
 #view-data .section-divider + .section-divider {
@@ -33,7 +30,6 @@
 
 #view-data .data-panel-editing {
     border-color: var(--primary-color);
-    box-shadow: 0 0 0 1px var(--primary-soft);
 }
 
 #view-data .data-panel-head,
@@ -88,9 +84,6 @@
     height: 2.75rem;
     flex: 0 0 2.75rem;
     place-items: center;
-    border-radius: var(--radius-control);
-    background: var(--primary-soft);
-    color: var(--primary-color);
 }
 
 #view-data .data-section-label {
@@ -112,8 +105,6 @@
 #view-data .data-date-current,
 :is(#view-data, .kinde-measurement-history) .data-icon-button {
     min-height: 2.75rem;
-    border: 0;
-    color: var(--text-main);
     cursor: pointer;
     font: inherit;
 }
@@ -126,8 +117,6 @@
     height: 2.75rem;
     place-items: center;
     padding: 0;
-    border-radius: 50%;
-    background: var(--surface-light);
 }
 
 #view-data .data-date-current {
@@ -136,7 +125,8 @@
     place-items: center;
     gap: .1rem;
     padding: .375rem .5rem;
-    border-radius: var(--radius-control);
+    border: 0;
+    color: var(--text-main);
     background: transparent;
 }
 
@@ -197,26 +187,6 @@
     box-sizing: border-box;
     margin: 0;
     padding: .65rem .75rem;
-    border: 1px solid var(--glass-border);
-    border-radius: var(--radius-control);
-    background: var(--surface-light);
-    color: var(--text-main);
-    font: inherit;
-    font-size: 16px !important;
-}
-
-#view-data .data-field input:focus,
-#view-data .data-field select:focus,
-#view-data .data-field textarea:focus,
-:is(#view-data, .kinde-candidate-activity) .activity-steps-form input:focus,
-:is(#view-data, .kinde-candidate-activity) .activity-primary-fields input:focus,
-:is(#view-data, .kinde-candidate-activity) .activity-primary-fields select:focus,
-:is(#view-data, .kinde-candidate-activity) .activity-detail-fields input:focus,
-:is(#view-data, .kinde-candidate-activity) .activity-detail-fields select:focus,
-:is(#view-data, .kinde-candidate-activity) .activity-detail-fields textarea:focus {
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 2px var(--primary-soft);
-    outline: 0;
 }
 
 #view-data .data-input-with-unit,
@@ -290,22 +260,7 @@
     align-items: center;
     gap: .6rem;
     padding: .65rem .7rem;
-    border: 1px solid var(--glass-border);
-    border-radius: var(--radius-control);
-    background: var(--surface-light);
-    color: var(--text-main);
     cursor: pointer;
-}
-
-#view-data .data-method-option.selected {
-    border-color: var(--primary-color);
-    background: var(--primary-soft);
-    box-shadow: inset 0 -2px var(--primary-color);
-}
-
-#view-data .data-method-option:focus-within {
-    outline: 2px solid var(--primary-color);
-    outline-offset: 2px;
 }
 
 #view-data .data-method-option input {
@@ -324,14 +279,14 @@
     flex: 0 0 1.25rem;
     place-items: center;
     border: 1px solid var(--text-muted);
-    border-radius: .3rem;
+    border-radius: var(--radius-control);
     background: var(--surface-color);
 }
 
 #view-data .data-method-dot::after {
     width: .55rem;
     height: .55rem;
-    border-radius: .15rem;
+    border-radius: var(--radius-control);
     background: var(--primary-color);
     content: "";
     opacity: 0;
@@ -413,7 +368,7 @@
     min-width: 0;
     gap: .15rem;
     padding: .8rem;
-    border: 1px solid color-mix(in srgb, var(--primary-color) 45%, var(--glass-border));
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-control);
     background: var(--primary-soft);
 }
@@ -497,7 +452,6 @@
     padding: 0 .75rem .75rem;
     border-top: 1px solid var(--glass-border);
 }
-
 
 :is(#view-data, .kinde-measurement-history) .data-action-row {
     display: grid;

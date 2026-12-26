@@ -66,7 +66,7 @@ export function RecoveryPainSearch({ activePains, onTogglePain }: RecoveryPainSe
                     style={{ 
                         background: 'var(--surface-light)',
                         border: '1px solid var(--glass-border)',
-                        borderRadius: '8px',
+                        borderRadius: 'var(--radius-control)',
                         padding: '6px',
                         maxHeight: '200px',
                         overflowY: 'auto',
@@ -95,13 +95,13 @@ export function RecoveryPainSearch({ activePains, onTogglePain }: RecoveryPainSe
                                         width: '100%',
                                         padding: '8px 12px',
                                         minHeight: '44px',
-                                        borderRadius: '6px',
+                                        borderRadius: 'var(--radius-control)',
                                         fontSize: 'var(--font-size-meta)',
                                         cursor: 'pointer',
                                         textAlign: 'left',
                                         background: isPain ? 'var(--danger-soft)' : 'var(--surface-light)',
                                         color: isPain ? 'var(--danger-color)' : 'var(--text-main)',
-                                        border: isPain ? '1px solid var(--danger-color)' : '1px solid var(--border-color)',
+                                        border: isPain ? '1px solid var(--danger-color)' : '1px solid var(--glass-border)',
                                         transition: 'all 0.2s ease'
                                     }}
                                 >

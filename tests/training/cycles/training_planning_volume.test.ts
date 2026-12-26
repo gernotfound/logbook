@@ -51,8 +51,8 @@ describe('Training Planning & Volume Calculations', () => {
         const expected = calculateCycleVolume(cycle, routines, canonical);
         const repeated = calculateCycleVolume(cycle, routines, withDuplicate);
         expect(expected.muscleVolumes.find(item => item.key === 'chest')?.sets).toBe(2);
-        expect(expected.muscleColors.chest).toBe('#38bdf8');
-        expect(expected.muscleColors.lats).toBe('#0ea5e9');
+        expect(expected.muscleColors.chest).toBe('var(--muscle-volume-mid)');
+        expect(expected.muscleColors.lats).toBe('var(--muscle-volume-high)');
         expect(repeated).toEqual(expected);
     });
 
@@ -81,9 +81,9 @@ describe('Training Planning & Volume Calculations', () => {
         const broadFirst = compute(exercises);
         const narrowFirst = compute([...exercises].reverse());
         expect(broadFirst.totalSetsPerWeek).toBe(8);
-        expect(broadFirst.muscleColors['chest-upper-left']).toBe('#0ea5e9');
-        expect(broadFirst.muscleColors['chest-lower-left']).toBe('#0ea5e9');
-        expect(broadFirst.muscleColors.chest_upper).toBe('#7dd3fc');
+        expect(broadFirst.muscleColors['chest-upper-left']).toBe('var(--muscle-volume-high)');
+        expect(broadFirst.muscleColors['chest-lower-left']).toBe('var(--muscle-volume-high)');
+        expect(broadFirst.muscleColors.chest_upper).toBe('var(--muscle-volume-low)');
         expect(narrowFirst.muscleColors).toEqual(broadFirst.muscleColors);
     });
 

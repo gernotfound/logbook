@@ -2,7 +2,7 @@
 .bg-black-20 { background: var(--surface-light); }
 .border-glass { border: 1px solid var(--glass-border); }
 .border-b { border-bottom: 1px solid var(--glass-border); }
-.rounded-8 { border-radius: 0.5rem; }
+.rounded-8 { border-radius: var(--radius-control); }
 .p-8 { padding: 0.5rem; }
 .p-12 { padding: 0.75rem; }
 .pb-10 { padding-bottom: 0.625rem; }
@@ -52,15 +52,12 @@
 
 .reload-prompt-toast {
     position: fixed;
-    bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 0.5rem);
+    bottom: var(--notice-bottom);
     left: 0;
     right: 0;
     margin: 0 auto;
     width: calc(100% - 1.5rem);
     max-width: 35rem;
-    background: var(--surface-color);
-    border: 1px solid var(--border-strong);
-    border-radius: 1rem;
     padding: 0.875rem 1rem;
     z-index: 10002;
     display: flex;

@@ -39,13 +39,13 @@ function walk(dir: string): string[] {
 }
 
 describe('scala tipografica canonica', () => {
-  it('definisce i token normativi e il corpo a 15px', () => {
-    const tokens = fs.readFileSync(path.join(ROOT, 'src/styles/tokens.css'), 'utf8');
+  it('definisce i token normativi e il corpo a 14px', () => {
+    const tokens = fs.readFileSync(path.join(ROOT, 'public/appearance.css'), 'utf8');
     const definitions = defaultRootFontTokens(tokens);
     expect(Object.keys(definitions).sort()).toEqual([...TOKEN_NAMES].sort());
-    expect(definitions['--font-size-body']).toBe('0.9375rem');
+    expect(definitions['--font-size-body']).toBe('0.875rem');
     expect(definitions['--font-size-control']).toBe('1rem');
-    expect(definitions['--font-size-page']).toBe('1.375rem');
+    expect(definitions['--font-size-page']).toBe('1.25rem');
     expect(definitions['--font-size-brand-title']).toBe('2.25rem');
     const uiSurfaces = fs.readFileSync(path.join(ROOT, 'src/styles/ui-surfaces.css'), 'utf8');
     expect(uiSurfaces).toMatch(/\.auth-entry-title\s*\{[^}]*font-size:\s*var\(--font-size-brand-title\);\s*font-weight:\s*800/);
@@ -54,10 +54,11 @@ describe('scala tipografica canonica', () => {
     expect(uiSurfaces).toMatch(/\.auth-login-card--signed-out\s*>\s*h2\s*\{[^}]*font-size:\s*var\(--font-size-page\)/);
   });
 
-  it('mantiene identica la scala tipografica tra il CSS di bootstrap e quello React', () => {
-    const runtimeCss = fs.readFileSync(path.join(ROOT, 'src/styles/tokens.css'), 'utf8');
-    const bootstrapCss = fs.readFileSync(path.join(ROOT, 'public/appearance.css'), 'utf8');
-    expect(defaultRootFontTokens(bootstrapCss)).toEqual(defaultRootFontTokens(runtimeCss));
+  it('non ridefinisce la scala fuori da public/appearance.css', () => {
+    const copies = walk(path.join(ROOT, 'src'))
+      .filter(file => file.endsWith('.css') && /--font-size-[a-z0-9-]+\s*:/.test(fs.readFileSync(file, 'utf8')))
+      .map(file => path.relative(ROOT, file));
+    expect(copies).toEqual([]);
   });
 
   it('non introduce dimensioni CSS arbitrarie nel codice applicativo', () => {
@@ -78,7 +79,6 @@ describe('scala tipografica canonica', () => {
   it('riserva i token display a valori numerici e timer', () => {
     const allowed = new Set([
       'src/styles/global.css', // tests/cssReadCompat.ts expands its local imports when read
-      'src/styles/tokens.css',
       'src/styles/components.css',
       'src/components/Home/widgets/ReadinessTrendCard.tsx',
       'src/components/Home/home.css',
@@ -122,7 +122,8 @@ describe('scala tipografica canonica', () => {
     const training = fs.readFileSync(path.join(ROOT, 'src/components/Training/training.css'), 'utf8');
     const routines = fs.readFileSync(path.join(ROOT, 'src/components/Training/routines/routines.css'), 'utf8');
     expect(training).toMatch(/\.exercise-library-header h2\s*\{[^}]*font-size:\s*var\(--font-size-page\)/);
-    expect(training).toMatch(/\.history-heading h2\s*\{[^}]*font-size:\s*var\(--font-size-page\)/);
+    const calendar = fs.readFileSync(path.join(ROOT, 'src/components/UI/history-calendar.css'), 'utf8');
+    expect(calendar).toMatch(/\.history-heading h2\s*\{[^}]*font-size:\s*var\(--font-size-page\)/);
     expect(training).toMatch(/\.exercise-compact-name\s*\{[^}]*font-size:\s*var\(--font-size-control\)/);
     expect(training).toMatch(/\.exercise-compact-meta\s*\{[^}]*font-size:\s*var\(--font-size-meta\)/);
     expect(routines).toMatch(/\.routine-library-header h2\s*\{[^}]*font-size:\s*var\(--font-size-page\)/);

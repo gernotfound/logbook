@@ -33,21 +33,8 @@
   min-width: 5.125rem;
   min-height: 2.75rem;
   padding: 0 .875rem;
-  border: 0;
-  border-radius: var(--radius-control, .875rem);
   font-size: var(--font-size-body);
   font-weight: 700;
-}
-
-.planning-create-button {
-  background: var(--primary-color);
-  color: var(--on-primary);
-}
-
-.planning-close-button {
-  border: 1px solid var(--glass-border);
-  background: var(--surface-light);
-  color: var(--text-main);
 }
 
 .planning-editor,
@@ -55,9 +42,6 @@
 .planning-cycle-item,
 .planning-empty-state {
   min-width: 0;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-card, 1.25rem);
-  background: var(--surface-color);
 }
 
 .planning-editor {
@@ -101,15 +85,11 @@
   min-width: 0;
   min-height: 2.875rem;
   padding: .625rem .75rem;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-control, .875rem);
-  background: var(--surface-light);
-  color: var(--text-main);
   box-sizing: border-box;
 }
 
 .planning-field textarea { min-height: 5rem; resize: vertical; }
-.planning-field input[readonly] { opacity: 1; color: var(--text-main); }
+.planning-field input[readonly] { opacity: 1; }
 
 .planning-editor-grid {
   display: grid;
@@ -142,10 +122,6 @@
   height: 2.75rem;
   place-items: center;
   padding: 0;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-control, .75rem);
-  background: var(--surface-color);
-  color: var(--text-main);
 }
 .planning-native-date-input {
   position: absolute;
@@ -177,7 +153,7 @@
   align-items: baseline;
   padding: .625rem .75rem;
   border: 1px solid var(--glass-border);
-  border-radius: var(--radius-control, .875rem);
+  border-radius: var(--radius-control);
   background: var(--primary-soft);
   color: var(--text-main);
 }
@@ -210,9 +186,6 @@
   margin-top: .375rem;
   padding: .375rem;
   overflow-y: auto;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-control, .875rem);
-  background: var(--surface-color);
 }
 .planning-search-result {
   display: grid;
@@ -222,7 +195,7 @@
   gap: .25rem;
   padding: .625rem .75rem;
   border: 0;
-  border-radius: .75rem;
+  border-radius: var(--radius-control);
   background: var(--surface-light);
   color: var(--text-main);
   text-align: left;
@@ -248,7 +221,7 @@
   align-items: center;
   gap: .5rem;
   padding: .375rem .5rem;
-  border-radius: .75rem;
+  border-radius: var(--radius-control);
   background: var(--surface-light);
 }
 .planning-sequence-index {
@@ -256,9 +229,6 @@
   width: 2rem;
   height: 2rem;
   place-items: center;
-  border-radius: 999px;
-  background: var(--primary-soft);
-  color: var(--primary-color);
   font-size: var(--font-size-meta);
   font-weight: 700;
 }
@@ -278,10 +248,6 @@
   justify-content: space-between;
   gap: .5rem;
   padding: 0 .75rem;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-control, .875rem);
-  background: var(--surface-light);
-  color: var(--text-main);
   font-size: var(--font-size-meta);
   font-weight: 700;
   text-align: left;
@@ -295,20 +261,19 @@
   min-height: 1.5rem;
   place-items: center;
   padding: 0 .375rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text-muted) 14%, transparent);
+  border-radius: var(--radius-control);
+  background: var(--surface-light);
   color: var(--text-muted);
   font-size: var(--font-size-micro);
   font-weight: 700;
 }
-.planning-state-badge.is-open { background: var(--primary-color); color: var(--on-primary); }
 .planning-accordion-panel { display: grid; gap: .75rem; padding: .75rem .25rem 0; }
 
-.planning-schedule-week { padding: .625rem; border-radius: .75rem; background: var(--surface-light); }
+.planning-schedule-week { padding: .625rem; border-radius: var(--radius-control); background: var(--surface-light); }
 .planning-schedule-week-head strong { color: var(--primary-color); font-size: var(--font-size-meta); }
 .planning-schedule-week-head span { color: var(--text-muted); font-size: var(--font-size-micro); }
 .planning-schedule-sessions { display: flex; flex-wrap: wrap; gap: .375rem; margin-top: .5rem; }
-.planning-schedule-sessions span { padding: .25rem .5rem; border-radius: .5rem; background: var(--primary-soft); color: var(--text-main); font-size: var(--font-size-micro); }
+.planning-schedule-sessions span { padding: .25rem .5rem; border-radius: var(--radius-control); background: var(--primary-soft); color: var(--text-main); font-size: var(--font-size-micro); }
 .planning-schedule-sessions b { color: var(--primary-color); }
 
 .planning-editor-actions,
@@ -319,6 +284,7 @@
 }
 .planning-editor-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
 .planning-active-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.planning-active-actions .btn { padding-inline: .25rem; }
 .planning-cycle-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .planning-editor-actions .btn,
 .planning-active-actions .btn,
@@ -328,7 +294,7 @@
   display: grid;
   gap: .75rem;
   padding: 1rem;
-  border-color: color-mix(in srgb, var(--primary-color) 60%, var(--glass-border));
+  border-color: var(--primary-color);
 }
 .planning-active-head { align-items: flex-start; }
 .planning-active-title { min-width: 0; }
@@ -337,7 +303,7 @@
   min-height: 1.5rem;
   align-items: center;
   padding: 0 .5rem;
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--primary-soft);
   color: var(--primary-color);
   font-size: var(--font-size-micro);
@@ -360,26 +326,26 @@
   align-items: center;
   gap: .75rem;
   padding: .75rem;
-  border-radius: var(--radius-control, .875rem);
+  border-radius: var(--radius-control);
   background: var(--primary-soft);
 }
-.planning-next-icon { display: grid; width: 3rem; height: 3rem; place-items: center; border-radius: .875rem; background: var(--primary-color); color: var(--on-primary); }
+.planning-next-icon { display: grid; width: 3rem; height: 3rem; place-items: center; }
 .planning-next-session div { min-width: 0; }
 .planning-next-session div span { display: block; color: var(--text-muted); font-size: var(--font-size-meta); }
 .planning-next-session strong { display: block; margin: .125rem 0; overflow: hidden; color: var(--text-main); font-size: var(--font-size-control); text-overflow: ellipsis; white-space: nowrap; }
 
 .planning-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
-.planning-kpis > div { min-width: 0; padding: .625rem .5rem; border-radius: .75rem; background: var(--surface-light); }
+.planning-kpis > div { min-width: 0; padding: .625rem .5rem; border-radius: var(--radius-control); background: var(--surface-light); }
 .planning-kpis strong { display: block; color: var(--text-main); font-size: var(--font-size-control); }
 .planning-kpis span { display: block; margin-top: .125rem; color: var(--text-muted); font-size: var(--font-size-micro); }
 .planning-progress-copy { color: var(--text-muted); font-size: var(--font-size-meta); }
 .planning-progress-copy strong { color: var(--text-main); }
-.planning-progress { height: .45rem; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--text-muted) 14%, transparent); }
+.planning-progress { height: .45rem; overflow: hidden; border-radius: var(--radius-control); background: var(--surface-light); }
 .planning-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--primary-color); }
 .planning-active-details { display: grid; gap: .75rem; min-width: 0; padding-top: .25rem; }
 
 .planning-routine-chips { display: flex; min-width: 0; flex-wrap: wrap; gap: .375rem; }
-.planning-routine-chips span { display: inline-flex; min-height: 1.875rem; align-items: center; gap: .25rem; padding: 0 .55rem; border-radius: .6rem; background: var(--surface-light); color: var(--text-main); font-size: var(--font-size-micro); }
+.planning-routine-chips span { display: inline-flex; min-height: 1.875rem; align-items: center; gap: .25rem; padding: 0 .55rem; border-radius: var(--radius-control); background: var(--surface-light); color: var(--text-main); font-size: var(--font-size-micro); }
 .planning-routine-chips b { color: var(--primary-color); }
 
 .planning-page .cycle-muscle-map { margin: 0; padding: .75rem; }
@@ -398,7 +364,7 @@
   font-size: var(--font-size-meta);
 }
 .planning-volume-row strong { overflow: hidden; color: var(--text-main); text-overflow: ellipsis; white-space: nowrap; }
-.planning-volume-track { height: .35rem; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--text-muted) 14%, transparent); }
+.planning-volume-track { height: .35rem; overflow: hidden; border-radius: var(--radius-control); background: var(--surface-light); }
 .planning-volume-track span { display: block; height: 100%; border-radius: inherit; background: var(--primary-color); }
 .planning-volume-row > span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 
@@ -426,7 +392,7 @@
   color: var(--text-main);
   text-align: left;
 }
-.planning-cycle-icon { display: grid; width: 2.75rem; height: 2.75rem; place-items: center; border-radius: .875rem; background: var(--primary-soft); color: var(--primary-color); }
+.planning-cycle-icon { display: grid; width: 2.75rem; height: 2.75rem; place-items: center; }
 .planning-cycle-copy { min-width: 0; }
 .planning-cycle-copy strong { display: block; overflow: hidden; font-size: var(--font-size-control); text-overflow: ellipsis; white-space: nowrap; }
 .planning-cycle-copy span { display: block; margin-top: .15rem; color: var(--text-muted); font-size: var(--font-size-meta); }
@@ -443,7 +409,7 @@
 .planning-empty-state { padding: 1.125rem; text-align: center; }
 .planning-empty-state strong { display: block; color: var(--text-main); font-size: var(--font-size-control); }
 .planning-empty-state span { display: block; margin-top: .25rem; font-size: var(--font-size-secondary); }
-.planning-empty-inline { padding: 1rem; border: 1px dashed var(--glass-border); border-radius: var(--radius-card, 1rem); background: var(--surface-color); font-size: var(--font-size-secondary); text-align: center; }
+.planning-empty-inline { padding: 1rem; border: 1px dashed var(--glass-border); border-radius: var(--radius-card); background: var(--surface-color); font-size: var(--font-size-secondary); text-align: center; }
 
 @media (max-width: 23.75rem) {
   .planning-editor-grid { grid-template-columns: 1fr; }

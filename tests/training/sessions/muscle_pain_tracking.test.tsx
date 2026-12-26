@@ -184,7 +184,7 @@ describe('Muscle pain tracking, UI and persistence', () => {
                 const paths = Array.from(container.querySelectorAll<SVGPathElement>('[data-muscle-path]'));
                 expect(paths.length).toBeGreaterThan(20);
                 for (const path of paths) {
-                    expect(path.style.fill).toBe('var(--surface-light)');
+                    expect(path.style.fill).toBe('var(--muscle-base)');
                 }
             });
 

@@ -19,7 +19,7 @@ const RecoveryBentoCardContent: React.FC<RecoveryBentoCardProps> = ({ activePain
 
     return (
         <div className="home-recovery">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                 <h2 style={{margin: 0, display: 'flex', alignItems: 'center', gap: '8px'}}>
                     <Activity size={18} color="var(--danger-color)" />
                     Esposizione recente e dolori
@@ -37,10 +37,10 @@ const RecoveryBentoCardContent: React.FC<RecoveryBentoCardProps> = ({ activePain
                         fontSize: 'var(--font-size-micro)',
                         fontWeight: 600,
                         padding: '3px 8px',
-                        borderRadius: '6px',
+                        borderRadius: 'var(--radius-control)',
                         background: activePains.length > 0 ? 'var(--danger-soft)' : 'var(--surface-light)',
                         color: activePains.length > 0 ? 'var(--danger-color)' : 'var(--text-muted)',
-                        border: activePains.length > 0 ? '1px solid var(--danger-color)' : '1px solid var(--border-color)',
+                        border: activePains.length > 0 ? '1px solid var(--danger-color)' : '1px solid var(--glass-border)',
                         cursor: activePains.length > 0 ? 'pointer' : 'default',
                         transition: 'all 0.2s ease'
                     }}
@@ -61,7 +61,7 @@ const RecoveryBentoCardContent: React.FC<RecoveryBentoCardProps> = ({ activePain
             <RecoveryPainSearch activePains={activePains} onTogglePain={onTogglePain} />
             <RecoveryPainBadges activePains={activePains} expanded={isExpanded} id={painsPanelId} onTogglePain={onTogglePain} />
 
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', background: 'var(--surface-light)', padding: '12px', borderRadius: '12px' }}>
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', background: 'var(--surface-light)', padding: '12px', borderRadius: 'var(--radius-card)' }}>
                 <div style={{ width: '100%', display: 'flex', justifyContent: 'center' }}>
                     <MuscleModel 
                         muscleColors={combinedColors} 

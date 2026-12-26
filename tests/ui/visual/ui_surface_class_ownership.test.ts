@@ -3,7 +3,8 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = process.cwd();
-const CSS_PATH = 'src/styles/ui-surfaces.css';
+// controls.css draws the shared look, ui-surfaces.css owns geometry.
+const CSS_PATHS = ['src/styles/ui-surfaces.css', 'src/styles/controls.css'];
 const UI_SOURCES = [
   'src/App.tsx',
   'src/components/UI/AccountCard.tsx',
@@ -23,7 +24,7 @@ function classes(pattern: RegExp, source: string): string[] {
 
 describe('numbered UI surface CSS ownership', () => {
   it('keeps CSS selectors in sync with their actual UI component users', () => {
-    const styles = fs.readFileSync(path.join(ROOT, CSS_PATH), 'utf8');
+    const styles = CSS_PATHS.map((file) => fs.readFileSync(path.join(ROOT, file), 'utf8')).join('\n');
     const markup = UI_SOURCES
       .map((file) => fs.readFileSync(path.join(ROOT, file), 'utf8'))
       .join('\n');

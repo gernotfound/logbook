@@ -1,0 +1,183 @@
+/* Aspetto comune di tasti, scelte, riquadri e icone.
+   Ogni ruolo è disegnato una volta sola: colori e bordi arrivano da
+   public/appearance.css, i fogli delle sezioni definiscono solo misure e posizione.
+   Un nuovo tasto o riquadro si aggiunge al gruppo giusto, senza ridisegnarlo. */
+
+/* Tasti */
+.btn,
+.timer-btn,
+.toggle-btn,
+.sub-nav-btn,
+.disclosure-summary,
+.auth-guest-action,
+.auth-mode-switch button,
+.home-settings-button,
+.chart-period-control button,
+.settings-back-button,
+.appearance-option,
+.session-planning-button,
+.readiness-value,
+.workout-metronome-step,
+.workout-metronome-toggle,
+.muscle-text-options button,
+.exercise-icon-button,
+.exercise-tracking-option,
+.exercise-muscle-mode-button,
+.exercise-muscle-option,
+.planning-create-button,
+.planning-close-button,
+.planning-icon-button,
+.planning-sequence-actions button,
+.planning-accordion,
+.history-period-button,
+.history-icon-button,
+.history-today-button,
+.history-month-button,
+.data-date-arrow,
+.data-icon-button,
+.data-method-option,
+.activity-icon-btn {
+    border: 1px solid var(--button-border);
+    border-radius: var(--radius-control);
+    background: var(--button-bg);
+    color: var(--button-text);
+}
+
+.btn:active:not(:disabled),
+.timer-btn:active,
+.toggle-btn:active,
+.sub-nav-btn:active,
+.disclosure-summary:active { background: var(--button-pressed); }
+
+/* Azione principale della schermata */
+.btn-primary,
+.planning-create-button {
+    border-color: var(--button-primary-border);
+    background: var(--button-primary-bg);
+    color: var(--button-primary-text);
+    font-weight: 700;
+}
+
+.btn-success { border-color: var(--success-color); color: var(--success-color); }
+
+.btn-danger,
+.settings-danger-button,
+.exercise-restore-button {
+    border-color: var(--danger-color);
+    background: var(--danger-soft);
+    color: var(--danger-color);
+}
+
+/* Scelta attiva: bianco e nero invertiti, come la riga selezionata di un terminale */
+.btn[aria-pressed="true"],
+.toggle-btn.active,
+.sub-nav-btn.active,
+.auth-mode-switch button[aria-pressed="true"],
+.chart-period-control button[aria-pressed="true"],
+.readiness-value[aria-pressed="true"],
+.muscle-text-options button[aria-pressed="true"],
+.exercise-tracking-option.active,
+.exercise-muscle-mode-button.active,
+.history-month-button.selected,
+.history-day.selected,
+.planning-state-badge.is-open,
+.nav-item.active .nav-icon-shell {
+    border-color: var(--selected-bg);
+    background: var(--selected-bg);
+    color: var(--selected-text);
+}
+
+.appearance-option.is-selected,
+.data-method-option.selected { border-color: var(--primary-color); }
+
+/* Riquadri */
+.card,
+.set-row,
+.auth-panel,
+.ui-login-box-1,
+.ui-global-dialog-2,
+.ui-consent-overlay-2,
+.floating-panel,
+.context-menu-dropdown,
+.reload-prompt-toast,
+.sync-indicator,
+.muscle-priority-results,
+.settings-menu,
+.settings-detail-list,
+.settings-detail-card,
+.tracking-panel,
+.tracking-search-results,
+.tracking-view .section-divider,
+.tracking-view .section-divider-last,
+.workout-session .section-divider,
+#train-session > .section-divider,
+#train-session > .section-divider-last,
+.pre-session-checkin,
+.post-session-summary,
+.post-session-ratings,
+.cycle-muscle-map,
+.session-next-card,
+.session-archive-section,
+.session-extra-exercise,
+.session-manual-duration,
+.session-setup-message,
+.session-exercise-shell,
+.planning-editor,
+.planning-active-card,
+.planning-cycle-item,
+.planning-empty-state,
+.planning-search-results,
+.exercise-compact-list,
+.exercise-editor,
+.exercise-detail-muscle-section,
+.exercise-detail-notes,
+.exercise-muscle-selector,
+.routine-library-card,
+.routine-editor-shell,
+.history-year-picker,
+.history-calendar-panel,
+#view-data .section-divider,
+#view-data .section-divider-last,
+.data-panel {
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-card);
+    background: var(--surface-color);
+}
+
+/* Riquadri sopra la pagina: bordo più netto al posto dell'ombra */
+.ui-global-dialog-2,
+.floating-panel,
+.context-menu-dropdown,
+.reload-prompt-toast,
+.muscle-priority-results,
+.planning-search-results,
+.tracking-search-results { border-color: var(--border-strong); }
+
+/* Icone e numeri d'ordine nel quadratino */
+.settings-row-icon,
+.data-icon-tile,
+.history-workout-icon,
+.history-record-icon,
+.session-routine-mark,
+.session-exercise-index,
+.session-next-icon,
+.planning-cycle-icon,
+.planning-next-icon,
+.planning-sequence-index,
+.routine-card-icon,
+.routine-sequence-index,
+.exercise-compact-icon {
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-control);
+    color: var(--primary-color);
+}
+
+/* Etichetta breve accanto a un nome */
+.tag {
+    padding: 2px 6px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    color: var(--text-muted);
+    font-size: var(--font-size-micro);
+    font-weight: 600;
+}

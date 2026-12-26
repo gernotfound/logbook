@@ -96,11 +96,11 @@ export default function WeeklyVolumeChart({
         {
           label: 'Volume sollevato (kg)',
           data: points.map(p => p.volumeKg),
-          backgroundColor: colors.primary,
-          hoverBackgroundColor: colors.primary,
-          borderColor: colors.primary,
+          backgroundColor: colors.series,
+          hoverBackgroundColor: colors.series,
+          borderColor: colors.series,
           borderWidth: 1.5,
-          borderRadius: 6,
+          borderRadius: 0,
           borderSkipped: false
         }
       ]
@@ -128,7 +128,7 @@ export default function WeeklyVolumeChart({
         tooltip: {
           backgroundColor: colors.surface,
           titleColor: colors.text,
-          bodyColor: colors.primary,
+          bodyColor: colors.series,
           borderColor: colors.grid,
           borderWidth: 1,
           padding: 10,
@@ -153,7 +153,7 @@ export default function WeeklyVolumeChart({
           grid: { color: colors.grid },
           ticks: {
             color: colors.muted,
-            font: { size: 11 },
+            font: { size: 11, family: colors.font },
             callback: val => {
               return formatVolumeAxisTick(val);
             }
@@ -161,7 +161,7 @@ export default function WeeklyVolumeChart({
         },
         x: {
           grid: { display: false },
-          ticks: { color: colors.muted, font: { size: 11 } }
+          ticks: { color: colors.muted, font: { size: 11, family: colors.font } }
         }
       }
     };

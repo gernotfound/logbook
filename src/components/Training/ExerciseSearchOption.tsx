@@ -19,44 +19,17 @@ function ExerciseSearchBadges({ exercise }: { exercise: ExerciseLibraryItem }) {
     return (
         <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap', marginTop: '3px' }}>
             {muscleCategory && (
-                <span
-                    style={{
-                        fontSize: 'var(--font-size-micro)',
-                        padding: '2px 6px',
-                        borderRadius: '4px',
-                        background: 'var(--primary-soft)',
-                        color: 'var(--primary-color)',
-                        fontWeight: 500,
-                    }}
-                >
+                <span className="tag">
                     {muscleCategory}
                 </span>
             )}
             {exercise.trackingType === 'cardio' && (
-                <span
-                    style={{
-                        fontSize: 'var(--font-size-micro)',
-                        padding: '2px 6px',
-                        borderRadius: '4px',
-                        background: 'var(--success-soft)',
-                        color: 'var(--success-color)',
-                        fontWeight: 500,
-                    }}
-                >
+                <span className="tag">
                     <Activity size={12} aria-hidden="true" style={{ marginRight: '2px', display: 'inline-block', verticalAlign: 'middle' }} /> Cardio
                 </span>
             )}
             {exercise.trackingType === 'time' && (
-                <span
-                    style={{
-                        fontSize: 'var(--font-size-micro)',
-                        padding: '2px 6px',
-                        borderRadius: '4px',
-                        background: 'var(--warning-soft)',
-                        color: 'var(--warning-color)',
-                        fontWeight: 500,
-                    }}
-                >
+                <span className="tag">
                     <Timer size={12} aria-hidden="true" style={{ marginRight: '2px', display: 'inline-block', verticalAlign: 'middle' }} /> Tempo
                 </span>
             )}
@@ -113,7 +86,7 @@ export function ExerciseSearchOption({
                     justifyContent: 'center',
                     width: '28px',
                     height: '28px',
-                    borderRadius: '6px',
+                    borderRadius: 'var(--radius-control)',
                     background: highlighted ? 'var(--primary-color)' : 'var(--surface-light)',
                     color: highlighted ? 'var(--on-primary)' : 'var(--text-main)',
                     flexShrink: 0,

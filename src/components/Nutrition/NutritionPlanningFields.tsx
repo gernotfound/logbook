@@ -24,7 +24,7 @@ export function NutritionPlanningFields({ planning, avgMacrosCalc, handleUpdateA
                     <input id="nutrition-average-fat" type="number" min="0" step="0.1" value={planning.avgMacros?.fatPerKg ?? ''} onChange={e => handleUpdateAvgMacros('fatPerKg', e.target.value)} onFocus={e => e.target.select()} style={{ width: '80px', textAlign: 'right' }} />
                 </div>
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', background: 'var(--surface-color)', padding: '10px', borderRadius: '8px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', background: 'var(--surface-color)', padding: '10px', borderRadius: 'var(--radius-control)' }}>
                     <div style={{ textAlign: 'center' }}>
                         <div style={{ fontSize: 'var(--font-size-micro)', color: 'var(--text-muted)' }}>PRO</div>
                         <div style={{ fontWeight: 'bold', color: 'var(--text-main)' }}>{Math.round(avgMacrosCalc.proGrams)}g</div>

@@ -31,7 +31,6 @@
   font-size: var(--font-size-page);
   font-weight: 600;
   line-height: 1.15;
-  letter-spacing: -.02em;
 }
 
 .session-next-card,
@@ -41,14 +40,10 @@
 .session-setup-message {
   min-width: 0;
   padding: 1rem;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-card);
-  background: var(--surface-color);
 }
 
 .session-next-card {
   border-color: var(--primary-color);
-  background: linear-gradient(145deg, var(--primary-soft), var(--surface-color));
 }
 
 .session-next-top {
@@ -89,9 +84,6 @@
   height: 2.875rem;
   flex: 0 0 2.875rem;
   place-items: center;
-  border-radius: var(--radius-control);
-  background: var(--primary-color);
-  color: var(--on-primary);
 }
 
 .session-setup-stats {
@@ -105,7 +97,7 @@
   min-width: 0;
   padding: .625rem;
   border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--surface-color) 84%, transparent);
+  background: var(--surface-light);
 }
 
 .session-setup-stats strong,
@@ -180,18 +172,6 @@
   margin: 0;
   padding: .625rem .875rem .625rem 2.75rem;
   box-sizing: border-box;
-  outline: none;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-control);
-  background: var(--surface-light);
-  color: var(--text-main);
-  font: inherit;
-  font-size: 16px !important;
-}
-
-.session-search-field input:focus-visible {
-  border-color: var(--primary-color);
-  box-shadow: 0 0 0 2px var(--primary-soft);
 }
 
 .session-routine-list {
@@ -221,9 +201,6 @@
   height: 2.375rem;
   flex: 0 0 2.375rem;
   place-items: center;
-  border-radius: .75rem;
-  background: var(--primary-soft);
-  color: var(--primary-color);
   font-size: var(--font-size-secondary);
   font-weight: 700;
 }
@@ -265,14 +242,6 @@
   color: var(--text-muted);
 }
 
-.session-routine-row:focus-visible,
-.session-planning-button:focus-visible,
-.session-exercise-summary:focus-visible,
-.session-next-note-toggle:focus-visible {
-  outline: 2px solid var(--primary-color);
-  outline-offset: 2px;
-}
-
 .session-free-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 2.75rem;
@@ -292,10 +261,6 @@
   height: 2.75rem;
   place-items: center;
   padding: 0;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-control);
-  background: var(--surface-color);
-  color: var(--text-main);
 }
 
 .session-setup-message,
@@ -330,9 +295,8 @@
   border: 0;
   border-bottom: 1px solid var(--glass-border);
   border-radius: 0;
-  background: color-mix(in srgb, var(--bg-color) 94%, transparent);
+  background: var(--bg-color);
   box-shadow: none;
-  backdrop-filter: blur(1rem);
 }
 
 .workout-timer .timer-display {
@@ -341,7 +305,6 @@
   font-size: var(--font-size-display-md);
   font-weight: 700;
   line-height: 1;
-  letter-spacing: -.03em;
 }
 
 .workout-timer .timer-controls {
@@ -354,16 +317,6 @@
   height: 2.75rem;
   min-height: 2.75rem;
   padding: 0;
-  border-color: var(--glass-border);
-  background: var(--surface-light);
-  color: var(--text-main);
-}
-
-.workout-timer .timer-btn.play,
-.workout-timer .timer-btn.pause {
-  border-color: var(--glass-border);
-  background: var(--surface-light);
-  color: var(--text-main);
 }
 
 .workout-exercise-progress {
@@ -426,14 +379,10 @@
 .session-exercise-shell {
   min-width: 0;
   overflow: visible;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-card);
-  background: var(--surface-color);
 }
 
 .session-exercise-shell.current {
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 2px var(--primary-soft);
 }
 
 .session-exercise-summary {
@@ -458,9 +407,6 @@
   height: 2.5rem;
   flex: 0 0 2.5rem;
   place-items: center;
-  border-radius: .8125rem;
-  background: var(--primary-soft);
-  color: var(--primary-color);
   font-size: var(--font-size-secondary);
   font-weight: 700;
 }
@@ -499,7 +445,7 @@
   height: 2.25rem;
   flex: 0 0 2.25rem;
   place-items: center;
-  border-radius: 50%;
+  border-radius: var(--radius-control);
   background: var(--surface-light);
   color: var(--text-muted);
 }
@@ -551,8 +497,8 @@
 
 .session-exercise-card-content .set-row {
   min-width: 0;
-  gap: .5rem !important;
   border: 0 !important;
+  gap: .5rem !important;
 }
 
 .session-exercise-card-content .set-row > div:first-child {
@@ -572,7 +518,6 @@
   min-height: 2.75rem;
   padding-inline: .5rem;
   text-align: center;
-  font-size: 16px !important;
 }
 
 .session-exercise-card-content .set-row .btn-icon[aria-haspopup="menu"] {
@@ -661,10 +606,6 @@
   min-height: 4.5rem;
   margin: .5rem 0 0;
   padding: .75rem;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-control);
-  background: var(--surface-light);
-  color: var(--text-main);
 }
 
 .session-extra-exercise {
@@ -706,12 +647,7 @@
   margin: 0 auto;
   padding: .5rem .75rem;
   box-sizing: border-box;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-control);
-  background: var(--surface-light);
-  color: var(--primary-color);
   font-family: var(--font-family);
-  font-size: 16px !important;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   text-align: center;
@@ -748,7 +684,6 @@
   gap: .875rem;
   max-width: none;
   padding: 1rem;
-  border-radius: var(--radius-card);
 }
 
 .pre-session-heading h2,
@@ -854,14 +789,10 @@
   }
 }
 
-
 .post-session-summary {
   display: grid;
   gap: .75rem;
   padding: .875rem;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-card);
-  background: var(--surface-light);
 }
 
 .post-session-summary h3 {
@@ -910,7 +841,6 @@
   font-size: var(--font-size-micro);
 }
 
-
 .session-rotation-picker {
   display: grid;
   gap: .5rem;
@@ -929,11 +859,6 @@
   margin: 0;
   padding: .5rem .75rem;
   box-sizing: border-box;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-control);
-  background: var(--surface-light);
-  color: var(--text-main);
-  font-size: 16px !important;
 }
 
 .session-rotation-picker .session-secondary-action {

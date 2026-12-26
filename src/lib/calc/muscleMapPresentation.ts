@@ -75,18 +75,18 @@ export function getMusclePathStyle(
             return {
                 fill: customColor,
                 transition: 'fill 0.3s ease',
-                stroke: 'var(--bg-card)',
+                stroke: 'var(--surface-color)',
                 strokeWidth: '0.5',
             };
         }
     }
 
-    const fill = primaryIds.has(id) ? 'var(--primary-color)'
-        : secondaryIds.has(id) ? 'var(--accent-color)'
-            : 'var(--surface-light)';
+    const fill = primaryIds.has(id) ? 'var(--muscle-primary)'
+        : secondaryIds.has(id) ? 'var(--muscle-secondary)'
+            : 'var(--muscle-base)';
     return {
         fill,
-        stroke: 'var(--text-muted)',
+        stroke: 'var(--muscle-outline)',
         strokeWidth: '0.3',
         cursor: interactive ? 'pointer' : 'default',
     };

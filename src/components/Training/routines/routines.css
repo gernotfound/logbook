@@ -19,9 +19,8 @@
   margin: 0;
   color: var(--text-main);
   font-size: var(--font-size-page);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.15;
-  letter-spacing: -.02em;
 }
 
 .routine-create-button {
@@ -33,7 +32,7 @@
   margin: 0;
   padding: 0 .875rem;
   gap: .375rem;
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -69,23 +68,10 @@
   box-sizing: border-box;
   margin: 0;
   padding: .625rem 2.75rem .625rem 2.875rem;
-  outline: none;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-control);
-  background: var(--surface-color);
-  color: var(--text-main);
-  font: inherit;
-  font-size: 16px !important;
 }
 
 .routine-library-search input::placeholder {
   color: var(--text-muted);
-}
-
-.routine-library-search input:focus-visible,
-.routine-name-input:focus-visible {
-  border-color: var(--primary-color);
-  box-shadow: 0 0 0 2px var(--primary-soft);
 }
 
 .routine-search-clear {
@@ -122,7 +108,7 @@
   margin: 0;
   color: var(--text-main);
   font-size: var(--font-size-control);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .routine-section-head span,
@@ -143,7 +129,7 @@
   min-width: 0;
   padding: 1.25rem .75rem;
   border: 1px dashed var(--glass-border);
-  border-radius: 1rem;
+  border-radius: var(--radius-card);
   background: var(--surface-color);
   color: var(--text-muted);
   font-size: var(--font-size-secondary);
@@ -153,9 +139,6 @@
 .routine-library-card {
   position: relative;
   min-width: 0;
-  border: 1px solid var(--glass-border);
-  border-radius: 1.125rem;
-  background: var(--surface-color);
 }
 
 .routine-library-card.is-expanded {
@@ -178,7 +161,7 @@
   gap: .625rem;
   padding: .625rem .25rem .625rem .625rem;
   border: 0;
-  border-radius: 1.125rem 0 0 1.125rem;
+  border-radius: var(--radius-card) 0 0 var(--radius-card);
   background: transparent;
   color: var(--text-main);
   font: inherit;
@@ -186,7 +169,7 @@
 }
 
 .routine-library-card.is-readonly .routine-card-toggle {
-  border-radius: 1.125rem;
+  border-radius: var(--radius-card);
 }
 
 .routine-card-toggle:hover,
@@ -199,9 +182,6 @@
   width: 2.5rem;
   height: 2.5rem;
   place-items: center;
-  border-radius: .75rem;
-  background: var(--primary-soft);
-  color: var(--primary-color);
 }
 
 .routine-card-copy {
@@ -288,7 +268,7 @@
   gap: .5rem;
   padding: .4375rem .625rem;
   border: 1px solid var(--glass-border);
-  border-radius: .8125rem;
+  border-radius: var(--radius-control);
   background: var(--surface-light);
 }
 
@@ -297,9 +277,6 @@
   width: 1.75rem;
   height: 1.75rem;
   place-items: center;
-  border-radius: 50%;
-  background: var(--primary-soft);
-  color: var(--primary-color);
   font-size: var(--font-size-micro);
   font-weight: 700;
 }
@@ -329,21 +306,20 @@
 }
 
 .routine-sequence-badge {
+  border: 1px solid currentColor;
   flex: none;
   padding: .125rem .375rem;
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   font-size: var(--font-size-micro);
   font-weight: 600;
 }
 
 .routine-sequence-badge.warning {
-  background: var(--warning-soft);
   color: var(--warning-color);
 }
 
 .routine-sequence-badge.accent {
-  background: color-mix(in srgb, var(--accent-color) 16%, var(--surface-color));
-  color: var(--accent-color);
+  color: var(--text-main);
 }
 
 .routine-muscle-panel {
@@ -352,7 +328,7 @@
   gap: .5rem;
   padding: .625rem;
   overflow: hidden;
-  border-radius: .9375rem;
+  border-radius: var(--radius-control);
   background: var(--surface-light);
 }
 
@@ -362,7 +338,7 @@
   place-items: center;
   padding: .375rem .25rem .125rem;
   overflow: hidden;
-  border-radius: .8125rem;
+  border-radius: var(--radius-control);
   background: var(--surface-color);
 }
 
@@ -433,9 +409,6 @@
 .routine-editor-shell {
   min-width: 0;
   padding: .8125rem;
-  border: 1px solid var(--primary-color);
-  border-radius: 1.25rem;
-  background: var(--surface-color);
 }
 
 .routine-editor-head {
@@ -455,7 +428,7 @@
   margin: 0;
   color: var(--primary-color);
   font-size: var(--font-size-section);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .routine-editor-close {
@@ -466,7 +439,7 @@
   margin: 0;
   padding: 0 .875rem;
   font-size: var(--font-size-secondary);
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -480,7 +453,7 @@
 .routine-editor-field > label {
   color: var(--text-main);
   font-size: var(--font-size-secondary);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .routine-name-input {
@@ -490,13 +463,6 @@
   box-sizing: border-box;
   margin: 0;
   padding: .625rem .75rem;
-  outline: none;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-control);
-  background: var(--surface-light);
-  color: var(--text-main);
-  font: inherit;
-  font-size: 16px !important;
 }
 
 .routine-name-input::placeholder {
@@ -518,7 +484,7 @@
   margin-bottom: .75rem;
   padding: .5rem .5rem .25rem;
   overflow: hidden;
-  border-radius: .9375rem;
+  border-radius: var(--radius-control);
   background: var(--surface-light);
 }
 
@@ -545,16 +511,6 @@
   min-height: 2.75rem;
   margin: 0;
   padding-inline: .625rem;
-}
-
-.routine-create-button:focus-visible,
-.routine-editor-close:focus-visible,
-.routine-search-clear:focus-visible,
-.routine-card-toggle:focus-visible,
-.routine-muscle-summary:focus-visible,
-.routine-editor-actions .btn:focus-visible {
-  outline: 2px solid var(--primary-color);
-  outline-offset: 2px;
 }
 
 @media (max-width: 22.5rem) {
