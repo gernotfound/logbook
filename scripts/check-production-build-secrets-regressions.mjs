@@ -75,10 +75,10 @@ void test('direct dependencies require explicit review before a new runtime or b
   const lockPackages = JSON.parse(readFileSync('package-lock.json', 'utf8')).packages;
   const lockRoot = lockPackages[''];
   const approvedRuntime = new Set([
-    '@noble/ciphers', 'chart.js', 'date-fns', 'fast-deep-equal',
+    '@noble/ciphers', 'date-fns', 'fast-deep-equal',
     // The pinned jose runtime verifies Kinde JWT/JWKS and has no install hook.
     'fuse.js', 'idb-keyval', 'jose', 'lucide-react', 'react',
-    'react-chartjs-2', 'react-dom', 'zod', 'zustand',
+    'react-dom', 'zod', 'zustand',
   ]);
   const approvedDev = new Set([
     '@axe-core/playwright', '@babel/parser',

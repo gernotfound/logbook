@@ -1,5 +1,5 @@
 import { 
-    format, 
+    lightFormat as format, 
     isValid, 
     parseISO, 
     startOfMonth, 

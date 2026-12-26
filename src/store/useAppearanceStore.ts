@@ -101,20 +101,3 @@ export function initializeAppearance(): () => void {
 
   return disposeAppearance;
 }
-
-/** Canvas charts cannot inherit CSS variables, so expose their resolved colors. */
-export function getChartColors() {
-  const css = getComputedStyle(document.documentElement);
-  const token = (name: string) => css.getPropertyValue(name).trim();
-
-  return {
-    text: token('--text-main'),
-    muted: token('--text-muted'),
-    grid: token('--chart-grid'),
-    surface: token('--surface-color'),
-    series: token('--chart-series'),
-    bar: token('--chart-bar'),
-    line: token('--chart-line'),
-    font: token('--font-family'),
-  };
-}

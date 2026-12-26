@@ -50,13 +50,27 @@
 .chart-period-control button { min-height:2.75rem; padding:.5rem .375rem; font-size: var(--font-size-meta); }
 .chart-period-control button[aria-pressed="true"] { font-weight:600; }
 .analytics-card { position:relative; margin:0; }
-.analytics-card[aria-busy="true"] .home-chart-canvas canvas { opacity:.6; }
 .analytics-stat-line { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:.5rem; color:var(--text-muted); font-size: var(--font-size-secondary); }
 .analytics-stat-line strong { color:var(--text-main); }
 .analytics-change { font-variant-numeric:tabular-nums; color:var(--text-main); }
 .analytics-insight { color:var(--text-muted); font-size: var(--font-size-secondary); margin-top:.5rem; }
 .analytics-loading { display:flex; align-items:center; gap:.5rem; color:var(--text-muted); font-size: var(--font-size-secondary); }
 .analytics-loading .spinner { width:1rem; height:1rem; border-width:2px; margin:0; }
+.data-chart { display:flex; flex-direction:column; height:100%; }
+.data-chart-legend { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:0 .75rem; }
+.data-chart-legend button { display:inline-flex; align-items:center; min-height:1.5rem; padding:0; border:0; background:none; color:var(--text-muted); font-size: var(--font-size-micro); }
+.data-chart-legend button[aria-pressed="false"] { text-decoration:line-through; }
+.data-chart-swatch { display:inline-block; flex:none; width:.625rem; height:.625rem; margin-right:.375rem; border-radius:50%; }
+.data-chart-plot { position:relative; flex:1; min-height:0; }
+.data-chart-plot svg { position:absolute; inset:0; fill:var(--text-muted); }
+.data-chart-plot line { stroke:var(--chart-grid); }
+.data-chart-plot circle:not(.is-hollow) { stroke:var(--surface-color); }
+.data-chart-plot .is-hollow { fill:var(--surface-color); }
+.data-chart-marks { animation:data-chart-grow .35s cubic-bezier(.25,1,.5,1); }
+.data-chart-tip { position:absolute; z-index:1; box-sizing:border-box; width:max-content; max-width:100%; padding:.625rem; border:1px solid var(--chart-grid); border-radius:var(--radius-card); background:var(--surface-color); color:var(--text-main); font-size: var(--font-size-micro); pointer-events:none; }
+.data-chart-tip strong { display:block; margin-bottom:.375rem; }
+@keyframes data-chart-grow { from { transform:scaleY(0); } }
+@media (prefers-reduced-motion:reduce) { .data-chart-marks { animation:none; } }
 @media (max-width:360px) {
     .home-workout, .home-nutrition { padding:1rem; }
     .home-nutrition-summary { gap:.75rem; }

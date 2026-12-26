@@ -23,8 +23,8 @@ vi.mock('./widgets/RecoveryBentoCard', () => ({
 vi.mock('../analytics/WeeklyVolumeChart', () => ({ default: () => <div>Volume account</div> }));
 vi.mock('../analytics/VolumeCaloriesCorrelationChart', () => ({ default: () => <div>Correlazione account</div> }));
 vi.mock('./WeightChart', () => ({
-    default: ({ chartData }: { chartData: { labels: string[]; datasets: { data: Array<number | null> }[] } }) => (
-        <div>Grafico peso: {chartData.labels.join(',')} | {chartData.datasets[0]?.data.map(value => value ?? '').join(',')}</div>
+    default: ({ chartData }: { chartData: { labels: string[]; values: Array<number | null> } }) => (
+        <div>Grafico peso: {chartData.labels.join(',')} | {chartData.values.map(value => value ?? '').join(',')}</div>
     ),
 }));
 

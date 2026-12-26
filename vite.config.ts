@@ -181,16 +181,9 @@ export default defineConfig({
     chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
-        // Vite 8/Rolldown: function-form chunk names can weld React into the
-        // chartjs chunk, so the entry statically imports Chart.js at startup.
-        // test + static name keeps React/jsx in vendor; chartjs stays lazy.
+        // Static names with test keep React and its jsx runtime in one vendor chunk.
         codeSplitting: {
           groups: [
-            {
-              name: 'chartjs',
-              test: /node_modules[\\/](?:chart\.js|react-chartjs-2)[\\/]/,
-              priority: 1,
-            },
             {
               name: 'vendor-zod',
               test: /node_modules[\\/]zod[\\/]/,

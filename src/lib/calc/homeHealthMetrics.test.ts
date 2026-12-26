@@ -74,7 +74,7 @@ describe('Home health metrics selectors', () => {
         const chart = (period: '7d' | '365d') => buildHomeWeightChart(calculateHomeWeightSeries({ '2026-10-10': day('2026-10-10', '80') }, period, '2026-10-10'));
         expect(chart('7d').labels.at(-1)).toBe('10/10');
         expect(chart('365d').labels.at(-1)).toBe('10/10/26');
-        expect(chart('7d').datasets[0].data).toEqual([null, null, null, null, null, null, 80]);
+        expect(chart('7d').values).toEqual([null, null, null, null, null, null, 80]);
     });
 
     it('shows what was eaten today, and body fat from today first, with its origin', () => {

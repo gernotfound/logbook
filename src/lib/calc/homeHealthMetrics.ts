@@ -1,4 +1,4 @@
-import { format, subDays } from 'date-fns';
+import { lightFormat as format, subDays } from 'date-fns';
 import type { NutritionDay, NutritionPlanning } from '../../types';
 import { parseDateInput } from '../utils/date';
 import { calculateDailyMacroTarget } from './nutrition';
@@ -17,17 +17,7 @@ export function buildHomeWeightChart(series: ReturnType<typeof calculateHomeWeig
                 ? `${parts[2]}/${parts[1]}`
                 : `${parts[2]}/${parts[1]}/${parts[0].slice(2)}`;
         }),
-        datasets: [{
-            label: 'Peso corporeo (kg)',
-            data: series.points,
-            tension: 0.35,
-            borderWidth: 2.5,
-            pointRadius: numDays <= 7 ? 5 : (numDays <= 30 ? 4 : (numDays <= 180 ? 3 : 2)),
-            pointHoverRadius: 7,
-            pointBorderWidth: 2,
-            pointHoverBorderWidth: 3,
-            spanGaps: true,
-        }],
+        values: series.points,
     };
 }
 

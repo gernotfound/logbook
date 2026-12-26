@@ -1,4 +1,4 @@
-import { addDays, differenceInCalendarDays, parseISO, format, isValid, startOfDay } from 'date-fns';
+import { addDays, differenceInCalendarDays, parseISO, lightFormat as format, isValid, startOfDay } from 'date-fns';
 import { MAX_EDITABLE_CYCLE_WEEKS, MAX_CYCLE_SESSIONS_PER_WEEK } from './calc/cycleLimits';
 import { formatItalianDate, getLocalDateString, parseDateInput } from './utils/date';
 import type {

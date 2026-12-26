@@ -1,7 +1,8 @@
-import { startOfWeek, endOfWeek, subWeeks, format, parseISO, isValid } from 'date-fns';
-import { it } from 'date-fns/locale';
+import { startOfWeek, endOfWeek, subWeeks, lightFormat as format, parseISO, isValid } from 'date-fns';
 // Type-only reference to the public facade; no runtime dependency cycle.
 import type { WeekInterval } from './analytics';
+
+const MONTHS = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 
 export function generateWeekIntervals(
     numWeeks: number = 8,
@@ -22,7 +23,7 @@ export function generateWeekIntervals(
         const weekEndStr = format(end, 'yyyy-MM-dd');
 
         const label = validWeeks <= 12
-            ? format(start, 'd MMM', { locale: it })
+            ? `${start.getDate()} ${MONTHS[start.getMonth()]}`
             : format(start, 'dd/MM');
 
         intervals.push({

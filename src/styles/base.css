@@ -236,8 +236,7 @@ textarea:focus {
 
 .input-row > * { min-width: 0; }
 
-#auth-overlay,
-#startup-overlay {
+#auth-overlay {
     position: fixed;
     inset: 0;
     width: 100%;

@@ -1,4 +1,4 @@
-import { addDays, format, parseISO } from 'date-fns';
+import { addDays, lightFormat as format, parseISO } from 'date-fns';
 import { parsePositiveWeight } from './workout';
 import type { NutritionDay } from '../../types';
 // Public analytics contracts remain on the facade; this dependency is erased at runtime.

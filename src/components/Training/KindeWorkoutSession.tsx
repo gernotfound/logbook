@@ -25,7 +25,7 @@ import { TrainingSessionSetupView } from './TrainingSessionSetupView';
 import { WorkoutTimerControls } from './WorkoutTimerControls';
 import PostSessionReview from './session/PostSessionReview';
 import { WorkoutReportView } from './report/WorkoutReportView';
-import './training-session.css';
+import './training.css';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 /** The place the diary keeps for the session. Without it, or while the diary
