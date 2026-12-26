@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { inspectRetiredDeploymentSources } from './retired-deployment-boundary.mjs';
 import { inspectPublicAssetInventory } from './public-asset-inventory.mjs';
+import { inspectChartjsStartupChunk } from './inspect-chartjs-startup-chunk.mjs';
 import { assertCloudflareHtmlOrigin, assertCloudflareSeo, assertCloudflareLegalPageCanonical } from './cloudflare-seo.mjs';
 
 const failures = [];
@@ -19,6 +20,10 @@ for (const forbidden of ['nitro', 'workflow']) {
   if (allDeps[forbidden]) failures.push(`forbidden M7 dependency present: ${forbidden}`);
 }
 if (/workflow\/vite|nitro\/vite|\bnitro\s*\(/.test(vite)) failures.push('vite.config.ts must remain a plain Vite/PWA configuration without Nitro/Workflow');
+if (/manualChunks\s*[:(]/.test(vite)) failures.push('vite.config.ts must not use deprecated manualChunks; React must stay out of the chartjs chunk');
+if (!vite.includes("name: 'chartjs'") || !vite.includes("name: 'vendor'")) {
+  failures.push('vite.config.ts must keep named chartjs and vendor code-splitting groups');
+}
 if (!swSource.includes("createHandlerBoundToURL('/index.html')") || !swSource.includes('new NavigationRoute(')) failures.push('service worker must route document navigations to the precached SPA shell');
 const navigationDenylist = swSource.match(/denylist:\s*\[([^\]]*)\]/)?.[1] ?? '';
 if (!navigationDenylist.includes("/^\\/__\\//")) failures.push('service worker SPA navigation fallback must exclude reserved helper paths');
@@ -32,6 +37,7 @@ for (const output of ['dist/sw.js', 'dist/manifest.webmanifest', 'dist/version.j
 if (existsSync('dist')) {
   const inventory = inspectPublicAssetInventory('dist');
   failures.push(...inventory.failures);
+  failures.push(...inspectChartjsStartupChunk('dist'));
   console.log('Public build inventory (' + inventory.files.length + ' files): ' +
     inventory.files.filter(name => !name.startsWith('assets/')).join(', '));
 }
