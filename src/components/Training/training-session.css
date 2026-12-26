@@ -815,7 +815,7 @@
 
 .post-session-summary-grid > div {
   min-width: 0;
-  padding: .625rem .375rem;
+  padding: .625rem 0;
   border-radius: var(--radius-control);
   background: var(--surface-color);
   text-align: center;

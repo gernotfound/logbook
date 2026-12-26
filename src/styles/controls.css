@@ -43,7 +43,7 @@
     color: var(--button-text);
 }
 
-.btn:active:not(:disabled),
+.btn:active:not(:disabled, [aria-pressed="true"]),
 .timer-btn:active,
 .toggle-btn:active,
 .sub-nav-btn:active,

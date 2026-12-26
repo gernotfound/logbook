@@ -285,12 +285,9 @@
 
 .history-selected-day-heading h3 {
   margin: 0;
-  overflow: hidden;
   color: var(--text-main);
   font-size: var(--font-size-control);
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .history-selected-day-heading > span {
