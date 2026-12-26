@@ -1,17 +1,17 @@
 /** Intento durevole dell'account: preparazione cifrata, ricevuta, invio e ripresa. */
 import equal from 'fast-deep-equal';
 import { z } from 'zod';
-import { updateArchiveRecord } from './secureArchiveRepository';
 import { sealOnlineCloudDocument, openTimedCloudDocument } from './cloudDocumentCipher';
 import {
     prepareOnlineDraftAttempt, settleOnlineDraftAttempt, type RegisterOnlineDraftAttempt, type OnlineDraftEffect,
 } from './onlineDraftAttempt';
 import {
-    hash, path, WIRE_BATCH_DOCUMENTS, positive, int, checkOnline, checkAccountKey, readOnlineLocalArchive,
+    hash, path, WIRE_BATCH_DOCUMENTS, positive, int, checkOnline, checkAccountKey,
     guestSourceSchema, fail, sameScope, change, MAX_ONLINE_DOCUMENTS, validatedBusiness, uniquePaths, batchSchema,
     closureIdsSchema, digest, canonical, checkCurrent, parseArchive, guestBatchSchema, withOnlineSaveLock,
-    closureLedger, type Scope, type Change, type Archive, type GuestSource, type Pending, type Batch,
-    type BulkFinish, type ReceiptQuery, type OnlineSessionTransport,
+    closureLedger, reuseOrOpenOnlineLocalArchive, updateOpenedOnlineArchive,
+    type Scope, type Change, type Archive, type GuestSource, type Pending, type Batch,
+    type BulkFinish, type ReceiptQuery, type OnlineSessionTransport, type OpenedOnlineArchive,
 } from './onlineSessionLocal';
 
 const stageResultSchema = z.strictObject({
@@ -27,25 +27,38 @@ const resultSchema = z.discriminatedUnion('outcome', [
 
 /** Stage one complete set of document replacements, never a partial document
  * or a rebase. New edits wait until the one pending save is resolved. */
+type StageOnlineLocalSaveOptions = {
+    beforeCommit?: (archive: Readonly<Archive>, register: RegisterOnlineDraftAttempt) => boolean;
+    closedWorkoutIds?: readonly string[];
+    writtenAt?: number;
+    /** This intent is the merged form of the archived unsent save. */
+    resolvesUnsent?: boolean;
+    guestSource?: GuestSource;
+    draftEffect?: OnlineDraftEffect;
+    // Only the guest orchestrator supplies this exact former pending record,
+    // under both locks and after current receipt/empty-destination verification.
+    replacedGuest?: Pending;
+    opened?: OpenedOnlineArchive;
+};
+
 export async function stageOnlineLocalSave(
     scope: Scope, expectedRevision: number, replacements: ReadonlyArray<Change>, accountKey: Uint8Array,
-    { beforeCommit, closedWorkoutIds = [], writtenAt = scope.serverNow(), resolvesUnsent = false, guestSource, draftEffect, replacedGuest }: {
-        beforeCommit?: (archive: Readonly<Archive>, register: RegisterOnlineDraftAttempt) => boolean;
-        closedWorkoutIds?: readonly string[];
-        writtenAt?: number;
-        /** This intent is the merged form of the archived unsent save. */
-        resolvesUnsent?: boolean;
-        guestSource?: GuestSource;
-        draftEffect?: OnlineDraftEffect;
-        // Only the guest orchestrator supplies this exact former pending record,
-        // under both locks and after current receipt/empty-destination verification.
-        replacedGuest?: Pending;
-    } = {},
+    options: StageOnlineLocalSaveOptions = {},
 ): Promise<Pending> {
+    return (await stageOpenedOnlineLocalSave(scope, expectedRevision, replacements, accountKey, options)).pending;
+}
+
+/** Same staging as `stageOnlineLocalSave`, keeping the envelope opened for
+ * the rest of a locked save so delivery does not decrypt it again. */
+export async function stageOpenedOnlineLocalSave(
+    scope: Scope, expectedRevision: number, replacements: ReadonlyArray<Change>, accountKey: Uint8Array,
+    { beforeCommit, closedWorkoutIds = [], writtenAt = scope.serverNow(), resolvesUnsent = false, guestSource, draftEffect, replacedGuest, opened }: StageOnlineLocalSaveOptions = {},
+): Promise<{ pending: Pending; opened: OpenedOnlineArchive }> {
     checkOnline(scope);
     checkAccountKey(accountKey);
     const captured = structuredClone(replacements);
-    const before = await readOnlineLocalArchive(scope);
+    const current = await reuseOrOpenOnlineLocalArchive(scope, opened);
+    const before = current.archive;
     const previousGuest = before.guestImport;
     const replacing = replacedGuest !== undefined;
     if (replacing) {
@@ -80,12 +93,10 @@ export async function stageOnlineLocalSave(
     // Do not start a new durable transaction after an observed disconnect.
     // Once started, its identity fence still protects completion if the wire drops.
     checkOnline(scope);
-    await updateArchiveRecord<unknown>(scope.owner, raw => {
-        checkCurrent(scope);
-        const current = parseArchive(raw, scope.owner);
-        if (!equal(current, before)) fail();
-        const attempt = prepareOnlineDraftAttempt(current.draftAttempts, batch.batchId, pending.requestHash, draftEffect);
-        if (beforeCommit && !beforeCommit(current, attempt.register)) fail();
+    const staged = await updateOpenedOnlineArchive(scope, current, archive => {
+        if (!equal(archive, before)) fail();
+        const attempt = prepareOnlineDraftAttempt(archive.draftAttempts, batch.batchId, pending.requestHash, draftEffect);
+        if (beforeCommit && !beforeCommit(archive, attempt.register)) fail();
         checkCurrent(scope);
         const draftAttempts = attempt.result();
         const guestImport = guestSource && guestBatchSchema.parse({
@@ -96,13 +107,13 @@ export async function stageOnlineLocalSave(
                     { batch: replacedGuest.batch, requestHash: replacedGuest.requestHash }],
             } : {}),
         });
-        const { unsent: _merged, ...rest } = current;
-        return parseArchive({ ...rest, pending, revision: current.revision + 1,
+        const { unsent: _merged, ...rest } = archive;
+        return parseArchive({ ...rest, pending, revision: archive.revision + 1,
             ...(replacing ? { sessionWitness: scope.sessionWitness } : {}),
             ...(draftAttempts ? { draftAttempts } : {}), ...(guestImport ? { guestImport } : {}) }, scope.owner);
     });
     checkCurrent(scope);
-    return pending;
+    return { pending, opened: staged };
 }
 
 /** The manifest is derived from the exact already-sealed bytes, not from
@@ -194,10 +205,12 @@ export async function resumeLocked(
     scope: Scope, accountKey: Uint8Array, transport: OnlineSessionTransport,
     verifyGuestReadback?: (pending: Pending, revision: number) => Promise<void>,
     expectedIntent?: Pending,
+    opened?: OpenedOnlineArchive,
 ): Promise<'idle' | 'acknowledged' | 'pending' | 'recovery-only' | 'refresh-required'> {
     checkOnline(scope);
     checkAccountKey(accountKey);
-    const before = await readOnlineLocalArchive(scope);
+    const current = await reuseOrOpenOnlineLocalArchive(scope, opened);
+    const before = current.archive;
     const pending = before.pending;
     if (expectedIntent && !equal(pending, expectedIntent)) fail();
     if (!pending) return 'idle';
@@ -214,7 +227,7 @@ export async function resumeLocked(
     if (result.outcome === 'recovery-only') return 'recovery-only';
     if (result.outcome === 'retryable') {
         // Another tab may already have resolved the durable record.
-        if (!equal(await readOnlineLocalArchive(scope), before)) fail();
+        await reuseOrOpenOnlineLocalArchive(scope, current);
         checkOnline(scope);
         const bulk = transport.bulk;
         if (finish && !bulk) fail();
@@ -234,16 +247,14 @@ export async function resumeLocked(
         || (!sameScope(before, scope) && (!guest || before.recoveryGeneration !== scope.recoveryGeneration))) return 'refresh-required';
     const committedRevision = result.committedRevision;
     if (guest && verifyGuestReadback) await verifyGuestReadback(pending, committedRevision);
-    await updateArchiveRecord<unknown>(scope.owner, raw => {
-        checkCurrent(scope);
-        const current = parseArchive(raw, scope.owner);
-        if (!equal(current, before) || current.revision >= Number.MAX_SAFE_INTEGER) fail();
-        const docs = new Map(current.documents.map(doc => [doc.path, doc]));
+    await updateOpenedOnlineArchive(scope, current, archive => {
+        if (!equal(archive, before) || archive.revision >= Number.MAX_SAFE_INTEGER) fail();
+        const docs = new Map(archive.documents.map(doc => [doc.path, doc]));
         for (const change of pending.changes) docs.set(change.path, { ...change, revision: committedRevision });
-        const { pending: _pending, ...rest } = current;
-        const closedWorkoutIds = closureLedger(current.closedWorkoutIds, pending.closedWorkoutIds);
-        const draftAttempts = settleOnlineDraftAttempt(current.draftAttempts, pending, 'confirmed');
-        return parseArchive({ ...rest, serverRevision: committedRevision, revision: current.revision + 1,
+        const { pending: _pending, ...rest } = archive;
+        const closedWorkoutIds = closureLedger(archive.closedWorkoutIds, pending.closedWorkoutIds);
+        const draftAttempts = settleOnlineDraftAttempt(archive.draftAttempts, pending, 'confirmed');
+        return parseArchive({ ...rest, serverRevision: committedRevision, revision: archive.revision + 1,
             ...(draftAttempts ? { draftAttempts } : {}),
             documents: [...docs.values()], ...(closedWorkoutIds.length ? { closedWorkoutIds } : {}),
             ...(guest ? { guestImport: { ...guest, state: 'complete',
