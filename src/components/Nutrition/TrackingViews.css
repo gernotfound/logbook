@@ -17,8 +17,8 @@
 .tracking-full-button { width: 100%; margin: 0; }
 .tracking-row { display: flex; justify-content: space-between; align-items: center; gap: .75rem; min-width: 0; }
 .tracking-row > :first-child { min-width: 0; }
-@media (max-width: 30rem) { .tracking-row.tracking-day-type { width: 100%; } }
-.tracking-row.tracking-day-type > button { flex: 1 1 auto; padding-inline: .25rem; overflow-wrap: normal; }
+.tracking-row.tracking-day-type { width: 18.9375rem; max-width: 100%; }
+.tracking-row.tracking-day-type > button { flex: 1 1 0; min-width: min-content; padding-inline: .125rem; overflow-wrap: normal; }
 .tracking-row--wrap { flex-wrap: wrap; }
 .tracking-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; border-radius: var(--radius-control); background: var(--surface-light); padding: .75rem; font-variant-numeric: tabular-nums; }
 .tracking-metrics > div { min-width: 0; text-align: center; overflow-wrap: anywhere; }
