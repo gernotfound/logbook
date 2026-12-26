@@ -122,8 +122,8 @@ void test('manual deletion keeps a durable decision after independent-deny failu
       } };
     },
   };
-  await assert.rejects(confirmKindeManualErasure(f.db, unavailableRecovery, f.deletion.complete, callback, 2),
-    /kinde-erasure-request-unavailable/);
+  assert.deepEqual(await confirmKindeManualErasure(f.db, unavailableRecovery, f.deletion.complete, callback, 2),
+    { outcome: 'pending' });
   assert.equal(f.sqlite.prepare('SELECT status FROM auth_principals WHERE uid=?').get(f.uid).status, 'active');
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_requests').get().n, 0);
   const row = f.sqlite.prepare('SELECT * FROM kinde_account_erasure_intents WHERE uid=?').get(f.uid);

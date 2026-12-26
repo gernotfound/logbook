@@ -77,7 +77,8 @@ dal runner, senza ritentare il callback OAuth consumato.
   avanzare l'altra pipeline. Non è una fence owner né un ACK erasure.
   Il backoff per owner candidato usa la migrazione 0020: dopo un esito
   non progressivo il prossimo sweep ignora l'owner fino alla scadenza SQL,
-  con attesa crescente di 1–60 minuti e stato cancellato al progresso.
+  con attesa crescente di 1–60 minuti (fino a 6 ore per
+  `provider-reconciliation-required`) e stato cancellato al progresso.
   Lo scheduler può aggiornare il retry soltanto con lease corrente; un ACK
   mancante non autorizza un checkpoint. Il futuro budget/cron e il costo
   D1 effettivo restano da collaudare. La scansione account fissa anche una
@@ -111,8 +112,9 @@ dal runner, senza ritentare il callback OAuth consumato.
 - I test SQL della suite CF-06 usano dati sintetici e l'intero schema; non
   autorizzano esecuzioni sul DB condiviso o ripristini di segreti reali.
 
-Il dispatcher candidato `runOneKindeAccountErasureStep` seleziona un solo
-intento per tick con cursore UID, riconcilia l'accettazione cross-D1 e
+Il dispatcher candidato `runOneKindeAccountErasureStep` esegue un solo passo
+owner per tick: con cursore UID legge una finestra limitata di intenti e salta
+quelli conclusi o rinviati. Riconcilia l'accettazione cross-D1 e
 delega ai passi esistenti. Un owner bloccato non deve fermare la scansione;
 una riga terminale già presente viene saltata senza attribuire una nuova
 ricevuta. `runKindeAccountErasureSweepTick` conserva il checkpoint D1

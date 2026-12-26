@@ -38,6 +38,10 @@ export async function confirmKindeManualErasure(db, recoveryDb, completeReauthen
 
   // An uncertain denial/acceptance is not a success. The immutable intent is
   // sufficient for the candidate scheduler to reconcile this exact decision.
-  const accepted = await acceptKindeAccountErasure(db, recoveryDb, intent, generation);
+  // Once recorded it cannot be withdrawn, so a failure here is never reported
+  // to the owner as a request that did not start.
+  let accepted = false;
+  try { accepted = await acceptKindeAccountErasure(db, recoveryDb, intent, generation); }
+  catch { /* The scheduler accepts the recorded intent later. */ }
   return { outcome: accepted ? 'accepted' : 'pending' };
 }

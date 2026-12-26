@@ -269,7 +269,11 @@ export function registerManualDeletionHttpTests() {
           return primary.prepare(sql);
         } };
       };
-      assert.equal((await f.handler(callback, f.env)).status, 503);
+      const pending = await f.handler(callback, f.env);
+      assert.equal(pending.status, 202, 'a recorded decision is not reported as a failed request');
+      assert.match(await pending.text(), /registrata\. Non serve ripeterla/);
+      assert.deepEqual(pending.headers.getSetCookie().map(cookie => cookie.split(';')[0]),
+        ['__Host-logbook_session=', '__Host-logbook_csrf=', '__Host-logbook_delete_oauth=']);
       f.env.RECOVERY_DB.withSession = original;
       assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_intents').get().n, 1);
       assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_requests').get().n, 0);
