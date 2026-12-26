@@ -42,7 +42,7 @@ describe('Training stylesheet module boundaries', () => {
     const css = modules.map(name => readFileSync(path.join(directory, name), 'utf8')).join('\n');
     expect(css).toMatch(/\.workout-sticky-timer\s*\{/);
     expect(css).toMatch(/\.workout-timer \.timer-controls\s*\{/);
-    expect(css).toMatch(/\.history-header\s*\{/);
+    expect(css).toMatch(/\.history-workout-icon\b/);
     expect(css).toMatch(/\.exercise-editor\s*\{/);
     expect(css).toMatch(/\.session-advanced-segment-grid\.with-rest\s*\{/);
     expect(css).toMatch(/@media\s*\(max-width:\s*24\.375rem\)/);

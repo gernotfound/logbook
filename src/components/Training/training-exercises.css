@@ -21,9 +21,8 @@
   margin: 0;
   color: var(--text-main);
   font-size: var(--font-size-page);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.15;
-  letter-spacing: -.02em;
   white-space: nowrap;
 }
 
@@ -36,7 +35,7 @@
   margin: 0;
   padding: 0 .875rem;
   gap: .375rem;
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -74,13 +73,6 @@
   min-height: 2.875rem;
   box-sizing: border-box;
   margin: 0;
-  outline: none;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-control, .875rem);
-  background: var(--surface-color);
-  color: var(--text-main);
-  font: inherit;
-  font-size: 16px !important;
 }
 
 .exercise-search-wrap > .exercise-search-input,
@@ -96,14 +88,6 @@
   color: var(--text-muted);
 }
 
-.exercise-search-input:focus-visible,
-.exercise-field input:focus-visible,
-.exercise-muscle-search-wrap input:focus-visible,
-.exercise-weight-input input:focus-visible {
-  border-color: var(--primary-color);
-  box-shadow: 0 0 0 2px var(--primary-soft);
-}
-
 .exercise-search-clear,
 .exercise-muscle-search-clear {
   position: absolute;
@@ -116,7 +100,7 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-control, .875rem);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-muted);
   transform: translateY(-50%);
@@ -136,7 +120,7 @@
   margin: 0;
   color: var(--text-main);
   font-size: var(--font-size-control);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .exercise-section-head span {
@@ -148,9 +132,6 @@
 .exercise-compact-list {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--glass-border);
-  border-radius: 1.0625rem;
-  background: var(--surface-color);
 }
 
 .exercise-compact-row {
@@ -185,14 +166,6 @@
   width: 2.25rem;
   height: 2.25rem;
   place-items: center;
-  border-radius: .6875rem;
-  background: var(--surface-light);
-  color: var(--primary-color);
-}
-
-.exercise-compact-icon.cardio {
-  background: color-mix(in srgb, var(--accent-color) 16%, var(--surface-color));
-  color: var(--accent-color);
 }
 
 .exercise-compact-copy {
@@ -213,7 +186,7 @@
 .exercise-compact-name {
   color: var(--text-main);
   font-size: var(--font-size-control);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .exercise-compact-meta {
@@ -228,7 +201,7 @@
 
 .exercise-empty-state {
   padding: 1.25rem .75rem;
-  border-radius: 1.0625rem;
+  border-radius: var(--radius-card);
   background: var(--surface-color);
   color: var(--text-muted);
   font-size: var(--font-size-meta);
@@ -248,7 +221,7 @@
   overflow-wrap: anywhere;
   color: var(--text-main);
   font-size: var(--font-size-section);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .exercise-icon-button {
@@ -259,10 +232,6 @@
   flex: none;
   place-items: center;
   padding: 0;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-control, .875rem);
-  background: var(--surface-color);
-  color: var(--text-main);
 }
 
 .exercise-detail-muscle-section {
@@ -270,15 +239,12 @@
   min-width: 0;
   gap: .625rem;
   padding: .6875rem;
-  border: 1px solid var(--glass-border);
-  border-radius: 1.0625rem;
-  background: var(--surface-light);
 }
 
 .exercise-detail-muscle-title {
   color: var(--text-main);
   font-size: var(--font-size-meta);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .exercise-detail-muscle-map {
@@ -287,7 +253,7 @@
   place-items: center;
   padding: .75rem .625rem .375rem;
   overflow: hidden;
-  border-radius: .9375rem;
+  border-radius: var(--radius-control);
   background: var(--surface-color);
 }
 
@@ -321,11 +287,11 @@
 }
 
 .exercise-detail-muscle-legend i.primary {
-  background: var(--primary-color);
+  background: var(--muscle-primary);
 }
 
 .exercise-detail-muscle-legend i.secondary {
-  background: var(--accent-color);
+  background: var(--muscle-secondary);
 }
 
 .exercise-detail-facts {
@@ -337,7 +303,7 @@
 .exercise-detail-fact {
   min-width: 0;
   padding: .625rem;
-  border-radius: .75rem;
+  border-radius: var(--radius-control);
   background: var(--surface-light);
 }
 
@@ -359,14 +325,11 @@
   overflow-wrap: anywhere;
   color: var(--text-main);
   font-size: var(--font-size-secondary);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .exercise-detail-notes {
   padding: .75rem;
-  border: 1px solid var(--glass-border);
-  border-radius: .875rem;
-  background: var(--surface-color);
 }
 
 .exercise-detail-notes > span {
@@ -405,9 +368,6 @@
 
 .exercise-editor {
   padding: .8125rem;
-  border: 1px solid var(--primary-color);
-  border-radius: 1.25rem;
-  background: var(--surface-color);
 }
 
 .exercise-editor-head {
@@ -423,7 +383,7 @@
   margin: 0;
   color: var(--primary-color);
   font-size: var(--font-size-section);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .exercise-editor-close {
@@ -434,7 +394,7 @@
   margin: 0;
   padding: 0 .875rem;
   font-size: var(--font-size-secondary);
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -449,12 +409,11 @@
 .exercise-muscle-search-area label {
   color: var(--text-main);
   font-size: var(--font-size-secondary);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .exercise-field input {
   padding: .625rem .75rem;
-  background: var(--surface-light);
 }
 
 .exercise-field input[aria-invalid="true"] {
@@ -488,19 +447,12 @@
   min-width: 0;
   min-height: 2.75rem;
   padding: .375rem;
-  border: 1px solid var(--glass-border);
-  border-radius: .75rem;
-  background: var(--surface-light);
-  color: var(--text-muted);
   font: inherit;
   font-size: var(--font-size-secondary);
   overflow-wrap: anywhere;
 }
 
 .exercise-tracking-option.active {
-  border-color: var(--primary-color);
-  background: var(--primary-soft);
-  color: var(--primary-color);
   font-weight: 600;
 }
 
@@ -535,7 +487,7 @@
 
 .exercise-setting-copy strong {
   font-size: var(--font-size-secondary);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .exercise-setting-copy span {
@@ -571,7 +523,7 @@
   display: block;
   width: 3rem;
   height: 1.75rem;
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--border-strong);
 }
 
@@ -596,11 +548,6 @@
   transform: translateX(1.25rem);
 }
 
-.exercise-switch input:focus-visible + .exercise-switch-track {
-  outline: 2px solid var(--primary-color);
-  outline-offset: 2px;
-}
-
 .exercise-weight-input {
   display: flex;
   flex: none;
@@ -614,7 +561,6 @@
   width: 4.75rem;
   min-height: 2.75rem;
   padding: .5rem .5625rem;
-  background: var(--surface-light);
   text-align: right;
 }
 
@@ -623,16 +569,13 @@
   min-width: 0;
   gap: .625rem;
   padding: .6875rem;
-  border: 1px solid var(--glass-border);
-  border-radius: 1.0625rem;
-  background: var(--surface-light);
 }
 
 .exercise-muscle-selector > h3 {
   margin: 0;
   color: var(--text-main);
   font-size: var(--font-size-meta);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .exercise-muscle-mode {
@@ -640,7 +583,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: .3125rem;
   padding: .1875rem;
-  border-radius: .75rem;
+  border-radius: var(--radius-control);
   background: var(--surface-color);
 }
 
@@ -648,22 +591,8 @@
   min-width: 0;
   min-height: 2.75rem;
   padding: .375rem .625rem;
-  border: 0;
-  border-radius: .5625rem;
-  background: transparent;
-  color: var(--text-muted);
   font: inherit;
   font-size: var(--font-size-meta);
-}
-
-.exercise-muscle-mode-button.primary.active {
-  background: var(--primary-color);
-  color: var(--on-primary);
-}
-
-.exercise-muscle-mode-button.secondary.active {
-  background: var(--accent-color);
-  color: var(--on-accent);
 }
 
 .exercise-muscle-search-area {
@@ -674,7 +603,6 @@
 
 .exercise-muscle-search-wrap input {
   padding-left: 2.5rem;
-  background: var(--surface-color);
 }
 
 .exercise-muscle-results {
@@ -691,10 +619,6 @@
   justify-content: space-between;
   gap: .375rem;
   padding: .5rem;
-  border: 1px solid var(--glass-border);
-  border-radius: .6875rem;
-  background: var(--surface-color);
-  color: var(--text-main);
   font: inherit;
   font-size: var(--font-size-secondary);
   text-align: left;
@@ -711,15 +635,13 @@
 }
 
 .exercise-muscle-option.is-primary {
-  border-color: var(--primary-color);
-  background: var(--primary-soft);
-  color: var(--primary-color);
+  border-color: var(--muscle-primary);
+  color: var(--muscle-primary);
 }
 
 .exercise-muscle-option.is-secondary {
-  border-color: var(--accent-color);
-  background: color-mix(in srgb, var(--accent-color) 16%, var(--surface-color));
-  color: var(--accent-color);
+  border-color: var(--muscle-secondary);
+  color: var(--muscle-secondary);
 }
 
 .exercise-muscle-option.is-partial {
@@ -730,7 +652,7 @@
 .exercise-muscle-empty {
   grid-column: 1 / -1;
   padding: .75rem;
-  border-radius: .6875rem;
+  border-radius: var(--radius-control);
   background: var(--surface-color);
   color: var(--text-muted);
   font-size: var(--font-size-secondary);
@@ -741,7 +663,7 @@
   min-width: 0;
   padding: .5rem .5rem .25rem;
   overflow: hidden;
-  border-radius: .9375rem;
+  border-radius: var(--radius-control);
   background: var(--surface-color);
 }
 
@@ -771,11 +693,11 @@
 }
 
 .exercise-muscle-legend i.primary {
-  background: var(--primary-color);
+  background: var(--muscle-primary);
 }
 
 .exercise-muscle-legend i.secondary {
-  background: var(--accent-color);
+  background: var(--muscle-secondary);
 }
 
 .exercise-selected-muscles {
@@ -793,7 +715,7 @@
   gap: .3125rem;
   padding: 0 .5625rem;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   font: inherit;
   font-size: var(--font-size-micro);
 }
@@ -806,15 +728,13 @@
 }
 
 .exercise-muscle-tag.primary {
-  border-color: var(--primary-color);
-  background: var(--primary-soft);
-  color: var(--primary-color);
+  border-color: var(--muscle-primary);
+  color: var(--muscle-primary);
 }
 
 .exercise-muscle-tag.secondary {
-  border-color: var(--accent-color);
-  background: color-mix(in srgb, var(--accent-color) 16%, var(--surface-color));
-  color: var(--accent-color);
+  border-color: var(--muscle-secondary);
+  color: var(--muscle-secondary);
 }
 
 .exercise-selected-empty {
@@ -830,25 +750,6 @@
 
 .exercise-restore-button {
   width: 100%;
-  border-color: var(--danger-color);
-  background: var(--danger-soft);
-  color: var(--danger-color);
-}
-
-.exercise-create-button:focus-visible,
-.exercise-editor-close:focus-visible,
-.exercise-search-clear:focus-visible,
-.exercise-compact-row:focus-visible,
-.exercise-icon-button:focus-visible,
-.exercise-action-button:focus-visible,
-.exercise-tracking-option:focus-visible,
-.exercise-muscle-mode-button:focus-visible,
-.exercise-muscle-search-clear:focus-visible,
-.exercise-muscle-option:focus-visible,
-.exercise-muscle-tag:focus-visible,
-.exercise-restore-button:focus-visible {
-  outline: 2px solid var(--primary-color);
-  outline-offset: 2px;
 }
 
 @media (max-width: 22.5rem) {
@@ -889,5 +790,4 @@
     transition: none;
   }
 }
-
 

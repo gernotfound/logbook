@@ -4,12 +4,6 @@
   min-width: 0;
 }
 
-.workout-timer-menu .context-menu-trigger {
-  border-color: transparent;
-  background: transparent;
-  color: var(--text-muted);
-}
-
 .workout-timer-menu .context-menu-trigger:hover,
 .workout-timer-menu .context-menu-trigger:focus-visible,
 .workout-timer-menu .context-menu-trigger[aria-expanded="true"] {
@@ -25,7 +19,7 @@
   container: metronome / inline-size;
   padding: .625rem .75rem .75rem;
   border-top: 1px solid var(--glass-border);
-  border-radius: var(--radius-control, .875rem);
+  border-radius: var(--radius-control);
   background: var(--surface-color);
 }
 
@@ -61,10 +55,6 @@
 .workout-metronome-toggle {
   min-width: 2.75rem;
   min-height: 2.75rem;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-control, .875rem);
-  background: var(--surface-light);
-  color: var(--text-main);
 }
 
 .workout-metronome-step {
@@ -113,11 +103,6 @@
   min-height: 2.75rem;
   margin: 0;
   padding: .5rem .625rem;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-control, .875rem);
-  background: var(--surface-light);
-  color: var(--text-main);
-  font-size: 16px !important;
   font-variant-numeric: tabular-nums;
   text-align: center;
 }

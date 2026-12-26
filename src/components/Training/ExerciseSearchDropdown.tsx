@@ -173,7 +173,7 @@ export const ExerciseSearchDropdown: React.FC<ExerciseSearchDropdownProps> = ({
                         width: '100%',
                         padding: '10px 48px 10px 14px',
                         fontSize: '16px',
-                        borderRadius: '8px',
+                        borderRadius: 'var(--radius-control)',
                         background: 'var(--surface-color)',
                         color: 'var(--text-main)',
                         border: '1px solid var(--glass-border)',
@@ -227,6 +227,7 @@ export const ExerciseSearchDropdown: React.FC<ExerciseSearchDropdownProps> = ({
             {isOpen && (
                 <div
                     ref={dropdownRef}
+                    className="floating-panel"
                     id={listboxId}
                     role="listbox"
                     onScroll={event => {
@@ -244,12 +245,6 @@ export const ExerciseSearchDropdown: React.FC<ExerciseSearchDropdownProps> = ({
                         width: '100%',
                         maxHeight: '260px',
                         overflowY: 'auto',
-                        background: 'var(--surface-color)',
-                        backdropFilter: 'blur(12px)',
-                        WebkitBackdropFilter: 'blur(12px)',
-                        border: '1px solid var(--glass-border)',
-                        borderRadius: '12px',
-                        boxShadow: '0 12px 36px rgba(0, 0, 0, 0.6)',
                         zIndex: 100,
                         boxSizing: 'border-box',
                         touchAction: 'manipulation'

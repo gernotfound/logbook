@@ -35,7 +35,8 @@ describe('Data CSS module boundaries', () => {
     expect(css).toMatch(/@media\s*\(min-width:\s*32rem\)/);
     expect(css).toMatch(/#view-data \.data-form-grid\s*[,{\n]/);
     expect(css).toMatch(/#view-data \.activity-stat-grid\s*\{/);
-    expect(css).toMatch(/:is\(#view-data, \.kinde-measurement-history\) \.history-header\s*\{/);
+    // Il calendario è condiviso con gli allenamenti: una sola copia, fuori dalle sezioni.
+    expect(css).not.toMatch(/\.history-(?:header|calendar-panel|weekdays)\b/);
     expect(css).toMatch(/:is\(#view-data, \.kinde-measurement-history\) \.history-record-name\s*\{[^}]*font-size:\s*var\(--font-size-control\)/);
     expect(css).toMatch(/@media\s*\(max-width:\s*22\.5rem\)/);
     expect(css).toMatch(/@media\s*\(max-width:\s*20rem\)/);

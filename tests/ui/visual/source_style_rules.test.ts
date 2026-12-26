@@ -64,8 +64,8 @@ describe('style rules in the source', () => {
     expect(shared).toMatch(/\.sub-nav\s*\{[^}]*display:\s*flex[^}]*overflow-x:\s*auto/s);
     expect(shared).toMatch(/\.sub-nav-btn\s*\{[^}]*flex:\s*0 0 auto/s);
 
-    // global.css is the aggregation entrypoint; section/component styles must not own SubNav selectors.
-    const canonicalStyles = new Set(['src/styles/global.css', 'src/styles/sub-nav.css']);
+    // global.css aggregates, controls.css owns the shared look of every control; section/component styles must not own SubNav selectors.
+    const canonicalStyles = new Set(['src/styles/global.css', 'src/styles/sub-nav.css', 'src/styles/controls.css']);
     const nonCanonicalCss = [
       ...listCssFiles('src/components'),
       ...listCssFiles('src/styles').filter(path => !canonicalStyles.has(path.replaceAll('\\', '/'))),
@@ -83,7 +83,7 @@ describe('style rules in the source', () => {
   it('keeps consistent grid spacing throughout the history page', () => {
     const training = read('src/components/Training/training.css');
     expect(training).toMatch(/\.training-sub-view\.active\.training-history\s*\{[^}]*display:\s*grid[^}]*gap:\s*\.75rem/);
-    expect(training).toMatch(/\.history-header\s*\{[^}]*margin-bottom:\s*0/);
+    expect(read('src/components/UI/history-calendar.css')).toMatch(/\.history-header\s*\{[^}]*margin-bottom:\s*0/);
   });
 
   it('keeps critical adaptive surfaces free of dark-only background constants', () => {
@@ -95,7 +95,7 @@ describe('style rules in the source', () => {
 
   it('keeps the guest account action readable on warning surfaces', () => {
     const components = read('src/styles/components.css');
-    expect(components).toMatch(/\.guest-banner \.btn\s*\{[^}]*background:\s*var\(--warning-color\)[^}]*color:\s*var\(--on-warning\)/);
+    expect(components).toMatch(/\.guest-banner \.btn\s*\{[^}]*color:\s*var\(--warning-color\)[^}]*border-color:\s*var\(--warning-color\)/);
   });
 
   it('uses semantic danger and muscle-state colors instead of dark-theme red/orange literals', () => {
@@ -223,8 +223,9 @@ describe('style rules in the source', () => {
     }
 
     const components = read('src/styles/components.css');
-    expect(components).toMatch(/\.disclosure-summary\s*\{[^}]*min-height:\s*2\.75rem[^}]*border:\s*1px solid var\(--glass-border\)[^}]*background:\s*var\(--surface-light\)/s);
-    expect(components).toContain('.disclosure-summary:focus-visible');
+    expect(components).toMatch(/\.disclosure-summary\s*\{[^}]*min-height:\s*2\.75rem/s);
+    expect(read('src/styles/controls.css')).toMatch(/\.disclosure-summary,[^{}]*\{\s*border:\s*1px solid var\(--button-border\)/);
+    expect(read('src/styles/base.css')).toMatch(/:focus-visible,[^{}]*\{\s*outline:\s*2px solid var\(--primary-color\)/);
     expect(components).toContain('details[open] > .disclosure-summary');
     expect(components).toMatch(/\.technique-summary::after\s*\{[^}]*content:\s*'\+'/s);
     expect(components).toMatch(/details\[open\] > \.technique-summary::after\s*\{[^}]*content:\s*'-'/s);

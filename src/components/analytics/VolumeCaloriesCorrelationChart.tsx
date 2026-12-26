@@ -110,11 +110,11 @@ export default function VolumeCaloriesCorrelationChart({
           label: 'Volume di allenamento (kg)',
           data: points.map(p => p.volumeKg),
           yAxisID: 'yVolume',
-          backgroundColor: colors.primary,
-          hoverBackgroundColor: colors.primary,
-          borderColor: colors.primary,
+          backgroundColor: colors.bar,
+          hoverBackgroundColor: colors.bar,
+          borderColor: colors.bar,
           borderWidth: 1.5,
-          borderRadius: 5,
+          borderRadius: 0,
           borderSkipped: false,
           order: 2
         },
@@ -123,16 +123,16 @@ export default function VolumeCaloriesCorrelationChart({
           label: 'Calorie medie giornaliere (kcal)',
           data: points.map(p => (p.avgDailyKcal > 0 ? p.avgDailyKcal : null)),
           yAxisID: 'yCalories',
-          borderColor: colors.warning,
-          backgroundColor: colors.warning,
+          borderColor: colors.line,
+          backgroundColor: colors.line,
           borderWidth: 2.5,
           pointRadius: 4,
           pointHoverRadius: 6,
           pointBackgroundColor: colors.surface,
-          pointBorderColor: colors.warning,
+          pointBorderColor: colors.line,
           pointBorderWidth: 2,
           pointHoverBackgroundColor: colors.surface,
-          pointHoverBorderColor: colors.warning,
+          pointHoverBorderColor: colors.line,
           pointHoverBorderWidth: 3,
           tension: 0.35,
           spanGaps: true,
@@ -162,7 +162,7 @@ export default function VolumeCaloriesCorrelationChart({
           align: 'end' as const,
           labels: {
             color: colors.muted,
-            font: { size: 11 },
+            font: { size: 11, family: colors.font },
             boxWidth: 12,
             boxHeight: 12,
             usePointStyle: true,
@@ -206,8 +206,8 @@ export default function VolumeCaloriesCorrelationChart({
           beginAtZero: true,
           grid: { color: colors.grid },
           ticks: {
-            color: colors.primary,
-            font: { size: 11 },
+            color: colors.muted,
+            font: { size: 11, family: colors.font },
             callback: val => {
               return formatVolumeAxisTick(val);
             }
@@ -219,14 +219,14 @@ export default function VolumeCaloriesCorrelationChart({
           beginAtZero: true,
           grid: { drawOnChartArea: false },
           ticks: {
-            color: colors.warning,
-            font: { size: 11 },
+            color: colors.line,
+            font: { size: 11, family: colors.font },
             callback: val => `${Number(val)} kcal`
           }
         },
         x: {
           grid: { display: false },
-          ticks: { color: colors.muted, font: { size: 11 } }
+          ticks: { color: colors.muted, font: { size: 11, family: colors.font } }
         }
       }
     };

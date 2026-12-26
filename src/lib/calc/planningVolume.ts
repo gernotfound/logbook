@@ -160,8 +160,8 @@ export function calculateCycleVolume(
     const maxMuscleSets = Math.max(1, ...Array.from(rawMuscleSets.values()));
     pathSets.forEach((sets, path) => {
         const ratio = sets / maxMuscleSets;
-        muscleColors[path] = ratio >= 0.75 ? '#0ea5e9'
-            : ratio >= 0.4 ? '#38bdf8' : '#7dd3fc';
+        muscleColors[path] = ratio >= 0.75 ? 'var(--muscle-volume-high)'
+            : ratio >= 0.4 ? 'var(--muscle-volume-mid)' : 'var(--muscle-volume-low)';
     });
 
     return {
