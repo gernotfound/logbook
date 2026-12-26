@@ -75,6 +75,9 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     const attempted = useRef(false);
     const [openingAttempted, setOpeningAttempted] = useState(false);
     const [section, setSection] = useState<Section>(() => initialNavigation?.section ?? (isSection(startupTab) ? startupTab : 'home'));
+    // Keep-alive like the guest diary: mount a main section on first visit, then
+    // leave it mounted so encrypted drafts and nested editors survive tab changes.
+    const [visitedSections, setVisitedSections] = useState<ReadonlySet<Section>>(() => new Set([section]));
     const scrollPositions = useRef(new Map<Section, number>());
     const pendingScroll = useRef<number | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
@@ -94,6 +97,17 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     const { phase } = realm.state;
     // The page stays in place during a save, but nothing on it can be edited or sent twice.
     const saving = realm.state.phase === 'ready' && !!realm.state.saving;
+    const diaryKeepAlive = phase === 'ready' || phase === 'opening' || phase === 'recheck-required';
+    if (!diaryKeepAlive) {
+        // Explicit closure and other realm exits unmount editors. The next opening
+        // remounts only the section that will actually be shown.
+        if (visitedSections.size !== 1 || !visitedSections.has(section)) {
+            setVisitedSections(new Set([section]));
+        }
+    } else if (!visitedSections.has(section)) {
+        setVisitedSections(new Set([...visitedSections, section]));
+    }
+    const sectionMounted = (id: Section) => visitedSections.has(id);
     if (phase === 'ready' && settingsToRestore) {
         setSettingsToRestore(null);
         setSettingsStartSection(settingsToRestore === 'menu' ? null : settingsToRestore);
@@ -225,6 +239,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
         if (openingInFlight.current) return;
         if (attempted.current) {
             setSection('home');
+            setVisitedSections(new Set(['home']));
             scrollPositions.current.clear();
         }
         attempted.current = true;
@@ -287,7 +302,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             closeDiary();
                         }}>Torna alla gestione account</button>
                     )}
-                    {phase === 'ready' && (
+                    {phase === 'ready' && sectionMounted('home') && (
                         <div>
                             <div className="kinde-candidate-app-content" inert={saving} style={{ display: settingsOpen ? 'none' : 'block' }}>
                                 <div style={{ display: section === 'home' ? 'block' : 'none' }}>
@@ -297,10 +312,11 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             </div>
                         </div>
                     )}
-                    {(phase === 'ready' || phase === 'opening' || phase === 'recheck-required') && <>
+                    {diaryKeepAlive && <>
                         {/* Preserve device drafts and nested tabs during receipt recheck,
-                            but unmount editors on explicit archive closure. */}
-                        <div id="view-training" className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione allenamento account"
+                            but unmount editors on explicit archive closure. Unvisited
+                            sections stay unmounted until the first visit. */}
+                        {sectionMounted('training') && <div id="view-training" className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione allenamento account"
                             inert={saving && trainingTab !== 'session'}
                             style={{ display: phase === 'ready' && !settingsOpen && section === 'training' ? 'block' : 'none' }}>
                             {phase === 'ready' && <SubNav id={trainingId} label="Sotto-menu Allenamento account"
@@ -319,8 +335,8 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                                 <div id={`${trainingId}-panel-history`} role="tabpanel" aria-labelledby={`${trainingId}-tab-history`}
                                     style={{ display: trainingTab === 'history' ? 'block' : 'none' }}><KindeCandidateTrainingHistory realm={realm} isActive={!settingsOpen && section === 'training' && trainingTab === 'history'} /></div>
                             </>}
-                        </div>
-                        <div id="view-nutrition" className="kinde-candidate-app-content view-section active tracking-view" role="group" aria-label="Sezione nutrizione account" inert={saving}
+                        </div>}
+                        {sectionMounted('nutrition') && <div id="view-nutrition" className="kinde-candidate-app-content view-section active tracking-view" role="group" aria-label="Sezione nutrizione account" inert={saving}
                             style={{ display: phase === 'ready' && !settingsOpen && section === 'nutrition' ? 'block' : 'none' }}>
                             {phase === 'ready' && <SubNav id={nutritionId} label="Sotto-menu Nutrizione account"
                                 items={NUTRITION_TABS} value={nutritionTab} onChange={changeNutritionTab} />}
@@ -331,13 +347,13 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                                     onSelectMeals={() => changeNutritionTab('meals')}
                                     onSelectArchive={() => changeNutritionTab('archive')} />
                             </div>
-                            {(phase === 'ready' || phase === 'opening' || phase === 'recheck-required') && <div id={`${nutritionId}-panel-planning`} role="tabpanel"
+                            {diaryKeepAlive && <div id={`${nutritionId}-panel-planning`} role="tabpanel"
                                 aria-labelledby={`${nutritionId}-tab-planning`} className="nutrition-sub-view active"
                                 style={{ display: phase === 'ready' && nutritionTab === 'planning' ? 'block' : 'none' }}>
                                 <KindeCandidateNutritionPlanning realm={realm} isActive={!settingsOpen && section === 'nutrition' && nutritionTab === 'planning'} />
                             </div>}
-                        </div>
-                        <div id="view-data" className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione dati account" inert={saving}
+                        </div>}
+                        {sectionMounted('data') && <div id="view-data" className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione dati account" inert={saving}
                             style={{ display: phase === 'ready' && !settingsOpen && section === 'data' ? 'block' : 'none' }}>
                             {phase === 'ready' && <SubNav id={dataId} label="Sotto-menu Dati account"
                                 items={DATA_TABS} value={dataTab} onChange={setDataTab} />}
@@ -354,7 +370,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                                 style={{ display: phase === 'ready' && dataTab === 'activity' ? 'block' : 'none' }}><KindeCandidateActivity realm={realm} /></div>
                             <div id={`${dataId}-panel-biometry`} role="tabpanel" className="data-sub-view active" aria-labelledby={`${dataId}-tab-biometry`}
                                 style={{ display: phase === 'ready' && dataTab === 'biometry' ? 'block' : 'none' }}><KindeCandidateBiometry realm={realm} isActive={!settingsOpen && section === 'data' && dataTab === 'biometry'} /></div>
-                        </div>
+                        </div>}
                     </>}
                     {phase === 'ready' && <div inert={saving}><BottomNav
                         activeTab={settingsOpen ? 'home' : section}
