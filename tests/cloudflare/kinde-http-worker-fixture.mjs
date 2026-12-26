@@ -22,7 +22,7 @@ class Stmt {
   constructor(sqlite, sql, args = []) { this.sqlite = sqlite; this.sql = sql; this.args = args; }
   bind(...args) { return new Stmt(this.sqlite, this.sql, args); }
   async first() { return this.sqlite.prepare(this.sql).get(...this.args) ?? null; }
-  async all() { return { results: this.sqlite.prepare(this.sql).all(...this.args) }; }
+  async all() { return { success: true, results: this.sqlite.prepare(this.sql).all(...this.args) }; }
   async run() {
     const r = this.sqlite.prepare(this.sql).run(...this.args);
     return { success: true, meta: { changes: r.changes } };
