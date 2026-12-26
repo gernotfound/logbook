@@ -6,7 +6,9 @@ import { KindeCandidateBoundaryError, captureKindeCandidateSessionFence } from '
 import { userOwner } from './owner';
 import { isKindeAccountLocalFitnessClear } from './kindeOwnerLocalFitnessFence';
 import { requireUnlockedLocalKey } from './secureArchiveSession';
-import { getArchiveRecord } from './secureArchiveRepository';
+import {
+    getArchiveRecord, openArchiveRecord, readArchiveCiphertext, writeArchiveRecord, LocalArchiveChangedError,
+} from './secureArchiveRepository';
 import { normalizeRemote } from './cloudMergeEngine';
 import { assertCloudBusinessPreserved } from './cloudBusinessIntegrity';
 import { checkDocSize, calculateDocSizeBytes } from '../checkDocSize';
@@ -286,13 +288,63 @@ export function parseOnlineRecoveryArchive(raw: unknown, scope: Scope): Archive 
     return archive;
 }
 
-export async function readOnlineLocalArchive(scope: Scope): Promise<Archive> {
-    checkCurrent(scope);
-    const raw = await getArchiveRecord<unknown>(scope.owner);
-    checkCurrent(scope);
+/** Archive already decrypted and validated, bound to the ciphertext that
+ * authenticated it. Reuse is valid only while that ciphertext is unchanged. */
+export type OpenedOnlineArchive = Readonly<{ archive: Archive; ciphertext: string }>;
+
+function checkedOpenedArchive(scope: Scope, raw: unknown): Archive {
     const archive = parseArchive(raw, scope.owner);
     if (archive.consentRevision !== scope.consentRevision || archive.fenceEpoch !== scope.fenceEpoch) fail();
     return archive;
+}
+
+export async function openOnlineLocalArchive(scope: Scope): Promise<OpenedOnlineArchive> {
+    checkCurrent(scope);
+    const opened = await openArchiveRecord<unknown>(scope.owner);
+    checkCurrent(scope);
+    if (!opened) fail();
+    return { archive: checkedOpenedArchive(scope, opened.value), ciphertext: opened.ciphertext };
+}
+
+export async function readOnlineLocalArchive(scope: Scope): Promise<Archive> {
+    return (await openOnlineLocalArchive(scope)).archive;
+}
+
+/** First open decrypts and validates. Later steps in the same locked
+ * operation reuse that copy only if the IndexedDB ciphertext is unchanged. */
+export async function reuseOrOpenOnlineLocalArchive(
+    scope: Scope, opened?: OpenedOnlineArchive,
+): Promise<OpenedOnlineArchive> {
+    if (!opened) return openOnlineLocalArchive(scope);
+    checkCurrent(scope);
+    const ciphertext = await readArchiveCiphertext(scope.owner);
+    checkCurrent(scope);
+    if (ciphertext !== opened.ciphertext) fail();
+    return opened;
+}
+
+export async function updateOpenedOnlineArchive(
+    scope: Scope, opened: OpenedOnlineArchive, transform: (archive: Archive) => Archive,
+): Promise<OpenedOnlineArchive> {
+    let written: Archive | undefined;
+    let ciphertext: string | undefined;
+    try {
+        ciphertext = await writeArchiveRecord<unknown>(scope.owner, raw => {
+            checkCurrent(scope);
+            // The ciphertext CAS already proved this is the archive opened
+            // earlier; re-validating every document here would repeat that work.
+            const current = raw as Archive;
+            if (current.consentRevision !== scope.consentRevision || current.fenceEpoch !== scope.fenceEpoch) fail();
+            written = transform(current);
+            return written;
+        }, { expectedCiphertext: opened.ciphertext, opened: opened.archive });
+    } catch (error) {
+        if (error instanceof LocalArchiveChangedError) fail();
+        throw error;
+    }
+    checkCurrent(scope);
+    if (!written || typeof ciphertext !== 'string') fail();
+    return { archive: written, ciphertext };
 }
 
 /** Offline reload verification is a durability check, not an edit grant. */

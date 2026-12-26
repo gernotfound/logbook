@@ -176,7 +176,7 @@ describe('online account candidate durable local save', () => {
     it('never sends if a local transaction fails or the session changes inside the transaction', async () => {
         const bytes = await get(storageKey);
         const original = IDBObjectStore.prototype.get;
-        // First read loads the base; the second belongs to the stage's update.
+        // First read opens the envelope; the second belongs to the stage's update.
         let reads = 0;
         vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (this: IDBObjectStore, query) {
             const request = original.call(this, query);
