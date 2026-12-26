@@ -114,14 +114,6 @@
 }
 
 @media (max-width: 22.5rem) {
-  .workout-timer {
-    gap: .5rem;
-  }
-
-  .workout-timer .timer-controls {
-    gap: .25rem;
-  }
-
   .workout-metronome-panel {
     padding-inline: .5rem;
   }
