@@ -206,7 +206,7 @@ export async function openKindeOnlineFitnessRealm({
     };
     const closeDrafts = () => { for (const kind of Object.keys(drafts) as DraftKind[]) closeDraft(kind); };
 
-    const load = async (): Promise<KindeCandidateFitnessSnapshot> => {
+    const load = async (reuseVerifiedArchive = false): Promise<KindeCandidateFitnessSnapshot> => {
         requireCurrent();
         if (offline()) throw new KindeCandidateBoundaryError();
         const epoch = connectionEpoch;
@@ -223,7 +223,7 @@ export async function openKindeOnlineFitnessRealm({
                 permit, localReadiness: { vault, revision: ready.snapshot.revision,
                     recoveryGeneration: ready.access.recoveryGeneration, sessionWitness: ready.sessionWitness },
             };
-        }, true);
+        }, true, reuseVerifiedArchive);
         if (result.kind !== 'ready') throw new KindeCandidateBoundaryError();
         const { snapshot, permit, localReadiness } = result.value;
         requireCurrent();
@@ -370,7 +370,10 @@ export async function openKindeOnlineFitnessRealm({
                     ? { kind: result.kind, vault: vaultBeforeSubmit } : null;
             } else {
                 try {
-                    await load();
+                    // The receipt already installed this commit locally. Reuse
+                    // that archive only while the live head is still the same
+                    // revision; a newer head falls back to a complete scan.
+                    await load(true);
                     await saved?.();
                 } catch {
                     visible = null;

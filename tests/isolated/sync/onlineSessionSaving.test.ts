@@ -89,12 +89,17 @@ function server(initial: Partial<UserData>) {
             return { uid, revision, fenceEpoch: 5, consentRevision: 1, recoveryGeneration: 2, complete,
                 nextAfter: complete ? null : entries[7].path, documents: entries };
         }),
+        protocolStatus: vi.fn(async (): Promise<unknown> => ({
+            uid, writeProtocol: 4, revision, fenceEpoch: 5, consentRevision: 1, recoveryGeneration: 2,
+        })),
     };
     return { transport, apply, receipts, revision: () => revision };
 }
 type Server = ReturnType<typeof server>;
 
 const open = (cloud: Server) => prepareOnlineFitnessArchive(scope, legalConsent, catalog, key, cloud.transport);
+const reuse = (cloud: Server) => prepareOnlineFitnessArchive(scope, legalConsent, catalog, key, cloud.transport,
+    undefined, { reuseVerifiedArchive: true });
 const snapshot = () => readOnlineFitnessSnapshot(scope, legalConsent, catalog);
 const submit = async (cloud: Server, operation: DomainOperation | DomainOperation[], ...guard: [Parameters<typeof submitOnlineDomainOperations>[7]?]) =>
     submitOnlineDomainOperations(scope, (await snapshot()).revision, operation, legalConsent, catalog, key, cloud.transport, ...guard);
@@ -440,6 +445,93 @@ describe('damaged or mismatched account data', () => {
         await expect(submitOnlineDomainOperations(scope, 7, { type: 'profile.patch', patch: { height: '1' } },
             legalConsent, catalog, key, cloud.transport)).rejects.toBeInstanceOf(OnlineDeliveryUnavailableError);
         expect(cloud.transport.page).not.toHaveBeenCalled();
+    });
+});
+
+describe('ordinary save reuses a verified archive only while the head still matches', () => {
+    it('keeps the already verified documents when session, Recovery and revision still match', async () => {
+        const cloud = server({ profile: { height: '170' } });
+        await open(cloud);
+        cloud.transport.page.mockClear();
+        cloud.transport.protocolStatus.mockClear();
+        const ready = await reuse(cloud);
+        expect(ready).toMatchObject({ kind: 'ready', snapshot: { revision: 7, data: { profile: { height: '170' } } } });
+        expect(cloud.transport.page).not.toHaveBeenCalled();
+        // Costs less than the scan it replaces, even for a one-page diary.
+        expect(cloud.transport.protocolStatus).toHaveBeenCalledTimes(1);
+        expect(await submit(cloud, { type: 'profile.patch', patch: { height: '181' } })).toBe('acknowledged');
+        cloud.transport.page.mockClear();
+        expect(await reuse(cloud)).toMatchObject({ kind: 'ready', snapshot: { revision: 8, data: { profile: { height: '181' } } } });
+        expect(cloud.transport.page).not.toHaveBeenCalled();
+    });
+
+    it('downloads the archive again when the head revision has moved', async () => {
+        const cloud = server({ profile: { height: '170' } });
+        await open(cloud);
+        const other = projectDocuments(userData({ profile: { height: '190' } }), catalog).get('')!;
+        cloud.apply('other-tab', [{ path: '', document: sealOnlineCloudDocument(key, uid, '', other, 8, 1) }]);
+        cloud.transport.page.mockClear();
+        expect(await reuse(cloud)).toMatchObject({ kind: 'ready', snapshot: { revision: 8, data: { profile: { height: '190' } } } });
+        expect(cloud.transport.page).toHaveBeenCalled();
+    });
+
+    it('downloads the archive again when another writer advances the head during the reuse check', async () => {
+        const cloud = server({ profile: { height: '170' } });
+        await open(cloud);
+        const other = projectDocuments(userData({ profile: { height: '170', neck: '37' } }), catalog).get('')!;
+        let moved = false;
+        cloud.transport.protocolStatus.mockImplementation(async () => {
+            if (!moved) {
+                moved = true;
+                cloud.apply('other-tab', [{ path: '', document: sealOnlineCloudDocument(key, uid, '', other, 8, 1) }]);
+            }
+            return { uid, writeProtocol: 4, revision: cloud.revision(), fenceEpoch: 5, consentRevision: 1, recoveryGeneration: 2 };
+        });
+        cloud.transport.page.mockClear();
+        expect(await reuse(cloud)).toMatchObject({
+            kind: 'ready', snapshot: { revision: 8, data: { profile: { height: '170', neck: '37' } } },
+        });
+        expect(cloud.transport.page).toHaveBeenCalled();
+    });
+
+    it('downloads the archive again when the head cannot be read', async () => {
+        const cloud = server({ profile: { height: '170' } });
+        await open(cloud);
+        cloud.transport.protocolStatus.mockRejectedValueOnce(new Error('head unavailable'));
+        cloud.transport.page.mockClear();
+        expect(await reuse(cloud)).toMatchObject({ kind: 'ready', snapshot: { revision: 7, data: { profile: { height: '170' } } } });
+        expect(cloud.transport.page).toHaveBeenCalled();
+    });
+
+    it('does not reuse the archive while a receipt is still pending', async () => {
+        const cloud = server({ profile: { height: '170' } });
+        await open(cloud);
+        cloud.transport.commit.mockRejectedValueOnce(new OnlineDeliveryUnavailableError(503));
+        expect(await submit(cloud, { type: 'profile.patch', patch: { height: '181' } })).toBe('pending');
+        cloud.transport.page.mockClear();
+        cloud.transport.inspect.mockClear();
+        const outcome = await reuse(cloud);
+        expect(cloud.transport.inspect).toHaveBeenCalled();
+        expect(['ready', 'pending']).toContain(outcome.kind);
+    });
+
+    it('scans again when the local archive still belongs to a previous fence', async () => {
+        const cloud = server({ profile: { height: '170' } });
+        await open(cloud);
+        const archive = await readOnlineLocalArchive(scope);
+        await updateArchiveRecord(owner, () => ({ ...archive, fenceEpoch: 4 }));
+        cloud.transport.page.mockClear();
+        expect(await reuse(cloud)).toMatchObject({ kind: 'ready', snapshot: { revision: 7, data: { profile: { height: '170' } } } });
+        expect(cloud.transport.page).toHaveBeenCalled();
+        expect((await readOnlineLocalArchive(scope)).fenceEpoch).toBe(5);
+    });
+
+    it('still scans on ordinary opening even if the local archive already matches the head', async () => {
+        const cloud = server({ profile: { height: '170' } });
+        await open(cloud);
+        cloud.transport.page.mockClear();
+        expect(await open(cloud)).toMatchObject({ kind: 'ready', snapshot: { revision: 7 } });
+        expect(cloud.transport.page).toHaveBeenCalled();
     });
 });
 

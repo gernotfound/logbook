@@ -342,9 +342,12 @@ export async function withKindeReplicaDevices<T>(
             for await (const chunk of incoming) body += chunk;
             const isFirst = headers.get('x-logbook-fixture-profile') === 'first';
             headers.delete('x-logbook-fixture-profile');
-            if (isFirst && url.pathname === '/v1/sync/online/page') {
-                // Interleave only the first profile's reads. The callback can
-                // complete a real commit from the second profile meanwhile.
+            if (isFirst && (url.pathname === '/v1/sync/online/page'
+                || url.pathname === '/v1/sync/online/status')) {
+                // Interleave only the first profile's reads. Ordinary save
+                // observes the head before any page; opening still reads pages.
+                // The callback can complete a real commit from the second
+                // profile meanwhile.
                 await beforeFirstReads.shift()?.();
             }
             const commit = isFirst && url.pathname === '/v1/sync/online/commit';
