@@ -6,15 +6,21 @@ const UID = /^k_[A-Za-z0-9_-]{43}$/;
 const LEASE_MS = 60_000;
 const RETRYABLE_OUTCOMES = new Set([
   'blocked', 'contended', 'health-pending', 'provider-pending', 'provider-unconfirmed',
-  'provider-reconciliation-required', 'application-complete',
+  'provider-reconciliation-required', 'application-complete', 'invalid-intent',
 ]);
+const MAX_FAILURES = 7;
+const RETRY_CAP_MS = 60 * 60_000;
+// Only a signed event or an operator order can close this state. Every check
+// costs a metered Kinde token, so an old one is looked up a few times a day.
+const RECONCILIATION_RETRY_CAP_MS = 6 * 60 * 60_000;
 
 // A failed owner moves behind other owners without a hot retry after the
 // cursor wraps. Only a live sweep lease may change retry state. The server
 // clock and bounded exponent also prevent a worker clock from extending it.
+// Returns the consecutive failures of this owner, 0 when it is not failing.
 async function updateOwnerRetry(db, uid, result, lease) {
   if (uid === null || result.outcome === 'idle' || result.outcome === 'already-recorded'
-    || result.outcome === 'deferred') return;
+    || result.outcome === 'deferred') return 0;
   const primary = db.withSession('first-primary');
   const scope = [uid, lease.lease_epoch, lease.lease_token];
   if (RETRYABLE_OUTCOMES.has(result.outcome)) {
@@ -32,15 +38,16 @@ async function updateOwnerRetry(db, uid, result, lease) {
       ON CONFLICT(uid) DO UPDATE SET
         failure_count = MIN(7, failure_count + 1),
         retry_after_ms = ${D1_NOW_MS} +
-          CASE WHEN failure_count >= 6 THEN 3600000 ELSE 60000 * (1 << failure_count) END
+          CASE WHEN failure_count >= 6 THEN ? ELSE 60000 * (1 << failure_count) END
       RETURNING uid, failure_count, retry_after_ms
-    `).bind(...scope).first();
+    `).bind(...scope, result.outcome === 'provider-reconciliation-required'
+      ? RECONCILIATION_RETRY_CAP_MS : RETRY_CAP_MS).first();
     if (retry?.uid !== uid || !Number.isSafeInteger(retry.failure_count)
-      || retry.failure_count < 1 || retry.failure_count > 7
+      || retry.failure_count < 1 || retry.failure_count > MAX_FAILURES
       || !Number.isSafeInteger(retry.retry_after_ms) || retry.retry_after_ms <= 0) {
       throw new Error('kinde-erasure-retry-unavailable');
     }
-    return;
+    return retry.failure_count;
   }
   if (!['accepted', 'progress', 'provider-acknowledged', 'complete'].includes(result.outcome)) {
     throw new Error('kinde-erasure-retry-unavailable');
@@ -56,6 +63,7 @@ async function updateOwnerRetry(db, uid, result, lease) {
   if (cleared?.success !== true || ![0, 1].includes(cleared.meta?.changes)) {
     throw new Error('kinde-erasure-retry-unavailable');
   }
+  return 0;
 }
 
 function newLeaseToken() {
@@ -101,7 +109,7 @@ export async function runKindeAccountErasureSweepTick(db, recoveryDb, expectedRe
   // not. The dispatcher intentionally absorbs owner errors, so the sweep
   // must independently recheck the captured global generation.
   await readOpenRecoveryGeneration(recoveryDb, generation);
-  await updateOwnerRetry(db, step.nextCursor, step.result, lease);
+  const failures = await updateOwnerRetry(db, step.nextCursor, step.result, lease);
 
   let writeProven = false;
   try {
@@ -122,6 +130,12 @@ export async function runKindeAccountErasureSweepTick(db, recoveryDb, expectedRe
   await readOpenRecoveryGeneration(recoveryDb, generation);
   if (current?.lease_epoch === lease.lease_epoch && current.lease_token === token
     && current.lease_until_ms === 0 && current.cursor_uid === step.nextCursor) {
+    // The sweep already moved on. Fail this invocation, which Cloudflare shows
+    // among the cron events, when only an operator can resolve the owner.
+    if (step.result.outcome === 'invalid-intent'
+      || (step.result.outcome === 'provider-reconciliation-required' && failures >= MAX_FAILURES)) {
+      throw new Error('kinde-erasure-operator-required');
+    }
     return { outcome: 'checkpointed', result: step.result };
   }
   if (!writeProven) throw new Error('kinde-erasure-scheduler-unavailable');

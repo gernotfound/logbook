@@ -8,6 +8,29 @@ import { acceptKindeAccountErasure, recordKindeAccountErasureIntent } from '../.
 import { requireIndependentAccountAccess } from '../../cloudflare/recovery/account-erasure-denials.mjs';
 import { issuer, subject, d1For, deletionAttemptFixture, deletionRequestProof, openRecoveryFixture, controlSchedulerClock } from './cf06-kinde-erasure-fixture.mjs';
 
+const HISTORICAL_UID = index => 'k_' + '-'.repeat(39) + String(index).padStart(4, '0');
+
+/** Owners that only a past or damaged database could hold: the real fences
+ * refuse them, so they are written with the triggers of the table removed. */
+function insertHistoricalIntents(sqlite, count, { eligibleAtMs, completed }) {
+  const triggers = sqlite.prepare(`SELECT name, sql FROM sqlite_schema WHERE type = 'trigger'
+    AND tbl_name IN ('kinde_account_erasure_intents', 'kinde_account_erasure_completions')`).all();
+  for (const { name } of triggers) sqlite.exec('DROP TRIGGER ' + name);
+  sqlite.exec('PRAGMA foreign_keys = OFF');
+  const recordedAtMs = Date.UTC(2020, 0, 1);
+  for (let index = 0; index < count; index += 1) {
+    const uid = HISTORICAL_UID(index);
+    sqlite.prepare(`INSERT INTO kinde_account_erasure_intents (uid, auth_epoch, receipt_hash, confirmed_at_ms,
+      inactivity_generation, inactivity_recorded_at_ms, inactivity_eligible_at_ms) VALUES (?, 1, ?, ?, 1, ?, ?)`)
+      .run(uid, index.toString(16).padStart(64, '0'), eligibleAtMs, recordedAtMs, eligibleAtMs);
+    if (completed) {
+      sqlite.prepare('INSERT INTO kinde_account_erasure_completions VALUES (?, 1, 1, ?)').run(uid, 'a'.repeat(64));
+    }
+  }
+  for (const { sql } of triggers) sqlite.exec(sql);
+  sqlite.exec('PRAGMA foreign_keys = ON');
+}
+
 export function registerSweepResilienceTests() {
   void test('a blocked intent does not starve the next owner and a new sweep retries it', async (t) => {
     const { db, sqlite, attempt, identity, write } = await deletionAttemptFixture(t);
@@ -277,6 +300,83 @@ export function registerSweepResilienceTests() {
     });
     assert.throws(() => sqlite.exec('DELETE FROM kinde_account_erasure_scheduler'), /scheduler-immutable/);
     assert.throws(() => sqlite.exec("UPDATE kinde_account_erasure_scheduler SET cursor_uid=NULL"), /scheduler-fenced/);
+  });
+
+  void test('an unreadable intent fails its invocation visibly but never stops the following owner', async (t) => {
+    const { db, sqlite, attempt, identity, write } = await deletionAttemptFixture(t);
+    const recovery = openRecoveryFixture(t);
+    await write(db, identity);
+    assert.ok(await recordKindeAccountErasureIntent(db, deletionRequestProof(attempt)));
+    // Allowed by the SQL CHECK, but not the date computed from the evidence.
+    insertHistoricalIntents(sqlite, 1, { eligibleAtMs: Date.UTC(2024, 0, 1), completed: false });
+    await assert.rejects(runKindeAccountErasureSweepTick(db, recovery.db, 2), /kinde-erasure-operator-required/);
+    assert.equal(sqlite.prepare('SELECT cursor_uid FROM kinde_account_erasure_scheduler').get().cursor_uid, HISTORICAL_UID(0));
+    assert.deepEqual(await runKindeAccountErasureSweepTick(db, recovery.db, 2), {
+      outcome: 'checkpointed', result: { outcome: 'accepted' },
+    });
+    assert.equal(sqlite.prepare('SELECT failure_count FROM kinde_account_erasure_retries WHERE uid=?')
+      .get(HISTORICAL_UID(0)).failure_count, 1);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_requests').get().n, 1);
+    assert.equal(recovery.sqlite.prepare('SELECT COUNT(*) AS n FROM recovery_account_erasure_denials').get().n, 1);
+  });
+
+  void test('a long terminal history delays a new erasure by a few bounded ticks only', async (t) => {
+    const { db, sqlite, attempt, identity, write } = await deletionAttemptFixture(t);
+    const recovery = openRecoveryFixture(t);
+    await write(db, identity);
+    assert.ok(await recordKindeAccountErasureIntent(db, deletionRequestProof(attempt)));
+    insertHistoricalIntents(sqlite, 120, { eligibleAtMs: Date.UTC(2024, 0, 1), completed: true });
+    const outcomes = [];
+    for (let tick = 0; tick < 3; tick += 1) {
+      outcomes.push((await runKindeAccountErasureSweepTick(db, recovery.db, 2)).result.outcome);
+    }
+    assert.deepEqual(outcomes, ['already-recorded', 'already-recorded', 'accepted']);
+    assert.equal(sqlite.prepare('SELECT status FROM auth_principals WHERE uid=?').get(identity.uid).status, 'disabled');
+  });
+
+  void test('an unproven provider absence is looked up rarely and becomes a visible failure for the operator', async (t) => {
+    const { db, sqlite, attempt, identity, write, codec } = await deletionAttemptFixture(t);
+    const recovery = openRecoveryFixture(t);
+    const advance = controlSchedulerClock(t, sqlite);
+    await write(db, identity);
+    const intent = await recordKindeAccountErasureIntent(db, deletionRequestProof(attempt));
+    assert.equal(await acceptKindeAccountErasure(db, recovery.db, intent), true);
+    let present = true;
+    let tokens = 0;
+    const dependencies = {
+      issuer, codec, async accessToken() { tokens += 1; return 'synthetic.worker.token'; },
+      async fetchImpl(request) {
+        if (request.method === 'DELETE') {
+          present = false;
+          throw new Error('synthetic DELETE reply lost');
+        }
+        return Response.json({ code: 'OK', message: 'Synthetic lookup', users: present ? [{ id: subject }] : [] });
+      },
+    };
+    const tick = () => runKindeAccountErasureSweepTick(db, recovery.db, 2, dependencies);
+    const retry = sqlite.prepare('SELECT failure_count, retry_after_ms FROM kinde_account_erasure_retries WHERE uid=?');
+    assert.equal((await tick()).result.outcome, 'progress');
+    assert.equal((await tick()).result.outcome, 'idle');
+    assert.equal((await tick()).result.outcome, 'provider-unconfirmed');
+    for (let failures = 2; failures <= 6; failures += 1) {
+      advance(3_600_000);
+      assert.equal((await tick()).result.outcome, 'idle');
+      assert.equal((await tick()).result.outcome, 'provider-reconciliation-required');
+      assert.equal(retry.get(identity.uid).failure_count, failures);
+    }
+    advance(3_600_000);
+    assert.equal((await tick()).result.outcome, 'idle');
+    await assert.rejects(tick(), /kinde-erasure-operator-required/);
+    const minted = tokens;
+    assert.equal((await tick()).result.outcome, 'idle');
+    advance(21_599_000);
+    assert.equal((await tick()).result.outcome, 'deferred');
+    assert.equal(tokens, minted, 'a deferred owner mints no Management token');
+    assert.equal((await tick()).result.outcome, 'idle');
+    advance(1000);
+    await assert.rejects(tick(), /kinde-erasure-operator-required/);
+    assert.equal(tokens, minted + 1);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM kinde_account_erasure_completions').get().n, 0);
   });
 }
 

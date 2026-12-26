@@ -72,20 +72,24 @@ export async function handleKindeManualDeletion(request, env, flow) {
     }
     const result = await confirmKindeManualErasure(env.DB, env.RECOVERY_DB,
       flow.complete, request, generation);
-    if (result.outcome !== 'accepted') return unavailable(result.outcome === 'reauthentication-rejected' ? 403 : 503);
+    const accepted = result.outcome === 'accepted';
+    if (!accepted && result.outcome !== 'pending') return unavailable(result.outcome === 'reauthentication-rejected' ? 403 : 503);
     const headers = new Headers({ 'Content-Type': 'text/plain; charset=utf-8',
       'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow' });
     headers.append('Set-Cookie', '__Host-logbook_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
     headers.append('Set-Cookie', '__Host-logbook_csrf=; Path=/; Secure; SameSite=Lax; Max-Age=0');
     headers.append('Set-Cookie', '__Host-logbook_delete_oauth=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
-    const message = 'Richiesta di cancellazione account acquisita. La cancellazione dei dati e dell’identità Kinde è ancora in elaborazione.';
+    const status = accepted ? 200 : 202;
+    const message = accepted
+      ? 'Richiesta di cancellazione account acquisita. La cancellazione dei dati e dell’identità Kinde è ancora in elaborazione.'
+      : 'Richiesta di cancellazione account registrata. Non serve ripeterla: la presa in carico e la cancellazione dei dati e dell’identità Kinde proseguiranno automaticamente.';
     if (request.headers.get('accept')?.split(',').some(value => value.split(';', 1)[0].trim() === 'text/html')) {
       headers.set('Content-Type', 'text/html; charset=utf-8');
       headers.set('Content-Security-Policy', "default-src 'none'; base-uri 'none'; frame-ancestors 'none'");
       return new Response(`<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cancellazione account TheLogBook</title><main><h1>Cancellazione account</h1><p>${message}</p><a href="/">Torna a TheLogBook per verificare la ricevuta</a></main></html>`,
-        { status: 200, headers });
+        { status, headers });
     }
-    return new Response(message, { status: 200, headers });
+    return new Response(message, { status, headers });
   } catch { return unavailable(); }
 }
