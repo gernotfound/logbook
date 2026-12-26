@@ -854,6 +854,7 @@
 }
 
 .session-rotation-picker select {
+  background-image: none;
   width: 100%;
   min-height: 2.75rem;
   margin: 0;
