@@ -1,4 +1,5 @@
-/* Keep the original cascade order; TrainingView imports only this entrypoint. */
+/* Later sheets refine earlier ones. Guest and account import only this entrypoint:
+   importing single sheets would duplicate them in the build and lose this order. */
 @import './training-overview.css';
 @import './training-history.css';
 @import './training-exercises.css';

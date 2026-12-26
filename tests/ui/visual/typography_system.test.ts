@@ -14,7 +14,6 @@ const TOKEN_NAMES = [
   '--font-size-brand-title',
   '--font-size-display-sm',
   '--font-size-display-md',
-  '--font-size-display-xl',
   '--font-size-display-2xl',
   '--font-size-timer',
 ] as const;

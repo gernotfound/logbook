@@ -73,7 +73,6 @@
   --font-size-brand-title: 2.25rem; /* 36px: titolo del marchio nelle schermate di accesso */
   --font-size-display-sm: 1.25rem; /* 20px: dati in evidenza */
   --font-size-display-md: 1.5rem;  /* 24px: dati/display */
-  --font-size-display-xl: 1.75rem; /* 28px: dati/display */
   --font-size-display-2xl: 2rem;   /* 32px: dati/display */
   --font-size-timer: 2.25rem;      /* 36px: timer */
   --sticky-top: env(safe-area-inset-top, 0px);

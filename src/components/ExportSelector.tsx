@@ -1,5 +1,5 @@
 import { memo, useMemo, useState } from 'react';
-import Fuse from 'fuse.js';
+import Fuse from 'fuse.js/basic';
 
 export type ExportSelection = 'all' | 'none' | string[];
 

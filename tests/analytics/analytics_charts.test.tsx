@@ -1,5 +1,4 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { Chart as ChartJS } from 'chart.js';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import VolumeCaloriesCorrelationChart from '../../src/components/analytics/VolumeCaloriesCorrelationChart';
@@ -16,8 +15,13 @@ const day = (date: string, kcal: number): [string, NutritionDay] => [date, { dat
 
 const noVolume = 'Nessun dato di allenamento nelle settimane selezionate.';
 const noCorrelation = 'Dati insufficienti per calcolare la correlazione.';
-const chart = () => ChartJS.getChart(screen.getByRole<HTMLCanvasElement>('img'))!;
-const plotted = (dataset = 0) => chart().data.datasets[dataset].data.map(Number);
+const marks = (shape: 'rect' | 'circle') => [...document.querySelectorAll<SVGElement>(`svg[role="img"] ${shape}`)];
+const plotted = () => marks('rect').map(mark => Number(mark.dataset.value));
+/** Centre of a drawn bar, in the coordinates a tap would have. */
+const centreOf = (bar: SVGElement) => {
+    const value = (name: string) => Number(bar.getAttribute(name));
+    return { clientX: value('x') + value('width') / 2, clientY: value('y') + value('height') / 2 };
+};
 const total = (values: number[]) => values.reduce((sum, value) => sum + value, 0);
 
 describe('weekly volume chart', () => {
@@ -44,14 +48,12 @@ describe('weekly volume chart', () => {
         const onSelectWeek = vi.fn();
         render(<WeeklyVolumeChart history={history} library={library} userWeight={80} defaultWeeks={4} onSelectWeek={onSelectWeek} />);
         await waitFor(() => expect(plotted()).toHaveLength(4));
-        const tap = (elements: Array<{ index: number }>) => {
-            const onClick = chart().options.onClick as unknown as (event: object, elements: Array<{ index: number }>) => void;
-            onClick({}, elements);
-        };
-        tap([]);
-        tap([{ index: 99 }]);
+        const chart = screen.getByRole('img');
+        const bar = centreOf(marks('rect')[3]);
+        fireEvent.click(chart, { ...bar, clientX: 0 });
+        fireEvent.click(chart, centreOf(marks('rect')[1]));
         expect(onSelectWeek).not.toHaveBeenCalled();
-        tap([{ index: 3 }]);
+        fireEvent.click(chart, bar);
         expect(onSelectWeek).toHaveBeenCalledExactlyOnceWith(generateWeekIntervals(4).at(-1)!.weekStart);
     });
 
@@ -77,8 +79,9 @@ describe('volume and calories chart', () => {
         render(<VolumeCaloriesCorrelationChart history={history} nutrition={nutrition} library={library} userWeight={80} defaultWeeks={8} />);
         for (const weeks of [8, 4, 24, 12]) {
             fireEvent.click(screen.getByRole('button', { name: weeks + ' sett' }));
-            await waitFor(() => expect(chart().data.labels).toHaveLength(weeks));
+            await waitFor(() => expect(plotted()).toHaveLength(weeks));
         }
+        expect(marks('circle').map(mark => Number(mark.dataset.value))).toEqual([2000, 2500, 3000]);
         expect(await screen.findByText(/r = \+1,00/)).toBeDefined();
         expect(screen.getByText(/Associazione positiva forte/)).toBeDefined();
     });

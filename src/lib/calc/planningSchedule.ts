@@ -1,4 +1,4 @@
-import { format, isValid, parseISO, addDays } from 'date-fns';
+import { lightFormat as format, isValid, parseISO, addDays } from 'date-fns';
 import { getCycleVolumeFrequencies, isBoundedCycleCount, MAX_CALCULATED_CYCLE_WEEKS, MAX_CYCLE_SESSIONS_PER_WEEK } from './cycleLimits';
 import { calculateCycleTimeline } from './planningTimeline';
 import type { TrainingCycle, WorkoutRoutine, WorkoutSession } from '../../types';

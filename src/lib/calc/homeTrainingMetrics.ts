@@ -1,4 +1,4 @@
-import { format, subDays } from 'date-fns';
+import { lightFormat as format, subDays } from 'date-fns';
 import { GROUP_MAP } from '../constants/muscles';
 import { getLocalDateString } from '../utils/date';
 import type { Exercise, WorkoutSession } from '../../types';

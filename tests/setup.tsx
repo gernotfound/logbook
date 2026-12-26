@@ -207,40 +207,6 @@ export const emptyUserData: UserData = {
   catalogOverrides: { exercises: {}, foods: {}, hiddenExerciseIds: [], hiddenFoodIds: [] }
 };
 
-// Mock HTMLCanvasElement context for Chart.js
-HTMLCanvasElement.prototype.getContext = vi.fn().mockImplementation(function (this: any) { return { canvas: this,
-  fillRect: vi.fn(),
-  clearRect: vi.fn(),
-  getImageData: vi.fn(() => ({ data: new Array(4) })),
-  putImageData: vi.fn(),
-  createImageData: vi.fn(),
-  setTransform: vi.fn(),
-  resetTransform: vi.fn(),
-  drawFocusIfNeeded: vi.fn(),
-  createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
-  createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
-  beginPath: vi.fn(),
-  fill: vi.fn(),
-  stroke: vi.fn(),
-  arc: vi.fn(),
-  arcTo: vi.fn(),
-  scale: vi.fn(),
-  measureText: vi.fn(() => ({ width: 0 })),
-  transform: vi.fn(),
-  rect: vi.fn(),
-  clip: vi.fn(),
-  save: vi.fn(),
-  restore: vi.fn(),
-  translate: vi.fn(),
-  rotate: vi.fn(),
-  moveTo: vi.fn(),
-  lineTo: vi.fn(),
-  closePath: vi.fn(),
-  strokeRect: vi.fn(),
-  strokeText: vi.fn(),
-  fillText: vi.fn(),
-}; }) as any;
-
 // Mock idb-keyval
 export const idbStore: Record<string, any> = {};
 // The shared object store orders overlapping readonly/readwrite transactions

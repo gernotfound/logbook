@@ -44,6 +44,8 @@ La navigazione conserva la sezione e le sottosezioni coerenti con il percorso ut
 - Significati: `--success-color`, `--warning-color`, `--danger-color`, con il fondo `*-soft`.
 - Grafici e mappa: `--chart-*` e `--muscle-*`.
 
+I grafici usano il solo componente `src/components/UI/DataChart.tsx`, che disegna SVG con i token del tema. **SHOULD:** estenderlo prima di aggiungere una libreria di grafici.
+
 La scelta `system | light | dark` è una preferenza del dispositivo salvata best-effort nella sola chiave `logbook:appearance:v1`. `index.html` carica `public/appearance.js` e `public/appearance.css` prima del bundle React: lo script imposta il tema e il CSS colora la pagina già al primo disegno.
 La splash di caricamento segue il tema risolto ed è esclusivamente in bianco e nero: in tema scuro usa sfondo nero, mascotte e scritta bianche; in tema chiaro usa sfondo bianco, mascotte e scritta nere, senza riquadri cromatici attorno all'SVG. Il titolo di caricamento è intenzionalmente “CARICAMENT” in maiuscolo grassetto, seguito da uno spinner circolare che rappresenta la O finale; lo spinner ruota senza pulsazioni o bagliori e diventa una O ferma con le preferenze di movimento ridotto.
 Il markup bootstrap di `index.html` e gli stati React bloccanti/lazy usano le stesse classi `brand-loading-screen*` definite in `public/appearance.css`; il componente React canonico è `src/components/UI/BrandLoadingScreen.tsx`.

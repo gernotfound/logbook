@@ -1,4 +1,4 @@
-import Fuse from 'fuse.js';
+import Fuse from 'fuse.js/basic';
 import { MUSCLES } from '../constants/muscles';
 import { normalizeStem } from './searchNormalization';
 import { getDetailedMuscleCategory } from './planningVolume';

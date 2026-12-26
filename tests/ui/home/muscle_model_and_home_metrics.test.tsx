@@ -170,8 +170,7 @@ describe('Muscle presentation and home metrics', () => {
 
       expect(hookResult.loading).toBe(false);
       expect(hookResult.weightPeriod).toBe('7d');
-      expect(hookResult.chartData.datasets[0].pointBackgroundColor).toBeUndefined();
-      expect(hookResult.chartData.datasets[0].fill).toBeUndefined();
+      expect(Object.keys(hookResult.chartData)).toEqual(['labels', 'values']);
       expect(hookResult.chartData.labels.length).toBe(7);
 
       // Change period to 30d

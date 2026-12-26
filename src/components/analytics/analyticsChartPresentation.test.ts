@@ -9,10 +9,9 @@ describe('shared analytics chart labels', () => {
     expect(formatWeeklyVolumeTooltip(250)).toBe('Volume: 250 kg (0,25 t)');
   });
 
-  it('keeps week-range titles and the Chart.js fallback label', () => {
-    expect(formatWeekIntervalTooltip({ weekStart: '2026-10-19', weekEnd: '2026-10-25' }, 'F'))
+  it('keeps week-range titles', () => {
+    expect(formatWeekIntervalTooltip({ weekStart: '2026-10-19', weekEnd: '2026-10-25' }))
       .toBe('Settimana 2026-10-19 - 2026-10-25');
-    expect(formatWeekIntervalTooltip(undefined, 'F')).toBe('F');
   });
 
   it('preserves the kg-to-ton axis threshold', () => {

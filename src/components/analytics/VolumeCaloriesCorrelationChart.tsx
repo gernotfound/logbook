@@ -1,38 +1,11 @@
-import { useState, useMemo, useEffect } from 'react';
-import { Chart } from 'react-chartjs-2';
-import {
-  Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  PointElement,
-  LineElement,
-  Title,
-  Tooltip,
-  Legend,
-  Filler,
-  type ChartData,
-  type ChartOptions,
-} from 'chart.js';
+import { useState, useEffect } from 'react';
 import { ChartNoAxesCombined } from 'lucide-react';
-import { useChartAppearance } from '../../hooks/useChartAppearance';
+import DataChart from '../UI/DataChart';
 import { useAnalyticsWorker } from '../../hooks/useAnalyticsWorker';
 import { ANALYTICS_WEEK_PERIOD_OPTIONS, formatWeeklyVolumeTooltip, formatWeekIntervalTooltip, formatVolumeAxisTick } from './analyticsChartPresentation';
 import type { WorkoutSession, NutritionDay, Exercise } from '../../types';
 import type { VolumeCaloriesPoint, VolumeCaloriesCorrelationStats } from '../../lib/calc/analytics';
 import { formatDecimal } from '../../lib/utils/displayText';
-
-ChartJS.register(
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  PointElement,
-  LineElement,
-  Title,
-  Tooltip,
-  Legend,
-  Filler
-);
 
 export interface VolumeCaloriesCorrelationChartProps {
   isActive?: boolean;
@@ -57,7 +30,6 @@ export default function VolumeCaloriesCorrelationChart({
   userWeight = 80,
   defaultWeeks = 8
 }: VolumeCaloriesCorrelationChartProps) {
-  const { colors, reducedMotion } = useChartAppearance();
   const [selectedWeeks, setSelectedWeeks] = useState<number>(defaultWeeks);
   const [isCalculating, setIsCalculating] = useState(true);
   const [calcError, setCalcError] = useState(false);
@@ -101,137 +73,6 @@ export default function VolumeCaloriesCorrelationChart({
 
   const { points, stats } = calcResult;
 
-  const chartData = useMemo<ChartData<'bar' | 'line', (number | null)[]>>(() => {
-    return {
-      labels: points.map(p => p.label),
-      datasets: [
-        {
-          type: 'bar' as const,
-          label: 'Volume di allenamento (kg)',
-          data: points.map(p => p.volumeKg),
-          yAxisID: 'yVolume',
-          backgroundColor: colors.bar,
-          hoverBackgroundColor: colors.bar,
-          borderColor: colors.bar,
-          borderWidth: 1.5,
-          borderRadius: 0,
-          borderSkipped: false,
-          order: 2
-        },
-        {
-          type: 'line' as const,
-          label: 'Calorie medie giornaliere (kcal)',
-          data: points.map(p => (p.avgDailyKcal > 0 ? p.avgDailyKcal : null)),
-          yAxisID: 'yCalories',
-          borderColor: colors.line,
-          backgroundColor: colors.line,
-          borderWidth: 2.5,
-          pointRadius: 4,
-          pointHoverRadius: 6,
-          pointBackgroundColor: colors.surface,
-          pointBorderColor: colors.line,
-          pointBorderWidth: 2,
-          pointHoverBackgroundColor: colors.surface,
-          pointHoverBorderColor: colors.line,
-          pointHoverBorderWidth: 3,
-          tension: 0.35,
-          spanGaps: true,
-          fill: false,
-          order: 1
-        }
-      ]
-    };
-  }, [points, colors]);
-
-  const chartOptions = useMemo<ChartOptions<'bar' | 'line'>>(() => {
-    return {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: {
-        mode: 'index' as const,
-        intersect: false
-      },
-      animation: {
-        duration: reducedMotion ? 0 : 350,
-        easing: 'easeOutQuart' as const
-      },
-      plugins: {
-        legend: {
-          display: true,
-          position: 'top' as const,
-          align: 'end' as const,
-          labels: {
-            color: colors.muted,
-            font: { size: 11, family: colors.font },
-            boxWidth: 12,
-            boxHeight: 12,
-            usePointStyle: true,
-            pointStyle: 'circle'
-          }
-        },
-        tooltip: {
-          backgroundColor: colors.surface,
-          titleColor: colors.text,
-          bodyColor: colors.text,
-          borderColor: colors.grid,
-          borderWidth: 1,
-          padding: 10,
-          cornerRadius: 8,
-          boxPadding: 4,
-          callbacks: {
-            title: items => {
-              if (!items || items.length === 0) return '';
-              return formatWeekIntervalTooltip(points[items[0].dataIndex], items[0].label);
-            },
-            label: ctx => {
-              const idx = ctx.dataIndex;
-              const p = points[idx];
-              if (ctx.dataset.yAxisID === 'yVolume') {
-                return formatWeeklyVolumeTooltip(ctx.parsed.y || 0, p?.workoutCount);
-              }
-              if (ctx.dataset.yAxisID === 'yCalories') {
-                const kcal = ctx.parsed.y || 0;
-                const logged = p ? ` (${p.loggedNutritionDays}/7 gg registrati)` : '';
-                return `Calorie medie: ${kcal.toLocaleString('it-IT')} kcal/giorno${logged}`;
-              }
-              return `${ctx.dataset.label}: ${ctx.formattedValue}`;
-            }
-          }
-        }
-      },
-      scales: {
-        yVolume: {
-          type: 'linear' as const,
-          position: 'left' as const,
-          beginAtZero: true,
-          grid: { color: colors.grid },
-          ticks: {
-            color: colors.muted,
-            font: { size: 11, family: colors.font },
-            callback: val => {
-              return formatVolumeAxisTick(val);
-            }
-          }
-        },
-        yCalories: {
-          type: 'linear' as const,
-          position: 'right' as const,
-          beginAtZero: true,
-          grid: { drawOnChartArea: false },
-          ticks: {
-            color: colors.line,
-            font: { size: 11, family: colors.font },
-            callback: val => `${Number(val)} kcal`
-          }
-        },
-        x: {
-          grid: { display: false },
-          ticks: { color: colors.muted, font: { size: 11, family: colors.font } }
-        }
-      }
-    };
-  }, [points, colors, reducedMotion]);
-
   return (
     <section className="card analytics-card" id="volume-calories-correlation-card" aria-busy={isCalculating}>
       <div className="home-chart-header">
@@ -251,7 +92,28 @@ export default function VolumeCaloriesCorrelationChart({
       </div>
       {isCalculating && <div className="analytics-loading" role="status"><div className="spinner" />Aggiornamento grafico...</div>}
       <div className="home-chart-canvas">
-        {isCalculating ? null : calcError ? <div role="alert" className="home-chart-empty"><p>Impossibile aggiornare la correlazione volume e calorie. Riprova.</p></div> : stats.hasData ? <Chart type="bar" data={chartData} options={chartOptions} role="img" aria-label={`Volume e calorie nelle ultime ${selectedWeeks} settimane. ${stats.correlationInsight}`} /> : (
+        {isCalculating ? null : calcError ? <div role="alert" className="home-chart-empty"><p>Impossibile aggiornare la correlazione volume e calorie. Riprova.</p></div> : stats.hasData ? <DataChart
+          ariaLabel={`Volume e calorie nelle ultime ${selectedWeeks} settimane. ${stats.correlationInsight}`}
+          labels={points.map(p => p.label)}
+          titleOf={index => formatWeekIntervalTooltip(points[index])}
+          series={[{
+            kind: 'bar',
+            name: 'Volume di allenamento (kg)',
+            values: points.map(p => p.volumeKg),
+            color: 'var(--chart-bar)',
+            fromZero: true,
+            formatTick: formatVolumeAxisTick,
+            describe: index => formatWeeklyVolumeTooltip(points[index].volumeKg, points[index].workoutCount),
+          }, {
+            kind: 'line',
+            name: 'Calorie medie giornaliere (kcal)',
+            values: points.map(p => (p.avgDailyKcal > 0 ? p.avgDailyKcal : null)),
+            color: 'var(--chart-line)',
+            fromZero: true,
+            formatTick: value => `${value} kcal`,
+            describe: index => `Calorie medie: ${points[index].avgDailyKcal.toLocaleString('it-IT')} kcal/giorno (${points[index].loggedNutritionDays}/7 gg registrati)`,
+          }]}
+        /> : (
           <div className="home-chart-empty"><ChartNoAxesCombined size={32} aria-hidden="true" /><p>Dati insufficienti per calcolare la correlazione.</p><p className="text-sm">Registra allenamenti e pasti per visualizzare la relazione tra apporto energetico e carichi.</p></div>
         )}
       </div>

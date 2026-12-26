@@ -41,14 +41,14 @@ function startupClosure(assetsDir, entryName) {
 }
 
 /**
- * Production boundary: Chart.js must stay off the startup graph, and React
- * must live in a single vendor chunk so the PWA shell cannot initialize a
- * second dispatcher. Inspect hashed dist files, not the Vite config text.
+ * Production boundary: the Home charts must stay off the startup graph, and
+ * React must live in a single vendor chunk so the PWA shell cannot initialize
+ * a second dispatcher. Inspect hashed dist files, not the Vite config text.
  *
  * @param {string} distDir
  * @returns {string[]}
  */
-export function inspectChartjsStartupChunk(distDir) {
+export function inspectStartupChunks(distDir) {
   const failures = [];
   const assetsDir = join(distDir, 'assets');
   if (!existsSync(assetsDir)) {
@@ -58,7 +58,6 @@ export function inspectChartjsStartupChunk(distDir) {
 
   const files = listJs(assetsDir);
   const indexName = findExactlyOne(files, name => name.startsWith('index-'), failures, 'index');
-  const chartjsName = findExactlyOne(files, name => name.startsWith('chartjs-'), failures, 'chartjs');
   const vendorName = findExactlyOne(
     files,
     name => name.startsWith('vendor-') && !name.startsWith('vendor-zod-') && !name.startsWith('vendor-dates-'),
@@ -68,27 +67,13 @@ export function inspectChartjsStartupChunk(distDir) {
 
   const htmlPath = join(distDir, 'index.html');
   if (!existsSync(htmlPath)) failures.push('production index.html missing');
-  else if (readFileSync(htmlPath, 'utf8').includes('chartjs-')) {
-    failures.push('index.html must not reference the chartjs chunk at startup');
-  }
 
-  if (!indexName || !chartjsName || !vendorName) return failures;
+  if (!indexName || !vendorName) return failures;
 
-  const indexSource = readAsset(assetsDir, indexName);
-  const chartjsSource = readAsset(assetsDir, chartjsName);
   const vendorSource = readAsset(assetsDir, vendorName);
 
-  if (staticImports(indexSource).includes(chartjsName) || indexSource.includes(`./${chartjsName}`)) {
-    failures.push('index chunk must not statically import chartjs');
-  }
-  if (chartjsSource.includes(REACT_RUNTIME)) {
-    failures.push('chartjs chunk must not contain the React runtime');
-  }
   if (!vendorSource.includes(REACT_RUNTIME)) {
     failures.push('vendor chunk must contain the React runtime');
-  }
-  if (staticImports(vendorSource).includes(chartjsName) || vendorSource.includes(`./${chartjsName}`)) {
-    failures.push('vendor chunk must not import chartjs');
   }
 
   const reactChunks = files.filter(name => readAsset(assetsDir, name).includes(REACT_RUNTIME));
@@ -97,18 +82,10 @@ export function inspectChartjsStartupChunk(distDir) {
   }
 
   const startup = startupClosure(assetsDir, indexName);
-  if (startup.has(chartjsName)) {
-    failures.push('startup graph must not include the chartjs chunk');
-  }
 
   for (const prefix of LAZY_CHART_PREFIXES) {
     const chartName = findExactlyOne(files, name => name.startsWith(prefix), failures, prefix.slice(0, -1));
-    if (!chartName) continue;
-    const chartSource = readAsset(assetsDir, chartName);
-    if (!staticImports(chartSource).includes(chartjsName)) {
-      failures.push(`${chartName} must statically import chartjs when the lazy chart mounts`);
-    }
-    if (startup.has(chartName)) {
+    if (chartName && startup.has(chartName)) {
       failures.push(`${chartName} must stay off the startup graph`);
     }
   }

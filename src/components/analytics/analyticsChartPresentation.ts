@@ -6,13 +6,8 @@ export const ANALYTICS_WEEK_PERIOD_OPTIONS = [
   { id: 24, label: '24 sett' },
 ] as const;
 
-interface WeekRangeLabel {
-  weekStart: string;
-  weekEnd: string;
-}
-
-export function formatWeekIntervalTooltip(week: WeekRangeLabel | undefined, fallback: string): string {
-  return week ? `Settimana ${week.weekStart} - ${week.weekEnd}` : fallback;
+export function formatWeekIntervalTooltip(week: { weekStart: string; weekEnd: string }): string {
+  return `Settimana ${week.weekStart} - ${week.weekEnd}`;
 }
 
 export function formatWeeklyVolumeTooltip(volumeKg: number, workoutCount?: number): string {
@@ -26,7 +21,6 @@ export function formatWeeklyVolumeTooltip(volumeKg: number, workoutCount?: numbe
   return `Volume: ${volumeKg.toLocaleString('it-IT')} kg (${tons} t)${workouts}`;
 }
 
-export function formatVolumeAxisTick(value: unknown): string {
-  const numeric = Number(value);
+export function formatVolumeAxisTick(numeric: number): string {
   return numeric >= 1000 ? `${formatDecimal(numeric / 1000, 1, 1)} t` : `${numeric} kg`;
 }

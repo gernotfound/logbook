@@ -1,4 +1,4 @@
-import { format, isValid, parseISO, addDays, startOfDay, differenceInCalendarDays } from 'date-fns';
+import { lightFormat as format, isValid, parseISO, addDays, startOfDay, differenceInCalendarDays } from 'date-fns';
 import { isBoundedCycleCount, MAX_CALCULATED_CYCLE_WEEKS } from './cycleLimits';
 import type { TrainingCycle } from '../../types';
 import type { CycleTimelineInfo } from './planning';

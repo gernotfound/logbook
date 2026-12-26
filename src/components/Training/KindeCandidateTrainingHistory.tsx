@@ -7,8 +7,7 @@ import { WorkoutReportView } from './report/WorkoutReportView';
 import { hasStoredCatalogDraft, KindeDraftDiscarded } from '../../lib/auth/kindeCandidateCatalogDraft';
 import type { KindeHistoryWorkoutDraft } from '../../lib/auth/kindeCandidateHistoryWorkoutDraft';
 import { KindeHistoryWorkoutEditor } from './KindeHistoryWorkoutEditor';
-import './training-history.css';
-import './training-overview.css';
+import './training.css';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 

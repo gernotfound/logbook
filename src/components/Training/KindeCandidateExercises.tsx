@@ -10,7 +10,7 @@ import { useDialogStore } from '../../store/useDialogStore';
 import type { Exercise, WorkoutRoutine } from '../../types';
 import { ExerciseArchive } from './exercises/ExerciseArchive';
 import { KindeExerciseEditor } from './exercises/KindeExerciseEditor';
-import './training-exercises.css';
+import './training.css';
 
 const EMPTY_LIBRARY: readonly Exercise[] = [];
 const EMPTY_ROUTINES: readonly WorkoutRoutine[] = [];
