@@ -38,7 +38,7 @@ I sottofile **non sono caricati automaticamente** in tutti gli ambienti: aprirli
 | Account online-first | [Contratto P4](.agents/rules/account-online-sync.md) | P4 è l’unico protocollo degli account |
 | Storage, versioni, letture cloud, update/reload | [Storage e sync](.agents/rules/storage-and-sync.md) | Crash consistency, cifratura, bozze, account, consenso |
 | Vault device, chiavi cloud, ciphertext e provisioning | [Archivio e cifratura](.agents/rules/secure-storage.md) | Storage, account, consenso |
-| Workout/timer, editor, bozze e testimoni fra schede | [Bozze e stato device](.agents/rules/device-drafts.md) | Storage, cifratura, modello dati, consenso |
+| Workout/timer, editor, bozze fra schede | [Bozze e stato device](.agents/rules/device-drafts.md) | Storage, cifratura, modello dati, consenso |
 | Nuovi campi, Zod, root e shard mensili | [Modello dati](.agents/rules/data-model-and-zod.md) | Domain Operations, storage, backup |
 | Mutazioni business, reducer e compiler | [Domain Operations](.agents/rules/domain-operations.md) | Modello dati, crash consistency |
 | Backup JSON (solo export), import/export di condivisioni e CSV | [Portabilità](.agents/rules/backup-and-portability.md) | Storage, cifratura, bozze, consenso |

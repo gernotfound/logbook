@@ -1,9 +1,9 @@
 # Bozze, workout e stato device — TheLogBook
 
-**Quando leggere:** workout/timer, editor storico, input bufferizzati, bozze datate, testimoni e background/reload.
+**Quando leggere:** workout/timer, editor storico, input bufferizzati, bozze datate e background/reload.
 
-**Decisione PO 14/12:** per account, i testimoni di editing comprendono il permesso di connessione/readiness del [contratto storage](storage-and-sync.md#offline-e-riconnessione). Dopo una disconnessione osservata nessun nuovo valore, comando timer, autosave, tombstone di editor o flush business può usare il vecchio permesso. Conservare le bozze già cifrate; il tempo derivato da timestamp può trascorrere senza scrivere. Riapertura solo dopo nuova prova trusted e verifica della copia esatta, mai nuovo avvio o promozione automatica a seduta completata. I readback di recovery e la pulizia esatta conseguente a commit verificato restano distinti da nuovi intenti. Guest offline invariato. **Eccezione (PO 24/12):** la sessione di allenamento dell’account, descritta sotto.
-**Non inferire:** una copia condivisa o una doppia lettura non sono CAS atomico cross-tab; conservare le prove indipendenti.
+**Decisione PO 14/12:** per account, il permesso di editing comprende il permesso di connessione/readiness del [contratto storage](storage-and-sync.md#offline-e-riconnessione). Dopo una disconnessione osservata nessun nuovo valore, comando timer, autosave, pulizia di editor o flush business può usare il vecchio permesso. Conservare le bozze già cifrate; il tempo derivato da timestamp può trascorrere senza scrivere. Riapertura solo dopo nuova prova trusted e verifica della copia esatta, mai nuovo avvio o promozione automatica a seduta completata. I readback di recovery e la pulizia esatta conseguente a commit verificato restano distinti da nuovi intenti. Guest offline invariato. **Eccezione (PO 24/12):** la sessione di allenamento dell’account, descritta sotto.
+**Non inferire:** una doppia lettura non è un CAS atomico cross-tab; una copia illeggibile non è una bozza assente.
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
@@ -16,7 +16,7 @@ I salvataggi passano dal vault [cifrato](secure-storage.md) owner-scoped, anche 
 - **Ospite:** store Zustand, `workout`, `timer`, `draft:buffered:*`, `draft:pre-session:*`, `draft:post-session:*`, bozze datate ed editor storico con `history-editor-context`. `storageOwner()` restituisce sempre `guest`; i valori non portano una revisione di consenso account.
 - **Account:** ogni editor del realm Kinde apre il proprio record con Web Lock (`src/lib/sync/scopedDeviceRecord.ts`, `scopedDatedDraft.ts` e `src/lib/auth/kindeCandidate*Draft.ts`), legato a owner, chiave, revisione del consenso e tentativo di salvataggio. Non usa le chiavi `workout`, `timer` o `draft:buffered:*`.
 
-Fonti principali: `src/lib/sync/workoutRecoveryDraft.ts`, `bufferedDraftEpoch.ts`, `bufferedDraftWriterIntent.ts`, `datedDraftEpoch.ts`, `datedDraftWriterIntent.ts`; hook, componenti e test chiamanti vanno cercati per ogni intervento.
+Fonti principali: `src/lib/sync/workoutRecoveryDraft.ts`, `datedDraftRecord.ts`, `datedDraftStorage.ts`, `scopedDatedDraft.ts`, `src/hooks/useDatedDraft.ts`, `src/components/UI/BufferedInput.tsx`; hook, componenti e test chiamanti vanno cercati per ogni intervento.
 
 ## Mappa delle copie device e delle relative prove
 
@@ -24,12 +24,12 @@ Fonti principali: `src/lib/sync/workoutRecoveryDraft.ts`, `bufferedDraftEpoch.ts
 |---|---|---|
 | `workout` e `timer` dell'ospite | Owner e generazione ospite | Confronto con il workout osservato, storico e registro delle chiusure |
 | `draft:active-workout` dell'account | Owner, revisione consenso, ID seduta | Permesso locale, Web Lock e copia osservata; ricevuta o storico con lo stesso ID per liberarla |
-| `draft:buffered:*` e testimoni (ospite) | Owner, `workoutId`, `fieldId` e ID business di serie/segmento | Copia osservata, witness, sessione corrente; mai il solo indice DOM |
+| `draft:buffered:*` (ospite) | Owner, `workoutId`, `fieldId` e ID business di serie/segmento | Sessione corrente e copia leggibile; per il cleanup, copia ancora uguale alla propria; mai il solo indice DOM |
 | Bozze esercizi/routine e check-in | Owner, chiave completa, workout quando previsto, revisione | Origine Auth/consenso coerente fino al commit Domain Operations |
-| Bozze datate `draft:<kind>:<date>` | Owner, tipo, data, revisione della copia e, per l'account, del consenso | Immagine osservata e marker fra schede; nessuna adozione di una copia concorrente |
+| Bozze datate `draft:<kind>:<date>` | Owner, tipo, data, revisione della copia e, per l'account, del consenso | Copia leggibile; per il cleanup, copia ancora uguale alla propria; account anche Web Lock e copia osservata a ogni passo |
 | Editor storico, timer e recovery | Owner, contesto business e copie device pertinenti | Reload barrier, autenticità, confronto prima di sostituzione o rimozione |
 
-**MUST:** questa tabella orienta la ricerca, non sostituisce i guard di seguito. Owner e revisione non identificano da soli il workout; `localStorage` non offre CAS atomico cross-tab. In caso di ambiguità, conservare ciphertext e testimoni e bloccare replay o cleanup.
+**MUST:** questa tabella orienta la ricerca, non sostituisce i guard di seguito. Owner e revisione non identificano da soli il workout; `localStorage` non offre CAS atomico cross-tab. Una copia illeggibile si conserva e blocca replay e cleanup.
 
 ## Guest→Kinde: copie dispositivo fuori dallo snapshot (candidato CF-03, PR #1667)
 
@@ -39,39 +39,23 @@ Dal momento in cui esiste una prenotazione Kinde guest, `writeDeviceValue` nega 
 
 ## Bozze bufferizzate del workout
 
-**MUST (ospite):** gli editor bufferizzati della seduta sono montati soltanto nel percorso ospite e conservano il valore testuale dentro il record device cifrato. Restano obbligatori witness indipendenti, confronto della copia osservata, controllo di sessione ed esportazione esplicita delle prove di recupero.
+**MUST (ospite):** gli editor bufferizzati della seduta sono montati soltanto nel percorso ospite e conservano il valore testuale dentro il record device cifrato. Restano obbligatori il controllo di sessione e di workout, la lettura fail-closed e l'esportazione nel Backup JSON.
 
 ## Copia device della seduta ospite
 
 **MUST (CRITICAL):** `workout` contiene l'ultima seduta dell'ospite. Non sostituirla se differisce dal workout osservato, né interpretare byte illeggibili come assenza. Il bootstrap la ripristina soltanto se storico, `lastClosedWorkoutId` e `closedWorkoutIds` non provano che la seduta è già chiusa. Una chiave assente non prova l'assenza di dati in IndexedDB. `localStorage` non offre atomicità fra schede.
 
-## Testimoni e concorrenza degli input bufferizzati
+## Due schede aperte (ospite)
 
-**MUST (CRITICAL, testimoni indipendenti delle battute tra schede):** l'aggiornamento sincronico di un input bufferizzato owner-scoped con ID stabile registra **prima** della scrittura condivisa un testimone device-local protetto, con identificatore casuale per editor `draft:buffered-intent:<id>`, contenente owner, chiave canonica con workoutId e *ultimo* valore.
+**MUST (27/12/2026):** ogni campo bufferizzato e ogni form datato dell'ospite ha **una sola** bozza per chiave. Con due schede aperte vince l'ultima modifica: nessuna delle due si blocca, e riaprire l'app mostra l'ultimo testo scritto. Non reintrodurre copie per editor, catene di revisioni o conflitti da risolvere: bloccavano il modulo, o l'intera seduta, anche dopo la riapertura. L'utente non gestisce conflitti né file di recupero (PO 24/12/2026).
 
-Due editor/tab non usano la stessa chiave testimone anche quando si contendono la medesima chiave canonica; ogni editor aggiorna il proprio testimone solo dopo prova della copia precedente; dopo conferma parent e pulizia canonica riuscite può consumare soltanto la propria testimonianza o l'esatta testimonianza sorgente già verificata e confermata, mai una copia concorrente cambiata. Qualsiasi errore dopo il primo salvataggio indipendente lascia l'originale intatto; la copia canonica non può essere interpretata come unica prova.
-
-Al bootstrap del campo, leggere anche i testimoni nel namespace owner: se più testimonianze non compongono una sola catena causale verificata, oppure l'ultima copia non coincide con la bozza condivisa, **non** scegliere un vincitore arbitrario né ripubblicare dati; preservare tutte le copie e segnalare blocco/recupero esplicito. Una testimonianza unica, o una catena autentica e completa che termina con la copia condivisa, può essere recuperata; la pulizia delle copie esatte avviene solo dopo commit confermato.
-
-Se la copia sorgente viene così consumata mentre l'editor originario è ancora montato, il suo successivo *nuovo* input deve essere registrato prima sotto una nuova chiave casuale; solo il caso di chiave davvero assente autorizza questa rotazione, mai uno slot modificato/corrotto o un errore storage. La barriera sulla bozza canonica resta attiva e può rifiutare la pubblicazione dell'editor obsoleto, conservandone la nuova testimonianza per il recupero.
-
-Nessuna vista mostra o fa scegliere le copie indipendenti (PO 24/12/2026: l’utente non gestisce conflitti né file di recupero). Restano cifrate sul dispositivo e incluse nel Backup JSON; letture corrotte o concorrenti falliscono chiuse, lasciando intatti gli originali.
-
-**MUST:** la lettura dei testimoni e le anteprime esplicite ricontrollano inventario e contenuto delle copie **dopo** l'ultima rilettura autenticata; per le bozze datate account anche la revisione del consenso. Un cambio osservabile blocca il risultato e conserva le copie originali. Non è una transazione cross-tab né protegge contro interleaving invisibili.
-
-Il limite di 64 testimoni riguarda la singola chiave canonica, non l'intero owner. Metadati corrotti e storage illeggibile bloccano la lettura, perché non è dimostrabile che il testimone sia estraneo al campo.
-
-In ambiente senza Web Locks, le chiavi distinte non creano mutual exclusion per la vista canonica né per il commit business concorrente; garantiscono invece che due valori arrivati allo storage possano essere esportati senza affidarsi all'ultimo writer. I testimoni sono dati device-local di recupero, non Domain Operations, non una seconda replica automatica. La loro eliminazione ordinaria non anticipa una conferma effettiva del valore.
-
-**MUST (recovery con successione causale):** quando un nuovo editor recupera una testimonianza coerente e modifica il valore, scrive una chiave indipendente con riferimento alla revisione esatta della precedente; non prende possesso dello slot di un altro editor che potrebbe essere ancora montato. Al mount la sola eccezione alla regola dei più testimoni è una catena lineare integralmente verificata, con tutti i predecessori presenti e immutati e la copia canonica uguale all'ultima testimonianza. Più radici, ramificazioni, revisioni mutate, antenati assenti o copia canonica differente impongono conflitto fail-closed.
-
-Dopo conferma, pulire solo copie esatte appartenenti alla catena.
-
-**MUST (CRITICAL, concorrenza bozze bufferizzate):** ogni editor con identificativo stabile conserva l'immagine *esatta* della copia device letta al proprio mount o restituita dalla sua ultima scrittura riuscita. Le successive write, required-update capture, callback di flush business e cleanup dopo conferma verificano che il record corrente corrisponda a tale immagine: un editor obsoleto non può ricavare una nuova baseline leggendo l'ultima bozza di un'altra scheda e poi sovrascriverla o cancellarla. Il conflitto blocca il commit della bozza e segnala il problema preservando la copia corrente e l'input visibile.
-
-Un edit successivo dello stesso editor aggiorna la baseline solo dopo una write realmente riuscita; i campi non persistibili senza identificativo continuano ad avere il contratto preesistente e la protezione required-update. **Limite reale:** localStorage non espone compare-and-swap transazionale, quindi questa verifica protegge interleaving osservabili e cleanup obsoleti ma non costituisce mutua esclusione di due write simultanee di JavaScript realm diversi; per una garanzia forte di concorrenza cross-tab serve serializzazione/Web Locks o record di intenti indipendenti, con ulteriori verifiche di recovery.
-
-Non dichiarare risolte quelle gare simultanee dalla sola CI.
+- **Scrittura:** ogni battuta si scrive cifrata e in modo sincrono prima del commit business. Un errore di storage lascia il testo a schermo con un avviso, blocca salvataggio e reload e non tocca la copia precedente.
+- **Commit:** ogni scheda salva ciò che mostra. Un campo bufferizzato che ha soltanto caricato una bozza la consegna solo se è ancora uguale: se l'altra scheda l'ha cambiata, confermata o tolta, torna al valore salvato.
+- **Pulizia:** dopo il commit si rimuove la bozza solo se è ancora quella caricata o scritta dalla propria scheda; una bozza scritta dopo nell'altra resta.
+- **Nessuna riscrittura a vuoto:** rileggere, riaprire o chiamare il flush senza nuovo input non modifica la copia.
+- **Copia illeggibile:** ciphertext alterato, owner o versione sconosciuti bloccano il modulo e restano intatti; non sono mai una bozza vuota.
+- **Limite reale:** `localStorage` non ha un compare-and-swap: fra due scritture simultanee resta una sola delle due. È l'esito previsto.
+- Le vecchie chiavi `draft:buffered-intent:*` e `draft:dated-intent:*` non si leggono più. Restano cifrate, entrano nel Backup JSON e si eliminano con l'owner.
 
 ## Identità di workout, istanze, serie e segmenti
 
@@ -128,39 +112,19 @@ primo ciclo atomicamente se l'archivio resta vuoto.
 
 **MUST (CRITICAL, recupero check-in/fine allenamento, ospite):** le copie sincrone `draft:pre-session:<workoutId>` e `draft:post-session:<workoutId>` si usano soltanto per il workout del loro nome. Bootstrap dei componenti, edit, flush di update/reload, avvio, finalizzazione e cleanup verificano la sessione e la copia osservata prima di usarla o sostituirla; una copia illeggibile resta intatta. Nell'account le stesse fasi stanno in `draft:active-workout`. Una mutazione di business già durabile e la successiva pulizia device sono risultati distinti.
 
-**MUST (CRITICAL, bozze datate):** le bozze sincrone di misurazioni, sonno e attività (`draft:<kind>:<date>`) sono dati sanitari locali modificabili, non semplici preferenze. Una bozza autenticata nuova conserva owner e revisione consenso nello stesso record device cifrato dei valori. Una bozza account V2 senza `consentRevision`, anche nella prima generazione e anche se è un tombstone, non prova l'origine e viene rifiutata senza riscrivere o eliminare i byte; la mancanza del marker impedisce inoltre di creare nuove copie o tombstone account. Disaccordi di owner/epoch bloccano rendering, overwrite, pulizia e salvataggi attraverso la barriera `localPersistenceBlocked`, conservando la copia per l'export esplicito. Una nuova bozza valida con revisione corrente continua a funzionare. Le scritture guest e account usano il wrapper device datato V2 con identificatore casuale per ogni revisione; il guest non richiede il marker di consenso account. V1 e copie non avvolte non sono importate nel formato corrente. Nessun reimport automatico di bozze da vecchie generazioni.
+**MUST (CRITICAL, bozze datate):** le bozze sincrone di misurazioni, sonno e attività (`draft:<kind>:<date>`) sono dati sanitari locali modificabili, non semplici preferenze. Una bozza autenticata nuova conserva owner e revisione consenso nello stesso record device cifrato dei valori. Una bozza account V2 senza `consentRevision`, anche nella prima generazione e anche se è un marker di cancellazione, non prova l'origine e viene rifiutata senza riscrivere o eliminare i byte; la mancanza del marker impedisce inoltre di creare nuove copie account. Disaccordi di owner/epoch bloccano rendering, overwrite, pulizia e salvataggi attraverso la barriera `localPersistenceBlocked`, conservando la copia per l'export esplicito. Una nuova bozza valida con revisione corrente continua a funzionare. Le scritture guest e account usano il wrapper device datato V2 con identificatore casuale per ogni revisione; il guest non richiede il marker di consenso account. V1 e copie non avvolte non sono importate nel formato corrente. Nessun reimport automatico di bozze da vecchie generazioni.
 
-## Concorrenza e recupero delle bozze datate
+## Bozze datate: consenso, pulizia e account
 
-**MUST (CRITICAL, concorrenza bozze datate):** i form di misurazioni, sonno e attività mantengono l'immagine esatta del record device vista all'apertura o restituita dall'ultima propria scrittura riuscita, senza reimpostare la baseline sui rerender. Modifica successiva, preflight prima del commit business, flush di update/reload e pulizia dopo conferma verificano quella stessa immagine; un form obsoleto non può sovrascrivere, pubblicare o eliminare la bozza aggiornata da un'altra scheda. Il conflitto preserva il record corrente, blocca la persistenza e presenta un errore, richiedendo la riapertura per leggere il valore più recente.
+**MUST:** dopo un commit business confermato la bozza datata si rimuove. Un marker di cancellazione con `values:null`, scritto da versioni precedenti, si legge come nessuna bozza, anche se è di un'altra revisione di consenso; una bozza non vuota di una vecchia revisione account resta intatta e bloccata. Il Backup JSON legge le copie senza risolverle; quelle contenute in un Backup non sono importabili. Il vault attivo è richiesto anche per il guest, senza fallback plaintext.
 
-Le chiamate di compatibilità prive di baseline non sono prova di concorrenza: i consumer ordinari del form devono trasmettere il valore osservato. Dopo un commit business confermato, la pulizia non rimuove la chiave: conserva un *tombstone* cifrato owner-scoped con `values:null` e nuovo ID di revisione casuale, distinguendo la vecchia assenza dalla nuova assenza (ABA). Le cancellazioni confermate di epoche precedenti sono leggibili come vuote, senza riprodurre dati sanitari revocati; una bozza non vuota di una vecchia epoca rimane quarantinata.
-
-I marker persistono finché non viene eseguita una pulizia sicura dell'owner, partecipano al normale backup di recupero e non costituiscono copie dei valori già confermati. **Limite:** `localStorage` non possiede compare-and-swap atomico; il marker risolve ABA nei percorsi osservabili, ma due scritture davvero simultanee tra realm distinti restano un rischio e richiedono testimoni indipendenti o serializzazione prima di dichiarare garanzia completa. I controlli di owner/consenso e la conservazione dei dati di una generazione precedente restano obbligatori.
-
-**MUST (CRITICAL, lettura testimonianze datate):** la scelta delle copie correnti per una bozza richiede la stabilità dell'intero inventario owner-scoped, non soltanto delle testimonianze del campo selezionato. Dopo aver autenticato ogni testimonianza, verificare nuovamente appartenenza, contenuto di tutte le copie lette e revisione del consenso dell'owner, prima di restituire un candidato. Una modifica osservabile o un cambio di consenso blocca l'autorecovery, senza selezionare un vincitore né eliminare prove. La doppia lettura non offre atomicità tra schede e non dimostra assenza di ABA invisibili.
-
-**MUST (CRITICAL, provenienza testimonianze datate account):** le nuove copie `draft:dated-intent:*` di un account richiedono sempre una revisione di consenso positiva; il writer rifiuta scritture in assenza del marker corrente. Una testimonianza account senza `consentRevision` non viene adottata, aggiornata o cancellata automaticamente, neppure in epoch 1: resta intatta e inclusa solo nel backup originale. Per il campo richiesto l'assenza della revisione blocca l'autorecovery; una copia non marcata appartenente a un campo diverso non rende inutilizzabili le testimonianze valide del campo richiesto. Le copie guest continuano a non richiedere il consenso account.
-
-**MUST (CRITICAL, copie indipendenti delle bozze datate):** ogni editor montato di misurazioni, sonno o attività conserva l'ultima bozza completa, con una chiave device distinta `draft:dated-intent:<id-casuale>` associata a owner, `draftName` e revisione di consenso. L'intento va scritto **sincronamente prima** della chiave condivisa, attraverso lo stesso confine device cifrato AEAD owner-scoped, che richiede vault attivo; quota, ciphertext alterato, errore di chiave o revoca non sono assenza dati. Durante edit, salvataggio business, update/reload e cleanup si verifica che non compaiano altre intenzioni di editor non riconosciuti.
-
-La sola copia condivisa non prova di aver preservato tutti i concorrenti: interleaving simultanei possono sovrascriverla, ma i valori dei singoli editor rimangono nelle chiavi indipendenti. All'apertura sono riutilizzabili come provenienza soltanto una copia unica oppure una catena causale lineare integralmente verificata, il cui ultimo valore sia identico alla bozza canonica; non vengono mai promosse autonomamente al business state. Ogni successore conserva in una chiave distinta il riferimento alla revisione esatta dell'antenato.
-
-Radici indipendenti, diramazioni, revisioni modificate e antenati assenti producono un conflitto fail-closed e preservano le copie. Solo un commit business durabile permette di eliminare la copia esatta dell'editor e, dalla più recente all'originaria, le copie esatte della catena di provenienza autenticata; altre copie non si cancellano né si rietichettano.
-
-Se la fonte è stata confermata da un secondo editor ancora mentre l'originale era montato, il suo nuovo edit non può riutilizzare la vecchia chiave ormai consumata: deve acquisire prima una nuova testimonianza con ID casuale, esclusivamente se il precedente slot risulta strettamente assente, senza scambiare modifiche altrui o ciphertext illeggibile per assenza. Il confronto sulla copia canonica rimane obbligatorio e può bloccare il commit obsoleto preservando la nuova testimonianza.
-
-Il Backup JSON legge le copie senza risolverle; quelle contenute in un Backup non sono importabili. Il limite è 64 copie per campo per il preflight; superarlo blocca la promozione. Il guest usa lo stesso boundary cifrato con vault attivo; l'assenza del vault blocca le scritture correnti e non abilita fallback plaintext.
-
-La persistenza indipendente protegge contro la perdita di una copia nella race condivisa, ma non determina quale delle due versioni sia corretta e non rende atomiche le write `localStorage`. **MUST:** la sola lettura di una bozza già durevole non la rende dirty; una chiamata di flush senza input umano non deve creare una seconda testimonianza o riscrivere la copia canonica.
-
-Gli editor candidati di passi e cardio Kinde usano lo stesso formato datato V2 e la
-stessa catena di testimonianze. La sessione e il consenso verificati nel
-realm autorizzano una chiave limitata al lock della bozza e ai record
-delle testimonianze datate dell'owner. Il controllo di update e il commit
-IndexedDB ricontrollano sia la bozza sia la catena osservata. Un tentativo
+Gli editor di passi e cardio Kinde usano lo stesso formato datato V2, con la
+revisione di consenso. Un Web Lock esclusivo ammette un solo editor per bozza; la
+sessione e il consenso verificati nel realm autorizzano una chiave limitata a
+quel record. Lettura, scrittura, pulizia, controllo di update e commit IndexedDB
+verificano che il ciphertext sia l'ultimo osservato dall'editor. Un tentativo
 di commit marcato nel record cifrato richiede verifica prima di poter
-agire di nuovo. Un salvataggio confermato lascia il tombstone datato.
+agire di nuovo. Un salvataggio confermato rimuove la bozza.
 La bozza cardio è recuperabile per giorno e contiene l'identità della
 sessione osservata. Il Protocollo 4 mostra la sessione verificata quando
 la base della bozza è cambiata. Una sessione eliminata può essere seguita

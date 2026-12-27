@@ -2,6 +2,8 @@ import { expect, test, type Page } from '../fixtures';
 import { pauseStorageWrite } from '../storage-write-barrier';
 import { openGuestDataSettings, readGuestBackupCopies } from './guest-backup';
 
+const draftPrefix = 'logbook:v2:guest:sealed:draft:buffered';
+
 async function enterGuest(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Continua senza account' }).click();
@@ -13,52 +15,71 @@ async function enterGuest(page: Page) {
   await expect(page.locator('.guest-banner')).toBeVisible();
 }
 
-const bufferedCopies = (device: Record<string, string>) => Object.entries(device)
-  .filter(([name]) => name.startsWith('draft:buffered-intent:')).map(([, raw]) => JSON.parse(raw).value as string).sort();
+async function startSessionWithExercise(page: Page, exercise: string) {
+  await page.getByRole('button', { name: 'Allenamento', exact: true }).click();
+  await page.getByRole('tab', { name: 'Esercizi', exact: true }).click();
+  await page.getByRole('button', { name: 'Crea esercizio' }).click();
+  await page.locator('#exercise-name').fill(exercise);
+  await page.locator('#exercise-creation-form').getByRole('button', { name: 'Salva', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Crea esercizio' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Sessione', exact: true }).click();
+  await page.getByRole('button', { name: 'Allenamento libero' }).click();
+  await page.getByRole('button', { name: 'Salta check-in e inizia' }).click();
+  await expect(page.getByRole('button', { name: 'Termina allenamento' })).toBeVisible();
+  await page.getByPlaceholder('Cerca esercizio per nome...').fill(exercise);
+  await page.getByRole('option', { name: new RegExp(exercise) }).click();
+}
+
+const editors = {
+  note: { open: /nota per la prossima volta/, placeholder: 'Note per la prossima volta (dolori, feedback)...' },
+  setup: { open: /^Setup$/, placeholder: 'Es. altezza sedile abituale' },
+} as const;
+
+async function openField(page: Page, field: keyof typeof editors) {
+  await page.locator('.session-exercise-summary').click();
+  await expect(page.locator('.session-exercise-summary')).toHaveAttribute('aria-expanded', 'true');
+  const editor = page.getByPlaceholder(editors[field].placeholder);
+  // A saved note already opens its own panel.
+  if (!await editor.isVisible()) await page.getByRole('button', { name: editors[field].open }).click();
+  await expect(editor).toBeVisible();
+  return editor;
+}
+
+const guestArchive = (page: Page) => page.evaluate(() => new Promise<unknown>((resolve, reject) => {
+  const opening = indexedDB.open('keyval-store');
+  opening.onerror = () => reject(opening.error);
+  opening.onsuccess = () => {
+    const reading = opening.result.transaction('keyval').objectStore('keyval').get('logbook:v2:guest');
+    reading.onerror = () => reject(reading.error);
+    reading.onsuccess = () => { opening.result.close(); resolve(reading.result); };
+  };
+}));
+
+/** End the tab as the system does: without the last save made when a tab is hidden. */
+async function killTab(page: Page) {
+  await page.evaluate(() => window.addEventListener('visibilitychange', event => event.stopImmediatePropagation(), true));
+  await page.close();
+}
+
+const storedDrafts = (page: Page) => page.evaluate(prefix => Object.fromEntries(
+  Object.entries(localStorage).filter(([key]) => key.startsWith(prefix))
+), draftPrefix);
 
 for (const field of ['note', 'setup'] as const) {
   for (const interleaving of ['stale', 'collision'] as const) {
-    test(`two real guest tabs preserve encrypted ${field} edits after a ${interleaving} write and keep both in the backup`, async ({ page, context }) => {
+    test(`two real guest tabs keep the last ${field} edit and the session usable after a ${interleaving} write`, async ({ page, context }) => {
       await enterGuest(page);
-      await page.getByRole('button', { name: 'Allenamento', exact: true }).click();
-      await page.getByRole('tab', { name: 'Esercizi', exact: true }).click();
-      await page.getByRole('button', { name: 'Crea esercizio' }).click();
-      const exercise = 'Testimone browser isolato';
-      await page.locator('#exercise-name').fill(exercise);
-      await page.locator('#exercise-creation-form').getByRole('button', { name: 'Salva', exact: true }).click();
-      await expect(page.getByRole('button', { name: 'Crea esercizio' })).toBeVisible();
-
-      await page.getByRole('tab', { name: 'Sessione', exact: true }).click();
-      await page.getByRole('button', { name: 'Allenamento libero' }).click();
-      await page.getByRole('button', { name: 'Salta check-in e inizia' }).click();
-      await expect(page.getByRole('button', { name: 'Termina allenamento' })).toBeVisible();
-      await page.getByPlaceholder('Cerca esercizio per nome...').fill(exercise);
-      await page.getByRole('option', { name: new RegExp(exercise) }).click();
-      await page.locator('.session-exercise-summary').click();
-      await expect(page.locator('.session-exercise-summary')).toHaveAttribute('aria-expanded', 'true');
-      const placeholder = field === 'note'
-        ? 'Note per la prossima volta (dolori, feedback)...' : 'Es. altezza sedile abituale';
-      const openEditor = field === 'note' ? 'Aggiungi nota per la prossima volta' : 'Setup';
-      await page.getByRole('button', { name: openEditor, exact: true }).click();
-      const first = page.getByPlaceholder(placeholder);
-      await expect(first).toBeVisible();
-
-      // Open the second independent JS realm before either editor changes the field.
+      await startSessionWithExercise(page, 'Due schede browser');
+      const first = await openField(page, field);
       const second = await context.newPage();
       await second.goto('/?tab=training');
-      await expect(second.getByRole('button', { name: 'Termina allenamento' })).toBeVisible();
-      await second.locator('.session-exercise-summary').click();
-      await expect(second.locator('.session-exercise-summary')).toHaveAttribute('aria-expanded', 'true');
-      await second.getByRole('button', { name: openEditor, exact: true }).click();
-      const secondEditor = second.getByPlaceholder(placeholder);
-      await expect(secondEditor).toBeVisible();
+      const secondEditor = await openField(second, field);
 
-      const a = 'Prima scheda: copia privata non confermata';
-      const b = 'Seconda scheda: valore concorrente non confermato';
-      const canonicalPrefix = `logbook:v2:guest:sealed:draft:buffered:${field === 'note' ? 'textarea' : 'input'}:`;
+      const a = 'Prima scheda: testo non confermato';
+      const b = 'Seconda scheda: testo scritto per ultimo';
       if (interleaving === 'collision') {
-        const firstBarrier = await pauseStorageWrite(page, canonicalPrefix);
-        const secondBarrier = await pauseStorageWrite(second, canonicalPrefix);
+        const firstBarrier = await pauseStorageWrite(page, draftPrefix);
+        const secondBarrier = await pauseStorageWrite(second, draftPrefix);
         const firstEdit = first.fill(a);
         const secondEdit = secondEditor.fill(b);
         // Observe rejections immediately while the protocol boundary is paused.
@@ -68,54 +89,40 @@ for (const field of ['note', 'setup'] as const) {
           expect(left.key).toBe(right.key);
           expect(left.previous).toBeNull();
           expect(right.previous).toBeNull();
-          expect(left.value).not.toBe(right.value);
           expect([left.value, right.value].every(raw => raw.startsWith('tlb-sealed:v1:')
             && !raw.includes(a) && !raw.includes(b))).toBe(true);
-          // Both read/check/seal sequences have finished on the same absent
-          // canonical version. Resume in a known order: the second native write
-          // really overwrites the first, rather than failing a stale preflight.
           await firstBarrier.release();
           await firstEdit;
           await secondBarrier.release();
           await secondEdit;
-          expect(await second.evaluate(key => localStorage.getItem(key), right.key)).toBe(right.value);
         } finally {
           await Promise.all([firstBarrier.dispose(), secondBarrier.dispose()]);
           await edits;
         }
-        const results = await edits;
-        for (const result of results) if (result.status === 'rejected') throw result.reason;
+        for (const result of await edits) if (result.status === 'rejected') throw result.reason;
       } else {
         await first.fill(a);
-        const firstCanonical = await page.evaluate(p => Object.fromEntries(
-          Object.entries(localStorage).filter(([key]) => key.startsWith(p))
-        ), canonicalPrefix);
-        expect(Object.keys(firstCanonical)).toHaveLength(1);
-        expect(Object.values(firstCanonical).every(raw => raw.startsWith('tlb-sealed:v1:') && !raw.includes(a))).toBe(true);
         await secondEditor.fill(b);
-        expect(await second.evaluate(p => Object.fromEntries(
-          Object.entries(localStorage).filter(([key]) => key.startsWith(p))
-        ), canonicalPrefix)).toEqual(firstCanonical);
       }
+      await expect(first).toHaveValue(a);
+      await expect(secondEditor).toHaveValue(b);
+      expect(Object.keys(await storedDrafts(page))).toHaveLength(1);
+      await killTab(page);
+      await killTab(second);
 
-      // Both the rejected stale writer and the overwritten concurrent writer
-      // retain their own AEAD witness, synchronously persisted before the shared key.
-      const prefix = 'logbook:v2:guest:sealed:draft:buffered-intent:';
-      const saved = await page.evaluate((p) => Object.fromEntries(
-        Object.entries(localStorage).filter(([key]) => key.startsWith(p))
-      ), prefix);
-      expect(Object.keys(saved)).toHaveLength(2);
-      expect(Object.values(saved).every(raw => typeof raw === 'string' && !raw.includes(a) && !raw.includes(b))).toBe(true);
-
-      // Two fresh JS realms must re-open the real encrypted device archive and
-      // export both values, without choosing a winner or touching the originals.
       const viewer = await context.newPage();
-      for (let visit = 0; visit < 2; visit++) {
-        expect(bufferedCopies(await readGuestBackupCopies(viewer))).toEqual([a, b].sort());
-        expect(await viewer.evaluate((p) => Object.fromEntries(
-          Object.entries(localStorage).filter(([key]) => key.startsWith(p))
-        ), prefix)).toEqual(saved);
-      }
+      await viewer.goto('/?tab=training');
+      await expect(viewer.getByRole('button', { name: 'Termina allenamento' })).toBeVisible();
+      const editor = await openField(viewer, field);
+      await expect(editor).toHaveValue(b);
+      const c = 'Continuo dopo la riapertura';
+      const archive = await guestArchive(viewer);
+      await editor.fill(c);
+      await editor.blur();
+      await expect.poll(() => storedDrafts(viewer)).toEqual({});
+      await expect.poll(() => guestArchive(viewer)).not.toEqual(archive);
+      await viewer.reload();
+      await expect(await openField(viewer, field)).toHaveValue(c);
     });
   }
 }
@@ -129,68 +136,29 @@ test('guest data settings remain usable at 320px and offer no recovery copies', 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
 });
 
-test('a canonical quota failure retains the independent encrypted witness, including through a corrupt-ciphertext read', async ({ page, context }) => {
+test('a note that no longer decrypts blocks the backup and keeps its bytes', async ({ page, context }) => {
   await enterGuest(page);
-  await page.getByRole('button', { name: 'Allenamento', exact: true }).click();
-  await page.getByRole('tab', { name: 'Esercizi', exact: true }).click();
-  await page.getByRole('button', { name: 'Crea esercizio' }).click();
-  const exercise = 'Quota witness browser isolato';
-  await page.locator('#exercise-name').fill(exercise);
-  await page.locator('#exercise-creation-form').getByRole('button', { name: 'Salva', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Crea esercizio' })).toBeVisible();
+  await startSessionWithExercise(page, 'Nota illeggibile');
+  const value = 'Nota non confermata';
+  await (await openField(page, 'note')).fill(value);
+  const [[key, ciphertext]] = Object.entries(await storedDrafts(page));
+  expect(ciphertext).not.toContain(value);
 
-  await page.getByRole('tab', { name: 'Sessione', exact: true }).click();
-  await page.getByRole('button', { name: 'Allenamento libero' }).click();
-  await page.getByRole('button', { name: 'Salta check-in e inizia' }).click();
-  await expect(page.getByRole('button', { name: 'Termina allenamento' })).toBeVisible();
-  await page.getByPlaceholder('Cerca esercizio per nome...').fill(exercise);
-  await page.getByRole('option', { name: new RegExp(exercise) }).click();
-  await page.locator('.session-exercise-summary').click();
-  await page.getByRole('button', { name: 'Aggiungi nota per la prossima volta' }).click();
-  const note = page.getByPlaceholder('Note per la prossima volta (dolori, feedback)...');
-  await expect(note).toBeVisible();
-
-  const canonicalPrefix = 'logbook:v2:guest:sealed:draft:buffered:textarea:';
-  const witnessPrefix = 'logbook:v2:guest:sealed:draft:buffered-intent:';
-  // Fail only the shared canonical write; the real app must first seal its
-  // independent witness. This hook lives solely in this disposable page realm.
-  await page.evaluate((prefix) => {
-    const originalSet = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (this: Storage, key: string, value: string) {
-      if (key.startsWith(prefix)) throw new DOMException('synthetic quota exhausted', 'QuotaExceededError');
-      return originalSet.call(this, key, value);
-    };
-  }, canonicalPrefix);
-
-  const value = 'Nota non confermata: quota piena sul solo record condiviso';
-  await note.fill(value);
-  const saved = await page.evaluate(([witness, canonical]) => Object.fromEntries(
-    Object.entries(localStorage).filter(([key]) => key.startsWith(witness) || key.startsWith(canonical))
-  ), [witnessPrefix, canonicalPrefix]);
-  expect(Object.keys(saved).filter(key => key.startsWith(witnessPrefix))).toHaveLength(1);
-  expect(Object.keys(saved).filter(key => key.startsWith(canonicalPrefix))).toHaveLength(0);
-  expect(Object.values(saved).every(ciphertext => !ciphertext.includes(value))).toBe(true);
-
-  // A separate fresh document must still read the actual encrypted copy.
   const viewer = await context.newPage();
-  expect(bufferedCopies(await readGuestBackupCopies(viewer))).toEqual([value]);
-  expect(await viewer.evaluate(prefix => Object.fromEntries(
-    Object.entries(localStorage).filter(([key]) => key.startsWith(prefix))
-  ), witnessPrefix)).toEqual(saved);
-
-  const [witnessKey, ciphertext] = Object.entries(saved)[0];
-  // A corrupt AEAD witness must fail closed, not become an empty draft or be deleted.
+  const readNotes = async () => Object.entries(await readGuestBackupCopies(viewer))
+    .filter(([name]) => name.startsWith('draft:buffered')).map(([, text]) => text);
+  expect(await readNotes()).toEqual([value]);
+  // A corrupt copy must fail closed, not become an empty draft or be deleted.
   const corrupted = 'synthetically-corrupted-ciphertext';
-  await viewer.evaluate(([key, raw]) => localStorage.setItem(key, raw), [witnessKey, corrupted]);
+  await viewer.evaluate(([name, raw]) => localStorage.setItem(name, raw), [key, corrupted]);
   let downloads = 0;
   viewer.on('download', () => { downloads++; });
   await viewer.getByRole('button', { name: 'Backup JSON', exact: true }).click();
   await expect(viewer.getByRole('alertdialog')).toBeVisible();
   expect(downloads).toBe(0);
-  expect(await viewer.evaluate(key => localStorage.getItem(key), witnessKey)).toBe(corrupted);
+  expect(await viewer.evaluate(name => localStorage.getItem(name), key)).toBe(corrupted);
 
   // Restoring exactly the original bytes makes the original value readable again.
-  await viewer.evaluate(([key, raw]) => localStorage.setItem(key, raw), [witnessKey, ciphertext]);
-  expect(bufferedCopies(await readGuestBackupCopies(viewer))).toEqual([value]);
-  expect(await viewer.evaluate(key => localStorage.getItem(key), witnessKey)).toBe(ciphertext);
+  await viewer.evaluate(([name, raw]) => localStorage.setItem(name, raw), [key, ciphertext]);
+  expect(await readNotes()).toEqual([value]);
 });

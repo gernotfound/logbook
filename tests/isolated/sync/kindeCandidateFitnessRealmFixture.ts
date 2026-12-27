@@ -6,16 +6,11 @@ import kinde from '../../../cloudflare/auth/kinde-http-worker.mjs';
 import { routeCandidateFirstPartyApi } from '../../../cloudflare/first-party-api-candidate.mjs';
 import { createCloudKeyHttpFixture, ORIGIN } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
-import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
 
 export const uid = 'k_' + 'P'.repeat(43);
 export const otherUid = 'k_' + 'Q'.repeat(43);
 export const owner = 'user:' + uid;
 export const expected = { uid, fenceEpoch: 1, healthConsentRevision: 1 };
-export const witnessNamePrefix = 'draft:dated-intent:';
-export const witnessKeyPrefix = protectedDeviceKey(witnessNamePrefix, owner);
-export const datedWitnessKeys = () => Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index))
-    .filter((key): key is string => key?.startsWith(witnessKeyPrefix) === true);
 export const catalog = {
     manifest: { version: 'cf03-realm', updatedAt: '2026-11-21T00:00:00.000Z',
         schemaVersion: 1, docRefs: { exercises: 'fixture/e', foods: 'fixture/f' },

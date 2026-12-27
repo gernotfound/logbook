@@ -2,9 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render } from '@testing-library/react';
 import { BufferedWorkoutScope } from '../../../src/components/UI/bufferedWorkoutScope';
 import type { WorkoutSession } from '../../../src/types';
-import { deviceKey, protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
+import { deviceKey, protectedDeviceKey, readDeviceValueStrict, writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
-import { readBufferedDraftSnapshot, writeBufferedDraft } from '../../../src/lib/sync/bufferedDraftEpoch';
 import { captureSession } from '../../../src/lib/sync/session';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { field, editor } from './bufferedRecoveryFixtures';
@@ -113,7 +112,7 @@ describe.each(['input', 'textarea'] as const)('workout-scoped buffered %s recove
         const firstRaw = localStorage.getItem(firstKey);
         expect(firstRaw).toMatch(/^tlb-sealed:v1:/);
         expect(localStorage.getItem(deviceKey(name(firstId), owner))).toBeNull();
-        writeBufferedDraft(name(secondId), owner, 'different workout');
+        writeDeviceValue(name(secondId), 'different workout', owner);
         const otherValue = localStorage.getItem(secondKey);
         expect(otherValue).toMatch(/^tlb-sealed:v1:/);
         expect(localStorage.getItem(deviceKey(name(secondId), owner))).toBeNull();
@@ -122,7 +121,7 @@ describe.each(['input', 'textarea'] as const)('workout-scoped buffered %s recove
         view.rerender(scoped(firstId, onChange, kind === 'input' ? '6.5' : '6,5'));
         expect(localStorage.getItem(firstKey)).toBeNull();
         expect(localStorage.getItem(secondKey)).toBe(otherValue);
-        expect(readBufferedDraftSnapshot(name(secondId), owner).value).toBe('different workout');
+        expect(readDeviceValueStrict(name(secondId), owner)).toBe('different workout');
         expect(localStorage.getItem(deviceKey(name(firstId), owner))).toBeNull();
         expect(localStorage.getItem(deviceKey(name(secondId), owner))).toBeNull();
         expect(firstRaw).not.toBeNull();

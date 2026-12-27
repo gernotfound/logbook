@@ -2,6 +2,8 @@ import { expect, test, type Page } from '../fixtures';
 import { pauseStorageWrite } from '../storage-write-barrier';
 import { readGuestBackupCopies } from './guest-backup';
 
+const draftPrefix = 'logbook:v2:guest:sealed:draft:';
+
 async function enterGuest(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Continua senza account' }).click();
@@ -19,135 +21,112 @@ async function openMeasurements(page: Page) {
   await expect(page.locator('#measure-weight')).toBeVisible();
 }
 
+const storedDrafts = (page: Page) => page.evaluate(prefix => Object.fromEntries(
+  Object.entries(localStorage).filter(([key]) => key.startsWith(prefix))
+), draftPrefix);
+
 const datedWeights = (device: Record<string, string>) => Object.entries(device)
-  .filter(([name]) => name.startsWith('draft:dated-intent:')).map(([, raw]) => JSON.parse(raw).values.weight as string).sort();
-
-async function readGuestArchive(page: Page): Promise<string> {
-  return page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('keyval-store');
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      return await new Promise<string>((resolve, reject) => {
-        const transaction = db.transaction('keyval', 'readonly');
-        const request = transaction.objectStore('keyval').get('logbook:v2:guest');
-        let raw: unknown;
-        request.onsuccess = () => { raw = request.result; };
-        transaction.oncomplete = () => {
-          if (typeof raw !== 'string' || !raw.startsWith('tlb-sealed:v1:')) {
-            reject(new Error('Guest envelope unavailable'));
-          } else resolve(raw);
-        };
-        transaction.onabort = () => reject(transaction.error);
-        transaction.onerror = () => reject(transaction.error);
-      });
-    } finally {
-      db.close();
-    }
-  });
-}
-
-const prefix = 'logbook:v2:guest:sealed:draft:dated-intent:';
-const canonicalPrefix = 'logbook:v2:guest:sealed:draft:measurement:';
+  .filter(([name]) => name.startsWith('draft:')).map(([, raw]) => JSON.parse(raw).values.weight as string);
 
 for (const interleaving of ['stale', 'collision'] as const) {
-  test(`real browser tabs retain sealed dated-form values after a ${interleaving} write and block ambiguous saves`, async ({ page, context }) => {
+  test(`two real tabs on one dated form keep the last edit and save again after a ${interleaving} write`, async ({ page, context }) => {
     await enterGuest(page);
     await openMeasurements(page);
-
     const other = await context.newPage();
     await other.goto('/');
     await openMeasurements(other);
 
-    const archiveBefore = await readGuestArchive(page);
     if (interleaving === 'collision') {
-      // Both editors arrive before either independent witness is written.
-      // Once released, production's evidence check may reject either canonical
-      // write; preserving both values does not depend on selecting a winner.
-      const leftBarrier = await pauseStorageWrite(page, prefix);
-      const rightBarrier = await pauseStorageWrite(other, prefix);
+      // Both editors reach the shared key before either write lands.
+      const leftBarrier = await pauseStorageWrite(page, draftPrefix);
+      const rightBarrier = await pauseStorageWrite(other, draftPrefix);
       const leftEdit = page.locator('#measure-weight').fill('75');
       const rightEdit = other.locator('#measure-weight').fill('76');
       const edits = Promise.allSettled([leftEdit, rightEdit]);
       try {
         const [left, right] = await Promise.all([leftBarrier.wait(), rightBarrier.wait()]);
-        expect(left.key).not.toBe(right.key);
+        expect(left.key).toBe(right.key);
         expect(left.previous).toBeNull();
         expect(right.previous).toBeNull();
-        expect([left.value, right.value].every(raw => raw.startsWith('tlb-sealed:v1:')
-          && !raw.includes('"75"') && !raw.includes('"76"'))).toBe(true);
-        await Promise.all([leftBarrier.release(), rightBarrier.release()]);
+        await leftBarrier.release();
+        await leftEdit;
+        await rightBarrier.release();
+        await rightEdit;
       } finally {
         await Promise.all([leftBarrier.dispose(), rightBarrier.dispose()]);
         await edits;
       }
-      const results = await edits;
-      for (const result of results) if (result.status === 'rejected') throw result.reason;
+      for (const result of await edits) if (result.status === 'rejected') throw result.reason;
     } else {
       await page.locator('#measure-weight').fill('75');
       await other.locator('#measure-weight').fill('76');
     }
     await expect(page.locator('#measure-weight')).toHaveValue('75');
     await expect(other.locator('#measure-weight')).toHaveValue('76');
+    const drafts = await storedDrafts(page);
+    expect(Object.keys(drafts)).toHaveLength(1);
+    expect(Object.values(drafts).every(raw => raw.startsWith('tlb-sealed:v1:') && !raw.includes('"76"'))).toBe(true);
+    await page.close();
+    await other.close();
 
-    const witnessesBeforeSave = await page.evaluate(p => Object.fromEntries(
-      Object.entries(localStorage).filter(([key]) => key.startsWith(p))
-    ), prefix);
-
-    // Exercise the business-save path after the conflict, not just the draft
-    // copies. Neither editor may acknowledge or consume either witness.
-    await page.getByRole('button', { name: 'Salva misurazione', exact: true }).click();
-    await other.getByRole('button', { name: 'Salva misurazione', exact: true }).click();
-    await expect(page.getByRole('alertdialog')).toContainText('Errore durante il salvataggio della misurazione.');
-    await expect(other.getByRole('alertdialog')).toContainText('Errore durante il salvataggio della misurazione.');
-    expect(await readGuestArchive(page)).toBe(archiveBefore);
-
-    const saved = await page.evaluate(p => Object.fromEntries(
-      Object.entries(localStorage).filter(([key]) => key.startsWith(p))
-    ), prefix);
-    expect(Object.keys(saved)).toHaveLength(2);
-    expect(saved).toEqual(witnessesBeforeSave);
-    expect(Object.values(saved).every(value => !value.includes('"75"') && !value.includes('"76"'))).toBe(true);
-
-    // Neither input editor may choose or destroy the other tab's witness.
-    const viewer = await context.newPage();
-    for (let visit = 0; visit < 2; visit++) {
-      expect(datedWeights(await readGuestBackupCopies(viewer))).toEqual(['75', '76']);
-      expect(await viewer.evaluate(p => Object.fromEntries(
-        Object.entries(localStorage).filter(([key]) => key.startsWith(p))
-      ), prefix)).toEqual(saved);
-    }
+    const reopened = await context.newPage();
+    expect(datedWeights(await readGuestBackupCopies(reopened))).toEqual(['76']);
+    await openMeasurements(reopened);
+    await expect(reopened.locator('#measure-weight')).toHaveValue('76');
+    await reopened.locator('#measure-weight').fill('77');
+    await reopened.getByRole('button', { name: 'Salva misurazione', exact: true }).click();
+    await expect.poll(() => storedDrafts(reopened)).toEqual({});
+    await expect(reopened.getByRole('alertdialog')).toHaveCount(0);
+    await reopened.reload();
+    await openMeasurements(reopened);
+    await expect(reopened.locator('#measure-weight')).toHaveValue('77');
   });
 }
 
-test('canonical dated-form quota failure leaves a sealed, readable witness for a separate tab', async ({ page, context }) => {
+test('two open tabs can both save the same day, one after the other', async ({ page, context }) => {
   await enterGuest(page);
   await openMeasurements(page);
+  const other = await context.newPage();
+  await other.goto('/');
+  await openMeasurements(other);
+  await page.locator('#measure-weight').fill('75');
+  await other.locator('#measure-weight').fill('76');
 
-  // Reject only the canonical key, never the per-editor copy.
-  await page.evaluate(prefix => {
-    const original = Storage.prototype.setItem;
-    Storage.prototype.setItem = function(this: Storage, key: string, value: string) {
-      if (key.startsWith(prefix)) throw new DOMException('synthetic quota', 'QuotaExceededError');
-      return original.call(this, key, value);
-    };
-  }, canonicalPrefix);
-
-  await page.locator('#measure-weight').fill('77');
-  const stored = await page.evaluate(([witness, canonical]) => ({
-    witnesses: Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.startsWith(witness))),
-    canonical: Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.startsWith(canonical))),
-  }), [prefix, canonicalPrefix]);
-
-  expect(Object.keys(stored.witnesses)).toHaveLength(1);
-  expect(Object.keys(stored.canonical)).toHaveLength(0);
-  expect(Object.values(stored.witnesses).every(v => !v.includes('"77"'))).toBe(true);
+  const later = await storedDrafts(other);
+  await page.getByRole('button', { name: 'Salva misurazione', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Modifica misurazione' })).toBeVisible();
+  expect(await storedDrafts(page)).toEqual(later);
+  await other.getByRole('button', { name: /^Salva/ }).click();
+  await expect.poll(() => storedDrafts(other)).toEqual({});
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(other.getByRole('alertdialog')).toHaveCount(0);
 
   const viewer = await context.newPage();
-  expect(datedWeights(await readGuestBackupCopies(viewer))).toEqual(['77']);
-  expect(await viewer.evaluate(p => Object.fromEntries(
-    Object.entries(localStorage).filter(([key]) => key.startsWith(p))
-  ), prefix)).toEqual(stored.witnesses);
+  await viewer.goto('/');
+  await openMeasurements(viewer);
+  await expect(viewer.locator('#measure-weight')).toHaveValue('76');
+});
+
+test('a dated draft that no longer decrypts is never replaced nor exported as empty', async ({ page, context }) => {
+  await enterGuest(page);
+  await openMeasurements(page);
+  await page.locator('#measure-weight').fill('77');
+  const [[key, ciphertext]] = Object.entries(await storedDrafts(page));
+  await page.close();
+
+  const viewer = await context.newPage();
+  await viewer.goto('/');
+  await expect(viewer.getByRole('button', { name: 'Dati e statistiche', exact: true })).toBeVisible();
+  const corrupted = 'synthetically-corrupted-ciphertext';
+  await viewer.evaluate(([name, raw]) => localStorage.setItem(name, raw), [key, corrupted]);
+  await openMeasurements(viewer);
+  await expect(viewer.locator('#measure-weight')).toHaveValue('');
+  await viewer.locator('#measure-weight').fill('80');
+  expect(await storedDrafts(viewer)).toEqual({ [key]: corrupted });
+
+  // The original bytes make the draft usable again.
+  await viewer.evaluate(([name, raw]) => localStorage.setItem(name, raw), [key, ciphertext]);
+  await viewer.reload();
+  await openMeasurements(viewer);
+  await expect(viewer.locator('#measure-weight')).toHaveValue('77');
 });
