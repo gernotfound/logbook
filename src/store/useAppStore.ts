@@ -41,9 +41,10 @@ function adoptDeviceWorkout(): void {
     const { dataOwner, localPersistenceBlocked, localWorkout, userData } = useAppStore.getState();
     if (dataOwner !== 'guest' || localPersistenceBlocked || !isActiveGuestSession()) return;
     const stored = readDeviceWorkout(dataOwner);
-    const closed = stored && !stored.isEditingHistory && userData?.history?.some(item => item.id === stored.id);
-    const next = closed ? null : stored;
-    if (!equivalentWorkoutSnapshot(next, localWorkout)) useAppStore.setState({ localWorkout: next });
+    // While a workout is being closed it is already in the history shown, but its
+    // copy is retired only after the save: that closure still needs both.
+    if (stored && !stored.isEditingHistory && userData?.history?.some(item => item.id === stored.id)) return;
+    if (!equivalentWorkoutSnapshot(stored, localWorkout)) useAppStore.setState({ localWorkout: stored });
 }
 
 if (typeof window !== 'undefined') {
