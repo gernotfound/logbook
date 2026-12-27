@@ -169,10 +169,13 @@ export async function updateArchiveRecord<T>(
 }
 
 /** Same atomic write as `updateArchiveRecord`, returning the ciphertext now
- * stored so a locked account operation can keep using the opened envelope. */
+ * stored so a locked account operation can keep using the opened envelope.
+ * `verified` answers with the value the caller already authenticated under
+ * this same key for exactly those bytes; without one the record is decrypted. */
 export async function writeArchiveRecord<T>(
     owner: string, transform: (current: T | undefined) => T | undefined,
-    options: { guestHandoffRetirementIntentId?: string; expectedCiphertext?: string; opened?: T } = {},
+    options: { guestHandoffRetirementIntentId?: string; expectedCiphertext?: string; opened?: T;
+        verified?: (ciphertext: string) => T | undefined } = {},
 ): Promise<string | undefined> {
     const storageKey = 'logbook:v2:' + owner;
     assertNoLocalPurge(owner);
@@ -196,9 +199,11 @@ export async function writeArchiveRecord<T>(
             if (options.expectedCiphertext !== undefined && raw !== options.expectedCiphertext) {
                 throw new LocalArchiveChangedError();
             }
-            const reused = options.opened !== undefined && raw === options.expectedCiphertext;
-            const current = reused
-                ? options.opened as T
+            const reused = options.opened !== undefined && raw === options.expectedCiphertext
+                ? options.opened
+                : raw === undefined ? undefined : options.verified?.(raw);
+            const current = reused !== undefined
+                ? reused
                 : raw === undefined ? undefined : openLocalJson(sessionKey, owner, storageKey, raw) as T;
             // Keep the original marker and business fields independent of a
             // callback that mutates its input before returning a fresh object.

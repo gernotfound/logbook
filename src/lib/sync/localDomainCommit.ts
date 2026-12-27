@@ -1,5 +1,5 @@
 import equal from 'fast-deep-equal';
-import { updateArchiveRecord } from './secureArchiveRepository';
+import { updateLocal } from './localArchiveBootstrap';
 import { assertWorkoutNotClosed } from './localSnapshotCommit';
 import { UserDataSchema } from '../schema';
 import type { UserData } from '../../types';
@@ -20,7 +20,7 @@ import {
     CURRENT_SYNC_PROTOCOL,
 } from '../schemaEvolution';
 import { sequenceOperationsForBoundedTransactions } from './syncBatching';
-import { validateLocalEnvelope, type LocalEnvelope } from './localEnvelopeValidation';
+import type { LocalEnvelope } from './localEnvelopeValidation';
 
 export type LocalWriteGuard = (current: LocalEnvelope | undefined) => boolean;
 
@@ -43,8 +43,7 @@ export async function commitDomainOperations(owner: string, batch: DomainOperati
     const catalog = await getCachedCatalog();
     let operations: SemanticOperation[] = [];
     let savedData = initialBase;
-    await updateArchiveRecord<any>(owner, raw => {
-        const current = validateLocalEnvelope(raw, owner);
+    await updateLocal(owner, current => {
         if (guard && !guard(current)) throw new Error('Commit locale invalidato dal cambio sessione');
         const base = current?.data ?? fallback();
         // A retry after a durable local completion can deliver an outstanding
@@ -104,13 +103,12 @@ export async function commitDomainOperations(owner: string, batch: DomainOperati
         const provisionalClock = { ...(current?.clock ?? {}), [actorId]: provisionalSeq };
         operations = compileDomainOperations(base, desired, effectiveDomainOperations, catalog, actorId, provisionalSeq, provisionalClock);
         savedData = desired;
-        // The validated envelope is a newly parsed object. For a genuine
-        // no-op return the ORIGINAL record, not the validated copy, so the
+        // For a genuine no-op return the observed envelope itself, so the
         // encrypted IndexedDB gateway can retain the exact ciphertext bytes.
         // Closure evidence is durable even with no journal
         // operations, and unprojected business changes still require a write.
         if (operations.length === 0 && current && !closureChanged
-            && equal(current.data, desired)) return raw;
+            && equal(current.data, desired)) return current;
         if (operations.length === 0) return { ...(current ?? { completeMonths: [] }), ...currentEnvelopeVersions(), ...closure, owner, actorId, actorSeq: current?.actorSeq ?? 0, clock: current?.clock ?? {}, data: desired, baseline: current?.baseline ?? fallback(), completeMonths: current?.completeMonths ?? [], pending: current?.pending ?? [], syncMetaByDocument: current?.syncMetaByDocument ?? {}, revision: (current?.revision ?? 0) + (closureChanged ? 1 : 0) };
         const sequenced = sequenceOperationsForBoundedTransactions(operations, actorId, baseSeq, current?.clock ?? {});
         operations = sequenced.operations;

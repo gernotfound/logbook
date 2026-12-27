@@ -1,4 +1,4 @@
-import { updateArchiveRecord } from './secureArchiveRepository';
+import { updateLocal } from './localArchiveBootstrap';
 import { StaleLocalRevisionError } from './localRevisionError';
 import { enforceMonthlyEntityTombstones } from './monthlyEntityTombstones';
 import { UserDataSchema } from '../schema';
@@ -11,7 +11,7 @@ import { getCachedCatalog } from '../catalog/catalogService';
 import { normalizeStorageOwner } from './owner';
 import { CURRENT_DATA_SCHEMA, CURRENT_LOCAL_ENVELOPE, CURRENT_SYNC_PROTOCOL } from '../schemaEvolution';
 import { sequenceOperationsForBoundedTransactions } from './syncBatching';
-import { validateLocalEnvelope, type LocalEnvelope } from './localEnvelopeValidation';
+import type { LocalEnvelope } from './localEnvelopeValidation';
 
 const currentEnvelopeVersions = () => ({
     version: CURRENT_LOCAL_ENVELOPE,
@@ -33,9 +33,8 @@ export async function commitLocal(owner: string, data: UserData, initialBase: Us
     const callerBase = structuredClone(parse(initialBase));
     let operations: SemanticOperation[] = [];
     const catalog = await getCachedCatalog();
-    await updateArchiveRecord<any>(owner, raw => {
+    await updateLocal(owner, current => {
         if (guard && !guard()) throw new Error('Commit locale invalidato dal cambio sessione');
-        const current = validateLocalEnvelope(raw, owner);
         if (expectedRevision !== undefined && (
             current?.revision !== expectedRevision
             || !current
@@ -55,7 +54,7 @@ export async function commitLocal(owner: string, data: UserData, initialBase: Us
 
         if (operations.length === 0) {
             // A no-op must not reseal or rewrite a validated durable journal.
-            if (current) return raw;
+            if (current) return current;
             return { ...currentEnvelopeVersions(), owner, actorId, actorSeq: 0, clock: {}, data: desired, baseline: callerBase, completeMonths: [], pending: [], syncMetaByDocument: {}, revision: 0 };
         }
 
