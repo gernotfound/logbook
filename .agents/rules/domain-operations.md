@@ -32,7 +32,7 @@ M8 non ha introdotto nuove versioni persistite. La fonte eseguibile attuale è `
 
 **MUST:** una mutazione business originata da UI/hook usa `dispatchDomainOperation()`.
 
-**MUST:** il reducer di dominio produce uno `UserData` valido tramite `UserDataSchema`.
+**MUST:** il reducer di dominio produce uno `UserData` valido tramite `UserDataSchema`. Parte da dati già normalizzati e, con `parseChangedUserData()`, rivalida ogni volta i campi root ma, di storico e giornate, soltanto ciò che l'operazione ha sostituito. Per questo un handler non modifica mai in place un ramo ricevuto: sarebbe condiviso con lo stato precedente e non rivalidato.
 
 **MUST:** `commitDomainOperations()` applica l'operazione alla copia durevole corrente, non a quella della scheda, e persiste nello stesso update IndexedDB business state, revisione ed evidenza degli allenamenti chiusi. Un'operazione senza effetto conserva i byte cifrati.
 

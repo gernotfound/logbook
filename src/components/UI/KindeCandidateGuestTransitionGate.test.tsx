@@ -81,6 +81,8 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             reservation = { kind: 'own-tab', intent, expired: false };
             throw new KindeCandidateBoundaryError(403);
         });
+        // The attempt never reached Kinde, so its automatic check finds no return.
+        vi.mocked(inspectKindeGuestTransferOAuthReturn).mockRejectedValue(new KindeCandidateBoundaryError());
         mount();
         await candidateDialog();
         confirmAdultForRegistration();

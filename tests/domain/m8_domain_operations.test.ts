@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { UserDataSchema } from '../../src/lib/schema';
-import type { WorkoutSession } from '../../src/types';
+import { describe, expect, it, vi } from 'vitest';
+import { NutritionDaySchema, UserDataSchema, WorkoutSessionSchema } from '../../src/lib/schema';
+import type { UserData, WorkoutSession } from '../../src/types';
 import { applyDomainOperations, type DomainOperation } from '../../src/lib/sync/domainOperations';
 import { projectDocuments } from '../../src/lib/sync/documentProjection';
 import {
@@ -30,13 +30,17 @@ describe('Domain reducer input isolation across operations', () => {
             profile: { height: '170' },
             nutrition: {
                 '2026-09-15': {
-                    date: '2026-09-15', kcal: 0, carbs: 0, pro: 0, fat: 0, meals: [], supplementsIntake: [],
+                    date: '2026-09-15', kcal: 0, carbs: 0, pro: 0, fat: 0,
+                    meals: [{ id: 'meal-0', name: 'Riso', meal: 'Cena', baseQty: 100, quantity: 100, kcal: 0, carbs: 0, pro: 0, fat: 0 }],
+                    supplementsIntake: [{ id: 'i-1', supplementId: 's-1', amount: 1, time: 1 }],
+                    cardioSessions: [{ id: 'c-1', modality: 'walk', durationMinutes: 30 }],
                     steps: 100,
                 },
             },
             history: [session],
             library: [{ id: 'e-1', name: 'Esercizio', setsCount: 3, sets: [] }],
             routines: [{ id: 'r-1', name: 'Routine', exercises: [{ exId: 'e-1', setsCount: 3 }] }],
+            supplements: [{ id: 's-1', name: 'Creatina', unit: 'g' }],
             catalogOverrides: { exercises: {}, foods: {} },
         }));
         const snapshot = structuredClone(before);
@@ -49,6 +53,13 @@ describe('Domain reducer input isolation across operations', () => {
                 id: 'meal-1', name: 'Pasto', meal: 'Pranzo', baseQty: 100, quantity: 100,
                 kcal: 120, carbs: 12, pro: 8, fat: 4,
             } },
+            { type: 'nutrition-meal.edit', date: '2026-09-15', mealId: 'meal-0', quantity: 200 },
+            { type: 'nutrition-meal.delete', date: '2026-09-15', mealId: 'meal-0' },
+            { type: 'cardio-session.upsert', date: '2026-09-15', session: { id: 'c-1', modality: 'walk', durationMinutes: 40 } },
+            { type: 'cardio-session.delete', date: '2026-09-15', sessionId: 'c-1' },
+            { type: 'supplement-intake.add', date: '2026-09-15', intake: { id: 'i-2', supplementId: 's-1', amount: 1, time: 1 } },
+            { type: 'supplement-intake.delete', date: '2026-09-15', intakeId: 'i-1' },
+            { type: 'routine.create', routine: { id: 'r-2', name: 'Alfa', exercises: [] } },
             { type: 'routine.edit', id: 'r-1', name: 'Routine', exercises: [{ exId: 'e-1', setsCount: 4 }] },
             { type: 'exercise.delete', id: 'e-1' },
             { type: 'history.upsert', workout: { ...session, date: '2026-10-15' } },
@@ -65,6 +76,55 @@ describe('Domain reducer input isolation across operations', () => {
             expect(result.history).not.toBe(before.history);
             expect(result.nutrition).not.toBe(before.nutrition);
             expect(before).toEqual(snapshot);
+        }
+    });
+
+    it('validates only the sessions and days an operation replaced, with the result of a full validation', () => {
+        const session = (id: string): WorkoutSession => ({ id, date: '2026-09-15', exercises: [] });
+        const day = (date: string) => ({ date, kcal: 0, carbs: 0, pro: 0, fat: 0, meals: [], supplementsIntake: [], cardioSessions: [] });
+        const before = deepFreeze(UserDataSchema.parse({
+            history: [session('w-1'), session('w-2'), session('w-3')],
+            nutrition: { '2026-09-14': day('2026-09-14'), '2026-09-15': day('2026-09-15') },
+        }) as unknown as UserData);
+        const sessions = vi.spyOn(WorkoutSessionSchema, 'parse');
+        const days = vi.spyOn(NutritionDaySchema, 'parse');
+        const run = (operation: DomainOperation | DomainOperation[]) => {
+            sessions.mockClear();
+            days.mockClear();
+            const result = applyDomainOperations(before, operation);
+            const validated = [sessions.mock.calls.length, days.mock.calls.length];
+            expect(result).toEqual(UserDataSchema.parse(structuredClone(result)));
+            return { result, validated };
+        };
+        try {
+            const profile = run({ type: 'profile.patch', patch: { height: '171' } });
+            expect(profile.validated).toEqual([0, 0]);
+
+            const weight = run({ type: 'nutrition-day.patch', date: '2026-09-15', patch: { weight: '80' } as never });
+            expect(weight.validated).toEqual([0, 1]);
+            expect(weight.result.nutrition?.['2026-09-15']?.weight).toBe(80);
+            expect(weight.result.nutrition?.['2026-09-14']).toBe(before.nutrition?.['2026-09-14']);
+
+            const edited = { ...session('w-2'), routineName: 42, exercises: [{
+                id: 'x-1', exId: 'e-1', sets: [{ id: 's-1', kg: 80, reps: 8 }],
+            }] } as unknown as WorkoutSession;
+            const history = run({ type: 'history.upsert', workout: edited });
+            expect(history.validated).toEqual([1, 0]);
+            expect(history.result.history?.map(item => item.id)).toEqual(['w-1', 'w-2', 'w-3']);
+            expect(history.result.history?.[1]).toMatchObject({ routineName: '42', exercises: [{ sets: [{ kg: '80', reps: '8' }] }] });
+            expect(history.result.history?.[0]).toBe(before.history?.[0]);
+
+            // Every step of a batch validates what that step replaced.
+            const batch = run([
+                { type: 'activity-steps.set', date: '2026-09-15', steps: 10 },
+                { type: 'workout.complete', workout: session('w-4'), expectedActiveWorkoutId: 'w-4', activePains: [] },
+                { type: 'activity-steps.set', date: '2026-09-16', steps: 20 },
+            ]);
+            expect(batch.validated).toEqual([1, 2]);
+            expect(batch.result.history?.map(item => item.id)).toEqual(['w-4', 'w-1', 'w-2', 'w-3']);
+        } finally {
+            sessions.mockRestore();
+            days.mockRestore();
         }
     });
 
