@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { routeCandidateFirstPartyApi, routePilotAdmittedFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
-import { CANDIDATE_API_ROUTE_PATHS, CANDIDATE_PILOT_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../../cloudflare/api-route-policy.mjs';
+import { routeCandidateFirstPartyApi, routePublicFitnessFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
+import { CANDIDATE_API_ROUTE_PATHS, CANDIDATE_PILOT_RECHECK_HEADER, PUBLIC_FITNESS_ATTESTATION_PATH, PUBLIC_FITNESS_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../../cloudflare/api-route-policy.mjs';
 import apiWorker from './retired-document-api-fixture.mjs';
 import kindeWorker from '../../cloudflare/auth/kinde-http-worker.mjs';
 import { withFixture, makeEnv, origin as privateOrigin } from './cf02-documents-fixture.mjs';
@@ -53,14 +53,14 @@ function privateApiRequest(body, headers = {}) {
   });
 }
 
-void test('strict future public gateway requires one private pilot witness for each reviewed health route', async () => {
+void test('strict public gateway requires one private admission witness for each reviewed health route', async () => {
   const pilot = [];
   const delivered = [];
   const env = {
     APP_ORIGIN: ORIGIN,
     D1_API: {
       async fetch(req) {
-        if (new URL(req.url).pathname === CANDIDATE_PILOT_ATTESTATION_PATH) {
+        if (new URL(req.url).pathname === PUBLIC_FITNESS_ATTESTATION_PATH) {
           pilot.push(req);
           return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
         }
@@ -74,7 +74,7 @@ void test('strict future public gateway requires one private pilot witness for e
     && sensitive.includes('/v1/cloud-key/sync'));
   for (const path of sensitive) {
     const body = '{"proof":"not sent before pilot"}';
-    const response = await routePilotAdmittedFirstPartyApi(request(path, {
+    const response = await routePublicFitnessFirstPartyApi(request(path, {
       body, headers: {
         cookie: '__Host-logbook_session=synthetic',
         'x-csrf-token': CSRF, 'content-type': 'application/json',
@@ -84,7 +84,7 @@ void test('strict future public gateway requires one private pilot witness for e
     }), env);
     assert.equal(response.status, 200, path);
     const probe = pilot.at(-1), forwarded = delivered.at(-1);
-    assert.equal(probe.url, ORIGIN + CANDIDATE_PILOT_ATTESTATION_PATH);
+    assert.equal(probe.url, ORIGIN + PUBLIC_FITNESS_ATTESTATION_PATH);
     assert.equal(probe.method, 'POST');
     assert.equal(probe.body, null, 'never expose health data during pilot preflight');
     assert.equal(probe.headers.get('x-original-route'), path, 'trusted route overrides browser');
@@ -94,7 +94,7 @@ void test('strict future public gateway requires one private pilot witness for e
     assert.equal(probe.headers.has('authorization'), false);
     assert.equal(forwarded.url, ORIGIN + path);
     assert.equal(forwarded.headers.has('x-original-route'), false);
-    assert.equal(forwarded.headers.get(CANDIDATE_PILOT_RECHECK_HEADER), CANDIDATE_PILOT_RECHECK_VALUE,
+    assert.equal(forwarded.headers.get(CANDIDATE_PILOT_RECHECK_HEADER), PUBLIC_FITNESS_RECHECK_VALUE,
       'trusted ingress overwrites forged client stamp only after 204');
     assert.equal(await forwarded.text(), body, 'post-attestation delivery preserves original bytes');
   }
@@ -105,7 +105,7 @@ void test('strict future public gateway requires one private pilot witness for e
     '/v1/cloud-key/rights-export', '/v1/rights/scan', '/v1/account/activity'];
   for (const path of rights) {
     assert.equal(requiresCandidatePilotAdmission(path), false);
-    assert.equal((await routePilotAdmittedFirstPartyApi(request(path), env)).status, 200);
+    assert.equal((await routePublicFitnessFirstPartyApi(request(path), env)).status, 200);
     assert.equal(delivered.at(-1).headers.has(CANDIDATE_PILOT_RECHECK_HEADER), false,
       'rights and lifecycle must not inherit fitness pilot scope');
   }
@@ -118,7 +118,7 @@ void test('synthetic candidate fixture cannot preserve a browser-forged pilot-re
   const result = await routeCandidateFirstPartyApi(request(CONTROL, {
     body: '{}', headers: {
       'content-type': 'application/json',
-      [CANDIDATE_PILOT_RECHECK_HEADER]: CANDIDATE_PILOT_RECHECK_VALUE,
+      [CANDIDATE_PILOT_RECHECK_HEADER]: PUBLIC_FITNESS_RECHECK_VALUE,
     },
   }), env);
   assert.equal(result.status, 200);
@@ -126,7 +126,7 @@ void test('synthetic candidate fixture cannot preserve a browser-forged pilot-re
   assert.equal(calls.data[0].headers.has(CANDIDATE_PILOT_RECHECK_HEADER), false);
 });
 
-void test('strict pilot ingress fails closed on absence, unexpected success, cookies and lost private proof', async () => {
+void test('strict public ingress fails closed on absence, unexpected success, cookies and lost private proof', async () => {
   for (const [label, result, expected] of [
     ['missing-owner', new Response(null, { status: 403, headers: { 'cache-control': 'no-store' } }), 403],
     ['no-session', new Response(null, { status: 401, headers: { 'cache-control': 'no-store' } }), 401],
@@ -147,7 +147,7 @@ void test('strict pilot ingress fails closed on absence, unexpected success, coo
   ]) {
     let calls = 0;
     const env = { APP_ORIGIN: ORIGIN, D1_API: { async fetch() { calls++; return result; } } };
-    const response = await routePilotAdmittedFirstPartyApi(request(CONTROL, {
+    const response = await routePublicFitnessFirstPartyApi(request(CONTROL, {
       body: '{"doNotForward":true}', headers: { 'content-type': 'application/json' },
     }), env);
     assert.equal(response.status, expected, label);
@@ -156,13 +156,13 @@ void test('strict pilot ingress fails closed on absence, unexpected success, coo
     assert.equal(response.headers.has('location'), false, label);
     assert.equal(calls, 1, 'never forward to the real D1 endpoint after an unverified pilot');
   }
-  const rejected = await routePilotAdmittedFirstPartyApi(request(CONTROL), {
+  const rejected = await routePublicFitnessFirstPartyApi(request(CONTROL), {
     APP_ORIGIN: ORIGIN, D1_API: { async fetch() { throw Error('private timeout'); } },
   });
   assert.equal(rejected.status, 503);
 });
 
-void test('strict pilot preflight cancels promptly on browser disconnect even with an uncooperative service', async () => {
+void test('strict public preflight cancels promptly on browser disconnect even with an uncooperative service', async () => {
   const disconnect = new AbortController();
   let resolveEntered;
   const entered = new Promise(resolve => { resolveEntered = resolve; });
@@ -176,7 +176,7 @@ void test('strict pilot preflight cancels promptly on browser disconnect even wi
     } },
   };
   const started = Date.now();
-  const pending = routePilotAdmittedFirstPartyApi(new Request(ORIGIN + CONTROL, {
+  const pending = routePublicFitnessFirstPartyApi(new Request(ORIGIN + CONTROL, {
     method: 'POST', headers: { origin: ORIGIN }, signal: disconnect.signal,
   }), env);
   await entered;
@@ -185,7 +185,7 @@ void test('strict pilot preflight cancels promptly on browser disconnect even wi
   assert.equal(response.status, 503);
   assert.ok(Date.now() - started < 1500, 'client cancellation cannot await service timeout');
   assert.equal(calls, 1, 'no real fitness request is forwarded');
-  const alreadyAborted = await routePilotAdmittedFirstPartyApi(new Request(ORIGIN + CONTROL, {
+  const alreadyAborted = await routePublicFitnessFirstPartyApi(new Request(ORIGIN + CONTROL, {
     method: 'POST', headers: { origin: ORIGIN }, signal: disconnect.signal,
   }), env);
   assert.equal(alreadyAborted.status, 503);

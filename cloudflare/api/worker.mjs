@@ -1,7 +1,7 @@
 // Private document API. The trusted AuthGate is required for every document request.
 import { z } from 'zod';
 import { RETIRED_ACCOUNT_SYNC_ROUTES } from '../public-d1-route-list.mjs';
-import { CANDIDATE_PILOT_ATTESTATION_PATH, PUBLIC_FITNESS_ATTESTATION_PATH, candidateApiRoutePolicy } from '../api-route-policy.mjs';
+import { PUBLIC_FITNESS_ATTESTATION_PATH, candidateApiRoutePolicy } from '../api-route-policy.mjs';
 import { attestCandidatePilot, candidateAdmissionMode, PilotAdmissionRateLimitedError, requireCandidatePilotOperation } from './pilot-admission.mjs';
 import { BODY_LIMIT_BYTES, BadInput, pageInput, authClaims, activityAuthClaims } from './replica-contracts.mjs';
 import {
@@ -105,8 +105,7 @@ async function authorize(request, env, route) {
   if (!env.AUTH_GATE || typeof env.AUTH_GATE.fetch !== 'function') {
     throw new BadInput('auth-unavailable', 503);
   }
-  // Fold the first private admission into session authorization. A v2
-  // request must be refused by older AuthGate versions, not silently use v1.
+  // Fold the first private admission into session authorization.
   const admissionMode = candidateAdmissionMode(request, env, route);
   const initialPilotRequired = admissionMode !== null;
   const headers = new Headers({
@@ -300,7 +299,7 @@ export function createDocumentApi(handleRetiredSync) {
   return {
     async fetch(request, env) {
       const route = new URL(request.url).pathname;
-      if (route === CANDIDATE_PILOT_ATTESTATION_PATH || route === PUBLIC_FITNESS_ATTESTATION_PATH) {
+      if (route === PUBLIC_FITNESS_ATTESTATION_PATH) {
         const target = request.headers.get('x-original-route');
       if (!handleRetiredSync && RETIRED_ACCOUNT_SYNC_ROUTES.includes(target)) {
         return reply({ error: 'not-found' }, 404);

@@ -3,14 +3,13 @@
 // This Worker has no public route and cannot mint an identity on request.
 import { acceptedLegalVersionsSql } from '../sql/accepted-legal-versions.mjs';
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
-import { CANDIDATE_PILOT_ATTESTATION_PATH, PUBLIC_FITNESS_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_VALUE, PUBLIC_FITNESS_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../api-route-policy.mjs';
+import { PUBLIC_FITNESS_ATTESTATION_PATH, PUBLIC_FITNESS_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../api-route-policy.mjs';
 import { requirePinnedIdentityRecoveryAccess } from '../recovery/account-erasure-denials.mjs';
 
 export const SESSION_COOKIE = '__Host-logbook_session';
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const HASH = /^[a-f0-9]{64}$/;
 const KINDE_UID = /^k_[A-Za-z0-9_-]{43}$/;
-const PILOT_UID_CONTEXT = 'thelogbook:pilot-owner:v1:';
 const FITNESS_SNAPSHOT_ROUTES = new Set(['/v1/sync/control', '/v1/sync/read', '/v1/sync/scan', '/v1/sync/online/page', '/v1/sync/online/status']);
 
 function json(payload, status) {
@@ -65,17 +64,14 @@ function equalHash(left, right) {
 
 async function authorize(request, env) {
   const url = new URL(request.url);
-  const pilot = url.pathname === CANDIDATE_PILOT_ATTESTATION_PATH;
-  const publicFitness = url.pathname === PUBLIC_FITNESS_ATTESTATION_PATH;
-  const witness = pilot || publicFitness;
+  const witness = url.pathname === PUBLIC_FITNESS_ATTESTATION_PATH;
   // Private service-binding callers can fold admission into identity
-  // authorization. A v2 witness has a distinct path and version from v1.
+  // authorization, but only with the current v2 proof.
   const initialPilot = request.headers.get('x-logbook-private-initial-pilot');
-  if (initialPilot !== null && (witness || ![CANDIDATE_PILOT_RECHECK_VALUE, PUBLIC_FITNESS_RECHECK_VALUE].includes(initialPilot))) {
+  if (initialPilot !== null && (witness || initialPilot !== PUBLIC_FITNESS_RECHECK_VALUE)) {
     return json({ error: 'unauthorized' }, 403);
   }
-  const verifyPilot = witness || initialPilot !== null;
-  const publicAdmission = publicFitness || initialPilot === PUBLIC_FITNESS_RECHECK_VALUE;
+  const publicAdmission = witness || initialPilot !== null;
   if (request.method !== 'POST' || url.origin !== 'https://auth-gate.internal'
     || (url.pathname !== '/__internal/authorize' && !witness) || url.search !== ''
     || request.body !== null) return json({ error: 'not-found' }, 404);
@@ -86,7 +82,7 @@ async function authorize(request, env) {
   }
   const route = request.headers.get('x-original-route');
   const policy = candidateApiRoutePolicy(route);
-  if (!policy || (verifyPilot && !requiresCandidatePilotAdmission(route))) {
+  if (!policy || (publicAdmission && !requiresCandidatePilotAdmission(route))) {
     return json({ error: 'unauthorized' }, 403);
   }
   const identityOnly = policy.identityOnly;
@@ -113,7 +109,7 @@ async function authorize(request, env) {
   // fills. All private checks for a route charge the same session key.
   let bucket = 'sync:';
   if (env.CF07_PUBLIC_FITNESS_ACCESS === 'enabled') {
-    if (!verifyPilot && route === '/v1/consent/status') bucket = 'status:';
+    if (!publicAdmission && route === '/v1/consent/status') bucket = 'status:';
     if (publicAdmission && FITNESS_SNAPSHOT_ROUTES.has(route)) bucket = 'sync-read:';
     if (publicAdmission && (route === '/v1/sync/receipt' || route === '/v1/sync/online/receipt')) bucket = 'sync-receipt:';
   }
@@ -189,37 +185,20 @@ async function authorize(request, env) {
   if (policy.csrfRequired && !csrfVerified) {
     return json({ error: 'csrf-required' }, 403);
   }
-  if (verifyPilot) {
+  if (publicAdmission) {
     // Admission never substitutes for the session, legal and Recovery
-    // proofs. The public mode does not require an owner digest; it accepts
-    // only a current verified Kinde owner, not a caller-supplied UID.
+    // proofs. It accepts only a current verified Kinde owner, never a
+    // caller-supplied UID. A leftover owner-only setting still denies.
     if (env.CF08_IDENTITY_RECOVERY_FENCE !== 'enabled' || !KINDE_UID.test(row.uid)) {
       return json({ error: 'pilot-unavailable' }, 503);
     }
-    if (publicAdmission) {
-      if (env.CF07_PUBLIC_FITNESS_ACCESS !== 'enabled'
-        || env.CF07_PILOT_ACCESS !== undefined || env.CF07_PILOT_OWNER_SHA256 !== undefined
-        || typeof env.CF06_RECOVERY_GENERATION !== 'string'
-        || Number(env.CF06_RECOVERY_GENERATION) < 2) {
-        return json({ error: 'public-admission-unavailable' }, 503);
-      }
-      if (row.erasure_target_enrolled !== 1) return json({ error: 'unauthorized' }, 401);
-    } else {
-      const expected = env.CF07_PILOT_OWNER_SHA256;
-      if (env.CF07_PUBLIC_FITNESS_ACCESS !== undefined || env.CF07_PILOT_ACCESS !== 'enabled'
-        || !HASH.test(expected ?? '')) {
-        return json({ error: 'pilot-unavailable' }, 503);
-      }
-      const digest = await crypto.subtle.digest('SHA-256',
-        new TextEncoder().encode(PILOT_UID_CONTEXT + row.uid));
-      const actual = Array.from(new Uint8Array(digest),
-        byte => byte.toString(16).padStart(2, '0')).join('');
-      if (!equalHash(actual, expected)) {
-        return initialPilot === CANDIDATE_PILOT_RECHECK_VALUE
-          ? json({ error: 'pilot-unavailable' }, 503)
-          : json({ error: 'unauthorized' }, 403);
-      }
+    if (env.CF07_PUBLIC_FITNESS_ACCESS !== 'enabled'
+      || env.CF07_PILOT_ACCESS !== undefined || env.CF07_PILOT_OWNER_SHA256 !== undefined
+      || typeof env.CF06_RECOVERY_GENERATION !== 'string'
+      || Number(env.CF06_RECOVERY_GENERATION) < 2) {
+      return json({ error: 'public-admission-unavailable' }, 503);
     }
+    if (row.erasure_target_enrolled !== 1) return json({ error: 'unauthorized' }, 401);
   }
   // With the opt-in enabled, a restored active principal/session cannot
   // bypass a terminal erasure decision in the independent Recovery D1.
@@ -239,7 +218,7 @@ async function authorize(request, env) {
     rateGatePassed: true,
     // Only private service-binding consumers see this digest.
     sessionHash: tokenHash,
-    ...(verifyPilot ? { pilotAdmissionConfirmed: true } : {}),
+    ...(publicAdmission ? { pilotAdmissionConfirmed: true } : {}),
   }, 200);
   // Bind the downstream API's first proof to the generation already checked
   // here. The private response header is never a browser-supplied grant.

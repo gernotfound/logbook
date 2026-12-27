@@ -14,7 +14,7 @@
 
 ## Confine del runtime pubblico
 
-`config/public-fitness-cutover.json` governa bootstrap React, gateway e smoke; in `fitness` issuer Kinde fissato, ammissione privata v2 e allowlist, con prova trusted owner/sessione/consenso/Recovery prima degli effetti sensibili e delle risposte. `identity` resta modalità limitata, non target corrente. Nessun URL, storage o vecchio flag pilota concede accesso. Il gate v2 attesta enrollment/reauth/webhook Kinde, writer foreground API e runner con tre lane; non attenuarlo. I test hosted sintetici attraversano gateway v2, pin sintetico e D1 separate.
+`config/public-fitness-cutover.json` governa bootstrap React, gateway e smoke; in `fitness` issuer Kinde fissato, ammissione privata v2 e allowlist, con prova trusted owner/sessione/consenso/Recovery prima degli effetti sensibili e delle risposte. `identity` resta modalità limitata, non target corrente. Nessun URL o storage concede accesso; l'ammissione pilota v1 è stata tolta (PO 27/12) e un vecchio flag `CF07_PILOT_*` ancora configurato chiude il fitness. Il gate v2 attesta enrollment/reauth/webhook Kinde, writer foreground API e runner con tre lane; non attenuarlo. I test hosted sintetici attraversano gateway v2, pin sintetico e D1 separate.
 
 Guest locale indipendente. Account usa vault/ADK distinti, journal durevole e ACK reali; diritti, revoca, reaccept e cancellazione account distinti. Nessun purge dalla sola ricevuta: complete server e Recovery verificati, Kinde-last. Build senza provider ritirati, fixture o fallback. Catalogo legge cache/seed locali, refresh pubblico non attivato. Per implementazione leggere i contratti specialistici dalla mappa di AGENTS.
 

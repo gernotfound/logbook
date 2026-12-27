@@ -9,6 +9,7 @@ import { backup, DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import api from '../../cloudflare/api/worker.mjs';
 import gate from '../../cloudflare/auth/session-gate.mjs';
+import { enrollSyntheticKindeOwner, syntheticKindeOwner } from './kinde-enrollment-fixture.mjs';
 import { ORIGIN, SYNC, INSPECT, RIGHTS, createCloudKeyHttpFixture as fixture } from './cloud-key-http-fixture.mjs';
 
 void test('recovery inspection releases only an existing ADK, with no issuance or D1 writes', async () => {
@@ -243,8 +244,9 @@ void test('cold D1 and independent registry restore recovers the same two ADKs w
 
 void test('REST-4/SEC-1: cold app+Recovery copies preserve sealed root/shard, exact receipt and original ADK', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'logbook-kek-cold-ciphertext-'));
-  const owner = 'k_' + 'a'.repeat(43);
-  const other = 'k_' + 'b'.repeat(43);
+  const subject = 'kp_cold_restore';
+  const owner = await syntheticKindeOwner(subject);
+  const other = await syntheticKindeOwner('kp_cold_restore_other');
   const savedKek = randomBytes(32).toString('base64');
   const original = await fixture([owner, other]);
   original.env.CLOUD_ACCOUNT_KEK_V1 = savedKek;
@@ -253,6 +255,7 @@ void test('REST-4/SEC-1: cold app+Recovery copies preserve sealed root/shard, ex
   let coldRecovery;
   let originalKey;
   try {
+    await enrollSyntheticKindeOwner(original.db, subject);
     await original.consent(owner);
     await original.consent(other);
     const issued = await original.call(owner, SYNC);

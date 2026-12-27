@@ -12,12 +12,12 @@ void test('private Cloudflare erasure candidate remains paused and legacy HTTP d
 
 
 void test('M7 PWA contract runs directly instead of through the retired deployment wrapper', () => {
-  const valid = { 'test:pwa:m7': 'node scripts/check-m7-pwa-contract.mjs && npm run test:cf00' };
+  const valid = { 'test:pwa:m7': 'node scripts/check-m7-pwa-contract.mjs && npm run test:nested' };
   assert.deepEqual(validateMandatoryPwaLeaf(valid), []);
   for (const invalid of [
     {},
-    { 'test:pwa:m7': 'node scripts/missing-pwa-wrapper.mjs && npm run test:cf00' },
-    { 'test:pwa:m7': 'npm run test:cf00 && node scripts/check-m7-pwa-contract.mjs' },
+    { 'test:pwa:m7': 'node scripts/missing-pwa-wrapper.mjs && npm run test:nested' },
+    { 'test:pwa:m7': 'npm run test:nested && node scripts/check-m7-pwa-contract.mjs' },
   ]) {
     assert.match(validateMandatoryPwaLeaf(invalid).join(' '), /mandatory M7 CI leaf/);
   }

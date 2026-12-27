@@ -30,7 +30,6 @@ dist-ssr
 # Never track those secrets or generated Wrangler state, including nested Workers.
 .dev.vars*
 .wrangler/
-/cloudflare/cf00/wrangler.temporary.generated.jsonc
 .env
 .env.*
 !.env.example

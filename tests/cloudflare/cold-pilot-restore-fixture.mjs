@@ -10,7 +10,7 @@ import { verifyRecoveryPinAttestation } from '../../scripts/verify-cloudflare-re
 import api from './retired-document-api-fixture.mjs';
 import gate from '../../cloudflare/auth/session-gate.mjs';
 import { issueVerifiedSession } from '../../cloudflare/auth/session-issuer.mjs';
-import { routePilotAdmittedFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
+import { routePublicFitnessFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
 import { inspectOfflineRecoverySqlitePair } from '../../scripts/check-cloudflare-recovery-sqlite-snapshot.mjs';
 import { inspectRecoveryArchive } from '../../scripts/verify-cloudflare-recovery-archive-integrity.mjs';
 import { D1, INSPECT, ORIGIN } from './cloud-key-http-fixture.mjs';
@@ -97,7 +97,7 @@ async function checkPilot(app, recovery, kek, witness, generation) {
     DB: new D1(app), RECOVERY_DB: new D1(recovery), API_ORIGIN: ORIGIN,
     API_RATE_LIMITER: { limit: async () => ({ success: true }) },
     CONSENT_PRIVACY_VERSION: '2.5.0', CONSENT_TERMS_VERSION: '2.5.0',
-    CF07_PILOT_ACCESS: 'enabled', CF07_PILOT_OWNER_SHA256: digest('thelogbook:pilot-owner:v1:' + owner),
+    CF07_PUBLIC_FITNESS_ACCESS: 'enabled',
     CF08_IDENTITY_RECOVERY_FENCE: 'enabled', CF06_RECOVERY_GENERATION: '2',
   };
   const env = { ...gateEnv, CLOUD_ACCOUNT_KEK_V1: kek,
@@ -122,7 +122,7 @@ async function checkPilot(app, recovery, kek, witness, generation) {
     const { setCookies } = await issueVerifiedSession(gateEnv.DB, uid);
     const cookie = setCookies.map(value => value.split(';')[0]).join('; ');
     const csrf = setCookies[1].split(';')[0].split('=')[1];
-    return (path, body) => routePilotAdmittedFirstPartyApi(new Request(ORIGIN + path, {
+    return (path, body) => routePublicFitnessFirstPartyApi(new Request(ORIGIN + path, {
       method: 'POST', headers: { origin: ORIGIN, cookie, 'x-csrf-token': csrf,
         ...(body ? { 'content-type': 'application/json' } : {}) },
       body: JSON.stringify(body),
@@ -135,7 +135,7 @@ async function checkPilot(app, recovery, kek, witness, generation) {
   assert.equal((await pilot(INSPECT)).status, 503, 'stale pin');
   gateEnv.CF06_RECOVERY_GENERATION = generation;
   const scan = () => pilot('/v1/sync/scan', { after: null, expectedRevision: null });
-  assert.equal((await outsider('/v1/sync/scan', { after: null, expectedRevision: null })).status, 403);
+  assert.equal((await outsider('/v1/sync/scan', { after: null, expectedRevision: null })).status, 401, 'not enrolled');
   // Prove admission independently before testing a wrong unwrapping key.
   const admitted = await pilot('/v1/sync/control', {});
   assert.equal(admitted.status, 200);
@@ -163,7 +163,7 @@ async function checkPilot(app, recovery, kek, witness, generation) {
   const receipt = await pilot('/v1/sync/receipt', { batchId });
   assert.equal(receipt.status, 200);
   assert.equal((await receipt.json()).receipt.requestHash, requestHash);
-  gateEnv.CF07_PILOT_ACCESS = 'disabled';
+  gateEnv.CF07_PUBLIC_FITNESS_ACCESS = 'disabled';
   assert.equal((await scan()).status, 503);
   assert.deepEqual(records(), before);
 }
