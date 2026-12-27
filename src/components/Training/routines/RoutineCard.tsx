@@ -167,7 +167,6 @@ export const RoutineCard: React.FC<RoutineCardProps> = ({
                         <details className="routine-muscle-details">
                             <summary className="disclosure-summary routine-muscle-summary">
                                 <span>Muscoli coinvolti</span>
-                                <ChevronDown size={18} aria-hidden="true" />
                             </summary>
                             <div className="routine-muscle-copy">
                                 <p><strong>Primari:</strong> {primaryMuscleNames.length > 0 ? primaryMuscleNames.join(', ') : 'Nessuno'}</p>

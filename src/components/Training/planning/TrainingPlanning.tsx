@@ -1,6 +1,6 @@
 import { dispatchDurableOperation } from '../../../lib/sync/dispatchDurableOperation';
 import { useMemo, useRef, useState } from 'react';
-import { Copy, Pencil, Trash2 } from 'lucide-react';
+import { Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useAppStore } from '../../../store/useAppStore';
 import { useDialogStore } from '../../../store/useDialogStore';
 import { generateId } from '../../../lib/utils/date';
@@ -208,7 +208,7 @@ export default function TrainingPlanning({ onOpenSession }: TrainingPlanningProp
                     aria-controls="cycle-editor-form"
                     hidden={isEditing}
                 >
-                    + Crea
+                    <Plus size={16} aria-hidden="true" /> Crea
                 </button>
             </header>
 

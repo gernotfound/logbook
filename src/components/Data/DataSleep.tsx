@@ -1,4 +1,4 @@
-import { ChevronDown, Moon, Pencil, Save, X } from 'lucide-react';
+import { Moon, Pencil, Save, X } from 'lucide-react';
 
 import { getLocalDateString, shiftDateString } from '../../lib/utils/date';
 import DataDateNavigator from './DataDateNavigator';
@@ -78,7 +78,7 @@ const DataSleep: React.FC<DataSleepProps> = ({ sleepHook, selectedDate, setSelec
                 <div className="data-panel-head">
                     <div>
                         <h2 id="sleep-panel-title" className="data-panel-title">
-                            {isEditing ? <Pencil size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
+                            {isEditing && <Pencil size={20} aria-hidden="true" />}
                             {isEditing ? 'Modifica sonno' : 'Dati sonno'}
                         </h2>
                         <p>Registra durata totale e fasi della notte.</p>
@@ -113,7 +113,6 @@ const DataSleep: React.FC<DataSleepProps> = ({ sleepHook, selectedDate, setSelec
                             <strong>Dettagli fasi</strong>
                             <small>Profondo, leggero, REM e tempo sveglio · opzionali</small>
                         </span>
-                        <ChevronDown className="data-disclosure-chevron" size={20} aria-hidden="true" />
                     </summary>
                     <div className="data-disclosure-body">
                         <div className="input-row data-form-grid">

@@ -257,7 +257,7 @@ renderWithProviders(
             );
 
             // Button to open create form
-            const newSuppBtn = screen.getByRole('button', { name: /\+ Nuovo integratore/i });
+            const newSuppBtn = screen.getByRole('button', { name: /Nuovo integratore/i });
             expect(newSuppBtn).toBeDefined();
         });
     });

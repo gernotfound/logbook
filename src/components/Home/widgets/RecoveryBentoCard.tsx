@@ -21,7 +21,7 @@ const RecoveryBentoCardContent: React.FC<RecoveryBentoCardProps> = ({ activePain
         <div className="home-recovery">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                 <h2 style={{margin: 0, display: 'flex', alignItems: 'center', gap: '8px'}}>
-                    <Activity size={18} color="var(--danger-color)" />
+                    <Activity size={18} color="var(--danger-color)" aria-hidden="true" />
                     Esposizione recente e dolori
                 </h2>
                 <button

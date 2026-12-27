@@ -169,7 +169,7 @@ describe('training session cards', () => {
         );
         fireEvent.click(screen.getByRole('button', { name: 'Cambia posizione esercizio' }));
 
-        expect((screen.getByRole('button', { name: /✓ 1ª posizione/i }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole('button', { name: /1ª posizione/i }) as HTMLButtonElement).disabled).toBe(true);
     });
 
     it('uses one consistent definition for empty and meaningful set data', () => {

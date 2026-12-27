@@ -378,17 +378,6 @@
   display: none;
 }
 
-.routine-muscle-summary svg {
-  margin-left: auto;
-  flex: none;
-  color: var(--text-muted);
-  transition: transform .18s ease;
-}
-
-.routine-muscle-details[open] .routine-muscle-summary svg {
-  transform: rotate(180deg);
-}
-
 .routine-muscle-copy {
   min-width: 0;
   padding: 0 .25rem .375rem;
@@ -557,8 +546,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .routine-card-chevron,
-  .routine-muscle-summary svg {
+  .routine-card-chevron {
     transition: none;
   }
 }

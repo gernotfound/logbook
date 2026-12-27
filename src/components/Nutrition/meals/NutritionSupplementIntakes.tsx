@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { X } from 'lucide-react';
 import type { Supplement, SupplementIntake } from '../../../types';
 
 interface NutritionSupplementIntakesProps {
@@ -53,7 +54,7 @@ export function NutritionSupplementIntakes({
                             onClick={() => onRemoveIntake(intake.id)}
                             aria-label={`Rimuovi assunzione di ${supplement?.name ?? 'integratore eliminato'} delle ${timeStr}`}
                         >
-                            ✕
+                            <X size={16} aria-hidden="true" />
                         </button>
                     </div>
                 );

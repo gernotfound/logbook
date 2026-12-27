@@ -689,13 +689,13 @@ test('P4 supplement form and separate dated amounts survive navigation, reload a
         await openKindeAccountArchive(first, 'nutrition', 'Integratori');
         await expect(amount).toHaveValue('3');
         expect(receipts()).toBe(1);
-        await first.getByRole('button', { name: '+ Aggiungi', exact: true }).click();
+        await first.getByRole('button', { name: 'Aggiungi', exact: true }).click();
         await expect.poll(receipts).toBe(2);
         await expect(amount).toHaveValue('2');
         expect(await rawDraft()).toHaveLength(1);
         await first.getByRole('button', { name: /Giorno precedente/ }).click();
         await expect(amount).toHaveValue('4');
-        await first.getByRole('button', { name: '+ Aggiungi', exact: true }).click();
+        await first.getByRole('button', { name: 'Aggiungi', exact: true }).click();
         await expect.poll(receipts).toBe(3);
         await expect.poll(rawDraft).toEqual([]);
     });

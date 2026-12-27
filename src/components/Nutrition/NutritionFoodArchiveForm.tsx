@@ -67,7 +67,7 @@ export function NutritionFoodArchiveForm({ editor }: { editor: ReturnType<typeof
                         <Utensils size={32} aria-hidden="true" style={{ marginBottom: '8px' }} />
                         <p className="m-0 text-sm font-semibold text-white">Nessun alimento presente.</p>
                         <p className="m-0 text-xs text-muted mt-4">
-                            Clicca su <strong>+ Crea alimento</strong> in alto per iniziare a inserire i tuoi alimenti.
+                            Clicca su <strong>Crea alimento</strong> in alto per iniziare a inserire i tuoi alimenti.
                         </p>
                     </div>
                 ) : filteredFoods.length === 0 ? (

@@ -28,7 +28,7 @@ function cardProps(sets: SessionExerciseSet[], libDef: Exercise = bench): CardPr
         onUpdateSetTarget: ignored, onToggleSpecialMenu: ignored,
     };
 }
-const removeLast = () => act(async () => { fireEvent.click(screen.getByText('- Rimuovi serie')); });
+const removeLast = () => act(async () => { fireEvent.click(screen.getByText('Rimuovi serie')); });
 
 describe('removing the last set from the card', () => {
     const segment = { id: 'g1', kg: '', reps: '' };
@@ -65,7 +65,7 @@ describe('removing the last set from the card', () => {
 
     it('is off without sets, and leaves the question to the session when it handles it', async () => {
         render(<SessionExerciseCard {...cardProps([])} />);
-        expect((screen.getByText('- Rimuovi serie') as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByText('Rimuovi serie') as HTMLButtonElement).disabled).toBe(true);
         cleanup();
         const props = { ...cardProps([{ id: 'last', kg: '100', reps: '5' }]), onRemoveLastSet: vi.fn() };
         render(<SessionExerciseCard {...props} />);
@@ -108,7 +108,7 @@ describe('removing a set during a live session', () => {
 
     it('adds an empty set and removes sets down to none', async () => {
         await start([first]);
-        await act(async () => { fireEvent.click(screen.getByText('+ Aggiungi serie')); });
+        await act(async () => { fireEvent.click(screen.getByText('Aggiungi serie')); });
         expect(sets()).toHaveLength(2);
         await removeLast();
         expect(showConfirm).not.toHaveBeenCalled();

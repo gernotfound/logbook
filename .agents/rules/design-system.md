@@ -21,7 +21,7 @@ Il colore compare solo dove spiega qualcosa:
 | Rosso | eliminazione, arresto, errore, dolore |
 | Altri colori | soltanto serie dei grafici e mappa dei muscoli |
 
-**Icone e simboli (PO 26/12/2026):** nessuna emoji a colori: un'icona `lucide-react` se aiuta a capire, altrimenti solo testo. Segni semplici come ✕, ✓ e → restano ammessi. La barra in basso mostra solo le icone; ogni voce conserva il nome per i lettori di schermo (`aria-label`).
+**Icone e simboli (PO 26/12/2026):** nessuna emoji a colori: un'icona `lucide-react` se aiuta a capire, altrimenti solo testo. Comandi e stati (chiudi, rimuovi, aggiungi, selezionato, apri/chiudi, giorno precedente/successivo) usano sempre l'icona, non un carattere; nei testi restano ammessi segni come → e ×. La stessa azione ha la stessa icona ovunque: `Activity` indica solo Dati e dolori (rosso), `HeartPulse` il cardio, `Ruler` le misurazioni. Nei riquadri `disclosure-summary` la freccia è disegnata una volta sola dal CSS. La barra in basso mostra solo le icone; ogni voce conserva il nome per i lettori di schermo (`aria-label`).
 
 **Dove si cambia:** colori, carattere, spessori e angoli in `public/appearance.css`; l'aspetto di un ruolo (tasto, azione principale, scelta attiva, riquadro, icona, etichetta) in `src/styles/controls.css`. **MUST:** i fogli delle sezioni contengono solo misure e posizione; un nuovo controllo entra nel gruppo del suo ruolo, senza ridisegnarlo e senza colori propri.
 

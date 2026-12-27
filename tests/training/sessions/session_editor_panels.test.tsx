@@ -69,8 +69,8 @@ describe('panels of a live session', () => {
         await edit(card('Squat').getByLabelText('Standard tecnico di questa sessione'), 'Fermo 1 s');
         await edit(card('Squat').getByLabelText('Note esercizio'), 'Sedile 4');
         await press('Squat', 'Opzioni serie 1');
-        await press('Squat', '+ Dropset');
-        expect(card('Squat').queryByRole('button', { name: '+ Dropset' })).toBeNull();
+        await press('Squat', 'Dropset');
+        expect(card('Squat').queryByRole('button', { name: 'Dropset' })).toBeNull();
         expect(live()[1]).toMatchObject({ technicalStandard: 'Fermo 1 s', sets: [{ segments: [{ technique: 'dropset' }] }] });
         expect(useAppStore.getState().userData?.library?.map(item => item.notes)).toEqual([undefined, 'Sedile 4', undefined, undefined]);
         await press('Squat', 'Rimuovi Dropset 1');

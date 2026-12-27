@@ -1,4 +1,4 @@
-import { Copy, Pencil, Trash2 } from 'lucide-react';
+import { Copy, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { Supplement, SupplementIntake } from '../../types';
 import { ContextMenu } from '../UI/ContextMenu';
 
@@ -67,7 +67,7 @@ export function SupplementCard({
                 />
                 <button className="btn btn-primary" style={{ margin: 0, whiteSpace: 'nowrap', flex: 1 }}
                     disabled={intakeDisabled} onClick={onAddIntake}>
-                    + Aggiungi
+                    <Plus size={16} aria-hidden="true" /> Aggiungi
                 </button>
             </div>
 
@@ -84,7 +84,7 @@ export function SupplementCard({
                                 </div>
                                 <button type="button" className="btn-icon text-danger"
                                     aria-label={`Rimuovi assunzione di ${intake.amount} ${supplement.unit} delle ${time}`}
-                                    onClick={() => onRemoveIntake(intake.id)}>✕</button>
+                                    onClick={() => onRemoveIntake(intake.id)}><X size={16} aria-hidden="true" /></button>
                             </div>
                         );
                     })}

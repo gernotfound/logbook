@@ -1,4 +1,4 @@
-import { Activity, ChevronDown, UserRound } from 'lucide-react';
+import { Ruler, UserRound } from 'lucide-react';
 import { calculateBodyFatByMethod } from '../../lib/calc/bodyFat';
 import { parseMeasurementNumber } from '../../lib/nutrition/measurementInput';
 import type { UserProfile } from '../../types';
@@ -170,12 +170,11 @@ export function AdditionalMeasurements({
     return (
         <details className="data-disclosure">
             <summary className="disclosure-summary data-disclosure-summary">
-                <span className="data-icon-tile" aria-hidden="true"><Activity size={20} /></span>
+                <span className="data-icon-tile" aria-hidden="true"><Ruler size={20} /></span>
                 <span className="data-disclosure-copy">
                     <strong>Altre misurazioni</strong>
                     <small>{otherFields.length} campi opzionali · le misure usate nel calcolo non vengono duplicate</small>
                 </span>
-                <ChevronDown className="data-disclosure-chevron" size={20} aria-hidden="true" />
             </summary>
             <div className="data-disclosure-body">
                 <div className="data-form-grid">

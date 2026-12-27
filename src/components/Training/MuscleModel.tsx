@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback, useId } from 'react';
+import { Check } from 'lucide-react';
 import MuscleModelPaths from './MuscleModelPaths';
 import { MUSCLES } from '../../lib/constants/muscles';
 import { getMuscleName } from '../../lib/calc/muscleNames';
@@ -127,7 +128,7 @@ export default function MuscleModel({
                                     aria-pressed={isSelected}
                                     onClick={() => onToggleMuscle(muscle.id)}
                                 >
-                                    {muscle.name}{isSelected ? ' ✓' : ''}
+                                    {muscle.name}{isSelected && <Check size={14} aria-hidden="true" style={{ marginLeft: '6px', verticalAlign: '-2px' }} />}
                                 </button>
                             );
                         })}

@@ -54,7 +54,7 @@ export function RoutineExerciseTechnique({ exercise, index, isCardio, fieldId, o
 
     return (
         <details style={{ borderTop: '1px solid var(--glass-border)', paddingTop: '8px' }}>
-            <summary className="disclosure-summary technique-summary">
+            <summary className="disclosure-summary">
                 Tecnica e progressione
             </summary>
             <div style={{ display: 'grid', gap: '10px', paddingTop: '8px' }}>

@@ -1,4 +1,4 @@
-import { Activity } from 'lucide-react';
+import { BarChart2 } from 'lucide-react';
 import { formatProgressionReference, progressionQualityLabel, progressionTrendLabel } from '../../../lib/calc/progression';
 import type { WorkoutReport } from '../../../lib/calc/workoutReport';
 
@@ -11,7 +11,7 @@ export function WorkoutExerciseComparisons({ comparisons, formatKg }: WorkoutExe
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <h3 style={{ margin: 0, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <Activity size={16} /> Analisi per esercizio
+                <BarChart2 size={16} /> Analisi per esercizio
             </h3>
             {comparisons.map(ex => {
                 const progression = ex.progression;

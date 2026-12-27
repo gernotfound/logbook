@@ -1,4 +1,4 @@
-import { Pencil } from 'lucide-react';
+import { Pencil, X } from 'lucide-react';
 import type { LoggedMealItem } from '../../../types';
 import type { useNutritionMealEditor } from '../../../hooks/useNutritionMealEditor';
 import type { MealPortionInput } from '../../../lib/nutrition/mealPortionDraft';
@@ -81,7 +81,7 @@ export function NutritionMealSection({
                                 }}
                                 aria-label={`Rimuovi ${item.name}`}
                             >
-                                ✕
+                                <X size={16} aria-hidden="true" />
                             </button>
                         </div>
                     );

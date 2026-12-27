@@ -1,3 +1,4 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLocalToday } from '../../../hooks/useLocalToday';
 import { shiftDateString } from '../../../lib/utils/date';
 import { getDateNavigatorState } from '../../../lib/utils/dateNavigator';
@@ -26,7 +27,7 @@ export function NutritionDateNavigator({
                 onClick={() => setSelectedDate(shiftDateString(targetDateStr, -1))}
                 aria-label="Prec. Giorno precedente"
             >
-                <span aria-hidden="true">‹</span> <span>Prec.</span>
+                <ChevronLeft size={16} aria-hidden="true" /> <span>Prec.</span>
             </button>
             <button
                 type="button"
@@ -45,7 +46,7 @@ export function NutritionDateNavigator({
                 disabled={nextDisabled}
                 aria-label="Succ. Giorno successivo"
             >
-                <span>Succ.</span> <span aria-hidden="true">›</span>
+                <span>Succ.</span> <ChevronRight size={16} aria-hidden="true" />
             </button>
         </div>
     );

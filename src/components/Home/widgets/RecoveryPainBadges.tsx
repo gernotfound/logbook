@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import { getMuscleName } from '../../../lib/calc/workoutMuscleSearch';
 
 interface RecoveryPainBadgesProps {
@@ -48,8 +49,6 @@ export function RecoveryPainBadges({ activePains, expanded, id, onTogglePain }: 
                                     background: 'transparent',
                                     border: 'none',
                                     color: 'var(--danger-color)',
-                                    fontWeight: 'bold',
-                                    fontSize: 'var(--font-size-meta)',
                                     cursor: 'pointer',
                                     padding: '0 2px',
                                     minWidth: '44px',
@@ -60,7 +59,7 @@ export function RecoveryPainBadges({ activePains, expanded, id, onTogglePain }: 
                                 }}
                                 aria-label={`Rimuovi dolore ${getMuscleName(mId)}`}
                             >
-                                ✕
+                                <X size={14} aria-hidden="true" />
                             </button>
                         </span>
                     ))}

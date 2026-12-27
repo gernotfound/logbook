@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { mealPortionChanges, mealPortionQuantity, mealPortionValues, type MealPortionInput } from '../../lib/nutrition/mealPortionDraft';
 import { getLoggedMealPortion } from '../../lib/nutrition/calculateLoggedMealTotals';
-import { Pencil, Trash2, Save } from 'lucide-react';
+import { Pencil, Trash2, Save, X } from 'lucide-react';
 import type { LoggedMealItem } from '../../types';
 
 interface EditMealItemModalProps {
@@ -78,9 +78,9 @@ export default function EditMealItemModal({ item, onClose, onSave, onDelete, dev
                     onClick={onClose}
                     disabled={saving}
                     aria-label="Chiudi modifica porzione"
-                    style={{ color: 'var(--text-muted)', fontSize: 'var(--font-size-section)' }}
+                    style={{ color: 'var(--text-muted)' }}
                 >
-                    ✕
+                    <X size={20} aria-hidden="true" />
                 </button>
             </div>
 

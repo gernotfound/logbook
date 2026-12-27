@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import {
-    Activity,
+    HeartPulse,
     ChevronRight,
     Dumbbell,
     Search,
@@ -25,7 +25,7 @@ interface ExerciseArchiveProps {
 }
 
 function TrackingIcon({ exercise }: { exercise: Exercise }) {
-    if (exercise.trackingType === 'cardio') return <Activity size={18} aria-hidden="true" />;
+    if (exercise.trackingType === 'cardio') return <HeartPulse size={18} aria-hidden="true" />;
     if (exercise.trackingType === 'time') return <Timer size={18} aria-hidden="true" />;
     return <Dumbbell size={18} aria-hidden="true" />;
 }

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Zap, X, Check, Plus, ChevronUp, ChevronDown } from 'lucide-react';
+import { Activity, X, Check, Plus, ChevronUp, ChevronDown } from 'lucide-react';
 import MuscleModel from '../MuscleModel';
 import { getMuscleName } from '../../../lib/calc/muscleNames';
 import { searchMuscles } from '../../../lib/calc/workoutMuscleSearch';
@@ -46,7 +46,7 @@ export function SessionPainPicker({ pains, onTogglePain, onSetPains }: SessionPa
                 aria-controls="post-session-doms-panel"
             >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Zap size={18} aria-hidden="true" style={{ color: 'var(--warning-color)' }} />
+                    <Activity size={18} aria-hidden="true" style={{ color: 'var(--danger-color)' }} />
                     <span>Dolori muscolari</span>
                     <span 
                         style={{

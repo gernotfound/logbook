@@ -153,7 +153,7 @@ describe('Workout reorder UI, accordion and muscle summary', () => {
             expect((position as HTMLButtonElement).disabled).toBe(false);
             fireEvent.click(position);
 
-            expect((screen.getByRole('button', { name: '✓ 2ª posizione' }) as HTMLButtonElement).disabled).toBe(true);
+            expect((screen.getByRole('button', { name: '2ª posizione' }) as HTMLButtonElement).disabled).toBe(true);
             fireEvent.click(screen.getByRole('button', { name: '3ª posizione' }));
             expect(latestMove).toHaveBeenCalledTimes(1);
             expect(latestMove).toHaveBeenCalledWith(1, 2);

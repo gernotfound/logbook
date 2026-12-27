@@ -86,7 +86,7 @@ describe('supplement of the day', () => {
         expect(card.queryByText('Storico odierno:')).toBeNull();
         fireEvent.change(amount, { target: { value: '4' } });
         expect(onQuickInputChange).toHaveBeenCalledExactlyOnceWith('4');
-        fireEvent.click(card.getByRole('button', { name: '+ Aggiungi' }));
+        fireEvent.click(card.getByRole('button', { name: 'Aggiungi' }));
         expect(onAddIntake).toHaveBeenCalledOnce();
     });
 
