@@ -20,7 +20,7 @@ export function RecoveryPainSearch({ activePains, onTogglePain }: RecoveryPainSe
             <div style={{ position: 'relative' }}>
                 <input
                     type="text"
-                    placeholder="🔍 Cerca muscolo dolorante..."
+                    placeholder="Cerca muscolo dolorante..."
                     aria-label="Cerca muscolo dolorante"
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}

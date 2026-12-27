@@ -75,7 +75,7 @@ export function SessionPainPicker({ pains, onTogglePain, onSetPains }: SessionPa
                     <div style={{ position: 'relative', marginBottom: '12px' }}>
                         <input
                             type="text"
-                            placeholder="🔍 Cerca muscolo dolorante..."
+                            placeholder="Cerca muscolo dolorante..."
                             value={searchQuery}
                             onChange={e => setSearchQuery(e.target.value)}
                             style={{

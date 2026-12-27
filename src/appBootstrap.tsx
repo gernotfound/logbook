@@ -7,7 +7,6 @@ import { captureSession, GUEST_REVOCATION_KEY, isActiveGuestSession, isCurrentSe
 import { isVaultUnlocked } from './lib/sync/secureArchiveSession'
 import { useAppStore } from './store/useAppStore'
 import { parseInitialUserData } from './store/slices/createDataSlice'
-import { initializeAppearance } from './store/useAppearanceStore'
 import { getInitialLocalWorkout } from './store/slices/createWorkoutSlice'
 import type { UserData } from './types'
 
@@ -66,7 +65,6 @@ export function renderStorageUnavailable(rootElement: HTMLElement | null): void 
 }
 
 export async function initializeApp(app: ReactNode): Promise<void> {
-  initializeAppearance();
   const rootElement = document.getElementById('root');
 
   let isGuest = false;

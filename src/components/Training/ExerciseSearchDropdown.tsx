@@ -22,7 +22,7 @@ export const ExerciseSearchDropdown: React.FC<ExerciseSearchDropdownProps> = ({
     library = EMPTY_LIBRARY,
     onSelectExercise,
     inputId,
-    placeholder = '🔍 Cerca esercizio da aggiungere...',
+    placeholder = 'Cerca esercizio da aggiungere...',
     excludeIds,
     style,
     containerClassName = '',

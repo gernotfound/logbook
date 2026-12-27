@@ -1,4 +1,4 @@
-/* Theme-aware presentation for shared interface components. */
+/* Presentation for shared interface components. */
 .ui-consent-overlay-1 { background-color: var(--surface-color); }
 .ui-consent-overlay-2 { min-width: 0; }
 .ui-consent-overlay-3 { color: var(--text-main); }
@@ -314,4 +314,3 @@
 .ui-reload-prompt-4 { font-size: var(--font-size-body); }
 
 .dialog-overlay { padding: max(1rem,env(safe-area-inset-top,0px)) 1rem max(1rem,env(safe-area-inset-bottom,0px)); }
-@media (max-width: 380px) { .nav-item { font-size: var(--font-size-micro); } }

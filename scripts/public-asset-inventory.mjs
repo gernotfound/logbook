@@ -5,7 +5,7 @@ import { join } from 'node:path';
 // precache and module graph: an unreferenced HTML/JS file is still public.
 const required = [
   'index.html', '404.html', 'about.html', 'privacy.html', 'terms.html',
-  'appearance.css', 'appearance.js', 'legal-pages.css', 'loading-wait.svg',
+  'appearance.css', 'legal-pages.css', 'loading-wait.svg',
   'robots.txt', 'sitemap.xml', 'googledf0490eff14159b5.html',
   'icon.svg', 'favicon.png', 'favicon.ico', 'apple-touch-icon.png',
   'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'social-share.png',

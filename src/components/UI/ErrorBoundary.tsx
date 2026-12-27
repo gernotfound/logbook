@@ -1,4 +1,5 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
+import { RefreshCw, Trash2 } from 'lucide-react';
 import { useDialogStore } from '../../store/useDialogStore';
 import { GlobalDialog } from './GlobalDialog';
 import { purgeGuestLocalData } from '../../lib/db/guestLocalPurge';
@@ -126,14 +127,14 @@ class ErrorBoundary extends Component<Props, State> {
               className="btn btn-primary"
               onClick={this.handleSafeReload}
             >
-              <span aria-hidden="true">🔄</span> Ricarica pagina
+              <RefreshCw size={16} aria-hidden="true" /> Ricarica pagina
             </button>
             <button
               className="btn ui-error-boundary-4"
 
               onClick={this.handleLocalReset}
             >
-              <span aria-hidden="true">⚠️</span> Azzera dati locali
+              <Trash2 size={16} aria-hidden="true" /> Azzera dati locali
             </button>
           </div>
         </div>

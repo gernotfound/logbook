@@ -9,7 +9,7 @@ export function NutritionPlanningFields({ planning, avgMacrosCalc, handleUpdateA
         <>
             {/* 1. MEDIA SETTIMANALE */}
             <div className="card" style={{ marginBottom: 0 }}>
-                <h2 style={{marginTop: 0, marginBottom: '15px', color: 'var(--text-main)'}}>⚖️ Media settimanale desiderata</h2>
+                <h2 style={{marginTop: 0, marginBottom: '15px', color: 'var(--text-main)'}}>Media settimanale desiderata</h2>
                     
                 <div className="input-row flex-between" style={{ marginBottom: '10px' }}>
                     <label htmlFor="nutrition-average-pro" style={{ color: 'var(--text-muted)' }}>Pro (g/kg)</label>
@@ -48,7 +48,7 @@ export function NutritionPlanningFields({ planning, avgMacrosCalc, handleUpdateA
 
             {/* 2. VARIAZIONI GIORNI ON */}
             <div className="card" style={{ marginBottom: 0 }}>
-                <h2 style={{marginTop: 0, marginBottom: '5px', color: 'var(--text-main)'}}>🚀 Variazioni giorni ON</h2>
+                <h2 style={{marginTop: 0, marginBottom: '5px', color: 'var(--text-main)'}}>Variazioni giorni ON</h2>
                 <p style={{ fontSize: 'var(--font-size-body)', color: 'var(--text-muted)', marginBottom: '15px' }}>Varia in percentuale i macro nei giorni di allenamento.</p>
                     
                 <div className="input-row flex-between" style={{ marginBottom: '10px' }}>

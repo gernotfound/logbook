@@ -534,15 +534,13 @@ test('P4 erases the prior health generation and saves again through a renewed co
         await first.getByRole('button', { name: 'Ridai il consenso sanitario' }).click();
         await expect(first.getByRole('region', { name: 'Nuovo consenso sanitario' })).toBeVisible();
         await expect(rights).toHaveCount(0);
-        for (const [page, theme, viewport] of [
-            [first, 'dark', { width: 1280, height: 800 }],
-            [second, 'light', { width: 390, height: 844 }],
+        for (const [page, viewport] of [
+            [first, { width: 1280, height: 800 }],
+            [second, { width: 390, height: 844 }],
         ] as const) {
             await page.setViewportSize(viewport);
-            await page.emulateMedia({ colorScheme: theme });
             await page.reload();
             if (page === second) await signIn(second);
-            await expect(page.locator('html')).toHaveCSS('color-scheme', theme);
             await expect(cleanup(page)).toBeVisible();
             await cleanup(page).scrollIntoViewIfNeeded();
             await expect(cleanup(page)).toBeInViewport({ ratio: 1 });
@@ -738,7 +736,7 @@ test('a guest launch shortcut is consumed before exiting guest and starting ordi
 
 // A real storage event from a second same-origin page, not dispatchEvent
 // on the account tab. The writer has no application controller or vault.
-test('cross-tab appearance keeps the diary; trusted re-entry restores navigation and durable workout', async ({ browser }) => {
+test('a change from another tab rechecks the diary; trusted re-entry restores navigation and durable workout', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeHostedPwa(browser, async ({ first, holdNextForegroundAccess, receipts }) => {
         const writer = await first.context().newPage();
@@ -750,17 +748,6 @@ test('cross-tab appearance keeps the diary; trusted re-entry restores navigation
             const nav = first.getByRole('navigation', { name: 'Navigazione principale' });
             await nav.getByRole('button', { name: 'Nutrizione' }).click();
             await first.getByRole('tab', { name: 'Alimenti' }).click();
-            const initial = await nav.elementHandle();
-            const changed = await first.evaluate(() => document.documentElement.dataset.themePreference === 'dark' ? 'light' : 'dark');
-            const paths: string[] = [];
-            const record = (request: import('@playwright/test').Request) => paths.push(new URL(request.url()).pathname);
-            first.on('request', record);
-            await writer.evaluate(theme => localStorage.setItem('logbook:appearance:v1', theme), changed);
-            await expect(first.locator('html')).toHaveAttribute('data-theme-preference', changed);
-            expect(await initial!.evaluate(element => element.isConnected)).toBe(true);
-            await expect(first.getByRole('tab', { name: 'Alimenti', selected: true })).toBeVisible();
-            expect(paths).not.toContain('/v1/consent/status');
-            first.off('request', record);
             const probe = holdNextForegroundAccess();
             try {
                 await writer.evaluate(() => localStorage.setItem('logbook:synthetic-lifecycle-test', 'changed'));
@@ -817,7 +804,7 @@ test('cross-tab appearance keeps the diary; trusted re-entry restores navigation
 });
 
 
-test('account Settings preserve theme, focus and diary navigation across narrow and desktop viewports', async ({ browser }) => {
+test('account Settings preserve focus and diary navigation across narrow and desktop viewports', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeHostedPwa(browser, async ({ first, receipts }) => {
         await signIn(first);
@@ -828,20 +815,18 @@ test('account Settings preserve theme, focus and diary navigation across narrow 
         const noOverflow = async () => {
             expect(await first.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
         };
-        for (const [viewport, theme, preference] of [
-            [{ width: 320, height: 568 }, 'dark', 'Scuro'],
-            [{ width: 1280, height: 900 }, 'light', 'Chiaro'],
+        for (const viewport of [
+            { width: 320, height: 568 },
+            { width: 1280, height: 900 },
         ] as const) {
             await first.setViewportSize(viewport);
             await first.getByRole('button', { name: 'Apri impostazioni' }).click();
-            const appearance = settings.getByRole('button', { name: /Aspetto e applicazione/ });
-            await appearance.click();
-            await expect(settings.getByRole('heading', { name: 'Aspetto e applicazione', level: 1 })).toBeFocused();
-            await settings.getByRole('radio', { name: preference }).check();
-            await expect(first.locator('html')).toHaveAttribute('data-theme', theme);
+            const application = settings.getByRole('button', { name: /Applicazione/ });
+            await application.click();
+            await expect(settings.getByRole('heading', { name: 'Applicazione', level: 1 })).toBeFocused();
             await noOverflow();
             await settings.getByRole('button', { name: 'Torna alle impostazioni' }).click();
-            await expect(appearance).toBeFocused();
+            await expect(application).toBeFocused();
 
             const privacy = settings.getByRole('button', { name: /^Privacy/ });
             await privacy.click();
@@ -878,7 +863,6 @@ test('account Settings preserve theme, focus and diary navigation across narrow 
             await settings.getByRole('button', { name: 'Torna alla Home' }).click();
             await expect(settings).toHaveCount(0);
             await expect(nav.getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
-            await expect(first.locator('html')).toHaveAttribute('data-theme', theme);
             await noOverflow();
         }
         expect(receipts()).toBe(0);

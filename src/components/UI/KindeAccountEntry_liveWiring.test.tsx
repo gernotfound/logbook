@@ -7,6 +7,7 @@ import { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSessi
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 import { KindeCandidateBoundaryError, observePinnedKindeFitnessAccess, readKindeCandidateAccess } from '../../lib/auth/kindeCandidateClient';
 import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidateConsent';
+import { deviceKey, WORKOUT_GRANT_NAME } from '../../lib/sync/deviceStorageKeys';
 import { verified, required, confirmed, B, browserWitness, REPLACEMENT_CSRF } from './KindeAccountEntryTestFixture';
 import type { KindeDiaryEntryFailure } from './KindeCandidateFitnessPanel';
 import { readDiaryRoute, type KindeDiaryNavigation } from '../../lib/reloadNavigation';
@@ -298,7 +299,7 @@ describe('shared Kinde session → candidate account entry', () => {
         expect(await page()).toMatchObject({ startupTab: '', nutritionTab: '' });
     });
 
-    it('ignores appearance storage changes and follows a relevant change with a trusted session observation', async () => {
+    it('ignores the rewritten workout permission and follows a relevant change with a trusted session observation', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue({
             ...verified, principal: { ...verified.principal, healthConsentRevision: 1 },
         });
@@ -306,7 +307,7 @@ describe('shared Kinde session → candidate account entry', () => {
         render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled autoOpenDiary />);
         const first = await screen.findByTestId('verified-fitness-realm-entry');
         await act(async () => {
-            window.dispatchEvent(new StorageEvent('storage', { key: 'logbook:appearance:v1', newValue: 'dark' }));
+            window.dispatchEvent(new StorageEvent('storage', { key: deviceKey(WORKOUT_GRANT_NAME, 'user:k_' + 'A'.repeat(43)) }));
         });
         expect(screen.getByTestId('verified-fitness-realm-entry')).toBe(first);
         expect(observePinnedKindeFitnessAccess).not.toHaveBeenCalled();
@@ -342,7 +343,7 @@ describe('shared Kinde session → candidate account entry', () => {
         await act(async () => {
             document.dispatchEvent(new Event('visibilitychange'));
             window.dispatchEvent(new Event('focus'));
-            window.dispatchEvent(new StorageEvent('storage', { key: 'logbook:appearance:v1' }));
+            window.dispatchEvent(new StorageEvent('storage', { key: deviceKey(WORKOUT_GRANT_NAME, 'user:k_' + 'A'.repeat(43)) }));
         });
         expect(observePinnedKindeFitnessAccess).toHaveBeenCalledTimes(1);
         await act(async () => {

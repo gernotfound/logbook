@@ -141,10 +141,10 @@ describe('Kinde account navigation', () => {
                 dataTab: 'sleep', settings: 'application' } as const };
         const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
         await waitFor(() => expect(open).toHaveBeenCalledOnce());
-        expect(screen.queryByRole('heading', { name: 'Aspetto e applicazione' })).toBeNull();
+        expect(screen.queryByRole('heading', { name: 'Applicazione' })).toBeNull();
         setRealmState(ready);
         rerender(<KindeCandidateFitnessPanel {...props} />);
-        expect(screen.getByRole('heading', { name: 'Aspetto e applicazione' })).toBeDefined();
+        expect(screen.getByRole('heading', { name: 'Applicazione' })).toBeDefined();
         expect(remember).toHaveBeenLastCalledWith(props.initialNavigation);
         fireEvent.click(screen.getByRole('button', { name: 'Torna alle impostazioni' }));
         expect(remember).toHaveBeenLastCalledWith({ ...props.initialNavigation, settings: 'menu' });

@@ -58,7 +58,6 @@ button,
 
 /* Anello di focus unico per tutta l'app; i comandi con il campo nascosto lo ricevono dal contenitore. */
 :focus-visible,
-.appearance-option:focus-within,
 .data-method-option:focus-within,
 .settings-file-button:focus-within,
 .exercise-switch input:focus-visible + .exercise-switch-track {

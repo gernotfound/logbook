@@ -116,7 +116,7 @@ for (const [key, value] of requiredSecurityHeaders) {
     failures.push('Cloudflare headers must preserve reviewed security header: ' + key);
   }
 }
-for (const path of ['/', '/index.html', '/sw.js', '/manifest.webmanifest', '/version.json', '/appearance.js', '/appearance.css', '/workbox-*.js', '/privacy', '/terms']) {
+for (const path of ['/', '/index.html', '/sw.js', '/manifest.webmanifest', '/version.json', '/appearance.css', '/workbox-*.js', '/privacy', '/terms']) {
   if (!headers.includes(path + '\n  Cache-Control: no-cache, no-store, must-revalidate')) {
     failures.push('No-store policy missing for ' + path);
   }
@@ -187,13 +187,11 @@ if (!productionWorkflow.includes('for path in / /index.html /about /privacy /ter
     !productionWorkflow.includes('Unexpected public page status/MIME')) {
   failures.push('Public HTML must be verified byte-for-byte by the Cloudflare production smoke');
 }
-// The bootstrap theme script, stylesheet and loading mascot are consumed
+// The bootstrap stylesheet and loading mascot are consumed
 // before React mounts. Check the release gate observes the actual CDN
-// responses, including executable MIME and no-store for mutable entry files.
-if (!productionWorkflow.includes('dist/appearance.js dist/appearance.css dist/loading-wait.svg') ||
-    !productionWorkflow.includes('/appearance.js /appearance.css /loading-wait.svg') ||
-    !productionWorkflow.includes('/appearance.js:200\\ text/javascript*') ||
-    !productionWorkflow.includes('/appearance.js:200\\ application/javascript*') ||
+// responses, including MIME and no-store for mutable entry files.
+if (!productionWorkflow.includes('dist/appearance.css dist/loading-wait.svg') ||
+    !productionWorkflow.includes('/appearance.css /loading-wait.svg') ||
     !productionWorkflow.includes('/appearance.css:200\\ text/css*') ||
     !productionWorkflow.includes('/loading-wait.svg:200\\ image/svg+xml*') ||
     !productionWorkflow.includes('node scripts/verify-cloudflare-cache-control.mjs /tmp/cloudflare-served-headers') ||
@@ -202,7 +200,7 @@ if (!productionWorkflow.includes('dist/appearance.js dist/appearance.css dist/lo
     !productionWorkflow.includes('Missing no-store on verified public asset') ||
     !productionWorkflow.includes('/about|/privacy|/terms|/legal-pages.css|/sw.js') ||
     !productionWorkflow.includes('Missing no-store on verified PWA shortcut')) {
-  failures.push('Cloudflare release must validate bootstrap script/style/mascot bytes, MIME and mutable no-store headers');
+  failures.push('Cloudflare release must validate bootstrap style/mascot bytes, MIME and mutable no-store headers');
 }
 // A verified frontend release must observe every reviewed fitness path in
 // the selected release mode. GET/HEAD never exercise health POST operations.

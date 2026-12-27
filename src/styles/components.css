@@ -212,21 +212,14 @@ details[open] > .technique-summary::after {
     min-width: 0;
     flex: 1;
     padding: 0.25rem 0.125rem;
-    text-align: center;
     color: var(--text-muted);
     background: transparent;
     border: none;
-    font-size: var(--font-size-micro);
-    line-height: 1.15;
-    font-weight: 600;
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.125rem;
     min-height: var(--nav-height);
     border-radius: 0;
-    overflow-wrap: anywhere;
     -webkit-tap-highlight-color: transparent;
     appearance: none;
 }
@@ -244,7 +237,6 @@ details[open] > .technique-summary::after {
 }
 
 .nav-item.active { color: var(--primary-color); }
-.nav-item.active span:last-child { text-decoration: underline; text-underline-offset: 0.2rem; text-decoration-thickness: 0.125rem; }
 .nav-item:focus-visible { outline-offset: -0.2rem; }
 
 .guest-banner {

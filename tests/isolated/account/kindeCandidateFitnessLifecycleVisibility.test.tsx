@@ -3,6 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { KindeCandidateFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { useKindeCandidateFitnessLifecycle } from '../../../src/contexts/auth/useKindeCandidateFitnessLifecycle';
+import { deviceKey, WORKOUT_GRANT_NAME } from '../../../src/lib/sync/deviceStorageKeys';
 import { registerKindeCandidateFitnessLifecycleFixture, confirmed, mockRealm } from './kindeCandidateFitnessLifecycleFixture';
 
 
@@ -70,7 +71,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         expect(fake.submit).not.toHaveBeenCalled();
     });
 
-    it('ignores a presentation-only storage event but discards a realm on any unclassified change', async () => {
+    it('ignores the rewritten workout permission but discards a realm on any unclassified change', async () => {
         const fake = mockRealm();
         vi.mocked(openKindeOnlineFitnessRealm).mockResolvedValue(fake as KindeCandidateFitnessRealm);
         const session = confirmed();
@@ -78,7 +79,7 @@ describe('React candidate lifecycle: explicit owner access without promoting Kin
         await act(async () => { await result.current.open(); });
         const witness = result.current.captureEditWitness();
         act(() => { window.dispatchEvent(new StorageEvent('storage', {
-            key: 'logbook:appearance:v1', newValue: 'dark',
+            key: deviceKey(WORKOUT_GRANT_NAME, 'user:k_' + 'A'.repeat(43)),
         })); });
         expect(result.current.state.phase).toBe('ready');
         expect(witness?.isCurrent()).toBe(true);

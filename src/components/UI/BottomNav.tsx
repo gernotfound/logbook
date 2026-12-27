@@ -17,17 +17,16 @@ const BottomNav: React.FC<BottomNavProps> = React.memo(({
   >
     <div className="nav-container" aria-label="Sezioni dell'applicazione">
       <button type="button" aria-label="Home" aria-current={activeTab === 'home' ? 'page' : undefined} className={'nav-item ' + (activeTab === 'home' ? 'active' : '')} onClick={() => setActiveTab('home')}>
-        <span className="nav-icon-shell" aria-hidden="true"><Home size={24} /></span><span>Home</span>
+        <span className="nav-icon-shell" aria-hidden="true"><Home size={24} /></span>
       </button>
       <button type="button" aria-label="Allenamento" aria-current={activeTab === 'training' ? 'page' : undefined} className={'nav-item ' + (activeTab === 'training' ? 'active' : '')} onClick={() => setActiveTab('training')}>
-        <span className="nav-icon-shell" aria-hidden="true"><Dumbbell size={24} /></span><span>Allenamento</span>
+        <span className="nav-icon-shell" aria-hidden="true"><Dumbbell size={24} /></span>
       </button>
       <button type="button" aria-label="Nutrizione" aria-current={activeTab === 'nutrition' ? 'page' : undefined} className={'nav-item ' + (activeTab === 'nutrition' ? 'active' : '')} onClick={() => setActiveTab('nutrition')} style={{ position: 'relative' }}>
         <span className="nav-icon-shell" aria-hidden="true"><Utensils size={24} /></span>
-        <span>Nutrizione</span>
       </button>
       <button type="button" aria-label="Dati e statistiche" aria-current={activeTab === 'data' ? 'page' : undefined} className={'nav-item ' + (activeTab === 'data' ? 'active' : '')} onClick={() => setActiveTab('data')}>
-        <span className="nav-icon-shell" aria-hidden="true"><Activity size={24} /></span><span>Dati</span>
+        <span className="nav-icon-shell" aria-hidden="true"><Activity size={24} /></span>
       </button>
     </div>
   </nav>

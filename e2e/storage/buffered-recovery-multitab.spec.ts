@@ -120,18 +120,14 @@ for (const field of ['note', 'setup'] as const) {
   }
 }
 
-for (const theme of ['light', 'dark'] as const) {
-  test(`guest data settings remain usable at 320px in ${theme} theme and offer no recovery copies`, async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 850 });
-    await page.emulateMedia({ colorScheme: theme });
-    await enterGuest(page);
-    await openGuestDataSettings(page);
-    await expect(page.getByRole('button', { name: 'Backup JSON', exact: true })).toBeVisible();
-    await expect(page.getByText(/copie sul dispositivo|bozze di recupero/i)).toHaveCount(0);
-    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
-  });
-}
+test('guest data settings remain usable at 320px and offer no recovery copies', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 850 });
+  await enterGuest(page);
+  await openGuestDataSettings(page);
+  await expect(page.getByRole('button', { name: 'Backup JSON', exact: true })).toBeVisible();
+  await expect(page.getByText(/copie sul dispositivo|bozze di recupero/i)).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+});
 
 test('a canonical quota failure retains the independent encrypted witness, including through a corrupt-ciphertext read', async ({ page, context }) => {
   await enterGuest(page);

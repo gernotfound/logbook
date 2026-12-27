@@ -91,7 +91,7 @@ describe('manual update check', () => {
         const check = vi.mocked(checkForAvailablePWAUpdate).mockReset();
         if (status === 'error') check.mockRejectedValue(new Error('offline'));
         else check.mockResolvedValue(status as Awaited<ReturnType<typeof checkForAvailablePWAUpdate>>);
-        openSettings(/Aspetto e applicazione/i);
+        openSettings(/Applicazione/i);
         await act(async () => { fireEvent.click(button(/Cerca aggiornamenti/i)); });
         expect(showAlert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(message));
         expect(button(/Cerca aggiornamenti/i).disabled).toBe(false);

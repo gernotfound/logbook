@@ -9,6 +9,7 @@ import { runKindeOnlineGuestImport } from '../../lib/auth/kindeOnlineFitnessRead
 import { reopenKindeOnlineGuestViewForReconciliation } from '../../lib/auth/kindeCandidateGuestModeRecovery';
 import { readGuestKindeAccountEscrow } from '../../lib/sync/guestKindeAccountEscrowRepository';
 import { retireTransferredGuestCopyAfterVerifiedImport } from '../../lib/auth/kindeCandidateGuestTransferredCopyRetirement';
+import { deviceKey, WORKOUT_GRANT_NAME } from '../../lib/sync/deviceStorageKeys';
 import { registerGuestImportProgressFixture, OWNER, ESCROW_KEY, GUEST_KEY, mount } from './KindeCandidateGuestImportProgressFixture';
 
 vi.mock('../../lib/sync/secureArchiveSession', () => ({
@@ -288,12 +289,12 @@ describe('Kinde candidate guest import progress gate', () => {
         expect(screen.getByText('Editor fitness account')).toBeTruthy();
     });
 
-    it('does not check again when another tab only changes the appearance', async () => {
+    it('does not check again when another tab only rewrites the workout permission', async () => {
         await set(GUEST_KEY, 'tlb-sealed:v1:orphan-guest-no-intent');
         mount();
         await screen.findByText(/Sul dispositivo esiste ancora un archivio ospite/);
         await clear();
-        await returnWith(new StorageEvent('storage', { key: 'logbook:appearance:v1' }));
+        await returnWith(new StorageEvent('storage', { key: deviceKey(WORKOUT_GRANT_NAME, 'user:k_' + 'A'.repeat(43)) }));
         expect(screen.queryByText('Editor fitness account')).toBeNull();
     });
 
