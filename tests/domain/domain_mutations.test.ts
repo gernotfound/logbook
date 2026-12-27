@@ -18,7 +18,7 @@ describe('M8 Domain Operations V4 — mutations, reordering and patch semantics'
             id: 'custom', setsCount: 5, sets: [], name: 'Rematore con manubri', notes: 'Presa neutra',
         });
         expect(operations.length).toBeGreaterThan(0);
-        expect(operations.every(item => item.docPath === '' && item.path.includes('custom'))).toBe(true);
+        expect(operations.every(item => item.docPath === '' && (item.path.includes('custom') || item.path[1] === '$order'))).toBe(true);
         expect(() => applyDomainOperations(before, { ...edit, id: 'missing' })).toThrow('Esercizio personale');
         expect(() => applyDomainOperations(before, { ...edit, id: 'catalog' })).toThrow('Esercizio personale');
     });
@@ -68,7 +68,7 @@ describe('M8 Domain Operations V4 — mutations, reordering and patch semantics'
         expect(after.nutrition?.['2026-09-15']?.meals).toEqual([meal]);
         expect(after.nutrition?.['2026-09-15']?.kcal).toBe(350);
         expect(operations.every(op => op.docPath === 'nutrition_months/2026-09')).toBe(true);
-        expect(operations.some(op => op.path.join('/') === '2026-09-15/meals/meal-1')).toBe(true);
+        expect(operations.some(op => op.path[0] === '2026-09-15' && !op.isDelete)).toBe(true);
         expect(replay.get('nutrition_months/2026-09')).toBeDefined();
         expect((replay.get('nutrition_months/2026-09')!['2026-09-15'] as any).kcal).toBe(350);
     });
@@ -234,7 +234,7 @@ describe('M8 Domain Operations V4 — mutations, reordering and patch semantics'
             type: 'routine.create', routine: { id: 'r2', name: 'A', exercises: [] },
         });
         expect(after.routines?.map(item => item.id)).toEqual(['r2', 'r1']);
-        expect(operations).toContainEqual(expect.objectContaining({ path: ['routines', '$order'], value: ['r2', 'r1'], isDelete: false }));
+        expect(operations).toContainEqual(expect.objectContaining({ path: ['routines', 'r2'], isDelete: false }));
     });
 
     it('fails fast instead of degrading duplicate routine identities to an atomic array write', () => {

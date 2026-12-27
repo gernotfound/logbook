@@ -1,23 +1,13 @@
-import { updateLocal } from './localArchiveBootstrap';
+import { currentEnvelopeVersions, newLocalEnvelope, updateLocal } from './localArchiveBootstrap';
 import { StaleLocalRevisionError } from './localRevisionError';
-import { enforceMonthlyEntityTombstones } from './monthlyEntityTombstones';
 import { UserDataSchema } from '../schema';
 import type { UserData } from '../../types';
-import { generateId } from '../utils/date';
 import equal from 'fast-deep-equal';
-import { type SemanticOperation, diffDocuments, applySemanticOperations } from './semanticProjection';
-import { projectDocuments, applyRemoteDocuments } from './documentProjection';
+import { mergeLastWrites } from './lastWriteMerge';
+import { projectDocuments, applyRemoteDocuments, type DocumentData } from './documentProjection';
 import { getCachedCatalog } from '../catalog/catalogService';
 import { normalizeStorageOwner } from './owner';
-import { CURRENT_DATA_SCHEMA, CURRENT_LOCAL_ENVELOPE, CURRENT_SYNC_PROTOCOL } from '../schemaEvolution';
-import { sequenceOperationsForBoundedTransactions } from './syncBatching';
 import type { LocalEnvelope } from './localEnvelopeValidation';
-
-const currentEnvelopeVersions = () => ({
-    version: CURRENT_LOCAL_ENVELOPE,
-    dataSchemaVersion: CURRENT_DATA_SCHEMA,
-    syncProtocolVersion: CURRENT_SYNC_PROTOCOL,
-});
 
 const parse = (value: unknown) => UserDataSchema.parse(value) as unknown as UserData;
 
@@ -27,11 +17,10 @@ export function assertWorkoutNotClosed(id: string, envelope: LocalEnvelope | und
     }
 }
 
-export async function commitLocal(owner: string, data: UserData, initialBase: UserData, guard?: () => boolean, expectedRevision?: number): Promise<SemanticOperation[]> {
+export async function commitLocal(owner: string, data: UserData, initialBase: UserData, guard?: () => boolean, expectedRevision?: number): Promise<void> {
     owner = normalizeStorageOwner(owner);
     const desired = structuredClone(parse(data));
     const callerBase = structuredClone(parse(initialBase));
-    let operations: SemanticOperation[] = [];
     const catalog = await getCachedCatalog();
     await updateLocal(owner, current => {
         if (guard && !guard()) throw new Error('Commit locale invalidato dal cambio sessione');
@@ -42,43 +31,33 @@ export async function commitLocal(owner: string, data: UserData, initialBase: Us
         )) {
             throw new StaleLocalRevisionError(expectedRevision, current?.revision ?? null);
         }
-        const currentData = structuredClone(parse(current?.data ?? callerBase));
-        const baseDocs = projectDocuments(callerBase, catalog);
-        const desiredDocs = projectDocuments(desired, catalog);
-        const actorId = current?.actorId ?? generateId('actor');
-        const baseSeq = current?.actorSeq ?? 0;
-        const provisionalSeq = baseSeq + 1;
-        const provisionalClock = { ...(current?.clock ?? {}), [actorId]: provisionalSeq };
-        operations = diffDocuments(baseDocs, desiredDocs, actorId, provisionalSeq, provisionalClock);
-        operations = enforceMonthlyEntityTombstones(baseDocs, desiredDocs, operations, actorId, provisionalSeq, provisionalClock);
-
-        if (operations.length === 0) {
-            // A no-op must not reseal or rewrite a validated durable journal.
-            if (current) return current;
-            return { ...currentEnvelopeVersions(), owner, actorId, actorSeq: 0, clock: {}, data: desired, baseline: callerBase, completeMonths: [], pending: [], syncMetaByDocument: {}, revision: 0 };
+        if (!current) {
+            const created = newLocalEnvelope(owner, callerBase);
+            return equal(desired, callerBase) ? created : { ...created, data: desired, revision: 1 };
         }
-
-        const sequenced = sequenceOperationsForBoundedTransactions(
-            operations,
-            actorId,
-            baseSeq,
-            current?.clock ?? {},
-        );
-        operations = sequenced.operations;
-        const nextSeq = sequenced.actorSeq;
-        const testClock = sequenced.clock;
-
+        // An edit or a clear belongs to the session it started from: it never
+        // reaches another session opened, or the one closed, in the meantime.
+        const openSession = callerBase.activeWorkout?.id;
+        if (openSession && current.data.activeWorkout?.id !== openSession
+            && (desired.activeWorkout?.id ?? openSession) === openSession) desired.activeWorkout = callerBase.activeWorkout;
         // Snapshot boundaries express intent relative to the caller's observed base.
-        // Replay only that delta over the latest durable envelope so concurrent changes
-        // unknown to this tab cannot be converted into deletions/tombstones.
-        const currentDocs = projectDocuments(currentData, catalog);
-        const { documents: reconciledDocs } = applySemanticOperations(currentDocs, operations);
-        const reconciled = applyRemoteDocuments(currentData, reconciledDocs, catalog);
-        const savedData = parse(reconciled);
+        // Only what this tab changed is written over the latest durable data, so
+        // changes of another tab, unknown here, never become deletions.
+        const timed = (documents: Map<string, DocumentData>) => new Map([...documents]
+            .map(([path, business]) => [path, { business }]));
+        const currentDocuments = projectDocuments(current.data, catalog);
+        const changed = new Map([...mergeLastWrites({
+            original: timed(projectDocuments(callerBase, catalog)), proposed: projectDocuments(desired, catalog),
+            current: timed(currentDocuments), writtenAt: Date.now(),
+        })].filter(([path, business]) => !equal(business, currentDocuments.get(path))));
+        // The shared merge leaves consent to its owner: here it is this device.
+        const consentChanged = !equal(desired.legalConsent, callerBase.legalConsent);
+        // A no-op must not reseal or rewrite a validated durable archive.
+        if (!changed.size && !consentChanged) return current;
+        const savedData = parse({ ...applyRemoteDocuments(current.data, changed, catalog),
+            ...(consentChanged ? { legalConsent: desired.legalConsent } : {}) });
         if (savedData.activeWorkout?.id) assertWorkoutNotClosed(String(savedData.activeWorkout.id), current);
-
-        return { ...(current ?? { completeMonths: [] }), ...currentEnvelopeVersions(), owner, actorId, actorSeq: nextSeq, clock: testClock, data: savedData, baseline: current?.baseline ?? callerBase, completeMonths: current?.completeMonths ?? [], pending: [], syncMetaByDocument: current?.syncMetaByDocument ?? {}, revision: (current?.revision ?? 0) + 1 };
+        return { ...current, ...currentEnvelopeVersions(), data: savedData, pending: [], revision: current.revision + 1 };
     });
-    return operations;
 }
 

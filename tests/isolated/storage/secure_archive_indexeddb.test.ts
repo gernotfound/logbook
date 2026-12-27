@@ -186,7 +186,7 @@ describe('production encrypted localRepository gateway', () => {
         expect(await readLocal(owner)).toEqual(durableBefore);
     });
 
-    it('keeps the exact encrypted journal bytes on a snapshot with no semantic changes', async () => {
+    it('keeps the exact encrypted journal bytes on a snapshot with no changes', async () => {
         await createAndMigrateVault(owner);
         const initial = profile('170');
         await initializeLocal(owner, initial);
@@ -195,7 +195,7 @@ describe('production encrypted localRepository gateway', () => {
         const durable = await readLocal(owner);
         expect(durable?.revision).toBeGreaterThan(0);
 
-        expect(await commitLocal(owner, durable!.data, durable!.data)).toEqual([]);
+        await commitLocal(owner, durable!.data, durable!.data);
         expect(await get<string>(archive)).toBe(ciphertext);
         expect(await readLocal(owner)).toEqual(durable);
     });
@@ -210,8 +210,7 @@ describe('production encrypted localRepository gateway', () => {
         expect(before?.revision).toBeGreaterThan(0);
 
         const result = await commitDomainOperations(owner, { type: 'profile.patch', patch: { height: '171' } }, initial);
-        expect(result.operations).toEqual([]);
-        expect(result.data).toEqual(before?.data);
+        expect(result).toEqual(before?.data);
         expect(await get<string>(archive)).toBe(sealedBefore);
         expect(await readLocal(owner)).toEqual(before);
     });
@@ -242,13 +241,13 @@ describe('production encrypted localRepository gateway', () => {
         const result = await commitDomainOperations(owner, closure, initial);
         const durable = await readLocal(owner);
         const sealedClosure = await get<string>(archive);
-        expect(result.operations).toEqual([]);
+        expect(result).toEqual(initial);
         expect(sealedClosure).not.toBe(sealedBefore);
         expect(durable?.lastClosedWorkoutId).toBe('closed-on-device');
         expect(durable?.closedWorkoutIds).toEqual(['closed-on-device']);
         expect(durable?.revision).toBe((before?.revision ?? 0) + 1);
 
-        expect((await commitDomainOperations(owner, closure, initial)).operations).toEqual([]);
+        await commitDomainOperations(owner, closure, initial);
         expect(await get<string>(archive)).toBe(sealedClosure);
         expect(await readLocal(owner)).toEqual(durable);
     });

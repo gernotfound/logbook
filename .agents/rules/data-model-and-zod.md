@@ -143,11 +143,11 @@ Per ogni nuovo campo business del root cifrato verificare e aggiornare, dove app
 
 7. merge/import/export e backup (`src/lib/export.ts` e moduli correlati);
 
-8. semantic projection/path ownership se il campo è mutabile tramite Domain Operations;
+8. identità, gruppi ed elenchi in `lastWriteMerge.ts`, se il campo va unito a parti invece che per intero;
 
 9. controlli di dimensione del documento e test di regressione pertinenti.
 
-**MUST:** non assumere che aggiungere un campo a `UserDataSchema` lo renda automaticamente cloud-root. Se manca da `rootKeys`, non verrà proiettato nel documento root dalle semantic write correnti.
+**MUST:** non assumere che aggiungere un campo a `UserDataSchema` lo renda automaticamente cloud-root. Se manca da `rootKeys`, non verrà proiettato nel documento root dalle scritture correnti.
 
 **MUST:** un campo local-only non va aggiunto alla proiezione cloud o ai relativi contratti di autorizzazione soltanto perché è parte di `UserData`.
 

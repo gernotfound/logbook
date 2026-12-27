@@ -26,7 +26,7 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-it('does not convert the content missing from a share file into monthly journal removals', async () => {
+it('does not convert the content missing from a share file into deletions', async () => {
     const base = parse({
         profile: { height: '170' },
         history: [{ id: 'old-workout', date: '2024-01-10' }],
@@ -35,13 +35,11 @@ it('does not convert the content missing from a share file into monthly journal 
     const imported = prepareShareImport(base, { library: [{ id: 'shared', name: 'Squat' }] }).data;
 
     await initializeLocal('a', base);
-    const operations = await commitLocal('a', imported, base);
+    await commitLocal('a', imported, base);
     const stored = await readLocal('a');
     expect(await get('logbook:v2:user:a')).toMatch(/^tlb-sealed:v1:/);
 
     expect(stored?.data.library?.map(item => item.id)).toContain('shared');
     expect(stored?.data.history?.map(item => item.id)).toContain('old-workout');
     expect(stored?.data.nutrition?.['2024-01-10']?.weight).toBe(70);
-    expect(operations.some(op => op.docPath === 'history_months/2024-01' && op.isDelete)).toBe(false);
-    expect(operations.some(op => op.docPath === 'nutrition_months/2024-01' && op.isDelete)).toBe(false);
 });

@@ -3,9 +3,8 @@ import type { CachedGlobalCatalog, UserData } from '../../src/types';
 import { UserDataSchema, WorkoutSessionSchema } from '../../src/lib/schema';
 import { hasUserData } from '../../src/lib/userDataPresence';
 import { assertCloudBusinessPreserved, CloudDataIntegrityError } from '../../src/lib/sync/cloudBusinessIntegrity';
-import { projectDocuments, projectValidatedDomainDocuments, type DocumentProjectionScope } from '../../src/lib/sync/documentProjection';
-import { applyDomainOperations, compileDomainOperations, type DomainOperation } from '../../src/lib/sync/domainOperations';
-import { diffDocuments } from '../../src/lib/sync/semanticProjection';
+import { projectDocuments } from '../../src/lib/sync/documentProjection';
+import { applyDomainOperations, type DomainOperation } from '../../src/lib/sync/domainOperations';
 
 const catalog: CachedGlobalCatalog = {
     manifest: {
@@ -107,38 +106,6 @@ describe('Zod single-pass parsing with preserved business invariants', () => {
         expect(reparsed.nutrition).toEqual(parsed.nutrition);
     });
 
-    it('matches full-Zod scoped projections and semantic operations for validated snapshots', () => {
-        const before = UserDataSchema.parse({
-            profile: { height: '170' },
-            library: [{ id: 'ex-1', name: 'Squat', setsCount: 3 }],
-            routines: [{ id: 'routine-1', name: 'A', exercises: [{ exId: 'ex-1', setsCount: 3 }] }],
-            history: [{ id: 'workout-1', date: '2026-11-11', exercises: [] }],
-            nutrition: { '2026-11-11': { date: '2026-11-11', kcal: 0, carbs: 0, pro: 0, fat: 0 } },
-        }) as unknown as UserData;
-        const after = applyDomainOperations(before, [
-            { type: 'profile.patch', patch: { height: '175' } },
-            { type: 'nutrition-day.patch', date: '2026-11-11', patch: { weight: '80' } },
-        ]);
-        const scope: DocumentProjectionScope = {
-            rootKeys: new Set(['profile', 'library', 'catalogOverrides', 'nutritionPlanning']),
-            monthly: new Map([
-                ['history_months/2026-11', new Set(['workout-1'])],
-                ['nutrition_months/2026-11', new Set(['2026-11-11'])],
-            ]),
-        };
-        for (const snapshot of [before, after]) {
-            expect([...projectValidatedDomainDocuments(snapshot, catalog, scope)])
-                .toEqual([...projectDocuments(snapshot, catalog, scope)]);
-        }
-        const compiled = compileDomainOperations(before, after, [
-            { type: 'profile.patch', patch: { height: '175' } },
-            { type: 'nutrition-day.patch', date: '2026-11-11', patch: { weight: '80' } },
-        ], catalog, 'actor-zod', 1, { 'actor-zod': 1 });
-        expect(compiled.length).toBeGreaterThan(0);
-        expect(compiled.every(operation => operation.docPath === '' || operation.docPath === 'nutrition_months/2026-11')).toBe(true);
-        expect(compiled.some(operation => operation.docPath === '' && operation.path[0] === 'profile')).toBe(true);
-        expect(compiled.some(operation => operation.docPath === 'nutrition_months/2026-11')).toBe(true);
-    });
     it('validates each history session once while preserving normalized nested sets, identity and source', () => {
         const raw = [{
             id: '  workout-1  ',
@@ -202,7 +169,7 @@ describe('Zod single-pass parsing with preserved business invariants', () => {
         })).toThrow(CloudDataIntegrityError);
     });
 
-    it('matches full-Zod scoped projections and causal operations across domain mutation families', () => {
+    it('saves data that a new reading leaves unchanged, across domain mutation families', () => {
         const before = UserDataSchema.parse({
             profile: { height: '170' },
             library: [{ id: 'ex-1', name: 'Squat', setsCount: 3, sets: [] }],
@@ -216,67 +183,44 @@ describe('Zod single-pass parsing with preserved business invariants', () => {
             activeWorkout: { id: 'active-1', date: '2026-11-11', exercises: [] },
             catalogOverrides: { exercises: {}, foods: {}, hiddenExerciseIds: [], hiddenFoodIds: [] },
         }) as unknown as UserData;
-        const root = (...keys: string[]): DocumentProjectionScope => ({
-            rootKeys: new Set(keys), monthly: new Map(),
-        });
-        const scopedMonth = (path: string, id: string): DocumentProjectionScope => ({
-            rootKeys: new Set(), monthly: new Map([[path, new Set([id])]]),
-        });
         const cases: Array<{
             label: string;
             operation: DomainOperation | DomainOperation[];
-            scope: DocumentProjectionScope;
         }> = [
-            { label: 'profile', operation: { type: 'profile.patch', patch: { height: '175' } }, scope: root('profile') },
-            { label: 'routine order', operation: { type: 'routine.create', routine: { id: 'r-3', name: 'Full', exercises: [] } }, scope: root('routines') },
-            { label: 'catalog visibility', operation: { type: 'catalog.exercise.visibility', id: 'ex-1', hidden: true }, scope: root('catalogOverrides') },
+            { label: 'profile', operation: { type: 'profile.patch', patch: { height: '175' } } },
+            { label: 'routine order', operation: { type: 'routine.create', routine: { id: 'r-3', name: 'Full', exercises: [] } } },
+            { label: 'catalog visibility', operation: { type: 'catalog.exercise.visibility', id: 'ex-1', hidden: true } },
             { label: 'catalog custom food', operation: {
                 type: 'food.upsert', food: { id: 'food-2', name: 'Fagioli', kcal: 70, carbs: 12, pro: 4, fat: 1 },
-            }, scope: root('customFoods', 'catalogOverrides') },
+            } },
             { label: 'nutrition planning defaults', operation: {
                 type: 'nutrition-planning.replace', value: { weight: 80 }, origin: 'user-edited',
-            }, scope: root('nutritionPlanning', 'nutritionPlanningOrigin') },
-            { label: 'active workout', operation: { type: 'active-workout.set', workout: null }, scope: root('activeWorkout') },
+            } },
+            { label: 'active workout', operation: { type: 'active-workout.set', workout: null } },
             { label: 'nutrition day', operation: {
                 type: 'nutrition-day.patch', date: '2026-11-11', patch: { weight: 80 },
-            }, scope: scopedMonth('nutrition_months/2026-11', '2026-11-11') },
+            } },
             { label: 'history move', operation: {
                 type: 'history.upsert', workout: { id: 'historical-1', date: '2026-12-01', exercises: [] },
-            }, scope: {
-                rootKeys: new Set(),
-                monthly: new Map([
-                    ['history_months/2026-11', new Set(['historical-1'])],
-                    ['history_months/2026-12', new Set(['historical-1'])],
-                ]),
             } },
             { label: 'history delete', operation: { type: 'history.delete', id: 'historical-1' },
-                scope: scopedMonth('history_months/2026-11', 'historical-1') },
+                },
             { label: 'workout completion', operation: {
                 type: 'workout.complete',
                 workout: { id: 'active-1', date: '2026-11-11', exercises: [] },
                 expectedActiveWorkoutId: 'active-1',
                 activePains: ['quads'],
-            }, scope: {
-                rootKeys: new Set(['activeWorkout', 'activePains']),
-                monthly: new Map([['history_months/2026-11', new Set(['active-1'])]]),
             } },
         ];
 
-        for (const { label, operation, scope } of cases) {
+        for (const { label, operation } of cases) {
             const after = applyDomainOperations(before, operation);
-            for (const state of [before, after]) {
-                expect([...projectValidatedDomainDocuments(state, catalog, scope)], label)
-                    .toEqual([...projectDocuments(state, catalog, scope)]);
-            }
-            const actor = 'actor-zod-parity';
-            const clock = { [actor]: 1 };
-            const expected = diffDocuments(
-                projectDocuments(before, catalog, scope),
-                projectDocuments(after, catalog, scope),
-                actor, 1, clock,
-            );
-            const actual = compileDomainOperations(before, after, operation, catalog, actor, 1, clock);
-            expect(actual, label).toEqual(expected);
+            expect(after, label).not.toEqual(before);
+            // The save confirms the written bytes without a second Zod pass:
+            // the reducer output must already be exactly what a reload returns.
+            const reloaded = UserDataSchema.parse(JSON.parse(JSON.stringify(after))) as unknown as UserData;
+            expect(reloaded, label).toEqual(JSON.parse(JSON.stringify(after)));
+            expect([...projectDocuments(reloaded, catalog)], label).toEqual([...projectDocuments(after, catalog)]);
         }
     });
 

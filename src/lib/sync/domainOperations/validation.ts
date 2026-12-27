@@ -2,7 +2,7 @@ import { getLocalDateString } from '../../utils/date';
 import type { WorkoutSession } from '../../../types';
 import { requireBusinessId } from '../../businessIdentity';
 
-export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function assertNeverDomainOperation(_operation: never): never {
     throw new Error('Operazione di dominio non supportata');

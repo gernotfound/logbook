@@ -100,7 +100,7 @@ describe('reuse of the verified local archive', () => {
         first!.data.profile!.height = '999';
         expect((await readLocal(owner))?.data.profile?.height).toBe('170');
         const committed = await commitDomainOperations(owner, steps('2026-10-09', 1), data(170));
-        committed.data.nutrition!['2026-10-09'].steps = 5;
+        committed.nutrition!['2026-10-09'].steps = 5;
         expect((await readLocal(owner))?.data.nutrition?.['2026-10-09'].steps).toBe(1);
     });
 });

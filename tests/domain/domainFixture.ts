@@ -1,8 +1,8 @@
 import { UserDataSchema } from '../../src/lib/schema';
 import type { CachedGlobalCatalog, UserData } from '../../src/types';
-import { applyDomainOperations, compileDomainOperations, type DomainOperation } from '../../src/lib/sync/domainOperations';
-import { applySemanticOperations } from '../../src/lib/sync/semanticProjection';
+import { applyDomainOperations, type DomainOperation } from '../../src/lib/sync/domainOperations';
 import { projectDocuments } from '../../src/lib/sync/documentProjection';
+import { businessChanges } from './businessDiff';
 
 export const catalog: CachedGlobalCatalog = {
     manifest: {
@@ -20,11 +20,9 @@ export const catalog: CachedGlobalCatalog = {
 export const base = (overrides: Partial<UserData> = {}): UserData =>
     UserDataSchema.parse(overrides) as unknown as UserData;
 
-// Exercise the production reducer, compiler and semantic replayer together.
-// Neither compiled operations nor the replayed documents are mocked here.
+// The production reducer and projection, compared by an independent diff.
 export const compile = (before: UserData, operation: DomainOperation | DomainOperation[]) => {
     const after = applyDomainOperations(before, operation);
-    const operations = compileDomainOperations(before, after, operation, catalog, 'actor-a', 1, { 'actor-a': 1 });
-    const replay = applySemanticOperations(projectDocuments(before, catalog), operations).documents;
-    return { after, operations, replay };
+    const replay = projectDocuments(after, catalog);
+    return { after, operations: businessChanges(projectDocuments(before, catalog), replay), replay };
 };

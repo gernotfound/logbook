@@ -78,14 +78,14 @@ export const trialCases = {
       "tests/training/cycles/training_cycle_limits.test.ts"
     ]
   },
-  "sync-batching": {
-    "mutate": ["src/lib/sync/syncBatching.ts"],
-    "testFiles": ["tests/isolated/sync/syncBatching.test.ts"],
+  "last-write-merge": {
+    "mutate": ["src/lib/sync/lastWriteMerge.ts"],
+    "testFiles": ["tests/isolated/sync/lastWriteMerge.test.ts"],
     "runner": "isolated"
   },
-  "monthly-tombstones": {
-    "mutate": ["src/lib/sync/monthlyEntityTombstones.ts"],
-    "testFiles": ["tests/isolated/sync/monthlyEntityTombstones.test.ts"],
+  "local-tab-merge": {
+    "mutate": ["src/lib/sync/localSnapshotCommit.ts"],
+    "testFiles": ["tests/isolated/storage/localTabMerge.test.ts", "tests/isolated/storage/localRepository.commits.test.ts"],
     "runner": "isolated"
   },
   "business-normalization": {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applySemanticOperations, diffDocuments } from '../../../src/lib/sync/semanticProjection';
+import { mergeLastWrites } from '../../../src/lib/sync/lastWriteMerge';
 import { projectDocuments } from '../../../src/lib/sync/documentProjection';
 import type { CachedGlobalCatalog, UserData, WorkoutSession } from '../../../src/types';
 
@@ -65,18 +65,16 @@ describe('Workout Deletion & Subcollection Persistence (V3)', () => {
 
     const baseDocs = projectDocuments(initialUserData, emptyCatalog);
     const desiredDocs = projectDocuments(updatedUserData, emptyCatalog);
-    const ops = diffDocuments(baseDocs, desiredDocs, 'actor1', 1, { actor1: 1 });
-    const { documents, syncMetas } = applySemanticOperations(baseDocs, ops);
+    const saved = new Map([...baseDocs].map(([path, business]) => [path, { business }]));
+    const documents = mergeLastWrites({ original: saved, proposed: desiredDocs, current: saved, writtenAt: 1 });
 
     const monthDoc = documents.get('history_months/2026-07');
     expect(monthDoc?.['w-jul-2']).toEqual(baseDocs.get('history_months/2026-07')?.['w-jul-2']);
     expect(monthDoc?.['w-jul-1']).toBeUndefined();
-    expect(syncMetas['history_months/2026-07'].fields['w-jul-1']?.deleted).toBe(true);
     expect(documents.get('history_months/2026-08')).toEqual(baseDocs.get('history_months/2026-08'));
-    expect(syncMetas['history_months/2026-08']?.fields?.['w-aug-1']).toBeUndefined();
   });
 
-  it('keeps a tombstone-only month after deleting the last workout', () => {
+  it('keeps an empty month after deleting the last workout', () => {
     const workout: WorkoutSession = {
       id: 'w-jul-sole',
       date: '2026-07-15',
@@ -107,12 +105,11 @@ describe('Workout Deletion & Subcollection Persistence (V3)', () => {
     const updatedUserData: UserData = { ...initialUserData, history: [] };
     const baseDocs = projectDocuments(initialUserData, emptyCatalog);
     const desiredDocs = projectDocuments(updatedUserData, emptyCatalog);
-    const ops = diffDocuments(baseDocs, desiredDocs, 'actor1', 1, { actor1: 1 });
-    const { documents, syncMetas } = applySemanticOperations(baseDocs, ops);
+    const saved = new Map([...baseDocs].map(([path, business]) => [path, { business }]));
+    const documents = mergeLastWrites({ original: saved, proposed: desiredDocs, current: saved, writtenAt: 1 });
 
     const monthDoc = documents.get('history_months/2026-07');
     expect(monthDoc).toBeDefined();
     expect(Object.keys(monthDoc ?? {})).toHaveLength(0);
-    expect(syncMetas['history_months/2026-07'].fields['w-jul-sole']?.deleted).toBe(true);
   });
 });

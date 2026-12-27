@@ -1,6 +1,6 @@
 # Domain Operations — contratto delle mutazioni TheLogBook
 
-**Quando leggere:** mutazioni UI/hook, reducer, compiler, identità e commit di dominio.
+**Quando leggere:** mutazioni UI/hook, reducer, identità e commit di dominio.
 **Non inferire:** Domain Operations è un layer di intento locale, non un nuovo sync protocol persistito.
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
@@ -9,12 +9,12 @@
 
 M8 rende esplicito l'intento delle mutazioni business senza introdurre un secondo protocollo di sincronizzazione.
 
-**Account pubblici P4:** Domain Operations resta il confine business; `onlineSessionDelivery.ts` crea l’intento V6 cifrato, poi ricevuta e CAS. Non introdurre replica o `SemanticOperation` nel writer P4. Il compiler `SemanticOperation` sotto riguarda l’archivio ospite. Vedi [contratto P4](account-online-sync.md).
+**Account pubblici P4:** Domain Operations resta il confine business; `onlineSessionDelivery.ts` crea l’intento V6 cifrato, poi ricevuta e CAS. Non introdurre repliche o un secondo journal nel writer P4. Vedi [contratto P4](account-online-sync.md).
 
 Il percorso normativo per una normale azione utente nella baseline è:
 
 1. UI/hook produce una `DomainOperation` tipizzata.
-2. Il reducer puro calcola lo stato e il compiler genera `SemanticOperation`.
+2. Il reducer puro calcola e valida lo stato.
 3. Il commit IndexedDB rende durevole il business state nell'envelope corrente.
 4. Per gli account, il writer P4 converte l’operazione business in un intento V6 cifrato e ne verifica la ricevuta.
 
@@ -24,10 +24,7 @@ Il percorso normativo per una normale azione utente nella baseline è:
 
 M8 non ha introdotto nuove versioni persistite. La fonte eseguibile attuale è `src/lib/schemaEvolution.ts` con `CURRENT_DATA_SCHEMA`, `CURRENT_SYNC_PROTOCOL`, `CURRENT_LOCAL_ENVELOPE` e `CURRENT_BACKUP_SCHEMA`: non derivare questi numeri dalla versione PWA né da questa nota storica.
 
-“Domain Operations V4” è il nome storico del layer di intenti, non una relazione numerica con l'envelope né una quinta versione persistita. Le DomainOperation vengono compilate in `SemanticOperation` prima del commit dell'archivio ospite.
-
-**Invariante dei tombstone:** `diffDocuments()` emette le cancellazioni senza proprietà `value` (non `value: null`), in forma identica a `parseSemanticOperation()` nel readback dell'envelope cifrato. Un `null` non-delete resta invece un valore esplicito. Il confronto esatto tra l'intento appena committato e il journal persistito non va indebolito, poiché protegge l'identità dell'intento prima del trasporto cloud. Testare le policy e il roundtrip IndexedDB.
-
+“Domain Operations V4” è il nome storico del layer di intenti, non una relazione numerica con l'envelope né una quinta versione persistita.
 
 ## Boundary normativo
 
@@ -37,9 +34,9 @@ M8 non ha introdotto nuove versioni persistite. La fonte eseguibile attuale è `
 
 **MUST:** il reducer di dominio produce uno `UserData` valido tramite `UserDataSchema`.
 
-**MUST:** `commitDomainOperations()` persiste nello stesso update IndexedDB il nuovo business state e, quando presenti, `actorSeq`, vector clock, revision e SemanticOperation generate.
+**MUST:** `commitDomainOperations()` applica l'operazione alla copia durevole corrente, non a quella della scheda, e persiste nello stesso update IndexedDB business state, revisione ed evidenza degli allenamenti chiusi. Un'operazione senza effetto conserva i byte cifrati.
 
-**MUST:** una failure del commit locale non deve lasciare business state e journal in revisioni differenti.
+**MUST:** una failure del commit locale lascia l'intero envelope precedente.
 
 **MUST:** il feedback ottimistico in Zustand non sostituisce la durabilità IndexedDB; il risultato del salvataggio continua a seguire il contratto `SyncResult` esistente.
 
@@ -64,8 +61,6 @@ Le operazioni su collezioni keyed richiedono una identità stabile e valida.
 
 **MUST NOT:** una DomainOperation deve degradare automaticamente in una write atomica dell'intero array quando non riesce a risolvere l'identità.
 
-Il fallback atomico storico di `diffDocuments()` resta disponibile esclusivamente per i boundary snapshot bulk esplicitamente consentiti, nel formato supportato.
-
 `active-cycle.switch` confronta il ciclo attivo osservato e richiede che
 il nuovo riferimento esista nella transazione. L'intento modifica solo
 `activeCycleId`. Il percorso Kinde usa questa operazione anche per la
@@ -85,45 +80,20 @@ Identità correnti:
 - training-cycle routine: `routineId`;
 - food: `id`, normalizzato in modo deterministico al boundary di dominio.
 
-## Ordering
-
-Per le collezioni `ordered-keyed` già definite dal protocollo causale, un cambio di ordine usa esclusivamente il payload semantico `$order` esistente.
-
-**MUST:** upsert/delete e cambio di ordine possono essere nello stesso batch di dominio; il compiler deve produrre SemanticOperation compatibili con la semantica M2–M4 già validata.
-
-## Scope del compiler
-
-`compileDomainOperations()` non esegue un diff globale dell'intero `UserData`.
-
-Per ogni DomainOperation costruisce una projection scope che contiene solo:
-
-- root key dichiarate dall'operazione; oppure
-- documento mensile + entity ID dichiarati dall'operazione.
-
-Il diff semantico viene poi delegato a `diffDocuments()` sulle sole projection scope.
-
-**MUST (proiezione scoped):** il compiler utilizza `projectValidatedDomainDocuments()` soltanto su input `before` già verificato dal gateway dell'envelope locale (o seed iniziale normalizzato) e `after` prodotto dal reducer Zod. La funzione esegue comunque Zod sui campi root e sulle entità mensili coinvolte, perché un parsing ripetuto può espandere default annidati: non saltarlo interamente. Non usare questo percorso su dati da rete, import, cache non autenticata o snapshot non validati. `projectDocuments()` mantiene la validazione completa per gli altri chiamanti. I test devono confrontare le proiezioni scoped con la versione completamente validata e verificare che le operazioni causali prodotte siano identiche.
-
-**MUST:** proprietà non appartenenti allo scope dell'operazione non generano SemanticOperation.
-
-**MUST:** il compiler riusa merge policy, keyed identity, `$order`, tombstone e active-workout guard del protocollo corrente; non deve duplicarne una variante incompatibile.
-
 ## Monthly data
 
 Per nutrition/history, la DomainOperation individua esplicitamente data/ID e quindi shard mensile.
 
-**MUST:** un workout spostato tra mesi genera tombstone nel vecchio shard e upsert nel nuovo shard.
+**MUST:** un workout spostato tra mesi esiste in un solo shard: quello nuovo.
 
-**MUST:** una cancellazione mensile genera la tombstone causale esistente e non una cancellazione non tracciata dello snapshot.
-
-**MUST:** i totali nutrizionali `kcal/carbs/pro/fat` restano derivati dai pasti; non sono intenti indipendenti. Il normalizzatore semantico continua a ricalcolarli.
+**MUST:** i totali nutrizionali `kcal/carbs/pro/fat` restano derivati dai pasti; non sono intenti indipendenti. Reducer e unione li ricalcolano.
 
 `meals`, `supplementsIntake` e `cardioSessions` restano collezioni mensili identificate da ID stabile; edit concorrenti su entità diverse non devono collassare l'intero array.
 
 `measurement.delete` confronta al commit i soli campi della misura
 mostrata alla conferma, inclusi ora e provenienza BF. Rifiuta una misura
 mancante o modificata e conserva pasti, totali, sonno, passi, cardio e
-integratori dello stesso giorno. I tombstone riguardano soltanto la misura.
+integratori dello stesso giorno.
 
 `nutrition-meal.edit` applica soltanto quantità e gruppo richiesti al pasto
 presente nel dato corrente. Il pasto deve esistere quando il reducer esegue
@@ -153,8 +123,7 @@ partono da copie diverse dell'elenco non sostituiscono l'elenco intero.
 `exercise.edit` conserva identità e dati estranei al form, richiede un
 esercizio personale presente e applica solo i campi dichiarati dall'editor.
 La cancellazione dal candidato Kinde porta gli ID delle schede viste alla
-conferma. Una differenza al commit blocca la cancellazione e i relativi
-tombstone, così l'utente può confermare sullo stato aggiornato.
+conferma. Una differenza al commit blocca la cancellazione, così l'utente può confermare sullo stato aggiornato.
 
 ## Patch
 
@@ -170,39 +139,29 @@ La proiezione cloud non deve contenere `undefined` prima della sigillatura e del
 
 Lo snapshot device-local `localWorkout` resta distinto da `activeWorkout` cloud come stabilito dagli invarianti precedenti.
 
-Quando una DomainOperation modifica `activeWorkout` cloud, le SemanticOperation discendenti continuano a usare la guard sull'ID sessione implementata da `semanticProjection.ts`.
+Nel percorso snapshot dell'ospite `commitLocal()` confronta l'ID della seduta da cui parte la modifica con quella corrente: modifica o azzeramento di una seduta sostituita o chiusa non toccano quella nuova.
 
-**MUST:** una operation appartenente a una sessione stale non deve mutare la sessione corrente.
+**MUST:** una modifica appartenente a una sessione stale non deve mutare la sessione corrente.
 
-`workout.complete` è un intento composto: storico completato + clear dello snapshot cloud + nuovo `activePains` diventano un unico commit locale di dominio, pur potendo produrre SemanticOperation su più documenti.
+`workout.complete` è un intento composto: storico completato + clear dello snapshot cloud + nuovo `activePains` diventano un unico commit locale di dominio.
 
 ## Crash consistency e replay
 
 M8 eredita integralmente M3:
 
-- per l'ospite, business state, sequenza e clock diventano durevoli insieme; il journal resta vuoto;
+- per l'ospite, business state e revisione diventano durevoli insieme; non esiste un journal da riprodurre;
 - per l'account, una risposta persa lascia l'intento V6 verificabile tramite ricevuta;
-- retry della stessa SemanticOperation resta idempotente;
 - restart usa esclusivamente l'envelope persistito.
 
 M8 non introduce memoria volatile come fonte di durabilità.
 
-## Causal semantics
-
-M8 eredita integralmente M2/M4:
-
-- vector clock resta la base causale; l'arbitraggio dei `FieldStamp` (attualmente `compareStamps()` in `semanticProjection/metadata.ts`) usa l'ordine totale transitivo introdotto da Sync Protocol 2 e invariato in Protocol 3;
-- ancestor-first reconciliation richiede che i descendant coprano causalmente lo stamp ancestor e la sua barriera delete; l'ordine totale fra contender dello stesso field non sostituisce tale prova;
-- delete-vs-edit concorrente mantiene delete bias quando i contender hanno pari cardinalità causale, senza introdurre una relazione pairwise non transitiva;
-- nessun TTL/wall-clock GC viene introdotto.
-
-## Test di equivalenza
+## Test delle operazioni
 
 Per le famiglie di DomainOperation principali il gate verifica:
 
 1. reducer business → stato atteso;
-2. compiler → SemanticOperation scope-limited;
-3. replay delle SemanticOperation sulla projection precedente → stessa projection del reducer;
+2. differenze fra projection prima e dopo, calcolate da un confronto scritto nei test (`tests/domain/businessDiff.ts`): cambia solo ciò che l'operazione dichiara;
+3. output del reducer invariato da una nuova lettura Zod;
 4. invarianti di identità/order;
 5. commit IndexedDB atomico e concorrente;
 6. nessun bump delle quattro versioni persistite.

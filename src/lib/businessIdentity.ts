@@ -12,7 +12,7 @@ export function normalizeBusinessId(value: unknown): string | null {
         || id.length > MAX_BUSINESS_ID_LENGTH
         || id === 'undefined'
         || id === 'null'
-        // $order is a reserved semantic operation segment, never an entity ID.
+        // $order is reserved to the order of a list in the merge, never an entity ID.
         || id === '$order'
         || id.includes('/')
     ) return null;

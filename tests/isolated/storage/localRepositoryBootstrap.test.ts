@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { del, get, set } from 'idb-keyval';
 import { describe, expect, it } from 'vitest';
-import { getArchiveRecord, updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
+import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { LocalCiphertextError } from '../../../src/lib/sync/secureArchiveCipher';
 import { commitLocal, commitDomainOperations, initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import {
@@ -182,62 +182,35 @@ describe('durable owner-scoped journal: bootstrap and version fences', () => {
     });
 
 
-    it('rejects non-business sync metadata paths without overwriting encrypted evidence', async () => {
+    it.each([
+        ['pending', [1]], ['pending', {}], ['syncMetaByDocument', []], ['clock', { other: -1 }], ['actorSeq', 3],
+    ])('rejects a malformed %s field without overwriting encrypted evidence', async (field, value) => {
         await prepareOwnerVault('user:a');
         await initializeLocal('a', data(170));
         const clean = await readLocal('a');
-        const invalidMetadata = JSON.parse('{"__proto__":{"clock":{},"fields":{}}}');
-        await updateArchiveRecord<any>('user:a', () => ({
-            ...clean, syncMetaByDocument: invalidMetadata,
-        }));
+        await updateArchiveRecord<any>('user:a', () => ({ ...clean, [field]: value }));
         const key = 'logbook:v2:user:a';
         const original = await get<string>(key);
-
-        await expect(readLocal('a')).rejects.toThrow('Percorso metadati sync locale non valido');
+        await expect(readLocal('a')).rejects.toThrow();
+        await expect(commitLocal('a', data(171), data(170))).rejects.toThrow();
         expect(await get<string>(key)).toBe(original);
     });
 
-    it('rejects a pending operation whose causal dot is not covered by its operation clock', async () => {
-        await prepareOwnerVault('user:a');
-        const operations = await commitLocal('a', data(171), data(170));
-        await updateArchiveRecord<any>('user:a', raw => ({
-            ...raw,
-            pending: operations.map((op, index) => index === 0 ? { ...op, clock: {} } : op),
-        }));
-        const sealed = await get<string>('logbook:v2:user:a');
-        await expect(readLocal('a')).rejects.toThrow();
-        expect(await get('logbook:v2:user:a')).toBe(sealed);
-        expect((await getArchiveRecord<any>('user:a'))?.pending[0].clock).toEqual({});
-    });
-
-    it('rejects local sync metadata whose document frontier does not cover a FieldStamp', async () => {
+    it('opens an archive saved by the previous versions with everything it contains', async () => {
         await prepareOwnerVault('user:a');
         const payload = data(170);
+        const clock = { 'actor-a': 4 };
         await updateArchiveRecord<any>('user:a', () => ({
-            version: CURRENT_LOCAL_ENVELOPE,
-            dataSchemaVersion: CURRENT_DATA_SCHEMA,
-            syncProtocolVersion: CURRENT_SYNC_PROTOCOL,
-            owner: 'user:a',
-            actorId: 'actor-a',
-            actorSeq: 1,
-            clock: { 'actor-a': 1 },
-            data: payload,
-            baseline: payload,
-            completeMonths: [],
-            pending: [],
-            syncMetaByDocument: {
-                '': {
-                    protocolVersion: CURRENT_SYNC_PROTOCOL,
-                    clock: {},
-                    fields: {
-                        'profile/height': { actorId: 'actor-a', seq: 1, clock: { 'actor-a': 1 } },
-                    },
-                },
-            },
-            revision: 1,
+            version: CURRENT_LOCAL_ENVELOPE, dataSchemaVersion: CURRENT_DATA_SCHEMA, syncProtocolVersion: CURRENT_SYNC_PROTOCOL,
+            owner: 'user:a', actorId: 'actor-a', actorSeq: 4, clock, data: payload, baseline: data(160),
+            completeMonths: ['2026-09'], syncMetaByDocument: {}, revision: 4, closedWorkoutIds: ['w-closed'],
+            pending: [{ docPath: '', path: ['profile', 'height'], isDelete: false, value: '170', actorId: 'actor-a', seq: 4, clock }],
         }));
-        const sealed = await get<string>('logbook:v2:user:a');
-        await expect(readLocal('a')).rejects.toThrow();
-        expect(await get('logbook:v2:user:a')).toBe(sealed);
+        expect((await readLocal('a'))?.data).toEqual(payload);
+        await commitLocal('a', data(171), payload);
+        expect(await readLocal('a')).toMatchObject({
+            data: { profile: { height: '171' } }, actorId: 'actor-a', actorSeq: 4, clock,
+            completeMonths: ['2026-09'], revision: 5, closedWorkoutIds: ['w-closed'], pending: [],
+        });
     });
 });

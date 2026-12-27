@@ -10,11 +10,18 @@ import { CURRENT_DATA_SCHEMA, CURRENT_LOCAL_ENVELOPE, CURRENT_SYNC_PROTOCOL } fr
 
 const parse = (value: unknown) => UserDataSchema.parse(value) as unknown as UserData;
 
-const currentEnvelopeVersions = () => ({
+export const currentEnvelopeVersions = () => ({
     version: CURRENT_LOCAL_ENVELOPE,
     dataSchemaVersion: CURRENT_DATA_SCHEMA,
     syncProtocolVersion: CURRENT_SYNC_PROTOCOL,
 });
+
+/** Envelope 5 keeps the fields of the retired sync between devices, empty: no
+ * code reads them, but every version of the app requires them to be present. */
+export function newLocalEnvelope(owner: string, data: UserData, completeMonths: string[] = []): LocalEnvelope {
+    return { ...currentEnvelopeVersions(), owner, actorId: generateId('actor'), actorSeq: 0, clock: {}, data,
+        baseline: data, completeMonths, pending: [], syncMetaByDocument: {}, revision: 0 };
+}
 
 type VerifiedArchive = Readonly<{ ciphertext: string; envelope: LocalEnvelope }>;
 
@@ -78,7 +85,7 @@ export async function initializeLocal(owner: string, data: UserData, completeMon
         if (owner === 'guest' && getStorageMarker(undefined, owner)) {
             throw new Error('Archivio guest precedentemente salvato ma non più disponibile: dati superstiti preservati per il recupero.');
         }
-        return { ...currentEnvelopeVersions(), owner, actorId: generateId('actor'), actorSeq: 0, clock: {}, data: parsed, baseline: parsed, completeMonths: completeMonths ?? [], pending: [], syncMetaByDocument: {}, revision: 0 };
+        return newLocalEnvelope(owner, parsed, completeMonths);
     });
 }
 

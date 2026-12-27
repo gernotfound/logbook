@@ -9,7 +9,7 @@
 
 `commitLocal()` e `commitDomainOperations()` usano una transazione IndexedDB atomica.
 
-**MUST:** se la transazione locale fallisce, anche dopo che il `put` è stato accodato, `data`, `actorSeq` e `clock` precedenti restano invariati.
+**MUST:** se la transazione locale fallisce, anche dopo che il `put` è stato accodato, `data` e `revision` precedenti restano invariati.
 
 **MUST:** se riesce, il nuovo business state è durevole prima di essere presentato come salvato.
 

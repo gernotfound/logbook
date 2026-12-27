@@ -57,28 +57,23 @@ describe('M8 domain commit durability', () => {
         expect(await readLocal('user:a')).toEqual(before);
     });
 
-    it('persists history deletion as an identical canonical encrypted tombstone', async () => {
+    it('persists a history deletion in the encrypted archive', async () => {
         const { initializeLocal, commitDomainOperations, readLocal } = await import('../../../src/lib/sync/localRepository');
         const initial: UserData = {
             ...base(),
             history: [{ id: 'history-delete', date: '2026-09-15', routineName: 'Da cancellare', exercises: [] }],
         };
         await initializeLocal('user:a', initial);
-        const result = await commitDomainOperations(
+        await commitDomainOperations(
             'user:a', { type: 'history.delete', id: 'history-delete' }, initial,
         );
         const stored = await readLocal('user:a');
-        expect(result.operations).toHaveLength(1);
-        expect(result.operations[0]).toMatchObject({
-            docPath: 'history_months/2026-09', path: ['history-delete'], isDelete: true,
-        });
-        expect(Object.hasOwn(result.operations[0], 'value')).toBe(false);
         expect(stored?.pending).toEqual([]);
         expect(stored?.data.history).toEqual([]);
         expect(await get('logbook:v2:user:a')).toMatch(/^tlb-sealed:v1:/);
     });
 
-    it('persists business state and semantic journal under the same envelope revision', async () => {
+    it('persists business state and revision in the same envelope', async () => {
         const { initializeLocal, commitDomainOperations, readLocal } = await import('../../../src/lib/sync/localRepository');
         await initializeLocal('user:a', base());
 
@@ -86,14 +81,10 @@ describe('M8 domain commit durability', () => {
         const stored = await readLocal('user:a');
         expect(await get('logbook:v2:user:a')).toMatch(/^tlb-sealed:v1:/);
 
-        expect(result.data.profile?.height).toBe('171');
-        expect(result.operations).toHaveLength(1);
-        expect(result.operations[0].path).toEqual(['profile', 'height']);
+        expect(result.profile?.height).toBe('171');
         expect(stored?.data.profile?.height).toBe('171');
-        expect(stored?.actorSeq).toBe(1);
         expect(stored?.revision).toBe(1);
         expect(stored?.pending).toEqual([]);
-        expect(stored?.clock[stored.actorId]).toBe(1);
     });
 
     it('uses the authenticated durable archive without reading a redundant caller fallback', async () => {
@@ -107,7 +98,7 @@ describe('M8 domain commit durability', () => {
             'user:a', { type: 'profile.patch', patch: { height: '173' } }, unusedFallback,
         );
         const stored = await readLocal('user:a');
-        expect(result.data.profile?.height).toBe('173');
+        expect(result.profile?.height).toBe('173');
         expect(stored?.data.profile?.height).toBe('173');
         expect(stored?.pending).toEqual([]);
     });
@@ -123,7 +114,7 @@ describe('M8 domain commit durability', () => {
         expect(await get('logbook:v2:user:a')).toMatch(/^tlb-sealed:v1:/);
     });
 
-    it('persists training-cycle strategy in IndexedDB with its semantic operations', async () => {
+    it('persists training-cycle strategy in IndexedDB', async () => {
         const { initializeLocal, commitDomainOperations, readLocal } = await import('../../../src/lib/sync/localRepository');
         const initial = base();
         await initializeLocal('user:a', initial);
@@ -146,9 +137,8 @@ describe('M8 domain commit durability', () => {
         );
         const stored = await readLocal('user:a');
 
-        expect(result.data.trainingCycles?.[0]?.strategy).toEqual(cycle.strategy);
+        expect(result.trainingCycles?.[0]?.strategy).toEqual(cycle.strategy);
         expect(stored?.data.trainingCycles?.[0]?.strategy).toEqual(cycle.strategy);
-        expect(result.operations.some(operation => operation.path[0] === 'trainingCycles')).toBe(true);
     });
 
     it('keeps the encrypted local envelope and journal unchanged after a rejected cycle with duplicate routines', async () => {
@@ -208,7 +198,7 @@ describe('M8 domain commit durability', () => {
         const initial = base();
         await initializeLocal('user:a', initial);
 
-        const commits = await Promise.all([
+        await Promise.all([
             commitDomainOperations('user:a', { type: 'profile.patch', patch: { height: '171' } }, initial),
             commitDomainOperations('user:a', { type: 'profile.patch', patch: { dob: '1990-01-01' } }, initial),
         ]);
@@ -216,36 +206,25 @@ describe('M8 domain commit durability', () => {
         const stored = await readLocal('user:a');
         expect(stored?.data.profile?.height).toBe('171');
         expect(stored?.data.profile?.dob).toBe('1990-01-01');
-        expect(stored?.actorSeq).toBe(2);
-        expect(new Set(commits.flatMap(commit => commit.operations).map(op => op.path.join('/')))).toEqual(new Set(['profile/height', 'profile/dob']));
+        expect(stored?.revision).toBe(2);
     });
 
-    it('keeps activity durable with operations that replay on the documents of another tab', async () => {
+    it('keeps activity durable next to what another tab saved', async () => {
         const { initializeLocal, commitDomainOperations, readLocal } = await import('../../../src/lib/sync/localRepository');
-        const { projectDocuments, applyRemoteDocuments } = await import('../../../src/lib/sync/documentProjection');
-        const { applySemanticOperations } = await import('../../../src/lib/sync/semanticProjection');
         const initial = base();
         await initializeLocal('user:a', initial);
 
-        const { operations } = await commitDomainOperations('user:a', [
+        await commitDomainOperations('user:a', { type: 'nutrition-day.patch', date: '2026-09-24', patch: { weight: '80' } }, initial);
+        await commitDomainOperations('user:a', [
             { type: 'activity-steps.set', date: '2026-09-24', steps: 12345, source: 'manual', capturedAt: 100 },
             { type: 'cardio-session.upsert', date: '2026-09-24', session: { id: 'cardio-1', modality: 'bike', durationMinutes: 35, intensity: 'moderate', source: 'manual' } },
         ], initial);
         const stored = await readLocal('user:a');
-        expect(stored?.data.nutrition?.['2026-09-24']).toMatchObject({ steps: 12345, cardioSessions: [{ id: 'cardio-1', durationMinutes: 35 }] });
-        expect(operations.some(operation => operation.path.join('/').includes('steps'))).toBe(true);
-        expect(operations.some(operation => operation.path.join('/').includes('cardioSessions/cardio-1'))).toBe(true);
-
-        const remoteBase = projectDocuments(initial, catalog);
-        const replayed = applySemanticOperations(remoteBase, operations).documents;
-        const synchronized = applyRemoteDocuments(initial, replayed, catalog);
-        expect(synchronized.nutrition?.['2026-09-24']).toMatchObject({ steps: 12345, cardioSessions: [{ id: 'cardio-1', durationMinutes: 35 }] });
+        expect(stored?.data.nutrition?.['2026-09-24']).toMatchObject({ weight: 80, steps: 12345, cardioSessions: [{ id: 'cardio-1', durationMinutes: 35 }] });
     });
 
     it('persists exercise deletion and routine cleanup atomically in one envelope revision', async () => {
         const { initializeLocal, commitDomainOperations, readLocal } = await import('../../../src/lib/sync/localRepository');
-        const { projectDocuments, applyRemoteDocuments } = await import('../../../src/lib/sync/documentProjection');
-        const { applySemanticOperations } = await import('../../../src/lib/sync/semanticProjection');
         const initial = UserDataSchema.parse({
             library: [
                 { id: 'e-delete', name: 'Da eliminare', setsCount: 3, sets: [] },
@@ -273,20 +252,11 @@ describe('M8 domain commit durability', () => {
         const result = await commitDomainOperations('user:a', { type: 'exercise.delete', id: 'e-delete' }, initial);
         const stored = await readLocal('user:a');
 
-        expect(result.data.library?.map(item => item.id)).toEqual(['e-keep']);
+        expect(result.library?.map(item => item.id)).toEqual(['e-keep']);
         expect(stored?.data.routines?.map(routine => routine.exercises.map(exercise => exercise.exId))).toEqual([['e-keep'], []]);
         expect(stored?.data.history?.[0]?.exercises[0]?.exId).toBe('e-delete');
-        expect(stored?.actorSeq).toBe(1);
         expect(stored?.revision).toBe(1);
         expect(stored?.pending).toEqual([]);
-        expect(result.operations.some(operation => operation.path[0] === 'library')).toBe(true);
-        expect(result.operations.some(operation => operation.path[0] === 'routines')).toBe(true);
-
-        const replayed = applySemanticOperations(projectDocuments(initial, catalog), result.operations).documents;
-        const synchronized = applyRemoteDocuments(initial, replayed, catalog);
-        expect(synchronized.library?.map(item => item.id)).toEqual(['e-keep']);
-        expect(synchronized.routines?.map(routine => routine.exercises.map(exercise => exercise.exId))).toEqual([['e-keep'], []]);
-        expect(synchronized.history?.[0]?.exercises[0]?.exId).toBe('e-delete');
     });
 
     it('keeps the durable envelope unchanged when exercise deletion is rejected before commit', async () => {
@@ -327,7 +297,7 @@ describe('M8 domain commit durability', () => {
         expect(stored?.actorSeq).toBe(0);
     });
 
-    it('does not enqueue cloud journal operations for guest ownership', async () => {
+    it('keeps the retired journal empty for guest ownership', async () => {
         const { initializeLocal, commitDomainOperations, readLocal } = await import('../../../src/lib/sync/localRepository');
         const initial = base();
         const guestSessionId = 'm8-current-guest-session';
@@ -341,6 +311,6 @@ describe('M8 domain commit durability', () => {
 
         expect(stored?.data.profile?.height).toBe('172');
         expect(stored?.pending).toEqual([]);
-        expect(stored?.actorSeq).toBe(1);
+        expect(stored?.revision).toBe(1);
     });
 });

@@ -79,7 +79,6 @@ export function registerReloadTabCases(ctx: ReloadSuiteContext): void {
     
         const durable = await readLocal('guest');
         expect(durable?.data.routines?.map(routine => routine.id)).toContain('routine-a');
-        expect(durable?.pending.some(op => op.isDelete && op.path.includes('routine-a'))).toBe(false);
         expect(app.state.userData.routines?.map((routine: any) => routine.id)).toContain('routine-a');
     });
 
@@ -99,7 +98,6 @@ export function registerReloadTabCases(ctx: ReloadSuiteContext): void {
         const durable = await readLocal('guest');
         expect(durable?.data.profile?.height).toBe('171');
         expect(durable?.data.routines?.map(routine => routine.id)).toContain('routine-a');
-        expect(durable?.pending.some(op => op.isDelete && op.path.includes('routine-a'))).toBe(false);
     });
     
 }

@@ -1,13 +1,13 @@
 # Distributed Property Fuzzing — TheLogBook
 
-**Ambito:** fuzz causale, seed e convergenza del motore di merge fra schede dell’archivio ospite. Non sostituisce le prove del [writer account P4](account-online-sync.md).
-**Non inferire:** uguale stato business finale non implica stato causale equivalente.
+**Ambito:** fuzz della regola di unione “vince l'ultima modifica”, seed e convergenza. Non sostituisce le prove del [writer account P4](account-online-sync.md).
+**Non inferire:** un'unione corretta in memoria non prova consegna, persistenza o ricevute.
 
 **Autorità:** [`AGENTS.md`](../../AGENTS.md). Questo contratto ne specializza gli invarianti; non amplia autorizzazioni o perimetro.
 
 ## Scopo
 
-M2 aggiunge property-based / distributed fuzz testing alla pipeline di sincronizzazione causale. Il fuzzing non sostituisce i test deterministici M0/M1: genera molte varianti riproducibili degli stessi invarianti e deve fallire con un seed utilizzabile per una riproduzione esatta.
+Il fuzzing non sostituisce i test deterministici: genera molte varianti riproducibili degli stessi invarianti e deve fallire con un seed utilizzabile per una riproduzione esatta.
 
 ## Riproducibilità
 
@@ -31,29 +31,18 @@ LOGBOOK_FUZZ_CASES=<n> npm run test:fuzz
 
 **MUST:** nessun test fuzz può dipendere da `Math.random()`, dall'orologio o da ordine non deterministico esterno senza serializzare esplicitamente tale input nel seed/caso riproducibile.
 
-## Invarianti M2
+## Invarianti
 
-La suite deve esercitare almeno:
+La suite `tests/fuzz/lastWriteFuzz.test.ts` esercita direttamente `mergeLastWrites()` e `stampEditTimes()`, la regola di unione dell'account e delle schede ospite, su profilo, schede e giorni generati:
 
-1. **Delivery-order convergence** — lo stesso insieme di mutation concorrenti deve produrre lo stesso business state e causal state indipendentemente dall'ordine di consegna.
-2. **Batching convergence** — consegnare contender nello stesso batch o in batch separati deve convergere allo stesso `FieldStamp` oltre che allo stesso valore business.
-3. **Retry idempotence** — la duplicazione/replay di operation già osservate non deve cambiare il risultato.
-4. **Causal dominance** — una mutation causalmente successiva deve restare winner anche quando la rete consegna prima il discendente e poi gli eventi più vecchi.
-5. **Repeated synchronization rounds** — round successivi che partono dal causal context convergente precedente devono restare convergenti sotto nuove modifiche concorrenti.
-6. **Vector-clock algebra** — `mergeVectors` deve essere commutativo, associativo, idempotente e coprire causalmente ogni input.
-7. **Projection round-trip** — per domini generati supportati, `diffDocuments(base, desired)` seguito da `applySemanticOperations(base, ops)` deve ricostruire il business state desiderato.
+1. **Un solo dispositivo** — l'unione applica esattamente le sue modifiche, cancellazioni comprese.
+2. **Dati diversi** — le modifiche di più dispositivi a dati diversi restano tutte, in qualunque ordine arrivino.
+3. **Stesso dato** — vince l'ultima scrittura, qualunque sia l'ordine di arrivo e anche con consegne ripetute.
+4. **Giri successivi** — un giro che parte dai dati uniti nel precedente resta corretto.
 
-## Perimetro delle prove
+**MUST (qualità dell'oracle):** il risultato atteso si deduce dal generatore (per ogni dato, il valore scritto per ultimo), senza richiamare o copiare la logica di unione. Due esecuzioni dello stesso algoritmo possono concordare su un risultato sbagliato.
 
-La suite generativa corrente `tests/fuzz/semanticDistributedFuzz.test.ts` esercita direttamente il motore causale `applySemanticOperations`, `diffDocuments` e `mergeVectors` con documenti root e campi `profile` generati. Gli attori sintetici utilizzano slot validi (`s00`–`s15`) anziché nomi fittizi; ciò non sostituisce la validazione dei metadata né le transazioni reali. Verifica proprietà del merge semantico in memoria: **non** esegue transazioni remote, persistenza IndexedDB o autenticazione/consenso. Tali boundary richiedono le regressioni deterministiche nei rispettivi gate; il solo esito verde del fuzz non certifica la sincronizzazione end-to-end.
-
-**MUST (qualità dell'oracle):** il confronto tra una consegna canonica e consegne riordinate/partizionate è una proprietà *metamorfica*: entrambe le esecuzioni attraversano lo stesso algoritmo e possono concordare su un risultato sbagliato. Affiancare ai confronti di parità assert indipendenti sui casi con esito deducibile dal generatore, per esempio una catena totalmente causale in cui l'ultimo evento determina il valore o la cancellazione e mantiene il proprio `FieldStamp.clock`. Verificare sia business state sia causal state, senza copiare la logica di arbitraggio del runtime dentro il test.
-
-## Causal state, non solo business state
-
-**MUST:** i test di convergenza confrontano sia `documents` sia `syncMetas`. Due copie con lo stesso valore visibile ma `FieldStamp.clock` differenti non sono considerate convergenti, perché una mutation futura può risolvere diversamente il conflitto.
-
-Quando più operation sullo stesso field vengono risolte nello stesso batch, il winner determina valore/tombstone e conserva il proprio `FieldStamp.clock` immutabile. Tutti i contender avanzano invece `SyncMeta.clock`. Il fuzz deve includere DAG misti, non soltanto antichain completamente concorrenti o catene totalmente causali, per provare l'indipendenza da delivery order e batch partition.
+Le prove sono in memoria: **non** eseguono transazioni remote, IndexedDB, autenticazione o consenso. Le schede ospite su IndexedDB sono in `tests/isolated/storage/localTabMerge.test.ts`; l'account nelle suite P4. Il solo esito verde del fuzz non certifica la sincronizzazione end-to-end.
 
 ## Gate
 
