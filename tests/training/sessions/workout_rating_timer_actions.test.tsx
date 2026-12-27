@@ -73,7 +73,7 @@ describe('Workout rating validation and owner-scoped timer actions', () => {
       expect(screen.queryByText("Timer aggiornato da un'altra scheda. Ripeti l'azione per modificarlo.")).toBeNull();
     });
 
-    test('resetGlobalWorkoutTimer persists stopped snapshot and updates displayed timer', async () => {
+    test('resetGlobalWorkoutTimer removes the record and updates displayed timer', async () => {
       const owner = captureSession().owner;
       await prepareUnlockedTestArchive(owner);
       const running = { version: 1 as const, state: 'running' as const, startTime: Date.now() - 5000, accumulated: 0 };
@@ -93,8 +93,7 @@ describe('Workout rating validation and owner-scoped timer actions', () => {
       expect(readWorkoutTimerSnapshot(owner)).toEqual({
         version: 1, state: 'stopped', startTime: 0, accumulated: 0,
       });
-      expect(localStorage.getItem(sealedKey)).toMatch(/^tlb-sealed:v1:/);
-      expect(localStorage.getItem(sealedKey)).not.toBe(before);
+      expect(localStorage.getItem(sealedKey)).toBeNull();
       expect(localStorage.getItem(deviceKey('timer', owner))).toBeNull();
       expect(container.textContent).toContain('00:00');
     });

@@ -74,8 +74,11 @@ describe('atomic workout timer storage', () => {
 
     it('does not publish a reset event when the canonical storage write fails', () => {
         const canonicalKey = protectedDeviceKey('timer', OWNER);
+        writeWorkoutTimerSnapshot({ version: 1, state: 'running', startTime: 1000, accumulated: 0 }, OWNER);
+        const running = localStorage.getItem(canonicalKey);
+        expect(running).toMatch(/^tlb-sealed:v1:/);
         vi.spyOn(console, 'error').mockImplementation(() => {});
-        localStorageMock.setItem.mockImplementationOnce((key: string) => {
+        localStorageMock.removeItem.mockImplementationOnce((key: string) => {
             if (key === canonicalKey) throw new DOMException('blocked', 'SecurityError');
         });
         const listener = vi.fn();
@@ -87,8 +90,23 @@ describe('atomic workout timer storage', () => {
         } finally {
             window.removeEventListener('logbook_reset_timer', listener);
         }
-        expect(localStorage.getItem(canonicalKey)).toBeNull();
+        expect(localStorage.getItem(canonicalKey)).toBe(running);
         expect(localStorage.getItem(deviceKey('timer', OWNER))).toBeNull();
+    });
+
+    it('leaves no device record behind once reset, and still reads as stopped', () => {
+        writeWorkoutTimerSnapshot({ version: 1, state: 'running', startTime: 1000, accumulated: 0 }, OWNER);
+        expect(resetGlobalWorkoutTimer(OWNER)).toBe(true);
+        expect(localStorage.getItem(protectedDeviceKey('timer', OWNER))).toBeNull();
+        expect(readWorkoutTimerSnapshot(OWNER)).toEqual(stoppedWorkoutTimer());
+    });
+
+    it('refuses to drop a tampered timer on reset', () => {
+        const sealedKey = protectedDeviceKey('timer', OWNER);
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        localStorage.setItem(sealedKey, 'tlb-sealed:v1:tampered');
+        expect(resetGlobalWorkoutTimer(OWNER)).toBe(false);
+        expect(localStorage.getItem(sealedKey)).toBe('tlb-sealed:v1:tampered');
     });
 
     it('preserves a forged plaintext timer and refuses to treat it as a valid sealed snapshot', () => {

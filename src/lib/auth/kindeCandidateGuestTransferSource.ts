@@ -34,6 +34,10 @@ export type KindeGuestTransferSource = {
  * material: it is separate from the visible UserData and may contain
  * unacknowledged historical edits or privacy decisions. An archive that
  * still holds any is refused and preserved, not transferred.
+ * `lastClosedWorkoutId`/`closedWorkoutIds` are not unresolved material: every
+ * finished workout leaves them. They only stop this device from reviving a stale
+ * guest `workout` snapshot, whose presence is refused below, so they stay in the
+ * guest archive (and in its digest) without travelling to the account.
  */
 export function assertKindeGuestTransferEnvelopeReady(local: LocalEnvelope): void {
     // A withdrawn or unreadable guest health-consent marker cannot be
@@ -45,8 +49,6 @@ export function assertKindeGuestTransferEnvelopeReady(local: LocalEnvelope): voi
     if (readDeviceValueStrict('workout', 'guest') !== null || local.data.activeWorkout
         || local.pending.length > 0
         || local.guestKindeHandoff
-        || local.lastClosedWorkoutId
-        || (local.closedWorkoutIds?.length ?? 0) > 0
         || local.data.pendingConflicts?.nutritionPlanning
         || Object.keys(local.syncMetaByDocument).length > 0) {
         throw new Error('Archivio ospite con dati o recuperi ancora da gestire: nessun trasferimento.');
