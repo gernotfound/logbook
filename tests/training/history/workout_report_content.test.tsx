@@ -13,7 +13,6 @@ const workout: WorkoutSession = {
 };
 
 const baseReport: WorkoutReport = {
-    workoutId: 'report-content',
     workoutName: 'Sessione',
     date: '2026-11-20',
     durationSeconds: 120,

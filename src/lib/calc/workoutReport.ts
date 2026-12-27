@@ -1,6 +1,6 @@
 import type { NutritionDay, WorkoutSession } from '../../types';
 import { getWorkoutDurationSeconds } from './workoutDuration';
-import { finiteSum, roundFinite } from './finiteAnalyticsMath';
+import { finiteSum } from './finiteAnalyticsMath';
 import {
     computeProgressionEngine,
     type DensityProgressionAnalysis,
@@ -12,31 +12,17 @@ import {
 interface ExerciseComparison {
     exId: string;
     exName: string;
-    currentVolume: number;
-    previousVolume: number;
-    volumeDelta: number | null;
-    volumeDeltaPercent: number | null;
-    currentReps: number;
-    previousReps: number;
-    repsDelta: number | null;
-    currentAvgWeight: number;
-    previousAvgWeight: number;
-    weightDelta: number | null;
     isPR: boolean;
     progression: ExerciseProgressionAnalysis;
 }
 
 export interface WorkoutReport {
     isFirstSession: boolean;
-    workoutId: string;
     workoutName: string;
     date: string;
     durationSeconds: number;
     totalVolume: number;
     totalVolumeIsComplete: boolean;
-    previousTotalVolume?: number;
-    previousVolumeIsComplete?: boolean;
-    volumeDeltaPercent?: number;
     exerciseComparisons: ExerciseComparison[];
     newPRs: ExerciseComparison[];
     density?: DensityProgressionAnalysis;
@@ -44,22 +30,6 @@ export interface WorkoutReport {
 
 export interface WorkoutReportContext extends ProgressionBodyweightContext {
     nutrition?: Record<string, NutritionDay>;
-}
-
-function averageObservedWeight(exposure: ExerciseProgressionAnalysis['current']): number {
-    let count = 0;
-    let average = 0;
-    const includeObserved = (weight: number | undefined, reps: number | undefined): void => {
-        if (weight === undefined || !reps) return;
-        count++;
-        // A rolling weighted mean avoids overflowing the sum of finite loads.
-        average = average * ((count - 1) / count) + weight / count;
-    };
-    for (const set of exposure.sets) {
-        includeObserved(set.effectiveKg, set.reps);
-        for (const segment of set.segments) includeObserved(segment.effectiveKg, segment.reps);
-    }
-    return count > 0 ? roundFinite(average, 10) : 0;
 }
 
 function sumExerciseVolumes(
@@ -102,62 +72,19 @@ export function computeWorkoutReport(
         progressionContext,
     );
 
-    const exerciseComparisons: ExerciseComparison[] = engine.exercises.map(progression => {
-        const currentVolume = progression.current.tonnageKg ?? 0;
-        const previousVolume = progression.previousComparable?.tonnageKg ?? 0;
-        const volumeIsComparable = progression.current.tonnageComplete
-            && (!progression.previousComparable || progression.previousComparable.tonnageComplete);
-        const volumeDelta = volumeIsComparable ? finiteSum(currentVolume, -previousVolume) : null;
-        const rawVolumeDeltaPercent = volumeDelta === null
-            ? null
-            : previousVolume > 0
-                ? (volumeDelta / previousVolume) * 100
-                : currentVolume > 0 && progression.previousComparable
-                    ? 100
-                    : 0;
-        const volumeDeltaPercent = rawVolumeDeltaPercent !== null && Number.isFinite(rawVolumeDeltaPercent)
-            ? rawVolumeDeltaPercent
-            : null;
-        const currentReps = progression.current.totalReps;
-        const previousReps = progression.previousComparable?.totalReps ?? 0;
-        const currentAvgWeight = averageObservedWeight(progression.current);
-        const previousAvgWeight = progression.previousComparable
-            ? averageObservedWeight(progression.previousComparable)
-            : 0;
-        const rawWeightDelta = finiteSum(currentAvgWeight, -previousAvgWeight);
-
-        return {
-            exId: progression.exId,
-            exName: progression.exName,
-            currentVolume,
-            previousVolume,
-            volumeDelta,
-            volumeDeltaPercent,
-            currentReps,
-            previousReps,
-            repsDelta: finiteSum(currentReps, -previousReps),
-            currentAvgWeight,
-            previousAvgWeight,
-            weightDelta: rawWeightDelta === null ? null : roundFinite(rawWeightDelta, 10),
-            isPR: progression.isRecord,
-            progression,
-        };
-    });
+    const exerciseComparisons: ExerciseComparison[] = engine.exercises.map(progression => ({
+        exId: progression.exId,
+        exName: progression.exName,
+        isPR: progression.isRecord,
+        progression,
+    }));
 
     const { total: totalVolume, complete: totalVolumeIsComplete } = sumExerciseVolumes(
         engine.exercises.map(progression => progression.current),
     );
-    const comparisonsWithPrevious = exerciseComparisons.filter(comparison => comparison.progression.previousComparable);
-    const { total: previousTotalVolume, complete: previousVolumeIsComplete } = sumExerciseVolumes(
-        comparisonsWithPrevious.map(comparison => comparison.progression.previousComparable!),
-    );
-    const { total: comparableCurrentVolume, complete: comparableCurrentVolumeIsComplete } = sumExerciseVolumes(
-        comparisonsWithPrevious.map(comparison => comparison.progression.current),
-    );
 
-    const report: WorkoutReport = {
+    return {
         isFirstSession: engine.exercises.every(progression => !progression.previousComparable),
-        workoutId: currentWorkout.id || '',
         workoutName: currentWorkout.routineName || 'Sessione',
         date: currentWorkout.date || '',
         durationSeconds: getWorkoutDurationSeconds(currentWorkout) ?? 0,
@@ -167,16 +94,4 @@ export function computeWorkoutReport(
         newPRs: exerciseComparisons.filter(comparison => comparison.isPR),
         ...(engine.density ? { density: engine.density } : {}),
     };
-
-    if (comparisonsWithPrevious.length > 0) {
-        report.previousTotalVolume = previousTotalVolume;
-        report.previousVolumeIsComplete = previousVolumeIsComplete;
-        if (comparableCurrentVolumeIsComplete && previousVolumeIsComplete && previousTotalVolume > 0) {
-            const delta = finiteSum(comparableCurrentVolume, -previousTotalVolume);
-            const percent = delta === null ? NaN : (delta / previousTotalVolume) * 100;
-            if (Number.isFinite(percent)) report.volumeDeltaPercent = percent;
-        }
-    }
-
-    return report;
 }

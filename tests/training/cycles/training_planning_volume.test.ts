@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { calculateCycleVolume, getDetailedMuscleCategory } from '../../../src/lib/calc/planning';
+import { calculateCycleMacroVolume } from '../../../src/components/Training/planning/cycleMacroVolume';
 import type { TrainingCycle, WorkoutRoutine, Exercise } from '../../../src/types';
 import { createTrainingPlanningFixtures } from './trainingPlanningFixtures';
 
@@ -24,11 +25,10 @@ describe('Training Planning & Volume Calculations', () => {
         const result = calculateCycleVolume(null, mockRoutines, mockLibrary);
         expect(result.totalWorkoutsPerWeek).toBe(0);
         expect(result.totalSetsPerWeek).toBe(0);
-        expect(result.muscleVolumes).toEqual([]);
         expect(result.highlightedMuscles).toEqual([]);
     });
 
-    it('does not inflate heatmap intensity when a primary muscle ID is repeated', () => {
+    it('counts and highlights a repeated primary muscle ID once', () => {
         const cycle: TrainingCycle = {
             id: 'dup-muscle-cycle',
             name: 'Volume e mappa coerenti',
@@ -50,41 +50,9 @@ describe('Training Planning & Volume Calculations', () => {
 
         const expected = calculateCycleVolume(cycle, routines, canonical);
         const repeated = calculateCycleVolume(cycle, routines, withDuplicate);
-        expect(expected.muscleVolumes.find(item => item.key === 'chest')?.sets).toBe(2);
-        expect(expected.muscleColors.chest).toBe('var(--muscle-volume-mid)');
-        expect(expected.muscleColors.lats).toBe('var(--muscle-volume-high)');
+        expect(expected).toEqual({ totalWorkoutsPerWeek: 1, totalSetsPerWeek: 7, highlightedMuscles: ['chest', 'lats'] });
         expect(repeated).toEqual(expected);
-    });
-
-    it('keeps overlapping anatomical paths independent of routine exercise order', () => {
-        const cycle: TrainingCycle = {
-            id: 'overlap-cycle',
-            name: 'Regioni sovrapposte',
-            durationWeeks: 4,
-            sessionsPerWeek: 1,
-            routines: [{ routineId: 'overlap-routine', frequencyPerWeek: 1 }],
-        };
-        const library: Exercise[] = [
-            { id: 'broad', name: 'Petto intero', setsCount: 6, sets: [], muscles: ['chest'] },
-            { id: 'narrow', name: 'Petto alto', setsCount: 2, sets: [], muscles: ['chest_upper'] },
-        ];
-        const exercises = [
-            { exId: 'broad', setsCount: 6 },
-            { exId: 'narrow', setsCount: 2 },
-        ];
-        const compute = (items: WorkoutRoutine['exercises']) => calculateCycleVolume(
-            cycle,
-            [{ id: 'overlap-routine', name: 'Scheda', exercises: items }],
-            library,
-        );
-
-        const broadFirst = compute(exercises);
-        const narrowFirst = compute([...exercises].reverse());
-        expect(broadFirst.totalSetsPerWeek).toBe(8);
-        expect(broadFirst.muscleColors['chest-upper-left']).toBe('var(--muscle-volume-high)');
-        expect(broadFirst.muscleColors['chest-lower-left']).toBe('var(--muscle-volume-high)');
-        expect(broadFirst.muscleColors.chest_upper).toBe('var(--muscle-volume-low)');
-        expect(narrowFirst.muscleColors).toEqual(broadFirst.muscleColors);
+        expect(calculateCycleMacroVolume(cycle, routines, withDuplicate).find(item => item.key === 'chest')?.sets).toBe(2);
     });
 
     it('calculateCycleVolume gracefully handles deleted routines and exercises', () => {
@@ -112,8 +80,8 @@ describe('Training Planning & Volume Calculations', () => {
         );
         expect(withoutOhp.totalWorkoutsPerWeek).toBe(4);
         expect(withoutOhp.totalSetsPerWeek).toBe(4);
-        expect(withoutOhp.muscleVolumes.find(muscle => muscle.label === 'Petto')?.sets).toBe(4);
-        expect(withoutOhp.muscleVolumes.find(muscle => muscle.label === 'Spalle')).toBeUndefined();
+        expect(withoutOhp.highlightedMuscles).toContain('chest');
+        expect(withoutOhp.highlightedMuscles.some(muscle => muscle.startsWith('delts'))).toBe(false);
     });
 
     it('calculateCycleVolume correctly calculates weekly sets for multiple routines with frequencies', () => {
@@ -135,29 +103,14 @@ describe('Training Planning & Volume Calculations', () => {
         // Total sets: (4+3)*2 + (4+3)*1 + 5*1 = 14 + 7 + 5 = 26
         expect(result.totalSetsPerWeek).toBe(26);
 
-        // Muscle breakdown (primary muscles only)
-        const petto = result.muscleVolumes.find(m => m.label === 'Petto');
-        expect(petto?.sets).toBe(8);
-
-        const spalle = result.muscleVolumes.find(m => m.label === 'Spalle');
-        expect(spalle?.sets).toBe(6);
-
-        const dorso = result.muscleVolumes.find(m => m.label === 'Dorso');
-        expect(dorso?.sets).toBe(4);
-
-        const quadricipiti = result.muscleVolumes.find(m => m.label === 'Quadricipiti');
-        expect(quadricipiti?.sets).toBe(5);
-
-        const bicipiti = result.muscleVolumes.find(m => m.label === 'Bicipiti');
-        expect(bicipiti?.sets).toBe(3);
+        // Breakdown by area (primary muscles only)
+        const sets = Object.fromEntries(calculateCycleMacroVolume(cycle, mockRoutines, mockLibrary).map(area => [area.label, area.sets]));
+        expect(sets).toEqual({ Petto: 8, Spalle: 6, Dorso: 4, Quadricipiti: 5, 'Gambe (generale)': 5, Braccia: 3 });
 
         // Highlighted muscles contain primary muscle keys
         expect(result.highlightedMuscles).toContain('chest');
         expect(result.highlightedMuscles).toContain('lats');
         expect(result.highlightedMuscles).toContain('quads');
-
-        // Muscle colors generated for MuscleModel
-        expect(Object.keys(result.muscleColors).length).toBeGreaterThan(0);
     });
 
 });

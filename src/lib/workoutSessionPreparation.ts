@@ -261,8 +261,6 @@ export function prepareCompletedWorkout(
     runtime: WorkoutPreparationRuntime = defaultRuntime,
 ): {
     finishedWorkout: WorkoutSession;
-    diff: number;
-    durationStr: string;
     sessionPains: string[];
 } {
     const normalizedWorkout = repairWorkoutInstanceIdentities(currentWorkout, runtime);
@@ -275,14 +273,12 @@ export function prepareCompletedWorkout(
     if (normalizedWorkout.globalStartTime && normalizedWorkout.id) {
         assertWorkoutClockHealthy(String(normalizedWorkout.id), normalizedWorkout.globalStartTime, endTime);
     }
-    const diff = Math.max(0, Math.floor((endTime - startTime) / 1000));
-    const durationStr = formatDuration(diff);
     const sessionPains = Array.isArray(normalizedWorkout.pains) ? normalizedWorkout.pains : [];
 
     const finishedWorkout: WorkoutSession = {
         ...normalizedWorkout,
         globalEndTime: endTime,
-        globalDurationStr: durationStr,
+        globalDurationStr: formatDuration((endTime - startTime) / 1000),
         moodRating: valRes.mood,
         pumpRating: valRes.pump,
         fatigueRating: valRes.fatigue,
@@ -295,5 +291,5 @@ export function prepareCompletedWorkout(
     delete finishedWorkout.isEditingHistory;
     delete finishedWorkout.originalHistoryId;
 
-    return { finishedWorkout, diff, durationStr, sessionPains };
+    return { finishedWorkout, sessionPains };
 }

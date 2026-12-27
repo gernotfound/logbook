@@ -72,10 +72,8 @@ export function calculateHomeWeightSeries(
     const validWeights = points.filter((weight): weight is number => weight !== null);
 
     const hasDataInPeriod = validWeights.length > 0;
-    const latestWeight = hasDataInPeriod ? validWeights[validWeights.length - 1] : null;
-    const firstWeight = hasDataInPeriod ? validWeights[0] : null;
-    const weightDelta = validWeights.length >= 2 && latestWeight !== null && firstWeight !== null
-        ? latestWeight - firstWeight
+    const weightDelta = validWeights.length >= 2
+        ? validWeights[validWeights.length - 1] - validWeights[0]
         : null;
     const weekly = computeWeeklyWeightSeries(nutrition, WEEKS_BY_PERIOD[period], today);
     const recentWeeklyAverages = weekly.points
@@ -87,11 +85,7 @@ export function calculateHomeWeightSeries(
         points,
         stats: {
             hasDataInPeriod,
-            latestWeight,
-            firstWeight,
             weightDelta,
-            minWeight: hasDataInPeriod ? Math.min(...validWeights) : null,
-            maxWeight: hasDataInPeriod ? Math.max(...validWeights) : null,
             latestWeeklyAverage: weekly.stats.latestAverageWeightKg,
             latestWeeklyCoverage: {
                 recordedDays: weekly.stats.latestRecordedDaysCount,

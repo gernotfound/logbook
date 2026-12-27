@@ -226,12 +226,13 @@ describe('M8 Domain Operations V4 — mutations, reordering and patch semantics'
         expect(replayCycles?.find(item => item.id === cycle.id)?.strategy).toEqual(cycle.strategy);
     });
 
-    it('emits ordered-keyed order intent for routine reorder', () => {
+    it('emits ordered-keyed order intent when a new routine sorts before the others', () => {
         const before = base({ routines: [
-            { id: 'r1', name: 'A', exercises: [] },
-            { id: 'r2', name: 'B', exercises: [] },
+            { id: 'r1', name: 'B', exercises: [] },
         ] });
-        const { after, operations } = compile(before, { type: 'routine.reorder', ids: ['r2', 'r1'] });
+        const { after, operations } = compile(before, {
+            type: 'routine.create', routine: { id: 'r2', name: 'A', exercises: [] },
+        });
         expect(after.routines?.map(item => item.id)).toEqual(['r2', 'r1']);
         expect(operations).toContainEqual(expect.objectContaining({ path: ['routines', '$order'], value: ['r2', 'r1'], isDelete: false }));
     });
@@ -286,14 +287,6 @@ describe('M8 Domain Operations V4 — mutations, reordering and patch semantics'
         expect(operations.some(operation => operation.path[0] === 'trainingCycles')).toBe(true);
         const persisted = replay.get('')?.trainingCycles as Array<{ routines: typeof cycle.routines }>;
         expect(persisted?.[0]?.routines).toEqual(cycle.routines);
-    });
-
-    it('rejects an incomplete reorder instead of silently dropping an entity', () => {
-        const before = base({ supplements: [
-            { id: 's1', name: 'A', unit: 'g' },
-            { id: 's2', name: 'B', unit: 'g' },
-        ] });
-        expect(() => applyDomainOperations(before, { type: 'supplement.reorder', ids: ['s1'] })).toThrow(/esattamente/i);
     });
 
     it('treats undefined in a patch as property deletion and emits a semantic tombstone', () => {

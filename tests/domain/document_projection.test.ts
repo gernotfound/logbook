@@ -140,18 +140,6 @@ describe('Domain Operations projection scope regressions', () => {
         expect(operations.every(op => op.path[0] === 'w1')).toBe(true);
     });
 
-    it('rejects missing, foreign, and repeated reorder IDs while accepting a permutation', () => {
-        const initial = base({ supplements: [
-            { id: 's1', name: 'A', unit: 'g' },
-            { id: 's2', name: 'B', unit: 'g' },
-            { id: 's3', name: 'C', unit: 'g' },
-        ] });
-        expect(() => applyDomainOperations(initial, { type: 'supplement.reorder', ids: ['s1', 's2'] })).toThrow(/esattamente/i);
-        expect(() => applyDomainOperations(initial, { type: 'supplement.reorder', ids: ['s1', 's2', 'other'] })).toThrow(/esattamente/i);
-        expect(() => applyDomainOperations(initial, { type: 'supplement.reorder', ids: ['s1', 's1', 's2'] })).toThrow(/duplicato/i);
-        expect(applyDomainOperations(initial, { type: 'supplement.reorder', ids: ['s3', 's1', 's2'] }).supplements?.map(s => s.id)).toEqual(['s3', 's1', 's2']);
-    });
-
     it('fails closed for unknown runtime operation types in reducer and compiler', () => {
         const unknown = { type: 'future.operation' } as unknown as DomainOperation;
         expect(() => applyDomainOperations(before, unknown)).toThrow(/non supportata/);

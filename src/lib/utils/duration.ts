@@ -1,5 +1,5 @@
-export function formatDuration(secondsOrMs: number, isMs = false): string {
-    const totalSec = Math.max(0, isMs ? Math.floor(secondsOrMs / 1000) : Math.floor(secondsOrMs));
+export function formatDuration(seconds: number): string {
+    const totalSec = Math.max(0, Math.floor(seconds));
     const h = Math.floor(totalSec / 3600);
     const m = Math.floor((totalSec % 3600) / 60);
     const s = totalSec % 60;

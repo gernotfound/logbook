@@ -71,12 +71,7 @@ export function calculateTDEE(nutritionHistoryList: { date?: string; weight?: st
     }
     return {
         error: false,
-        tdee: Math.round(estimatedTDEE),
-        avgKcal: Math.round(avgKcal),
-        weightDiff: weightDiff.toFixed(2),
-        daysTracked: recentDays.length,
-        timeSpanDays: diffDays,
-        dailyDeficit: Math.round(dailySurplusKcal)
+        tdee: Math.round(estimatedTDEE)
     };
 }
 
@@ -86,7 +81,7 @@ export function calculateMacrosFromKg(
     proPerKg?: number | string | null,
     fatPerKg?: number | string | null,
 ) {
-    const zeroed = { carbsGrams: 0, proGrams: 0, fatGrams: 0, carbsKcal: 0, proKcal: 0, fatKcal: 0, totalKcal: 0 };
+    const zeroed = { carbsGrams: 0, proGrams: 0, fatGrams: 0, totalKcal: 0 };
     const ratio = (input: number | string | null | undefined): number | null =>
         input === null || input === undefined || (typeof input === 'string' && input.trim() === '')
             ? 0
@@ -104,17 +99,10 @@ export function calculateMacrosFromKg(
     const carbsGrams = Math.round(w * c * 10) / 10;
     const proGrams = Math.round(w * p * 10) / 10;
     const fatGrams = Math.round(w * f * 10) / 10;
-    const carbsKcal = Math.round(carbsGrams * 4);
-    const proKcal = Math.round(proGrams * 4);
-    const fatKcal = Math.round(fatGrams * 9);
-    const totalKcal = carbsKcal + proKcal + fatKcal;
-    if (![carbsGrams, proGrams, fatGrams, carbsKcal, proKcal, fatKcal, totalKcal].every(Number.isFinite)) {
-        return zeroed;
-    }
-    return {
-        carbsGrams, proGrams, fatGrams,
-        carbsKcal, proKcal, fatKcal, totalKcal
-    };
+    const totalKcal = Math.round(carbsGrams * 4) + Math.round(proGrams * 4) + Math.round(fatGrams * 9);
+    // No addend is negative: a finite sum proves that every addend is finite.
+    if (!Number.isFinite(totalKcal)) return zeroed;
+    return { carbsGrams, proGrams, fatGrams, totalKcal };
 }
 
 /** A single ON/OFF target policy shared by Home and the meal journal. */

@@ -14,7 +14,6 @@ function applyOne(data: UserData, operation: DomainOperation): UserData {
             break;
         case 'nutrition-planning.replace':
         case 'nutrition-day.patch':
-        case 'nutrition-day.delete':
         case 'measurement.delete':
         case 'activity-steps.set':
         case 'activity-steps.clear':
@@ -23,31 +22,21 @@ function applyOne(data: UserData, operation: DomainOperation): UserData {
         case 'nutrition-meal.upsert':
         case 'nutrition-meal.edit':
         case 'nutrition-meal.delete':
-        case 'supplement-intake.upsert':
         case 'supplement-intake.add':
         case 'supplement-intake.delete':
         case 'supplement.upsert':
         case 'supplement.edit':
         case 'supplement.delete':
-        case 'supplement.reorder':
             applyNutritionOperation(data, operation);
             break;
         case 'routine.upsert':
         case 'routine.create':
         case 'routine.edit':
         case 'routine.delete':
-        case 'routine.reorder':
-        case 'routine-exercise.upsert':
-        case 'routine-exercise.delete':
-        case 'routine-exercise.reorder':
         case 'training-cycle.upsert':
         case 'training-cycle.delete':
         case 'training-cycle.duplicate':
         case 'training-cycle.remove':
-        case 'training-cycle.reorder':
-        case 'training-cycle-routine.upsert':
-        case 'training-cycle-routine.delete':
-        case 'training-cycle-routine.reorder':
         case 'active-cycle.set':
         case 'active-cycle.switch':
         case 'history.upsert':

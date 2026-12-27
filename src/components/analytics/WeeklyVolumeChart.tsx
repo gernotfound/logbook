@@ -12,8 +12,6 @@ export interface WeeklyVolumeChartProps {
   history?: WorkoutSession[];
   library?: Exercise[];
   userWeight?: number;
-  defaultWeeks?: number;
-  onSelectWeek?: (weekStart: string) => void;
 }
 
 const EMPTY_HISTORY: WorkoutSession[] = [];
@@ -25,11 +23,9 @@ export default function WeeklyVolumeChart({
   isActive = true,
   history = EMPTY_HISTORY,
   library = EMPTY_LIBRARY,
-  userWeight = 80,
-  defaultWeeks = 8,
-  onSelectWeek
+  userWeight = 80
 }: WeeklyVolumeChartProps) {
-  const [selectedWeeks, setSelectedWeeks] = useState<number>(defaultWeeks);
+  const [selectedWeeks, setSelectedWeeks] = useState<number>(8);
   const [isCalculating, setIsCalculating] = useState(true);
   const [calcError, setCalcError] = useState(false);
   const { calculateVolumeStats } = useAnalyticsWorker(isActive, true);
@@ -37,10 +33,7 @@ export default function WeeklyVolumeChart({
   const [calcResult, setCalcResult] = useState<{ points: WeeklyVolumePoint[]; stats: WeeklyVolumeStats }>({
     points: [],
     stats: {
-      hasData: false, totalVolumeKg: 0, avgWeeklyVolumeKg: 0,
-      currentWeekVolumeKg: 0, previousWeekVolumeKg: 0,
-      percentageChange: null, peakWeekVolumeKg: 0,
-      activeWeeksCount: 0, totalWorkouts: 0,
+      hasData: false, avgWeeklyVolumeKg: 0, currentWeekVolumeKg: 0, percentageChange: null,
     },
   });
 
@@ -95,7 +88,6 @@ export default function WeeklyVolumeChart({
           ariaLabel={`Volume settimanale. Attuale: ${stats.currentWeekVolumeKg} kg; media: ${stats.avgWeeklyVolumeKg} kg.`}
           labels={points.map(p => p.label)}
           titleOf={index => formatWeekIntervalTooltip(points[index])}
-          onSelect={index => onSelectWeek?.(points[index].weekStart)}
           series={[{
             kind: 'bar',
             name: 'Volume sollevato (kg)',

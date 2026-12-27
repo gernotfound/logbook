@@ -204,7 +204,6 @@ export function useCycleForm({ initialCycle, routines, onSave, showAlert, draft 
             setSessionsPerWeek: (next: string) => field('sessionsPerWeek', next),
             setNotes: (next: string) => field('notes', next),
             setProgressionFocus: (next: CycleEditorDraft['progressionFocus']) => field('progressionFocus', next),
-            setCycleRoutines: (next: CycleEditorDraft['cycleRoutines']) => field('cycleRoutines', next),
             showSchedulePreview, setShowSchedulePreview, isSaving, writeBlocked, tempWeeks, tempFreq,
         },
         computed: { timeline, schedule },

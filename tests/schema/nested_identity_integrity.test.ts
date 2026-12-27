@@ -22,9 +22,10 @@ describe('nested business identity integrity outside nutrition', () => {
         expect(routines[0].exercises).toEqual([{ exId: 'bench', setsCount: 3 }]);
 
         const next = applyDomainOperations({ routines } as UserData, {
-            type: 'routine-exercise.upsert',
-            routineId: 'routine-1',
-            exercise: { exId: 'row', setsCount: 3 },
+            type: 'routine.edit',
+            id: 'routine-1',
+            name: 'Upper',
+            exercises: [...routines[0].exercises, { exId: 'row', setsCount: 3 }],
         });
         expect(next.routines?.[0].exercises.map(item => item.exId)).toEqual(['bench', 'row']);
     });
@@ -46,9 +47,8 @@ describe('nested business identity integrity outside nutrition', () => {
         expect(cycles[0].routines).toEqual([{ routineId: 'routine-1', frequencyPerWeek: 2 }]);
 
         const next = applyDomainOperations({ trainingCycles: cycles } as UserData, {
-            type: 'training-cycle-routine.upsert',
-            cycleId: 'cycle-1',
-            routine: { routineId: 'routine-2', frequencyPerWeek: 1 },
+            type: 'training-cycle.upsert',
+            cycle: { ...cycles[0], routines: [...cycles[0].routines, { routineId: 'routine-2', frequencyPerWeek: 1 }] },
         });
         expect(next.trainingCycles?.[0].routines.map(item => item.routineId)).toEqual(['routine-1', 'routine-2']);
     });

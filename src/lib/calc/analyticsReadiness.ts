@@ -32,7 +32,6 @@ export function computeReadinessTrends(
         return {
             average: values.length ? Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10 : null,
             latest,
-            previous,
             deltaFromPrevious: latest !== null && previous !== null ? Math.round((latest - previous) * 10) / 10 : null,
             count: values.length,
         };

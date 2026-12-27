@@ -70,19 +70,19 @@ describe('cycle length and end date', () => {
 
 describe('cycle timeline', () => {
     it.each([
-        ['2026-08-25', { isStarted: false, isEnded: false, currentWeek: 0, progressPercent: 0, daysRemaining: 7, statusLabel: 'Inizia tra 7 giorni' }],
-        ['2026-08-31', { isStarted: false, isEnded: false, daysRemaining: 1, statusLabel: 'Inizia domani' }],
-        ['2026-09-01', { isStarted: true, isEnded: false, currentWeek: 1, progressPercent: 4, daysRemaining: 27, statusLabel: 'Settimana 1 di 4' }],
-        ['2026-09-16', { isStarted: true, isEnded: false, currentWeek: 3, progressPercent: 57, daysRemaining: 12, statusLabel: 'Settimana 3 di 4' }],
-        ['2026-09-28', { isStarted: true, isEnded: false, currentWeek: 4, progressPercent: 100, daysRemaining: 0 }],
-        ['2026-09-29', { isStarted: true, isEnded: true, progressPercent: 100, daysRemaining: 0, statusLabel: 'Ciclo completato' }],
+        ['2026-08-25', { isEnded: false, progressPercent: 0, statusLabel: 'Inizia tra 7 giorni' }],
+        ['2026-08-31', { isEnded: false, statusLabel: 'Inizia domani' }],
+        ['2026-09-01', { isEnded: false, progressPercent: 4, statusLabel: 'Settimana 1 di 4' }],
+        ['2026-09-16', { isEnded: false, progressPercent: 57, statusLabel: 'Settimana 3 di 4' }],
+        ['2026-09-28', { isEnded: false, progressPercent: 100 }],
+        ['2026-09-29', { isEnded: true, progressPercent: 100, statusLabel: 'Ciclo completato' }],
     ])('on %s', (today, expected) => {
         expect(calculateCycleTimeline(cycle({ endDate: '2026-09-28' }), today)).toMatchObject(expected);
     });
 
     it('uses the chosen end date, or the length when that date precedes the start', () => {
         expect(calculateCycleTimeline(cycle({ durationWeeks: 6, endDate: '2026-10-15' }), '2026-09-01')).toMatchObject({
-            endDate: '2026-10-15', formattedStartDate: '01/09/2026', formattedEndDate: '15/10/2026',
+            endDate: '2026-10-15',
             formattedRange: 'dal 01/09/2026 al 15/10/2026',
         });
         expect(calculateCycleTimeline(cycle({ startDate: '2026-09-10', endDate: '2026-09-01' }), '2026-09-10')).toMatchObject({
@@ -92,8 +92,8 @@ describe('cycle timeline', () => {
 
     it('shows only the length when there is no start date', () => {
         expect(calculateCycleTimeline(cycle({ startDate: undefined, durationWeeks: 6 }))).toMatchObject({
-            formattedRange: '6 settimane', formattedStartDate: '', formattedEndDate: '',
-            totalWeeks: 6, currentWeek: 1, isStarted: true, isEnded: false,
+            formattedRange: '6 settimane',
+            totalWeeks: 6, isEnded: false,
         });
     });
 
@@ -111,21 +111,18 @@ describe('cycle timeline', () => {
 describe('cycle schedule', () => {
     const rotation = routines.map(({ id }) => ({ routineId: id, frequencyPerWeek: 1 }));
 
-    it('gives each week its own dates', () => {
+    it('numbers the weeks and the sessions in order', () => {
         const schedule = calculateCycleSchedule(cycle({ durationWeeks: 3, sessionsPerWeek: 3, routines: rotation }), routines);
-        expect(schedule).toMatchObject({ totalSessions: 9, fullRotationsCount: 3, remainderSessions: 0 });
-        expect(schedule.weeks.map(week => [week.startDateStr, week.endDateStr, week.formattedRange])).toEqual([
-            ['2026-09-01', '2026-09-07', '01/09 - 07/09'],
-            ['2026-09-08', '2026-09-14', '08/09 - 14/09'],
-            ['2026-09-15', '2026-09-21', '15/09 - 21/09'],
-        ]);
+        expect(schedule).toMatchObject({ totalSessions: 9 });
+        expect(schedule.weeks.map(week => [week.weekNumber, ...week.sessions.map(session => session.globalSessionIndex)]))
+            .toEqual([[1, 1, 2, 3], [2, 4, 5, 6], [3, 7, 8, 9]]);
     });
 
-    it('covers a 100-week cycle to its last day', () => {
+    it('covers a 100-week cycle to its last week', () => {
         const schedule = calculateCycleSchedule(cycle({ startDate: '2026-01-01', durationWeeks: 100, sessionsPerWeek: 3, routines: rotation }), routines);
         expect(schedule.weeks).toHaveLength(100);
-        expect(schedule).toMatchObject({ totalSessions: 300, fullRotationsCount: 100, remainderSessions: 0 });
-        expect(schedule.weeks[99].endDateStr).toBe('2027-12-01');
+        expect(schedule).toMatchObject({ totalSessions: 300 });
+        expect(schedule.weeks[99].weekNumber).toBe(100);
     });
 });
 
@@ -136,11 +133,9 @@ describe('rotation of the routines', () => {
     it('continues from one week to the next', () => {
         const { weeks } = calculateCycleSchedule(plan(['push', 'deleted'], 3, 2), routines);
         expect(weeks.map(week => week.weekNumber)).toEqual([1, 2]);
-        expect(weeks.map(week => week.sessions.map(session => [
-            session.globalSessionIndex, session.sessionInWeekIndex, session.routineName, session.rotationNumber, session.positionInRotation,
-        ]))).toEqual([
-            [[1, 1, 'push', 1, 1], [2, 2, 'Scheda non disponibile', 1, 2], [3, 3, 'push', 2, 1]],
-            [[4, 1, 'Scheda non disponibile', 2, 2], [5, 2, 'push', 3, 1], [6, 3, 'Scheda non disponibile', 3, 2]],
+        expect(weeks.map(week => week.sessions.map(session => [session.globalSessionIndex, session.routineName]))).toEqual([
+            [[1, 'push'], [2, 'Scheda non disponibile'], [3, 'push']],
+            [[4, 'Scheda non disponibile'], [5, 'push'], [6, 'Scheda non disponibile']],
         ]);
     });
 
@@ -156,7 +151,7 @@ describe('rotation of the routines', () => {
     it('suggests the routine after the latest one, using the day when the time is missing', () => {
         const done = (routineId: string, date: string) => ({ id: date, date, cycleId: 'cycle', routineId, exercises: [] });
         const next = (...history: ReturnType<typeof done>[]) =>
-            getNextScheduledRoutine(plan(['push', 'pull', 'legs'], 3, 1), routines, history)?.nextRoutineId;
+            getNextScheduledRoutine(plan(['push', 'pull', 'legs'], 3, 1), routines, history)?.nextRoutine?.id;
         expect(next()).toBe('push');
         expect(next(done('pull', '2026-09-03'), done('push', '2026-09-01'))).toBe('legs');
         expect(next(done('push', '2026-09-01'), done('pull', 'not a date'))).toBe('pull');

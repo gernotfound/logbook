@@ -47,7 +47,7 @@ describe('real analytics worker message boundary', () => {
         expect(reply).toMatchObject({
             id: 101,
             type: 'SUCCESS',
-            result: { stats: { totalVolumeKg: 800, totalWorkouts: 1 } },
+            result: { stats: { currentWeekVolumeKg: 800, avgWeeklyVolumeKg: 200 } },
         });
         expect(reply.result.points).toHaveLength(4);
         expect(reply.result.points.at(-1).volumeKg).toBe(800);
@@ -63,21 +63,18 @@ describe('real analytics worker message boundary', () => {
         expect(reply).toMatchObject({
             id: 102,
             type: 'SUCCESS',
-            result: { stats: { avgWeeklyVolumeKg: 200, validDataPointsCount: 0 } },
+            result: { stats: { validDataPointsCount: 0 } },
         });
         expect(reply.result.points.at(-1).volumeKg).toBe(800);
     });
 
     it('reuses supplied volume points for correlation without requiring workout history', () => {
         const volumePoints = [{
-            weekIndex: 0,
             weekStart: '2026-08-17',
             weekEnd: '2026-08-23',
             label: '17 ago',
             volumeKg: 1234,
-            volumeTon: 1.23,
             workoutCount: 1,
-            sessionIds: ['external-1'],
         }];
         const reply = send({
             id: 103,
@@ -88,7 +85,7 @@ describe('real analytics worker message boundary', () => {
         expect(reply).toMatchObject({
             id: 103,
             type: 'SUCCESS',
-            result: { stats: { avgWeeklyVolumeKg: 1234, validDataPointsCount: 0 } },
+            result: { stats: { validDataPointsCount: 0 } },
         });
         expect(reply.result.points).toHaveLength(1);
         expect(reply.result.points[0].volumeKg).toBe(1234);

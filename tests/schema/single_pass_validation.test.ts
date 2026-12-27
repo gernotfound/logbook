@@ -228,7 +228,7 @@ describe('Zod single-pass parsing with preserved business invariants', () => {
             scope: DocumentProjectionScope;
         }> = [
             { label: 'profile', operation: { type: 'profile.patch', patch: { height: '175' } }, scope: root('profile') },
-            { label: 'routine order', operation: { type: 'routine.reorder', ids: ['r-2', 'r-1'] }, scope: root('routines') },
+            { label: 'routine order', operation: { type: 'routine.create', routine: { id: 'r-3', name: 'Full', exercises: [] } }, scope: root('routines') },
             { label: 'catalog visibility', operation: { type: 'catalog.exercise.visibility', id: 'ex-1', hidden: true }, scope: root('catalogOverrides') },
             { label: 'catalog custom food', operation: {
                 type: 'food.upsert', food: { id: 'food-2', name: 'Fagioli', kcal: 70, carbs: 12, pro: 4, fat: 1 },

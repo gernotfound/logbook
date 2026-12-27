@@ -65,7 +65,6 @@ describe('Analytics UI Components & Dashboard Integration', () => {
                     history={mockHistory}
                     library={mockLibrary}
                     userWeight={80}
-                    defaultWeeks={8}
                 />
             );
 
@@ -106,7 +105,6 @@ describe('Analytics UI Components & Dashboard Integration', () => {
                     history={history}
                     library={mockLibrary}
                     userWeight={80}
-                    defaultWeeks={8}
                 />
             );
 

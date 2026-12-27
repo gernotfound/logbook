@@ -87,11 +87,9 @@ Identità correnti:
 
 ## Ordering
 
-Per le collezioni `ordered-keyed` già definite dal protocollo causale, un reorder usa esclusivamente il payload semantico `$order` esistente.
+Per le collezioni `ordered-keyed` già definite dal protocollo causale, un cambio di ordine usa esclusivamente il payload semantico `$order` esistente.
 
-**MUST:** un reorder contiene esattamente l'insieme corrente degli ID, senza duplicati o omissioni.
-
-**MUST:** upsert/delete e reorder possono essere nello stesso batch di dominio; il compiler deve produrre SemanticOperation compatibili con la semantica M2–M4 già validata.
+**MUST:** upsert/delete e cambio di ordine possono essere nello stesso batch di dominio; il compiler deve produrre SemanticOperation compatibili con la semantica M2–M4 già validata.
 
 ## Scope del compiler
 

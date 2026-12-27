@@ -132,7 +132,7 @@ Il gate verifica il candidato del branch; non autorizza merge o deploy. Se l'ute
 - MUST: ordinary UI/hook mutations attraversano `dispatchDomainOperation()` salvo boundary bulk esplicitamente allowlisted da `.agents/rules/domain-operations.md`.
 - MUST: business state e `SemanticOperation` generate vengono rese durevoli nello stesso update IndexedDB.
 - MUST: il compiler opera su projection scope dichiarate dall'intento e riusa il protocollo `SemanticOperation` validato.
-- MUST: ID assenti/duplicati e reorder incompleti falliscono; non degradano in snapshot array atomici.
+- MUST: ID assenti o duplicati falliscono; non degradano in snapshot array atomici.
 - MUST: test di equivalenza dimostrano reducer business ↔ replay semantico per le famiglie principali.
 
 Il checker automatico M8 protegge direttamente i consumer sotto `src/hooks` e `src/components`; non va interpretato come blanket exemption per nuovi consumer snapshot introdotti altrove. Nuovi boundary interni richiedono classificazione architetturale contro la regola canonica Domain Operations.

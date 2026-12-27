@@ -5,7 +5,7 @@ import { hasValidCycleWriteFrequencies, isBoundedCycleCount, MAX_EDITABLE_CYCLE_
 import { getLocalDateString } from '../../utils/date';
 import { generateUniqueName } from '../../utils/string';
 import type { DomainOperation } from './contracts';
-import { assertNeverDomainOperation, assertUnique, assertWorkoutSessionIdentities, deleteById, reorderByIds, requireDate, requireId, upsertById } from './validation';
+import { assertNeverDomainOperation, assertUnique, assertWorkoutSessionIdentities, deleteById, requireDate, requireId, upsertById } from './validation';
 
 function assertNewCycleRoutineFrequencies(routines: ReadonlyArray<{ frequencyPerWeek?: unknown }>, sessionsPerWeek: unknown): void {
     if (!hasValidCycleWriteFrequencies(routines, sessionsPerWeek)) {
@@ -42,18 +42,10 @@ type TrainingOperation = Extract<DomainOperation, { type:
     | 'routine.create'
     | 'routine.edit'
     | 'routine.delete'
-    | 'routine.reorder'
-    | 'routine-exercise.upsert'
-    | 'routine-exercise.delete'
-    | 'routine-exercise.reorder'
     | 'training-cycle.upsert'
     | 'training-cycle.delete'
     | 'training-cycle.duplicate'
     | 'training-cycle.remove'
-    | 'training-cycle.reorder'
-    | 'training-cycle-routine.upsert'
-    | 'training-cycle-routine.delete'
-    | 'training-cycle-routine.reorder'
     | 'active-cycle.set'
     | 'active-cycle.switch'
     | 'history.upsert'
@@ -87,31 +79,6 @@ export function applyTrainingOperation(data: UserData, operation: TrainingOperat
         case 'routine.delete':
             data.routines = deleteById(data.routines, requireId(operation.id, 'Routine'), item => requireId(item.id, 'Routine'), 'Routine');
             break;
-        case 'routine.reorder':
-            data.routines = reorderByIds(data.routines, operation.ids, item => requireId(item.id, 'Routine'), 'Routine');
-            break;
-        case 'routine-exercise.upsert': {
-            const { index, value } = findRoutine(data, operation.routineId);
-            const exercise = { ...operation.exercise, exId: requireId(operation.exercise.exId, 'Esercizio routine') };
-            const exercises = upsertById(value.exercises, exercise, item => requireId(item.exId, 'Esercizio routine'), 'Esercizi routine');
-            data.routines = [...(data.routines ?? [])];
-            data.routines[index] = { ...value, exercises };
-            break;
-        }
-        case 'routine-exercise.delete': {
-            const { index, value } = findRoutine(data, operation.routineId);
-            const exercises = deleteById(value.exercises, requireId(operation.exId, 'Esercizio routine'), item => requireId(item.exId, 'Esercizio routine'), 'Esercizi routine');
-            data.routines = [...(data.routines ?? [])];
-            data.routines[index] = { ...value, exercises };
-            break;
-        }
-        case 'routine-exercise.reorder': {
-            const { index, value } = findRoutine(data, operation.routineId);
-            const exercises = reorderByIds(value.exercises, operation.exIds, item => requireId(item.exId, 'Esercizio routine'), 'Esercizi routine');
-            data.routines = [...(data.routines ?? [])];
-            data.routines[index] = { ...value, exercises };
-            break;
-        }
         case 'training-cycle.upsert': {
             // Tolerant read schemas discard invalid and duplicate routine identities.
             // A domain write must reject them before parsing, not silently save a truncated cycle.
@@ -178,32 +145,6 @@ export function applyTrainingOperation(data: UserData, operation: TrainingOperat
             const remaining = (data.trainingCycles ?? []).filter(item => item.id !== cycle.id);
             data.trainingCycles = remaining;
             if (data.activeCycleId === cycle.id) data.activeCycleId = remaining[0]?.id ?? null;
-            break;
-        }
-        case 'training-cycle.reorder':
-            data.trainingCycles = reorderByIds(data.trainingCycles, operation.ids, item => requireId(item.id, 'Ciclo'), 'Cicli');
-            break;
-        case 'training-cycle-routine.upsert': {
-            const { index, value } = findCycle(data, operation.cycleId);
-            const routine = { ...operation.routine, routineId: requireId(operation.routine.routineId, 'Routine ciclo') };
-            const routines = upsertById(value.routines, routine, item => requireId(item.routineId, 'Routine ciclo'), 'Routine ciclo');
-            assertNewCycleRoutineFrequencies(routines, value.sessionsPerWeek);
-            data.trainingCycles = [...(data.trainingCycles ?? [])];
-            data.trainingCycles[index] = { ...value, routines };
-            break;
-        }
-        case 'training-cycle-routine.delete': {
-            const { index, value } = findCycle(data, operation.cycleId);
-            const routines = deleteById(value.routines, requireId(operation.routineId, 'Routine ciclo'), item => requireId(item.routineId, 'Routine ciclo'), 'Routine ciclo');
-            data.trainingCycles = [...(data.trainingCycles ?? [])];
-            data.trainingCycles[index] = { ...value, routines };
-            break;
-        }
-        case 'training-cycle-routine.reorder': {
-            const { index, value } = findCycle(data, operation.cycleId);
-            const routines = reorderByIds(value.routines, operation.routineIds, item => requireId(item.routineId, 'Routine ciclo'), 'Routine ciclo');
-            data.trainingCycles = [...(data.trainingCycles ?? [])];
-            data.trainingCycles[index] = { ...value, routines };
             break;
         }
         case 'active-cycle.set':

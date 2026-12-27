@@ -1,4 +1,4 @@
-import { lightFormat as format, isValid, parseISO, addDays } from 'date-fns';
+import { isValid, parseISO } from 'date-fns';
 import { getCycleVolumeFrequencies, isBoundedCycleCount, MAX_CALCULATED_CYCLE_WEEKS, MAX_CYCLE_SESSIONS_PER_WEEK } from './cycleLimits';
 import { calculateCycleTimeline } from './planningTimeline';
 import type { TrainingCycle, WorkoutRoutine, WorkoutSession } from '../../types';
@@ -6,18 +6,11 @@ import type { NextScheduledRoutineResult } from './planning';
 
 interface ScheduledCycleSession {
     globalSessionIndex: number; // 1, 2, 3...
-    sessionInWeekIndex: number; // 1, 2, ...
-    routineId: string;
     routineName: string;
-    rotationNumber: number; // 1, 2, ... (Giro della sequenza)
-    positionInRotation: number; // 1, 2, ... N
 }
 
 interface WeeklyCycleSchedule {
     weekNumber: number;
-    startDateStr?: string;
-    endDateStr?: string;
-    formattedRange?: string;
     sessions: ScheduledCycleSession[];
 }
 
@@ -25,9 +18,6 @@ export interface CycleScheduleResult {
     weeks: WeeklyCycleSchedule[];
     totalSessions: number;
     sessionsPerWeek: number;
-    totalRoutines: number;
-    fullRotationsCount: number;
-    remainderSessions: number;
     summaryText: string;
 }
 
@@ -40,9 +30,6 @@ export function calculateCycleSchedule(
         weeks: [],
         totalSessions: 0,
         sessionsPerWeek: 0,
-        totalRoutines: 0,
-        fullRotationsCount: 0,
-        remainderSessions: 0,
         summaryText: ''
     };
 
@@ -55,17 +42,11 @@ export function calculateCycleSchedule(
         if (r?.id) routineMap.set(r.id, r);
     });
 
-    const orderedRoutines = cycle.routines
+    const orderedNames = cycle.routines
         .filter(item => item && item.routineId)
-        .map(item => {
-            const found = routineMap.get(item.routineId);
-            return {
-                routineId: item.routineId,
-                routineName: found ? found.name : 'Scheda non disponibile'
-            };
-        });
+        .map(item => routineMap.get(item.routineId)?.name ?? 'Scheda non disponibile');
 
-    const N = orderedRoutines.length;
+    const N = orderedNames.length;
     if (N === 0) return emptyResult;
 
     const durationWeeks = cycle.durationWeeks;
@@ -82,8 +63,7 @@ export function calculateCycleSchedule(
     }
     // The explicit end date defines the period when present; durationWeeks
     // remains a compatible fallback for undated or historical cycles.
-    const timeline = calculateCycleTimeline(cycle);
-    const effectiveWeeks = timeline.totalWeeks;
+    const effectiveWeeks = calculateCycleTimeline(cycle).totalWeeks;
     if (!isBoundedCycleCount(effectiveWeeks, MAX_CALCULATED_CYCLE_WEEKS)) {
         return { ...emptyResult, summaryText: 'Parametri del ciclo da correggere' };
     }
@@ -91,47 +71,20 @@ export function calculateCycleSchedule(
     const fullRotationsCount = Math.floor(totalSessions / N);
     const remainderSessions = totalSessions % N;
 
-    const baseStartDate = includeWeeks && timeline.startDate ? parseISO(timeline.startDate) : null;
-    const finalDate = includeWeeks && timeline.endDate ? parseISO(timeline.endDate) : null;
     const weeks: WeeklyCycleSchedule[] = [];
 
     for (let w = 1; includeWeeks && w <= effectiveWeeks; w++) {
-        let startDateStr: string | undefined;
-        let endDateStr: string | undefined;
-        let formattedRange: string | undefined;
-
-        if (baseStartDate) {
-            const wStart = addDays(baseStartDate, (w - 1) * 7);
-            const nominalEnd = addDays(wStart, 6);
-            const wEnd = finalDate && nominalEnd > finalDate ? finalDate : nominalEnd;
-            startDateStr = format(wStart, 'yyyy-MM-dd');
-            endDateStr = format(wEnd, 'yyyy-MM-dd');
-            formattedRange = `${format(wStart, 'dd/MM')} - ${format(wEnd, 'dd/MM')}`;
-        }
-
         const weekSessions: ScheduledCycleSession[] = [];
         for (let s = 0; s < sessionsPerWeek; s++) {
             const globalIdx = (w - 1) * sessionsPerWeek + s;
-            const routineIdx = globalIdx % N;
-            const routineItem = orderedRoutines[routineIdx];
-            const rotationNumber = Math.floor(globalIdx / N) + 1;
-            const positionInRotation = routineIdx + 1;
-
             weekSessions.push({
                 globalSessionIndex: globalIdx + 1,
-                sessionInWeekIndex: s + 1,
-                routineId: routineItem.routineId,
-                routineName: routineItem.routineName,
-                rotationNumber,
-                positionInRotation
+                routineName: orderedNames[globalIdx % N]
             });
         }
 
         weeks.push({
             weekNumber: w,
-            startDateStr,
-            endDateStr,
-            formattedRange,
             sessions: weekSessions
         });
     }
@@ -149,9 +102,6 @@ export function calculateCycleSchedule(
         weeks,
         totalSessions,
         sessionsPerWeek,
-        totalRoutines: N,
-        fullRotationsCount,
-        remainderSessions,
         summaryText
     };
 }
@@ -215,18 +165,13 @@ export function getNextScheduledRoutine(
     const routineIdx = lastRoutineIndex === undefined ? completedCount % N : (lastRoutineIndex + 1) % N;
     const nextItem = availableCycleRoutines[routineIdx];
     const nextRoutine = nextItem ? routineMap.get(nextItem.routineId) : undefined;
-    const rotationNumber = Math.floor(completedCount / N) + 1;
-    const positionInRotation = routineIdx + 1;
 
     return {
         nextRoutine,
-        nextRoutineId: nextItem?.routineId,
         nextRoutineName: nextRoutine ? nextRoutine.name : 'Scheda',
         nextSessionIndex,
-        completedCount,
         totalSessions,
-        rotationNumber,
-        positionInRotation,
+        positionInRotation: routineIdx + 1,
         totalRoutinesInCycle: N,
         isCycleCompleted
     };

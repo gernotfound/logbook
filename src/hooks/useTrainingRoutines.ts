@@ -120,8 +120,7 @@ export function useTrainingRoutines() {
         return true;
     };
 
-    const handleSave = async (e?: { preventDefault: () => void }) => {
-        if (e) e.preventDefault();
+    const handleSave = async () => {
         const validationError = routineDraftValidationError(routineName, routineExercises);
         if (validationError) {
             await showAlert(validationError);

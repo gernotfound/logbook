@@ -93,7 +93,6 @@ export function useWorkoutSession() {
         addExtraExercise,
         addSpecialSet,
         reorderExercises,
-        moveExercise,
         removeActiveExercise,
         addSet,
         removeSet,
@@ -106,7 +105,7 @@ export function useWorkoutSession() {
         updateTechnicalStandard
     } = useWorkoutSetMutations({ setLocalWorkout: mutateActiveWorkout, showConfirm });
 
-    const { selectedRoutine, setSelectedRoutine, startWorkout, startFreeWorkout, confirmWorkoutStart } = useWorkoutStart({
+    const { startWorkout, startFreeWorkout, confirmWorkoutStart } = useWorkoutStart({
         mutateActiveWorkout, setSyncedLocalWorkout, showAlert,
     });
 
@@ -135,8 +134,6 @@ export function useWorkoutSession() {
         routines,
         library,
         history,
-        selectedRoutine,
-        setSelectedRoutine,
         mood, setMood,
         pump, setPump,
         fatigue, setFatigue,
@@ -153,7 +150,6 @@ export function useWorkoutSession() {
         cancelHistoryEdit,
         addExtraExercise,
         reorderExercises,
-        moveExercise,
         removeActiveExercise,
         addSet,
         removeSet,

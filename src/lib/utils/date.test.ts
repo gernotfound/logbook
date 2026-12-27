@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-    formatItalianDate, formatSleepTime, getCalendarMonthGrid, getLocalDateString, isSleepTimeValid, parseDateInput, parseSleepInput, shiftDateString,
+    formatItalianDate, formatSleepTime, getCalendarMonthGrid, getLocalDateString, parseDateInput, parseSleepInput, shiftDateString,
 } from './date';
 
 afterEach(() => { vi.useRealTimers(); });
@@ -74,12 +74,6 @@ describe('month calendar', () => {
     it('fills five weeks even when the month needs four', () => {
         expect(getCalendarMonthGrid(2027, 1)).toHaveLength(35);
     });
-
-    it('marks only today', () => {
-        today();
-        expect(getCalendarMonthGrid(2026, 7).filter(day => day.isToday).map(day => day.dateStr)).toEqual(['2026-08-31']);
-        expect(getCalendarMonthGrid(2026, 5).some(day => day.isToday)).toBe(false);
-    });
 });
 
 it.each<[unknown, string]>([
@@ -88,5 +82,4 @@ it.each<[unknown, string]>([
 ])('the sleep time %j becomes "%s"', (input, expected) => {
     expect(formatSleepTime(input)).toBe(expected);
     expect(parseSleepInput(input)).toBe(expected || null);
-    expect(isSleepTimeValid(input as string)).toBe(expected !== '');
 });

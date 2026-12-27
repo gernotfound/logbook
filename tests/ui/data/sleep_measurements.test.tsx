@@ -8,7 +8,7 @@ import { NutritionDaySchema } from '../../../src/lib/schema';
 import { readDatedWriterEvidence } from '../../../src/lib/sync/datedDraftWriterIntent';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { storageOwner } from '../../../src/lib/sync/session';
-import { formatSleepTime, getLocalDateString, isSleepTimeValid, parseSleepInput, shiftDateString } from '../../../src/lib/utils/date';
+import { formatSleepTime, getLocalDateString, parseSleepInput, shiftDateString } from '../../../src/lib/utils/date';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import type { NutritionDay } from '../../../src/types';
@@ -22,14 +22,12 @@ describe('sleep duration', () => {
     it.each([['00:00', '00:00'], ['7:5', '07:05'], ['0:0', '00:00'], ['  08:15  ', '08:15'], ['23:59', '23:59']])('reads "%s" as %s', (text, expected) => {
         expect(formatSleepTime(text)).toBe(expected);
         expect(parseSleepInput(text)).toBe(expected);
-        expect(isSleepTimeValid(text)).toBe(true);
     });
 
     it.each(['', '   ', '24:00', '23:60', '100:00', '10:100', '-01:00', ':30', '08:', '08:30:00', 'x08:30', '8:30pm', '7.5', '7,5', '8h', 'abc',
         0, 7.5, -1, NaN, Infinity, null, undefined, true, {}, []])('refuses %j', value => {
         expect(formatSleepTime(value)).toBe('');
         expect(parseSleepInput(value)).toBeNull();
-        expect(isSleepTimeValid(value as string)).toBe(false);
     });
 
     it.each(fields)('drops only an unreadable %s when loading a day', field => {

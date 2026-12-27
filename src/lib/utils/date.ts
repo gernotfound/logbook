@@ -8,7 +8,6 @@ import {
     endOfWeek, 
     eachDayOfInterval, 
     isSameMonth, 
-    isToday, 
     addDays 
 } from 'date-fns';
 
@@ -127,7 +126,6 @@ export interface CalendarDayCell {
     dayNum: number;
     dateStr: string;
     isCurrentMonth: boolean;
-    isToday: boolean;
 }
 
 export function getCalendarMonthGrid(year: any, month: any): CalendarDayCell[] {
@@ -154,8 +152,7 @@ export function getCalendarMonthGrid(year: any, month: any): CalendarDayCell[] {
     return days.map(d => ({
         dayNum: d.getDate(),
         dateStr: format(d, 'yyyy-MM-dd'),
-        isCurrentMonth: isSameMonth(d, monthStart),
-        isToday: isToday(d)
+        isCurrentMonth: isSameMonth(d, monthStart)
     }));
 }
 
@@ -172,9 +169,4 @@ export function formatSleepTime(val: unknown): string {
 export function parseSleepInput(val: unknown): string | null {
     const formatted = formatSleepTime(val);
     return formatted || null;
-}
-
-export function isSleepTimeValid(val: string | undefined | null): boolean {
-    if (!val || typeof val !== 'string' || !val.trim()) return false;
-    return parseSleepInput(val) !== null;
 }

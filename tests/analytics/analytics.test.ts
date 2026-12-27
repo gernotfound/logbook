@@ -29,13 +29,12 @@ describe('weeks of the charts', () => {
         ['2026-03-29', '2026-03-23', '2026-03-29', '23 mar'], // clocks forward
         ['2026-10-25', '2026-10-19', '2026-10-25', '19 ott'], // clocks back
     ])('%s belongs to the week from %s to %s', (day, weekStart, weekEnd, label) => {
-        expect(generateWeekIntervals(8, day).at(-1)).toMatchObject({ weekIndex: 7, weekStart, weekEnd, label });
+        expect(generateWeekIntervals(8, day).at(-1)).toMatchObject({ weekStart, weekEnd, label });
     });
 
     it('follow one another without gaps for a whole year', () => {
         const weeks = generateWeekIntervals(52, today);
         weeks.forEach((week, index) => {
-            expect(week.weekIndex).toBe(index);
             expect(week.weekStart).toBe(format(addDays(new Date(2025, 7, 25), index * 7), 'yyyy-MM-dd'));
             expect(week.weekEnd).toBe(format(addDays(new Date(2025, 7, 31), index * 7), 'yyyy-MM-dd'));
         });
@@ -75,42 +74,37 @@ describe('weekly volume', () => {
         ] };
         const history = [workout('2026-08-17', '-30', '2', ''), mixed, workout('2026-08-12', '80'), workout('2026-07-29', '30'), workout('2026-07-26', '80')];
         const { points, stats } = volume(history);
-        expect(points.map(({ weekStart, volumeKg, volumeTon, workoutCount, sessionIds }) => [weekStart, volumeKg, volumeTon, workoutCount, sessionIds])).toEqual([
-            ['2026-07-27', 500, 0.5, 1, ['2026-07-29']],
-            ['2026-08-03', 0, 0, 0, []],
-            ['2026-08-10', 1000, 1, 1, ['2026-08-12']],
-            ['2026-08-17', 2693, 2.69, 2, ['mixed']],
+        expect(points.map(({ weekStart, volumeKg, workoutCount }) => [weekStart, volumeKg, workoutCount])).toEqual([
+            ['2026-07-27', 500, 1],
+            ['2026-08-03', 0, 0],
+            ['2026-08-10', 1000, 1],
+            ['2026-08-17', 2693, 2],
         ]);
-        expect(stats).toEqual({
-            hasData: true, totalVolumeKg: 4193, avgWeeklyVolumeKg: 1048, currentWeekVolumeKg: 2693, previousWeekVolumeKg: 1000,
-            percentageChange: 169.3, peakWeekVolumeKg: 2693, activeWeeksCount: 3, totalWorkouts: 4,
-        });
+        expect(stats).toEqual({ hasData: true, avgWeeklyVolumeKg: 1048, currentWeekVolumeKg: 2693, percentageChange: 169.3 });
     });
 
     it.each([[[]], [null]])('is empty without workouts', history => {
         const { points, stats } = volume(history, 1);
-        expect(points).toMatchObject([{ volumeKg: 0, workoutCount: 0, sessionIds: [] }]);
-        expect(stats).toEqual({
-            hasData: false, totalVolumeKg: 0, avgWeeklyVolumeKg: 0, currentWeekVolumeKg: 0, previousWeekVolumeKg: 0,
-            percentageChange: null, peakWeekVolumeKg: 0, activeWeeksCount: 0, totalWorkouts: 0,
-        });
+        expect(points).toMatchObject([{ volumeKg: 0, workoutCount: 0 }]);
+        expect(stats).toEqual({ hasData: false, avgWeeklyVolumeKg: 0, currentWeekVolumeKg: 0, percentageChange: null });
     });
 
     it.each([NaN, 0, -5])('counts 80 kg of body weight when it is %s', weight => {
-        expect(volume([workout('2026-08-18', '0', '10', 'w', 'pullup')], 1, today, weight).stats.totalVolumeKg).toBe(800);
+        expect(volume([workout('2026-08-18', '0', '10', 'w', 'pullup')], 1, today, weight).stats.currentWeekVolumeKg).toBe(800);
     });
 
     it('leaves out the days after the reference day, without reading them', () => {
         const unread = (date: string) => ({ id: date, date, get exercises(): never { throw new Error('read'); } });
         const history = [unread('2016-01-01'), unread('2026-08-23'), workout(today, '80')] as WorkoutSession[];
-        expect(volume(history).stats).toMatchObject({ totalWorkouts: 1, totalVolumeKg: 1000 });
+        const { points } = volume(history);
+        expect(points.map(({ volumeKg, workoutCount }) => [volumeKg, workoutCount])).toEqual([[0, 0], [0, 0], [0, 0], [1000, 1]]);
     });
 
     it('never shows impossible totals', () => {
         const history = [workout('2026-08-18', '1e308', '10', 'huge'), workout('2026-08-18', '80', '10', 'valid'), workout('2026-08-19', 'abc', 'x', 'text')];
-        expect(volume(history).points.at(-1)).toMatchObject({ volumeKg: 1000, workoutCount: 3, sessionIds: ['huge', 'valid', 'text'] });
+        expect(volume(history).points.at(-1)).toMatchObject({ volumeKg: 1000, workoutCount: 3 });
         const { points, stats } = volume([workout('2026-08-11', '1e307'), workout('2026-08-18', '1e307'), workout('2026-08-19', '1e307')]);
-        for (const value of [...points.flatMap(point => [point.volumeKg, point.volumeTon]), stats.totalVolumeKg, stats.avgWeeklyVolumeKg]) expect(Number.isFinite(value)).toBe(true);
+        for (const value of [...points.map(point => point.volumeKg), stats.currentWeekVolumeKg, stats.avgWeeklyVolumeKg]) expect(Number.isFinite(value)).toBe(true);
         expect(volume([workout(today, '80')]).stats.percentageChange).toBeNull();
         expect(volume([workout('2026-08-11', '-19'), workout('2026-08-18', '1e306')]).stats.percentageChange).toBeNull();
     });
@@ -122,13 +116,9 @@ describe('weekly nutrition, activity and weight', () => {
             '2026-08-17': { kcal: 2400, carbs: 300, pro: 160, fat: 60 }, '2026-08-18': { kcal: 2601, carbs: Infinity, pro: 181, fat: 70.5 },
             '2026-08-19': { carbs: 900 }, '2026-08-20': { kcal: Infinity, carbs: 900 }, '2026-08-23': { kcal: 9000 }, '2026-08-10': { kcal: 2200, pro: 150 },
         });
-        const { points, stats } = computeWeeklyNutritionSeries(nutrition, 3, today);
-        expect(points).toMatchObject([
-            { weekIndex: 0, loggedDaysCount: 0, avgDailyKcal: 0, totalKcal: 0, avgCarbs: 0, avgPro: 0, avgFat: 0 },
-            { weekStart: '2026-08-10', weekEnd: '2026-08-16', label: '10 ago', loggedDaysCount: 1, avgDailyKcal: 2200, avgPro: 150 },
-            { loggedDaysCount: 2, avgDailyKcal: 2501, totalKcal: 5001, avgCarbs: 150, avgPro: 170.5, avgFat: 65.3 },
+        expect(computeWeeklyNutritionSeries(nutrition, 3, today)).toEqual([
+            { loggedDaysCount: 0, avgDailyKcal: 0 }, { loggedDaysCount: 1, avgDailyKcal: 2200 }, { loggedDaysCount: 2, avgDailyKcal: 2501 },
         ]);
-        expect(stats).toEqual({ avgDailyKcalOverall: 2400, hasData: true });
     });
 
     it('sums steps and cardio by intensity', () => {
@@ -166,7 +156,7 @@ describe('weekly nutrition, activity and weight', () => {
     });
 
     it.each([null, undefined, {}])('is empty without a diary: %s', nutrition => {
-        expect(computeWeeklyNutritionSeries(nutrition, 1, today).stats).toEqual({ avgDailyKcalOverall: 0, hasData: false });
+        expect(computeWeeklyNutritionSeries(nutrition, 1, today)).toEqual([{ loggedDaysCount: 0, avgDailyKcal: 0 }]);
         const activity = computeWeeklyActivitySeries(nutrition, 1, today);
         expect(activity.points[0].averageSteps).toBeNull();
         expect(activity.stats).toEqual({ hasData: false, totalSteps: 0, stepDaysCount: 0, cardioMinutes: 0, cardioSessionsCount: 0 });
@@ -178,19 +168,13 @@ describe('weekly nutrition, activity and weight', () => {
         const cardioSessions = [1, 2].map(id => ({ id, durationMinutes: 1e308, intensity: 'low' }));
         const huge = { kcal: 1e308, carbs: 1, weight: 1e308, steps: 1e308, cardioSessions };
         const nutrition = diary({ '2026-08-17': huge, '2026-08-18': huge, '2026-08-10': huge });
-        expect(computeWeeklyNutritionSeries(nutrition, 1, today).points[0]).toMatchObject({ loggedDaysCount: 1, totalKcal: 1e308, avgCarbs: 1 });
+        expect(computeWeeklyNutritionSeries(nutrition, 1, today)).toEqual([{ loggedDaysCount: 1, avgDailyKcal: 1e308 }]);
         expect(computeWeeklyWeightSeries(nutrition, 1, today).points[0]).toMatchObject({ averageWeightKg: 1e308, recordedDaysCount: 1 });
         const { points, stats } = computeWeeklyActivitySeries(nutrition, 2, today);
         expect(points[1]).toMatchObject({ totalSteps: 1e308, stepDaysCount: 1, cardioMinutes: 1e308, cardioSessionsCount: 1, cardioMinutesByIntensity: { low: 1e308 } });
         expect(stats).toMatchObject({ totalSteps: 1e308, cardioMinutes: 1e308 });
     });
 
-    it.each(['carbs', 'pro', 'fat'])('omits the average of %s when its total is impossible', macro => {
-        const day = { kcal: 2000, carbs: 10, pro: 10, fat: 10, [macro]: 1e308 };
-        const names = { carbs: 'avgCarbs', pro: 'avgPro', fat: 'avgFat' } as const;
-        const point = computeWeeklyNutritionSeries(diary({ '2026-08-17': day, '2026-08-18': day, '2026-08-19': { ...day, [macro]: 5 } }), 1, today).points[0];
-        for (const [key, name] of Object.entries(names)) expect(point[name]).toBe(key === macro ? undefined : 10);
-    });
 });
 
 describe('association between volume and calories', () => {
@@ -225,17 +209,17 @@ describe('association between volume and calories', () => {
     ])('explains weeks of %j calories in words', (kcal, coefficient, text) => {
         const { stats } = computeVolumeCaloriesCorrelation(history, calories(...kcal), library, 80, 4, today);
         expect(Math.abs((stats.correlationCoefficient ?? 9) - (coefficient ?? 9))).toBe(0);
-        expect(stats).toMatchObject({ correlationInsight: text, validDataPointsCount: kcal.length, hasData: kcal.length > 0, avgWeeklyVolumeKg: 1500 });
+        expect(stats).toMatchObject({ correlationInsight: text, validDataPointsCount: kcal.length, hasData: kcal.length > 0 });
     });
 
     it('pairs the same weeks and compares only those with both', async () => {
         const nutrition = calories(0, 2400, 3001);
         const sessions = [history[0], history[2]];
         const result = computeVolumeCaloriesCorrelation(sessions, nutrition, library, 80, 4, today);
-        expect(result.points.map(point => [point.weekStart, point.volumeKg, point.volumeTon, point.avgDailyKcal, point.workoutCount, point.loggedNutritionDays])).toEqual([
-            ['2026-07-27', 0, 0, 0, 0, 0], ['2026-08-03', 1000, 1, 0, 1, 0], ['2026-08-10', 0, 0, 2400, 0, 1], ['2026-08-17', 3000, 3, 3001, 1, 1],
+        expect(result.points.map(point => [point.weekStart, point.volumeKg, point.avgDailyKcal, point.workoutCount, point.loggedNutritionDays])).toEqual([
+            ['2026-07-27', 0, 0, 0, 0], ['2026-08-03', 1000, 0, 1, 0], ['2026-08-10', 0, 2400, 0, 1], ['2026-08-17', 3000, 3001, 1, 1],
         ]);
-        expect(result.stats).toMatchObject({ validDataPointsCount: 1, avgDailyKcal: 2701 });
+        expect(result.stats).toMatchObject({ validDataPointsCount: 1 });
         expect(computeVolumeCaloriesCorrelationFromVolume(volume(sessions).points, nutrition, 4, today)).toEqual(result);
         expect(await computeVolumeCaloriesCorrelationCooperative(sessions, nutrition, library, 80, 4, today)).toEqual(result);
     });
@@ -244,11 +228,11 @@ describe('association between volume and calories', () => {
 describe('large archives without a separate worker', () => {
     const history = Array.from({ length: 1500 }, (_, i) => workout(format(addDays(new Date(2026, 7, 22), -((i * 37) % 330)), 'yyyy-MM-dd'), String(i % 9 - 19), '1', `w${i}`));
 
-    it('give the same result as the direct calculation, in order, leaving time to the screen', async () => {
+    it('give the same result as the direct calculation, leaving time to the screen', async () => {
         const result = volume(history, 52);
         result.points.forEach(point => {
             const sessions = history.filter(({ date }) => date! >= point.weekStart && date! <= point.weekEnd);
-            expect(point.sessionIds).toEqual(sessions.map(({ id }) => id));
+            expect(point.workoutCount).toBe(sessions.length);
             expect(point.volumeKg).toBe(sessions.reduce((sum, { id }) => sum + Number(id!.slice(1)) % 9 + 1, 0));
         });
         let screen = false;
@@ -281,10 +265,10 @@ describe('readiness before the workouts', () => {
             session('2026-08-19', { energy: 5, stress: 0, motivation: 4, muscleRecovery: '5' }), workout(today, '80'), null,
         ] as WorkoutSession[];
         expect(computeReadinessTrends(history)).toEqual({
-            energy: { average: 3.7, latest: 4, previous: 2, deltaFromPrevious: 2, count: 3 },
-            stress: { average: 4, latest: 3, previous: 5, deltaFromPrevious: -2, count: 2 },
-            motivation: { average: 4, latest: 4, previous: null, deltaFromPrevious: null, count: 1 },
-            muscleRecovery: { average: 3, latest: 3, previous: null, deltaFromPrevious: null, count: 1 },
+            energy: { average: 3.7, latest: 4, deltaFromPrevious: 2, count: 3 },
+            stress: { average: 4, latest: 3, deltaFromPrevious: -2, count: 2 },
+            motivation: { average: 4, latest: 4, deltaFromPrevious: null, count: 1 },
+            muscleRecovery: { average: 3, latest: 3, deltaFromPrevious: null, count: 1 },
             sessionsWithReadiness: 3,
         });
         expect(computeReadinessTrends(history, 2).energy).toMatchObject({ count: 2, average: 3 });
@@ -299,7 +283,7 @@ describe('readiness before the workouts', () => {
     ])('orders the same day by %s', (_name, first, last) => {
         const early = session('2026-08-20', { energy: 1 }, first);
         const late = { ...session('2026-08-20', { energy: 5 }), ...last } as WorkoutSession;
-        for (const history of [[early, late], [late, early]]) expect(computeReadinessTrends(history).energy).toMatchObject({ latest: 5, previous: 1 });
+        for (const history of [[early, late], [late, early]]) expect(computeReadinessTrends(history).energy).toMatchObject({ latest: 5, deltaFromPrevious: 4 });
     });
 
     it('places a workout without a date by its time', () => {

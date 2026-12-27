@@ -7,15 +7,10 @@ const worker = vi.hoisted(() => {
     const volumeResult = {
         points: [],
         stats: {
-            totalVolumeKg: 0,
             avgWeeklyVolumeKg: 0,
             currentWeekVolumeKg: 0,
-            previousWeekVolumeKg: 0,
             percentageChange: null,
-            peakWeekVolumeKg: 0,
             hasData: false,
-            activeWeeksCount: 0,
-            totalWorkouts: 0,
         } satisfies WeeklyVolumeStats,
     };
     const correlationResult = {
@@ -24,8 +19,6 @@ const worker = vi.hoisted(() => {
             hasData: false,
             correlationCoefficient: null,
             correlationInsight: 'Dati insufficienti nelle settimane selezionate.',
-            avgWeeklyVolumeKg: 0,
-            avgDailyKcal: 0,
             validDataPointsCount: 0,
         } satisfies VolumeCaloriesCorrelationStats,
     };

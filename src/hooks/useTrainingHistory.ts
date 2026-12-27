@@ -40,7 +40,6 @@ export function useTrainingHistory() {
     };
 
     return {
-        userData: { history, library },
         history,
         library,
         deleteWorkout

@@ -9,10 +9,6 @@ export interface ExerciseSearchDropdownProps {
     onSelectExercise: (exId: string) => void;
     inputId?: string;
     placeholder?: string;
-    excludeIds?: string[];
-    style?: React.CSSProperties;
-    containerClassName?: string;
-    autoFocus?: boolean;
 }
 
 const EXERCISE_PAGE_SIZE = 40;
@@ -22,11 +18,7 @@ export const ExerciseSearchDropdown: React.FC<ExerciseSearchDropdownProps> = ({
     library = EMPTY_LIBRARY,
     onSelectExercise,
     inputId,
-    placeholder = 'Cerca esercizio da aggiungere...',
-    excludeIds,
-    style,
-    containerClassName = '',
-    autoFocus = false
+    placeholder = 'Cerca esercizio da aggiungere...'
 }) => {
     const [searchTerm, setSearchTerm] = useState('');
     const [isOpen, setIsOpen] = useState(false);
@@ -38,15 +30,7 @@ export const ExerciseSearchDropdown: React.FC<ExerciseSearchDropdownProps> = ({
     const inputRef = useRef<HTMLInputElement>(null);
     const dropdownRef = useRef<HTMLDivElement>(null);
 
-    const exclusionKey = excludeIds?.join('\u0000') ?? '';
-    const searcher = useMemo(() => {
-        let list = Array.isArray(library) ? library : [];
-        if (exclusionKey) {
-            const excludeSet = new Set(exclusionKey.split('\u0000'));
-            list = list.filter(item => item && !excludeSet.has(item.id));
-        }
-        return createExerciseLibrarySearcher(list);
-    }, [library, exclusionKey]);
+    const searcher = useMemo(() => createExerciseLibrarySearcher(Array.isArray(library) ? library : []), [library]);
     const filteredExercises = useMemo(() => isOpen ? searcher(searchTerm) : [], [isOpen, searcher, searchTerm]);
 
     // Track the actual exercise across catalog refreshes rather than its
@@ -143,8 +127,8 @@ export const ExerciseSearchDropdown: React.FC<ExerciseSearchDropdownProps> = ({
     return (
         <div 
             ref={containerRef}
-            className={`exercise-search-container ${containerClassName}`}
-            style={{ position: 'relative', width: '100%', ...style }}
+            className="exercise-search-container"
+            style={{ position: 'relative', width: '100%' }}
         >
             <div style={{ position: 'relative', width: '100%' }}>
                 <input
@@ -159,7 +143,6 @@ export const ExerciseSearchDropdown: React.FC<ExerciseSearchDropdownProps> = ({
                     aria-activedescendant={isOpen && highlightedIndex >= 0 && highlightedIndex < filteredExercises.length ? `${listboxId}-option-${highlightedIndex}` : undefined}
                     value={searchTerm}
                     placeholder={placeholder}
-                    autoFocus={autoFocus}
                     onChange={e => {
                         setSearchTerm(e.target.value);
                         if (!isOpen) setIsOpen(true);

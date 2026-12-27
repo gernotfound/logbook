@@ -156,9 +156,9 @@ export function useNutritionMealEditor(targetDateStr: string, source: {
     return {
         targetDateStr,
         todayNutrition, dailyTarget, isDayOn, setDayType,
-        searchQuery, setSearchQuery, handleSearch, searchResults, clearSearch,
+        searchQuery, handleSearch, searchResults, clearSearch,
         showCustomModal, setShowCustomModal,
-        editingFoodId, setEditingFoodId, startEditCustomFood, cancelCustomFood,
+        editingFoodId, startEditCustomFood, cancelCustomFood,
         cfData, setCfData, saveCustomFood,
         meals, addFood, removeFood, updateMealItem
     };

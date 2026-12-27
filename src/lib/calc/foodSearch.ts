@@ -23,12 +23,8 @@ interface SearchableFood {
     unit?: string;
 }
 
-export function createFoodSearcher<T extends SearchableFood>(foodsList: T[], categoryFilter?: string): (query: string, maxResults?: number) => T[] {
+export function createFoodSearcher<T extends SearchableFood>(foodsList: T[]): (query: string, maxResults?: number) => T[] {
     if (!Array.isArray(foodsList) || foodsList.length === 0) return () => [];
-    let results = foodsList;
-    if (categoryFilter && categoryFilter !== 'all') {
-        results = results.filter(item => item && item.category === categoryFilter);
-    }
     type PreparedFood = { item: T; name: string; category: string; servingUnit: string; brand: string } | null;
     let prepared: PreparedFood[] | undefined;
     const normalizedNames = new Map<T, string>();
@@ -70,13 +66,13 @@ export function createFoodSearcher<T extends SearchableFood>(foodsList: T[], cat
         const limit = typeof maxResults === 'number' && Number.isSafeInteger(maxResults) && maxResults > 0
             ? maxResults : undefined;
         if (typeof query !== 'string' || !query.trim()) {
-            return limit === undefined ? results : results.slice(0, limit);
+            return limit === undefined ? foodsList : foodsList.slice(0, limit);
         }
         const q = normalizeFoodStr(query);
-        if (!q) return limit === undefined ? results : results.slice(0, limit);
+        if (!q) return limit === undefined ? foodsList : foodsList.slice(0, limit);
 
         if (!prepared) {
-            prepared = results.map(item => item ? {
+            prepared = foodsList.map(item => item ? {
                 item,
                 name: normalizeFoodStr(item.name),
                 category: normalizeFoodStr(item.category),
@@ -103,14 +99,14 @@ export function createFoodSearcher<T extends SearchableFood>(foodsList: T[], cat
         }
 
         // Build Fuse only if the query actually needs fuzzy matching.
-        const currentFuse = fuse ?? (fuse = new Fuse(results, FUSE_FOOD_OPTIONS));
+        const currentFuse = fuse ?? (fuse = new Fuse(foodsList, FUSE_FOOD_OPTIONS));
 
         const tokens = query.trim().split(/\s+/).filter(t => t.length >= 2);
         let fuzzyMatched: T[] = [];
         if (tokens.length > 1) {
             // Find items that match all tokens
             const tokenMatches = tokens.map(tok => new Set(currentFuse.search(tok).map(r => r.item)));
-            const allMatch = results.filter(item => tokenMatches.every(set => set.has(item)));
+            const allMatch = foodsList.filter(item => tokenMatches.every(set => set.has(item)));
             const singleMatches = currentFuse.search(query.trim()).map(res => res.item);
             fuzzyMatched = [...allMatch, ...singleMatches];
         } else {

@@ -38,7 +38,7 @@ describe('nutrition pages during a workout', () => {
         expect(renders).toBe(1);
         const weightReads = weight.mock.calls.length;
         expect(weightReads).toBeGreaterThan(0);
-        act(() => result.current.setSearchQuery('riso'));
+        act(() => result.current.handleSearch('riso'));
         expect(weight).toHaveBeenCalledTimes(weightReads);
         change(({ nutrition }) => ({ nutrition: { ...nutrition, [date]: { ...nutrition![date], kcal: 2600 } } }));
         expect(result.current.todayNutrition.kcal).toBe(2600);

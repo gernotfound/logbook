@@ -31,7 +31,7 @@ describe('audit data regression cases', () => {
     });
     it('honors the explicit cycle end even if durationWeeks is stale', () => {
         const cycle = { id: 'c', name: 'Ciclo', startDate: '2026-09-01', endDate: '2026-09-10', durationWeeks: 1, routines: [] };
-        expect(calculateCycleTimeline(cycle, '2026-09-08')).toMatchObject({ totalWeeks: 2, currentWeek: 2, isEnded: false, daysRemaining: 2 });
+        expect(calculateCycleTimeline(cycle, '2026-09-08')).toMatchObject({ totalWeeks: 2, isEnded: false, statusLabel: 'Settimana 2 di 2' });
         expect(calculateCycleTimeline(cycle, '2026-09-10').isEnded).toBe(false);
         expect(calculateCycleTimeline(cycle, '2026-09-11').isEnded).toBe(true);
     });

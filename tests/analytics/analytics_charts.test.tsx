@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import VolumeCaloriesCorrelationChart from '../../src/components/analytics/VolumeCaloriesCorrelationChart';
 import WeeklyVolumeChart from '../../src/components/analytics/WeeklyVolumeChart';
 import { computeVolumeCaloriesCorrelation, computeWeeklyVolumeSeries, generateWeekIntervals } from '../../src/lib/calc/analytics';
@@ -17,18 +17,13 @@ const noVolume = 'Nessun dato di allenamento nelle settimane selezionate.';
 const noCorrelation = 'Dati insufficienti per calcolare la correlazione.';
 const marks = (shape: 'rect' | 'circle') => [...document.querySelectorAll<SVGElement>(`svg[role="img"] ${shape}`)];
 const plotted = () => marks('rect').map(mark => Number(mark.dataset.value));
-/** Centre of a drawn bar, in the coordinates a tap would have. */
-const centreOf = (bar: SVGElement) => {
-    const value = (name: string) => Number(bar.getAttribute(name));
-    return { clientX: value('x') + value('width') / 2, clientY: value('y') + value('height') / 2 };
-};
 const total = (values: number[]) => values.reduce((sum, value) => sum + value, 0);
 
 describe('weekly volume chart', () => {
     const history = [workout(weeksAgo(0), 100), workout(weeksAgo(6), 200), workout(weeksAgo(20), 300)];
 
     it('draws one bar per week of the chosen period, with only its workouts', async () => {
-        render(<WeeklyVolumeChart history={history} library={library} userWeight={80} defaultWeeks={8} />);
+        render(<WeeklyVolumeChart history={history} library={library} userWeight={80} />);
         for (const [weeks, kg] of [[8, 3000], [4, 1000], [12, 3000], [24, 6000]]) {
             const period = screen.getByRole('button', { name: weeks + ' sett' });
             fireEvent.click(period);
@@ -44,19 +39,6 @@ describe('weekly volume chart', () => {
         await waitFor(() => expect(plotted()).toEqual([0, 0, 0, 1000]));
     });
 
-    it('opens the tapped week and ignores taps outside the bars', async () => {
-        const onSelectWeek = vi.fn();
-        render(<WeeklyVolumeChart history={history} library={library} userWeight={80} defaultWeeks={4} onSelectWeek={onSelectWeek} />);
-        await waitFor(() => expect(plotted()).toHaveLength(4));
-        const chart = screen.getByRole('img');
-        const bar = centreOf(marks('rect')[3]);
-        fireEvent.click(chart, { ...bar, clientX: 0 });
-        fireEvent.click(chart, centreOf(marks('rect')[1]));
-        expect(onSelectWeek).not.toHaveBeenCalled();
-        fireEvent.click(chart, bar);
-        expect(onSelectWeek).toHaveBeenCalledExactlyOnceWith(generateWeekIntervals(4).at(-1)!.weekStart);
-    });
-
     it.each<[string, ComponentProps<typeof WeeklyVolumeChart>]>([
         ['there is no data', {}],
         ['the only workout has no volume', { history: [workout(weeksAgo(0), 0, 0)], library, userWeight: 80 }],
@@ -66,8 +48,8 @@ describe('weekly volume chart', () => {
     });
 
     it('counts a workout without volume, without treating it as chart data', () => {
-        expect(computeWeeklyVolumeSeries([workout(weeksAgo(0), 0, 0)], library, 80, 8).stats)
-            .toMatchObject({ totalWorkouts: 1, totalVolumeKg: 0, hasData: false });
+        expect(computeWeeklyVolumeSeries([workout(weeksAgo(0), 0, 0)], library, 80, 8))
+            .toMatchObject({ points: Array.from({ length: 8 }, (_, week) => ({ volumeKg: 0, workoutCount: week === 7 ? 1 : 0 })), stats: { hasData: false } });
     });
 });
 
@@ -76,7 +58,7 @@ describe('volume and calories chart', () => {
     const nutrition = Object.fromEntries([day(weeksAgo(3), 2000), day(weeksAgo(2), 2500), day(weeksAgo(1), 3000)]);
 
     it('draws the chosen period and names the relation', async () => {
-        render(<VolumeCaloriesCorrelationChart history={history} nutrition={nutrition} library={library} userWeight={80} defaultWeeks={8} />);
+        render(<VolumeCaloriesCorrelationChart history={history} nutrition={nutrition} library={library} userWeight={80} />);
         for (const weeks of [8, 4, 24, 12]) {
             fireEvent.click(screen.getByRole('button', { name: weeks + ' sett' }));
             await waitFor(() => expect(plotted()).toHaveLength(weeks));

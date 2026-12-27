@@ -24,9 +24,9 @@ describe('workout duration utility boundary', () => {
         expect(parseManualDuration('bad')).toBeNull();
     });
 
-    it('formats seconds or milliseconds using the same HH:MM:SS contract', () => {
+    it('formats whole seconds as HH:MM:SS', () => {
         expect(formatDuration(3661)).toBe('01:01:01');
-        expect(formatDuration(62000, true)).toBe('00:01:02');
+        expect(formatDuration(62.9)).toBe('00:01:02');
         expect(formatDuration(-30)).toBe('00:00:00');
         expect(formatDuration(86400)).toBe('24:00:00');
     });

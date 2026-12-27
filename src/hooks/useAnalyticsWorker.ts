@@ -14,25 +14,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 // Validate the entire result before passing it to charts; a partial SUCCESS is not success.
 const weeklyVolumeResultSchema = z.object({
     points: z.array(z.object({
-        weekIndex: z.number(), weekStart: z.string(), weekEnd: z.string(), label: z.string(),
-        volumeKg: z.number(), volumeTon: z.number(), workoutCount: z.number(), sessionIds: z.array(z.string()),
+        weekStart: z.string(), weekEnd: z.string(), label: z.string(),
+        volumeKg: z.number(), workoutCount: z.number(),
     })),
     stats: z.object({
-        totalVolumeKg: z.number(), avgWeeklyVolumeKg: z.number(), currentWeekVolumeKg: z.number(),
-        previousWeekVolumeKg: z.number(), percentageChange: z.number().nullable(), peakWeekVolumeKg: z.number(),
-        hasData: z.boolean(), activeWeeksCount: z.number(), totalWorkouts: z.number(),
+        avgWeeklyVolumeKg: z.number(), currentWeekVolumeKg: z.number(),
+        percentageChange: z.number().nullable(), hasData: z.boolean(),
     }),
 }) satisfies z.ZodType<VolumeResult>;
 
 const correlationResultSchema = z.object({
     points: z.array(z.object({
-        weekIndex: z.number(), weekStart: z.string(), weekEnd: z.string(), label: z.string(),
-        volumeKg: z.number(), volumeTon: z.number(), avgDailyKcal: z.number(),
+        weekStart: z.string(), weekEnd: z.string(), label: z.string(),
+        volumeKg: z.number(), avgDailyKcal: z.number(),
         workoutCount: z.number(), loggedNutritionDays: z.number(),
     })),
     stats: z.object({
         hasData: z.boolean(), correlationCoefficient: z.number().nullable(), correlationInsight: z.string(),
-        avgWeeklyVolumeKg: z.number(), avgDailyKcal: z.number(), validDataPointsCount: z.number(),
+        validDataPointsCount: z.number(),
     }),
 }) satisfies z.ZodType<ReturnType<typeof computeVolumeCaloriesCorrelation>>;
 

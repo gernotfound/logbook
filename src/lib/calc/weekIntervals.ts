@@ -27,9 +27,6 @@ export function generateWeekIntervals(
             : format(start, 'dd/MM');
 
         intervals.push({
-            weekIndex: validWeeks - 1 - i,
-            startDate: start,
-            endDate: end,
             weekStart: weekStartStr,
             weekEnd: weekEndStr,
             label
