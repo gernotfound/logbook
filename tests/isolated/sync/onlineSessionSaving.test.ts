@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clear, get } from 'idb-keyval';
+import { clear, del, get, set } from 'idb-keyval';
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
@@ -257,16 +257,38 @@ describe('preparing a save on the device', () => {
         expect((await readOnlineLocalArchive(scope)).pending).toEqual(first);
     });
 
-    it('decrypts the local envelope once during an ordinary save', async () => {
+    it('decrypts the local envelope once for a whole verified operation', async () => {
         const cloud = server({});
         await open(cloud);
-        const revision = (await snapshot()).revision;
         const decrypt = vi.spyOn(cipher, 'openLocalJson');
+        const opened = () => decrypt.mock.calls.filter(call => call[2] === storageKey).length;
+        // Every trusted operation captures its own scope, as this one.
+        scope = { ...scope };
+        const { revision } = await snapshot();
         expect(await submitOnlineDomainOperations(scope, revision, { type: 'profile.patch', patch: { height: '181' } },
             legalConsent, catalog, key, cloud.transport)).toBe('acknowledged');
-        // One decrypt opens the save; the fixture reads pending again while committing.
-        expect(decrypt.mock.calls.filter(call => call[2] === storageKey)).toHaveLength(2);
         expect((await snapshot()).data.profile?.height).toBe('181');
+        expect(opened()).toBe(1);
+        // The copy kept by the operation is exactly the one on the device.
+        const kept = await readOnlineLocalArchive(scope);
+        expect(await readOnlineLocalArchive({ ...scope })).toEqual(kept);
+        expect(await readOnlineFitnessSnapshot({ ...scope }, legalConsent, catalog)).toEqual(await snapshot());
+    });
+
+    it('never answers from the copy it opened once the device record is another one', async () => {
+        const cloud = server({});
+        await open(cloud);
+        const before = await readOnlineLocalArchive(scope);
+        await updateArchiveRecord<typeof before>(owner, current => ({ ...current!, revision: current!.revision + 1 }));
+        expect((await readOnlineLocalArchive(scope)).revision).toBe(before.revision + 1);
+        const invalid = { ...before, documents: before.documents.map(doc => ({ ...doc, business: { ...doc.business, profile: 3 } })) };
+        await updateArchiveRecord<unknown>(owner, () => invalid);
+        await expect(readOnlineLocalArchive(scope)).rejects.toThrow();
+        const bytes = await get<string>(storageKey);
+        await set(storageKey, bytes!.slice(0, -4) + 'AAAA');
+        await expect(readOnlineLocalArchive(scope)).rejects.toThrow();
+        await del(storageKey);
+        await expect(readOnlineLocalArchive(scope)).rejects.toThrow('copia locale preservata');
     });
 
     it('fails closed if the local envelope changes before the locked write', async () => {

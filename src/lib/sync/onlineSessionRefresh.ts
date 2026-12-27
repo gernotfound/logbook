@@ -1,7 +1,7 @@
 /** Rilettura completa dal cloud e preparazione dell'archivio account. */
 import equal from 'fast-deep-equal';
 import { z } from 'zod';
-import { getArchiveRecord, updateArchiveRecord } from './secureArchiveRepository';
+import { getArchiveRecord } from './secureArchiveRepository';
 import { get } from 'idb-keyval';
 import { openTimedCloudDocument } from './cloudDocumentCipher';
 import type { LegalConsent, CachedGlobalCatalog } from '../../types';
@@ -14,6 +14,7 @@ import { discardUnsentDraftsOfReplacedSession } from './replacedSessionDrafts';
 import {
     int, positive, generation, path, sealed, checkOnline, checkCurrent, fail, MAX_ONLINE_CIPHERTEXT_BYTES,
     validatedBusiness, withOnlineSaveLock, checkAccountKey, parseArchive, closureLedger, readOnlineLocalArchive,
+    observeOnlineLocalArchive, replaceOnlineLocalArchive, requireRecoverableArchive,
     sameScope, matchesOnlineGuestSource, type Scope, type OnlineSessionRefreshTransport, type localDocument,
     type Archive, type OnlineSessionTransport,
 } from './onlineSessionLocal';
@@ -93,9 +94,9 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
     validateSnapshot: (snapshot: Pick<Archive, 'documents'>) => void) {
     return withOnlineSaveLock(scope, async (): Promise<'ready' | 'pending'> => {
         checkAccountKey(accountKey);
-        const raw = await getArchiveRecord<unknown>(scope.owner);
+        const observed = await observeOnlineLocalArchive(scope);
         checkCurrent(scope);
-        const before = raw === undefined ? undefined : parseArchive(raw, scope.owner);
+        const before = observed?.archive;
         if (before && (before.guestImport?.state === 'staged' || before.consentRevision !== scope.consentRevision
             || before.fenceEpoch > scope.fenceEpoch || before.recoveryGeneration > scope.recoveryGeneration
             || before.revision >= Number.MAX_SAFE_INTEGER)) fail();
@@ -153,20 +154,15 @@ export function refreshOnlineLocalArchive(scope: Scope, accountKey: Uint8Array, 
                 permitted: () => { checkCurrent(scope); return true; },
             });
         }
-        await updateArchiveRecord<unknown>(scope.owner, currentRaw => {
-            checkCurrent(scope);
-            const current = currentRaw === undefined ? undefined : parseArchive(currentRaw, scope.owner);
-            if (!equal(current, before)) fail();
-            return parseArchive({
-                version: 6, dataSchemaVersion: 1, syncProtocolVersion: 4, owner: scope.owner,
-                sessionWitness: scope.sessionWitness, fenceEpoch: scope.fenceEpoch, consentRevision: scope.consentRevision,
-                recoveryGeneration: scope.recoveryGeneration,
-                revision: before ? before.revision + 1 : 0, serverRevision: snapshot.revision,
-                documents: snapshot.documents, draftAttempts, ...(unsent ? { unsent } : {}),
-                ...(before?.guestImport ? { guestImport: before.guestImport } : {}),
-                ...(closedWorkoutIds.length ? { closedWorkoutIds } : {}),
-            }, scope.owner);
-        });
+        await replaceOnlineLocalArchive(scope, observed, () => parseArchive({
+            version: 6, dataSchemaVersion: 1, syncProtocolVersion: 4, owner: scope.owner,
+            sessionWitness: scope.sessionWitness, fenceEpoch: scope.fenceEpoch, consentRevision: scope.consentRevision,
+            recoveryGeneration: scope.recoveryGeneration,
+            revision: before ? before.revision + 1 : 0, serverRevision: snapshot.revision,
+            documents: snapshot.documents, draftAttempts, ...(unsent ? { unsent } : {}),
+            ...(before?.guestImport ? { guestImport: before.guestImport } : {}),
+            ...(closedWorkoutIds.length ? { closedWorkoutIds } : {}),
+        }, scope.owner));
         checkCurrent(scope);
         return 'ready';
     });
@@ -220,16 +216,14 @@ async function reuseVerifiedOnlineArchive(
     transport: OnlineArchivePrepareTransport,
 ) {
     return withOnlineSaveLock(scope, async () => {
-        const raw = await getArchiveRecord<unknown>(scope.owner);
+        const observed = await observeOnlineLocalArchive(scope);
         checkCurrent(scope);
-        if (raw === undefined) return null;
+        if (!observed) return null;
         // A replaced session can keep an older fence or Recovery generation.
         // That is not a verified archive of this session: fall back to the
         // complete scan instead of treating the older copy as current.
-        const archive = parseArchive(raw, scope.owner);
-        if (archive.consentRevision !== scope.consentRevision
-            || archive.fenceEpoch > scope.fenceEpoch
-            || archive.recoveryGeneration > scope.recoveryGeneration) fail();
+        const { archive } = observed;
+        requireRecoverableArchive(archive, scope);
         if (!canReuseVerifiedArchive(archive, scope)) return null;
         const head = await readOnlineArchiveHead(scope, transport);
         if (!head || head.writeProtocol !== 4 || head.revision !== archive.serverRevision) return null;
@@ -251,17 +245,17 @@ export async function prepareOnlineFitnessArchive(
     options: PrepareOnlineFitnessArchiveOptions = {},
 ) {
     checkOnline(scope);
-    const raw = await getArchiveRecord<unknown>(scope.owner);
+    const observed = await observeOnlineLocalArchive(scope);
     checkOnline(scope);
     // Only absence or a validated V6 record can enter the new account writer.
     // Do not reinterpret a surviving unsupported archive as an empty vault.
     const validateSnapshot = (snapshot: Pick<Archive, 'documents'>) => { onlineBusiness(snapshot, legalConsent, catalog); };
     let refreshed: 'ready' | 'pending';
-    if (raw !== undefined) {
+    if (observed) {
         // An existing V6 record alone is not proof that a guest transfer
         // finished. In particular a crash before staging can leave an empty
         // record and an escrow; generic readiness must never adopt that.
-        const archive = parseArchive(raw, scope.owner);
+        const { archive } = observed;
         const escrow = await readGuestKindeAccountEscrow(scope.owner);
         checkOnline(scope);
         if (archive.guestImport) {
@@ -280,8 +274,7 @@ export async function prepareOnlineFitnessArchive(
     } else {
         refreshed = await withGuestLifecycleLock(async () => {
             checkOnline(scope);
-            const current = await getArchiveRecord<unknown>(scope.owner);
-            if (!equal(current, raw)) fail();
+            if (await getArchiveRecord<unknown>(scope.owner) !== undefined) fail();
             const escrow = await readGuestKindeAccountEscrow(scope.owner);
             checkOnline(scope);
             if (escrow) fail();

@@ -10,12 +10,12 @@ import { acquireCloudflareAccountKeyCandidate } from '../sync/cloudflareAccountK
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { unlockVaultForOwner } from '../sync/secureArchiveSession';
 import { readGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRepository';
-import { getArchiveRecord } from '../sync/secureArchiveRepository';
 import { assertGuestKindeSourceCiphertextUnchanged, assertGuestKindeTransferredSourceSettled, inspectGuestKindeSourceCiphertextStatus } from '../sync/guestKindeSourceCiphertext';
 import { createGuestKindeD1ReadFence } from './kindeCandidateGuestTransferD1ReadFence';
 import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransferPreflight';
 import {
-    captureOnlineLocalSession, OnlineDeliveryUnavailableError, parseOnlineRecoveryArchive, type OnlineSessionScope,
+    captureOnlineLocalSession, observeOnlineLocalArchive, OnlineDeliveryUnavailableError, requireRecoverableArchive,
+    type OnlineSessionScope,
 } from '../sync/onlineSessionLocal';
 import { prepareOnlineFitnessArchive, readOnlineFitnessSnapshot } from '../sync/onlineSessionRefresh';
 import {
@@ -104,9 +104,9 @@ async function withKindeOnlineScope<T>(
             // Reject unsupported local account formats before obtaining a cloud
             // key or invoking any fitness/guest writer. The shared vault is
             // still used for key provisioning.
-            const existing = await getArchiveRecord<unknown>(owner);
+            const existing = (await observeOnlineLocalArchive(scope))?.archive;
             requireOnline(scope.current);
-            if (existing !== undefined) parseOnlineRecoveryArchive(existing, scope);
+            if (existing) requireRecoverableArchive(existing, scope);
             const authorizeGuestAdmission = async (intentId: string) => {
                 if (mode === 'fitness' || principal.healthConsentRevision !== 1) throw new KindeCandidateBoundaryError();
                 await assertGuestTransferSessionWitness({ id: intentId }, principal,
@@ -119,8 +119,7 @@ async function withKindeOnlineScope<T>(
                     || escrow.handoff.consentRevision !== principal.healthConsentRevision) throw new KindeCandidateBoundaryError();
                 await authorizeGuestAdmission(escrow.handoff.intentId);
                 if (mode === 'guest-import') {
-                    const existingImport = existing === undefined ? undefined
-                        : parseOnlineRecoveryArchive(existing, scope).guestImport;
+                    const existingImport = existing?.guestImport;
                     if (existingImport?.state === 'complete' || existingImport?.state === 'empty') {
                         await assertGuestKindeTransferredSourceSettled(escrow.guestCiphertextDigest, scope.current);
                     } else {
