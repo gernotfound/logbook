@@ -41,8 +41,7 @@ describe('durable vault bootstrap and fail-closed controls', () => {
         expect(readDeviceValueStrict('draft:measurement:' + day, owner)).toContain('76');
         expect((await readLocal(owner))?.data.nutrition?.[day]?.weight).toBe(75);
 
-        const next = await commitDomainOperations(owner, { type: 'profile.patch', patch: { height: '171' } }, initial);
-        expect(next.operations).toHaveLength(1);
+        await commitDomainOperations(owner, { type: 'profile.patch', patch: { height: '171' } }, initial);
         expect((await readLocal(owner))?.data.profile?.height).toBe('171');
         expect((await readLocal(owner))?.pending).toEqual([]);
         expect((await get<string>('logbook:v2:' + owner))?.startsWith(SEALED_LOCAL_PREFIX)).toBe(true);
@@ -92,8 +91,7 @@ describe('durable vault bootstrap and fail-closed controls', () => {
         await createAndMigrateVault(owner);
         await initializeLocal(owner, base());
         writeDeviceValue('draft_exercise', '{"name":"recoverable"}', owner);
-        const committed = await commitDomainOperations(owner, { type: 'profile.patch', patch: { height: '173' } }, base());
-        expect(committed.operations).toHaveLength(1);
+        await commitDomainOperations(owner, { type: 'profile.patch', patch: { height: '173' } }, base());
         const ciphertext = await get<string>('logbook:v2:' + owner);
         const sealedDevice = localStorage.getItem(protectedDeviceKey('draft_exercise', owner));
         localStorage.removeItem(vaultControlKey(owner));

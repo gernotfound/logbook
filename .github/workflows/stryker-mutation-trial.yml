@@ -31,7 +31,7 @@ jobs:
           - secure-archive-session
           - secure-archive-repository
           - archive-bootstrap
-          - monthly-tombstones
+          - local-tab-merge
           - business-normalization
           - csv
           - meal-totals
@@ -39,7 +39,7 @@ jobs:
           - workout-duration
           - secure-id
           - cycle-limits
-          - sync-batching
+          - last-write-merge
     env:
       EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
       BASE_SHA: ${{ github.event.pull_request.base.sha }}

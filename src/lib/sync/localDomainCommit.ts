@@ -1,47 +1,27 @@
 import equal from 'fast-deep-equal';
-import { updateLocal } from './localArchiveBootstrap';
+import { currentEnvelopeVersions, newLocalEnvelope, updateLocal } from './localArchiveBootstrap';
 import { assertWorkoutNotClosed } from './localSnapshotCommit';
 import { UserDataSchema } from '../schema';
 import type { UserData } from '../../types';
-import { generateId } from '../utils/date';
-import { type SemanticOperation } from './semanticProjection';
-import { getCachedCatalog } from '../catalog/catalogService';
 import { normalizeStorageOwner } from './owner';
 import { requireBusinessId } from '../businessIdentity';
 import {
     applyDomainOperations,
-    compileDomainOperations,
     normalizeDomainOperationBatch,
     type DomainOperationBatch,
 } from './domainOperations';
-import {
-    CURRENT_DATA_SCHEMA,
-    CURRENT_LOCAL_ENVELOPE,
-    CURRENT_SYNC_PROTOCOL,
-} from '../schemaEvolution';
-import { sequenceOperationsForBoundedTransactions } from './syncBatching';
 import type { LocalEnvelope } from './localEnvelopeValidation';
 
 export type LocalWriteGuard = (current: LocalEnvelope | undefined) => boolean;
 
-const currentEnvelopeVersions = () => ({
-    version: CURRENT_LOCAL_ENVELOPE,
-    dataSchemaVersion: CURRENT_DATA_SCHEMA,
-    syncProtocolVersion: CURRENT_SYNC_PROTOCOL,
-});
-
 const parse = (value: unknown) => UserDataSchema.parse(value) as unknown as UserData;
 
-export interface DomainCommitResult { operations: SemanticOperation[]; data: UserData; }
-
 export async function commitDomainOperations(owner: string, batch: DomainOperationBatch, initialBase: UserData, guard?: LocalWriteGuard,
-): Promise<DomainCommitResult> {
+): Promise<UserData> {
     owner = normalizeStorageOwner(owner);
     const domainOperations = normalizeDomainOperationBatch(batch);
     let fallbackData: UserData | undefined;
     const fallback = (): UserData => fallbackData ??= structuredClone(parse(initialBase));
-    const catalog = await getCachedCatalog();
-    let operations: SemanticOperation[] = [];
     let savedData = initialBase;
     await updateLocal(owner, current => {
         if (guard && !guard(current)) throw new Error('Commit locale invalidato dal cambio sessione');
@@ -97,23 +77,14 @@ export async function commitDomainOperations(owner: string, batch: DomainOperati
         };
         const closureChanged = (lastClosedWorkoutId !== undefined && lastClosedWorkoutId !== current?.lastClosedWorkoutId)
             || nextClosedIds.length !== previousClosedIds.length;
-        const actorId = current?.actorId ?? generateId('actor');
-        const baseSeq = current?.actorSeq ?? 0;
-        const provisionalSeq = baseSeq + 1;
-        const provisionalClock = { ...(current?.clock ?? {}), [actorId]: provisionalSeq };
-        operations = compileDomainOperations(base, desired, effectiveDomainOperations, catalog, actorId, provisionalSeq, provisionalClock);
         savedData = desired;
         // For a genuine no-op return the observed envelope itself, so the
         // encrypted IndexedDB gateway can retain the exact ciphertext bytes.
-        // Closure evidence is durable even with no journal
-        // operations, and unprojected business changes still require a write.
-        if (operations.length === 0 && current && !closureChanged
-            && equal(current.data, desired)) return current;
-        if (operations.length === 0) return { ...(current ?? { completeMonths: [] }), ...currentEnvelopeVersions(), ...closure, owner, actorId, actorSeq: current?.actorSeq ?? 0, clock: current?.clock ?? {}, data: desired, baseline: current?.baseline ?? fallback(), completeMonths: current?.completeMonths ?? [], pending: current?.pending ?? [], syncMetaByDocument: current?.syncMetaByDocument ?? {}, revision: (current?.revision ?? 0) + (closureChanged ? 1 : 0) };
-        const sequenced = sequenceOperationsForBoundedTransactions(operations, actorId, baseSeq, current?.clock ?? {});
-        operations = sequenced.operations;
-        return { ...(current ?? { completeMonths: [] }), ...currentEnvelopeVersions(), ...closure, owner, actorId, actorSeq: sequenced.actorSeq, clock: sequenced.clock, data: desired, baseline: current?.baseline ?? fallback(), completeMonths: current?.completeMonths ?? [], pending: [], syncMetaByDocument: current?.syncMetaByDocument ?? {}, revision: (current?.revision ?? 0) + 1 };
+        // Closure evidence is durable even without a business change.
+        if (current && !closureChanged && equal(current.data, desired)) return current;
+        return { ...(current ?? newLocalEnvelope(owner, fallback())), ...currentEnvelopeVersions(), ...closure,
+            data: desired, pending: [], revision: (current?.revision ?? 0) + 1 };
     });
-    return { operations, data: savedData };
+    return savedData;
 }
 

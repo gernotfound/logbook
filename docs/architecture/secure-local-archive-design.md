@@ -26,7 +26,7 @@ Non usare UID, ID token, password, API key o informazioni pubbliche dell'account
 
 ## 3. Persistenza e migrazione
 
-IndexedDB `logbook:v2:${owner}` contiene LocalEnvelope (V5 ospite, V6 account), dati, causal state, pending journal, workout ledger e consent epochs. I commit mantengono una sola transazione `idb-keyval.update` con decrypt/mutate/encrypt **sincroni** dentro la callback; non introdurre Promise né `get` → `set` separati. L'ack del journal e i merge rispettano causalità/atomicità esistente.
+IndexedDB `logbook:v2:${owner}` contiene LocalEnvelope (V5 ospite, V6 account), dati, intento account in attesa, workout ledger e consent epochs. I commit mantengono una sola transazione `idb-keyval.update` con decrypt/mutate/encrypt **sincroni** dentro la callback; non introdurre Promise né `get` → `set` separati. L'ack del journal e i merge rispettano causalità/atomicità esistente.
 
 `deviceStorage` protegge i salvataggi **sincroni** di workout, timer, bozze datate, editor e recovery. Usare namespace `sealed:` per separare i nuovi payload dai writer PWA legacy e riconoscere eventuali dati old-tab riapparsi in chiaro. Marker di cancellazione, consenso, epoche e necessità di update possono rimanere fuori dal ciphertext nella misura strettamente necessaria ai gate pre-bootstrap; nessun payload salute deve restare in chiaro.
 

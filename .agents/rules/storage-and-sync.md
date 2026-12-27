@@ -83,11 +83,11 @@ RAW STORAGE
 → applica solo le evoluzioni supportate in memoria
 → valida versione corrente
 → valida business schema
-→ proietta / semantic merge
+→ proietta / unisce
 → eventuale write corrente
 ```
 
-**MUST:** migrazione/normalizzazione avviene PRIMA di `UserDataSchema`, `documentProjection` e semantic merge.
+**MUST:** migrazione/normalizzazione avviene PRIMA di `UserDataSchema`, `documentProjection` e unione.
 
 **MUST (archivio IndexedDB corrente):** dopo la verifica delle versioni, il parsing Zod di `data` e `baseline` non può scartare o sostituire valori business originariamente autenticati dal vault. Il confronto lossless, condiviso col boundary cloud, ammette solo le conversioni scalari reversibili comprovate. In caso contrario la lettura e ogni commit successivo falliscono senza riscrivere il ciphertext originale; un fallback Zod non dimostra l’assenza di dati.
 
@@ -211,8 +211,8 @@ La schermata account preserva l'escrow e blocca il fitness fino al marker di fin
 Per gli account il [contratto P4](account-online-sync.md) usa un intento V6 cifrato, una revisione server e una ricevuta esatta. Per l’ospite il salvataggio termina nel commit IndexedDB:
 
 1. Le normali azioni UI/hook invocano `dispatchDomainOperation()` con una `DomainOperation` tipizzata.
-2. Il reducer puro calcola il nuovo `UserData`; `commitDomainOperations()` compila soltanto lo scope dichiarato in `SemanticOperation` e lo applica alla copia durevole corrente nello stesso update IndexedDB. Il journal ospite resta vuoto: non esiste consegna remota. La scheda può riusare la copia già decifrata e convalidata soltanto se i byte cifrati riletti da IndexedDB sono identici e la chiave aperta è la stessa; con byte diversi si decifra e si convalida di nuovo. Il confronto avviene dentro la stessa transazione della scrittura.
-3. `documentProjection.ts` proietta `UserData` in root + shard mensili; `semanticProjection.ts` è la fonte di merge policy, Vector Clock, tombstone, `$order` e active-workout guard. Serve a unire le modifiche di più schede ospite senza perdere quelle concorrenti.
+2. Il reducer puro calcola il nuovo `UserData`; `commitDomainOperations()` applica l'operazione alla copia durevole corrente nello stesso update IndexedDB. Non esiste consegna remota. La scheda può riusare la copia già decifrata e convalidata soltanto se i byte cifrati riletti da IndexedDB sono identici e la chiave aperta è la stessa; con byte diversi si decifra e si convalida di nuovo. Il confronto avviene dentro la stessa transazione della scrittura.
+3. `documentProjection.ts` proietta `UserData` in root + shard mensili; `lastWriteMerge.ts` è l'unica regola di unione, per account e schede ospite.
 
 I boundary bulk — bootstrap, trasferimento ospite, import di condivisioni e recovery — possono usare il percorso snapshot `saveUserData/commitLocal`. Non costituiscono il percorso normativo per una normale mutazione utente. L'allowlist canonica e il boundary checker sono documentati in [Domain Operations](domain-operations.md).
 
@@ -222,17 +222,15 @@ I boundary bulk — bootstrap, trasferimento ospite, import di condivisioni e re
 
 **MUST:** ogni owner ha un unico writer cloud autorizzato; nessun percorso alternativo scrive documenti business privi dei marker di versione correnti.
 
-### Merge semantico fra schede
+### Unione fra schede dell'ospite
 
-`FieldStamp.clock` è il timestamp causale immutabile dell'evento vincitore del field. `SyncMeta.clock` è il frontier cumulativo degli eventi osservati nel documento.
+Serve soltanto ai boundary bulk (`commitLocal()`: import di condivisioni e scheda con modifiche non salvate prima di un ricaricamento). Le mutazioni ordinarie si applicano già alla copia durevole corrente.
 
-**MUST:** un contender perdente o respinto da una lifecycle guard può avanzare `SyncMeta.clock`, ma non può modificare retroattivamente `FieldStamp.clock` del winner.
+**MUST:** si scrive solo ciò che la scheda ha cambiato rispetto alla propria base; ciò che un'altra scheda ha salvato, sconosciuto a questa, non diventa mai una cancellazione. Sullo stesso dato vince l'ultima scrittura.
 
-**MUST:** l'arbitraggio dei `FieldStamp` usa un ordine totale compatibile con happens-before (attualmente `compareStamps()` in `semanticProjection/metadata.ts`): causal dominance; peso monotono del vector clock (somma delle coordinate); delete bias solo a parità di peso; actor/seq; vector order canonico. Questa relazione deve restare transitiva.
+**MUST:** il consenso ospite appartiene al dispositivo: l'unione conserva quello cambiato da una delle schede. Una modifica della seduta attiva vale solo per la seduta da cui è partita.
 
-**MUST:** prima dell'arbitraggio del singolo field, un descendant deve coprire causalmente lo stamp ancestor e la sua eventuale barriera delete. Una write ancestor rivaluta i descendant visibili e i candidate nascosti: soltanto quelli che coprono tale contesto e soddisfano la guard possono essere riapplicati. Superare un ancestor nel tie-break non dimostra copertura causale. Un contender bloccato avanza solo il frontier documentale, senza riscrivere lo stamp ancestor.
-
-**MUST NOT:** usare età, wall clock o data dell'ultimo accesso per eliminare tombstone o coordinate del clock.
+**NOTE:** l'Envelope 5 conserva i campi `actorId`, `actorSeq`, `clock`, `pending`, `syncMetaByDocument` e `baseline` della sincronizzazione ritirata fra dispositivi. Il lettore ne verifica la forma e li conserva, nessun codice li applica. Non toglierli: le versioni già installate li richiedono.
 
 ## Lettura cloud e trasporto D1
 

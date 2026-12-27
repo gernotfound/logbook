@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { NutritionDaySchema } from '../../../src/lib/schemas/schema_nutrition';
-import { applyDomainOperations, compileDomainOperations, type DomainOperation } from '../../../src/lib/sync/domainOperations';
-import { applySemanticOperations } from '../../../src/lib/sync/semanticProjection';
+import { applyDomainOperations, type DomainOperation } from '../../../src/lib/sync/domainOperations';
+import { mergeLastWrites, stampEditTimes, type TimedDocument } from '../../../src/lib/sync/lastWriteMerge';
 import { projectDocuments } from '../../../src/lib/sync/documentProjection';
 import { createBackup, verifyBackupBusiness } from '../../../src/lib/backup';
 import { computeWeeklyActivitySeries } from '../../../src/lib/calc/analytics';
@@ -25,9 +25,17 @@ const catalog: CachedGlobalCatalog = {
 
 const parse = (value: unknown = {}): UserData => UserDataSchema.parse(value) as unknown as UserData;
 const cardio = (id: string, durationMinutes = 30): CardioSession => ({ id, modality: 'bike', durationMinutes, intensity: 'moderate', source: 'manual' });
-function compileConcurrent(before: UserData, operation: DomainOperation, actorId: string) {
-    const after = applyDomainOperations(before, operation);
-    return compileDomainOperations(before, after, operation, catalog, actorId, 1, { [actorId]: 1 });
+/** Two devices start from the same data; the server receives their writes in the given order. */
+function deliver(before: UserData, writes: Array<{ operation: DomainOperation; at: number }>) {
+    const original = new Map<string, TimedDocument>([...projectDocuments(before, catalog)].map(([path, business]) => [path, { business }]));
+    let current = original;
+    for (const { operation, at } of writes) {
+        const proposed = projectDocuments(applyDomainOperations(before, operation), catalog);
+        const merged = mergeLastWrites({ original, proposed, current, writtenAt: at });
+        const times = stampEditTimes(current, merged, at);
+        current = new Map([...merged].map(([path, business]) => [path, { business, edits: times.get(path) }]));
+    }
+    return new Map([...current].map(([path, document]) => [path, document.business]));
 }
 
 function nutritionDayFromDocs(documents: Map<string, any>, date = '2026-09-24') {
@@ -85,40 +93,43 @@ describe('activity data model and domain operations', () => {
     });
 });
 
-describe('activity semantic merge concurrency', () => {
-    it('converges a steps edit with an unrelated daily field edit without overwriting either', () => {
-        const before = parse({});
-        const stepsOps = compileConcurrent(before, { type: 'activity-steps.set', date: '2026-09-24', steps: 10000, source: 'manual', capturedAt: 1 }, 'device-a');
-        const sleepOps = compileConcurrent(before, { type: 'nutrition-day.patch', date: '2026-09-24', patch: { sleepHours: '07:30' } }, 'device-b');
-        const docs = applySemanticOperations(projectDocuments(before, catalog), [...stepsOps, ...sleepOps]).documents;
-        expect(nutritionDayFromDocs(docs)).toMatchObject({ steps: 10000, sleepHours: '07:30' });
+describe('activity changed on two devices', () => {
+    const date = '2026-09-24';
+    const steps: DomainOperation = { type: 'activity-steps.set', date, steps: 10000, source: 'manual', capturedAt: 1 };
+    const upsert = (session: CardioSession): DomainOperation => ({ type: 'cardio-session.upsert', date, session });
+    const durations = (documents: Map<string, any>) => new Map(nutritionDayFromDocs(documents).cardioSessions
+        .map((item: CardioSession) => [item.id, item.durationMinutes]));
+
+    it('keeps the steps of one device and the unrelated daily field of the other', () => {
+        const documents = deliver(parse({}), [{ operation: steps, at: 1 },
+            { operation: { type: 'nutrition-day.patch', date, patch: { sleepHours: '07:30' } }, at: 2 }]);
+        expect(nutritionDayFromDocs(documents)).toMatchObject({ steps: 10000, sleepHours: '07:30' });
     });
 
-    it('merges two concurrently created cardio sessions by stable ID', () => {
-        const before = parse({});
-        const a = compileConcurrent(before, { type: 'cardio-session.upsert', date: '2026-09-24', session: cardio('a', 30) }, 'device-a');
-        const b = compileConcurrent(before, { type: 'cardio-session.upsert', date: '2026-09-24', session: cardio('b', 40) }, 'device-b');
-        const sessions = nutritionDayFromDocs(applySemanticOperations(projectDocuments(before, catalog), [...a, ...b]).documents).cardioSessions;
-        expect(new Map(sessions.map((item: CardioSession) => [item.id, item.durationMinutes]))).toEqual(new Map([['a', 30], ['b', 40]]));
-    });    it('preserves an update to one session while another device creates a different session', () => {
-        const before = parse({ nutrition: { '2026-09-24': { date: '2026-09-24', cardioSessions: [cardio('a', 20)] } } });
-        const updateA = compileConcurrent(before, { type: 'cardio-session.upsert', date: '2026-09-24', session: cardio('a', 35) }, 'device-a');
-        const createB = compileConcurrent(before, { type: 'cardio-session.upsert', date: '2026-09-24', session: cardio('b', 45) }, 'device-b');
-        const sessions = nutritionDayFromDocs(applySemanticOperations(projectDocuments(before, catalog), [...updateA, ...createB]).documents).cardioSessions;
-        expect(new Map(sessions.map((item: CardioSession) => [item.id, item.durationMinutes]))).toEqual(new Map([['a', 35], ['b', 45]]));
+    it('joins two cardio sessions created on two devices', () => {
+        expect(durations(deliver(parse({}), [{ operation: upsert(cardio('a', 30)), at: 1 }, { operation: upsert(cardio('b', 40)), at: 2 }])))
+            .toEqual(new Map([['a', 30], ['b', 40]]));
     });
 
-    it('applies the current causal policy: a concurrent delete wins over an update and converges independent of delivery order', () => {
-        const before = parse({ nutrition: { '2026-09-24': { date: '2026-09-24', cardioSessions: [cardio('a', 20)] } } });
-        const update = compileConcurrent(before, { type: 'cardio-session.upsert', date: '2026-09-24', session: cardio('a', 50) }, 'device-a');
-        const remove = compileConcurrent(before, { type: 'cardio-session.delete', date: '2026-09-24', sessionId: 'a' }, 'device-b');
-        const baseDocs = projectDocuments(before, catalog);
-        const first = applySemanticOperations(baseDocs, [...update, ...remove]).documents;
-        const second = applySemanticOperations(baseDocs, [...remove, ...update]).documents;
-        expect(nutritionDayFromDocs(first).cardioSessions).toEqual([]);
-        expect(nutritionDayFromDocs(second).cardioSessions).toEqual([]);
+    it('keeps the edit of one session while another device creates a different session', () => {
+        const before = parse({ nutrition: { [date]: { date, cardioSessions: [cardio('a', 20)] } } });
+        expect(durations(deliver(before, [{ operation: upsert(cardio('a', 35)), at: 1 }, { operation: upsert(cardio('b', 45)), at: 2 }])))
+            .toEqual(new Map([['a', 35], ['b', 45]]));
     });
-});describe('activity backup and analytics', () => {
+
+    it('lets the later of an edit and a deletion win, whichever arrives first', () => {
+        const before = parse({ nutrition: { [date]: { date, cardioSessions: [cardio('a', 20)] } } });
+        const update = upsert(cardio('a', 50));
+        const remove: DomainOperation = { type: 'cardio-session.delete', date, sessionId: 'a' };
+        for (const [updateAt, removeAt, expected] of [[1, 2, []], [2, 1, [cardio('a', 50)]]] as const) {
+            const writes = [{ operation: update, at: updateAt }, { operation: remove, at: removeAt }];
+            expect(nutritionDayFromDocs(deliver(before, writes)).cardioSessions).toEqual(expected);
+            expect(nutritionDayFromDocs(deliver(before, [...writes].reverse())).cardioSessions).toEqual(expected);
+        }
+    });
+});
+
+describe('activity backup and analytics', () => {
 
     it('round-trips activity through the versioned backup/import boundary', () => {
         const data = parse({ nutrition: { '2026-09-24': { date: '2026-09-24', steps: 8421, stepsSource: 'manual', stepsCapturedAt: 123, cardioSessions: [cardio('c1', 35)] } } });

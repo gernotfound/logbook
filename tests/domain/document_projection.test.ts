@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { CachedGlobalCatalog, WorkoutSession } from '../../src/types';
-import { applyDomainOperations, compileDomainOperations, type DomainOperation } from '../../src/lib/sync/domainOperations';
-import { applySemanticOperations } from '../../src/lib/sync/semanticProjection';
-import { projectDocuments, type DocumentProjectionScope } from '../../src/lib/sync/documentProjection';
-import { base, catalog } from './domainFixture';
+import { applyDomainOperations, type DomainOperation } from '../../src/lib/sync/domainOperations';
+import { projectDocuments } from '../../src/lib/sync/documentProjection';
+import { base, catalog, compile } from './domainFixture';
+import { businessChanges } from './businessDiff';
 
-describe('Batched history lookup and semantic projection', () => {
+describe('Batched history edits across monthly documents', () => {
     it('preserves moved, deleted and untouched workouts across monthly documents', () => {
         const history: WorkoutSession[] = Array.from({ length: 72 }, (_, index) => ({
             id: `history-${index}`,
@@ -23,8 +23,8 @@ describe('Batched history lookup and semantic projection', () => {
             ...moved.map(workout => ({ type: 'history.upsert' as const, workout })),
             ...[...deleted].map(id => ({ type: 'history.delete' as const, id })),
         ];
-        const operations = compileDomainOperations(before, after, batch, catalog, 'actor-a', 1, { 'actor-a': 1 });
-        const replay = applySemanticOperations(projectDocuments(before, catalog), operations).documents;
+        const { after: reduced, operations, replay } = compile(before, batch);
+        expect(new Set(reduced.history)).toEqual(new Set(after.history));
         const affected = new Set([...moved.map(workout => String(workout.id)), ...deleted]);
         expect(operations.length).toBeGreaterThan(0);
         expect(operations.every(operation => operation.docPath.startsWith('history_months/')
@@ -43,7 +43,7 @@ describe('Batched history lookup and semantic projection', () => {
     });
 });
 
-describe('Domain Operations projection scope regressions', () => {
+describe('Domain Operations projection regressions', () => {
     const withGlobalCatalog: CachedGlobalCatalog = {
         ...catalog,
         exercises: [
@@ -71,61 +71,12 @@ describe('Domain Operations projection scope regressions', () => {
         },
     });
 
-    it('matches a full projection filtered to root and monthly domain-operation scope', () => {
-        const scopes: DocumentProjectionScope[] = [
-            { rootKeys: new Set(['routines', 'profile']), monthly: new Map() },
-            { rootKeys: new Set(['library', 'customFoods', 'catalogOverrides']), monthly: new Map() },
-            { rootKeys: new Set(), monthly: new Map([
-                ['history_months/2026-09', new Set(['w1'])],
-                ['history_months/2026-10', new Set(['__proto__', 'missing'])],
-            ]) },
-            { rootKeys: new Set(['activeWorkout']), monthly: new Map([
-                ['nutrition_months/2026-10', new Set(['2026-10-01', '2026-10-02'])],
-            ]) },
-        ];
-        for (const scope of scopes) {
-            const full = projectDocuments(before, withGlobalCatalog);
-            const expected = new Map<string, Record<string, unknown>>();
-            if (scope.rootKeys.size) {
-                expected.set('', Object.fromEntries([...scope.rootKeys]
-                    .filter(key => Object.hasOwn(full.get('') ?? {}, key))
-                    .map(key => [key, full.get('')![key]])));
-            }
-            for (const [path, ids] of scope.monthly) {
-                expected.set(path, Object.fromEntries([...ids]
-                    .filter(id => Object.hasOwn(full.get(path) ?? {}, id))
-                    .map(id => [id, full.get(path)![id]])));
-            }
-            expect(projectDocuments(before, withGlobalCatalog, scope)).toEqual(expected);
-        }
-    });
-
-    it('keeps a nutrition-only projection independent from unrelated history shards', () => {
-        const scope: DocumentProjectionScope = {
-            rootKeys: new Set(),
-            monthly: new Map([['nutrition_months/2026-10', new Set(['2026-10-01'])]]),
-        };
-        const projection = projectDocuments(before, withGlobalCatalog, scope);
-        const full = projectDocuments(before, withGlobalCatalog);
-        expect([...projection.keys()]).toEqual(['nutrition_months/2026-10']);
-        expect(projection.get('nutrition_months/2026-10')).toEqual({
-            '2026-10-01': full.get('nutrition_months/2026-10')!['2026-10-01'],
-        });
-    });
-
     it('never files a workout or a day under a month it does not belong to', () => {
         const day = (date: string) => ({ date, kcal: 0, carbs: 0, pro: 0, fat: 0, meals: [], supplementsIntake: [] });
-        const monthly = (path: string, ...ids: string[]): DocumentProjectionScope => ({ rootKeys: new Set(), monthly: new Map([[path, new Set(ids)]]) });
         for (const [key, value] of [['2026-02-30', '2026-02-30'], ['2026-09-30', '2026-10-01'], ['settembre', 'settembre']]) {
             const damaged = base({ nutrition: { [key]: day(value) } });
             expect(() => projectDocuments(damaged, catalog)).toThrow('Data nutrizione non valida');
-            expect(() => projectDocuments(damaged, catalog, monthly('nutrition_months/2026-09', key))).toThrow('Data nutrizione non valida');
         }
-        for (const path of ['history_months/2026-13', 'history_months/2026-09/x', 'other_months/2026-09', 'history_months']) {
-            expect(() => projectDocuments(before, catalog, monthly(path, 'w1'))).toThrow('Scope mensile non valido');
-        }
-        expect(projectDocuments(before, catalog, monthly('history_months/2026-08', 'w1')).get('history_months/2026-08')).toEqual({});
-        expect(projectDocuments(before, catalog, monthly('nutrition_months/2026-08', '2026-09-30')).get('nutrition_months/2026-08')).toEqual({});
     });
 
     it('preserves month transfer tombstones and does not emit unrelated paths', () => {
@@ -134,15 +85,14 @@ describe('Domain Operations projection scope regressions', () => {
             workout: { id: 'w1', date: '2026-10-02', exercises: [] },
         };
         const after = applyDomainOperations(before, operation);
-        const operations = compileDomainOperations(before, after, operation, withGlobalCatalog, 's00', 1, { s00: 1 });
+        const operations = businessChanges(projectDocuments(before, withGlobalCatalog), projectDocuments(after, withGlobalCatalog));
         expect(operations.some(op => op.docPath === 'history_months/2026-09' && op.isDelete && op.path[0] === 'w1')).toBe(true);
         expect(operations.some(op => op.docPath === 'history_months/2026-10' && !op.isDelete && op.path[0] === 'w1')).toBe(true);
         expect(operations.every(op => op.path[0] === 'w1')).toBe(true);
     });
 
-    it('fails closed for unknown runtime operation types in reducer and compiler', () => {
+    it('fails closed for unknown runtime operation types in the reducer', () => {
         const unknown = { type: 'future.operation' } as unknown as DomainOperation;
         expect(() => applyDomainOperations(before, unknown)).toThrow(/non supportata/);
-        expect(() => compileDomainOperations(before, before, unknown, withGlobalCatalog, 's00', 1, { s00: 1 })).toThrow(/non supportata/);
     });
 });

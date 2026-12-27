@@ -18,9 +18,8 @@ import { getInitialLocalWorkout } from '../../../src/store/slices/createWorkoutS
 import { useAppStore } from '../../../src/store/useAppStore';
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
-import { applyDomainOperations, compileDomainOperations } from '../../../src/lib/sync/domainOperations';
+import { applyDomainOperations } from '../../../src/lib/sync/domainOperations';
 import { projectDocuments } from '../../../src/lib/sync/documentProjection';
-import { applySemanticOperations } from '../../../src/lib/sync/semanticProjection';
 import type { CachedGlobalCatalog, UserData, WorkoutSession } from '../../../src/types';
 
 const parseUserData = (value: unknown) => UserDataSchema.parse(value) as unknown as UserData;
@@ -173,16 +172,14 @@ describe('RIR reale per singola serie', () => {
         const before = parseUserData({ activeWorkout: null, history: [] });
         const active = session(0);
         const afterActive = applyDomainOperations(before, { type: 'active-workout.set', workout: active });
-        const activeOps = compileDomainOperations(before, afterActive, { type: 'active-workout.set', workout: active }, catalog, 'actor-rir', 1, { 'actor-rir': 1 });
-        const activeReplay = applySemanticOperations(projectDocuments(before, catalog), activeOps).documents;
+        const activeReplay = projectDocuments(afterActive, catalog);
         const activeRoot = activeReplay.get('');
         expect(activeRoot).toBeDefined();
         expect((activeRoot!.activeWorkout as any).exercises[0].sets[0].rir).toBe(0);
 
         const cleared = session();
         const afterClear = applyDomainOperations(afterActive, { type: 'active-workout.set', workout: cleared });
-        const clearOps = compileDomainOperations(afterActive, afterClear, { type: 'active-workout.set', workout: cleared }, catalog, 'actor-rir', 2, { 'actor-rir': 2 });
-        const clearReplay = applySemanticOperations(projectDocuments(afterActive, catalog), clearOps).documents;
+        const clearReplay = projectDocuments(afterClear, catalog);
         const clearRoot = clearReplay.get('');
         expect(clearRoot).toBeDefined();
         const clearedSet = (clearRoot!.activeWorkout as any).exercises[0].sets[0];
@@ -191,8 +188,7 @@ describe('RIR reale per singola serie', () => {
 
         const finished = prepareCompletedWorkout(active, 1_700_000_060_000).finishedWorkout;
         const afterComplete = applyDomainOperations(afterActive, { type: 'workout.complete', workout: finished, expectedActiveWorkoutId: String(finished.id), activePains: [] });
-        const completeOps = compileDomainOperations(afterActive, afterComplete, { type: 'workout.complete', workout: finished, expectedActiveWorkoutId: String(finished.id), activePains: [] }, catalog, 'actor-rir', 2, { 'actor-rir': 2 });
-        const completeReplay = applySemanticOperations(projectDocuments(afterActive, catalog), completeOps).documents;
+        const completeReplay = projectDocuments(afterComplete, catalog);
         const historyDoc = completeReplay.get('history_months/2026-09');
         expect(historyDoc).toBeDefined();
         expect((historyDoc!['w-rir'] as any).exercises[0].sets[0].rir).toBe(0);

@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { UserDataSchema } from '../../src/lib/schema';
 import type { UserData, WorkoutSession } from '../../src/types';
-import { diffDocuments } from '../../src/lib/sync/semanticProjection';
 import { applyDomainOperations } from '../../src/lib/sync/domainOperations';
 
 const parse = (value: unknown): UserData => UserDataSchema.parse(value) as unknown as UserData;
@@ -19,7 +18,7 @@ function workout(id: string, exerciseIds: Array<[string, string]> = []): Workout
     };
 }
 
-describe('Workout and catalog semantic operation integrity', () => {
+describe('Workout and catalog operation integrity', () => {
     beforeEach(() => {
         localStorage.clear();
     });
@@ -46,23 +45,6 @@ describe('Workout and catalog semantic operation integrity', () => {
             type: 'active-workout.set',
             workout: malformed,
         })).toThrow(/identificativo non valido/i);
-    });
-
-    it('keys workout exercise instances by SessionExercise.id even when exId is repeated', () => {
-        const base = new Map<string, Record<string, unknown>>([
-            ['', { activeWorkout: workout('w-1', [['se-1', 'bench']]) }],
-        ]);
-        const desired = new Map<string, Record<string, unknown>>([
-            ['', { activeWorkout: workout('w-1', [['se-1', 'bench'], ['se-2', 'bench']]) }],
-        ]);
-
-        const operations = diffDocuments(base, desired, 'actor', 1, { actor: 1 });
-
-        expect(operations.some(op => op.path.join('/') === 'activeWorkout/exercises')).toBe(false);
-        expect(operations).toEqual(expect.arrayContaining([
-            expect.objectContaining({ path: ['activeWorkout', 'exercises', '$order'], value: ['se-1', 'se-2'] }),
-            expect.objectContaining({ path: ['activeWorkout', 'exercises', 'se-2'] }),
-        ]));
     });
 
     it('rejects stale workout completion and deletes catalog override fields with explicit undefined', () => {

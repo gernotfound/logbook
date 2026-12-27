@@ -5,13 +5,10 @@ import {
     CURRENT_DATA_SCHEMA, CURRENT_LOCAL_ENVELOPE, CURRENT_SYNC_PROTOCOL,
     normalizeLocalEnvelopeRecord,
 } from '../schemaEvolution';
+import { isPlainObject } from '../utils/object';
 import { normalizeStorageOwner } from './owner';
 import { findLossyNormalization } from './businessNormalizationIntegrity';
 import { parseGuestKindeHandoffRecord, type GuestKindeHandoffRecord } from './guestKindeHandoffRecord';
-import {
-    coversVectorClock, parseSemanticOperation, parseSyncMeta, parseVectorClock,
-    type SemanticOperation, type SyncMeta, type VectorClock,
-} from './semanticProjection';
 
 interface LocalEnvelopeV5 {
     version: typeof CURRENT_LOCAL_ENVELOPE;
@@ -20,12 +17,12 @@ interface LocalEnvelopeV5 {
     owner: string;
     actorId: string;
     actorSeq: number;
-    clock: VectorClock;
+    clock: Record<string, number>;
     data: UserData;
     baseline: UserData;
     completeMonths: string[];
-    pending: SemanticOperation[];
-    syncMetaByDocument: Record<string, SyncMeta>;
+    pending: unknown[];
+    syncMetaByDocument: Record<string, unknown>;
     // Encrypted guest-only witness of a started account transfer, never an account grant.
     guestKindeHandoff?: GuestKindeHandoffRecord;
     revision: number;
@@ -66,33 +63,15 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         throw new Error('Archivio locale causale non valido');
     }
 
-    const clock = parseVectorClock(record.clock, 'local envelope clock');
-    if ((clock[record.actorId] ?? 0) !== record.actorSeq) throw new Error('Archivio locale causale non valido');
-
-    if (!Array.isArray(record.pending)) throw new Error('Journal locale non valido');
-    const pending = record.pending.map(parseSemanticOperation);
-    for (const operation of pending) {
-        if (operation.actorId !== record.actorId || operation.seq > record.actorSeq || !coversVectorClock(clock, operation.clock)) {
-            throw new Error('Journal locale causale non valido');
-        }
+    // The guest never delivered these to any server. They are kept as found and
+    // never applied: the saved business data already contains their effect.
+    const { clock, pending, syncMetaByDocument } = record;
+    if (!isPlainObject(clock) || Object.values(clock).some(seq => !Number.isSafeInteger(seq) || (seq as number) < 0)
+        || ((Object.hasOwn(clock, record.actorId) ? clock[record.actorId] : 0) !== record.actorSeq)) {
+        throw new Error('Archivio locale causale non valido');
     }
-
-    if (!record.syncMetaByDocument || typeof record.syncMetaByDocument !== 'object' || Array.isArray(record.syncMetaByDocument)) {
-        throw new Error('Metadati sync locali non validi');
-    }
-    const syncMetaByDocument: Record<string, SyncMeta> = {};
-    for (const [path, rawMeta] of Object.entries(record.syncMetaByDocument as Record<string, unknown>)) {
-        // The durable frontier tracks business documents only. Reject unknown
-        // paths rather than normalizing them into inherited object properties.
-        if (path !== '' && !/^(history_months|nutrition_months)\/\d{4}-(0[1-9]|1[0-2])$/.test(path)) {
-            throw new Error('Percorso metadati sync locale non valido');
-        }
-        const meta = parseSyncMeta(rawMeta);
-        if (!coversVectorClock(clock, meta.clock)) throw new Error('Metadati sync locali fuori dal frontier');
-        Object.defineProperty(syncMetaByDocument, path, {
-            value: meta, enumerable: true, configurable: true, writable: true,
-        });
-    }
+    if (!Array.isArray(pending) || !pending.every(isPlainObject)) throw new Error('Journal locale non valido');
+    if (!isPlainObject(syncMetaByDocument)) throw new Error('Metadati sync locali non validi');
 
     if (!Array.isArray(record.completeMonths) || record.completeMonths.some(month => typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month))) {
         throw new Error('Copertura mensile locale non valida');
@@ -120,14 +99,9 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         : parseGuestKindeHandoffRecord(record.guestKindeHandoff, canonicalOwner, record.revision as number);
     return {
         ...(record as unknown as LocalEnvelopeV5),
-        actorId: record.actorId,
-        actorSeq: record.actorSeq,
-        clock,
         data: parsePreservingLocalBusiness(record.data, 'data'),
         baseline: parsePreservingLocalBusiness(record.baseline, 'baseline'),
         completeMonths: [...record.completeMonths] as string[],
-        pending,
-        syncMetaByDocument,
         ...(guestKindeHandoff ? { guestKindeHandoff } : {}),
         revision: record.revision,
     };

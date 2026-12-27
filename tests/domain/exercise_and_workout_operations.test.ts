@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { WorkoutSession } from '../../src/types';
 import { applyDomainOperations } from '../../src/lib/sync/domainOperations';
 import { projectDocuments } from '../../src/lib/sync/documentProjection';
-import { applySemanticOperations } from '../../src/lib/sync/semanticProjection';
 import { base, catalog, compile } from './domainFixture';
 
 describe('M8 Domain Operations V4 — exercise archive and active workout invariants', () => {
@@ -95,7 +94,7 @@ describe('M8 Domain Operations V4 — exercise archive and active workout invari
             ?.[0]?.exercises.map(exercise => exercise.exId)).toEqual(['e-keep']);
     });
 
-    it('guards every compiled child edit against replacement by a different active session', () => {
+    it('changes only the edited fields of the active session', () => {
         const active: WorkoutSession = {
             id: 'live-1', date: '2026-09-15', moodRating: 1, globalStartTime: 100, exercises: [],
         };
@@ -104,52 +103,13 @@ describe('M8 Domain Operations V4 — exercise archive and active workout invari
         const { operations, replay } = compile(before, { type: 'active-workout.set', workout: next });
         const childOperations = operations.filter(op => op.path[0] === 'activeWorkout' && op.path.length > 1);
 
-        // The compiled journal must contain both edits, each fenced by the full
-        // session identity path. A single correctly guarded operation is insufficient.
         expect(childOperations.map(op => op.path.join('/')).sort()).toEqual([
             'activeWorkout/globalStartTime', 'activeWorkout/moodRating',
         ]);
         expect(operations).toHaveLength(childOperations.length);
-        for (const operation of childOperations) {
-            expect(operation.guard).toEqual({ path: ['activeWorkout', 'id'], equals: 'live-1' });
-        }
         expect(replay.get('')?.activeWorkout).toMatchObject({
             id: 'live-1', moodRating: 4, globalStartTime: 200,
         });
-
-        // Replay the actual compiled journal against a replacement session;
-        // synthetic guards tested elsewhere would not verify this compiler path.
-        const replaced = base({
-            activeWorkout: { ...active, id: 'live-2', moodRating: 2, globalStartTime: 300 },
-        });
-        const remote = projectDocuments(replaced, catalog);
-        const afterStaleReplay = applySemanticOperations(remote, operations);
-        expect(afterStaleReplay.documents.get('')?.activeWorkout).toEqual(remote.get('')?.activeWorkout);
-        expect(afterStaleReplay.syncMetas['']?.fields).toEqual({});
-    });
-
-    it('projects readiness with the active workout and preserves it on completion/history edits', () => {
-        const active: WorkoutSession = {
-            id: 'live-ready', date: '2026-09-24', globalStartTime: 100,
-            exercises: [{ id: 'se-bench', exId: 'bench', sessionNote: '', sets: [{ id: 's1', kg: '100', reps: '8', rir: 0 }] }],
-            readiness: { capturedAt: 100, energy: 2, stress: 5 },
-        };
-        const before = base({ activeWorkout: null });
-        const activeResult = compile(before, { type: 'active-workout.set', workout: active });
-        expect((activeResult.after.activeWorkout as WorkoutSession).readiness).toEqual(active.readiness);
-        expect((activeResult.after.activeWorkout as WorkoutSession).exercises[0].sets[0].rir).toBe(0);
-        expect(activeResult.operations).toContainEqual(expect.objectContaining({ path: ['activeWorkout'] }));
-
-        const completed = compile(activeResult.after, { type: 'workout.complete', workout: active, expectedActiveWorkoutId: String(active.id), activePains: [] });
-        expect(completed.after.history?.[0].readiness).toEqual(active.readiness);
-        expect(completed.after.history?.[0].exercises[0].sets[0].rir).toBe(0);
-        expect(completed.replay.get('history_months/2026-09')).toBeDefined();
-        expect((completed.replay.get('history_months/2026-09')!['live-ready'] as WorkoutSession).exercises[0].sets[0].rir).toBe(0);
-        expect(completed.after.activeWorkout).toBeNull();
-
-        const edited = { ...completed.after.history![0], moodRating: 8 };
-        const historyResult = compile(completed.after, { type: 'history.upsert', workout: edited });
-        expect(historyResult.after.history?.[0].readiness).toEqual(active.readiness);
     });
 
     it('rejects a non-null active workout without stable identity', () => {

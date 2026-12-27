@@ -14,7 +14,7 @@ import { installLocalRepositoryFixture, data, prepareOwnerVault, prepareGuestVau
 describe('durable owner-scoped journal', () => {
     installLocalRepositoryFixture();
 
-    it('emits parent tombstones when a workout or nutrition day is deleted', async () => {
+    it('deletes a workout or a nutrition day', async () => {
         await prepareOwnerVault('user:a');
         const base = UserDataSchema.parse({
             history: [{ id: 'w1', date: '2026-09-10', routineName: 'A', duration: '20m', exercises: [] }],
@@ -23,12 +23,11 @@ describe('durable owner-scoped journal', () => {
         const desired = UserDataSchema.parse({ history: [], nutrition: {} }) as unknown as UserData;
 
         await initializeLocal('a', base);
-        const operations = await commitLocal('a', desired, base);
+        await commitLocal('a', desired, base);
 
-        const workoutDeletes = operations.filter(op => op.docPath === 'history_months/2026-09');
-        const nutritionDeletes = operations.filter(op => op.docPath === 'nutrition_months/2026-09');
-        expect(workoutDeletes).toEqual([expect.objectContaining({ path: ['w1'], isDelete: true })]);
-        expect(nutritionDeletes).toEqual([expect.objectContaining({ path: ['2026-09-10'], isDelete: true })]);
+        const stored = await readLocal('a');
+        expect(stored?.data.history).toEqual([]);
+        expect(stored?.data.nutrition).toEqual({});
     });
 
     it('keeps business state and journal atomic when a monthly deletion write is rejected', async () => {
@@ -48,14 +47,14 @@ describe('durable owner-scoped journal', () => {
         expect(await readLocal('a')).toEqual(before);
     });
 
-    it('creates a valid first owner envelope when a snapshot has no semantic delta', async () => {
+    it('creates a valid first owner envelope when a snapshot has no difference', async () => {
         await prepareOwnerVault('user:initial');
         const initial = data(170);
         expect(await readLocal('user:initial')).toBeUndefined();
-        expect(await commitLocal('user:initial', initial, initial)).toEqual([]);
+        await commitLocal('user:initial', initial, initial);
         const durable = await readLocal('user:initial');
         expect(durable?.data).toEqual(UserDataSchema.parse(initial));
-        expect(durable?.actorSeq).toBe(0);
+        expect(durable?.revision).toBe(0);
         expect(durable?.pending).toEqual([]);
     });
 
@@ -72,19 +71,16 @@ describe('durable owner-scoped journal', () => {
         expect(await readLocal('user:a')).toEqual(before);
     });
 
-    it('does not advance actorSeq for a semantic no-op', async () => {
+    it('changes nothing for a snapshot equal to its base', async () => {
         await prepareOwnerVault('user:a');
         const initial = data(170);
         await initializeLocal('a', initial);
         const before = await readLocal('a');
 
-        const operations = await commitLocal('a', initial, initial);
+        await commitLocal('a', initial, initial);
         const after = await readLocal('a');
 
-        expect(operations).toEqual([]);
-        expect(after?.actorSeq).toBe(before?.actorSeq);
-        expect(after?.clock).toEqual(before?.clock);
-        expect(after?.pending).toEqual(before?.pending);
+        expect(after).toEqual(before);
     });
 
     it('rejects a quota failure without changing the previous data or journal', async () => {
@@ -196,13 +192,11 @@ describe('durable owner-scoped journal', () => {
 
         await initializeLocal('a', base);
         await commitLocal('a', tabA, base);
-        const operations = await commitLocal('a', tabB, base);
+        await commitLocal('a', tabB, base);
         const stored = await readLocal('a');
 
         expect(stored?.data.profile?.height).toBe('171');
         expect(stored?.data.routines?.map(routine => routine.id)).toContain('routine-a');
-        expect(operations.some(op => op.isDelete && op.path.includes('routine-a'))).toBe(false);
-        expect(stored?.pending.some(op => op.isDelete && op.path.includes('routine-a'))).toBe(false);
     });
 
     it('keeps concurrent guest entities when a stale guest snapshot is committed', async () => {
@@ -222,12 +216,11 @@ describe('durable owner-scoped journal', () => {
 
         await initializeLocal('guest', base);
         await commitLocal('guest', tabA, base);
-        const operations = await commitLocal('guest', tabB, base);
+        await commitLocal('guest', tabB, base);
         const stored = await readLocal('guest');
 
         expect(stored?.data.profile?.height).toBe('171');
         expect(stored?.data.routines?.map(routine => routine.id)).toContain('guest-routine-a');
-        expect(operations.some(op => op.isDelete && op.path.includes('guest-routine-a'))).toBe(false);
         expect(stored?.pending).toHaveLength(0);
     });
 
@@ -246,13 +239,9 @@ describe('durable owner-scoped journal', () => {
 
         await initializeLocal('a', base);
         await commitLocal('a', concurrent, base);
-        const operations = await commitLocal('a', restored, base);
+        await commitLocal('a', restored, base);
         const stored = await readLocal('a');
 
         expect(stored?.data.routines?.map(routine => routine.id)).toEqual(['routine-new']);
-        expect(operations).toEqual(expect.arrayContaining([
-            expect.objectContaining({ path: ['routines', 'routine-old'], isDelete: true }),
-        ]));
-        expect(operations.some(op => op.isDelete && op.path.includes('routine-new'))).toBe(false);
     });
 });
