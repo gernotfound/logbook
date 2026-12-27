@@ -3,7 +3,7 @@ import { assertLoopbackE2eUrl } from '../scripts/e2e-environment.mjs';
 import { test as base, expect } from './fixtures';
 import { invitedDevice } from './invited-device';
 
-type UpgradeServer = { origin: string; useNextBuild(): void; holdNextWorkerScript(): () => void };
+type UpgradeServer = { origin: string; useNextBuild(): void; holdNextWorkerScript(): () => void; slowNextBuild(ms: number): void };
 
 /**
  * Each test owns one browser origin and can atomically change the release it
@@ -17,6 +17,7 @@ export const test = base.extend<{ upgradeServer: UpgradeServer }>({
     const next = assertLoopbackE2eUrl(process.env.LOGBOOK_E2E_NEXT_URL || '');
     let target = previous;
     let workerScriptGate: { promise: Promise<void>; release: () => void } | undefined;
+    let nextDelay = 0;
     const server = createServer(async (incoming, outgoing) => {
       // Forward paths only to the two validated loopback previews. Neither an
       // absolute request URL nor a Host header can select an external target.
@@ -37,6 +38,10 @@ export const test = base.extend<{ upgradeServer: UpgradeServer }>({
       // Network metadata can announce the release before its installation.
       if (target === next && incoming.url.split('?')[0] === '/sw.js') {
         await workerScriptGate?.promise;
+        if (outgoing.destroyed) return;
+      }
+      if (target === next && nextDelay > 0) {
+        await new Promise(resolve => setTimeout(resolve, nextDelay));
         if (outgoing.destroyed) return;
       }
       const upstream = request(destination, {
@@ -67,6 +72,7 @@ export const test = base.extend<{ upgradeServer: UpgradeServer }>({
       await provide({
         origin: assertLoopbackE2eUrl(`http://127.0.0.1:${address.port}`),
         useNextBuild: () => { target = next; },
+        slowNextBuild: ms => { nextDelay = ms; },
         holdNextWorkerScript: () => {
           if (workerScriptGate) throw new Error('Worker script already held');
           let release!: () => void;

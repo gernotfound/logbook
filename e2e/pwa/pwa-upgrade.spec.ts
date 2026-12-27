@@ -147,6 +147,10 @@ test('network release detects a stale signed-out tab even after another tab acti
   const nextVersion = process.env.LOGBOOK_E2E_NEXT_VERSION;
   expect(nextVersion).toBeTruthy();
 
+  const percentages: number[] = [];
+  await page.exposeFunction('recordUpdatePercent', (value: number) => { percentages.push(value); });
+  // A visible download time, as on a phone, for each file of the new release.
+  upgradeServer.slowNextBuild(40);
   const releaseWorkerScript = upgradeServer.holdNextWorkerScript();
   let publishedMarker: string;
   try {
@@ -159,8 +163,16 @@ test('network release detects a stale signed-out tab even after another tab acti
     // The real native download cannot finish yet. Click immediately and
     // release the response only once the explicit attempt is observing it.
     await page.getByRole('button', { name: 'Aggiorna applicazione' }).click();
-    await expect(page.getByRole('progressbar', { name: 'Avanzamento delle fasi di aggiornamento' }))
-      .toHaveAttribute('aria-valuenow', '50');
+    // Nothing has been downloaded yet: the ring must not claim a percentage.
+    const ring = page.getByRole('progressbar', { name: 'Avanzamento dell’aggiornamento' });
+    await expect(ring).toHaveAttribute('aria-valuetext', 'Ricerca e download…');
+    await expect(ring).not.toHaveAttribute('aria-valuenow');
+    await ring.evaluate(element => {
+      new MutationObserver(() => {
+        void (window as unknown as { recordUpdatePercent(value: number): void })
+          .recordUpdatePercent(Number(element.getAttribute('aria-valuenow')));
+      }).observe(element, { attributes: true, attributeFilter: ['aria-valuenow'] });
+    });
     expect(await page.evaluate(async () =>
       (await navigator.serviceWorker.getRegistration())?.waiting === null)).toBe(true);
     await expect(page.locator('html')).toHaveAttribute('data-upgrade-realm', 'previous');
@@ -169,6 +181,13 @@ test('network release detects a stale signed-out tab even after another tab acti
     oldDocument: await page.locator('html').getAttribute('data-upgrade-realm'),
     updateErrors: await page.locator('.reload-prompt-toast p[role="alert"]').allTextContents(),
   })).toEqual({ oldDocument: null, updateErrors: [] });
+  upgradeServer.slowNextBuild(0);
+  // The real worker reports every stored file: no jump, no step backwards.
+  expect(percentages.length).toBeGreaterThan(10);
+  expect(percentages.at(-1)).toBe(100);
+  const jumps = percentages.map((value, index) => value - (percentages[index - 1] ?? 0));
+  expect(Math.min(...jumps)).toBeGreaterThan(0);
+  expect(Math.max(...jumps)).toBeLessThanOrEqual(10);
   await expect(page.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
 
   await expect(page.locator('meta[name="logbook-release"]')).toHaveAttribute('content', publishedMarker);

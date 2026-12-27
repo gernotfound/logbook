@@ -15,6 +15,36 @@ export interface BackgroundPreloadOptions {
   isConstrainedNetwork?: () => boolean;
 }
 
+// Shared by every scheduler of this page.
+let activePauses = 0;
+const runningTasks = new Set<Promise<unknown>>();
+const resumeSchedulers = new Set<() => void>();
+const PAUSE_SETTLE_TIMEOUT_MS = 3000;
+
+/**
+ * Stops starting new preloads and waits for the running one. The update needs
+ * it: a file requested while the browser hands over to the new Service Worker
+ * restarts the previous one, and the handover then waits up to a minute.
+ */
+export function pauseBackgroundPreload(): { settled: Promise<void>; resume: () => void } {
+  activePauses++;
+  let resumed = false;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const settled = Promise.race([
+    Promise.allSettled(runningTasks).then(() => undefined),
+    new Promise<void>(resolve => { timeout = setTimeout(resolve, PAUSE_SETTLE_TIMEOUT_MS); }),
+  ]).finally(() => clearTimeout(timeout));
+  return {
+    settled,
+    resume: () => {
+      if (resumed) return;
+      resumed = true;
+      activePauses--;
+      if (activePauses === 0) for (const resume of resumeSchedulers) resume();
+    },
+  };
+}
+
 const DEFAULT_INITIAL_DELAY_MS = 1500;
 const DEFAULT_FALLBACK_IDLE_DELAY_MS = 700;
 
@@ -64,6 +94,7 @@ export function scheduleSequentialIdlePreload(
 
   const canRun = () => (
     !cancelled
+    && activePauses === 0
     && document.visibilityState === 'visible'
     && !isConstrainedNetwork()
   );
@@ -91,11 +122,15 @@ export function scheduleSequentialIdlePreload(
     if (!task) return;
 
     running = true;
+    let operation: Promise<unknown> | undefined;
     try {
-      await task();
+      operation = task();
+      runningTasks.add(operation);
+      await operation;
     } catch {
       // Best-effort warm-up only. Normal lazy navigation remains the recovery path.
     } finally {
+      if (operation) runningTasks.delete(operation);
       running = false;
     }
 
@@ -125,12 +160,14 @@ export function scheduleSequentialIdlePreload(
   };
 
   document.addEventListener('visibilitychange', handleVisibilityChange);
+  resumeSchedulers.add(handleVisibilityChange);
 
   scheduleInitialDelay();
 
   return () => {
     cancelled = true;
     clearScheduled();
+    resumeSchedulers.delete(handleVisibilityChange);
     document.removeEventListener('visibilitychange', handleVisibilityChange);
   };
 }

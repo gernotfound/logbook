@@ -810,6 +810,36 @@ describe('PWA update activation and navigation', () => {
     } finally { witness.mockRestore(); vi.useRealTimers(); }
   });
 
+  it('a slow download that still advances does not expire; without progress the deadline applies', async () => {
+    vi.useFakeTimers();
+    try {
+      const worker = new FakeServiceWorker();
+      const registration = { waiting: null, installing: worker, update: vi.fn() };
+      const container = fakeContainer(registration as unknown as ServiceWorkerRegistration);
+      const onInstallProgress = vi.fn();
+      const reload = vi.fn();
+      const settled = vi.fn();
+      const failed = expect(applyPWAUpdate(container, reload, 80, {
+        signal: new AbortController().signal, onInstallProgress,
+      }).finally(settled)).rejects.toThrow('non ha completato');
+      const send = (completed: number) => container.dispatchEvent(new MessageEvent('message', {
+        data: { type: 'LOGBOOK_INSTALL_PROGRESS', completed, total: 9 },
+      }));
+      for (const completed of [1, 2, 3]) {
+        await vi.advanceTimersByTimeAsync(PWA_UPDATE_DEADLINE_MS - 1_000);
+        send(completed);
+      }
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(PWA_UPDATE_DEADLINE_MS - 1_000);
+      send(2); // A late duplicate is not progress and cannot extend the wait.
+      await vi.advanceTimersByTimeAsync(1_000);
+      await failed;
+      send(4);
+      expect(onInstallProgress.mock.calls.map(([progress]) => progress.completed)).toEqual([1, 2, 3]);
+      expect(reload).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
   it('bounds a hanging native update and coalesces retry until that browser request settles', async () => {
     vi.useFakeTimers();
     try {

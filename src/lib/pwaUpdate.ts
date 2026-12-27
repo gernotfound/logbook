@@ -1,3 +1,4 @@
+import { parseInstallProgress, type PWAInstallProgress } from './pwaInstallProgress';
 import { observePublishedRelease, workerMatchesRelease, type PWARelease } from './pwaRelease';
 
 const DEFAULT_UPDATE_SETTLE_TIMEOUT_MS = 5000;
@@ -230,6 +231,7 @@ type ActivationOptions = {
   signal?: AbortSignal;
   onActivationDelayed?: () => void;
   onPhase?: (phase: PWAUpdatePhase) => void;
+  onInstallProgress?: (progress: PWAInstallProgress) => void;
 };
 
 function throwIfCancelled(signal?: AbortSignal): void {
@@ -336,15 +338,31 @@ export async function applyPWAUpdate(
   const onAbort = () => attempt.abort();
   externalSignal.addEventListener('abort', onAbort, { once: true });
   if (externalSignal.aborted) onAbort();
-  const deadline = setTimeout(() => {
+  const expire = () => {
     expired = true;
     attempt.abort();
-  }, PWA_UPDATE_DEADLINE_MS);
+  };
+  let deadline = setTimeout(expire, PWA_UPDATE_DEADLINE_MS);
+  let latest: PWAInstallProgress | undefined;
+  const onWorkerMessage = (event: MessageEvent) => {
+    const progress = parseInstallProgress(event.data);
+    if (!progress || attempt.signal.aborted) return;
+    // Messages can arrive out of order: the percentage never goes backwards.
+    if (latest?.total === progress.total && progress.completed <= latest.completed) return;
+    latest = progress;
+    // A slow connection that is still storing files is not a stuck browser:
+    // the deadline bounds the time without any progress.
+    clearTimeout(deadline);
+    deadline = setTimeout(expire, PWA_UPDATE_DEADLINE_MS);
+    options.onInstallProgress?.(progress);
+  };
+  container?.addEventListener?.('message', onWorkerMessage);
   try {
     await applyPWAUpdateAttempt(container, async assertInstalled => {
       throwIfCancelled(attempt.signal);
       // The browser deadline ends at the proven worker. The separate durable
       // storage barrier retains ownership and must finish before navigation.
+      container?.removeEventListener?.('message', onWorkerMessage);
       clearTimeout(deadline);
       await reload(assertInstalled);
     }, timeoutMs, { ...options, signal: attempt.signal });
@@ -352,6 +370,7 @@ export async function applyPWAUpdate(
     if (expired && !externalSignal.aborted) throw new Error(UPDATE_TIMEOUT_MESSAGE);
     throw error;
   } finally {
+    container?.removeEventListener?.('message', onWorkerMessage);
     clearTimeout(deadline);
     externalSignal.removeEventListener('abort', onAbort);
   }
