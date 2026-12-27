@@ -41,9 +41,6 @@ describe('food search', () => {
         expect(search('   ', 2)).toEqual(['chicken', 'octopus']);
     });
 
-    it('searches only the chosen category', () => {
-    });
-
     it('accepts missing lists and damaged foods', () => {
         expect(createFoodSearcher(null as never)('riso')).toEqual([]);
         expect(createFoodSearcher([null, { id: 1 }, { id: 2, name: 'Riso' }] as never)('riso')).toEqual([{ id: 2, name: 'Riso' }]);

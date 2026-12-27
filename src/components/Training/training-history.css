@@ -6,15 +6,6 @@
   padding-bottom: 5.625rem;
 }
 
-.history-period-button,
-.history-icon-button,
-.history-today-button,
-.history-month-button,
-.history-day,
-.history-workout-open {
-  font: inherit;
-}
-
 .history-workout-list {
   display: grid;
   gap: .625rem;

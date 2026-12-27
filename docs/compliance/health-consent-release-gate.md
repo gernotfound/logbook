@@ -56,7 +56,7 @@ Il percorso prevede backup JSON facoltativo prima della revoca, sospensione imme
 - Job e stati terminali verificati, lease, retry/scheduler, residui imprevisti, chiave cloud rimossa solo dopo verifica.
 - Pulizia owner-scoped, dati di altri proprietari intatti, recovery locale, assenza di replay da vecchi journal/backup e re-consenso solo su archivio vuoto.
 - Guest, guest→account, logout, export precedente alla revoca e account deletion separata.
-- Test di enforcement Worker/SQL/Recovery, CI canonica exact-SHA, accessibilità e UI su dispositivi, temi e viewport pertinenti.
+- Test di enforcement Worker/SQL/Recovery, CI canonica exact-SHA, accessibilità e UI su dispositivi e viewport pertinenti.
 
 ## Evidenze e verifiche prima dell'apertura
 
