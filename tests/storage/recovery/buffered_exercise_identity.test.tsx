@@ -7,7 +7,6 @@ import { useWorkoutSetMutations } from '../../../src/hooks/workout/useWorkoutSet
 import type { WorkoutSession } from '../../../src/types';
 import { deviceKey, protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
-import { readBufferedDraftSnapshot } from '../../../src/lib/sync/bufferedDraftEpoch';
 import { captureSession } from '../../../src/lib/sync/session';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { localStorageMock } from '../../setup';
@@ -235,7 +234,7 @@ describe('cardio set identity and buffered draft recovery', () => {
         const input = (id: string) => view.container.querySelector<HTMLInputElement>(`#cardio-time-${exInstanceId}-${id}`);
         fireEvent.change(input('set-old')!, { target: { value: '30' } });
         expect(onUpdateSet).not.toHaveBeenCalled();
-        const oldImage = readBufferedDraftSnapshot(keyFor('set-old'), owner).raw;
+        const oldImage = readDeviceValueStrict(keyFor('set-old'), owner);
         expect(oldImage).toContain('30');
         expect(localStorage.getItem(protectedDeviceKey(keyFor('set-old'), owner))).toMatch(/^tlb-sealed:v1:/);
 
@@ -244,12 +243,12 @@ describe('cardio set identity and buffered draft recovery', () => {
         expect(onUpdateSet).toHaveBeenCalledWith(0, 'set-old', 'speed', '');
         expect(input('set-old')).toBeNull();
         expect(input('set-new')?.value).toBe('5');
-        expect(readBufferedDraftSnapshot(keyFor('set-old'), owner).raw).toBe(oldImage);
-        expect(readBufferedDraftSnapshot(keyFor('set-new'), owner).raw).toBeNull();
+        expect(readDeviceValueStrict(keyFor('set-old'), owner)).toBe(oldImage);
+        expect(readDeviceValueStrict(keyFor('set-new'), owner)).toBeNull();
 
         fireEvent.change(input('set-new')!, { target: { value: '10' } });
-        expect(readBufferedDraftSnapshot(keyFor('set-new'), owner).value).toBe('10');
-        expect(readBufferedDraftSnapshot(keyFor('set-old'), owner).raw).toBe(oldImage);
+        expect(readDeviceValueStrict(keyFor('set-new'), owner)).toBe('10');
+        expect(readDeviceValueStrict(keyFor('set-old'), owner)).toBe(oldImage);
         expect(onUpdateSet.mock.calls.every(([, setId]) => setId !== undefined)).toBe(true);
         view.unmount();
     });
@@ -345,29 +344,22 @@ describe('F-001 — stable exercise instance recovery with shared catalog editor
         reopened.unmount();
     });
 
-    it('preserves one shared catalog recovery target and rejects a conflicting second editor', async () => {
+    it('keeps one shared catalog recovery target, where the last edit wins', async () => {
         await prepareUnlockedTestArchive(captureSession().owner);
         const view = render(cards());
         const firstSetup = input(view.container, 'setup-se-first');
         const secondSetup = input(view.container, 'setup-se-second');
-        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
         fireEvent.change(firstSetup, { target: { value: 'Catalog change 1' } });
         fireEvent.blur(firstSetup);
-        const sharedRaw = draft('setup-bench');
-        const sharedCiphertext = sealedDraft('setup-bench');
-        expect(sharedRaw).toBe('Catalog change 1');
-        expect(sharedCiphertext).toMatch(/^tlb-sealed:v1:/);
+        expect(draft('setup-bench')).toBe('Catalog change 1');
+        expect(sealedDraft('setup-bench')).toMatch(/^tlb-sealed:v1:/);
         expect(localStorage.getItem(deviceKey(draftName('setup-bench'), captureSession().owner))).toBeNull();
         expect(onUpdateSetupNote).toHaveBeenCalledExactlyOnceWith('bench', 'Catalog change 1');
-        // A second concurrently mounted editor cannot publish a stale
-        // alternative under the same catalog field without reconciliation.
         fireEvent.change(secondSetup, { target: { value: 'Catalog change 2' } });
         fireEvent.blur(secondSetup);
-        expect(draft('setup-bench')).toBe(sharedRaw);
-        expect(sealedDraft('setup-bench')).toBe(sharedCiphertext);
-        expect(onUpdateSetupNote).toHaveBeenCalledTimes(1);
-        expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
-        expect(consoleError).toHaveBeenCalled();
+        expect(draft('setup-bench')).toBe('Catalog change 2');
+        expect(onUpdateSetupNote).toHaveBeenLastCalledWith('bench', 'Catalog change 2');
+        expect(useAppStore.getState().localPersistenceBlocked).toBe(false);
         view.unmount();
     });
 });

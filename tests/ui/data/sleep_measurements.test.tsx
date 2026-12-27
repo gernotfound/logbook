@@ -5,7 +5,7 @@ import DataSleep from '../../../src/components/Data/DataSleep';
 import { useSleepMeasurements } from '../../../src/hooks/useSleepMeasurements';
 import { Exporter } from '../../../src/lib/export';
 import { NutritionDaySchema } from '../../../src/lib/schema';
-import { readDatedWriterEvidence } from '../../../src/lib/sync/datedDraftWriterIntent';
+import { readDatedDraft } from '../../../src/lib/sync/datedDraftStorage';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { storageOwner } from '../../../src/lib/sync/session';
 import { formatSleepTime, getLocalDateString, parseSleepInput, shiftDateString } from '../../../src/lib/utils/date';
@@ -112,7 +112,7 @@ describe('sleep page', () => {
         expect(values()).toEqual(['07:30', '01:30', '04:30', '01:00', '00:30']);
         fill({ 'sleep-rem': '' });
         fireEvent.click(screen.getByRole('button', { name: 'Cancella tempo sveglio' }));
-        expect(readDatedWriterEvidence(storageOwner(), `draft:sleep:${today}`)[0].values).toMatchObject({ sleepRem: '', sleepAwake: '' });
+        expect(readDatedDraft(`draft:sleep:${today}`, storageOwner()).values).toMatchObject({ sleepRem: '', sleepAwake: '' });
         await save();
         await waitFor(async () => expect((await stored())?.sleepRem).toBeUndefined());
         const day = await stored();

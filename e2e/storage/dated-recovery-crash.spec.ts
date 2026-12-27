@@ -6,8 +6,7 @@ import { assertLoopbackE2eUrl } from '../../scripts/e2e-environment.mjs';
 import { expect, test } from '../fixtures';
 
 const origin = assertLoopbackE2eUrl(process.env.LOGBOOK_TEST_URL || 'http://127.0.0.1:4173');
-const datedPrefix = 'logbook:v2:guest:sealed:draft:dated-intent:';
-const canonicalPrefix = 'logbook:v2:guest:sealed:draft:measurement:';
+const draftPrefix = 'logbook:v2:guest:sealed:draft:';
 
 async function openIsolatedProfile(directory: string): Promise<BrowserContext> {
   const context = await chromium.launchPersistentContext(directory, { headless: true, baseURL: origin });
@@ -28,14 +27,13 @@ async function openGuestMeasurements(page: Page) {
   await expect(page.locator('#measure-weight')).toBeVisible();
 }
 
-async function deviceEvidence(page: Page) {
-  return page.evaluate(([dated, canonical]) => Object.fromEntries(
-    Object.entries(localStorage).filter(([key]) =>
-      key.startsWith(dated) || key.startsWith(canonical))
-  ), [datedPrefix, canonicalPrefix]);
+async function storedDrafts(page: Page) {
+  return page.evaluate(prefix => Object.fromEntries(
+    Object.entries(localStorage).filter(([key]) => key.startsWith(prefix))
+  ), draftPrefix);
 }
 
-test('offline browser restart after abrupt crash preserves an uncommitted dated measurement and its AEAD witness', async () => {
+test('offline browser restart after abrupt crash preserves an uncommitted encrypted dated measurement', async () => {
   test.setTimeout(75_000);
   const profile = await mkdtemp(join(tmpdir(), 'logbook-dated-crash-'));
   let original: BrowserContext | undefined;
@@ -57,10 +55,10 @@ test('offline browser restart after abrupt crash preserves an uncommitted dated 
     // this uncommitted health-form edit when Chromium is terminated.
     const value = '75';
     await page.locator('#measure-weight').fill(value);
-    const before = await deviceEvidence(page);
-    expect(Object.keys(before).filter(key => key.startsWith(datedPrefix))).toHaveLength(1);
-    expect(Object.keys(before).filter(key => key.startsWith(canonicalPrefix))).toHaveLength(1);
-    expect(Object.values(before).every(ciphertext => typeof ciphertext === 'string'
+    const before = await storedDrafts(page);
+    expect(Object.keys(before)).toHaveLength(1);
+    expect(Object.keys(before)[0]).toContain('draft:measurement:');
+    expect(Object.values(before).every(ciphertext => ciphertext.startsWith('tlb-sealed:v1:')
       && !ciphertext.includes('"75"'))).toBe(true);
 
     // The successor document must load from the installed Service Worker
@@ -84,7 +82,7 @@ test('offline browser restart after abrupt crash preserves an uncommitted dated 
     await expect(resumed.getByRole('button', { name: 'Dati e statistiche', exact: true })).toBeVisible();
     await openGuestMeasurements(resumed);
     await expect(resumed.locator('#measure-weight')).toHaveValue(value);
-    expect(await deviceEvidence(resumed)).toEqual(before);
+    expect(await storedDrafts(resumed)).toEqual(before);
   } finally {
     await recovered?.close().catch(() => {});
     await original?.close().catch(() => {});

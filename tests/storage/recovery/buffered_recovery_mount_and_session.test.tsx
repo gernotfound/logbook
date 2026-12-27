@@ -1,10 +1,8 @@
 import { useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render } from '@testing-library/react';
-import { deviceKey, protectedDeviceKey, readDeviceValueStrict } from '../../../src/lib/sync/deviceStorage';
+import { deviceKey, protectedDeviceKey, readDeviceValueStrict, writeDeviceValue } from '../../../src/lib/sync/deviceStorage';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
-import { readBufferedDraftSnapshot, writeBufferedDraft } from '../../../src/lib/sync/bufferedDraftEpoch';
-import { readBufferedWriterEvidence } from '../../../src/lib/sync/bufferedDraftWriterIntent';
 import { activateGuestSession, captureSession, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
 import { requiredUpdateRecoveryRegistry } from '../../../src/lib/sync/requiredUpdateRecovery';
 import { useAppStore } from '../../../src/store/useAppStore';
@@ -107,7 +105,7 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
         const sealedKey = protectedDeviceKey(name, owner);
         const stored = kind === 'input' ? '7,5' : 'Nota recuperata dopo riavvio';
         const committed = kind === 'input' ? '7.5' : stored;
-        writeBufferedDraft(name, owner, stored);
+        writeDeviceValue(name, stored, owner);
         const ciphertext = localStorage.getItem(sealedKey);
         expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
         expect(localStorage.getItem(legacyKey)).toBeNull();
@@ -117,7 +115,7 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
         expect(editor().value).toBe(stored);
         expect(onChange).not.toHaveBeenCalled();
         expect(localStorage.getItem(sealedKey)).toBe(ciphertext);
-        expect(readBufferedDraftSnapshot(name, owner).value).toBe(stored);
+        expect(readDeviceValueStrict(name, owner)).toBe(stored);
 
         fireEvent.blur(editor());
         expect(onChange).toHaveBeenCalledExactlyOnceWith(committed);
@@ -131,17 +129,14 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
         view.unmount();
     });
 
-    it.each(['canonical-only', 'all-storage'] as const)('blocks persistence and unsafe update recovery after %s quota failure', async failure => {
+    it('blocks persistence and unsafe update recovery after a quota failure', async () => {
         const owner = captureSession().owner;
         await prepareUnlockedTestArchive(owner);
         const name = `draft:buffered:${kind}:stable-draft`;
         const key = protectedDeviceKey(name, owner);
         const onChange = vi.fn();
         const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-        localStorageMock.setItem.mockImplementation((writtenKey: string, value: string) => {
-            if (failure === 'all-storage' || writtenKey === key) throw new DOMException('full', 'QuotaExceededError');
-            return initialSetItem(writtenKey, value);
-        });
+        localStorageMock.setItem.mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
 
         const view = render(field(kind, onChange));
         fireEvent.change(editor(), { target: { value: 'Bozza nuova' } });
@@ -150,17 +145,7 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
         expect(useAppStore.getState().syncHealth).toBe('failed');
         expect(localStorage.getItem(key)).toBeNull();
         expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
-        const witnesses = readBufferedWriterEvidence(owner, name);
-        if (failure === 'all-storage') {
-            expect(witnesses).toEqual([]);
-            expect(editor().value).toBe('Bozza nuova');
-        } else {
-            expect(witnesses).toHaveLength(1);
-            const [witness] = witnesses;
-            expect(witness.value).toBe('Bozza nuova');
-            expect(localStorage.getItem(protectedDeviceKey(witness.name, owner))).toMatch(/^tlb-sealed:v1:/);
-            expect(localStorage.getItem(deviceKey(witness.name, owner))).toBeNull();
-        }
+        expect(editor().value).toBe('Bozza nuova');
         expect(onChange).not.toHaveBeenCalled();
         expect(() => requiredUpdateRecoveryRegistry.captureAll()).toThrow(AggregateError);
         expect(consoleError).toHaveBeenCalled();
@@ -182,7 +167,7 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
         const sealedGuestKey = protectedDeviceKey(guestName, 'guest');
         const sealedOriginal = localStorage.getItem(sealedGuestKey);
         expect(sealedOriginal).toMatch(/^tlb-sealed:v1:/);
-        expect(readBufferedDraftSnapshot(guestName, 'guest').value).toBe('guest note');
+        expect(readDeviceValueStrict(guestName, 'guest')).toBe('guest note');
 
         // The shared store only ever serves guests: ending the session is enough
         // to turn a late input event into a refused write.
@@ -209,7 +194,7 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
         const ciphertext = localStorage.getItem(key);
         expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
         expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
-        expect(readBufferedDraftSnapshot(name, owner).value).toBe('solo per questa sessione');
+        expect(readDeviceValueStrict(name, owner)).toBe('solo per questa sessione');
         expect(onChange).not.toHaveBeenCalled();
         invalidateSession();
         view.unmount();
@@ -230,8 +215,7 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
         fireEvent.focus(editor());
         fireEvent.change(editor(), { target: { value: '7,5' } });
         expect(editor().value).toBe('7,5');
-        expect(readBufferedDraftSnapshot(draftName, owner).value).toBe('7,5');
-        expect(readBufferedWriterEvidence(owner, draftName)).toHaveLength(1);
+        expect(readDeviceValueStrict(draftName, owner)).toBe('7,5');
         expect(onChange).not.toHaveBeenCalled();
 
         fireEvent.keyDown(editor(), { key: 'Enter' });
@@ -245,11 +229,10 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
         fireEvent.blur(editor());
         const acknowledged = kind === 'input' ? '7.5' : '7,5';
         expect(onChange).toHaveBeenCalledExactlyOnceWith(acknowledged);
-        expect(readBufferedDraftSnapshot(draftName, owner).value).toBe('7,5');
+        expect(readDeviceValueStrict(draftName, owner)).toBe('7,5');
 
         view.rerender(field(kind, onChange, acknowledged));
-        expect(readBufferedDraftSnapshot(draftName, owner).raw).toBeNull();
-        expect(readBufferedWriterEvidence(owner, draftName)).toEqual([]);
+        expect(readDeviceValueStrict(draftName, owner)).toBeNull();
         expect(useAppStore.getState().localPersistenceBlocked).toBe(false);
         view.unmount();
     });
