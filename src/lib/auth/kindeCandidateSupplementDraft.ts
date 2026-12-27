@@ -28,7 +28,6 @@ const selectionSchema = z.discriminatedUnion('kind', [
 const recordSchema = z.strictObject({
     version: z.literal(1), submitted: z.boolean(), selection: selectionSchema.nullable(),
     form: formSchema.nullable(), intakes: z.array(intakeSchema),
-    retainedForms: z.array(formSchema).optional(), retainedIntakes: z.array(intakeSchema).optional(),
 }).refine(record => {
     const selection = record.selection;
     return record.submitted === (selection !== null)
@@ -114,8 +113,7 @@ function afterResolution(record: SupplementDraftRecord): SupplementDraftRecord |
     const remaining = { ...record, submitted: false, selection: null,
         form: selection.kind === 'form' ? null : record.form,
         intakes: selection.kind === 'intake' ? record.intakes.filter(item => item.id !== selection.id) : record.intakes };
-    return remaining.form || remaining.intakes.length || remaining.retainedForms?.length || remaining.retainedIntakes?.length
-        ? remaining : null;
+    return remaining.form || remaining.intakes.length ? remaining : null;
 }
 
 /** One owner/consent-bound device record, many independent date/ID inputs.
@@ -131,16 +129,12 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
         if (!original.submitted) {
             const form = original.form ? compatibleSupplementForm(original.form, data) : null;
             const intakes = original.intakes.filter(item => supplementIntakeMatches(item, data));
-            const retainedForms = original.retainedForms?.filter(item => supplementFormMatches(item, data));
-            const retainedIntakes = original.retainedIntakes?.filter(item => supplementIntakeMatches(item, data));
-            if (!equal(form, original.form) || intakes.length !== original.intakes.length
-                || retainedForms?.length !== original.retainedForms?.length || retainedIntakes?.length !== original.retainedIntakes?.length) {
-                await device.discardConflict({ ...original, form, intakes, retainedForms, retainedIntakes },
-                    Boolean(form || intakes.length || retainedForms?.length || retainedIntakes?.length));
+            if (!equal(form, original.form) || intakes.length !== original.intakes.length) {
+                await device.discardConflict({ ...original, form, intakes }, Boolean(form || intakes.length));
             }
         }
         const store = (next: SupplementDraftRecord) => {
-            if (!next.form && !next.intakes.length && !next.retainedForms?.length && !next.retainedIntakes?.length) device.clear();
+            if (!next.form && !next.intakes.length) device.clear();
             else device.persist(next);
             return structuredClone(device.current());
         };

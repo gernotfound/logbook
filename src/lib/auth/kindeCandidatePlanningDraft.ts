@@ -21,7 +21,6 @@ const basisSchema = z.strictObject({
 });
 const recordSchema = z.strictObject({
     version: z.literal(1), basis: basisSchema, values: valuesSchema, submitted: z.boolean(), dirty: z.boolean(),
-    retained: z.array(z.strictObject({ basis: basisSchema, values: valuesSchema })).optional(),
 });
 type RecordDraft = z.infer<typeof recordSchema>;
 type PlanningSource = Pick<UserData, 'nutritionPlanning' | 'nutritionPlanningOrigin'>;
@@ -30,7 +29,6 @@ const basisFor = (data: PlanningSource) => basisSchema.parse(JSON.parse(JSON.str
 })));
 
 export type KindePlanningDraft = PlanningDraftInput & {
-    hasRetainedInput: boolean;
     discard: () => void; close: () => void;
 };
 export type KindePlanningController = KindeCatalogDraftController<KindePlanningDraft>;
@@ -47,18 +45,12 @@ export async function openKindeCandidatePlanningDraft(scope: KindeDraftScope, da
         ...scope, key: 'draft_nutrition_planning',
         parse: value => recordSchema.parse(value),
         initialize,
-        afterResolution: record => record.retained?.length ? { ...initialize(), retained: record.retained } : null,
     });
     try {
         const original = device.current();
         const observed = initialize();
-        if (!original.submitted) {
-            const diverged = original.dirty && !equal(original.basis, observed.basis);
-            const retained = original.retained?.filter(item => equal(item.basis, observed.basis));
-            if (diverged || retained?.length !== original.retained?.length) {
-                const next = { ...(diverged ? observed : original), retained };
-                await device.discardConflict(next, Boolean(next.dirty || retained?.length));
-            }
+        if (!original.submitted && original.dirty && !equal(original.basis, observed.basis)) {
+            await device.discardConflict(observed);
         }
         const draft = device.current();
         const matchesBasis = (current: PlanningSource) => {
@@ -79,10 +71,9 @@ export async function openKindeCandidatePlanningDraft(scope: KindeDraftScope, da
         return {
             handle: {
                 initial: { values: structuredClone(draft.values), submitted: draft.submitted, dirty: draft.dirty },
-                hasRetainedInput: Boolean(draft.retained?.length),
                 write: values => {
-                    const active = device.editable();
-                    device.persist({ ...observed, values: valuesSchema.parse(values), dirty: true, retained: active.retained });
+                    device.editable();
+                    device.persist({ ...observed, values: valuesSchema.parse(values), dirty: true });
                 },
                 discard: device.discard, close: device.close,
             },

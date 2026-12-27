@@ -25,8 +25,6 @@ const snapshotSchema = z.strictObject({
 const draftSchema = snapshotSchema.safeExtend({
     version: z.literal(1),
     submitted: z.boolean(),
-    onlineRetained: z.array(snapshotSchema).optional(),
-    evidenceOnly: z.literal(true).optional(),
 });
 type StoredHistoryDraft = z.infer<typeof draftSchema>;
 
@@ -34,7 +32,6 @@ export type KindeHistoryWorkoutEdit = z.infer<typeof editSchema>;
 
 export type KindeHistoryWorkoutDraft = {
     initial: KindeHistoryWorkoutEdit & { stale: boolean; submitted: boolean };
-    hasRetainedInput: boolean;
     write: (edit: KindeHistoryWorkoutEdit) => void;
     discard: () => void;
     close: () => void;
@@ -67,26 +64,17 @@ export async function openKindeCandidateHistoryWorkoutDraft({
             if (!requested) throw new Error('Nessuna seduta dello storico da modificare.');
             return draftSchema.parse(observed(requested));
         },
-        afterResolution: record => record.onlineRetained?.length
-            ? { ...observed(record.expected), onlineRetained: record.onlineRetained, evidenceOnly: true } : null,
     });
     try {
         let draft = device.current();
-        if (!draft.submitted) {
-            const diverged = !draft.evidenceOnly && !matchesBasis(draft, history);
-            const onlineRetained = draft.onlineRetained?.filter(record => matchesBasis(record, history));
-            if (diverged || onlineRetained?.length !== draft.onlineRetained?.length) {
-                const source = requested ?? history?.find(workout => workout.id === draft.expected.id);
-                const next = diverged && source ? observed(source) : draft;
-                const discarded = await device.discardConflict({ ...next, onlineRetained,
-                    ...(diverged && !source ? { evidenceOnly: true as const } : {}) },
-                    Boolean(onlineRetained?.length || (!diverged && !next.evidenceOnly)));
-                if (discarded && diverged && !source) throw new KindeDraftDiscarded();
-                draft = device.current();
-            }
+        const diverges = (record: StoredHistoryDraft) => !matchesBasis(record, history);
+        if (!draft.submitted && diverges(draft)) {
+            const source = requested ?? history?.find(workout => workout.id === draft.expected.id);
+            const discarded = await device.discardConflict(source ? observed(source) : draft);
+            if (discarded && !source) throw new KindeDraftDiscarded();
+            draft = device.current();
         }
-        const diverges = (record: StoredHistoryDraft) => !record.evidenceOnly && !matchesBasis(record, history);
-        const showCurrent = !draft.submitted && (draft.evidenceOnly || diverges(draft));
+        const showCurrent = !draft.submitted && diverges(draft);
         if (workoutId !== undefined && draft.expected.id !== workoutId && !showCurrent) {
             throw new Error('Riprendi prima la bozza dello storico già presente.');
         }
@@ -100,22 +88,18 @@ export async function openKindeCandidateHistoryWorkoutDraft({
         return {
             handle: {
                 initial: { ...structuredClone(current.edit), stale, submitted: current.submitted },
-                hasRetainedInput: Boolean(draft.onlineRetained?.length || (showCurrent && existing)),
                 write: ({ workout, ratings }) => {
                     const active = editable();
                     const edit = { workout, ratings };
-                    const diverged = diverges(active);
-                    const retained = [...(active.onlineRetained ?? [])];
-                    const basis = active.evidenceOnly || diverged ? current : active;
-                    device.persist({ version: 1, expected: basis.expected, edit, submitted: false,
-                        ...(retained.length ? { onlineRetained: retained } : {}) });
+                    const basis = diverges(active) ? current : active;
+                    device.persist({ version: 1, expected: basis.expected, edit, submitted: false });
                 },
                 discard: device.discard,
                 close: device.close,
             },
             prepare: () => {
                 const draft = editable();
-                if (draft.evidenceOnly || diverges(draft)) {
+                if (diverges(draft)) {
                     throw new KindeDraftConflictError('La seduta originale è cambiata. Copia sul dispositivo conservata.');
                 }
                 const { workout, ratings } = draft.edit;

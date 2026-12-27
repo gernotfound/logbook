@@ -17,21 +17,16 @@ const snapshotSchema = z.strictObject({
 const accountExerciseDraftSchema = snapshotSchema.extend({
     version: z.literal(1),
     submitted: z.boolean(),
-    onlineRetained: z.array(snapshotSchema).optional(),
-    evidenceOnly: z.literal(true).optional(),
 });
 
 type ExerciseDraftSnapshot = { id: string; basis: ExerciseDraft | null; values: ExerciseDraft };
 type AccountExerciseDraft = ExerciseDraftSnapshot & {
     version: 1;
     submitted: boolean;
-    onlineRetained?: ExerciseDraftSnapshot[];
-    evidenceOnly?: true;
 };
 
 export type KindeExerciseDraft = {
     initial: { values: ExerciseDraft; editingId: string | null; submitted: boolean };
-    hasRetainedInput: boolean;
     write: (values: ExerciseDraft) => void;
     discard: () => void;
     close: () => void;
@@ -70,46 +65,33 @@ export async function openKindeCandidateExerciseDraft({ owner, revision, permitt
     const device = await openKindeCatalogDraft<AccountExerciseDraft>({
         owner, key: 'draft_exercise', revision, permitted, resolveAttempt, verifyDraftView, parse: value => accountExerciseDraftSchema.parse(value),
         initialize: () => observed(exercise),
-        afterResolution: record => record.onlineRetained?.length
-            ? { ...observed(), onlineRetained: record.onlineRetained, evidenceOnly: true } : null,
     });
     try {
         let draft = device.current();
-        if (!draft.submitted) {
-            const diverged = !draft.evidenceOnly && !matchesBasis(draft, library);
-            const onlineRetained = draft.onlineRetained?.filter(record => matchesBasis(record, library));
-            if (diverged || onlineRetained?.length !== draft.onlineRetained?.length) {
-                const next = diverged ? observed(exercise ?? library.find(item => item.id === draft.id && !item.isDefault)) : draft;
-                await device.discardConflict({ ...next, onlineRetained }, Boolean(onlineRetained?.length || (!diverged && !next.evidenceOnly)));
-                draft = device.current();
-            }
+        const diverges = (record: AccountExerciseDraft) => !matchesBasis(record, library);
+        if (!draft.submitted && diverges(draft)) {
+            await device.discardConflict(observed(exercise ?? library.find(item => item.id === draft.id && !item.isDefault)));
+            draft = device.current();
         }
-        const diverges = (record: AccountExerciseDraft) => !record.evidenceOnly && !matchesBasis(record, library);
-        const showCurrent = !draft.submitted && (draft.evidenceOnly || diverges(draft));
+        const showCurrent = !draft.submitted && diverges(draft);
         if (exercise && (draft.id !== exercise.id || !draft.basis) && !showCurrent) {
             throw new Error('Riprendi la bozza in corso prima di aprire un altro esercizio.');
         }
-        const current = showCurrent ? observed(exercise ?? (draft.evidenceOnly ? undefined
-            : library.find(item => item.id === draft.id && !item.isDefault))) : draft;
+        const current = showCurrent ? observed(exercise ?? library.find(item => item.id === draft.id && !item.isDefault)) : draft;
 
         return {
             handle: {
                 initial: { values: structuredClone(current.values), editingId: current.basis ? current.id : null, submitted: current.submitted },
-                hasRetainedInput: Boolean(draft.onlineRetained?.length || showCurrent),
                 write: values => {
                     const active = device.editable();
-                    const diverged = diverges(active);
-                    const retained = [...(active.onlineRetained ?? [])];
-
-                    const basis = active.evidenceOnly || diverged ? current : active;
-                    device.persist({ version: 1, id: basis.id, basis: basis.basis, values, submitted: false,
-                        ...(retained.length ? { onlineRetained: retained } : {}) });
+                    const basis = diverges(active) ? current : active;
+                    device.persist({ version: 1, id: basis.id, basis: basis.basis, values, submitted: false });
                 },
                 discard: device.discard, close: device.close,
             },
             prepare: ({ library: archive = [] }) => {
                 const submitted = device.editable();
-                if (submitted.evidenceOnly || diverges(submitted)) {
+                if (diverges(submitted)) {
                     throw new KindeDraftConflictError('Esercizio cambiato nel frattempo. La bozza è stata conservata.');
                 }
                 const fields = buildExerciseEditorFields(submitted.values);

@@ -17,24 +17,16 @@ const fieldsSchema = z.strictObject({
     notes: z.string(),
     startTime: z.string(),
 });
-const snapshotSchema = fieldsSchema.extend({
+const draftSchema = fieldsSchema.extend({
     basis: z.string(),
     target: z.string().refine(value => value === '' || isValidBusinessId(value)),
-});
-const draftSchema = snapshotSchema.extend({
     submitted: z.enum(['yes', 'no']),
     onlineAttempt: z.string().optional(),
-    onlineRetained: z.string().optional(),
-    evidenceOnly: z.literal('yes').optional(),
 });
-const retainedSchema = z.array(snapshotSchema);
 type CardioDraftRecord = z.infer<typeof draftSchema>;
-const retainedFrom = (record: CardioDraftRecord) => record.onlineRetained
-    ? retainedSchema.parse(JSON.parse(record.onlineRetained)) : [];
 
 export type KindeCardioDraft = {
     initial: { date: string; sessionId: string | null; values: CardioDraftValues; submitted: boolean };
-    hasRetainedInput: boolean;
     write: (values: CardioDraftValues) => void;
     discard: () => void;
     close: () => void;
@@ -60,12 +52,7 @@ export async function openKindeCandidateCardioDraft({
     const name = 'draft:activity-cardio:' + date;
     const draft = await openScopedDatedDraft({ name, owner, revision, permitted });
     try {
-        const afterResolution = (values: Record<string, string>) => {
-            const record = draftSchema.parse(values);
-            return retainedFrom(record).length && record.onlineRetained
-                ? { ...observed(findInDay(record.target, day)), onlineRetained: record.onlineRetained, evidenceOnly: 'yes' } : null;
-        };
-        await recoverOnlineDatedDraft(name, draft, resolveAttempt, afterResolution);
+        await recoverOnlineDatedDraft(name, draft, resolveAttempt);
         const requested = findInDay(sessionId, day);
         const basisChanged = (record: Pick<CardioDraftRecord, 'target' | 'basis'>) =>
             JSON.stringify(findInDay(record.target, day) ?? null) !== record.basis;
@@ -73,19 +60,10 @@ export async function openKindeCandidateCardioDraft({
         let fallback = observed(requested);
         if (stored) {
             const record = draftSchema.parse(stored);
-            if (record.submitted === 'no' && !record.onlineAttempt) {
-                const earlier = retainedFrom(record);
-                const retained = earlier.filter(input => !basisChanged(input));
-                const diverged = record.evidenceOnly !== 'yes' && basisChanged(record);
-                if (diverged || retained.length !== earlier.length) {
-                    if (diverged && sessionId === null) fallback = observed(findInDay(record.target, day));
-                    const next = diverged ? fallback : record;
-                    const { onlineRetained: _old, ...fields } = next;
-                    const remaining = retained.length ? { ...fields, onlineRetained: JSON.stringify(retained) } : fields;
-                    await discardOnlineDatedConflict(draft, verifyDraftView,
-                        retained.length || (!diverged && record.evidenceOnly !== 'yes') ? remaining : undefined);
-                    if (diverged && sessionId !== null && !requested) throw new KindeDraftDiscarded();
-                }
+            if (record.submitted === 'no' && !record.onlineAttempt && basisChanged(record)) {
+                if (sessionId === null) fallback = observed(findInDay(record.target, day));
+                await discardOnlineDatedConflict(draft, verifyDraftView);
+                if (sessionId !== null && !requested) throw new KindeDraftDiscarded();
             }
         }
         const recovered = draft.current();
@@ -93,14 +71,12 @@ export async function openKindeCandidateCardioDraft({
             throw new Error('Sessione cardio non disponibile per questo giorno.');
         }
         const initial = draftSchema.parse(recovered ?? fallback);
-        const diverges = (record: CardioDraftRecord) => record.evidenceOnly !== 'yes' && basisChanged(record);
-        const showCurrent = initial.submitted === 'no'
-            && (initial.evidenceOnly === 'yes' || diverges(initial));
+        const showCurrent = initial.submitted === 'no' && basisChanged(initial);
         if (sessionId !== null && initial.target !== sessionId && !showCurrent) {
             throw new Error('Riprendi prima la bozza cardio conservata per questo giorno.');
         }
         const original = findInDay(initial.target, day);
-        const existing = showCurrent ? requested ?? (initial.evidenceOnly === 'yes' ? undefined : original) : original;
+        const existing = showCurrent ? requested ?? original : original;
         const currentBasis = observed(existing);
         const visible = showCurrent ? currentBasis : initial;
         const target = visible.target || null;
@@ -109,25 +85,20 @@ export async function openKindeCandidateCardioDraft({
             if (current.submitted === 'yes') throw new Error('Salvataggio già tentato. Verifica l’archivio.');
             return current;
         };
-        const { basis: _basis, target: _target, submitted, onlineAttempt: _attempt,
-            onlineRetained: _retained, evidenceOnly: _evidence, ...values } = visible;
+        const { basis: _basis, target: _target, submitted, onlineAttempt: _attempt, ...values } = visible;
         return {
             handle: {
                 initial: { date, sessionId: target, values, submitted: submitted === 'yes' },
-                hasRetainedInput: retainedFrom(initial).length > 0 || showCurrent,
                 write: values => {
-                    const active = editable();
-                    const fields = fieldsSchema.parse(values);
-                    const retained = retainedFrom(active);
-                    draft.replace(draftSchema.parse({ ...currentBasis, ...fields,
-                        ...(retained.length ? { onlineRetained: JSON.stringify(retained) } : {}) }));
+                    editable();
+                    draft.replace(draftSchema.parse({ ...currentBasis, ...fieldsSchema.parse(values) }));
                 },
                 discard: draft.discard,
                 close: draft.close,
             },
             prepare: () => {
                 const current = editable();
-                if (current.evidenceOnly === 'yes' || diverges(current)) {
+                if (basisChanged(current)) {
                     throw new KindeDraftConflictError('Sessione cardio cambiata: bozza cifrata conservata.');
                 }
                 const prepared = prepareCardioSessionFields(current, date, existing);
@@ -149,13 +120,7 @@ export async function openKindeCandidateCardioDraft({
                         register(name, marker => draft.replace({ ...current, submitted: 'yes', onlineAttempt: JSON.stringify(marker) }));
                         return true;
                     },
-                    clearAfterCommit: () => {
-                        const current = draft.current();
-                        const remaining = current ? afterResolution(current) : null;
-                        if (!remaining) { draft.discard(); return; }
-                        draft.replace(remaining);
-                        draft.close();
-                    },
+                    clearAfterCommit: draft.discard,
                     verifyConfirmed: async () => {
                         const marker = draft.current()?.onlineAttempt;
                         return Boolean(marker && await resolveAttempt(name, onlineDraftAttemptSchema.parse(JSON.parse(marker)), true) === 'equivalent');

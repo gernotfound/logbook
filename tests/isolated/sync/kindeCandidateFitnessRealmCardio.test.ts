@@ -197,7 +197,6 @@ describe('Kinde fitness realm: cardio and steps recovery', () => {
             await expect(realm.openCardioDraft(date, 'bike')).rejects.toThrow('non disponibile per questo giorno');
             const fresh = await realm.openCardioDraft(date, null);
             expect(fresh.initial).toMatchObject({ sessionId: null, values: { notes: '' } });
-            expect(fresh.hasRetainedInput).toBe(false);
             fresh.close();
             expect(saved(realm, 'bike')).toBeUndefined();
         }));

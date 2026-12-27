@@ -45,7 +45,6 @@ describe('online account: routines, exercises and cycles', () => {
                 expect(draft.initial).toMatchObject(deleted ? { editing: false, name: '', exercises: [] } : {
                     editing: true, routineId: original.id, name: 'Scheda attuale', exercises: [{ exId: exercise.id, setsCount: 4 }],
                 });
-                expect(draft.hasRetainedInput).toBe(false);
                 expect(localStorage.getItem(slot)).toBeNull();
                 expect(f.count('online_sync_receipts', uid)).toBe(3);
 
@@ -94,7 +93,6 @@ describe('online account: routines, exercises and cycles', () => {
                 const draft = await next.openExerciseDraft(deleted ? undefined : original.id);
                 expect(draft.initial).toMatchObject({ editingId: deleted ? null : original.id,
                     values: deleted ? { name: '', notes: '' } : { name: 'Rematore attuale', notes: 'Nota server' } });
-                expect(draft.hasRetainedInput).toBe(false);
                 expect(localStorage.getItem(slot)).toBeNull();
                 expect(f.count('online_sync_receipts', uid)).toBe(2);
 
@@ -111,7 +109,6 @@ describe('online account: routines, exercises and cycles', () => {
                 expect(f.count('online_sync_receipts', uid)).toBe(3);
                 const fresh = await next.openExerciseDraft();
                 expect(fresh.initial).toMatchObject({ editingId: null, values: { name: '' } });
-                expect(fresh.hasRetainedInput).toBe(false);
             } finally { next.close(); }
 
             expect(localStorage.getItem(slot)).toBeNull();
@@ -159,7 +156,6 @@ describe('online account: routines, exercises and cycles', () => {
                 const draft = await next.openHistoryWorkoutDraft(target);
                 expect(draft.initial).toMatchObject({ stale: false, workout: { id: target },
                     ratings: { water: deleted ? '' : '1.5' } });
-                expect(draft.hasRetainedInput).toBe(false);
                 expect(localStorage.getItem(slot)).toBeNull();
                 expect(f.count('online_sync_receipts', uid)).toBe(4);
 
@@ -222,7 +218,6 @@ describe('online account: routines, exercises and cycles', () => {
                     cycle: deleted ? null : { id: original.id },
                     values: deleted ? { name: '', notes: '', cycleRoutines: [] } : { name: 'Ciclo attuale', notes: 'Nota server' },
                 });
-                expect(draft.hasRetainedInput).toBe(false);
                 expect(localStorage.getItem(slot)).toBeNull();
                 expect(f.count('online_sync_receipts', uid)).toBe(3);
 

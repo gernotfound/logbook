@@ -107,7 +107,6 @@ describe('online account: profile, plan, activity, sleep and measurements', () =
             try {
                 const restored = await reopened.openProfileDraft();
                 expect(restored.initial).toEqual({ submitted: false, edits: {} });
-                expect(restored.hasRetainedInput).toBe(false);
                 expect(f.count('online_sync_receipts', uid)).toBe(2);
             } finally { reopened.close(); }
         } finally { f.close(); }
@@ -230,7 +229,6 @@ describe('online account: profile, plan, activity, sleep and measurements', () =
                 const recovered = await next.openPlanningDraft();
                 expect(recovered.initial.values.notes).toBe('Piano server nuovo');
                 expect(recovered.initial.dirty).toBe(false);
-                expect(recovered.hasRetainedInput).toBe(false);
                 expect(localStorage.getItem(slot)).toBeNull();
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
                 recovered.write({ ...recovered.initial.values, notes: 'Ultima modifica' });
@@ -298,7 +296,6 @@ describe('online account: profile, plan, activity, sleep and measurements', () =
             try {
                 const draft = await next.openStepsDraft(date);
                 expect(draft.initial.steps).toBe('7000');
-                expect(draft.hasRetainedInput).toBe(false);
                 expect(localStorage.getItem(key)).not.toBe(sealed);
                 expect(next.snapshot()?.data.nutrition?.[date]?.steps).toBe(7000);
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
@@ -351,7 +348,6 @@ describe('online account: profile, plan, activity, sleep and measurements', () =
                 const draft = await next.openCardioDraft(date, deleted ? null : original.id);
                 expect(draft.initial).toMatchObject({ sessionId: deleted ? null : original.id,
                     values: deleted ? { durationMinutes: '', notes: '' } : { durationMinutes: '40', notes: 'Dato attuale' } });
-                expect(draft.hasRetainedInput).toBe(false);
                 expect(localStorage.getItem(key)).not.toBe(sealed);
                 expect(f.count('online_sync_receipts', uid)).toBe(2);
 
@@ -366,7 +362,6 @@ describe('online account: profile, plan, activity, sleep and measurements', () =
 
                 const add = await next.openCardioDraft(date, null);
                 expect(add.initial).toMatchObject({ sessionId: null, values: { durationMinutes: '', notes: '' } });
-                expect(add.hasRetainedInput).toBe(false);
             } finally { next.close(); }
 
             const grant = await unlockVaultForOwner(owner);
@@ -407,7 +402,6 @@ describe('online account: profile, plan, activity, sleep and measurements', () =
                 if (kind === 'sleep') {
                     const draft = await next.openSleepDraft(selectedDate);
                     expect(draft.initial).toMatchObject({ date, values: { sleepHours: '07:00' } });
-                    expect(draft.hasRetainedInput).toBe(false);
                     expect(localStorage.getItem(key)).toBeNull();
                     expect(next.snapshot()?.data.nutrition?.[date]?.sleepHours).toBe('07:00');
                     draft.write({ ...draft.initial.values, sleepHours: '08:00' });
@@ -416,7 +410,6 @@ describe('online account: profile, plan, activity, sleep and measurements', () =
                 } else {
                     const draft = await next.openMeasurementDraft(selectedDate);
                     expect(draft.initial).toMatchObject({ date, values: { weight: '85' } });
-                    expect(draft.hasRetainedInput).toBe(false);
                     expect(localStorage.getItem(key)).toBeNull();
                     expect(next.snapshot()?.data.nutrition?.[date]?.weight).toBe(85);
                     draft.write({ ...draft.initial.values, weight: '90' });
