@@ -206,28 +206,24 @@ export async function openKindeOnlineFitnessRealm({
     };
     const closeDrafts = () => { for (const kind of Object.keys(drafts) as DraftKind[]) closeDraft(kind); };
 
-    const load = async (reuseVerifiedArchive = false): Promise<KindeCandidateFitnessSnapshot> => {
+    type VerifiedAccess = Pick<Parameters<Parameters<typeof withKindeOnlineFitnessReadiness>[1]>[0],
+        'owner' | 'access' | 'snapshot' | 'sessionWitness' | 'isCurrent'>;
+    /** Runs inside the verified scope, while its session and vault are held. */
+    const describeView = async (ready: VerifiedAccess) => {
+        const permit = ready.access.sessionDeadline;
+        const vault = readVaultControl(owner);
+        if (!ready.isCurrent() || ready.owner !== owner || !permit || !isKindeSessionDeadlineCurrent(permit)
+            || ready.access.recoveryGeneration === undefined || vault?.phase !== 'active') throw new KindeCandidateBoundaryError();
+        return {
+            snapshot: { owner, principal: { ...principal }, data: structuredClone(ready.snapshot.data) },
+            permit, localReadiness: { vault, revision: ready.snapshot.revision,
+                recoveryGeneration: ready.access.recoveryGeneration, sessionWitness: ready.sessionWitness },
+        };
+    };
+    const connectedSince = (epoch: number) => !offline() && connectionEpoch === epoch;
+    const installView = ({ snapshot, permit, localReadiness }: Awaited<ReturnType<typeof describeView>>, epoch: number) => {
         requireCurrent();
-        if (offline()) throw new KindeCandidateBoundaryError();
-        const epoch = connectionEpoch;
-        const onlineAttempt = () => current() && !offline() && connectionEpoch === epoch;
-        const result = await withKindeOnlineFitnessReadiness({
-            ...request, stillCurrent: onlineAttempt,
-        }, async ready => {
-            const permit = ready.access.sessionDeadline;
-            const vault = readVaultControl(owner);
-            if (!ready.isCurrent() || ready.owner !== owner || !permit || !isKindeSessionDeadlineCurrent(permit)
-                || ready.access.recoveryGeneration === undefined || vault?.phase !== 'active') throw new KindeCandidateBoundaryError();
-            return {
-                snapshot: { owner, principal: { ...principal }, data: structuredClone(ready.snapshot.data) },
-                permit, localReadiness: { vault, revision: ready.snapshot.revision,
-                    recoveryGeneration: ready.access.recoveryGeneration, sessionWitness: ready.sessionWitness },
-            };
-        }, true, reuseVerifiedArchive);
-        if (result.kind !== 'ready') throw new KindeCandidateBoundaryError();
-        const { snapshot, permit, localReadiness } = result.value;
-        requireCurrent();
-        if (!onlineAttempt() || !isKindeSessionDeadlineCurrent(permit)
+        if (!connectedSince(epoch) || !isKindeSessionDeadlineCurrent(permit)
             || !equal(readVaultControl(owner), localReadiness.vault)) throw new KindeCandidateBoundaryError();
         assertNoLocalPurge(owner);
         sessionPermit = permit;
@@ -242,6 +238,17 @@ export async function openKindeOnlineFitnessRealm({
                 sessionWitness: localReadiness.sessionWitness, deadline: permit, legalConsent: snapshot.data.legalConsent! });
         } catch { /* The open diary does not depend on it: only an offline restart does. */ }
         return structuredClone(snapshot);
+    };
+
+    const load = async (reuseVerifiedArchive = false): Promise<KindeCandidateFitnessSnapshot> => {
+        requireCurrent();
+        if (offline()) throw new KindeCandidateBoundaryError();
+        const epoch = connectionEpoch;
+        const result = await withKindeOnlineFitnessReadiness({
+            ...request, stillCurrent: () => current() && connectedSince(epoch),
+        }, describeView, true, reuseVerifiedArchive);
+        if (result.kind !== 'ready') throw new KindeCandidateBoundaryError();
+        return installView(result.value, epoch);
     };
 
     // Ordinary same-document foreground is not a new identity generation.
@@ -273,7 +280,8 @@ export async function openKindeOnlineFitnessRealm({
                         || ready.snapshot.revision !== previous.revision
                         || !equal(ready.snapshot.data, visible.data)) return null;
                     return permit;
-                });
+                // The diary is downloaded again only when the live head has moved.
+                }, false, true);
                 if (verified.kind !== 'ready' || !verified.value || !retainingCurrent()) return false;
                 sessionPermit = verified.value;
                 retainingForeground = false;
@@ -345,12 +353,14 @@ export async function openKindeOnlineFitnessRealm({
         visible = null;
         try {
             const vaultBeforeSubmit = readVaultControl(owner);
+            const epoch = connectionEpoch;
             let result: MutationOutcome;
             const proof = readiness;
             if (!proof) throw new KindeCandidateBoundaryError();
             const delivered = await submitKindeOnlineDomainIntent({
                 ...request, stillCurrent: permitted, expectedBase: proof, operation, shown, writtenAt, legalConsent,
                 beforeCommit: (record, register) => permitted() && (!beforeCommit || beforeCommit(record, register)),
+                confirmed: describeView,
             });
             if (delivered.kind === 'acknowledged' || delivered.kind === 'acknowledged-refresh-required') result = { kind: 'cloud-acknowledged' };
             else if (delivered.kind === 'unchanged') result = { kind: 'local-only' };
@@ -370,10 +380,10 @@ export async function openKindeOnlineFitnessRealm({
                     ? { kind: result.kind, vault: vaultBeforeSubmit } : null;
             } else {
                 try {
-                    // The receipt already installed this commit locally. Reuse
-                    // that archive only while the live head is still the same
-                    // revision; a newer head falls back to a complete scan.
-                    await load(true);
+                    // The receipt already installed this commit locally, and the
+                    // same verified scope described it. Otherwise read again.
+                    if (delivered.view && connectedSince(epoch)) installView(delivered.view, epoch);
+                    else await load(true);
                     await saved?.();
                 } catch {
                     visible = null;

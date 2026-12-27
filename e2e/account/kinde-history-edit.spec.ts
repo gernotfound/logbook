@@ -27,7 +27,7 @@ test('recovers changes to Kinde history without replacing the current workout', 
         const duration = editor.getByLabel('Durata della sessione');
         await duration.fill('45:90');
         // The first return to the app after the archive was created must not close the editor.
-        const verified = first.waitForResponse(response => new URL(response.url()).pathname === '/v1/sync/online/page');
+        const verified = first.waitForResponse(response => new URL(response.url()).pathname === '/v1/sync/online/status');
         await first.evaluate(() => { window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus')); });
         await verified;
         await expect(duration).toHaveValue('45:90');

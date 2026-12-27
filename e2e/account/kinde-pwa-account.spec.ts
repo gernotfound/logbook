@@ -125,7 +125,8 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await expect(second.getByRole('tab', { name: 'Alimenti', selected: true })).toBeVisible();
         expect(tokenExchanges()).toBe(2);
         // The second foreground pass must use the already authenticated,
-        // unchanged device key and re-read the verified online archive.
+        // unchanged device key and ask for the live head: a diary that did not
+        // change is not downloaded again.
         const reentryPaths: string[] = [];
         const record = (request: import('@playwright/test').Request) => reentryPaths.push(new URL(request.url()).pathname);
         second.on('request', record);
@@ -139,7 +140,7 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
             await expect(second.getByRole('tab', { name: 'Alimenti', selected: true })).toBeVisible();
         } finally { reentry.release(); }
         await expect.poll(() => reentryPaths).toEqual([
-            '/v1/consent/status', '/v1/cloud-key/sync', '/v1/sync/online/page', '/v1/consent/status',
+            '/v1/consent/status', '/v1/cloud-key/sync', '/v1/sync/online/status', '/v1/consent/status',
         ]);
         expect(await retainedNavigation!.evaluate(element => element.isConnected)).toBe(true);
         await expect(nav.getByRole('button', { name: 'Nutrizione' })).toHaveAttribute('aria-current', 'page');
