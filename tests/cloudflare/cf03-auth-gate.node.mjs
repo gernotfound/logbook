@@ -248,7 +248,7 @@ void test('private admission attestation binds only an enrolled Kinde owner to R
     assert.equal((await ask(configured, '/v1/consent/renew')).status, 204);
     assert.equal((await ask(configured, '/v1/sync/control', undefined)).status, 204);
 
-    // Rights and lifecycle remain accessible even after pilot access is disabled.
+    // Rights and lifecycle remain accessible even after fitness admission is disabled.
     const withoutPilot = { ...env };
     assert.equal((await status(withoutPilot, {
       route: '/v1/consent/withdraw', csrfValue: csrf,

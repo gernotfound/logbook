@@ -1,5 +1,6 @@
-// Candidate trusted consent endpoint. No public deployment until real Auth,
-// rights-only export and the durable erasure-job executor are integrated.
+// Trusted consent endpoint of the private API Worker, reached only through the
+// public gateway. Claims come only from the AuthGate; every decision is also
+// bound to the independent Recovery database.
 import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
 import { candidateApiRoutePolicy } from '../api-route-policy.mjs';
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
@@ -566,8 +567,8 @@ export default {
       await requireCandidatePilotOperation(request, env, url.pathname);
       await readOpenRecoveryGeneration(recovery, generation);
       const result = await acceptInitial(env.DB, claims, env, generation);
-      // A revoked pilot may leave an already persisted consent. Do not send
-      // a fictitious success; subsequent retry must read the real D1 outcome.
+      // An admission revoked meanwhile may leave an already persisted consent.
+      // Do not send a fictitious success; subsequent retry must read the real D1 outcome.
       await requireCandidatePilotOperation(request, env, url.pathname);
       await requireIndependentOwnerFence(recovery, activeSubject(result), 'fitness', generation);
       return json(result);

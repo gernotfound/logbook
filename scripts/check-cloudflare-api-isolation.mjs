@@ -62,8 +62,8 @@ export function validateIsolatedWorkers(api, gate) {
   return errors;
 }
 
-// Keep the Kinde Worker privately isolated even while the public frontend
-// stages an explicitly disabled D1 gateway for a later approved cutover.
+// Keep the Kinde Worker private: the public frontend reaches it only through
+// its service binding, beside the separate D1 gateway.
 export function validateIsolatedKindeCandidate(kinde, gate, frontend) {
   const errors = [];
   const check = (ok, message) => { if (!ok) errors.push(message); };

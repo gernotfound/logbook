@@ -52,8 +52,8 @@ export type GuestKindeHandoffObservation =
 /**
  * Read a guest-vault handoff after a reload without silently adopting it as
  * OAuth proof, account access or consent. A guest that was already retired
- * cannot be recovered through this API: the owner switch must NOT be enabled
- * until a separate crash-resumable escrow can be reopened on the account side.
+ * cannot be recovered through this API: after the owner switch only the
+ * crash-resumable account escrow can be reopened.
  */
 export async function inspectStagedKindeGuestHandoff(
     stillCurrent: () => boolean = () => true,
@@ -94,8 +94,8 @@ export async function inspectStagedKindeGuestHandoff(
 }
 
 /**
- * Persist ONLY a pre-cutover witness in the existing authenticated guest
- * envelope. The server verifies OAuth reservation and independent account
+ * Before the owner switch, persist ONLY a witness in the existing
+ * authenticated guest envelope. The server verifies OAuth reservation and independent account
  * consent before any local write. The Web Lock and synchronous IDB callback
  * recheck the same guest, vault, intent, browser-session cookie and source.
  *

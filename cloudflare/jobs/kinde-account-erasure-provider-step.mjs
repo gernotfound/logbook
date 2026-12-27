@@ -51,7 +51,7 @@ async function claimProviderLease(primary, uid) {
 }
 
 /**
- * Candidate worker step. The caller supplies a short-lived scoped Management
+ * One provider step. The caller supplies a short-lived scoped Management
  * token from trusted deployment configuration, never from a browser request.
  * No acknowledgement, timeout or unqualified absence alone is terminal proof.
  * @param {Parameters<typeof runKindeAccountErasureAppStep>[0]} db

@@ -81,7 +81,7 @@ export async function assertGuestTransferSessionWitness(
  *
  * The guest is not promoted into the Kinde owner. Never resume from a missing
  * tab receipt, infer OAuth success from an Auth cookie alone, or treat a
- * successful return as an ACK. A future writer must repeat all source and
+ * successful return as an ACK. The import must repeat all source and
  * owner fences in its own durable transaction.
  */
 export async function inspectKindeGuestTransferOAuthReturn({
@@ -129,7 +129,7 @@ export async function inspectKindeGuestTransferOAuthReturn({
  * Read-only prerequisite for an explicit guest→Kinde import. The Kinde Worker
  * ties the reservation to a consumed OAuth state and the issued browser session;
  * neither observation is a transfer grant, D1 ACK or permission to purge guest. The account's independently accepted
- * health consent cannot be inherited from the guest. The eventual writer must
+ * health consent cannot be inherited from the guest. The import must
  * recheck the same signed OAuth return and all owner/guest witnesses
  * inside its durable transaction before sending or deleting anything.
  */

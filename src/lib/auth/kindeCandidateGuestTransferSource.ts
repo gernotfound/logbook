@@ -11,9 +11,9 @@ import { captureSession, GUEST_SESSION_KEY, isActiveGuestSession, isCurrentSessi
 import { readVaultControl, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
 
 /**
- * Read-only candidate source for an EXPLICIT future guest→Kinde transfer.
+ * Read-only source for an EXPLICIT guest→Kinde transfer.
  * This is not a transfer receipt or an account grant. The caller must pin and
- * recheck the original guest generation/revision during its eventual atomic
+ * recheck the original guest generation/revision during its atomic
  * account write, then obtain a real D1 receipt before considering any cleanup.
  */
 export type KindeGuestTransferSource = {
@@ -32,8 +32,8 @@ export type KindeGuestTransferSource = {
 /**
  * A data-only guest snapshot cannot safely drop unresolved recovery
  * material: it is separate from the visible UserData and may contain
- * unacknowledged historical edits or privacy decisions. The future writer
- * must add an explicit, lossless migration contract before admitting it.
+ * unacknowledged historical edits or privacy decisions. An archive that
+ * still holds any is refused and preserved, not transferred.
  */
 export function assertKindeGuestTransferEnvelopeReady(local: LocalEnvelope): void {
     // A withdrawn or unreadable guest health-consent marker cannot be

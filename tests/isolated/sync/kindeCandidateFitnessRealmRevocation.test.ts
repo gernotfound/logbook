@@ -238,7 +238,7 @@ describe('Kinde fitness realm: cross-device revocation, retries and PWA reload',
             try {
                 const before = await verifyKindeCandidateReload();
                 expect(isKindeCandidateReloadCurrent(before)).toBe(true);
-                // The independent Kinde realm must not need a legacy Account
+                // The independent Kinde realm must not need the guest
                 // reader or leave a DEK available to pass the reload check.
                 expect(isVaultUnlocked(owner)).toBe(false);
 

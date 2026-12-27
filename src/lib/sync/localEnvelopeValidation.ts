@@ -26,7 +26,7 @@ interface LocalEnvelopeV5 {
     completeMonths: string[];
     pending: SemanticOperation[];
     syncMetaByDocument: Record<string, SyncMeta>;
-    // Candidate CF-03: encrypted guest-only pre-cutover witness, never an account grant.
+    // Encrypted guest-only witness of a started account transfer, never an account grant.
     guestKindeHandoff?: GuestKindeHandoffRecord;
     revision: number;
     consentRevision?: number;

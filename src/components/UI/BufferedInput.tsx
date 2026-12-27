@@ -21,9 +21,8 @@ import { traceWriterLineage, writerParentReference } from '../../lib/sync/writer
 
 function recoveryName(kind: 'input' | 'textarea', id: string | undefined, workoutId: string | null) {
     if (!id) return null;
-    // Unscoped records from previous builds are kept untouched as recovery
-    // evidence. They cannot establish which workout produced their content,
-    // even when their owner and consent revision are known.
+    // A workout field never reads an unscoped record: it cannot establish which
+    // workout produced its content, even when its owner and consent revision are known.
     return workoutId ? `draft:buffered:${kind}:${workoutId}:${id}`
         : `draft:buffered:${kind}:${id}`;
 }

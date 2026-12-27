@@ -43,7 +43,7 @@ type PrepareDivergentGuest = (
 ) => Promise<DivergentGuestProof>;
 
 /**
- * Candidate ONLY: recover the ORIGINAL guest view after an interrupted mode
+ * Recover the ORIGINAL guest view after an interrupted mode
  * change, even without a Kinde cookie. The original guest session generation,
  * health consent, vault and authenticated handoff marker must all survive.
  *

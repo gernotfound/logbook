@@ -153,7 +153,7 @@ export function createKindeIdentityProofVerifier(...args) {
 }
 
 /**
- * Candidate proof for an already consumed, server-owned deletion attempt.
+ * Proof for an already consumed, server-owned deletion attempt.
  * Its nonce, owner and start time must come from the trusted attempt record.
  * A freshly issued token on an old SSO session does not prove a fresh login.
  * A same-owner reauthentication only authorizes the deletion request path.

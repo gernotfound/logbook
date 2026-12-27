@@ -128,7 +128,7 @@ export function hasRememberedKindeDeletion(): boolean {
 }
 
 /** Only an exact terminal receipt from the original authenticated attempt
- * permits the signed-out candidate to finish removing the owner archive. */
+ * permits the signed-out app to finish removing the owner archive. */
 export async function recoverKindeCandidateDeletion({
     stillCurrent, send = fetch, browserCookies = () => document.cookie,
 }: {

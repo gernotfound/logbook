@@ -30,8 +30,8 @@ useAppStore.subscribe((state, previous) => {
 });
 
 // PWA FIX: Synchronously save the local workout to localStorage when the app goes into the background.
-// This ensures that if the OS suspends or kills the PWA immediately, the last keystrokes are not lost
-// due to the 300ms debounce timer.
+// This ensures that if the OS suspends or kills the PWA immediately, text still held by a mounted field
+// and not yet in the store is not lost.
 if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') {

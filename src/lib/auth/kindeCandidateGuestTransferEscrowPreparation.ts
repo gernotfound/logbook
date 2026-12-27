@@ -12,7 +12,7 @@ import {
 import { stageKindeGuestAccountEscrow } from './kindeCandidateGuestTransferAccountEscrow';
 
 /**
- * Guest-side candidate: explicitly prepare an independently account-encrypted
+ * Guest side: explicitly prepare an independently account-encrypted
  * copy after a server-confirmed Kinde consent. Never switch owner, send D1
  * business data, or remove guest. A crash after the guest marker but before
  * account escrow can resume from that original marker without re-staging.

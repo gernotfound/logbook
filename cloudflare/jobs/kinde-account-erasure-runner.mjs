@@ -11,7 +11,7 @@ const UID = /^k_[A-Za-z0-9_-]{43}$/;
 const SCAN_WINDOW = 50;
 
 /**
- * Candidate-only dispatcher: at most one owner step per tick, chosen in a
+ * Dispatcher: at most one owner step per tick, chosen in a
  * bounded keyset window that skips terminal and deferred rows. The separate
  * durable sweep checkpoint advances on blocked or invalid rows, so that no
  * single owner stops the others, and starts a new sweep at null. The cursor

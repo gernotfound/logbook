@@ -2,7 +2,7 @@ import { readOpenRecoveryGeneration } from '../recovery/independent-owner-fence.
 import { acceptKindeAccountErasure, recordKindeAccountErasureIntent } from './kinde-account-erasure-requests.mjs';
 
 /**
- * Candidate boundary after the owner explicitly confirmed account deletion and
+ * Boundary after the owner explicitly confirmed account deletion and
  * completed the dedicated, one-use Kinde reauthentication. The independent
  * registry is checked before consuming OAuth state and again before recording
  * the irreversible intent. A failure after that INSERT leaves a durable intent
@@ -37,7 +37,7 @@ export async function confirmKindeManualErasure(db, recoveryDb, completeReauthen
   if (!intent) return { outcome: 'not-recorded' };
 
   // An uncertain denial/acceptance is not a success. The immutable intent is
-  // sufficient for the candidate scheduler to reconcile this exact decision.
+  // sufficient for the scheduler to reconcile this exact decision.
   // Once recorded it cannot be withdrawn, so a failure here is never reported
   // to the owner as a request that did not start.
   let accepted = false;

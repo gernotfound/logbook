@@ -1,5 +1,5 @@
-// First-party boundary for the staged Kinde/D1 cutover. Its callers
-// must be deliberately enabled in the frontend Worker configuration after GO.
+// First-party boundary between the public frontend Worker and the private
+// Kinde/D1 Workers. The reviewed release mode decides which routes are open.
 // Never fall back to Static Assets for recognized API paths.
 import { edgeOAuthRateBucket, edgeSessionRateKey, OAUTH_RATE_BUCKET_HEADER } from './auth/oauth-rate-bucket.mjs';
 import { CANDIDATE_PILOT_RECHECK_HEADER, PUBLIC_FITNESS_ATTESTATION_PATH, PUBLIC_FITNESS_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from './api-route-policy.mjs';
@@ -106,10 +106,9 @@ async function requireCandidateAdmissionWitness(request, env, service, path, hea
 }
 
 /**
- * Candidate service-binding gateway; it does not create identity, grant consent,
+ * Service-binding gateway; it does not create identity, grant consent,
  * decrypt an ADK or acknowledge a journal. Private Workers independently check
- * AuthGate, CSRF, owner, consent and D1. Public D1_API binding must be
- * separately approved and verified; this module alone grants no cutover.
+ * AuthGate, CSRF, owner, consent and D1: this module alone grants no access.
  *
  * OAuth callbacks arrive from Kinde's 303; the separate signed webhook POST
  * is cross-origin and carries no browser credentials or trusted metadata.
@@ -156,7 +155,7 @@ async function routeFirstPartyCandidate(request, env, { enforcePublicSessionLimi
     } catch { return denied(503); }
   }
 
-  // Only the fields required by the candidate Workers cross the service
+  // Only the fields required by the private Workers cross the service
   // boundary. User-controlled x-original-*, Authorization and forwarded-host
   // headers must not become trusted metadata inside a private Worker.
   const headers = new Headers();
@@ -219,7 +218,7 @@ async function routeFirstPartyCandidate(request, env, { enforcePublicSessionLimi
 }
 
 /**
- * Private synthetic candidate transport used by internal isolated fixtures.
+ * Synthetic transport used only by isolated test fixtures.
  * It cannot publish routes: the sole deployed frontend entrypoint uses the
  * strict public-admission variant below; the reviewed release mode controls ingress.
  */

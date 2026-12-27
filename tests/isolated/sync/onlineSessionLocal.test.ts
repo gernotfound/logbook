@@ -50,7 +50,7 @@ beforeEach(async () => {
     setToken(1); online = true; current = true;
     await createAndMigrateVault(owner);
     scope = await capture();
-    // Synthetic V6 for ordinary save tests; explicit cutover is tested separately.
+    // Synthetic V6 for ordinary save tests; first activation is tested separately.
     await updateArchiveRecord(owner, () => ({
         version: 6, dataSchemaVersion: 1, syncProtocolVersion: 4, owner,
         sessionWitness: scope.sessionWitness, fenceEpoch: 5, consentRevision: 1, recoveryGeneration: 2,

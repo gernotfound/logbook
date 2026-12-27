@@ -1,5 +1,5 @@
-// Candidate CF-05 HTTP boundary: authenticated, CSRF-bound access to a
-// wrapped server ADK. No route is published until Auth/D1/erasure GO.
+// CF-05 HTTP boundary: authenticated, CSRF-bound access to a wrapped server
+// ADK. This private Worker is reached only through the public gateway.
 import { releaseCloudAccountDataKey } from './cloud-key-store.mjs';
 import { strictlyEmptyPost } from '../http/strict-empty-post.mjs';
 import { fetchPrivateAuthGate } from '../auth/private-auth-gate-response.mjs';

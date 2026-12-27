@@ -2,7 +2,7 @@ import { readBrowserValueStrict } from './browserStorage';
 import { stableStorageKeyInventory } from './stableStorageKeyInventory';
 
 // Shared, deny-only reservation: localStorage is not an atomic cross-tab lock
-// and cannot authorize completion, account cutover or deleting the guest.
+// and cannot authorize completion, the owner switch or deleting the guest.
 const GUEST_TRANSFER_INTENT = 'logbook:v2:guest:kinde-transfer-intent';
 const GUEST_DEVICE_PREFIX = 'logbook:v2:guest:';
 
@@ -33,7 +33,7 @@ export function assertGuestTransferDeviceWriteAllowed(owner: string): void {
  * Device-only drafts, timer and workout witnesses are outside the UserData
  * snapshot. Reject unknown or unmerged copies rather than silently dropping
  * them. An inventory can detect observable races but is no atomic snapshot:
- * this read-only check never permits cutover or guest purge.
+ * this read-only check never permits the owner switch or a guest purge.
  */
 export function assertNoGuestDeviceRecoveryCopies(): void {
     const keys = stableStorageKeyInventory('Copie dispositivo ospite cambiate durante la verifica.');

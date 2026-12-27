@@ -32,13 +32,13 @@ export function GuestBanner({ onLogin }: { onLogin: () => void }) {
   );
 }
 
-// Until Kinde can transfer guest archives with verified ownership, never
-// invoke the old Account login from a guest-owned view.
+// A guest-owned view never opens an account login directly: the transition gate
+// first freezes the local archive. Without a trusted issuer it stays closed.
 export function GuestKindeTransitionGate({
   onClose, candidateIssuerOrigin, candidateReload,
 }: {
   onClose: () => void;
-  // Only an explicitly configured isolated candidate caller may set this.
+  // Set by App only in fitness mode, never from a URL or an OAuth response.
   candidateIssuerOrigin?: string;
   candidateReload?: () => void;
 }) {

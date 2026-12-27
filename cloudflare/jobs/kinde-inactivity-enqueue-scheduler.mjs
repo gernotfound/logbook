@@ -13,7 +13,7 @@ function newLeaseToken() {
 }
 
 /**
- * Candidate enqueue sweep only. Its own durable lease fences cursor progress
+ * Enqueue sweep only. Its own durable lease fences cursor progress
  * and new decisions; the SQL intent still verifies the owner and policy.
  * No cleanup or independent deny is performed here.
  * @param {Parameters<typeof scanKindeInactivityEnqueueStep>[0]} db

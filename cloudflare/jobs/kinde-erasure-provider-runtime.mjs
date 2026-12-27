@@ -56,10 +56,10 @@ async function scopedManagementToken({ issuer, clientId, clientSecret, fetchImpl
 }
 
 /**
- * Build an entirely dormant Management dependency. Credential exchange is
+ * Build the Management dependency without contacting Kinde. Credential exchange is
  * lazy: the runner must first prove app erasure and claim the owner's lease.
- * The scheduled entry point additionally requires two independent opt-ins;
- * neither is present in the Production manifest.
+ * The scheduled entry point additionally requires two independent opt-ins,
+ * kept as Worker variables outside the repository manifest.
  * @param {any} env
  * @param {typeof fetch} [fetchImpl]
  * @param {((header: import('jose').JWSHeaderParameters, token: import('jose').FlattenedJWSInput) => Promise<CryptoKey | Uint8Array>) | undefined} [keySet]

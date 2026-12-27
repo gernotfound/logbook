@@ -12,7 +12,7 @@ export interface ContextMenuItem {
   icon?: React.ComponentType<{ size?: number; className?: string; style?: React.CSSProperties }> | React.ReactNode;
   /** Handler scatenato al click */
   onClick: (e: React.MouseEvent) => void;
-  /** Variante visiva: default (bianco/grigio), danger (rosso distruttivo), primary (cyan) */
+  /** Variante visiva: default, danger (azione distruttiva), primary (azione principale) */
   variant?: ContextMenuItemVariant;
   /** Stato disabilitato */
   disabled?: boolean;

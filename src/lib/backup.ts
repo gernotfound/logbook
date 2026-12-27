@@ -150,8 +150,8 @@ export function createBackup(userData: UserData, owner: string | null, coverage:
 
 export function createShareBackup(
     userData: Pick<UserData, 'library' | 'routines' | 'trainingCycles'>,
-    // Guest share keeps the local protocol. Public account share passes the
-    // account fitness protocol so the file does not reissue the replica flow.
+    // Guest share keeps the local protocol; account share passes the account
+    // protocol, so the file declares the archive it comes from.
     protocol: BackupPayload['syncProtocolVersion'] = CURRENT_SYNC_PROTOCOL,
 ) {
     return {

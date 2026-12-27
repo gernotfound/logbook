@@ -11,7 +11,7 @@ const ELIGIBLE_SOURCE = `
 `;
 
 /**
- * Bounded dry-run candidates from the latest foreground marker, or the
+ * Bounded candidates from the latest foreground marker, or the
  * verified application-account creation timestamp when no marker exists.
  * Both ordered index ranges have a raw page limit before the joins. The
  * persisted cursor/receipt field keeps its historical name but carries the
@@ -96,8 +96,8 @@ export async function readKindeInactivityCandidates(db, after = null, expectedGe
 }
 
 /**
- * A dry-run read to validate a selection. The future erasure write must
- * repeat these predicates in its own SQL statement before accepting intent.
+ * A read to validate a selection. The erasure write repeats these
+ * predicates in its own SQL statement before accepting intent.
  * @param {Parameters<typeof readKindeInactivityCandidates>[0]} db
  * @param {Awaited<ReturnType<typeof readKindeInactivityCandidates>>['candidates'][number]} candidate
  */

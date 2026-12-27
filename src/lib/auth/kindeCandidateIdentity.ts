@@ -74,7 +74,7 @@ async function readStatus(send: typeof fetch, stillCurrent: () => boolean): Prom
 }
 
 /**
- * Identity-only candidate observer. An unverified Kinde email can still own
+ * Identity observer. An unverified Kinde email can still own
  * rights-only routes, but may never grant fitness, cloud ADK or a local vault.
  * The browser-bound CSRF cookie is pinned before the first HTTP read.
  * Consent is always checked separately after identity verification.

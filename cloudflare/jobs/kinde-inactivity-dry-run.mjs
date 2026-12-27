@@ -14,7 +14,7 @@ function newLeaseToken() {
 
 /**
  * A diagnostic sweep only: never records an erasure intent or freezes an
- * account. The cursor belongs to this scan, not to future destructive work.
+ * account. The cursor belongs to this scan, not to the enqueue sweep.
  * A change of either generation restarts the sweep from the beginning.
  * @param {Parameters<typeof readKindeInactivityCandidates>[0]} db
  * @param {Parameters<typeof readOpenRecoveryGeneration>[0]} recoveryDb

@@ -8,7 +8,7 @@ export type KindeInitialConsentDecision = {
     acceptedHealthData: boolean;
 };
 
-/** One form for candidate account sign-up and guest-to-account, with three
+/** One form for account sign-up and guest-to-account, with three
  * independent, unprefilled decisions. Guest approval is never inherited. */
 export function KindeInitialConsentForm({
     busy, legalUpdate = false, onAccept,

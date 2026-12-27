@@ -46,8 +46,8 @@ export async function fetchPrivateAuthGate(service, request, { allowEmptyPilotAt
     if (!(response instanceof Response) || controller.signal.aborted) {
       throw new Error('auth-gate-unavailable');
     }
-    // A pilot attestation deliberately has no claims or body. Accept its
-    // exact 204 only for the explicit private pilot exchange; never interpret
+    // An admission attestation deliberately has no claims or body. Accept its
+    // exact 204 only for the explicit private admission exchange; never interpret
     // other 2xx, cookies or redirects as an authorization witness.
     if (allowEmptyPilotAttestation && response.status === 204) {
       const directives = response.headers.get('cache-control')?.toLowerCase().split(',') ?? [];

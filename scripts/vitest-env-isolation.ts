@@ -1,6 +1,6 @@
 // Vitest reads Vite's effective environment after shell and .env.*.local
 // precedence. Fail before mounting any test if a local override could point
-// Account or a future VITE_* transport at a real external service.
+// the account API or a future VITE_* transport at a real external service.
 const SYNTHETIC_ACCOUNT_TEST_ENV = Object.freeze({
     VITE_ACCOUNT_API_KEY: 'test-api-key',
     VITE_ACCOUNT_AUTH_DOMAIN: 'test-domain.example.test',

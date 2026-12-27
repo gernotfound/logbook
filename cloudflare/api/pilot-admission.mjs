@@ -1,5 +1,6 @@
-// Private service-binding preflight for the future narrowly admitted fitness
-// ingress. This path is not a public API and cannot install an auth session.
+// Private service-binding preflight of the public fitness ingress (admission
+// v2; "pilot" is only its historical name). This path is not a public API and
+// cannot install an auth session.
 import { CANDIDATE_PILOT_RECHECK_HEADER, PUBLIC_FITNESS_ATTESTATION_PATH, PUBLIC_FITNESS_RECHECK_VALUE, requiresCandidatePilotAdmission } from '../api-route-policy.mjs';
 import { fetchPrivateAuthGate } from '../auth/private-auth-gate-response.mjs';
 
@@ -46,10 +47,10 @@ function pilotHeaders(request, env, route) {
 }
 
 /**
- * A preflight is not a lasting grant. Every stamped candidate request must
+ * A preflight is not a lasting grant. Every stamped request must
  * repeat the owner/session/Recovery proof at the sensitive operation boundary
- * and before returning an ACK or a key. Legacy private fixture calls without
- * a stamp remain testable while all real fitness ingress is hard-404; an
+ * and before returning an ACK or a key. Private fixture calls without a
+ * stamp remain testable only on a Worker without admission settings; an
  * explicitly configured Worker cannot bypass this check even unstamped.
  * No trusted state is inferred from the stamp itself.
  */
@@ -81,8 +82,8 @@ function denied(status) {
 /**
  * No caller-supplied UID, signature or permit is accepted. AuthGate reads the
  * session, legal scope and Recovery again on the independent D1 bindings.
- * This is a preflight only: a future enabled worker must still revalidate
- * consent, owner and pilot admission at its actual mutation boundary.
+ * This is a preflight only: the API still revalidates consent, owner and
+ * admission at its actual mutation boundary.
  */
 export async function attestCandidatePilot(request, env) {
   let url;

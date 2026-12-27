@@ -7,7 +7,7 @@ import { VitePWA } from '@unplugin-pwa/vite';
 import { pureNodeSuitePaths } from './tests/runner/pureNodeSuitePaths.ts';
 
 // Vite's shell and .env.test.local precedence can override the tracked test
-// placeholders. Reject that effective configuration before test setup imports SDKs.
+// placeholders. Reject that effective configuration before test setup imports the app.
 assertIsolatedVitestEnvironment(loadEnv('test', fileURLToPath(new URL('.', import.meta.url)), 'VITE_'));
 
 export const stressPatterns = ['**/challenger_*.test.{ts,tsx}', '**/*adversarial*.test.{ts,tsx}', '**/*stress*.test.{ts,tsx}'];
@@ -40,7 +40,7 @@ export default defineConfig({
     VitePWA({ strategies: 'buildSW', buildSW: { swSrc: 'src/sw.ts' }, registerType: 'prompt' }),
   ],
   test: {
-    // All network tests use a non-routable loopback backend; Production config is injected by Hosting.
+    // All network tests use a non-routable loopback backend.
     env: { VITE_ACCOUNT_DELETION_API_ORIGIN: TEST_BACKEND_ORIGIN },
     globals: true,
     environment: 'jsdom',

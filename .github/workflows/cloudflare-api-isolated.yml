@@ -97,7 +97,7 @@ jobs:
           npx --yes wrangler@4.159.0 deploy --dry-run --config cloudflare/auth/wrangler.isolated.jsonc
           npx --yes wrangler@4.159.0 deploy --dry-run --config cloudflare/api/wrangler.isolated.jsonc
           npx --yes wrangler@4.159.0 deploy --dry-run --config cloudflare/jobs/wrangler.isolated.jsonc --keep-vars
-          # Candidate Kinde HTTP is compile-only: never deploy or publish it at this gate.
+          # Kinde HTTP is compile-only here: its own workflow deploys it after this gate.
           npx --yes wrangler@4.159.0 deploy --dry-run --config cloudflare/auth/wrangler.kinde.isolated.jsonc
       - name: Preflight private API KEK and existing Worker isolation before any provider write
         if: steps.relevance.outputs.required == 'true'

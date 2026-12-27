@@ -1,6 +1,6 @@
 // Diagnostic mutation testing only. The normal M8 gate and production remain unchanged.
 // This selection is deliberately bounded: Stryker's Vitest runner cannot run Playwright
-// browser tests or the dedicated Documenti Emulator suite.
+// browser tests or the node:test Cloudflare suites.
 const localRepositorySuites = [
   "tests/isolated/storage/localRepository.test.ts",
   "tests/isolated/storage/localRepository.commits.test.ts",

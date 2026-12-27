@@ -15,7 +15,7 @@ import { captureSession } from '../../../src/lib/sync/session';
 import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
 import { persistWorkoutSnapshot } from '../../../src/lib/sync/workoutDeviceSnapshot';
 
-// Exercise the actual dialog store; Account remains mocked at the network boundary.
+// Exercise the actual dialog store; the account API remains mocked at the network boundary.
 vi.unmock('../../../src/store/useDialogStore');
 const workout = { id: 'w-audit', date: '2026-09-10', routineName: 'Test', exercises: [], globalStartTime: 1000 };
 

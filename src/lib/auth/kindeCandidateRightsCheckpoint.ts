@@ -9,11 +9,11 @@ import { openOnlineCloudDocument } from '../sync/cloudDocumentCipher';
 type Expected = Parameters<typeof withKindeCandidateRightsKey>[0]['expected'];
 
 /**
- * Candidate rights-only read after health withdrawal. It never installs an
+ * Rights-only read after health withdrawal. It never installs an
  * account owner, opens the device vault, mutates IndexedDB or grants fitness.
  * Every complete page is server-session/erasure-fenced and every ciphertext
  * is AEAD-opened with an operation-scoped ADK; partial results are discarded.
- * The consumer (future export UI) must be explicit and may not retain the key.
+ * The consumer (kindeCandidateRightsExport) must be explicit and may not retain the key.
  */
 export async function withKindeCandidateRightsCheckpoint<T>({
     expected, stillCurrent, consumeCheckpoint, send = fetch,

@@ -49,12 +49,12 @@ type Observation = Readonly<{
 }>;
 
 /**
- * An ephemeral snapshot for an eventual owner handoff. No business, owner
+ * An ephemeral snapshot for the owner mode handoff. No business, owner
  * flag, Kinde grant, journal, D1 record or guest ciphertext is changed.
  * Reopening the account vault may reconcile existing device-control metadata.
  * The result is NOT an authorization to switch: older PWA tabs and unobserved
- * RAM writes are not fenced atomically. A future transition must repeat the
- * checks at its own commit boundary and prove crash recovery.
+ * RAM writes are not fenced atomically. The mode handoff repeats the
+ * checks at its own commit boundary.
  */
 export async function inspectKindeGuestOwnerSwitchPreflight({
     stillCurrent, send = fetch, browserCookies = () => document.cookie,
