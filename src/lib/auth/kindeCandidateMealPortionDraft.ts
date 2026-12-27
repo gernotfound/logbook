@@ -18,7 +18,7 @@ const basisSchema = z.custom<LoggedMealItem>(value => {
 const dateSchema = z.string().refine(value => { try { return requireDate(value) === value; } catch { return false; } });
 const activeSchema = z.strictObject({ date: dateSchema, basis: basisSchema, values: valuesSchema });
 const recordSchema = z.strictObject({
-    version: z.literal(1), submitted: z.boolean(), active: activeSchema.nullable(), retained: z.array(activeSchema).optional(),
+    version: z.literal(1), submitted: z.boolean(), active: activeSchema.nullable(),
 })
     .refine(value => !value.submitted || value.active !== null);
 type RecordDraft = z.infer<typeof recordSchema>;
@@ -59,15 +59,13 @@ export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope,
     const device = await openKindeCatalogDraft<RecordDraft>({
         ...scope, key: 'draft_meal_portion', parse: value => recordSchema.parse(value),
         initialize: () => ({ version: 1, submitted: false, active: null }),
-        afterResolution: record => record.retained?.length ? { ...record, submitted: false, active: null } : null,
     });
     try {
         const original = device.current();
         if (!original.submitted) {
             const active = original.active ? compatiblePortion(original.active, data) : null;
-            const retained = original.retained?.filter(item => matches(item, data));
-            if (active !== original.active || retained?.length !== original.retained?.length) {
-                await device.discardConflict({ ...original, active, retained }, Boolean(active || retained?.length));
+            if (active !== original.active) {
+                await device.discardConflict({ ...original, active }, active !== null);
             }
         }
         const prepare = (current: UserData, removing: boolean) => {
@@ -116,10 +114,7 @@ export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope,
                     const current = device.editable();
                     if (!current.active || !matches(current.active, data) || !equal(current.active.values, mealPortionValues(current.active.basis))) return false;
                     // Closing a never-modified editor is not a recovery action.
-                    if (current.retained?.length) {
-                        device.persist({ ...current, active: null });
-                        device.close();
-                    } else device.discard();
+                    device.discard();
                     return true;
                 },
                 close: device.close, discard: device.discard,

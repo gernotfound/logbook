@@ -36,7 +36,7 @@ export const dayOf = (date: string, fields: Partial<NutritionDay>): NutritionDay
 
 /** Records what the encrypted device copy would hold, so tests assert on kept input. */
 export function deviceDraft<Initial>(initial: Initial) {
-    return { initial, hasRetainedInput: false, write: vi.fn(), discard: vi.fn(), close: vi.fn() };
+    return { initial, write: vi.fn(), discard: vi.fn(), close: vi.fn() };
 }
 
 export function dialogs() {

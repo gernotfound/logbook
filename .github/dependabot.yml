@@ -12,6 +12,16 @@ updates:
         patterns:
           - "vitest"
           - "@vitest/*"
+      # One weekly PR: every PR needs its own application version bump, which
+      # Dependabot cannot write. Majors stay separate. Playwright must advance
+      # together with the pinned CI container image.
+      npm-minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - "minor"
+          - "patch"
+        exclude-patterns:
+          - "@playwright/test"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

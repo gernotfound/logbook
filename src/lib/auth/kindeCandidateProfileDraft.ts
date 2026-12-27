@@ -9,7 +9,6 @@ const schema = z.strictObject({
     version: z.literal(1), submitted: z.boolean(),
     edits: z.strictObject({ dob: field.optional(), height: field.optional(), gender: field.optional() }),
     selected: z.array(z.enum(PROFILE_FIELDS)).min(1).nullable(),
-    retained: z.array(field.extend({ field: z.enum(PROFILE_FIELDS) })).optional(),
 }).refine(record => record.submitted === (record.selected !== null)
     && (record.selected === null || (new Set(record.selected).size === record.selected.length
         && record.selected.every(name => !!record.edits[name]))));
@@ -20,7 +19,6 @@ type ProfileEntry = {
     status: 'available' | 'already-current' | 'conflict';
 };
 export type KindeProfileDraft = ProfileDraftInput & {
-    hasRetainedInput: boolean;
     close: () => void; discard: () => void;
 };
 export type KindeProfileController = KindeCatalogDraftController<KindeProfileDraft>;
@@ -40,7 +38,7 @@ function afterResolution(record: Draft): Draft | null {
     if (!record.submitted || !record.selected) throw new Error('Tentativo profilo non verificabile.');
     const edits = { ...record.edits };
     for (const name of record.selected) delete edits[name];
-    return Object.keys(edits).length || record.retained?.length ? { ...record, edits, submitted: false, selected: null } : null;
+    return Object.keys(edits).length ? { ...record, edits, submitted: false, selected: null } : null;
 }
 
 export async function openKindeCandidateProfileDraft(scope: KindeDraftScope, data: UserData): Promise<KindeProfileController> {
@@ -57,9 +55,8 @@ export async function openKindeCandidateProfileDraft(scope: KindeDraftScope, dat
                 const input = edits[name];
                 if (input && input.basis !== (data.profile?.[name] ?? null)) delete edits[name];
             }
-            const retained = original.retained?.filter(input => input.basis === (data.profile?.[input.field] ?? null));
-            if (!equal(edits, original.edits) || retained?.length !== original.retained?.length) {
-                await device.discardConflict({ ...original, edits, retained }, Boolean(Object.keys(edits).length || retained?.length));
+            if (!equal(edits, original.edits)) {
+                await device.discardConflict({ ...original, edits }, Object.keys(edits).length > 0);
             }
         }
         const draft = device.current();
@@ -86,7 +83,6 @@ export async function openKindeCandidateProfileDraft(scope: KindeDraftScope, dat
         return {
             handle: {
                 initial: { edits: structuredClone(draft.edits), submitted: draft.submitted },
-                hasRetainedInput: Boolean(draft.retained?.length),
                 write: (name, value) => {
                     const current = device.editable();
                     const basis = data.profile?.[name] ?? null;

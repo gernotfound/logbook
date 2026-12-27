@@ -24,32 +24,23 @@ export type KindeDraftScope = { owner: string; revision: number; permitted: () =
 /** A dated record and all its writer witnesses remain under the same editor lock. */
 export async function recoverOnlineDatedDraft(name: string, draft: {
     current: () => Record<string, string> | null; replace: (values: Record<string, string>) => void; clear: () => void;
-}, resolveAttempt: ResolveOnlineDraftAttempt, afterResolution?: (values: Record<string, string>) => Record<string, string> | null) {
+}, resolveAttempt: ResolveOnlineDraftAttempt) {
     const values = draft.current();
     if (!values || !Object.hasOwn(values, 'onlineAttempt')) return;
     if (values.submitted !== 'yes') throw new Error('Tentativo bozza non verificabile.');
     const marker = onlineDraftAttemptSchema.parse(JSON.parse(values.onlineAttempt));
     const status = await resolveAttempt(name, marker);
     if (status !== 'aborted') {
-        const remaining = afterResolution?.(values);
-        if (remaining) {
-            if (Object.hasOwn(remaining, 'onlineAttempt') || remaining.submitted === 'yes') {
-                throw new Error('Riconciliazione bozza non verificabile.');
-            }
-            draft.replace(remaining);
-        } else draft.clear();
+        draft.clear();
         return;
     }
     const { onlineAttempt: _marker, ...original } = values;
     draft.replace({ ...original, submitted: 'no' });
 }
 
-export async function discardOnlineDatedConflict(draft: {
-    clear: () => void; replace: (values: Record<string, string>) => void;
-}, verify: () => Promise<void>, remaining?: Record<string, string>) {
+export async function discardOnlineDatedConflict(draft: { clear: () => void }, verify: () => Promise<void>) {
     await verify();
-    if (remaining) draft.replace(remaining);
-    else draft.clear();
+    draft.clear();
 }
 
 export type KindeCatalogDraftController<Handle> = {

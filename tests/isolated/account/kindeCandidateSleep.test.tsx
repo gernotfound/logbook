@@ -18,7 +18,6 @@ function fixture() {
             values: { sleepHours: '', sleepDeep: '', sleepLight: '',
                 sleepRem: '', sleepAwake: '' },
         },
-        hasRetainedInput: false,
         write: vi.fn(),
         discard: vi.fn(),
         close: vi.fn(),

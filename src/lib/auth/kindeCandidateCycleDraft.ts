@@ -29,21 +29,16 @@ const snapshotSchema = z.strictObject({
 const recordSchema = snapshotSchema.extend({
     version: z.literal(1),
     submitted: z.boolean(),
-    onlineRetained: z.array(snapshotSchema).optional(),
-    evidenceOnly: z.literal(true).optional(),
 });
 
 type CycleDraftSnapshot = { expected: TrainingCycle | null; values: CycleEditorDraft };
 type StoredCycleDraft = CycleDraftSnapshot & {
     version: 1;
     submitted: boolean;
-    onlineRetained?: CycleDraftSnapshot[];
-    evidenceOnly?: true;
 };
 
 export type KindeCycleDraft = {
     initial: { cycle: TrainingCycle | null; values: CycleEditorDraft; submitted: boolean };
-    hasRetainedInput: boolean;
     write: (values: CycleEditorDraft) => void;
     discard: () => void;
     close: () => void;
@@ -69,48 +64,36 @@ export async function openKindeCandidateCycleDraft({
             if (cycleId !== undefined && !requested) throw new Error('Ciclo non disponibile.');
             return recordSchema.parse(observed(requested));
         },
-        afterResolution: record => record.onlineRetained?.length
-            ? { ...observed(), onlineRetained: record.onlineRetained, evidenceOnly: true } : null,
     });
     try {
         let initial = device.current();
-        if (!initial.submitted) {
-            const diverged = !initial.evidenceOnly && !matchesBasis(initial, cycles);
-            const onlineRetained = initial.onlineRetained?.filter(record => matchesBasis(record, cycles));
-            if (diverged || onlineRetained?.length !== initial.onlineRetained?.length) {
-                const next = diverged ? observed(requested ?? cycles.find(item => item.id === initial.expected?.id)) : initial;
-                await device.discardConflict({ ...next, onlineRetained }, Boolean(onlineRetained?.length || (!diverged && !next.evidenceOnly)));
-                initial = device.current();
-            }
+        const diverges = (record: StoredCycleDraft) => !matchesBasis(record, cycles);
+        if (!initial.submitted && diverges(initial)) {
+            await device.discardConflict(observed(requested ?? cycles.find(item => item.id === initial.expected?.id)));
+            initial = device.current();
         }
-        const diverges = (record: StoredCycleDraft) => !record.evidenceOnly && !matchesBasis(record, cycles);
-        const showCurrent = !initial.submitted && (initial.evidenceOnly || diverges(initial));
+        const showCurrent = !initial.submitted && diverges(initial);
         if (cycleId !== undefined && initial.expected?.id !== cycleId && !showCurrent) {
             throw new Error('Riprendi prima la bozza del ciclo già presente.');
         }
-        const current = showCurrent ? observed(requested ?? (initial.evidenceOnly ? undefined
-            : cycles.find(item => item.id === initial.expected?.id))) : initial;
+        const current = showCurrent ? observed(requested ?? cycles.find(item => item.id === initial.expected?.id)) : initial;
         return {
             handle: {
                 initial: {
                     cycle: structuredClone(current.expected), values: structuredClone(current.values),
                     submitted: current.submitted,
                 },
-                hasRetainedInput: Boolean(initial.onlineRetained?.length || showCurrent),
                 write: values => {
                     const active = device.editable();
-                    const diverged = diverges(active);
-                    const retained = [...(active.onlineRetained ?? [])];
-                    const basis = active.evidenceOnly || diverged ? current : active;
-                    device.persist({ version: 1, expected: basis.expected, values, submitted: false,
-                        ...(retained.length ? { onlineRetained: retained } : {}) });
+                    const basis = diverges(active) ? current : active;
+                    device.persist({ version: 1, expected: basis.expected, values, submitted: false });
                 },
                 discard: device.discard,
                 close: device.close,
             },
             prepare: () => {
                 const submitted = device.editable();
-                if (submitted.evidenceOnly || diverges(submitted)) {
+                if (diverges(submitted)) {
                     throw new KindeDraftConflictError('Il ciclo originale è cambiato. La bozza cifrata è conservata.');
                 }
                 const prepared = prepareCycleSubmission(submitted.values);

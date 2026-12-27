@@ -18,7 +18,7 @@ const activeSchema = z.strictObject({
     id: idSchema, basis: z.union([z.null(), z.record(z.string(), z.json())]), location: z.enum(['meals', 'archive']), values: valuesSchema,
 }).refine(record => record.basis === null || normalizeBusinessId(record.basis.id) === normalizeBusinessId(record.id));
 const recordSchema = z.strictObject({
-    version: z.literal(1), submitted: z.boolean(), active: activeSchema.nullable(), retained: z.array(activeSchema).optional(),
+    version: z.literal(1), submitted: z.boolean(), active: activeSchema.nullable(),
 })
     .refine(record => !record.submitted || record.active !== null);
 type RecordDraft = z.infer<typeof recordSchema>;
@@ -117,15 +117,13 @@ export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, 
     const device = await openKindeCatalogDraft<RecordDraft>({
         ...scope, key: 'draft_custom_food', parse: value => recordSchema.parse(value),
         initialize: () => ({ version: 1, submitted: false, active: null }),
-        afterResolution: record => record.retained?.length ? { ...record, submitted: false, active: null } : null,
     });
     try {
         const original = device.current();
         if (!original.submitted) {
             const active = original.active ? compatibleCustomFood(original.active, data.customFoods) : null;
-            const retained = original.retained?.filter(item => matches(item, data.customFoods));
-            if (!equal(active, original.active) || retained?.length !== original.retained?.length) {
-                await device.discardConflict({ ...original, active, retained }, Boolean(active || retained?.length));
+            if (!equal(active, original.active)) {
+                await device.discardConflict({ ...original, active }, active !== null);
             }
         }
         const prepare = (current: UserData) => {
@@ -180,10 +178,7 @@ export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, 
                     const { basis, values } = current.active;
                     const initial = basis === null ? emptyCustomFoodDraft() : customFoodDraftFrom(basis as unknown as Food);
                     if (!equal(values, initial)) return false;
-                    if (current.retained?.length) {
-                        device.persist({ ...current, active: null });
-                        device.close();
-                    } else device.discard();
+                    device.discard();
                     return true;
                 },
                 close: device.close, discard: device.discard,

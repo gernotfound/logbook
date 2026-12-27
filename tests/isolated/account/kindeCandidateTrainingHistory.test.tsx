@@ -177,7 +177,7 @@ describe('Kinde training history: owner-scoped presentation and deletion', () =>
         function editable() {
             let current = true;
             const draft = {
-                initial: { workout: accountWorkout, ratings: { mood: '', pump: '', fatigue: '', water: '' } }, hasRetainedInput: false,
+                initial: { workout: accountWorkout, ratings: { mood: '', pump: '', fatigue: '', water: '' } },
                 write: vi.fn(), discard: vi.fn(), close: vi.fn(),
             };
             const openHistoryWorkoutDraft = vi.fn(async (_id?: string): Promise<unknown> => draft);
