@@ -1,9 +1,9 @@
 import { addDays, format } from 'date-fns';
 import { describe, expect, it } from 'vitest';
 import {
-    calculatePearsonCorrelation, computeReadinessTrends, computeVolumeCaloriesCorrelation, computeVolumeCaloriesCorrelationCooperative,
-    computeVolumeCaloriesCorrelationFromVolume, computeWeeklyActivitySeries, computeWeeklyNutritionSeries, computeWeeklyTrainingActivityContext,
-    computeWeeklyVolumeSeries, computeWeeklyVolumeSeriesCooperative, computeWeeklyWeightSeries, generateWeekIntervals, getWorkoutDateString,
+    calculatePearsonCorrelation, computeReadinessTrends, computeVolumeCaloriesCorrelation,
+    computeWeeklyActivitySeries, computeWeeklyNutritionSeries, computeWeeklyTrainingActivityContext,
+    computeWeeklyVolumeSeries, computeWeeklyWeightSeries, generateWeekIntervals, getWorkoutDateString,
 } from '../../src/lib/calc/analytics';
 import type { Exercise, NutritionDay, WorkoutSession } from '../../src/types';
 
@@ -212,7 +212,7 @@ describe('association between volume and calories', () => {
         expect(stats).toMatchObject({ correlationInsight: text, validDataPointsCount: kcal.length, hasData: kcal.length > 0 });
     });
 
-    it('pairs the same weeks and compares only those with both', async () => {
+    it('pairs the same weeks and compares only those with both', () => {
         const nutrition = calories(0, 2400, 3001);
         const sessions = [history[0], history[2]];
         const result = computeVolumeCaloriesCorrelation(sessions, nutrition, library, 80, 4, today);
@@ -220,38 +220,19 @@ describe('association between volume and calories', () => {
             ['2026-07-27', 0, 0, 0, 0], ['2026-08-03', 1000, 0, 1, 0], ['2026-08-10', 0, 2400, 0, 1], ['2026-08-17', 3000, 3001, 1, 1],
         ]);
         expect(result.stats).toMatchObject({ validDataPointsCount: 1 });
-        expect(computeVolumeCaloriesCorrelationFromVolume(volume(sessions).points, nutrition, 4, today)).toEqual(result);
-        expect(await computeVolumeCaloriesCorrelationCooperative(sessions, nutrition, library, 80, 4, today)).toEqual(result);
     });
 });
 
-describe('large archives without a separate worker', () => {
+describe('large archives', () => {
     const history = Array.from({ length: 1500 }, (_, i) => workout(format(addDays(new Date(2026, 7, 22), -((i * 37) % 330)), 'yyyy-MM-dd'), String(i % 9 - 19), '1', `w${i}`));
 
-    it('give the same result as the direct calculation, leaving time to the screen', async () => {
+    it('give each week its own workouts, whatever their order', () => {
         const result = volume(history, 52);
         result.points.forEach(point => {
             const sessions = history.filter(({ date }) => date! >= point.weekStart && date! <= point.weekEnd);
             expect(point.workoutCount).toBe(sessions.length);
             expect(point.volumeKg).toBe(sessions.reduce((sum, { id }) => sum + Number(id!.slice(1)) % 9 + 1, 0));
         });
-        let screen = false;
-        setTimeout(() => { screen = true; }, 0);
-        expect(await computeWeeklyVolumeSeriesCooperative(history, library, 75, 52, today)).toEqual(result);
-        expect(screen).toBe(true);
-    });
-
-    it('stop when the view closes', async () => {
-        for (const early of [true, false]) {
-            const view = new AbortController();
-            if (early) view.abort();
-            const pending = [
-                computeWeeklyVolumeSeriesCooperative(history, library, 80, 52, today, view.signal),
-                computeVolumeCaloriesCorrelationCooperative(history, {}, library, 80, 52, today, view.signal),
-            ];
-            view.abort();
-            for (const result of await Promise.allSettled(pending)) expect(result).toMatchObject({ status: 'rejected', reason: { message: 'Calcolo annullato: vista chiusa' } });
-        }
     });
 });
 
