@@ -77,7 +77,7 @@ const ignoredPaths = [
   '.env.production.local',
   '.env.preview.local',
   '.dev.vars',
-  'cloudflare/cf00/.dev.vars',
+  'cloudflare/jobs/.dev.vars',
   'cloudflare/auth/.dev.vars',
   'cloudflare/api/.dev.vars.production',
   'cloudflare/recovery/.dev.vars.preview',

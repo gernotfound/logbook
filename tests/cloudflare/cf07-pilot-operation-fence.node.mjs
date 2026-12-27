@@ -12,22 +12,24 @@ import { createKindeErasureTargetCodec } from '../../cloudflare/jobs/kinde-erasu
 import { createKindeErasureTargetWriter } from '../../cloudflare/jobs/kinde-erasure-target-store.mjs';
 import { acceptKindeAccountErasure, recordKindeAccountErasureIntent } from '../../cloudflare/jobs/kinde-account-erasure-requests.mjs';
 import { requireIndependentAccountAccess } from '../../cloudflare/recovery/account-erasure-denials.mjs';
-import { routePilotAdmittedFirstPartyApi, routePublicFitnessFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
-import { CANDIDATE_PILOT_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE, PUBLIC_FITNESS_ATTESTATION_PATH } from '../../cloudflare/api-route-policy.mjs';
+import { routePublicFitnessFirstPartyApi } from '../../cloudflare/first-party-api-candidate.mjs';
+import { CANDIDATE_PILOT_RECHECK_HEADER, PUBLIC_FITNESS_ATTESTATION_PATH, PUBLIC_FITNESS_RECHECK_VALUE } from '../../cloudflare/api-route-policy.mjs';
 import { attempt, replica } from './cf02-documents-fixture.mjs';
 import { createCloudKeyHttpFixture, D1, ORIGIN, SYNC, RIGHTS, ACCEPT } from './cloud-key-http-fixture.mjs';
+import { enrollSyntheticKindeOwner, syntheticKindeOwner } from './kinde-enrollment-fixture.mjs';
 
-const uid = 'k_' + 'P'.repeat(43);
-const other = 'k_' + 'Q'.repeat(43);
+const SUBJECT = 'kp_operation_fence_owner';
+const uid = await syntheticKindeOwner(SUBJECT);
+const other = await syntheticKindeOwner('kp_operation_fence_other');
 
-function enablePilot(f, owner = uid) {
-  const digest = createHash('sha256').update('thelogbook:pilot-owner:v1:' + owner).digest('hex');
+// Only `uid` has the erasure target required by public admission.
+async function enableFitness(f) {
   Object.assign(f.gateEnv, {
-    CF07_PILOT_ACCESS: 'enabled', CF07_PILOT_OWNER_SHA256: digest,
-    CF08_IDENTITY_RECOVERY_FENCE: 'enabled',
+    CF07_PUBLIC_FITNESS_ACCESS: 'enabled', CF08_IDENTITY_RECOVERY_FENCE: 'enabled',
     CF06_RECOVERY_GENERATION: '2', RECOVERY_DB: f.recoveryDb,
   });
-  f.env.CF07_PILOT_ACCESS = 'enabled';
+  f.env.CF07_PUBLIC_FITNESS_ACCESS = 'enabled';
+  await enrollSyntheticKindeOwner(f.db, SUBJECT);
 }
 
 function seedReplica(f, owner = uid) {
@@ -45,7 +47,7 @@ function commitBody(batchId = 'batch000000001991') {
   return { ...attempt(batchId), expectedFenceEpoch: 1 };
 }
 
-function request(f, route, body, { marker = CANDIDATE_PILOT_RECHECK_VALUE } = {}) {
+function request(f, route, body, { marker = PUBLIC_FITNESS_RECHECK_VALUE } = {}) {
   const session = f.sessions.get(uid);
   const headers = {
     origin: ORIGIN,
@@ -59,35 +61,35 @@ function request(f, route, body, { marker = CANDIDATE_PILOT_RECHECK_VALUE } = {}
   });
 }
 
-void test('pilot operation fence isolates one Kinde UID while preserving rights after revocation', async () => {
+void test('operation fence admits only the enrolled Kinde UID while preserving rights after revocation', async () => {
   const f = await createCloudKeyHttpFixture([uid, other]);
   try {
-    enablePilot(f);
+    await enableFitness(f);
     await f.consent(uid);
     const denied = await f.call(other, '/v1/consent/initial', { body: ACCEPT });
-    assert.equal(denied.response.status, 503, 'wrong server-derived UID cannot consent');
+    assert.equal(denied.response.status, 503, 'an owner without enrollment cannot consent');
     assert.equal(f.count('health_consent_acceptances', other), 0);
     assert.equal((await f.call(other, '/v1/consent/status')).response.status, 200);
     const provision = await f.call(uid, SYNC);
     assert.equal(provision.response.status, 200);
     assert.equal(f.count('cloud_key_issuance', uid), 1);
 
-    // D1 must enforce the configured pilot even if an internal caller forgot
+    // D1 must enforce the configured admission even if an internal caller forgot
     // the ingress stamp, and a forged noncanonical marker must never be enough.
     const malformed = await api.fetch(request(f, '/v1/sync/control', {}, { marker: 'forged' }), f.env);
     assert.equal(malformed.status, 503);
     const unstamped = await api.fetch(request(f, '/v1/sync/control', {}, { marker: null }), f.env);
     assert.equal(unstamped.status, 200);
     const markerOnly = await api.fetch(request(f, '/v1/sync/control', {}), {
-      ...f.env, CF07_PILOT_ACCESS: undefined,
+      ...f.env, CF07_PUBLIC_FITNESS_ACCESS: undefined,
     });
-    assert.equal(markerOnly.status, 200, 'a real ingress stamp still requires an AuthGate proof');
+    assert.equal(markerOnly.status, 503, 'an ingress stamp cannot replace the API configuration');
 
-    f.gateEnv.CF07_PILOT_ACCESS = 'disabled';
+    f.gateEnv.CF07_PUBLIC_FITNESS_ACCESS = 'disabled';
     assert.equal((await f.call(uid, SYNC)).response.status, 503);
     assert.equal((await f.call(uid, '/v1/sync/control', { body: {} })).response.status, 503);
     assert.equal((await f.call(uid, '/v1/consent/status')).response.status, 200,
-      'health-consent status is never contingent on pilot admission');
+      'health-consent status is never contingent on fitness admission');
     await f.withdraw(uid);
     const rights = await f.call(uid, RIGHTS);
     assert.equal(rights.response.status, 200, 'rights export remains possible after withdrawal');
@@ -95,10 +97,10 @@ void test('pilot operation fence isolates one Kinde UID while preserving rights 
   } finally { f.close(); }
 });
 
-void test('pilot revoked after initial admission but before D1 CAS cannot write a receipt', async () => {
+void test('admission revoked after initial admission but before D1 CAS cannot write a receipt', async () => {
   const f = await createCloudKeyHttpFixture([uid]);
   try {
-    enablePilot(f);
+    await enableFitness(f);
     await f.consent(uid);
     assert.equal((await f.call(uid, SYNC)).response.status, 200);
     seedReplica(f);
@@ -107,9 +109,9 @@ void test('pilot revoked after initial admission but before D1 CAS cannot write 
     const env = {
       ...f.env,
       AUTH_GATE: { fetch: async req => {
-        if (new URL(req.url).pathname === CANDIDATE_PILOT_ATTESTATION_PATH
+        if (new URL(req.url).pathname === PUBLIC_FITNESS_ATTESTATION_PATH
           && ++attestations === 1) {
-          f.gateEnv.CF07_PILOT_ACCESS = 'disabled';
+          f.gateEnv.CF07_PUBLIC_FITNESS_ACCESS = 'disabled';
         }
         return sourceGate.fetch(req);
       } },
@@ -118,17 +120,17 @@ void test('pilot revoked after initial admission but before D1 CAS cannot write 
       body: commitBody('batch000000001992'), env,
     });
     assert.equal(result.response.status, 503);
-    assert.equal(attestations, 1, 'pilot must be checked again just before the write');
+    assert.equal(attestations, 1, 'admission must be checked again just before the write');
     assert.equal(f.count('sync_receipts', uid), 0);
     assert.equal(f.count('sync_documents', uid), 0);
     assert.equal(f.sqlite.prepare('SELECT revision FROM sync_state WHERE uid=?').get(uid).revision, 0);
   } finally { f.close(); }
 });
 
-void test('pilot revoked after durable D1 CAS suppresses ACK but preserves idempotent receipt recovery', async () => {
+void test('admission revoked after durable D1 CAS suppresses ACK but preserves idempotent receipt recovery', async () => {
   const f = await createCloudKeyHttpFixture([uid]);
   try {
-    enablePilot(f);
+    await enableFitness(f);
     await f.consent(uid);
     assert.equal((await f.call(uid, SYNC)).response.status, 200);
     seedReplica(f);
@@ -139,7 +141,7 @@ void test('pilot revoked after durable D1 CAS suppresses ACK but preserves idemp
       const result = await f.db.batch(statements);
       if (statements[0]?.sql?.includes('INSERT INTO sync_receipts')) {
         committed = true;
-        f.gateEnv.CF07_PILOT_ACCESS = 'disabled';
+        f.gateEnv.CF07_PUBLIC_FITNESS_ACCESS = 'disabled';
       }
       return result;
     };
@@ -147,15 +149,15 @@ void test('pilot revoked after durable D1 CAS suppresses ACK but preserves idemp
       body: input, env: { ...f.env, DB: bridged },
     });
     assert.equal(committed, true, 'the source D1 commit really completed');
-    assert.equal(lost.response.status, 503, 'no ACK after pilot permission is revoked');
+    assert.equal(lost.response.status, 503, 'no ACK after admission is revoked');
     assert.equal(f.count('sync_receipts', uid), 1, 'never erase a durable write on lost response');
     assert.equal(f.count('sync_documents', uid), 1);
     assert.equal(f.sqlite.prepare('SELECT revision FROM sync_state WHERE uid=?').get(uid).revision, 1);
     assert.equal((await f.call(uid, '/v1/sync/receipt', {
       body: { batchId: input.batchId },
-    })).response.status, 503, 'no receipt disclosure while pilot permission is disabled');
+    })).response.status, 503, 'no receipt disclosure while admission is disabled');
 
-    f.gateEnv.CF07_PILOT_ACCESS = 'enabled';
+    f.gateEnv.CF07_PUBLIC_FITNESS_ACCESS = 'enabled';
     const replay = await f.call(uid, '/v1/sync/commit', { body: input });
     assert.equal(replay.response.status, 200);
     assert.equal(replay.body.replayed, true, 'restore historical receipt without recommit');
@@ -173,14 +175,14 @@ void test('pilot revoked after durable D1 CAS suppresses ACK but preserves idemp
 void test('independent Recovery sealing after preflight forbids a new D1 commit', async () => {
   const f = await createCloudKeyHttpFixture([uid]);
   try {
-    enablePilot(f);
+    await enableFitness(f);
     await f.consent(uid);
     assert.equal((await f.call(uid, SYNC)).response.status, 200);
     seedReplica(f);
     const original = f.env.AUTH_GATE;
     let attestations = 0;
     const env = { ...f.env, AUTH_GATE: { fetch: async req => {
-      if (new URL(req.url).pathname === CANDIDATE_PILOT_ATTESTATION_PATH
+      if (new URL(req.url).pathname === PUBLIC_FITNESS_ATTESTATION_PATH
         && ++attestations === 1) {
         f.registry.exec("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1");
       }
@@ -197,10 +199,10 @@ void test('independent Recovery sealing after preflight forbids a new D1 commit'
 });
 
 
-void test('pilot quota refusal before the SQL commit preserves all pending ciphertext and receipts', async () => {
+void test('admission quota refusal before the SQL commit preserves all pending ciphertext and receipts', async () => {
   const f = await createCloudKeyHttpFixture([uid]);
   try {
-    enablePilot(f);
+    await enableFitness(f);
     await f.consent(uid);
     assert.equal((await f.call(uid, SYNC)).response.status, 200);
     seedReplica(f);
@@ -210,7 +212,7 @@ void test('pilot quota refusal before the SQL commit preserves all pending ciphe
     const blocked = await f.call(uid, '/v1/sync/commit', { body: input });
     assert.equal(blocked.response.status, 429);
     assert.deepEqual(blocked.body, { error: 'rate-limited' });
-    assert.equal(count, 2, 'initial AuthGate includes pilot; pre-CAS check remains independently charged');
+    assert.equal(count, 2, 'initial AuthGate includes admission; pre-CAS check remains independently charged');
     assert.equal(f.count('sync_receipts', uid), 0);
     assert.equal(f.count('sync_documents', uid), 0);
     f.gateEnv.API_RATE_LIMITER = { limit: async () => ({ success: true }) };
@@ -221,10 +223,10 @@ void test('pilot quota refusal before the SQL commit preserves all pending ciphe
   } finally { f.close(); }
 });
 
-void test('pilot quota refusal after the SQL commit is not an ACK and cannot trigger an extra recovery loop', async () => {
+void test('admission quota refusal after the SQL commit is not an ACK and cannot trigger an extra recovery loop', async () => {
   const f = await createCloudKeyHttpFixture([uid]);
   try {
-    enablePilot(f);
+    await enableFitness(f);
     await f.consent(uid);
     assert.equal((await f.call(uid, SYNC)).response.status, 200);
     seedReplica(f);
@@ -247,10 +249,10 @@ void test('pilot quota refusal after the SQL commit is not an ACK and cannot tri
   } finally { f.close(); }
 });
 
-void test('pilot quota on initial consent and key release is fail-closed without losing durable state', async () => {
+void test('admission quota on initial consent and key release is fail-closed without losing durable state', async () => {
   const f = await createCloudKeyHttpFixture([uid]);
   try {
-    enablePilot(f);
+    await enableFitness(f);
     let count = 0;
     f.gateEnv.API_RATE_LIMITER = { limit: async () => ({ success: ++count <= 3 }) };
     const limitedConsent = await f.call(uid, '/v1/consent/initial', { body: ACCEPT });
@@ -280,10 +282,10 @@ void test('pilot quota on initial consent and key release is fail-closed without
 });
 
 
-void test('pilot AuthGate budget counts success, replay, and read paths without skipping Recovery', async t => {
+void test('admission AuthGate budget counts success, replay, and read paths without skipping Recovery', async t => {
   const f = await createCloudKeyHttpFixture([uid]);
   try {
-    enablePilot(f);
+    await enableFitness(f);
     await f.consent(uid);
     assert.equal((await f.call(uid, SYNC)).response.status, 200);
     seedReplica(f);
@@ -298,7 +300,7 @@ void test('pilot AuthGate budget counts success, replay, and read paths without 
     const originalRecoverySession = f.recoveryDb.withSession.bind(f.recoveryDb);
     f.gateEnv.API_RATE_LIMITER = {
       limit: async ({ key }) => {
-        assert.match(key, /^sync:[a-f0-9]{64}$/);
+        assert.match(key, /^sync(?:-read)?:[a-f0-9]{64}$/);
         rateChecks += 1;
         return { success: true };
       },
@@ -318,7 +320,7 @@ void test('pilot AuthGate budget counts success, replay, and read paths without 
       recoveryPrimaryOpens = 0;
       const result = await f.call(uid, route, { body });
       assert.equal(result.response.status, 200, label);
-      assert.equal(rateChecks, expectedRate, label + ': initial pilot and session validation share one charged AuthGate call');
+      assert.equal(rateChecks, expectedRate, label + ': initial admission and session validation share one charged AuthGate call');
       assert.equal(recoveryPrimaryOpens, expectedRecovery,
         label + ': every AuthGate check and both D1 response fences read Recovery');
       assert.ok(appPrimaryOpens >= expectedRate + 2,
@@ -347,10 +349,10 @@ void test('pilot AuthGate budget counts success, replay, and read paths without 
 });
 
 
-void test('future pilot gateway budget includes its own admission before private D1 checks', async t => {
+void test('gateway budget includes its own admission before private D1 checks', async t => {
   const f = await createCloudKeyHttpFixture([uid]);
   try {
-    enablePilot(f);
+    await enableFitness(f);
     await f.consent(uid);
     assert.equal((await f.call(uid, SYNC)).response.status, 200);
     seedReplica(f);
@@ -377,8 +379,8 @@ void test('future pilot gateway budget includes its own admission before private
       recoveryPrimary = 0;
       d1ServiceCalls = 0;
       // The public caller's forged recheck header must be stripped and
-      // replaced only after the independent private pilot preflight.
-      const response = await routePilotAdmittedFirstPartyApi(
+      // replaced only after the independent private preflight.
+      const response = await routePublicFitnessFirstPartyApi(
         request(f, route, body, { marker: 'forged' }), gatewayEnv,
       );
       assert.equal(response.status, 200, name);
@@ -406,10 +408,10 @@ void test('future pilot gateway budget includes its own admission before private
 });
 
 
-void test('pilot session A-B-A rejects the old in-flight cookie before CAS', async () => {
+void test('admission session A-B-A rejects the old in-flight cookie before CAS', async () => {
   const f = await createCloudKeyHttpFixture([uid, other]);
   try {
-    enablePilot(f);
+    await enableFitness(f);
     await f.consent(uid);
     assert.equal((await f.call(uid, SYNC)).response.status, 200);
     seedReplica(f);
@@ -420,7 +422,7 @@ void test('pilot session A-B-A rejects the old in-flight cookie before CAS', asy
     const env = {
       ...f.env,
       AUTH_GATE: { fetch: async req => {
-        if (new URL(req.url).pathname === CANDIDATE_PILOT_ATTESTATION_PATH
+        if (new URL(req.url).pathname === PUBLIC_FITNESS_ATTESTATION_PATH
           && ++attestations === 1) {
           f.sqlite.prepare('UPDATE auth_sessions SET revoked_at_ms = ? WHERE uid = ? AND revoked_at_ms IS NULL')
             .run(Date.now(), uid);
@@ -451,18 +453,18 @@ void test('pilot session A-B-A rejects the old in-flight cookie before CAS', asy
   } finally { f.close(); }
 });
 
-void test('combined initial pilot requires an explicit AuthGate witness before any D1 sync write', async () => {
+void test('combined initial admission requires an explicit AuthGate witness before any D1 sync write', async () => {
   const f = await createCloudKeyHttpFixture([uid]);
   try {
-    enablePilot(f);
+    await enableFitness(f);
     await f.consent(uid);
     assert.equal((await f.call(uid, SYNC)).response.status, 200);
     seedReplica(f);
     const original = f.env.AUTH_GATE;
-    let pilotChecks = 0;
+    let rechecksSeen = 0;
     f.env.AUTH_GATE = { fetch: async req => {
       if (new URL(req.url).pathname !== '/__internal/authorize') {
-        pilotChecks += 1;
+        rechecksSeen += 1;
         return original.fetch(req);
       }
       const result = await original.fetch(req);
@@ -473,27 +475,27 @@ void test('combined initial pilot requires an explicit AuthGate witness before a
     const denied = await f.call(uid, '/v1/sync/commit', {
       body: commitBody('batch000000002000'),
     });
-    assert.equal(denied.response.status, 503, 'missing initial pilot witness cannot become a grant');
-    assert.equal(pilotChecks, 0, 'must stop before any independent pre-CAS attestation');
+    assert.equal(denied.response.status, 503, 'missing initial admission witness cannot become a grant');
+    assert.equal(rechecksSeen, 0, 'must stop before any independent pre-CAS attestation');
     assert.equal(f.count('sync_receipts', uid), 0);
     assert.equal(f.count('sync_documents', uid), 0);
   } finally { f.close(); }
 });
 
-void test('initial combined admission denies a revoked pilot without a downstream D1 operation', async () => {
+void test('initial combined admission denies a revoked admission without a downstream D1 operation', async () => {
   const f = await createCloudKeyHttpFixture([uid]);
   try {
-    enablePilot(f);
+    await enableFitness(f);
     await f.consent(uid);
     assert.equal((await f.call(uid, SYNC)).response.status, 200);
     seedReplica(f);
     const original = f.env.AUTH_GATE;
     let rechecks = 0;
     f.env.AUTH_GATE = { fetch: async req => {
-      if (new URL(req.url).pathname === CANDIDATE_PILOT_ATTESTATION_PATH) rechecks += 1;
+      if (new URL(req.url).pathname === PUBLIC_FITNESS_ATTESTATION_PATH) rechecks += 1;
       return original.fetch(req);
     } };
-    f.gateEnv.CF07_PILOT_ACCESS = 'disabled';
+    f.gateEnv.CF07_PUBLIC_FITNESS_ACCESS = 'disabled';
     const denied = await f.call(uid, '/v1/sync/commit', {
       body: commitBody('batch000000002001'),
     });
@@ -509,15 +511,15 @@ void test('combined AuthGate witness remains private, route-scoped and owner-bou
   try {
     await f.consent(uid);
     await f.consent(other);
-    enablePilot(f);
-    const authorize = (owner, route, pilotHeader) => {
+    await enableFitness(f);
+    const authorize = (owner, route, admissionHeader) => {
       const session = f.sessions.get(owner);
       const headers = {
         origin: ORIGIN, 'x-original-method': 'POST',
         'x-original-route': route, cookie: session.cookies,
         'x-csrf-token': session.csrf,
       };
-      if (pilotHeader !== null) headers['x-logbook-private-initial-pilot'] = pilotHeader;
+      if (admissionHeader !== null) headers['x-logbook-private-initial-pilot'] = admissionHeader;
       return f.env.AUTH_GATE.fetch(new Request('https://auth-gate.internal/__internal/authorize', {
         method: 'POST', headers,
       }));
@@ -525,32 +527,32 @@ void test('combined AuthGate witness remains private, route-scoped and owner-bou
     const ordinary = await authorize(uid, '/v1/sync/control', null);
     assert.equal(ordinary.status, 200);
     assert.equal((await ordinary.json()).pilotAdmissionConfirmed, undefined,
-      'ordinary claims must never imply pilot admission');
+      'ordinary claims must never imply admission');
 
-    const combined = await authorize(uid, '/v1/sync/control', 'v1');
+    const combined = await authorize(uid, '/v1/sync/control', PUBLIC_FITNESS_RECHECK_VALUE);
     assert.equal(combined.status, 200);
     const claims = await combined.json();
     assert.equal(claims.uid, uid);
     assert.equal(claims.pilotAdmissionConfirmed, true,
       'the owner-bound proof is issued by AuthGate and not by the API caller');
 
-    assert.equal((await authorize(uid, '/v1/consent/status', 'v1')).status, 403,
-      'identity/rights routes cannot be relabeled as pilot-fitness');
+    assert.equal((await authorize(uid, '/v1/consent/status', PUBLIC_FITNESS_RECHECK_VALUE)).status, 403,
+      'identity/rights routes cannot be relabeled as fitness');
     assert.equal((await authorize(uid, '/v1/sync/control', 'forged')).status, 403,
-      'noncanonical private pilot header fails closed');
-    assert.equal((await authorize(other, '/v1/sync/control', 'v1')).status, 503,
-      'a different authenticated Kinde owner cannot obtain the pilot witness');
+      'noncanonical private admission header fails closed');
+    assert.equal((await authorize(other, '/v1/sync/control', PUBLIC_FITNESS_RECHECK_VALUE)).status, 401,
+      'a different, unenrolled Kinde owner cannot obtain the witness');
 
     f.registry.exec("UPDATE recovery_control SET mode='sealed',generation=3 WHERE singleton=1");
-    assert.equal((await authorize(uid, '/v1/sync/control', 'v1')).status, 503,
+    assert.equal((await authorize(uid, '/v1/sync/control', PUBLIC_FITNESS_RECHECK_VALUE)).status, 503,
       'sealed independent Recovery denies the combined witness');
   } finally { f.close(); }
 });
 
-void test('pilot turned off between initial proof and sync read cannot disclose control data', async () => {
+void test('admission turned off between initial proof and sync read cannot disclose control data', async () => {
   const f = await createCloudKeyHttpFixture([uid]);
   try {
-    enablePilot(f);
+    await enableFitness(f);
     await f.consent(uid);
     const db = Object.create(f.db);
     const originalSession = f.db.withSession.bind(f.db);
@@ -558,7 +560,7 @@ void test('pilot turned off between initial proof and sync read cannot disclose 
     db.withSession = policy => {
       if (!revoked) {
         revoked = true;
-        f.gateEnv.CF07_PILOT_ACCESS = 'disabled';
+        f.gateEnv.CF07_PUBLIC_FITNESS_ACCESS = 'disabled';
       }
       return originalSession(policy);
     };
@@ -567,22 +569,22 @@ void test('pilot turned off between initial proof and sync read cannot disclose 
     });
     assert.equal(revoked, true, 'the revocation happened after the initial AuthGate proof');
     assert.equal(denied.response.status, 503,
-      'the post-read pilot check must deny a stale control snapshot');
+      'the post-read admission check must deny a stale control snapshot');
     assert.ok(!JSON.stringify(denied.body).includes(uid),
       'a failed request must not leak the owner-bound control document');
-    f.gateEnv.CF07_PILOT_ACCESS = 'enabled';
+    f.gateEnv.CF07_PUBLIC_FITNESS_ACCESS = 'enabled';
     assert.equal((await f.call(uid, '/v1/sync/control', { body: {} })).response.status, 200);
   } finally { f.close(); }
 });
 
-void test('pilot attestation aborts private AuthGate proof after disconnect even if service ignores abort', async () => {
+void test('admission attestation aborts private AuthGate proof after disconnect even if service ignores abort', async () => {
   const disconnect = new AbortController();
   let resolveEntered;
   const entered = new Promise(resolve => { resolveEntered = resolve; });
   let calls = 0;
   let privateSignal;
   const env = {
-    API_ORIGIN: ORIGIN,
+    API_ORIGIN: ORIGIN, CF07_PUBLIC_FITNESS_ACCESS: 'enabled',
     AUTH_GATE: {
       fetch: async request => {
         calls++;
@@ -592,7 +594,7 @@ void test('pilot attestation aborts private AuthGate proof after disconnect even
       },
     },
   };
-  const makeProbe = signal => new Request(ORIGIN + CANDIDATE_PILOT_ATTESTATION_PATH, {
+  const makeProbe = signal => new Request(ORIGIN + PUBLIC_FITNESS_ATTESTATION_PATH, {
     method: 'POST',
     headers: { origin: ORIGIN, 'x-original-route': '/v1/sync/control' },
     signal,
@@ -602,7 +604,7 @@ void test('pilot attestation aborts private AuthGate proof after disconnect even
   await entered;
   disconnect.abort();
   const response = await pending;
-  assert.equal(response.status, 503, 'abandoned pilot request cannot grant 204');
+  assert.equal(response.status, 503, 'abandoned request cannot grant 204');
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.equal(privateSignal.aborted, true, 'the private AuthGate request must inherit cancellation');
   assert.ok(Date.now() - start < 3_000, 'must stop before the 10-second AuthGate timeout');
@@ -615,15 +617,15 @@ void test('pilot attestation aborts private AuthGate proof after disconnect even
   assert.equal(calls, 1, 'pre-aborted requests do not start private authorization');
 });
 
-void test('pilot preflight cannot return 204 when client aborts during successful AuthGate response', async () => {
+void test('admission preflight cannot return 204 when client aborts during successful AuthGate response', async () => {
   const disconnect = new AbortController();
   let calls = 0;
-  const response = await api.fetch(new Request(ORIGIN + CANDIDATE_PILOT_ATTESTATION_PATH, {
+  const response = await api.fetch(new Request(ORIGIN + PUBLIC_FITNESS_ATTESTATION_PATH, {
     method: 'POST',
     headers: { origin: ORIGIN, 'x-original-route': '/v1/sync/control' },
     signal: disconnect.signal,
   }), {
-    API_ORIGIN: ORIGIN,
+    API_ORIGIN: ORIGIN, CF07_PUBLIC_FITNESS_ACCESS: 'enabled',
     AUTH_GATE: {
       fetch: async () => {
         calls++;
@@ -634,6 +636,43 @@ void test('pilot preflight cannot return 204 when client aborts during successfu
   });
   assert.equal(response.status, 503, 'disconnect and a 204 response are not a lasting grant');
   assert.equal(calls, 1);
+});
+
+void test('retired owner-only v1 admission is refused by every private boundary', async () => {
+  const f = await createCloudKeyHttpFixture([uid]);
+  try {
+    await enableFitness(f);
+    await f.consent(uid);
+    const control = marker => api.fetch(request(f, '/v1/sync/control', {}, { marker }), f.env);
+    assert.equal((await control(PUBLIC_FITNESS_RECHECK_VALUE)).status, 200);
+    assert.equal((await control('v1')).status, 503);
+
+    const session = f.sessions.get(uid);
+    const headers = { origin: ORIGIN, cookie: session.cookies, 'x-csrf-token': session.csrf,
+      'x-original-method': 'POST', 'x-original-route': '/v1/sync/control' };
+    const retired = '/__internal/pilot-authorize';
+    assert.equal((await api.fetch(new Request(ORIGIN + retired, { method: 'POST', headers }), f.env)).status, 404);
+    const gate = (path, extra = {}) => f.env.AUTH_GATE.fetch(new Request('https://auth-gate.internal' + path,
+      { method: 'POST', headers: { ...headers, ...extra } }));
+    assert.equal((await gate(PUBLIC_FITNESS_ATTESTATION_PATH)).status, 204);
+    assert.equal((await gate(retired)).status, 404);
+    assert.equal((await gate('/__internal/authorize', { 'x-logbook-private-initial-pilot': 'v1' })).status, 403);
+
+    // A leftover setting closes fitness on either Worker, even next to v2
+    // or without a stamp. Rights remain available.
+    const digest = createHash('sha256').update('thelogbook:pilot-owner:v1:' + uid).digest('hex');
+    for (const leftover of [{ CF07_PILOT_ACCESS: 'enabled' }, { CF07_PILOT_OWNER_SHA256: digest }]) {
+      for (const target of [f.gateEnv, f.env]) {
+        Object.assign(target, leftover);
+        for (const marker of [PUBLIC_FITNESS_RECHECK_VALUE, 'v1', null]) assert.equal((await control(marker)).status, 503);
+        assert.equal((await f.call(uid, '/v1/consent/status')).response.status, 200);
+        delete target[Object.keys(leftover)[0]];
+      }
+      const pilotOnly = { ...f.env, ...leftover, CF07_PUBLIC_FITNESS_ACCESS: undefined };
+      assert.equal((await f.call(uid, '/v1/sync/control', { body: {}, env: pilotOnly })).response.status, 503);
+    }
+    assert.equal((await control(null)).status, 200);
+  } finally { f.close(); }
 });
 
 void test('public admission supports distinct verified Kinde owners without pilot digests; mixed rollout and revocation fail closed', async () => {
@@ -661,8 +700,13 @@ void test('public admission supports distinct verified Kinde owners without pilo
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }), gateway);
     };
-    // An older private gate with a valid pilot digest must not attest v2.
-    enablePilot(f, ownerA);
+    // Leftover owner-only settings neither admit anyone nor stand in for v2.
+    Object.assign(f.gateEnv, {
+      CF07_PILOT_ACCESS: 'enabled',
+      CF07_PILOT_OWNER_SHA256: createHash('sha256').update('thelogbook:pilot-owner:v1:' + ownerA).digest('hex'),
+      CF08_IDENTITY_RECOVERY_FENCE: 'enabled', CF06_RECOVERY_GENERATION: '2', RECOVERY_DB: f.recoveryDb,
+    });
+    f.env.CF07_PILOT_ACCESS = 'enabled';
     assert.equal((await through(ownerA, '/v1/consent/initial', ACCEPT)).status, 503);
     assert.deepEqual(seen, [PUBLIC_FITNESS_ATTESTATION_PATH]);
     assert.equal(f.count('health_consent_acceptances', ownerA), 0);

@@ -136,8 +136,8 @@ await test('DOM-free math tests have exactly one Node owner, never the general j
 
 await test('native Node discovery follows nested canonical scripts and rejects lost or duplicate suites', () => {
   const scripts = {
-    'test:pwa:m7': 'node --test tests/cloudflare/first.node.mjs && node scripts/check-cloudflare-config.mjs && npm run test:cf00',
-    'test:cf00': 'node --test tests/cloudflare/second.node.mjs',
+    'test:pwa:m7': 'node --test tests/cloudflare/first.node.mjs && node scripts/check-cloudflare-config.mjs && npm run test:nested',
+    'test:nested': 'node --test tests/cloudflare/second.node.mjs',
   };
   const selected = discoverNativeNodeTests(scripts);
   assert.deepEqual(selected, ['tests/cloudflare/first.node.mjs', 'tests/cloudflare/second.node.mjs']);

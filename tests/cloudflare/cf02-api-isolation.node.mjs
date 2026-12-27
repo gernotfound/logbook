@@ -60,12 +60,12 @@ void test('workflow run inventory is reduced before gh returns data without drop
   }
 });
 
-void test('deployed frontend imports the strict public admission gateway, never pilot-only or synthetic transports', () => {
+void test('deployed frontend imports the strict public admission gateway, never synthetic transports', () => {
   const entrypoint = readFileSync(new URL('../../cloudflare/auth-proxy.mjs', import.meta.url), 'utf8');
   assert.match(entrypoint, /import \{ routePublicFitnessFirstPartyApi \} from '\.\/first-party-api-candidate\.mjs'/);
   assert.match(entrypoint, /const response = await routePublicFitnessFirstPartyApi\(request, \{/);
   assert.match(entrypoint, /\? presentLoginCallbackFailure\(request, response\) : response;/);
-  assert.doesNotMatch(entrypoint, /route(?:Candidate|PilotAdmitted)FirstPartyApi\b/);
+  assert.doesNotMatch(entrypoint, /routeCandidateFirstPartyApi\b/);
 });
 
 void test('public identity-only ingress cannot reach either private admission proof or fitness via forged flags', async () => {

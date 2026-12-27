@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { applyCurrentD1Schema, applyCurrentD1RecoverySchema } from './current-d1-schema.mjs';
-import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import gate, { hashSessionSecret } from '../../cloudflare/auth/session-gate.mjs';
 import apiWorker from './retired-document-api-fixture.mjs';
-import { CANDIDATE_API_ROUTE_PATHS, CANDIDATE_PILOT_ATTESTATION_PATH, PUBLIC_FITNESS_ATTESTATION_PATH, PUBLIC_FITNESS_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../../cloudflare/api-route-policy.mjs';
+import { CANDIDATE_API_ROUTE_PATHS, PUBLIC_FITNESS_ATTESTATION_PATH, PUBLIC_FITNESS_RECHECK_VALUE, candidateApiRoutePolicy, requiresCandidatePilotAdmission } from '../../cloudflare/api-route-policy.mjs';
 import { BODY_LIMIT_BYTES } from '../../cloudflare/api/replica-contracts.mjs';
+import { D1 } from './cloud-key-http-fixture.mjs';
+import { enrollSyntheticKindeOwner, syntheticKindeOwner } from './kinde-enrollment-fixture.mjs';
 
 const ORIGIN = 'https://app.example.invalid';
 const token = Buffer.alloc(32, 7).toString('base64url');
@@ -181,9 +182,9 @@ void test('public status, snapshot and receipt traffic charge separate session b
   } finally { sqlite.close(); }
 });
 
-void test('private pilot attestation binds exactly one verified Kinde owner to Recovery, not browser claims', async () => {
-  const pilotUid = 'k_' + 'p'.repeat(43);
-  const digest = createHash('sha256').update('thelogbook:pilot-owner:v1:' + pilotUid).digest('hex');
+void test('private admission attestation binds only an enrolled Kinde owner to Recovery, not browser claims', async () => {
+  const subject = 'kp_gate_attestation';
+  const pilotUid = await syntheticKindeOwner(subject);
   const { sqlite, env } = await fixture(pilotUid);
   const registry = new DatabaseSync(':memory:');
   applyCurrentD1RecoverySchema(registry);
@@ -201,23 +202,25 @@ void test('private pilot attestation binds exactly one verified Kinde owner to R
       };
     },
   };
-  const path = 'https://auth-gate.internal/__internal/pilot-authorize';
+  const path = 'https://auth-gate.internal' + PUBLIC_FITNESS_ATTESTATION_PATH;
   const ask = (environment, route = '/v1/sync/commit', csrfValue = csrf) =>
     status(environment, { url: path, route, csrfValue });
   try {
     const configured = {
-      ...env, RECOVERY_DB: recoveryDb,
-      CF07_PILOT_ACCESS: 'enabled',
-      CF07_PILOT_OWNER_SHA256: digest,
+      ...env, RECOVERY_DB: recoveryDb, API_RATE_LIMITER: { limit: async () => ({ success: true }) },
+      CF07_PUBLIC_FITNESS_ACCESS: 'enabled',
       CF08_IDENTITY_RECOVERY_FENCE: 'enabled',
       CF06_RECOVERY_GENERATION: '2',
     };
-    assert.equal((await ask(env)).status, 503, 'no pilot config is never an implicit allow');
+    assert.equal((await ask(configured)).status, 401, 'an owner without erasure enrollment is refused');
+    await enrollSyntheticKindeOwner(new D1(sqlite), subject);
+    assert.equal((await ask(env)).status, 503, 'no admission config is never an implicit allow');
     for (const fail of [
-      { ...configured, CF07_PILOT_ACCESS: undefined },
-      { ...configured, CF07_PILOT_ACCESS: 'disabled' },
-      { ...configured, CF07_PILOT_OWNER_SHA256: undefined },
-      { ...configured, CF07_PILOT_OWNER_SHA256: digest.toUpperCase() },
+      { ...configured, CF07_PUBLIC_FITNESS_ACCESS: undefined },
+      { ...configured, CF07_PUBLIC_FITNESS_ACCESS: 'disabled' },
+      { ...configured, CF07_PILOT_ACCESS: 'enabled' },
+      { ...configured, CF07_PILOT_OWNER_SHA256: 'a'.repeat(64) },
+      { ...configured, CF06_RECOVERY_GENERATION: '1' },
       { ...configured, CF08_IDENTITY_RECOVERY_FENCE: undefined },
       { ...configured, CF06_RECOVERY_GENERATION: undefined },
       { ...configured, RECOVERY_DB: undefined },
@@ -227,7 +230,6 @@ void test('private pilot attestation binds exactly one verified Kinde owner to R
       assert.equal(response.status, 503);
       assert.equal('uid' in await response.json(), false);
     }
-    assert.equal((await ask({ ...configured, CF07_PILOT_OWNER_SHA256: '0'.repeat(64) })).status, 403);
     assert.equal((await ask(configured, '/v1/consent/status')).status, 403);
     assert.equal((await ask(configured, '/v1/cloud-key/rights-export')).status, 403);
     assert.equal((await ask(configured, '/v1/account/deletion/start')).status, 403);
@@ -265,8 +267,8 @@ void test('private pilot attestation binds exactly one verified Kinde owner to R
 });
 
 void test('private D1 pilot adapter forwards only scoped session proof and rejects malformed witnesses', async () => {
-  const pilotUid = 'k_' + 'Z'.repeat(43);
-  const digest = createHash('sha256').update('thelogbook:pilot-owner:v1:' + pilotUid).digest('hex');
+  const subject = 'kp_adapter_attestation';
+  const pilotUid = await syntheticKindeOwner(subject);
   const { sqlite, env } = await fixture(pilotUid);
   const registry = new DatabaseSync(':memory:');
   applyCurrentD1RecoverySchema(registry);
@@ -281,11 +283,11 @@ void test('private D1 pilot adapter forwards only scoped session proof and rejec
     },
   };
   const authorized = {
-    ...env, RECOVERY_DB: recoveryDb, CF07_PILOT_ACCESS: 'enabled',
-    CF07_PILOT_OWNER_SHA256: digest, CF08_IDENTITY_RECOVERY_FENCE: 'enabled',
+    ...env, RECOVERY_DB: recoveryDb, API_RATE_LIMITER: { limit: async () => ({ success: true }) }, CF07_PUBLIC_FITNESS_ACCESS: 'enabled',
+    CF08_IDENTITY_RECOVERY_FENCE: 'enabled',
     CF06_RECOVERY_GENERATION: '2',
   };
-  const path = ORIGIN + CANDIDATE_PILOT_ATTESTATION_PATH;
+  const path = ORIGIN + PUBLIC_FITNESS_ATTESTATION_PATH;
   const makeProbe = (route = '/v1/sync/commit', options = {}) => new Request(path, {
     method: 'POST', headers: {
       origin: ORIGIN, 'x-original-route': route,
@@ -293,10 +295,11 @@ void test('private D1 pilot adapter forwards only scoped session proof and rejec
       ...options,
     },
   });
-  const apiEnv = { API_ORIGIN: ORIGIN, AUTH_GATE: {
+  const apiEnv = { API_ORIGIN: ORIGIN, CF07_PUBLIC_FITNESS_ACCESS: 'enabled', AUTH_GATE: {
     fetch: req => gate.fetch(req, authorized),
   } };
   try {
+    await enrollSyntheticKindeOwner(new D1(sqlite), subject);
     assert.equal((await apiWorker.fetch(makeProbe(), apiEnv)).status, 503,
       'a sealed independent registry is not a pilot grant');
     registry.exec("UPDATE recovery_control SET mode='open',generation=2 WHERE singleton=1");
@@ -325,12 +328,12 @@ void test('private D1 pilot adapter forwards only scoped session proof and rejec
       'x-csrf-token': 'wrong',
     }), apiEnv)).status, 403, 'untrusted CSRF must not be rescued by pilot flag');
     assert.equal((await apiWorker.fetch(makeProbe(), {
-      API_ORIGIN: ORIGIN, AUTH_GATE: { fetch: async () => Response.json({
+      API_ORIGIN: ORIGIN, CF07_PUBLIC_FITNESS_ACCESS: 'enabled', AUTH_GATE: { fetch: async () => Response.json({
         uid: pilotUid, authorized: true,
       }) },
     })).status, 503, 'ordinary 200 claims cannot masquerade as 204 attestation');
     assert.equal((await apiWorker.fetch(makeProbe(), {
-      API_ORIGIN: ORIGIN, AUTH_GATE: { fetch: async () => new Response(null, {
+      API_ORIGIN: ORIGIN, CF07_PUBLIC_FITNESS_ACCESS: 'enabled', AUTH_GATE: { fetch: async () => new Response(null, {
         status: 204, headers: { 'set-cookie': 'forged=true', 'cache-control': 'no-store' },
       }) },
     })).status, 503, 'pilot witness cannot install browser authentication');

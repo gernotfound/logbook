@@ -1,34 +1,30 @@
 // Private service-binding preflight for the future narrowly admitted fitness
 // ingress. This path is not a public API and cannot install an auth session.
-import { CANDIDATE_PILOT_ATTESTATION_PATH, CANDIDATE_PILOT_RECHECK_HEADER, CANDIDATE_PILOT_RECHECK_VALUE, PUBLIC_FITNESS_ATTESTATION_PATH, PUBLIC_FITNESS_RECHECK_VALUE, requiresCandidatePilotAdmission } from '../api-route-policy.mjs';
+import { CANDIDATE_PILOT_RECHECK_HEADER, PUBLIC_FITNESS_ATTESTATION_PATH, PUBLIC_FITNESS_RECHECK_VALUE, requiresCandidatePilotAdmission } from '../api-route-policy.mjs';
 import { fetchPrivateAuthGate } from '../auth/private-auth-gate-response.mjs';
 
 const AUTH_GATE = 'https://auth-gate.internal';
 
-function publicAdmissionConfigured(env) {
-  return env?.CF07_PUBLIC_FITNESS_ACCESS === 'enabled'
-    && env.CF07_PILOT_ACCESS === undefined && env.CF07_PILOT_OWNER_SHA256 === undefined;
+// The retired owner-only settings no longer admit anyone. If one is still
+// configured, someone expected a narrower access: deny instead of ignoring it.
+function retiredPilotConfigured(env) {
+  return env?.CF07_PILOT_ACCESS !== undefined || env?.CF07_PILOT_OWNER_SHA256 !== undefined;
 }
 
-// A v2 request must not downgrade to the old owner-only proof, even if a
-// rollout is incomplete. Explicit configuration also fences unstamped calls.
+function publicAdmissionConfigured(env) {
+  return env?.CF07_PUBLIC_FITNESS_ACCESS === 'enabled' && !retiredPilotConfigured(env);
+}
+
+// Any stamp other than v2 is refused, even if a rollout is incomplete.
+// Explicit configuration also fences unstamped calls.
 export function candidateAdmissionMode(request, env, route) {
   if (!requiresCandidatePilotAdmission(route)) return null;
   const stamp = request.headers.get(CANDIDATE_PILOT_RECHECK_HEADER);
-  if (stamp === PUBLIC_FITNESS_RECHECK_VALUE || env?.CF07_PUBLIC_FITNESS_ACCESS !== undefined) {
-    if (!publicAdmissionConfigured(env) || (stamp !== null && stamp !== PUBLIC_FITNESS_RECHECK_VALUE)) {
-      throw new Error('public-admission-unavailable');
-    }
-    return PUBLIC_FITNESS_RECHECK_VALUE;
+  if (stamp === null && env?.CF07_PUBLIC_FITNESS_ACCESS === undefined && !retiredPilotConfigured(env)) return null;
+  if (!publicAdmissionConfigured(env) || (stamp !== null && stamp !== PUBLIC_FITNESS_RECHECK_VALUE)) {
+    throw new Error('public-admission-unavailable');
   }
-  if (stamp !== null && stamp !== CANDIDATE_PILOT_RECHECK_VALUE) throw new Error('pilot-invalid-stamp');
-  return stamp === CANDIDATE_PILOT_RECHECK_VALUE
-    || env?.CF07_PILOT_ACCESS !== undefined || env?.CF07_PILOT_OWNER_SHA256 !== undefined
-    ? CANDIDATE_PILOT_RECHECK_VALUE : null;
-}
-
-function attestationPath(mode) {
-  return mode === PUBLIC_FITNESS_RECHECK_VALUE ? PUBLIC_FITNESS_ATTESTATION_PATH : CANDIDATE_PILOT_ATTESTATION_PATH;
+  return PUBLIC_FITNESS_RECHECK_VALUE;
 }
 
 // Preserve quota denial across private rechecks; it must never become an ACK.
@@ -54,17 +50,16 @@ function pilotHeaders(request, env, route) {
  * repeat the owner/session/Recovery proof at the sensitive operation boundary
  * and before returning an ACK or a key. Legacy private fixture calls without
  * a stamp remain testable while all real fitness ingress is hard-404; an
- * explicitly configured pilot Worker cannot bypass this check even unstamped.
+ * explicitly configured Worker cannot bypass this check even unstamped.
  * No trusted state is inferred from the stamp itself.
  */
 export async function requireCandidatePilotOperation(request, env, route) {
-  const mode = candidateAdmissionMode(request, env, route);
-  if (mode === null) return;
+  if (candidateAdmissionMode(request, env, route) === null) return;
   if (request.signal.aborted || !env?.AUTH_GATE || typeof env.AUTH_GATE.fetch !== 'function') {
     throw new Error('pilot-unavailable');
   }
   const result = await fetchPrivateAuthGate(env.AUTH_GATE,
-    new Request(AUTH_GATE + attestationPath(mode), { method: 'POST', headers: pilotHeaders(request, env, route), signal: request.signal }),
+    new Request(AUTH_GATE + PUBLIC_FITNESS_ATTESTATION_PATH, { method: 'POST', headers: pilotHeaders(request, env, route), signal: request.signal }),
     { allowEmptyPilotAttestation: true });
   if (request.signal.aborted) throw new Error('pilot-denied');
   if (result.status === 429) throw new PilotAdmissionRateLimitedError();
@@ -92,11 +87,8 @@ function denied(status) {
 export async function attestCandidatePilot(request, env) {
   let url;
   try { url = new URL(request.url); } catch { return denied(404); }
-  const publicFitness = url.pathname === PUBLIC_FITNESS_ATTESTATION_PATH;
-  if (!publicFitness && url.pathname !== CANDIDATE_PILOT_ATTESTATION_PATH) return denied(404);
-  if (publicFitness ? !publicAdmissionConfigured(env) : env?.CF07_PUBLIC_FITNESS_ACCESS !== undefined) {
-    return denied(503);
-  }
+  if (url.pathname !== PUBLIC_FITNESS_ATTESTATION_PATH) return denied(404);
+  if (!publicAdmissionConfigured(env)) return denied(503);
   if (request.method !== 'POST') return denied(405);
   if (url.search || url.hash || request.body !== null || request.bodyUsed) return denied(400);
   if (!env?.API_ORIGIN || url.origin !== env.API_ORIGIN
@@ -114,7 +106,7 @@ export async function attestCandidatePilot(request, env) {
   let result;
   try {
     result = await fetchPrivateAuthGate(env.AUTH_GATE,
-      new Request(AUTH_GATE + url.pathname, { method: 'POST', headers, signal: request.signal }),
+      new Request(AUTH_GATE + PUBLIC_FITNESS_ATTESTATION_PATH, { method: 'POST', headers, signal: request.signal }),
       { allowEmptyPilotAttestation: true });
   } catch { return denied(503); }
   // A cancelled preflight must not become a 204 even when AuthGate completes

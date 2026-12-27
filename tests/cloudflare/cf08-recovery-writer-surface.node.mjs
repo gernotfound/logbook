@@ -43,10 +43,10 @@ void test('D1 writer inventory catches unreviewed dynamic SQL and does not confu
     'api/cloud-key-store.mjs': 'INSERT INTO cloud_account_keys; DELETE FROM ' + '$' + '{unsafeDynamicTable}',
   });
   assert.ok(changed.includes('writer-targets-changed:api/cloud-key-store.mjs'));
-  const probe = inspectReviewedWriterSources({
+  // The retired prototype folder no longer has an exemption.
+  assert.deepEqual(inspectReviewedWriterSources({
     'cf00/contract.mjs': "INSERT INTO cf00_control VALUES('synthetic')",
-  });
-  assert.ok(!probe.some(item => item === 'unreviewed-writer:cf00/contract.mjs'));
+  }).filter(item => item === 'unexpected-worker-source-scope'), ['unexpected-worker-source-scope']);
 });
 
 void test('D1 dynamic SQL built from pieces still requires an explicit D1 callsite review', () => {

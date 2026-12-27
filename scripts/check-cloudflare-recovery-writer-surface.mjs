@@ -116,7 +116,7 @@ const REVIEWED_D1_MODULE_BLOBS = Object.freeze({
   'auth/kinde-manual-deletion-http.mjs': [67120902, 1554297337, 2646027857, 1690802770, 333718712],
   'auth/kinde-oauth-flow.mjs': [713285895, 38873035, 3497399217, 2038461185, 2372111764],
   'auth/kinde-principal-provisioner.mjs': [1629562771, 4103668493, 1533239871, 525606720, 2699238818],
-  'auth/session-gate.mjs': [2704530891, 3068081404, 885303763, 2450149274, 1237951081],
+  'auth/session-gate.mjs': [203887303, 2443654579, 4143438708, 4036181901, 3420636986],
   'auth/session-issuer.mjs': [2093458276, 3876154855, 2339938293, 4143927697, 624196898],
   'jobs/health-erasure-worker.mjs': [2187876042, 2521567539, 4042684681, 1641721557, 378394439],
   'jobs/invite-codes-operator.mjs': [2371920260, 1370418957, 3554149858, 729006040, 1094243567],
@@ -180,14 +180,11 @@ export function inspectReviewedWriterSources(sources) {
   const findings = [];
   for (const [file, source] of Object.entries(sources)) {
     if (!/^(?:api|auth|jobs|recovery)\/[^/]+\.(?:mjs|js|ts|mts)$/.test(file)
-      && !/^(?:cf00|sql|http)\/[^/]+\.(?:mjs|js|ts|mts)$/.test(file)
+      && !/^(?:sql|http)\/[^/]+\.(?:mjs|js|ts|mts)$/.test(file)
       && !/^[^/]+\.(?:mjs|js|ts|mts)$/.test(file)) {
       findings.push('unexpected-worker-source-scope');
       continue;
     }
-    // CF-00's contract is a local-only synthetic benchmark, not an
-    // application writer; its Wrangler target is pinned separately below.
-    if (file.startsWith('cf00/')) continue;
     const calls = staticD1CallCounts(source);
     if (!Object.hasOwn(REVIEWED_D1_CALLS, file) && calls.some(count => count > 0)) {
       findings.push('unreviewed-d1-callsite:' + file);
@@ -255,10 +252,6 @@ export function inspectReviewedD1SourceChanges(sources) {
 export function verifyCurrentRecoveryWriterSurface() {
   const root = fileURLToPath(new URL('../cloudflare/', import.meta.url));
   const sources = collectSources(root, root);
-  const probe = JSON.parse(readFileSync(join(root, 'cf00/wrangler.local.jsonc'), 'utf8'));
-  assert.equal(probe.name, 'thelogbook-cf00-local-only');
-  assert.equal(probe.d1_databases?.length, 1);
-  assert.equal(probe.d1_databases[0].database_id, '00000000-0000-4000-8000-000000000001');
   const findings = [...inspectReviewedWriterSources(sources), ...inspectReviewedD1SourceChanges(sources)];
   assert.deepEqual(findings, [], 'Cloudflare D1 SQL writer surface changed: review required');
   return {
