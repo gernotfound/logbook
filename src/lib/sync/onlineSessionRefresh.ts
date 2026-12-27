@@ -37,10 +37,10 @@ type OnlineArchivePrepareTransport = OnlineSessionTransport & OnlineSessionRefre
     protocolStatus?: (query: { expectedRecoveryGeneration: number }, csrfToken: string) => Promise<unknown>;
 };
 type PrepareOnlineFitnessArchiveOptions = {
-    /** Ordinary save of an already opened diary: reuse the verified local
-     * archive when session, consent, Recovery, head revision and receipts
-     * still match. Opening, import, export and unresolved intents keep the
-     * complete scan. */
+    /** Save, or return to the foreground, of an already opened diary: reuse
+     * the verified local archive when session, consent, Recovery, head revision
+     * and receipts still match. Opening, import, export and unresolved intents
+     * keep the complete scan. */
     reuseVerifiedArchive?: boolean;
 };
 

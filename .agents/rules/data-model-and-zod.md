@@ -16,7 +16,7 @@
 | **Shard mensili** | `documentProjection.ts` | `history_months/{YYYY-MM}` e `nutrition_months/{YYYY-MM}` |
 | **Application/local-only** | envelope/store | `pendingConflicts` è parte di `UserData` e del recovery locale/backup, ma non è una chiave del root remoto |
 
-I campi business root e le entità mensili sono contenuti dentro `_sealed`: i boundary trusted verificano envelope cifrato, owner, consenso e coordinate causali pubbliche, ma **non possono ispezionare gli attributi business**. Zod, integrità e semantic merge agiscono dopo l'apertura autenticata AEAD nel client. La lista descrive contenuti business logici, non chiavi top-level in chiaro.
+I campi business root e le entità mensili sono contenuti dentro `_sealed`: i boundary trusted verificano envelope cifrato, owner, consenso e coordinate causali pubbliche, ma **non possono ispezionare gli attributi business**. Zod, integrità e unione dei salvataggi agiscono dopo l'apertura autenticata AEAD nel client. La lista descrive contenuti business logici, non chiavi top-level in chiaro.
 
 `library` e `customFoods` sono campi correnti del modello applicativo: in memoria contengono le liste effettive (catalogo globale, custom e override). `projectDocuments` separa custom e differenze prima della write root; `applyRemoteDocuments` ricostruisce le liste alla lettura. Questo adattamento è parte dei salvataggi correnti, non una migrazione di dati pre-lancio, e non va ritirato.
 
