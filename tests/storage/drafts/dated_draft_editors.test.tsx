@@ -10,8 +10,7 @@ import { invalidateSession, storageOwner } from '../../../src/lib/sync/session';
 import { deviceKey, protectedDeviceKey } from '../../../src/lib/sync/deviceStorage';
 import { localStorageMock } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
-import { readFencedDatedDraftImage, writeFencedDatedDraft } from '../../../src/lib/sync/datedDraftEpoch';
-import { readDatedWriterEvidence } from '../../../src/lib/sync/datedDraftWriterIntent';
+import { readDatedDraft, writeDatedDraft } from '../../../src/lib/sync/datedDraftStorage';
 import { draftRegistry } from '../../../src/lib/utils/draftRegistry';
 import type { DataSubTab, SyncResult } from '../../../src/types';
 import { useLocalStorage } from '../../../src/hooks/useLocalStorage';
@@ -36,7 +35,7 @@ it('merges a partial stored draft with the latest remote source fields', async (
     });
     await prepareUnlockedTestArchive(owner);
     const name = 'draft:measurement:2026-09-10';
-    const draftImage = writeFencedDatedDraft(name, owner, { weight: '75' });
+    const draftImage = writeDatedDraft(name, owner, { weight: '75' });
     const ciphertext = localStorage.getItem(protectedDeviceKey(name, owner));
     expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
@@ -52,7 +51,7 @@ it('merges a partial stored draft with the latest remote source fields', async (
 
     expect(hook.result.current.weight).toBe('75');
     expect(hook.result.current.waist).toBe('81');
-    expect(readFencedDatedDraftImage(name, owner).raw).toBe(draftImage);
+    expect(readDatedDraft(name, owner).raw).toBe(draftImage);
     expect(localStorage.getItem(protectedDeviceKey(name, owner))).toBe(ciphertext);
 });
 
@@ -92,7 +91,7 @@ it('keeps edited measurements across remote hydration, remount and date navigati
     expect(localStorage.getItem(deviceKey(secondName, owner))).toBeNull();
     const reopened = renderHook(() => useNutritionMeasurements('2026-09-11'));
     expect(reopened.result.current.weight).toBe('76');
-    expect(readFencedDatedDraftImage(secondName, owner).values?.weight).toBe('76');
+    expect(readDatedDraft(secondName, owner).values?.weight).toBe('76');
     expect(localStorage.getItem(protectedDeviceKey(firstName, owner))).toBe(firstSealed);
     expect(localStorage.getItem(protectedDeviceKey(secondName, owner))).toBe(secondSealed);
     reopened.unmount();
@@ -133,7 +132,7 @@ it('rolls the implicit day at local midnight while preserving yesterday drafts',
     const ciphertext = localStorage.getItem(protectedDeviceKey(name, owner));
     expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
-    expect(readFencedDatedDraftImage(name, owner).values?.sleepHours).toBe('07:30');
+    expect(readDatedDraft(name, owner).values?.sleepHours).toBe('07:30');
     expect(localStorage.getItem(protectedDeviceKey(name, owner))).toBe(ciphertext);
 });
 it('preserves a dirty sleep form when an unrelated meal is received', async () => {
@@ -144,7 +143,7 @@ it('preserves a dirty sleep form when an unrelated meal is received', async () =
     act(() => hook.result.current.setSleepHours('07:30'));
     act(() => useAppStore.setState({ userData: data({ [hook.result.current.selectedDate]: day(hook.result.current.selectedDate, { sleepHours: '08:00', kcal: 2000 }) }) }));
     expect(hook.result.current.sleepHours).toBe('07:30');
-    expect(readFencedDatedDraftImage(name, owner).values?.sleepHours).toBe('07:30');
+    expect(readDatedDraft(name, owner).values?.sleepHours).toBe('07:30');
     expect(localStorage.getItem(protectedDeviceKey(name, owner))).toMatch(/^tlb-sealed:v1:/);
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
     hook.unmount();
@@ -203,30 +202,26 @@ it('stays in the measurement editor when draft cancellation fails and navigates 
     expect(view.container.querySelector('#data-panel-measurements')).not.toBeNull();
     const weight = view.container.querySelector('#measure-weight') as HTMLInputElement;
     fireEvent.change(weight, { target: { value: '79' } });
-    expect(readFencedDatedDraftImage(name, owner).values?.weight).toBe('79');
+    expect(readDatedDraft(name, owner).values?.weight).toBe('79');
     const before = localStorage.getItem(protectedDeviceKey(name, owner));
     expect(before).toMatch(/^tlb-sealed:v1:/);
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
 
-    const originalSetItem = vi.mocked(localStorage.setItem).getMockImplementation()!;
-    vi.mocked(localStorage.setItem).mockImplementation((key, value) => {
-        if (key === protectedDeviceKey(name, owner)) throw new Error('quota');
-        originalSetItem(key, value);
+    const originalRemoveItem = vi.mocked(localStorage.removeItem).getMockImplementation()!;
+    vi.mocked(localStorage.removeItem).mockImplementation(key => {
+        if (key === protectedDeviceKey(name, owner)) throw new Error('storage unavailable');
+        originalRemoveItem(key);
     });
     fireEvent.click(screen.getByRole('button', { name: 'Annulla' }));
     expect(view.container.querySelector('#data-panel-measurements')).not.toBeNull();
     expect(view.container.querySelector('#data-panel-history')).toBeNull();
-    expect(readFencedDatedDraftImage(name, owner).values?.weight).toBe('79');
+    expect(readDatedDraft(name, owner).values?.weight).toBe('79');
     expect(localStorage.getItem(protectedDeviceKey(name, owner))).toBe(before);
 
-    vi.mocked(localStorage.setItem).mockImplementation(originalSetItem);
+    vi.mocked(localStorage.removeItem).mockImplementation(originalRemoveItem);
     fireEvent.click(screen.getByRole('button', { name: 'Annulla' }));
     expect(view.container.querySelector('#data-panel-history')).not.toBeNull();
-    expect(readFencedDatedDraftImage(name, owner).values).toBeNull();
-    const cleared = localStorage.getItem(protectedDeviceKey(name, owner));
-    expect(cleared).toMatch(/^tlb-sealed:v1:/);
-    expect(cleared).not.toBe(before);
-    expect(readFencedDatedDraftImage(name, owner).raw).toContain('"values":null');
+    expect(localStorage.getItem(protectedDeviceKey(name, owner))).toBeNull();
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
     view.unmount();
 });
@@ -253,18 +248,15 @@ it('rejects invalid and nonfinite numbers without saving or deleting the draft',
     const sealedKey = protectedDeviceKey(name, owner);
     for (const value of ['Infinity', '75kg', '-1']) {
         act(() => hook.result.current.setWeight(value));
-        const before = readFencedDatedDraftImage(name, owner);
-        const evidence = readDatedWriterEvidence(owner, name);
+        const before = readDatedDraft(name, owner);
         const ciphertext = localStorage.getItem(sealedKey);
         expect(ciphertext).toMatch(/^tlb-sealed:v1:/);
         expect(localStorage.getItem(key)).toBeNull();
         expect(before.values?.weight).toBe(value);
-        expect(evidence.some(writer => writer.values.weight === value)).toBe(true);
 
         await act(async () => { await hook.result.current.calculateAndSave(); });
         expect(hook.result.current.weight).toBe(value);
-        expect(readFencedDatedDraftImage(name, owner)).toEqual(before);
-        expect(readDatedWriterEvidence(owner, name)).toEqual(evidence);
+        expect(readDatedDraft(name, owner)).toEqual(before);
         expect(localStorage.getItem(sealedKey)).toBe(ciphertext);
         expect(localStorage.getItem(key)).toBeNull();
     }
@@ -272,7 +264,7 @@ it('rejects invalid and nonfinite numbers without saving or deleting the draft',
     hook.unmount();
     const reopened = renderHook(() => useNutritionMeasurements('2026-09-11'));
     expect(reopened.result.current.weight).toBe('-1');
-    expect(readFencedDatedDraftImage(name, owner).values?.weight).toBe('-1');
+    expect(readDatedDraft(name, owner).values?.weight).toBe('-1');
     reopened.unmount();
 });
 it('clears the matching measurement draft after deletion without touching the rest of the day', async () => {
@@ -289,17 +281,12 @@ it('clears the matching measurement draft after deletion without touching the re
     act(() => hook.result.current.setWaist('84'));
     const before = localStorage.getItem(protectedDeviceKey(name, owner));
     expect(before).toMatch(/^tlb-sealed:v1:/);
-    expect(readFencedDatedDraftImage(name, owner).values?.waist).toBe('84');
+    expect(readDatedDraft(name, owner).values?.waist).toBe('84');
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
 
     await act(async () => { await hook.result.current.handleDeleteMeasurement('2026-09-11'); });
 
-    const deletedDraft = readFencedDatedDraftImage(name, owner);
-    expect(deletedDraft.values).toBeNull();
-    expect(deletedDraft.raw).toContain('"values":null');
-    const tombstone = localStorage.getItem(protectedDeviceKey(name, owner));
-    expect(tombstone).toMatch(/^tlb-sealed:v1:/);
-    expect(tombstone).not.toBe(before);
+    expect(localStorage.getItem(protectedDeviceKey(name, owner))).toBeNull();
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
     const persisted = useAppStore.getState().userData?.nutrition?.['2026-09-11'];
     expect(persisted?.weight).toBeUndefined();
@@ -334,7 +321,7 @@ it('retains a newer edit and rejects double submission while a save is pending',
     act(() => hook.result.current.setWeight('76'));
     await act(async () => { finish(); await first; });
     expect(dispatch).toHaveBeenCalledTimes(1); expect(hook.result.current.weight).toBe('76');
-    expect(readFencedDatedDraftImage(name, owner).values?.weight).toBe('76');
+    expect(readDatedDraft(name, owner).values?.weight).toBe('76');
     expect(localStorage.getItem(protectedDeviceKey(name, owner))).toMatch(/^tlb-sealed:v1:/);
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
     hook.unmount();
@@ -355,8 +342,7 @@ it('records optional US Navy provenance without manual BF entry', async () => {
         date: '2026-09-11',
         patch: expect.objectContaining({ bf: undefined, bfProvenance: undefined }),
     }));
-    expect(readFencedDatedDraftImage(weightOnlyName, owner).raw).toContain('"values":null');
-    expect(localStorage.getItem(protectedDeviceKey(weightOnlyName, owner))).toMatch(/^tlb-sealed:v1:/);
+    expect(localStorage.getItem(protectedDeviceKey(weightOnlyName, owner))).toBeNull();
     expect(localStorage.getItem(deviceKey(weightOnlyName, owner))).toBeNull();
     weightOnly.unmount();
 
@@ -378,8 +364,7 @@ it('records optional US Navy provenance without manual BF entry', async () => {
             }),
         }),
     }));
-    expect(readFencedDatedDraftImage(derivedName, owner).raw).toContain('"values":null');
-    expect(localStorage.getItem(protectedDeviceKey(derivedName, owner))).toMatch(/^tlb-sealed:v1:/);
+    expect(localStorage.getItem(protectedDeviceKey(derivedName, owner))).toBeNull();
     expect(localStorage.getItem(deviceKey(derivedName, owner))).toBeNull();
     derived.unmount();
 });

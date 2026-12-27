@@ -11,10 +11,12 @@ import { isVaultUnlocked } from '../../../src/lib/sync/secureArchiveSession';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
 import { captureActivitySteps } from '../../../src/lib/activity';
 import { requiredUpdateRecoveryRegistry } from '../../../src/lib/sync/requiredUpdateRecovery';
-import { registerKindeCandidateFitnessRealmTestSetup, uid, owner, expected, datedWitnessKeys, browser } from './kindeCandidateFitnessRealmFixture';
+import { registerKindeCandidateFitnessRealmTestSetup, uid, owner, expected, browser } from './kindeCandidateFitnessRealmFixture';
 
 let online: boolean;
 registerKindeCandidateFitnessRealmTestSetup(catalogSource, () => online, () => { online = true; });
+
+const cardioSlot = (date: string) => protectedDeviceKey('draft:activity-cardio:' + date, owner);
 
 describe('Kinde fitness realm: cardio and steps recovery', () => {
     it('recovers a Kinde cardio draft and saves it without replacing steps or sleep', async () => {
@@ -31,7 +33,7 @@ describe('Kinde fitness realm: cardio and steps recovery', () => {
                 const draft = await first.openCardioDraft(date, null);
                 draft.write({ ...draft.initial.values, modality: 'bike', durationMinutes: '35',
                     intensity: 'moderate', distanceKm: '8,2', notes: 'Sessione fixture' });
-                expect(datedWitnessKeys()).toHaveLength(1);
+                expect(localStorage.getItem(cardioSlot(date))).toMatch(/^tlb-sealed:v1:/);
             } finally { first.close(); }
             const reopened = await openKindeOnlineFitnessRealm({ ...browser(fixture), expected });
             try {
@@ -45,7 +47,7 @@ describe('Kinde fitness realm: cardio and steps recovery', () => {
                     cardioSessions: [{ modality: 'bike', durationMinutes: 35, intensity: 'moderate', distanceKm: 8.2 }],
                 });
                 expect(fixture.count('online_sync_receipts', uid)).toBe(2);
-                expect(datedWitnessKeys()).toEqual([]);
+                expect(localStorage.getItem(cardioSlot(date))).toBeNull();
             } finally { reopened.close(); }
         } finally { fixture.close(); }
     });
@@ -67,7 +69,7 @@ describe('Kinde fitness realm: cardio and steps recovery', () => {
                 await expect(first.saveCardioDraft(draft)).resolves.toMatchObject({
                     outcome: { kind: 'cloud-acknowledged' }, draftCleared: true,
                 });
-                expect(datedWitnessKeys()).toEqual([]);
+                expect(localStorage.getItem(cardioSlot(date))).toBeNull();
                 await expect(first.submit({ type: 'cardio-session.delete', date, sessionId: original.id, expected: original }))
                     .rejects.toThrow();
                 expect(fixture.count('online_sync_receipts', uid)).toBe(3);
@@ -76,7 +78,7 @@ describe('Kinde fitness realm: cardio and steps recovery', () => {
         } finally { fixture.close(); }
     });
 
-    it('recovers the separately witnessed steps draft and acknowledges only the selected day', async () => {
+    it('recovers the steps draft and acknowledges only the selected day', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         const date = '2026-10-12';
         const slot = protectedDeviceKey('draft:activity-steps:' + date, owner);
@@ -88,15 +90,10 @@ describe('Kinde fitness realm: cardio and steps recovery', () => {
                 await first.submit({ type: 'nutrition-day.patch', date, patch: { sleepHours: '07:00' } });
                 const draft = await first.openStepsDraft(date);
                 draft.write('8124');
-                const [key] = datedWitnessKeys();
                 const initialDraft = localStorage.getItem(slot);
-                const witness = localStorage.getItem(key);
                 expect(initialDraft).toMatch(/^tlb-sealed:v1:/);
-                expect(witness).toMatch(/^tlb-sealed:v1:/);
-                expect(witness).not.toBe(initialDraft);
                 requiredUpdateRecoveryRegistry.captureAll();
                 expect(localStorage.getItem(slot)).toBe(initialDraft);
-                expect(localStorage.getItem(key)).toBe(witness);
             } finally { first.close(); }
             const reopened = await openKindeOnlineFitnessRealm({ ...browser(fixture), expected });
             try {
@@ -107,8 +104,7 @@ describe('Kinde fitness realm: cardio and steps recovery', () => {
                 });
                 expect(reopened.snapshot()?.data.nutrition?.[date]).toMatchObject({ steps: 8124, sleepHours: '07:00' });
                 expect(fixture.count('online_sync_receipts', uid)).toBe(2);
-                expect(datedWitnessKeys()).toEqual([]);
-                expect(localStorage.getItem(slot)).toMatch(/^tlb-sealed:v1:/);
+                expect(localStorage.getItem(slot)).toBeNull();
                 expect(isVaultUnlocked(owner)).toBe(false);
             } finally { reopened.close(); }
         } finally { fixture.close(); }
@@ -130,7 +126,7 @@ describe('Kinde fitness realm: cardio and steps recovery', () => {
                 await expect(first.saveStepsDraft(draft)).resolves.toMatchObject({
                     outcome: { kind: 'cloud-acknowledged' }, draftCleared: true,
                 });
-                expect(datedWitnessKeys()).toEqual([]);
+                expect(localStorage.getItem(protectedDeviceKey('draft:activity-steps:' + date, owner))).toBeNull();
                 await expect(first.submit({ type: 'activity-steps.clear', date, expected: oldSteps }))
                     .rejects.toThrow();
                 expect(fixture.count('online_sync_receipts', uid)).toBe(2);

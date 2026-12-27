@@ -140,18 +140,18 @@ describe('failed domain result preserves user edits', () => {
         const sleepKey = protectedDeviceKey('draft:sleep:' + DAY, owner);
         const beforeSleep = localStorage.getItem(sleepKey);
         expect(beforeSleep).toMatch(/^tlb-sealed:v1:/);
-        const originalSetItem = vi.mocked(localStorage.setItem).getMockImplementation()!;
-        vi.mocked(localStorage.setItem).mockImplementation((key, value) => {
-            if (key === sleepKey) throw new Error('quota');
-            originalSetItem(key, value);
+        const originalRemoveItem = vi.mocked(localStorage.removeItem).getMockImplementation()!;
+        vi.mocked(localStorage.removeItem).mockImplementation(key => {
+            if (key === sleepKey) throw new Error('storage unavailable');
+            originalRemoveItem(key);
         });
         act(() => { expect(sleep.result.current.cancelEdit()).toBe(false); });
         expect(sleep.result.current.editingDate).toBe(DAY);
         expect(localStorage.getItem(sleepKey)).toBe(beforeSleep);
-        vi.mocked(localStorage.setItem).mockImplementation(originalSetItem);
+        vi.mocked(localStorage.removeItem).mockImplementation(originalRemoveItem);
         act(() => { expect(sleep.result.current.cancelEdit()).toBe(true); });
         expect(sleep.result.current.editingDate).toBeNull();
-        expect(readDeviceValueStrict('draft:sleep:' + DAY, owner)).toContain('"values":null');
+        expect(readDeviceValueStrict('draft:sleep:' + DAY, owner)).toBeNull();
 
     });
 
@@ -166,19 +166,19 @@ describe('failed domain result preserves user edits', () => {
         const before = localStorage.getItem(cardioKey);
         expect(before).toMatch(/^tlb-sealed:v1:/);
 
-        const originalSetItem = vi.mocked(localStorage.setItem).getMockImplementation()!;
-        vi.mocked(localStorage.setItem).mockImplementation((key, value) => {
-            if (key === cardioKey) throw new Error('quota');
-            originalSetItem(key, value);
+        const originalRemoveItem = vi.mocked(localStorage.removeItem).getMockImplementation()!;
+        vi.mocked(localStorage.removeItem).mockImplementation(key => {
+            if (key === cardioKey) throw new Error('storage unavailable');
+            originalRemoveItem(key);
         });
         act(() => { expect(activity.result.current.cancelCardio()).toBe(false); });
         expect(activity.result.current.editingCardioId).toBe('/new');
         expect(localStorage.getItem(cardioKey)).toBe(before);
 
-        vi.mocked(localStorage.setItem).mockImplementation(originalSetItem);
+        vi.mocked(localStorage.removeItem).mockImplementation(originalRemoveItem);
         act(() => { expect(activity.result.current.cancelCardio()).toBe(true); });
         expect(activity.result.current.editingCardioId).toBeNull();
-        expect(readDeviceValueStrict(name, owner)).toContain('"values":null');
+        expect(readDeviceValueStrict(name, owner)).toBeNull();
     });
 
     it('preserves and clears the encrypted edit draft for a cardio record with an underscore ID', () => {
@@ -206,7 +206,7 @@ describe('failed domain result preserves user edits', () => {
         expect(readDeviceValueStrict(name, owner)).toContain('Nuove note cardio');
         expect(localStorage.getItem(protectedDeviceKey(name, owner))).toMatch(/^tlb-sealed:v1:/);
         act(() => { expect(activity.result.current.cancelCardio()).toBe(true); });
-        expect(readDeviceValueStrict(name, owner)).toContain('"values":null');
+        expect(readDeviceValueStrict(name, owner)).toBeNull();
     });
 
 });

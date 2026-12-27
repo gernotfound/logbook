@@ -21,7 +21,7 @@ export type KindeDraftWriteGuard = (current: KindeDraftCommitBasis | undefined, 
 export type KindeDraftScope = { owner: string; revision: number; permitted: () => boolean;
     resolveAttempt: ResolveOnlineDraftAttempt; verifyDraftView: () => Promise<void> };
 
-/** A dated record and all its writer witnesses remain under the same editor lock. */
+/** The dated record stays under the same editor lock. */
 export async function recoverOnlineDatedDraft(name: string, draft: {
     current: () => Record<string, string> | null; replace: (values: Record<string, string>) => void; clear: () => void;
 }, resolveAttempt: ResolveOnlineDraftAttempt) {

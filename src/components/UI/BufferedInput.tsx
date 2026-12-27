@@ -1,18 +1,12 @@
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { draftRegistry } from '../../lib/utils/draftRegistry';
 import { captureSession, isCurrentSession } from '../../lib/sync/session';
-import { assertBufferedDraftUnchanged, readBufferedDraftSnapshot, writeBufferedDraft } from '../../lib/sync/bufferedDraftEpoch';
+import { readDeviceValueStrict, writeDeviceValue } from '../../lib/sync/deviceStorage';
 import { requiredUpdateRecoveryRegistry } from '../../lib/sync/requiredUpdateRecovery';
 import { useAppStore } from '../../store/useAppStore';
 import { BufferedWorkoutScope, DurableWorkoutEditScope } from './bufferedWorkoutScope';
-import {
-    BufferedWriterConsumedError, clearBufferedWriterIntent, createBufferedWriterIntentName,
-    readBufferedWriterEvidence, writeBufferedWriterIntent,
-} from '../../lib/sync/bufferedDraftWriterIntent';
-import type { BufferedWriterEvidence } from '../../lib/sync/bufferedDraftWriterIntent';
-import { traceWriterLineage, writerParentReference } from '../../lib/sync/writerLineage';
 
- interface BufferedInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> {
+interface BufferedInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> {
     /** Business recovery identity, distinct from the label/DOM ID when editors share a target. */
     recoveryId?: string;
     value: string | number | undefined;
@@ -37,10 +31,6 @@ function normalizeInputValue(value: string, type?: string, inputMode?: string) {
     return type === 'number' || inputMode === 'decimal' ? value.replace(',', '.') : value;
 }
 
-function readRecoveryStrict(key: string | null, owner: string) {
-    return key ? readBufferedDraftSnapshot(key, owner) : { value: null, raw: null };
-}
-
 function blockBufferedPersistence(error: unknown): void {
     console.error('Persistenza bozza bufferizzata non disponibile:', error);
     useAppStore.setState({
@@ -55,9 +45,6 @@ type InitialBufferedRecovery = {
     session: ReturnType<typeof captureSession> | null;
     key: string | null;
     recovered: string | null;
-    observedRaw: string | null;
-    sourceIntent: BufferedWriterEvidence | null;
-    sourceLineage: BufferedWriterEvidence[];
     error: unknown | null;
 };
 
@@ -69,46 +56,15 @@ function createInitialRecovery(
     const key = recoveryName(kind, id, workoutId);
     try {
         const session = captureSession();
-        const snapshot = readRecoveryStrict(key, session.owner);
-        const intents = key ? readBufferedWriterEvidence(session.owner, key) : [];
-        const lineage = traceWriterLineage(intents);
-        if (lineage.length && lineage[lineage.length - 1].value !== snapshot.value) {
-            throw new Error('Bozze concorrenti non riconciliabili: originali conservati per esportazione.');
-        }
-        return {
-            session, key, recovered: snapshot.value, observedRaw: snapshot.raw,
-            sourceIntent: lineage.at(-1) ?? null, sourceLineage: lineage, error: null,
-        };
+        return { session, key, recovered: key ? readDeviceValueStrict(key, session.owner) : null, error: null };
     } catch (error) {
-        return { session: null, key, recovered: null, observedRaw: null, sourceIntent: null, sourceLineage: [], error };
+        return { session: null, key, recovered: null, error };
     }
 }
 
-function assertBufferedWitnessesUnchanged(
-    key: string | null,
-    session: ReturnType<typeof captureSession> | null,
-    sourceLineage: readonly BufferedWriterEvidence[],
-    writerName: string | null,
-    writerRaw: string | null,
-): void {
-    if (!key || !session) throw new Error('Testimonianze della bozza non verificabili.');
-    // A partially persisted private writer cannot prove ownership of a later
-    // business commit, even when the shared draft image remains unchanged.
-    if ((writerName === null) !== (writerRaw === null)) {
-        throw new Error('Testimonianza privata incompleta: originale preservato.');
-    }
-    const present = traceWriterLineage(readBufferedWriterEvidence(session.owner, key));
-    const expected = [...sourceLineage,
-        ...(writerName && writerRaw ? [{ name: writerName, raw: writerRaw }] : [])];
-    if (present.length !== expected.length
-        || present.some(entry => !expected.some(item =>
-            entry.name === item.name && entry.raw === item.raw))) {
-        throw new Error('Testimonianze concorrenti: modifica locale non pubblicabile.');
-    }
-}
-
-// Both field types must enforce the same owner, consent, writer-lineage and
-// recovery-acknowledgement invariants. Only their normalization/UI differs.
+// Both field types enforce the same owner, consent, workout and recovery
+// rules. Only their normalization/UI differs. There is one copy per field:
+// with two tabs open the last edit wins, and neither tab is ever blocked.
 function useBufferedEditorDraft(
     kind: 'input' | 'textarea',
     recoveryIdentity: string | undefined,
@@ -123,35 +79,30 @@ function useBufferedEditorDraft(
     const recoveryKey = useRef(initialRecovery.key);
     const isDirty = useRef(initialRecovery.recovered !== null);
     // Recovered text may still need a parent commit, but it is already
-    // durable: only a new keystroke requires another encrypted witness.
+    // durable: only a new keystroke requires another encrypted write.
     const needsDeviceWrite = useRef(false);
     const editSession = useRef(initialRecovery.session);
     const isFocused = useRef(false);
     const latestLocalValue = useRef(initialValue);
     const recoveryValue = useRef<string | null>(initialRecovery.recovered);
-    const observedRaw = useRef<string | null>(initialRecovery.observedRaw);
-    const writerIntentName = useRef<string | null>(null);
-    const writerIntentRaw = useRef<string | null>(null);
-    const sourceIntent = useRef(initialRecovery.sourceIntent);
-    const sourceLineage = useRef(initialRecovery.sourceLineage);
+    // A draft typed in this editor is its to commit; one only found at mount
+    // may still be edited, committed or cleared by the tab that typed it.
+    const typedHere = useRef(false);
 
     useEffect(() => {
         if (initialRecovery.error) blockBufferedPersistence(initialRecovery.error);
     }, [initialRecovery.error]);
 
     const onChangeRef = useRef(onChange);
+    const valueRef = useRef(value);
     const normalizeRef = useRef(normalizeValue);
 
     useLayoutEffect(() => {
         latestLocalValue.current = localValue;
         onChangeRef.current = onChange;
+        valueRef.current = value;
         normalizeRef.current = normalizeValue;
     });
-
-    const assertIndependentWitnesses = useCallback(() => {
-        assertBufferedWitnessesUnchanged(recoveryKey.current, editSession.current,
-            sourceLineage.current, writerIntentName.current, writerIntentRaw.current);
-    }, []);
 
     const persistRecovery = useCallback(() => {
         if (!isDirty.current) return;
@@ -167,42 +118,14 @@ function useBufferedEditorDraft(
             throw new Error('Persistenza delle bozze del workout bloccata.');
         }
         if (!needsDeviceWrite.current) {
-            // Read-only captures still authenticate the source generation and
-            // observed image. A consent change must block reload, not be
-            // mistaken for an already-secured current draft.
-            assertBufferedDraftUnchanged(key, session.owner, observedRaw.current);
-            assertIndependentWitnesses();
+            // Already durable: only prove that the copy can still be read.
+            readDeviceValueStrict(key, session.owner);
             return;
         }
-        // Every editor has its own device key: preserve input synchronously
-        // before the shared canonical key can lose a truly simultaneous race.
-        writerIntentName.current ??= createBufferedWriterIntentName();
-        try {
-            writerIntentRaw.current = writeBufferedWriterIntent(
-                writerIntentName.current, session.owner, key, raw,
-                writerIntentRaw.current,
-                writerIntentRaw.current === null ? writerParentReference(sourceIntent.current) : undefined,
-            );
-        } catch (error) {
-            // Another editor can durably acknowledge and consume a source
-            // witness while its original editor remains mounted. Never
-            // reuse that consumed key or overwrite a different writer.
-            // Preserve this new input under a fresh independent key first;
-            // the subsequent canonical preflight still rejects stale state.
-            if (!(error instanceof BufferedWriterConsumedError)) throw error;
-            const fresh = createBufferedWriterIntentName();
-            const written = writeBufferedWriterIntent(
-                fresh, session.owner, key, raw, null,
-            );
-            writerIntentName.current = fresh;
-            writerIntentRaw.current = written;
-        }
-        observedRaw.current = writeBufferedDraft(
-            key, session.owner, raw, observedRaw.current,
-        );
+        writeDeviceValue(key, raw, session.owner);
         recoveryValue.current = raw;
         needsDeviceWrite.current = false;
-    }, [workoutId, assertIndependentWitnesses]);
+    }, [workoutId]);
 
     // Sync from external value if not focused or dirty. A recovered value remains
     // visible until its parent confirms the same value, then its recovery key is cleared.
@@ -216,26 +139,10 @@ function useBufferedEditorDraft(
                     if (!isCurrentSession(session) || !isCurrentWorkoutScope(workoutId)) {
                         throw new Error('Sessione workout cambiata prima della pulizia della bozza.');
                     }
-                    assertIndependentWitnesses();
-                    observedRaw.current = writeBufferedDraft(
-                        recoveryKey.current, session.owner, null, observedRaw.current,
-                    );
-                    // Only after the parent confirms this value do we remove
-                    // this editor's independent recovery witness. Any
-                    // failure preserves the remaining witness for export.
-                    if (writerIntentName.current && writerIntentRaw.current) {
-                        clearBufferedWriterIntent(
-                            writerIntentName.current, session.owner, writerIntentRaw.current,
-                        );
-                        writerIntentRaw.current = null;
+                    // A copy typed later in another tab is not ours to remove.
+                    if (readDeviceValueStrict(recoveryKey.current, session.owner) === recoveryValue.current) {
+                        writeDeviceValue(recoveryKey.current, null, session.owner);
                     }
-                    for (const ancestor of [...sourceLineage.current].reverse()) {
-                        clearBufferedWriterIntent(
-                            ancestor.name, session.owner, ancestor.raw,
-                        );
-                    }
-                    sourceLineage.current = [];
-                    sourceIntent.current = null;
                     recoveryValue.current = null;
                 } catch (error) {
                     blockBufferedPersistence(error);
@@ -246,7 +153,7 @@ function useBufferedEditorDraft(
             setLocalValue(value ?? '');
             latestLocalValue.current = value ?? '';
         }
-    }, [value, workoutId, assertIndependentWitnesses]);
+    }, [value, workoutId]);
 
     const flush = useCallback(() => {
         if (isDirty.current) {
@@ -272,18 +179,19 @@ function useBufferedEditorDraft(
                 throw new Error('Persistenza delle bozze del workout bloccata.');
             }
             if (recoveryKey.current) {
-                // Before promoting an in-memory edit, verify the source copy
-                // has not been invalidated or replaced by another tab.
-                assertBufferedDraftUnchanged(
-                    recoveryKey.current, session.owner, observedRaw.current,
-                );
-                assertIndependentWitnesses();
+                const stored = readDeviceValueStrict(recoveryKey.current, session.owner);
+                if (!typedHere.current && stored !== recoveryValue.current) {
+                    isDirty.current = false;
+                    recoveryValue.current = null;
+                    setLocalValue(valueRef.current ?? '');
+                    return;
+                }
             }
             const finalVal = normalizeRef.current(String(latestLocalValue.current));
             onChangeRef.current(finalVal);
             isDirty.current = false;
         }
-    }, [workoutId, assertIndependentWitnesses]);
+    }, [workoutId]);
 
     useEffect(() => {
         draftRegistry.register(flush);
@@ -301,6 +209,7 @@ function useBufferedEditorDraft(
         latestLocalValue.current = nextValue;
         isDirty.current = true;
         needsDeviceWrite.current = true;
+        typedHere.current = true;
         try {
             persistRecovery();
         } catch (error) {

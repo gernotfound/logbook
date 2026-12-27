@@ -9,7 +9,7 @@
 
 **Account pubblici:** [P4](account-online-sync.md), backup Schema 3/sync 4. Verificare contro il server. Con un salvataggio non ancora confermato il backup è rifiutato: prima l’app lo completa. Nessun file di recupero separato (PO 24/12/2026).
 
-**Inventario device:** usare l'elenco condiviso `ACCOUNT_EDITOR_DRAFT_KEYS` per i record account, inclusi misure, sonno e cicli; i testimoni account restano evidenze raw, non formati importabili. Conservare i guard owner/vault e la doppia scansione stabile.
+**Inventario device:** usare l'elenco condiviso `ACCOUNT_EDITOR_DRAFT_KEYS` per i record account, inclusi misure, sonno e cicli; le copie account restano evidenze raw, non formati importabili. Conservare i guard owner/vault e la doppia scansione stabile.
 
 ## Perimetro e fonti
 

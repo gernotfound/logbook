@@ -63,20 +63,14 @@ test('abrupt browser crash preserves an unacknowledged encrypted note and recove
   await expect(page.getByRole('button', { name: 'Aggiungi nota per la prossima volta' })).toBeVisible();
 
   // This is a real app write through the guest AEAD vault, not a synthetic
-  // localStorage fixture. Both the independent witness and canonical draft
-  // must have been synchronously written before intentionally killing the JS realm.
-  const prefix = 'logbook:v2:guest:sealed:';
+  // localStorage fixture: it must be on the device before killing the JS realm.
+  const prefix = 'logbook:v2:guest:sealed:draft:buffered';
   const before = await page.evaluate((p) => Object.fromEntries(
-    Object.entries(localStorage).filter(([key]) =>
-      key.startsWith(p + 'draft:buffered-intent:') || key.startsWith(p + 'draft:buffered:textarea:'))
+    Object.entries(localStorage).filter(([key]) => key.startsWith(p))
   ), prefix);
-  expect(Object.keys(before).filter(k => k.includes('draft:buffered-intent:'))).toHaveLength(1);
-  expect(Object.keys(before).filter(k => k.includes('draft:buffered:textarea:'))).toHaveLength(1);
-  expect(Object.values(before).every(raw =>
-    typeof raw === 'string' && raw.startsWith('tlb-sealed:v1:') && !raw.includes(value))).toBe(true);
-  const witnessKey = Object.keys(before).find(key => key.includes('draft:buffered-intent:'))!;
-  const canonicalKey = Object.keys(before).find(key => key.includes('draft:buffered:textarea:'))!;
-  expect(before[witnessKey]).not.toBe(before[canonicalKey]);
+  expect(Object.keys(before)).toHaveLength(1);
+  expect(Object.keys(before)[0]).toContain('draft:buffered:textarea:');
+  expect(Object.values(before).every(raw => raw.startsWith('tlb-sealed:v1:') && !raw.includes(value))).toBe(true);
   expect(await page.evaluate(() => Object.keys(localStorage).filter(key =>
     key.startsWith('logbook:v2:guest:draft:buffered')))).toEqual([]);
 
@@ -109,8 +103,7 @@ test('abrupt browser crash preserves an unacknowledged encrypted note and recove
   await expect(resumed.getByPlaceholder('Note per la prossima volta (dolori, feedback)...')).toHaveValue(value);
 
   const after = await resumed.evaluate((p) => Object.fromEntries(
-    Object.entries(localStorage).filter(([key]) =>
-      key.startsWith(p + 'draft:buffered-intent:') || key.startsWith(p + 'draft:buffered:textarea:'))
+    Object.entries(localStorage).filter(([key]) => key.startsWith(p))
   ), prefix);
   expect(after).toEqual(before);
   expect(await resumed.evaluate(() => Object.keys(localStorage).filter(key =>

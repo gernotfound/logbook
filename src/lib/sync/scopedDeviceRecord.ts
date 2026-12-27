@@ -7,21 +7,20 @@ import { LocalVaultLockedError, readVaultControl } from './secureArchiveSession'
 
 type DeviceRecord = { raw: string | null; plaintext: string | null };
 
-/** A bounded set of owner records available only during one verified editor lease. */
-export function openScopedDeviceRecords(
-    owner: string, lockName: string, permitsLease: () => boolean, permitsRecord: (name: string) => boolean,
-) {
-    const lockKey = protectedDeviceKey(lockName, owner);
+/** One owner record, available only during one verified editor lease. */
+export function openScopedDeviceRecord(owner: string, name: string, permitsLease: () => boolean) {
+    const sealedKey = protectedDeviceKey(name, owner);
     const locks = navigator.locks;
     return new Promise<{
-        read: (name: string) => DeviceRecord;
-        replace: (name: string, expectedRaw: string | null, plaintext: string | null) => string | null;
-        requireCurrent: () => void;
+        read: () => DeviceRecord;
+        replace: (expectedRaw: string | null, plaintext: string | null) => string | null;
+        /** Also a copy that no longer decrypts. Only at the request of its owner. */
+        remove: () => void;
         /** Settles once another opening can take the lock. */
         close: () => Promise<void>;
     }>((resolve, reject) => {
         if (!locks?.request || !permitsLease()) throw new LocalVaultLockedError();
-        const request: Promise<void> = locks.request(lockKey, { mode: 'exclusive', ifAvailable: true }, async lock => {
+        const request: Promise<void> = locks.request(sealedKey, { mode: 'exclusive', ifAvailable: true }, async lock => {
             if (!lock) throw new Error('La bozza è aperta in un’altra scheda.');
             assertNoLocalPurge(owner);
             const vault = readVaultControl(owner);
@@ -46,11 +45,9 @@ export function openScopedDeviceRecords(
                 void close();
                 throw new LocalVaultLockedError();
             };
-            const read = (name: string) => {
-                if (!permitsRecord(name)) throw new LocalVaultLockedError();
+            const read = () => {
                 requireCurrent();
                 if (readBrowserValueStrict(deviceKey(name, owner)) !== null) throw new LocalCiphertextError();
-                const sealedKey = protectedDeviceKey(name, owner);
                 const raw = readBrowserValueStrict(sealedKey);
                 const plaintext = raw === null ? null : openLocalText(key, owner, sealedKey, raw);
                 requireCurrent();
@@ -59,16 +56,18 @@ export function openScopedDeviceRecords(
             try {
                 requireCurrent();
                 resolve({
-                    read, close, requireCurrent,
-                    replace: (name, expectedRaw, plaintext) => {
-                        const current = read(name);
-                        if (current.raw !== expectedRaw) throw new Error('Bozza cambiata: copia più recente conservata.');
-                        const sealedKey = protectedDeviceKey(name, owner);
+                    read, close,
+                    remove: () => {
+                        requireCurrent();
+                        removeBrowserValue(sealedKey);
+                    },
+                    replace: (expectedRaw, plaintext) => {
+                        if (read().raw !== expectedRaw) throw new Error('Bozza cambiata: copia più recente conservata.');
                         const raw = plaintext === null ? null : sealLocalText(key, owner, sealedKey, plaintext);
                         requireCurrent();
                         if (raw === null) removeBrowserValue(sealedKey);
                         else writeBrowserValue(sealedKey, raw);
-                        if (read(name).raw !== raw) throw new Error('Impossibile confermare il salvataggio della bozza.');
+                        if (read().raw !== raw) throw new Error('Impossibile confermare il salvataggio della bozza.');
                         return raw;
                     },
                 });
@@ -79,19 +78,4 @@ export function openScopedDeviceRecords(
         });
         request.catch(reject);
     });
-}
-
-/** Keep the ordinary single-record editor capability limited to its own key. */
-export async function openScopedDeviceRecord(owner: string, name: string, permitted: () => boolean) {
-    const records = await openScopedDeviceRecords(owner, name, permitted, record => record === name);
-    return {
-        read: () => records.read(name),
-        replace: (expectedRaw: string | null, plaintext: string | null) => records.replace(name, expectedRaw, plaintext),
-        /** Also a copy that no longer decrypts. Only at the request of its owner. */
-        remove: () => {
-            records.requireCurrent();
-            removeBrowserValue(protectedDeviceKey(name, owner));
-        },
-        close: records.close,
-    };
 }

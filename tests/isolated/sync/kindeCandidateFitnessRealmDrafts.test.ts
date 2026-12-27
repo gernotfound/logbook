@@ -7,17 +7,15 @@ vi.mock('../../../src/lib/catalog/catalogService', () => ({
 import { createCloudKeyHttpFixture } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
-import { isVaultUnlocked, unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession';
+import { isVaultUnlocked } from '../../../src/lib/sync/secureArchiveSession';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
-import { readDeviceValueStrict } from '../../../src/lib/sync/deviceStorageRead';
-import { requiredUpdateRecoveryRegistry } from '../../../src/lib/sync/requiredUpdateRecovery';
-import { registerKindeCandidateFitnessRealmTestSetup, uid, owner, expected, witnessNamePrefix, witnessKeyPrefix, datedWitnessKeys, catalog, browser } from './kindeCandidateFitnessRealmFixture';
+import { registerKindeCandidateFitnessRealmTestSetup, uid, owner, expected, catalog, browser } from './kindeCandidateFitnessRealmFixture';
 
 let online: boolean;
 registerKindeCandidateFitnessRealmTestSetup(catalogSource, () => online, () => { online = true; });
 
 describe('Kinde fitness realm: durable drafts for exercise and routine editors', () => {
-    it('keeps the independent copy after a failed canonical write and blocks save and reload', async () => {
+    it('keeps the stored steps after a failed write and saves what the editor still shows', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         const date = '2026-10-12';
         const slot = protectedDeviceKey('draft:activity-steps:' + date, owner);
@@ -26,29 +24,21 @@ describe('Kinde fitness realm: durable drafts for exercise and routine editors',
             const realm = await openKindeOnlineFitnessRealm({ ...browser(fixture), expected });
             try {
                 const draft = await realm.openStepsDraft(date);
+                draft.write('8124');
+                const stored = localStorage.getItem(slot);
+                expect(stored).toMatch(/^tlb-sealed:v1:/);
                 const store = localStorage.setItem.bind(localStorage);
                 const write = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
                     if (key === slot) throw new DOMException('Quota exceeded', 'QuotaExceededError');
                     store(key, value);
                 });
-                try { expect(() => draft.write('8124')).toThrow(); }
+                // The page keeps showing the last value that was written.
+                try { expect(() => draft.write('9000')).toThrow(); }
                 finally { write.mockRestore(); }
-                const [key] = datedWitnessKeys();
-                const witness = localStorage.getItem(key);
-                expect(witness).toMatch(/^tlb-sealed:v1:/);
-                expect(localStorage.getItem(slot)).toBeNull();
-                const grant = await unlockVaultForOwner(owner);
-                try {
-                    const name = witnessNamePrefix + key.slice(witnessKeyPrefix.length);
-                    const raw = readDeviceValueStrict(name, owner);
-                    expect(JSON.parse(raw!)).toMatchObject({
-                        owner, consentRevision: 1, draftName: 'draft:activity-steps:' + date, values: { steps: '8124' },
-                    });
-                } finally { grant.release(); }
-                expect(() => requiredUpdateRecoveryRegistry.captureAll()).toThrow();
-                await expect(realm.saveStepsDraft(draft)).rejects.toThrow();
-                expect(fixture.count('online_sync_receipts', uid)).toBe(0);
-                expect(localStorage.getItem(key)).toBe(witness);
+                expect(localStorage.getItem(slot)).toBe(stored);
+                await expect(realm.saveStepsDraft(draft)).resolves.toMatchObject({ draftCleared: true });
+                expect(realm.snapshot()?.data.nutrition?.[date]?.steps).toBe(8124);
+                expect(fixture.count('online_sync_receipts', uid)).toBe(1);
             } finally { realm.close(); }
         } finally { fixture.close(); }
     });
