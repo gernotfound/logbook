@@ -39,7 +39,8 @@ describe('PWA reload activation and data barriers', () => {
     render(<ReloadPrompt />);
     const event = new Event('vite:preloadError', { cancelable: true });
     act(() => { window.dispatchEvent(event); });
-    expect(event.defaultPrevented).toBe(true);
+    // A prevented event makes Vite resolve the import empty and crash the section.
+    expect(event.defaultPrevented).toBe(false);
     screen.getByText('Aggiornamento richiesto per caricare questa schermata');
     expect(mockUpdateServiceWorker).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: /Chiudi/i }));

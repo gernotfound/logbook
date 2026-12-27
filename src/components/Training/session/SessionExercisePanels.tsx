@@ -68,7 +68,7 @@ interface SessionExerciseSetupProps {
     exNotes: string;
     exerciseInstanceId: string;
     onUpdateTechnicalStandard: (exIndex: number, value: string) => void;
-    onUpdateSetupNote: (exId: string, note: string) => void;
+    onUpdateSetupNote: (exId: string, note: string) => void | Promise<boolean | void>;
 }
 
 export function SessionExerciseSetup({ exItem, exIndex, exNotes, exerciseInstanceId, onUpdateTechnicalStandard, onUpdateSetupNote }: SessionExerciseSetupProps) {

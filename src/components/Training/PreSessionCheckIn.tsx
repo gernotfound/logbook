@@ -121,9 +121,8 @@ export default function PreSessionCheckIn({ workoutId, routineName, date, onStar
     const persistDraft = useCallback(() => {
         const activeSession = session.current;
         if (!activeSession || !isCurrentSession(activeSession)) throw new Error('Sessione cambiata prima del salvataggio del check-in.');
-        if (readWorkoutRecoveryDraftImage(recoveryName.current, activeSession.owner).raw !== recoveryRaw.current) {
-            throw new Error('Bozza check-in modificata durante il recupero: originale preservato.');
-        }
+        // An unreadable copy blocks the check-in; one written by another tab does not.
+        readWorkoutRecoveryDraftImage(recoveryName.current, activeSession.owner);
         if (!dirtyRef.current) return;
         recoveryRaw.current = writeWorkoutRecoveryDraft(
             recoveryName.current, activeSession.owner, valuesRef.current,
@@ -179,9 +178,7 @@ export default function PreSessionCheckIn({ workoutId, routineName, date, onStar
             const activeSession = session.current;
             if (!activeSession || !isCurrentSession(activeSession)) throw new Error('Sessione cambiata prima di avviare il workout.');
             // Mounted UI values may predate a consent change in another tab.
-            if (readWorkoutRecoveryDraftImage(recoveryName.current, activeSession.owner).raw !== recoveryRaw.current) {
-                throw new Error('Check-in modificato da un’altra scheda: avvio bloccato.');
-            }
+            readWorkoutRecoveryDraftImage(recoveryName.current, activeSession.owner);
             const started = await onStart(includeReadiness ? valuesRef.current : undefined);
             if (started) {
                 try {
@@ -210,9 +207,7 @@ export default function PreSessionCheckIn({ workoutId, routineName, date, onStar
         try {
             const activeSession = session.current;
             if (!activeSession || !isCurrentSession(activeSession)) throw new Error('Sessione cambiata prima di eliminare il workout.');
-            if (readWorkoutRecoveryDraftImage(recoveryName.current, activeSession.owner).raw !== recoveryRaw.current) {
-                throw new Error('Check-in modificato da un’altra scheda: cancellazione bloccata.');
-            }
+            readWorkoutRecoveryDraftImage(recoveryName.current, activeSession.owner);
             if (await onCancel()) clearDraft();
         } catch (error) {
             blockReadinessPersistence(error, session.current);

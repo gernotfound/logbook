@@ -117,14 +117,16 @@ export function useWorkoutSession() {
         setLocalWorkout, dispatchDomainOperation, showAlert, showConfirm,
     });
 
-    const updateSetupNote = useCallback(async (exId: string, note: string) => {
+    const updateSetupNote = useCallback(async (exId: string, note: string): Promise<boolean | void> => {
         try {
             const exercise = useAppStore.getState().userData?.library?.find(item => item.id === exId);
             if (!exercise) throw new Error('Esercizio non trovato');
             const result = await dispatchDomainOperation({ type: 'exercise.upsert', exercise: { ...exercise, notes: note } });
             if (!result.ok && result.status !== 'local-pending') throw result.error instanceof Error ? result.error : new Error('Nota non salvata');
+            return true;
         } catch {
             void showAlert("Errore durante il salvataggio della nota.");
+            return false;
         }
     }, [dispatchDomainOperation, showAlert]);
 

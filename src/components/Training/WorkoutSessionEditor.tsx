@@ -97,7 +97,10 @@ export function WorkoutSessionEditor({
     }, []);
 
     const handleUpdateSetupNote = useCallback((exId: string, note: string) => {
-        void updateSetupNote(exId, note).catch(error => console.error('Salvataggio nota esercizio non completato:', error));
+        return updateSetupNote(exId, note).catch(error => {
+            console.error('Salvataggio nota esercizio non completato:', error);
+            return false;
+        });
     }, [updateSetupNote]);
 
     const handleUpdateSessionNote = useCallback((exIndex: number, note: string) => {
@@ -209,9 +212,8 @@ export function WorkoutSessionEditor({
                     activeWorkout.exercises.map((exItem, exIndex: number) => {
                         const libDef = libraryMap.get(exItem.exId);
                         const pastWorkouts = exerciseHistoryMap.get(exItem.exId) || EMPTY_HISTORY_ARRAY;
-                        const applyToOriginalExercise = (index: number, action: () => void) => {
-                            if (isCurrentTarget(String(activeWorkout.id), index, exItem.id)) action();
-                        };
+                        const applyToOriginalExercise = <Result,>(index: number, action: () => Result) =>
+                            isCurrentTarget(String(activeWorkout.id), index, exItem.id) ? action() : undefined;
 
                         return (
                             <SessionExerciseAccordion

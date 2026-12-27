@@ -48,9 +48,8 @@ export function useTrainingRoutines() {
         if (initialRecovery.error || localPersistenceBlocked || !isCurrentSession(draftSession)) {
             throw new Error('Sessione, consenso o bozza scheda non più verificabili.');
         }
-        if (readWorkoutRecoveryDraftImage(ROUTINE_DRAFT_KEY, draftOwner).raw !== draftRaw.current) {
-            throw new Error('Bozza scheda modificata da un’altra scheda: originale conservato.');
-        }
+        // An unreadable copy blocks the form; one written by another tab does not.
+        readWorkoutRecoveryDraftImage(ROUTINE_DRAFT_KEY, draftOwner);
     }, [draftOwner, draftSession, initialRecovery.error, localPersistenceBlocked]);
     useEffect(() => {
         if (initialRecovery.error) blockRoutineDraft(initialRecovery.error, draftSession);

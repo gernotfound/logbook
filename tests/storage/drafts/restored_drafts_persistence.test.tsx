@@ -175,7 +175,7 @@ describe('restored owner-scoped drafts', () => {
     });
 
     it.each(['routine', 'exercise'] as const)(
-        'preserves a concurrent %s draft and rejects a stale editor save or cleanup',
+        'lets the last %s edit win when another tab wrote the draft, and never blocks the form',
         async kind => {
             const owner = storageOwner();
             const name = kind === 'routine' ? 'draft_routine' : 'draft_exercise';
@@ -202,18 +202,19 @@ describe('restored owner-scoped drafts', () => {
 
                 if (kind === 'routine') {
                     const editor = hook as ReturnType<typeof renderHook<ReturnType<typeof useTrainingRoutines>, unknown>>;
-                    act(() => editor.result.current.setRoutineName('Valore obsoleto'));
-                    await act(async () => { expect(await editor.result.current.handleSave()).toBe(false); });
-                    expect(editor.result.current.handleCancelEdit()).toBe(false);
+                    // Leaving this form must not remove what the other tab is writing.
+                    act(() => { expect(editor.result.current.handleCancelEdit()).toBe(true); });
+                    expect(localStorage.getItem(protectedDeviceKey(name, owner))).toBe(intact);
+                    act(() => editor.result.current.setRoutineName('Scritto per ultimo'));
                 } else {
                     const editor = hook as ReturnType<typeof renderHook<ReturnType<typeof useTrainingExercises>, unknown>>;
-                    act(() => editor.result.current.setExName('Valore obsoleto'));
-                    await act(async () => { expect(await editor.result.current.handleSaveExercise()).toBe(false); });
-                    expect(editor.result.current.handleCancelEdit()).toBe(false);
+                    act(() => { expect(editor.result.current.handleCancelEdit()).toBe(true); });
+                    expect(localStorage.getItem(protectedDeviceKey(name, owner))).toBe(intact);
+                    act(() => editor.result.current.setExName('Scritto per ultimo'));
                 }
+                expect(JSON.parse(readDeviceValueStrict(name, owner)!)).toMatchObject({ name: 'Scritto per ultimo' });
                 expect(dispatch).not.toHaveBeenCalled();
-                expect(localStorage.getItem(protectedDeviceKey(name, owner))).toBe(intact);
-                expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
+                expect(useAppStore.getState().localPersistenceBlocked).toBe(false);
             } finally {
                 hook.unmount();
                 useAppStore.setState({ dispatchDomainOperation: oldDispatch });

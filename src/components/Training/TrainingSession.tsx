@@ -118,14 +118,23 @@ const TrainingSession = ({ onNavigateToHistory, onNavigateToPlanning, isActive =
         setPendingEndTime(recovered.pendingEndTime);
     }, [activeWorkout?.id, activeWorkout?.isEditingHistory, postSessionRecoveryName]);
 
+    // Every edit is already on the device when it is shown. Writing again here
+    // would replace what another tab wrote since: only prove it is readable.
+    const verifyPostSessionSnapshot = useCallback(() => {
+        if (!postSessionDraftRef.current || !postSessionRecoveryName) return;
+        const session = postSessionSessionRef.current;
+        if (!isCurrentSession(session)) throw new Error('Sessione cambiata prima della verifica della valutazione finale.');
+        readWorkoutRecoveryDraftImage(postSessionRecoveryName, session.owner);
+    }, [postSessionRecoveryName]);
+
     useEffect(() => {
-        draftRegistry.register(persistPostSessionSnapshot);
-        const unregisterRecovery = requiredUpdateRecoveryRegistry.register(persistPostSessionSnapshot);
+        draftRegistry.register(verifyPostSessionSnapshot);
+        const unregisterRecovery = requiredUpdateRecoveryRegistry.register(verifyPostSessionSnapshot);
         return () => {
             unregisterRecovery();
-            draftRegistry.unregister(persistPostSessionSnapshot);
+            draftRegistry.unregister(verifyPostSessionSnapshot);
         };
-    }, [persistPostSessionSnapshot]);
+    }, [verifyPostSessionSnapshot]);
 
     const updatePostSessionDraft = useCallback((patch: Partial<WorkoutCompletionDraft>) => {
         const current = postSessionDraftRef.current;
