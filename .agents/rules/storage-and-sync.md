@@ -71,8 +71,8 @@ L'architettura distingue quattro livelli di storage con ruoli diversi:
 Le quattro dimensioni NON devono essere riutilizzate come una sola versione, né incrementate per il semplice bump della versione PWA in `package.json`:
 
 - `data schema`: shape business persistita nei documenti cifrati;
-- `sync protocol`: shape e semantica di `_sync` / Vector Clock;
-- `local envelope`: shape IndexedDB del journal locale;
+- `sync protocol`: shape e semantica di `_sync` e regola con cui si uniscono i salvataggi;
+- `local envelope`: shape dell'archivio locale in IndexedDB;
 - `backup schema`: formato dei file JSON di backup (solo esportati) e di condivisione.
 
 Pipeline obbligatoria per dati persistiti/versionati:
@@ -93,7 +93,7 @@ RAW STORAGE
 
 **MUST:** i documenti mensili vengono normalizzati individualmente prima di essere composti nel `UserData`; mixed-version shards non possono essere fusi alla cieca.
 
-**MUST:** data business e `_sync` fanno parte dello stesso stato di migrazione logico. Una futura rinomina di campo deve poter rinominare anche la causal path corrispondente.
+**MUST:** data business e `_sync` fanno parte dello stesso stato di migrazione logico. Una futura rinomina di campo deve poter rinominare anche il percorso corrispondente negli orari di modifica (`edits`).
 
 **MUST:** le dimensioni `data schema` e `sync protocol` possono avanzare senza obbligare il bump di `local envelope` o `backup schema`. Il runtime attuale non contiene registry vuoti o trasformazioni speculative: accetta esclusivamente la baseline corrente, mantenendo distinta la validazione di ciascuna dimensione. Quando dati di una release realmente utilizzata richiederanno una migrazione, introdurre allora gli step necessari per ogni scope coinvolto (`cloud`, `local-envelope`, `backup`), senza modificare artificialmente la versione dei container non cambiati.
 
@@ -105,7 +105,7 @@ RAW STORAGE
 
 Applicare il fresh start di AGENTS. **Il server D1 non deve leggere, tradurre o backfillare dati pre-lancio né adottare vecchi UID, sessioni, KEK/ADK, revisioni di consenso o journal come dati iniziali.** Le fixture di regressione non sono sorgenti dati. Tutti i nuovi writer usano namespace owner-scoped e formati correnti; chiavi globali pre-lancio non sono sorgenti di recupero né target di purge. Non importare backup V1/V2 o migrare Protocol 1/2 ed Envelope 4: il rifiuto conserva gli originali. Recovery dopo crash, consenso e concorrenza della baseline corrente restano obbligatori.
 
-Un documento remoto presente senza marker data/sync correnti è incompatibile; non inventare causalità. Ogni documento effettivamente toccato da semantic write porta i marker correnti, senza una scansione dedicata al solo aggiornamento dei marker.
+Un documento remoto presente senza marker data/sync correnti è incompatibile; non inventare causalità. Ogni documento scritto porta i marker correnti, senza una scansione dedicata al solo aggiornamento dei marker.
 
 **MUST:** introdurre una migrazione soltanto quando esiste un formato già rilasciato e supportato da preservare. Gli eventuali step N→N+1 devono essere puri, deterministici e privi di side effect, eseguiti in sequenza senza salti, e devono coprire esplicitamente tutti gli scope persistiti pertinenti. Fino ad allora versioni diverse da quelle correnti sono rifiutate senza riscrittura.
 
@@ -231,7 +231,7 @@ Serve soltanto ai boundary bulk (`commitLocal()`: import di condivisioni e sched
 
 **MUST:** il consenso ospite appartiene al dispositivo: l'unione conserva quello cambiato da una delle schede. Una modifica della seduta attiva vale solo per la seduta da cui è partita.
 
-**NOTE:** l'Envelope 5 conserva i campi `actorId`, `actorSeq`, `clock`, `pending`, `syncMetaByDocument` e `baseline` della sincronizzazione ritirata fra dispositivi. Il lettore ne verifica la forma e li conserva, nessun codice li applica. Non toglierli: le versioni già installate li richiedono.
+**NOTE:** l'Envelope 5 conserva i campi `actorId`, `actorSeq`, `clock`, `pending`, `syncMetaByDocument` e `baseline` della sincronizzazione ritirata fra dispositivi. Il lettore ne verifica la forma, nessun codice li applica e ogni scrittura svuota `pending`. Non toglierli: le versioni già installate li richiedono.
 
 ## Lettura cloud e trasporto D1
 

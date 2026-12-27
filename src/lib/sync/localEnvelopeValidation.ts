@@ -63,8 +63,9 @@ export function validateLocalEnvelope(value: unknown, owner: string): LocalEnvel
         throw new Error('Archivio locale causale non valido');
     }
 
-    // The guest never delivered these to any server. They are kept as found and
-    // never applied: the saved business data already contains their effect.
+    // The guest never delivered these to any server. They are never
+    // applied: the saved business data already contains their effect, and the
+    // next write empties the pending list.
     const { clock, pending, syncMetaByDocument } = record;
     if (!isPlainObject(clock) || Object.values(clock).some(seq => !Number.isSafeInteger(seq) || (seq as number) < 0)
         || ((Object.hasOwn(clock, record.actorId) ? clock[record.actorId] : 0) !== record.actorSeq)) {
