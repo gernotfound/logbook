@@ -12,7 +12,7 @@ export function parseInstallProgress(data: unknown): PWAInstallProgress | null {
   return progress.completed >= 1 && progress.completed <= progress.total ? progress : null;
 }
 
-type PrecacheStep = { event?: Event; request: Request; error?: Error };
+type PrecacheStep = { event?: Event; request: Request; response?: Response; error?: Error };
 
 /**
  * Precaching plugin that reports each newly stored file. Files kept from the
@@ -33,8 +33,9 @@ export function createInstallProgressPlugin(
       missing ??= readMissingUrls().catch(() => new Set<string>());
       await missing;
     },
-    async handlerDidComplete({ event, request, error }: PrecacheStep): Promise<void> {
-      if (event?.type !== 'install' || error) return;
+    async handlerDidComplete({ event, request, response, error }: PrecacheStep): Promise<void> {
+      // Workbox reports a failed download as a missing response, not as an error.
+      if (event?.type !== 'install' || error || !response) return;
       const urls = await missing;
       if (!urls?.has(request.url)) return;
       completed++;

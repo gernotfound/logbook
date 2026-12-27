@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from '../../lib/pwaRegistration';
 import { isReloadSessionCurrent } from '../../lib/sync/reloadBarrier';
 import { prepareForSettledReload } from '../../lib/sync/safeReload';
+import { pauseBackgroundPreload } from '../../lib/backgroundPreload';
 import { applyPWAUpdate, checkForWaitingReplacement, PWAReleaseNotInstalledError, type PWAUpdatePhase } from '../../lib/pwaUpdate';
 import { usePublishedReleaseNotice } from '../../hooks/usePublishedReleaseNotice';
 import type { PWAInstallProgress } from '../../lib/pwaInstallProgress';
@@ -147,6 +148,10 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
     setUpdateError(null);
     setDownload(null);
     setReloadReady(false);
+    // Kept after a requested reload: this old document must not load anything
+    // else while the new version is already in charge.
+    const preload = pauseBackgroundPreload();
+    let navigationRequested = false;
     try {
       // A missing hashed module can leave the old app shell active just like
       // a waiting update. Both cases must use the same SW activation path.
@@ -161,6 +166,7 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
       // The diary may have opened or reopened during the network check: that
       // is ordinary (startup, return to the app). Prove its data as well.
       if (!isReloadSessionCurrent(prepared)) await prepareForSettledReload(activation.signal);
+      await preload.settled;
       if (activation.signal.aborted) throw new DOMException('Aggiornamento annullato.', 'AbortError');
       const expectedRelease = observed.kind !== 'unknown'
         ? observed.release : published.release ?? undefined;
@@ -185,6 +191,7 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
           // A synchronous navigation failure must not report completion.
           // Keep the verified result if the old document remains briefly
           // visible; never delay navigation just to animate the indicator.
+          navigationRequested = true;
           setReloadReady(true);
         },
         undefined,
@@ -214,6 +221,7 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
     } finally {
       if (activationAbortRef.current === activation) activationAbortRef.current = null;
       updateInFlight.current = false;
+      if (!navigationRequested) preload.resume();
       setUpdating(false);
     }
   };

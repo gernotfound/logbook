@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { createInstallProgressPlugin, parseInstallProgress } from '../../src/lib/pwaInstallProgress';
 
 const url = (name: string) => `https://app.test/${name}`;
-const step = (name: string, type = 'install') => ({ event: new Event(type), request: new Request(url(name)) });
+const step = (name: string, type = 'install') => ({
+  event: new Event(type), request: new Request(url(name)), response: new Response('file'),
+});
 
 describe('progress of a real Service Worker installation', () => {
   it('counts only the files missing when the installation started', async () => {
@@ -27,6 +29,7 @@ describe('progress of a real Service Worker installation', () => {
     expect(readMissing).not.toHaveBeenCalled();
     await plugin.handlerWillStart(step('new.js'));
     await plugin.handlerDidComplete({ ...step('new.js'), error: new Error('offline') });
+    await plugin.handlerDidComplete({ ...step('new.js'), response: undefined });
     expect(announce).not.toHaveBeenCalled();
   });
 
