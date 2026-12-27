@@ -1,3 +1,5 @@
+// The CF-00 prototype is gone; this check of the real D1 schema remains. The
+// file name is a mandatory verification leaf, which the quality gate protects.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
