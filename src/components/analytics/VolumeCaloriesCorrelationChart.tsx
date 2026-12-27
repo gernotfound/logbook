@@ -1,10 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useMemo, useState } from 'react';
 import { ChartNoAxesCombined } from 'lucide-react';
 import DataChart from '../UI/DataChart';
-import { useAnalyticsWorker } from '../../hooks/useAnalyticsWorker';
+import { computeVolumeCaloriesCorrelation } from '../../lib/calc/analytics';
+import { getLocalDateString } from '../../lib/utils/date';
 import { ANALYTICS_WEEK_PERIOD_OPTIONS, formatWeeklyVolumeTooltip, formatWeekIntervalTooltip, formatVolumeAxisTick } from './analyticsChartPresentation';
 import type { WorkoutSession, NutritionDay, Exercise } from '../../types';
-import type { VolumeCaloriesPoint, VolumeCaloriesCorrelationStats } from '../../lib/calc/analytics';
 import { formatDecimal } from '../../lib/utils/displayText';
 
 export interface VolumeCaloriesCorrelationChartProps {
@@ -19,8 +19,6 @@ const EMPTY_HISTORY: WorkoutSession[] = [];
 const EMPTY_LIBRARY: Exercise[] = [];
 const EMPTY_NUTRITION: Record<string, NutritionDay> = {};
 
-
-
 export default function VolumeCaloriesCorrelationChart({
   isActive = true,
   history = EMPTY_HISTORY,
@@ -29,68 +27,38 @@ export default function VolumeCaloriesCorrelationChart({
   userWeight = 80
 }: VolumeCaloriesCorrelationChartProps) {
   const [selectedWeeks, setSelectedWeeks] = useState<number>(8);
-  const [isCalculating, setIsCalculating] = useState(true);
-  const [calcError, setCalcError] = useState(false);
-  const { calculateCorrelationStats } = useAnalyticsWorker(isActive, true);
-
-  const [calcResult, setCalcResult] = useState<{ points: VolumeCaloriesPoint[]; stats: VolumeCaloriesCorrelationStats }>({
-    points: [],
-    stats: {
-      hasData: false, correlationCoefficient: null, correlationInsight: '',
-      validDataPointsCount: 0,
-    },
-  });
-
-  const [prevParams, setPrevParams] = useState({ history, nutrition, library, userWeight, selectedWeeks, isActive });
-  if (isActive !== prevParams.isActive || history !== prevParams.history || nutrition !== prevParams.nutrition || library !== prevParams.library || userWeight !== prevParams.userWeight || selectedWeeks !== prevParams.selectedWeeks) {
-    setPrevParams({ history, nutrition, library, userWeight, selectedWeeks, isActive });
-    if (isActive) setIsCalculating(true);
-  }
-
-  useEffect(() => {
-    if (!isActive) return;
-    let isMounted = true;
-
-    calculateCorrelationStats(history, nutrition, library, userWeight, selectedWeeks)
-      .then(res => {
-        if (isMounted) {
-          setCalcResult(res);
-          setCalcError(false);
-          setIsCalculating(false);
-        }
-      })
-      .catch((err: unknown) => {
-        if (!isMounted) return;
-        console.error("Errore calcolo grafico correlazione:", err);
-        setCalcError(true);
-        setIsCalculating(false);
-      });
-
-    return () => { isMounted = false; };
-  }, [isActive, history, nutrition, library, userWeight, selectedWeeks, calculateCorrelationStats]);
-
-  const { points, stats } = calcResult;
+  const today = getLocalDateString();
+  // A few milliseconds even with years of data. A hidden page does not calculate.
+  const result = useMemo(() => {
+    if (!isActive) return null;
+    try {
+      return computeVolumeCaloriesCorrelation(history, nutrition, library, userWeight, selectedWeeks, today);
+    } catch (error) {
+      console.error('Errore calcolo grafico correlazione:', error);
+      return 'failed' as const;
+    }
+  }, [isActive, history, nutrition, library, userWeight, selectedWeeks, today]);
+  const { points, stats } = result && result !== 'failed' ? result : { points: [], stats: null };
 
   return (
-    <section className="card analytics-card" id="volume-calories-correlation-card" aria-busy={isCalculating}>
+    <section className="card analytics-card" id="volume-calories-correlation-card">
       <div className="home-chart-header">
         <div>
           <h2>Correlazione volume vs calorie</h2>
-          {!isCalculating && !calcError && stats.correlationCoefficient !== null && (
+          {stats && stats.correlationCoefficient !== null && (
             <div className="analytics-stat-line">
               <span>r = {stats.correlationCoefficient > 0 ? '+' : ''}{formatDecimal(stats.correlationCoefficient, 2)}</span>
               <span>{stats.validDataPointsCount} settimane confrontabili</span>
             </div>
           )}
-          {!isCalculating && !calcError && <p className="analytics-insight">{stats.correlationInsight}</p>}
+          {stats && <p className="analytics-insight">{stats.correlationInsight}</p>}
         </div>
         <div className="chart-period-control" role="group" aria-label="Periodo della correlazione volume e calorie">
           {ANALYTICS_WEEK_PERIOD_OPTIONS.map(p => <button key={p.id} type="button" aria-pressed={selectedWeeks === p.id} onClick={() => setSelectedWeeks(p.id)}>{p.label}</button>)}
         </div>
       </div>
-      {isCalculating && <div className="analytics-loading" role="status"><div className="spinner" />Aggiornamento grafico...</div>}
       <div className="home-chart-canvas">
-        {isCalculating ? null : calcError ? <div role="alert" className="home-chart-empty"><p>Impossibile aggiornare la correlazione volume e calorie. Riprova.</p></div> : stats.hasData ? <DataChart
+        {result === null ? null : !stats ? <div role="alert" className="home-chart-empty"><p>Impossibile aggiornare la correlazione volume e calorie. Riprova.</p></div> : stats.hasData ? <DataChart
           ariaLabel={`Volume e calorie nelle ultime ${selectedWeeks} settimane. ${stats.correlationInsight}`}
           labels={points.map(p => p.label)}
           titleOf={index => formatWeekIntervalTooltip(points[index])}

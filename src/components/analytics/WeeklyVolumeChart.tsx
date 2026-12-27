@@ -1,10 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useMemo, useState } from 'react';
 import { Dumbbell } from 'lucide-react';
 import DataChart from '../UI/DataChart';
-import { useAnalyticsWorker } from '../../hooks/useAnalyticsWorker';
+import { computeWeeklyVolumeSeries } from '../../lib/calc/analytics';
+import { getLocalDateString } from '../../lib/utils/date';
 import { ANALYTICS_WEEK_PERIOD_OPTIONS, formatWeeklyVolumeTooltip, formatWeekIntervalTooltip, formatVolumeAxisTick } from './analyticsChartPresentation';
 import type { WorkoutSession, Exercise } from '../../types';
-import type { WeeklyVolumePoint, WeeklyVolumeStats } from '../../lib/calc/analytics';
 import { formatDecimal } from '../../lib/utils/displayText';
 
 export interface WeeklyVolumeChartProps {
@@ -17,8 +17,6 @@ export interface WeeklyVolumeChartProps {
 const EMPTY_HISTORY: WorkoutSession[] = [];
 const EMPTY_LIBRARY: Exercise[] = [];
 
-
-
 export default function WeeklyVolumeChart({
   isActive = true,
   history = EMPTY_HISTORY,
@@ -26,53 +24,25 @@ export default function WeeklyVolumeChart({
   userWeight = 80
 }: WeeklyVolumeChartProps) {
   const [selectedWeeks, setSelectedWeeks] = useState<number>(8);
-  const [isCalculating, setIsCalculating] = useState(true);
-  const [calcError, setCalcError] = useState(false);
-  const { calculateVolumeStats } = useAnalyticsWorker(isActive, true);
-
-  const [calcResult, setCalcResult] = useState<{ points: WeeklyVolumePoint[]; stats: WeeklyVolumeStats }>({
-    points: [],
-    stats: {
-      hasData: false, avgWeeklyVolumeKg: 0, currentWeekVolumeKg: 0, percentageChange: null,
-    },
-  });
-
-  const [prevParams, setPrevParams] = useState({ history, library, userWeight, selectedWeeks, isActive });
-  if (isActive !== prevParams.isActive || history !== prevParams.history || library !== prevParams.library || userWeight !== prevParams.userWeight || selectedWeeks !== prevParams.selectedWeeks) {
-    setPrevParams({ history, library, userWeight, selectedWeeks, isActive });
-    if (isActive) setIsCalculating(true);
-  }
-
-  useEffect(() => {
-    if (!isActive) return;
-    let isMounted = true;
-
-    calculateVolumeStats(history, library, userWeight, selectedWeeks)
-      .then(res => {
-        if (isMounted) {
-          setCalcResult(res);
-          setCalcError(false);
-          setIsCalculating(false);
-        }
-      })
-      .catch((err: unknown) => {
-        if (!isMounted) return;
-        console.error("Errore calcolo grafico volume:", err);
-        setCalcError(true);
-        setIsCalculating(false);
-      });
-
-    return () => { isMounted = false; };
-  }, [isActive, history, library, userWeight, selectedWeeks, calculateVolumeStats]);
-
-  const { points, stats } = calcResult;
+  const today = getLocalDateString();
+  // A few milliseconds even with years of data. A hidden page does not calculate.
+  const result = useMemo(() => {
+    if (!isActive) return null;
+    try {
+      return computeWeeklyVolumeSeries(history, library, userWeight, selectedWeeks, today);
+    } catch (error) {
+      console.error('Errore calcolo grafico volume:', error);
+      return 'failed' as const;
+    }
+  }, [isActive, history, library, userWeight, selectedWeeks, today]);
+  const { points, stats } = result && result !== 'failed' ? result : { points: [], stats: null };
 
   return (
-    <section className="card analytics-card" id="weekly-volume-chart-card" aria-busy={isCalculating}>
+    <section className="card analytics-card" id="weekly-volume-chart-card">
       <div className="home-chart-header">
         <div>
           <h2>Volume di allenamento settimanale</h2>
-          {!isCalculating && !calcError && stats.hasData && <div className="analytics-stat-line">
+          {stats?.hasData && <div className="analytics-stat-line">
             <span>Attuale: <strong>{stats.currentWeekVolumeKg.toLocaleString('it-IT')} kg</strong></span>
             <span>Media: <strong>{stats.avgWeeklyVolumeKg.toLocaleString('it-IT')} kg</strong></span>
             {stats.percentageChange !== null && <span className="analytics-change">{stats.percentageChange > 0 ? '+' : ''}{formatDecimal(stats.percentageChange, 1, 1)}%</span>}
@@ -82,9 +52,8 @@ export default function WeeklyVolumeChart({
           {ANALYTICS_WEEK_PERIOD_OPTIONS.map(p => <button key={p.id} type="button" aria-pressed={selectedWeeks === p.id} onClick={() => setSelectedWeeks(p.id)}>{p.label}</button>)}
         </div>
       </div>
-      {isCalculating && <div className="analytics-loading" role="status"><div className="spinner" />Aggiornamento grafico...</div>}
       <div className="home-chart-canvas">
-        {isCalculating ? null : calcError ? <div role="alert" className="home-chart-empty"><p>Impossibile aggiornare il grafico del volume. Riprova.</p></div> : stats.hasData ? <DataChart
+        {result === null ? null : !stats ? <div role="alert" className="home-chart-empty"><p>Impossibile aggiornare il grafico del volume. Riprova.</p></div> : stats.hasData ? <DataChart
           ariaLabel={`Volume settimanale. Attuale: ${stats.currentWeekVolumeKg} kg; media: ${stats.avgWeeklyVolumeKg} kg.`}
           labels={points.map(p => p.label)}
           titleOf={index => formatWeekIntervalTooltip(points[index])}

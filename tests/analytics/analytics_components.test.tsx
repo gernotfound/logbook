@@ -75,11 +75,9 @@ describe('Analytics UI Components & Dashboard Integration', () => {
 
             expect(btn8.getAttribute('aria-pressed')).toBe('true');
             fireEvent.click(btn4);
-            await waitFor(() => expect(document.getElementById('weekly-volume-chart-card')?.getAttribute('aria-busy')).toBe('false'));
             expect(btn4.getAttribute('aria-pressed')).toBe('true');
             expect(btn8.getAttribute('aria-pressed')).toBe('false');
             fireEvent.click(btn12);
-            await waitFor(() => expect(document.getElementById('weekly-volume-chart-card')?.getAttribute('aria-busy')).toBe('false'));
             expect(btn12.getAttribute('aria-pressed')).toBe('true');
             expect(btn4.getAttribute('aria-pressed')).toBe('false');
         });

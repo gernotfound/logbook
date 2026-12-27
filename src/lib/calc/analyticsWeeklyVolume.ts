@@ -30,15 +30,13 @@ export function getWorkoutDateString(w: WorkoutSession | any): string | null {
     return null;
 }
 
-type WeeklyVolumeResult = { points: WeeklyVolumePoint[]; stats: WeeklyVolumeStats };
-
-function* computeWeeklyVolumeSteps(
+export function computeWeeklyVolumeSeries(
     history: WorkoutSession[] | null | undefined = [],
     library: Exercise[] | null | undefined = [],
     userWeight: number = 80,
     numWeeks: number = 8,
     referenceDate: Date | string = new Date()
-): Generator<void, WeeklyVolumeResult, void> {
+): { points: WeeklyVolumePoint[]; stats: WeeklyVolumeStats } {
     const safeHistory = Array.isArray(history) ? history : [];
     const safeLibrary = Array.isArray(library) ? library : [];
     const safeUserWeight = Number.isFinite(userWeight) && userWeight > 0 ? userWeight : 80;
@@ -54,10 +52,7 @@ function* computeWeeklyVolumeSteps(
     const referenceDay = referenceDayFor(referenceDate);
     // Aggregate in history order: guarded finite sums keep their original semantics.
     const weeks = intervals.map(() => ({ volume: 0, workoutCount: 0 }));
-    let scanned = 0;
     for (const session of safeHistory) {
-        // Keep the main thread responsive when the Worker is unavailable.
-        if (++scanned % 128 === 0) yield;
         const dateStr = getWorkoutDateString(session);
         if (!dateStr || dateStr < firstDay || dateStr > lastDay || dateStr > referenceDay) continue;
         let low = 0;
@@ -109,43 +104,6 @@ function* computeWeeklyVolumeSteps(
     };
 
     return { points, stats };
-}
-
-function finishWeeklyVolumeSteps(steps: Generator<void, WeeklyVolumeResult, void>): WeeklyVolumeResult {
-    let step = steps.next();
-    while (!step.done) step = steps.next();
-    return step.value;
-}
-
-export function computeWeeklyVolumeSeries(
-    history: WorkoutSession[] | null | undefined = [],
-    library: Exercise[] | null | undefined = [],
-    userWeight: number = 80,
-    numWeeks: number = 8,
-    referenceDate: Date | string = new Date()
-): { points: WeeklyVolumePoint[]; stats: WeeklyVolumeStats } {
-    return finishWeeklyVolumeSteps(computeWeeklyVolumeSteps(history, library, userWeight, numWeeks, referenceDate));
-}
-
-export async function computeWeeklyVolumeSeriesCooperative(
-    history: WorkoutSession[] | null | undefined = [],
-    library: Exercise[] | null | undefined = [],
-    userWeight: number = 80,
-    numWeeks: number = 8,
-    referenceDate: Date | string = new Date(),
-    signal?: AbortSignal
-): Promise<{ points: WeeklyVolumePoint[]; stats: WeeklyVolumeStats }> {
-    if (signal?.aborted) throw new Error('Calcolo annullato: vista chiusa');
-    const steps = computeWeeklyVolumeSteps(history, library, userWeight, numWeeks, referenceDate);
-    let step = steps.next();
-    while (!step.done) {
-        // A real timer task gives the browser a chance to process input/paint.
-        await new Promise<void>(resolve => { setTimeout(resolve, 0); });
-        if (signal?.aborted) throw new Error('Calcolo annullato: vista chiusa');
-        step = steps.next();
-    }
-    if (signal?.aborted) throw new Error('Calcolo annullato: vista chiusa');
-    return step.value;
 }
 
 export function computeWeeklyTrainingActivityContext(

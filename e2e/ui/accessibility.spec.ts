@@ -21,8 +21,8 @@ async function collectBlockingAccessibilityViolations(page: Page, surface: strin
 async function continueAsGuest(page: Page) {
   await continueAsGuestWithLegalConsent(page);
   await page.getByRole('button', { name: 'Allenamento', exact: true }).waitFor();
-  await expect(page.locator('#weekly-volume-chart-card')).toHaveAttribute('aria-busy', 'false');
-  await expect(page.locator('#volume-calories-correlation-card')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('#weekly-volume-chart-card')).toBeVisible();
+  await expect(page.locator('#volume-calories-correlation-card')).toBeVisible();
 }
 
 test('representative guest surfaces have no serious automated accessibility violations', async ({ page }) => {

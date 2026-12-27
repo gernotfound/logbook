@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
 import WeeklyVolumeChart from '../../src/components/analytics/WeeklyVolumeChart';
 import VolumeCaloriesCorrelationChart from '../../src/components/analytics/VolumeCaloriesCorrelationChart';
 import {
@@ -7,14 +7,14 @@ import {
   type computeWeeklyVolumeSeries,
   type computeVolumeCaloriesCorrelation,
 } from '../../src/lib/calc/analytics';
+import type { WorkoutSession } from '../../src/types';
 
-const worker = vi.hoisted(() => ({
-  calculateVolumeStats: vi.fn(),
-  calculateCorrelationStats: vi.fn(),
-}));
+const calc = vi.hoisted(() => ({ volume: vi.fn(), correlation: vi.fn() }));
 
-vi.mock('../../src/hooks/useAnalyticsWorker', () => ({
-  useAnalyticsWorker: () => worker,
+vi.mock('../../src/lib/calc/analytics', async importOriginal => ({
+  ...await importOriginal<object>(),
+  computeWeeklyVolumeSeries: calc.volume,
+  computeVolumeCaloriesCorrelation: calc.correlation,
 }));
 
 const validWeeklyResult = {
@@ -50,73 +50,52 @@ const validCorrelationResult = {
 
 describe('analytics chart failure isolation', () => {
   beforeEach(() => {
-    worker.calculateVolumeStats.mockReset();
-    worker.calculateCorrelationStats.mockReset();
+    calc.volume.mockReset().mockReturnValue(validWeeklyResult);
+    calc.correlation.mockReset().mockReturnValue(validCorrelationResult);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
   });
+  afterEach(() => { vi.restoreAllMocks(); });
 
-  it('hides the previous volume when the newly requested period fails', async () => {
+  const fail = () => { throw new Error('calculation failed'); };
 
-    worker.calculateVolumeStats
-      .mockResolvedValueOnce(validWeeklyResult)
-      .mockRejectedValueOnce(new Error('Worker and fallback failed'));
+  it('hides the previous volume when the newly requested period fails, and recovers with the next one', () => {
     render(<WeeklyVolumeChart />);
-    await screen.findByText(/Attuale:/);
+    expect(screen.getByText(/Attuale:/)).toBeDefined();
+    calc.volume.mockImplementationOnce(fail);
     fireEvent.click(screen.getByRole('button', { name: '4 sett' }));
-    await screen.findByRole('alert');
     expect(screen.getByRole('alert').textContent).toContain('Impossibile aggiornare');
     expect(screen.queryByText(/Attuale:/)).toBeNull();
     expect(screen.queryByRole('img', { name: /Volume settimanale/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '8 sett' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText(/Attuale:/)).toBeDefined();
   });
 
-  it('hides the previous correlation and coefficient when a later period fails', async () => {
-
-    worker.calculateCorrelationStats
-      .mockResolvedValueOnce(validCorrelationResult)
-      .mockRejectedValueOnce(new Error('Worker and fallback failed'));
+  it('hides the previous correlation and coefficient when a later period fails', () => {
     render(<VolumeCaloriesCorrelationChart />);
-    await screen.findByText(/Associazione positiva forte osservata/);
+    expect(screen.getByText(/Associazione positiva forte osservata/)).toBeDefined();
     expect(screen.getByText('r = +0,87')).toBeDefined();
+    calc.correlation.mockImplementationOnce(fail);
     fireEvent.click(screen.getByRole('button', { name: '4 sett' }));
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Impossibile aggiornare'));
+    expect(screen.getByRole('alert').textContent).toContain('Impossibile aggiornare');
     expect(screen.queryByText(/Associazione positiva forte osservata/)).toBeNull();
     expect(screen.queryByText(/r =/)).toBeNull();
     expect(screen.queryByRole('img', { name: /Volume e calorie/ })).toBeNull();
   });
-  it('hides prior volume on Home reactivation until the new result is available', async () => {
-    let resolveCalculation!: (result: typeof validWeeklyResult) => void;
-    const nextCalculation = new Promise<typeof validWeeklyResult>(resolve => { resolveCalculation = resolve; });
-    worker.calculateVolumeStats
-      .mockResolvedValueOnce(validWeeklyResult)
-      .mockReturnValueOnce(nextCalculation);
 
-    const { rerender } = render(<WeeklyVolumeChart isActive />);
-    await screen.findByText(/Attuale:/);
-    rerender(<WeeklyVolumeChart isActive={false} />);
-    rerender(<WeeklyVolumeChart isActive />);
-
-    expect(screen.getByRole('status').textContent).toContain('Aggiornamento grafico');
-    expect(screen.queryByText(/Attuale:/)).toBeNull();
-    await act(async () => { resolveCalculation(validWeeklyResult); });
-    expect(await screen.findByText(/Attuale:/)).toBeDefined();
+  it.each([
+    ['volume', WeeklyVolumeChart, calc.volume, /Attuale:/],
+    ['correlation', VolumeCaloriesCorrelationChart, calc.correlation, /Associazione positiva forte osservata/],
+  ] as const)('does not calculate the %s of a hidden page, and shows current data as soon as it returns', (_name, Chart, compute, shown) => {
+    const { rerender } = render(<Chart isActive history={[]} />);
+    expect(screen.getByText(shown)).toBeDefined();
+    expect(compute).toHaveBeenCalledTimes(1);
+    const saved: WorkoutSession[] = [{ id: 'w-1', date: '2026-11-07', exercises: [] }];
+    rerender(<Chart isActive={false} history={saved} />);
+    expect(compute).toHaveBeenCalledTimes(1);
+    rerender(<Chart isActive history={saved} />);
+    expect(compute).toHaveBeenCalledTimes(2);
+    expect(compute.mock.lastCall?.[0]).toBe(saved);
+    expect(screen.getByText(shown)).toBeDefined();
   });
-
-  it('hides prior correlation on Home reactivation until the new result is available', async () => {
-    let resolveCalculation!: (result: typeof validCorrelationResult) => void;
-    const nextCalculation = new Promise<typeof validCorrelationResult>(resolve => { resolveCalculation = resolve; });
-    worker.calculateCorrelationStats
-      .mockResolvedValueOnce(validCorrelationResult)
-      .mockReturnValueOnce(nextCalculation);
-
-    const { rerender } = render(<VolumeCaloriesCorrelationChart isActive />);
-    await screen.findByText(/Associazione positiva forte osservata/);
-    rerender(<VolumeCaloriesCorrelationChart isActive={false} />);
-    rerender(<VolumeCaloriesCorrelationChart isActive />);
-
-    expect(screen.getByRole('status').textContent).toContain('Aggiornamento grafico');
-    expect(screen.queryByText(/Associazione positiva forte osservata/)).toBeNull();
-    expect(screen.queryByText('r = +0,87')).toBeNull();
-    await act(async () => { resolveCalculation(validCorrelationResult); });
-    expect(await screen.findByText(/Associazione positiva forte osservata/)).toBeDefined();
-  });
-
 });

@@ -1,6 +1,6 @@
 import type { WorkoutSession, Exercise, NutritionDay } from '../../types';
 import { computeWeeklyNutritionSeries } from './weeklyHealthMetrics';
-import { computeWeeklyVolumeSeries, computeWeeklyVolumeSeriesCooperative } from './analyticsWeeklyVolume';
+import { computeWeeklyVolumeSeries } from './analyticsWeeklyVolume';
 import type { WeeklyVolumePoint, VolumeCaloriesPoint, VolumeCaloriesCorrelationStats } from './analytics';
 
 export function calculatePearsonCorrelation(x: number[], y: number[]): number | null {
@@ -100,16 +100,6 @@ function correlateVolumeAndNutrition(
     return { points, stats };
 }
 
-/** Reuse a computed volume series without scanning the workout history twice. */
-export function computeVolumeCaloriesCorrelationFromVolume(
-    volumePoints: WeeklyVolumePoint[],
-    nutrition: Record<string, NutritionDay> | null | undefined = {},
-    numWeeks = 8,
-    referenceDate: Date | string = new Date(),
-): { points: VolumeCaloriesPoint[]; stats: VolumeCaloriesCorrelationStats } {
-    return correlateVolumeAndNutrition(volumePoints, nutrition, numWeeks, referenceDate);
-}
-
 export function computeVolumeCaloriesCorrelation(
     history: WorkoutSession[] | null | undefined = [],
     nutrition: Record<string, NutritionDay> | null | undefined = {},
@@ -119,19 +109,5 @@ export function computeVolumeCaloriesCorrelation(
     referenceDate: Date | string = new Date()
 ): { points: VolumeCaloriesPoint[]; stats: VolumeCaloriesCorrelationStats } {
     const { points } = computeWeeklyVolumeSeries(history, library, userWeight, numWeeks, referenceDate);
-    return correlateVolumeAndNutrition(points, nutrition, numWeeks, referenceDate);
-}
-
-export async function computeVolumeCaloriesCorrelationCooperative(
-    history: WorkoutSession[] | null | undefined = [],
-    nutrition: Record<string, NutritionDay> | null | undefined = {},
-    library: Exercise[] | null | undefined = [],
-    userWeight: number = 80,
-    numWeeks: number = 8,
-    referenceDate: Date | string = new Date(),
-    signal?: AbortSignal
-): Promise<{ points: VolumeCaloriesPoint[]; stats: VolumeCaloriesCorrelationStats }> {
-    const { points } = await computeWeeklyVolumeSeriesCooperative(history, library, userWeight, numWeeks, referenceDate, signal);
-    if (signal?.aborted) throw new Error('Calcolo annullato: vista chiusa');
     return correlateVolumeAndNutrition(points, nutrition, numWeeks, referenceDate);
 }
