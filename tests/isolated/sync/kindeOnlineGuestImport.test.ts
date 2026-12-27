@@ -21,7 +21,8 @@ import { getArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository'
 import { inspectOnlineGuestLocalAdmission } from '../../../src/lib/sync/onlineGuestImport';
 import { retireTransferredGuestCopyAfterVerifiedImport } from '../../../src/lib/auth/kindeCandidateGuestTransferredCopyRetirement';
 import { guestKindeAccountEscrowStorageKey } from '../../../src/lib/sync/guestKindeAccountEscrowRecord';
-import { sealLocalJson } from '../../../src/lib/sync/secureArchiveCipher';
+import { readGuestKindeAccountEscrow, releaseCompletedGuestKindeEscrowData } from '../../../src/lib/sync/guestKindeAccountEscrowRepository';
+import { openLocalJson, sealLocalJson } from '../../../src/lib/sync/secureArchiveCipher';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { useAppStore } from '../../../src/store/useAppStore';
 
@@ -216,6 +217,56 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
                 kind: 'account-import-finalized-guest-preserved', documentCount: 12,
             });
             expect(f.count('online_sync_receipts', uid)).toBe(1);
+        } finally { f.close(); }
+    });
+    it.each([false, true])('keeps only the proof of a finished transfer after the first ordinary opening (empty guest: %s)', async empty => {
+        const f = await createCloudKeyHttpFixture([]);
+        try {
+            const saved = await prepared(f, empty);
+            const request = options(f);
+            const escrow = async () => {
+                const grant = await unlockVaultForOwner(owner);
+                try { return await readGuestKindeAccountEscrow(owner); }
+                finally { grant.release(); }
+            };
+            const { data: _data, ...proof } = saved.escrow;
+            // Before the proof exists nothing may drop the protected copy.
+            await expect(withKindeOnlineFitnessReadiness(request, async ready => ready.snapshot)).rejects.toThrow();
+            expect(await get(escrowKey)).toBe(saved.escrowBytes);
+            await runKindeOnlineGuestImport(request);
+            expect(await get(escrowKey)).toBe(saved.escrowBytes);
+            // A different guest copy still needs the original evidence.
+            await set(guestKey, saved.changed);
+            await expect(withKindeOnlineFitnessReadiness(request, async ready => ready.snapshot)).rejects.toThrow();
+            expect(await get(escrowKey)).toBe(saved.escrowBytes);
+            await set(guestKey, saved.guestBytes);
+
+            const open = async () => (await withKindeOnlineFitnessReadiness(request, async ready => ready.snapshot.data));
+            const first = await open();
+            expect(first.kind).toBe('ready');
+            expect(await escrow()).toEqual({ ...proof, format: 3 });
+            const reduced = await get(escrowKey);
+            expect(await open()).toEqual(first);
+            expect(await get(escrowKey)).toBe(reduced);
+
+            // Everything that follows a transfer still works on the proof alone.
+            expect((await runKindeOnlineGuestImport(request)).kind)
+                .toBe(empty ? 'account-no-import-required' : 'account-import-finalized-guest-preserved');
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                expect(await inspectOnlineGuestLocalAdmission({ owner, consentRevision: 1, fenceEpoch: 1, current: () => true }))
+                    .toBe(empty ? 'account-no-import-required' : 'account-import-complete');
+                await expect(retireTransferredGuestCopyAfterVerifiedImport({
+                    uid, expectedDigest: saved.escrow.guestCiphertextDigest, stillCurrent: () => true,
+                })).resolves.toBe('guest-copy-retired');
+                // A replaced record is never reduced over its content.
+                await set(escrowKey, saved.escrowBytes);
+                await expect(releaseCompletedGuestKindeEscrowData(owner, {
+                    ...saved.escrow, writtenAt: new Date(0).toISOString() }, () => true))
+                    .rejects.toThrow();
+                expect(await get(escrowKey)).toBe(saved.escrowBytes);
+            } finally { grant.release(); }
+            expect(await open()).toEqual(first);
         } finally { f.close(); }
     });
     it('retires only the transferred guest copy after receipt and readback, then reopens without a live guest generation', async () => {
@@ -427,6 +478,7 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
                     operation: { type: 'profile.patch', patch: { height: '187' } },
                 })).toEqual({ kind: 'acknowledged' });
             }
+            const provenEscrow = await get(escrowKey);
             const completed = await get(accountKey);
             const receipts = outcome === 'empty' ? 0 : outcome === 'advanced' ? 2 : 1;
             expect(f.count('online_sync_receipts', uid)).toBe(receipts);
@@ -454,7 +506,7 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             expect(calls).not.toContain('/v1/sync/online/bulk');
             expect(calls).not.toContain('/v1/cloud-key/sync');
             expect(await get(accountKey)).toBe(completed);
-            expect(await get(escrowKey)).toBe(saved.escrowBytes);
+            expect(await get(escrowKey)).toBe(provenEscrow);
             expect(await get(guestKey)).toBe(saved.changed);
             const grant = await unlockVaultForOwner('guest');
             try {
@@ -517,12 +569,23 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             // Restore the original SYNTHETIC fixture to test the positive
             // path independently. Production never rewrites guest bytes.
             await set(guestKey, saved.guestBytes);
-            expect(await runKindeOnlineGuestImport({ ...options(f), restart: fresh.witness })).toEqual({
+            // Until the new receipt exists, the abandoned batch stays sealed.
+            let stagedBytes: string | undefined;
+            const restarting = options(f, async (path, _init, response) => {
+                if (path === '/v1/sync/online/bulk') stagedBytes ??= await get<string>(accountKey);
+                return response;
+            });
+            expect(await runKindeOnlineGuestImport({ ...restarting, restart: fresh.witness })).toEqual({
                 kind: 'account-import-finalized-guest-preserved', documentCount: 12,
             });
-            const final = await archive();
-            expect(final).toMatchObject({ serverRevision: 2, guestImport: { state: 'complete',
-                priorAttempts: [{ batch: old.pending.batch, requestHash: old.pending.requestHash }] } });
+            const final = await archive() as { guestImport: object };
+            const grant = await unlockVaultForOwner(owner);
+            try {
+                expect(openLocalJson(requireUnlockedLocalKey(owner), owner, accountKey, stagedBytes!)).toMatchObject({
+                    guestImport: { state: 'staged', priorAttempts: [{ batch: old.pending.batch, requestHash: old.pending.requestHash }] } });
+            } finally { grant.release(); }
+            expect(final).toMatchObject({ serverRevision: 2, guestImport: { state: 'complete' } });
+            expect(final.guestImport).not.toHaveProperty('priorAttempts');
             expect(f.count('online_sync_receipts', uid)).toBe(1);
             expect(f.count('sync_documents', uid)).toBe(12);
             expect(f.count('online_bulk_documents', uid)).toBe(0);

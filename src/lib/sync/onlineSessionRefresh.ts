@@ -5,7 +5,7 @@ import { getArchiveRecord } from './secureArchiveRepository';
 import { get } from 'idb-keyval';
 import { openTimedCloudDocument } from './cloudDocumentCipher';
 import type { LegalConsent, CachedGlobalCatalog } from '../../types';
-import { readGuestKindeAccountEscrow } from './guestKindeAccountEscrowRepository';
+import { readGuestKindeAccountEscrow, releaseCompletedGuestKindeEscrowData } from './guestKindeAccountEscrowRepository';
 import { withGuestLifecycleLock } from './guestLifecycleLock';
 import { assertGuestKindeTransferredSourceSettled } from './guestKindeSourceCiphertext';
 import { readBrowserValueStrict } from './browserStorage';
@@ -265,6 +265,8 @@ export async function prepareOnlineFitnessArchive(
             // present archive must keep the original digest; absence is allowed
             // only after the complete/empty marker already exists.
             await assertGuestKindeTransferredSourceSettled(escrow.guestCiphertextDigest, scope.current);
+            // The durable marker proves the transfer: only its evidence stays.
+            if (escrow.format === 2) await releaseCompletedGuestKindeEscrowData(scope.owner, escrow, scope.current);
         } else if (escrow) fail();
         if (options.reuseVerifiedArchive) {
             const reused = await reuseVerifiedOnlineArchive(scope, legalConsent, catalog, transport);

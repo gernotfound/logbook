@@ -252,12 +252,15 @@ export async function resumeLocked(
         const docs = new Map(archive.documents.map(doc => [doc.path, doc]));
         for (const change of pending.changes) docs.set(change.path, { ...change, revision: committedRevision });
         const { pending: _pending, ...rest } = archive;
+        const { priorAttempts: _superseded, ...provedGuest } = guest ?? {};
         const closedWorkoutIds = closureLedger(archive.closedWorkoutIds, pending.closedWorkoutIds);
         const draftAttempts = settleOnlineDraftAttempt(archive.draftAttempts, pending, 'confirmed');
         return parseArchive({ ...rest, serverRevision: committedRevision, revision: archive.revision + 1,
             ...(draftAttempts ? { draftAttempts } : {}),
             documents: [...docs.values()], ...(closedWorkoutIds.length ? { closedWorkoutIds } : {}),
-            ...(guest ? { guestImport: { ...guest, state: 'complete',
+            // A proved transfer needs no superseded attempts: their sealed diary
+            // would outlive every later deletion.
+            ...(guest ? { guestImport: { ...provedGuest, state: 'complete',
                 receiptScope: { sessionWitness: pending.batch.sessionWitness,
                     expectedFenceEpoch: pending.batch.expectedFenceEpoch,
                     expectedRecoveryGeneration: pending.batch.expectedRecoveryGeneration } },

@@ -69,8 +69,8 @@ export const guestBatchSchema = guestSourceSchema.extend({
     state: z.enum(['staged', 'complete']), batchId: batchSchema.shape.batchId,
     requestHash: hash, targetRevision: z.literal(2), documentCount: positive.max(MAX_ONLINE_DOCUMENTS),
     receiptScope: batchSchema.pick({ sessionWitness: true, expectedFenceEpoch: true, expectedRecoveryGeneration: true }).optional(),
-    // Superseded P4 guest attempts retain their exact sealed batch and hash.
-    // The independently frozen escrow already retains the same business data.
+    // Until the transfer completes, superseded P4 guest attempts retain their
+    // exact sealed batch and hash. The frozen escrow holds the same business data.
     priorAttempts: z.array(pendingSchema.pick({ batch: true, requestHash: true })).optional(),
 });
 const guestImportSchema = z.union([guestBatchSchema, guestSourceSchema.extend({ state: z.literal('empty') })]);
