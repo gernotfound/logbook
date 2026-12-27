@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react';
-import { MessageSquareText } from 'lucide-react';
+import { MessageSquareText, Minus, Plus } from 'lucide-react';
 import { useDialogStore } from '../../../store/useDialogStore';
 import SessionSetRow from './SessionSetRow';
 import { SessionExerciseHistory, SessionExerciseSetup } from './SessionExercisePanels';
@@ -169,7 +169,7 @@ const SessionExerciseCardInner: React.FC<SessionExerciseCardProps> = ({
                             disabled={(exItem.sets || []).length === 0}
                             aria-label="Rimuovi serie"
                         >
-                            - Rimuovi serie
+                            <Minus size={16} aria-hidden="true" /> Rimuovi serie
                         </button>
                         <button
                             type="button"
@@ -178,7 +178,7 @@ const SessionExerciseCardInner: React.FC<SessionExerciseCardProps> = ({
                             onClick={() => onAddSet(exIndex)}
                             aria-label="Aggiungi serie"
                         >
-                            + Aggiungi serie
+                            <Plus size={16} aria-hidden="true" /> Aggiungi serie
                         </button>
                     </div>
                 </>
@@ -191,7 +191,7 @@ const SessionExerciseCardInner: React.FC<SessionExerciseCardProps> = ({
                 aria-expanded={isNextNoteOpen}
             >
                 <span>{exItem.sessionNote?.trim() ? 'Modifica nota per la prossima volta' : 'Aggiungi nota per la prossima volta'}</span>
-                <span aria-hidden="true">{isNextNoteOpen ? '−' : '+'}</span>
+                {isNextNoteOpen ? <Minus size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
             </button>
             <BufferedTextarea
                 id={`session-note-${exerciseInstanceId}`}

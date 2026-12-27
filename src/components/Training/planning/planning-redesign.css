@@ -37,6 +37,13 @@
   font-weight: 700;
 }
 
+.planning-create-button:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+}
+
 .planning-editor,
 .planning-active-card,
 .planning-cycle-item,

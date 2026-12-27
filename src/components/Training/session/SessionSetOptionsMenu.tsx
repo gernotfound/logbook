@@ -1,5 +1,5 @@
 import React from 'react';
-import { MoreHorizontal, Trash2 } from 'lucide-react';
+import { MoreHorizontal, Plus, Trash2 } from 'lucide-react';
 import { SessionSetRirPicker } from './SessionSetRirPicker';
 import type { SessionSetRowProps } from './sessionSetRowTypes';
 
@@ -121,9 +121,9 @@ export function SessionSetOptionsMenu({ set: s, sIndex, exIndex, trackingType, i
                             ['rep_match', 'Rep-match'],
                             ['diminishing', 'Diminishing set'],
                         ].map(([value, label]) => (
-                            <button key={value} className="btn btn-small" style={{ display: 'block', width: '100%', marginBottom: '6px' }} onClick={() => onAddSpecialSet(exIndex, value, s.id)}>+ {label}</button>
+                            <button key={value} className="btn btn-small" style={{ width: '100%', marginBottom: '6px' }} onClick={() => onAddSpecialSet(exIndex, value, s.id)}><Plus size={16} aria-hidden="true" /> {label}</button>
                         ))}
-                        <button className="btn btn-small" style={{ display: 'block', width: '100%', marginBottom: '6px' }} onClick={() => onAddSpecialSet(exIndex, 'isometry', s.id)}>+ Isometria</button>
+                        <button className="btn btn-small" style={{ width: '100%', marginBottom: '6px' }} onClick={() => onAddSpecialSet(exIndex, 'isometry', s.id)}><Plus size={16} aria-hidden="true" /> Isometria</button>
                         <button
                             type="button"
                             className="btn btn-small session-set-remove-action"

@@ -1,4 +1,4 @@
-import { Activity, Plus, Timer } from 'lucide-react';
+import { HeartPulse, Plus, Timer } from 'lucide-react';
 import { getDetailedMuscleCategory } from '../../lib/calc/planningVolume';
 import type { ExerciseLibraryItem } from '../../types';
 
@@ -25,7 +25,7 @@ function ExerciseSearchBadges({ exercise }: { exercise: ExerciseLibraryItem }) {
             )}
             {exercise.trackingType === 'cardio' && (
                 <span className="tag">
-                    <Activity size={12} aria-hidden="true" style={{ marginRight: '2px', display: 'inline-block', verticalAlign: 'middle' }} /> Cardio
+                    <HeartPulse size={12} aria-hidden="true" style={{ marginRight: '2px', display: 'inline-block', verticalAlign: 'middle' }} /> Cardio
                 </span>
             )}
             {exercise.trackingType === 'time' && (

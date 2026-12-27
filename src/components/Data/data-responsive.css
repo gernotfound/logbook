@@ -81,8 +81,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #view-data .data-method-dot::after,
-    #view-data .data-disclosure-chevron {
+    #view-data .data-method-dot::after {
         transition: none;
     }
 }

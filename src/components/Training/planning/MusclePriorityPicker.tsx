@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import { MUSCLES, type MuscleDef } from '../../../lib/constants/muscles';
 import { getMuscleName } from '../../../lib/trainingCycleStrategy';
 
@@ -154,7 +155,7 @@ export function MusclePriorityPicker({
                             onClick={() => onRemoveMuscle(priority, id)}
                             aria-label={`Rimuovi ${getMuscleName(id)} dal focus ${priority === 'primary' ? 'primario' : 'secondario'}`}
                         >
-                            {getMuscleName(id)} ×
+                            {getMuscleName(id)} <X size={14} aria-hidden="true" />
                         </button>
                     ))}
                 </div>

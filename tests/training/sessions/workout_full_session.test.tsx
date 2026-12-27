@@ -52,7 +52,7 @@ it('a planned workout is started, extended, finished and stored encrypted on the
     expect(screen.getByText(/82/)).toBeDefined();
     expect(screen.queryByText(/83/)).toBeNull();
 
-    fireEvent.click(screen.getAllByText('+ Aggiungi serie')[0]);
+    fireEvent.click(screen.getAllByText('Aggiungi serie')[0]);
     await waitFor(() => expect(useAppStore.getState().localWorkout?.exercises[0].sets).toHaveLength(4));
     const weight = screen.getAllByPlaceholderText<HTMLInputElement>('Kg')[0];
     const select = vi.spyOn(weight, 'select');

@@ -102,7 +102,7 @@ export function NutritionFoodSearch({
 
             {searchQuery.trim().length >= 2 && searchResults.length === 0 && (
                 <p className="tracking-empty" role="status">
-                    Nessun alimento trovato. Puoi crearlo subito con <b>+ Crea alimento</b>.
+                    Nessun alimento trovato. Puoi crearlo subito con <b>Crea alimento</b>.
                 </p>
             )}
 

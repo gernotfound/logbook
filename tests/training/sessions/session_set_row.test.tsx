@@ -21,13 +21,13 @@ describe('set row', () => {
         const { rerender } = render(row({ onToggleMenu }));
         const options = screen.getByRole('button', { name: 'Opzioni serie 1' });
         expect(options.getAttribute('aria-expanded')).toBe('false');
-        expect(screen.queryByText('+ Dropset')).toBeNull();
+        expect(screen.queryByText('Dropset')).toBeNull();
         fireEvent.click(options);
         expect(onToggleMenu).toHaveBeenCalledExactlyOnceWith('s1');
         rerender(row({ isOpenMenu: true, onAddSpecialSet }));
         expect(options.getAttribute('aria-expanded')).toBe('true');
-        fireEvent.click(screen.getByText('+ Dropset'));
-        fireEvent.click(screen.getByText('+ Isometria'));
+        fireEvent.click(screen.getByText('Dropset'));
+        fireEvent.click(screen.getByText('Isometria'));
         expect(onAddSpecialSet.mock.calls).toEqual([[0, 'dropset', 's1'], [0, 'isometry', 's1']]);
     });
 
@@ -113,7 +113,7 @@ describe('live workout callback freshness with memoized set rows', () => {
             onAddSpecialSet={addSpecial} onUpdateSpecialSet={vi.fn()}
             onRemoveSpecialSet={vi.fn()} onUpdateSetTarget={vi.fn()}
         />);
-        fireEvent.click(screen.getByRole('button', { name: '+ Dropset' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Dropset' }));
         expect(addSpecial).toHaveBeenCalledWith(4, 'dropset', 'set-2');
     });
 

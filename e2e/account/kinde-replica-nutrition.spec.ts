@@ -193,7 +193,7 @@ test('manages supplements and dated intakes through the Kinde archive', async ({
         await expect(panel.getByRole('article', { name: 'Creatina fixture - 1', exact: true })).toBeVisible();
         expect(receipts()).toBe(4);
 
-        await creatine.getByRole('button', { name: '+ Aggiungi', exact: true }).click();
+        await creatine.getByRole('button', { name: 'Aggiungi', exact: true }).click();
         const removeIntake = creatine.getByRole('button', { name: /Rimuovi assunzione di 3 g/ });
         await expect(removeIntake).toBeVisible();
         const readIntakes = () => second.evaluate(async date =>

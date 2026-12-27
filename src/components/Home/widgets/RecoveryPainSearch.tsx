@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Check, Plus, X } from 'lucide-react';
 import { searchMuscles } from '../../../lib/calc/workoutMuscleSearch';
 
 interface RecoveryPainSearchProps {
@@ -44,7 +45,6 @@ export function RecoveryPainSearch({ activePains, onTogglePain }: RecoveryPainSe
                             background: 'transparent',
                             border: 'none',
                             color: 'var(--text-muted)',
-                            fontSize: 'var(--font-size-control)',
                             cursor: 'pointer',
                             padding: '6px',
                             minWidth: '44px',
@@ -55,7 +55,7 @@ export function RecoveryPainSearch({ activePains, onTogglePain }: RecoveryPainSe
                         }}
                         aria-label="Cancella ricerca"
                     >
-                        ✕
+                        <X size={16} aria-hidden="true" />
                     </button>
                 )}
             </div>
@@ -106,8 +106,8 @@ export function RecoveryPainSearch({ activePains, onTogglePain }: RecoveryPainSe
                                     }}
                                 >
                                     <span style={{ fontWeight: 600 }}>{m.name}</span>
-                                    <span style={{ fontSize: 'var(--font-size-micro)', fontWeight: 600, color: isPain ? 'var(--danger-color)' : 'var(--text-muted)' }}>
-                                        {isPain ? '✓ Dolorante' : '+ Aggiungi'}
+                                    <span style={{ fontSize: 'var(--font-size-micro)', fontWeight: 600, color: isPain ? 'var(--danger-color)' : 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                        {isPain ? <><Check size={14} aria-hidden="true" /> Dolorante</> : <><Plus size={14} aria-hidden="true" /> Aggiungi</>}
                                     </span>
                                 </button>
                             );

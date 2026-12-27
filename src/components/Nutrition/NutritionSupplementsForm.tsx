@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react';
 import type { useNutritionSupplementEditor } from '../../hooks/useNutritionSupplementEditor';
 import { NutritionDateNavigator } from './meals/NutritionDateNavigator';
 import { SupplementCard } from './SupplementCard';
@@ -20,7 +21,7 @@ export function NutritionSupplementsForm({
                 ? <SupplementEditorForm editing={editor.editing} form={editor.form} disabled={editor.saving} closeDisabled={closeDisabled}
                     onChange={editor.changeForm} onCancel={editor.closeForm} onSave={() => { void editor.save(); }} />
                 : <button type="button" className="btn btn-primary" style={{ width: '100%', marginBottom: '15px' }}
-                    onClick={() => editor.openForm()}>+ Nuovo integratore</button>}
+                    onClick={() => editor.openForm()}><Plus size={16} aria-hidden="true" /> Nuovo integratore</button>}
 
             {editor.sortedSupplements.length === 0
                 ? <p className="text-muted text-center my-20">Non hai ancora aggiunto alcun integratore. Creane uno per iniziare a tracciarlo.</p>

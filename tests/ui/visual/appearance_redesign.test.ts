@@ -58,6 +58,13 @@ describe('single source of colours', () => {
     expect(found).toEqual([]);
   });
 
+  it('draws commands and states with icons, not with text characters', () => {
+    const typed = sources
+      .filter(({ path }) => path.endsWith('.tsx') || path.endsWith('.css'))
+      .flatMap(({ path, source }) => [...source.matchAll(/[✕✖✓✔⌄‹›]|>\s*[+−-] (?=[A-ZÀ-Ú{])/gu)].map(match => `${path}: ${match[0].trim()}`));
+    expect(typed).toEqual([]);
+  });
+
   it('defines every token the application uses, without fallback copies in the sections', () => {
     const local = new Set(sources.flatMap(({ source }) => [...source.matchAll(/(--[\w-]+)['"]?\]?\s*:/g)].map(match => match[1])));
     const missing = sources.flatMap(({ path, source }) => [...source.matchAll(/var\((--[\w-]+)/g)]

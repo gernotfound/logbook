@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Trash2, Settings, History } from 'lucide-react';
+import { Check, Trash2, Settings, History } from 'lucide-react';
 
 interface SessionExerciseToolbarProps {
     exIndex: number;
@@ -57,7 +57,7 @@ export default function SessionExerciseToolbar({
                                     border: 'none', color: targetIdx === exIndex ? 'var(--primary-color)' : 'var(--text-main)',
                                     cursor: targetIdx === exIndex ? 'default' : 'pointer', fontSize: 'var(--font-size-meta)', borderRadius: 'var(--radius-control)'
                                 }}
-                            >{targetIdx === exIndex ? `✓ ${targetIdx + 1}ª posizione` : `${targetIdx + 1}ª posizione`}</button>
+                            >{targetIdx === exIndex && <Check size={14} aria-hidden="true" style={{ marginRight: '6px', verticalAlign: '-2px' }} />}{`${targetIdx + 1}ª posizione`}</button>
                         ))}
                     </div>
                 )}

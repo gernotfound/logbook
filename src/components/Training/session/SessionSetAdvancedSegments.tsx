@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import { BufferedInput } from '../../UI/BufferedInput';
 import { continuationTechniqueLabel, getContinuationTechnique } from '../../../lib/advancedSets';
 import type { SessionExerciseSet } from '../../../types';
@@ -52,7 +53,7 @@ export function SessionSetAdvancedSegments({ set: s, exIndex, recoveryPrefix, ad
                             ) : (
                                 <BufferedInput id={`${recoveryPrefix}seg-reps-${s.id}-${segment.id}`} type="number" placeholder="Reps" value={segment.reps ?? ''} onChange={val => onUpdateSpecialSet(exIndex, s.id, 'segments', segment.id, 'reps', val)} style={{ margin: 0, minWidth: 0 }} />
                             )}
-                            <button className="btn-icon" aria-label={`Rimuovi ${label}`} style={{ minWidth: '44px', minHeight: '44px', color: 'var(--danger-color)' }} onClick={() => onRemoveSpecialSet(exIndex, s.id, 'segments', segment.id)}>✕</button>
+                            <button className="btn-icon" aria-label={`Rimuovi ${label}`} style={{ minWidth: '44px', minHeight: '44px', color: 'var(--danger-color)' }} onClick={() => onRemoveSpecialSet(exIndex, s.id, 'segments', segment.id)}><X size={16} aria-hidden="true" /></button>
                         </div>
                         {(technique === 'rep_match' || technique === 'diminishing') && Boolean(segment.technique) && (
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '5px' }}>

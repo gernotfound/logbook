@@ -205,7 +205,7 @@ describe('style rules in the source', () => {
     expect(technique).toContain("fieldHeader('Esecuzione da mantenere', 'technicalStandard'");
     expect(technique).toContain("fieldHeader('Ruolo nella scheda', 'role'");
     expect(technique).toContain("fieldHeader('Cosa vuoi migliorare', 'metric'");
-    expect(technique).toContain('disclosure-summary technique-summary');
+    expect(technique).toContain('className="disclosure-summary"');
     expect(surfaces).not.toMatch(/rgba\(255\s*,\s*255\s*,\s*255/);
     expect(surfaces).not.toContain('#00e5ff');
   });
@@ -227,8 +227,11 @@ describe('style rules in the source', () => {
     expect(read('src/styles/controls.css')).toMatch(/\.disclosure-summary,[^{}]*\{\s*border:\s*1px solid var\(--button-border\)/);
     expect(read('src/styles/base.css')).toMatch(/:focus-visible,[^{}]*\{\s*outline:\s*2px solid var\(--primary-color\)/);
     expect(components).toContain('details[open] > .disclosure-summary');
-    expect(components).toMatch(/\.technique-summary::after\s*\{[^}]*content:\s*'\+'/s);
-    expect(components).toMatch(/details\[open\] > \.technique-summary::after\s*\{[^}]*content:\s*'-'/s);
+    // The shared arrow is drawn once by CSS: a summary with its own chevron would show two.
+    expect(components).toMatch(/\.disclosure-summary::after\s*\{[^}]*mask:\s*url/s);
+    for (const path of disclosureFiles) {
+      for (const [summary] of read(path).matchAll(/<summary[\s\S]*?<\/summary>/g)) expect(summary, path).not.toContain('<Chevron');
+    }
   });
 
 });

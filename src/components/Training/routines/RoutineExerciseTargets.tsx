@@ -1,4 +1,4 @@
-import { Activity } from 'lucide-react';
+import { HeartPulse } from 'lucide-react';
 import type { RoutineExerciseItemProps } from './routineExerciseEditorTypes';
 
 interface RoutineExerciseTargetsProps extends Pick<RoutineExerciseItemProps, 'exercise' | 'index' | 'onUpdateSetsCount' | 'onUpdateReps'> {
@@ -26,7 +26,7 @@ export function RoutineExerciseTargets({ exercise, index, trackingType, fieldId,
                     border: '1px solid var(--primary-color)',
                     marginTop: '4px'
                 }}>
-                    <Activity size={18} aria-hidden="true" style={{ color: 'var(--primary-color)' }} />
+                    <HeartPulse size={18} aria-hidden="true" style={{ color: 'var(--primary-color)' }} />
                     <span style={{ fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
                         Esercizio cardio — le metriche verranno registrate durante la sessione.
                     </span>

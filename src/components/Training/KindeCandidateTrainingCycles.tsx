@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Copy, Pencil, Trash2 } from 'lucide-react';
+import { Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { useKindeSnapshotEditor } from '../../hooks/useKindeSnapshotEditor';
 import type { KindeCycleDraft } from '../../lib/auth/kindeCandidateCycleDraft';
@@ -128,7 +128,7 @@ export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: 
             <header className="planning-page-header">
                 <h1>Pianificazione</h1>
                 <button type="button" className="planning-create-button" disabled={opening}
-                    aria-label="Crea ciclo" onClick={() => { void open(); }}>+ Crea</button>
+                    aria-label="Crea ciclo" onClick={() => { void open(); }}><Plus size={16} aria-hidden="true" /> Crea</button>
             </header>
             <TrainingPlanningOverview activeCycle={activeCycle} inactiveCycles={inactiveCycles}
                 trainingCycles={trainingCycles} routines={routines} library={library} history={history}

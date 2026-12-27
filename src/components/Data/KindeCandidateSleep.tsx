@@ -172,8 +172,7 @@ export function KindeCandidateSleep({ realm, chosenDate, onChooseDate }: {
                 <div className="section-divider data-panel">
                     <div className="data-panel-head">
                         <div>
-                            <h2 className="data-panel-title"><Moon size={20} aria-hidden="true" />
-                                {hasExisting ? 'Sonno' : 'Dati sonno'}</h2>
+                            <h2 className="data-panel-title">{hasExisting ? 'Sonno' : 'Dati sonno'}</h2>
                             {!hasExisting && <p>Registra durata totale e fasi della notte.</p>}
                         </div>
                         <span className="data-icon-tile" aria-hidden="true"><Moon size={20} /></span>
