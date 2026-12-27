@@ -21,13 +21,16 @@ const normalizePersistedWorkoutId = (record: unknown): string | null => {
     return normalizeBusinessId((record as { id?: unknown }).id);
 };
 
-const sanitizeWorkoutHistory = (data: unknown): Array<z.output<typeof WorkoutSessionSchema> & { id: string }> => {
+type PersistedSession = z.output<typeof WorkoutSessionSchema> & { id: string };
+
+/** Sessions in `verified` are already an output of this schema: they are kept as they are. */
+const sanitizeWorkoutHistory = (data: unknown, verified?: ReadonlySet<unknown>): PersistedSession[] => {
     if (data === undefined) return [];
     if (!Array.isArray(data)) {
         return [];
     }
 
-    const result: Array<z.output<typeof WorkoutSessionSchema> & { id: string }> = [];
+    const result: PersistedSession[] = [];
     const seen = new Set<string>();
     for (const raw of data) {
         const id = normalizePersistedWorkoutId(raw);
@@ -35,16 +38,15 @@ const sanitizeWorkoutHistory = (data: unknown): Array<z.output<typeof WorkoutSes
             continue;
         }
 
-        const parsed = WorkoutSessionSchema.parse(raw);
         seen.add(id);
-        result.push({ ...parsed, id });
+        result.push(verified?.has(raw) ? raw as PersistedSession : { ...WorkoutSessionSchema.parse(raw), id });
     }
     return result;
 };
 
 // Each valid session was already parsed by sanitizeWorkoutHistory. Parsing
 // the resulting array again also repeats all nested sets and segments.
-const WorkoutHistorySchema = z.unknown().transform(sanitizeWorkoutHistory).default([]);
+const WorkoutHistorySchema = z.unknown().transform(data => sanitizeWorkoutHistory(data)).default([]);
 
 const sanitizePersistedActiveWorkout = (data: unknown): unknown => {
     if (data === undefined || data === null) return null;
@@ -124,6 +126,23 @@ export const UserDataSchema = z.object({
 }).catch(() => {
     return defaultUserDataFallback as any;
 }).default(defaultUserDataFallback as any);
+
+/**
+ * Same result as `UserDataSchema.parse(next)`, for a `next` derived from an
+ * already normalized `previous` without editing its branches: sessions and
+ * days it still shares with `previous` are not validated again. They are the
+ * part of the diary that grows with the years.
+ */
+export function parseChangedUserData(next: UserData, previous: UserData): UserData {
+    const { history, nutrition, ...rest } = next;
+    const days = new Set<unknown>(Object.values(previous.nutrition ?? {}));
+    return {
+        ...UserDataSchema.parse(rest) as unknown as UserData,
+        history: sanitizeWorkoutHistory(history, new Set(previous.history)) as UserData['history'],
+        nutrition: Object.fromEntries(Object.entries(nutrition ?? {}).map(([date, day]) =>
+            [date, days.has(day) ? day : NutritionDaySchema.parse(day)])) as UserData['nutrition'],
+    };
+}
 
 export const DomainParsers = {
     parseActiveWorkout: (data: unknown) => PersistedActiveWorkoutSchema.parse(data),

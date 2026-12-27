@@ -1,13 +1,16 @@
 import type { UserData } from '../../../types';
-import { UserDataSchema } from '../../schema';
+import { parseChangedUserData } from '../../schema';
 import type { DomainOperation, DomainOperationBatch } from './contracts';
 import { applyLibraryCatalogOperation } from './libraryCatalogOperations';
 import { applyNutritionOperation } from './nutritionOperations';
 import { applyTrainingOperation } from './trainingOperations';
 import { applyPatch, assertNeverDomainOperation } from './validation';
 
-function applyOne(data: UserData, operation: DomainOperation): UserData {
-
+function applyOne(input: UserData, operation: DomainOperation): UserData {
+    // Handlers replace root fields and copy nested collections before any
+    // write. Keep this copy-on-write invariant: no nested input branch may be
+    // mutated, because the unchanged ones are shared with the result.
+    const data = { ...input };
     switch (operation.type) {
         case 'profile.patch':
             data.profile = applyPatch(data.profile ?? {}, operation.patch);
@@ -64,7 +67,7 @@ function applyOne(data: UserData, operation: DomainOperation): UserData {
         default: return assertNeverDomainOperation(operation);
     }
 
-    return UserDataSchema.parse(data) as unknown as UserData;
+    return parseChangedUserData(data, input);
 }
 
 export function normalizeDomainOperationBatch(batch: DomainOperationBatch): DomainOperation[] {
@@ -73,11 +76,7 @@ export function normalizeDomainOperationBatch(batch: DomainOperationBatch): Doma
     return operations;
 }
 
+/** `input` must already be normalized: a reading of the archive, or an earlier result. */
 export function applyDomainOperations(input: UserData, batch: DomainOperationBatch): UserData {
-    const operations = normalizeDomainOperationBatch(batch);
-    // applyOne replaces root fields and copies nested collections before any write.
-    // The existing per-operation Zod parse still validates and normalizes the result.
-    // Keep this copy-on-write invariant: no nested input branch may be mutated.
-    const draft = { ...input };
-    return operations.reduce((state, operation) => applyOne(state, operation), draft);
+    return normalizeDomainOperationBatch(batch).reduce(applyOne, input);
 }
