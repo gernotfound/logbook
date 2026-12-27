@@ -379,15 +379,21 @@ describe('Audit 18 device-critical persistence', () => {
         expect(useAppStore.getState().localWorkout).toBe(shown);
     });
 
-    it('leaves the session when another tab completed it, even if its copy was left behind', () => {
-        persistWorkoutSnapshot(workout('w-current', '14'), owner);
-        useAppStore.setState({ userData: parseUserData({ history: [workout('w-current', '14')] }) });
+    it('leaves the session when another tab closed it', () => {
         notifyOtherTab();
         expect(useAppStore.getState().localWorkout).toBeNull();
-        useAppStore.setState({ localWorkout: workout('w-other') });
-        persistWorkoutSnapshot(null, owner);
-        notifyOtherTab();
-        expect(useAppStore.getState().localWorkout).toBeNull();
+    });
+
+    it.each(['hidden', 'visible'])('does not touch a workout still being closed when the app becomes %s', visibility => {
+        persistWorkoutSnapshot(workout('w-current'), owner);
+        const shown = useAppStore.getState().localWorkout;
+        // The history shows the workout before the archive confirms it.
+        useAppStore.setState({ userData: parseUserData({ history: [workout('w-current')] }) });
+        Object.defineProperty(document, 'visibilityState', { value: visibility, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(useAppStore.getState().localWorkout).toBe(shown);
+        expect(useAppStore.getState().localPersistenceBlocked).toBe(false);
+        expect(readDeviceValueStrict('workout', owner)).not.toBeNull();
     });
 
     it('keeps the shown workout and the original bytes when the other copy is unreadable', () => {

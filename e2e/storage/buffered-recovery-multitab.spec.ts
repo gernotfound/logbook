@@ -218,6 +218,26 @@ test('a setup note survives an app closed before its save reaches the archive', 
   await expect(await openField(viewer, 'setup')).toHaveValue('Sedile alla quarta tacca');
 });
 
+test('a workout ends normally when the app is hidden while it is being saved', async ({ page }) => {
+  await enterGuest(page);
+  await startSessionWithExercise(page, 'Chiusura in corso');
+  await page.getByRole('button', { name: 'Termina allenamento' }).click();
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function(...args: Parameters<typeof put>) {
+      IDBObjectStore.prototype.put = put;
+      const request = put.apply(this, args);
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+      return request;
+    };
+  });
+  await page.getByRole('button', { name: 'Salva e termina' }).click();
+  await expect(page.getByRole('tabpanel', { name: 'Sessione' }).getByText('Allenamento completato')).toBeVisible();
+  await expect(page.locator('.sync-error-toast')).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('logbook:v2:guest:sealed:workout'))).toBeNull();
+});
+
 test('guest data settings remain usable at 320px and offer no recovery copies', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 850 });
   await enterGuest(page);
