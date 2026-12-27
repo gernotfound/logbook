@@ -43,8 +43,10 @@ export function writeWorkoutTimerSnapshot(snapshot: WorkoutTimerSnapshot, owner 
 
 export const resetGlobalWorkoutTimer = (owner = storageOwner()): boolean => {
     try {
-        // Persist an explicit stopped snapshot instead of deleting the canonical key.
-        writeWorkoutTimerSnapshot(stoppedWorkoutTimer(), owner);
+        // An absent record already reads as stopped. Leaving an idle snapshot behind
+        // would look like an unfinished device copy to the guest→account transfer.
+        // The write still refuses to drop unreadable or tampered bytes.
+        writeDeviceValue(TIMER_STORAGE_KEY, null, owner);
         if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('logbook_reset_timer', { detail: { owner } }));
         }

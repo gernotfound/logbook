@@ -68,22 +68,18 @@ describe('Kinde guest transfer source inspection (candidate only)', () => {
         expect(await get(guestKey)).toBe(original);
     });
 
-    it.each(['pending-nutrition-choice', 'closed-workout'] as const)(
-        'refuses a data-only guest import with %s recovery evidence even at the same revision',
-        async kind => {
+    it('refuses a data-only guest import with a pending nutrition choice even at the same revision',
+        async () => {
             const source = await inspectKindeGuestTransferSource();
             const previousCiphertext = await get(guestKey);
             await updateArchiveRecord<LocalEnvelope>('guest', record => {
                 if (!record) throw new Error('Missing guest');
-                if (kind === 'pending-nutrition-choice') {
-                    if (!record.data.nutritionPlanning) throw new Error('Missing fixture plan');
-                    return { ...record, data: {
-                        ...record.data, pendingConflicts: {
-                            nutritionPlanning: structuredClone(record.data.nutritionPlanning),
-                        },
-                    } };
-                }
-                return { ...record, closedWorkoutIds: ['completed-workout-42'] };
+                if (!record.data.nutritionPlanning) throw new Error('Missing fixture plan');
+                return { ...record, data: {
+                    ...record.data, pendingConflicts: {
+                        nutritionPlanning: structuredClone(record.data.nutritionPlanning),
+                    },
+                } };
             });
             const retained = await get(guestKey);
             expect(retained).not.toBe(previousCiphertext);
@@ -99,6 +95,22 @@ describe('Kinde guest transfer source inspection (candidate only)', () => {
             expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBeNull();
         },
     );
+
+    it('accepts an archive with finished workouts and keeps its closure evidence', async () => {
+        await updateArchiveRecord<LocalEnvelope>('guest', record => {
+            if (!record) throw new Error('Missing guest');
+            return { ...record, revision: record.revision + 1,
+                lastClosedWorkoutId: 'guest-workout', closedWorkoutIds: ['guest-workout'] };
+        });
+        const before = await get(guestKey);
+        const source = await inspectKindeGuestTransferSource();
+        expect(source.data.history).toMatchObject([{ id: 'guest-workout' }]);
+        await expect(reserveKindeGuestTransferIntent(source, 'register')).resolves.toMatchObject({ mode: 'register' });
+        expect(await get(guestKey)).toBe(before);
+        expect(await readLocal('guest')).toMatchObject({
+            lastClosedWorkoutId: 'guest-workout', closedWorkoutIds: ['guest-workout'],
+        });
+    });
 
     it('never treats corrupted ciphertext as an empty guest source', async () => {
         await set(guestKey, 'invalid-sealed-envelope');

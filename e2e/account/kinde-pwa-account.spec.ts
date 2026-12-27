@@ -604,6 +604,18 @@ test('P4 transfers the encrypted guest archive once and retires only the transfe
             expect(receipts()).toBe(0);
         });
 
+        await test.step('Complete a guest workout with a running rest timer', async () => {
+            await first.getByRole('button', { name: 'Allenamento', exact: true }).click();
+            await first.getByRole('tab', { name: 'Sessione', exact: true }).click();
+            await first.getByRole('button', { name: 'Allenamento libero' }).click();
+            await first.getByRole('button', { name: 'Salta check-in e inizia' }).click();
+            await first.getByRole('button', { name: 'Avvia recupero', exact: true }).click();
+            await expect(first.getByRole('button', { name: 'Pausa recupero' })).toBeVisible();
+            await first.getByRole('button', { name: /Termina/ }).click();
+            await first.getByRole('button', { name: 'Salva e termina' }).click();
+            await first.getByRole('dialog').getByRole('button', { name: 'Chiudi', exact: true }).click();
+        });
+
         await test.step('Register and wait for the hosted OAuth callback', async () => {
             const guest = first.locator('.guest-banner');
             await guest.getByRole('button', { name: 'Accedi', exact: true }).click();
@@ -652,6 +664,8 @@ test('P4 transfers the encrypted guest archive once and retires only the transfe
             await signIn(second);
             await openKindeAccountArchive(second, 'data', 'Biometria');
             await expect(second.getByLabel(/^Altezza/)).toHaveValue('181');
+            await openKindeAccountArchive(second, 'training', 'Storico');
+            await expect(second.getByText('1 sessione registrata', { exact: true })).toBeVisible();
             expect(receipts()).toBe(1);
         });
 
