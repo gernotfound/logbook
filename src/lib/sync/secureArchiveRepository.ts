@@ -158,8 +158,9 @@ function assertGuestHandoffWriteBarrier(
 
 /** The change callback remains *synchronous* inside idb-keyval.update.
  * When `expectedCiphertext` and `opened` are both supplied, a matching
- * record reuses that already authenticated value instead of decrypting
- * again. Any other bytes fail closed without adopting the new record. */
+ * record reuses that already authenticated value, by reference, instead of
+ * decrypting again: the callback must build a new envelope, never edit it.
+ * Any other bytes fail closed without adopting the new record. */
 export async function updateArchiveRecord<T>(
     owner: string, transform: (current: T | undefined) => T | undefined,
     options: { guestHandoffRetirementIntentId?: string; expectedCiphertext?: string; opened?: T } = {},
@@ -197,7 +198,7 @@ export async function writeArchiveRecord<T>(
             }
             const reused = options.opened !== undefined && raw === options.expectedCiphertext;
             const current = reused
-                ? structuredClone(options.opened) as T
+                ? options.opened as T
                 : raw === undefined ? undefined : openLocalJson(sessionKey, owner, storageKey, raw) as T;
             // Keep the original marker and business fields independent of a
             // callback that mutates its input before returning a fresh object.

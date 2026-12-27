@@ -163,6 +163,15 @@ export function validatedBusiness(path: string, value: DocumentData) {
     return normalized;
 }
 
+/** Business copies already validated for their path. They are never edited in
+ * place, so the same object carried into the next image needs no new check. */
+const validatedPaths = new WeakMap<DocumentData, string>();
+function requireValidBusiness(path: string, business: DocumentData) {
+    if (validatedPaths.get(business) === path) return;
+    validatedBusiness(path, business);
+    validatedPaths.set(business, path);
+}
+
 export function parseArchive(raw: unknown, owner: string): Archive {
     const archive = archiveSchema.parse(raw);
     if (archive.owner !== owner || !uniquePaths(archive.documents)
@@ -170,7 +179,7 @@ export function parseArchive(raw: unknown, owner: string): Archive {
         || (archive.documents.length > 0 && !archive.documents.some(doc => doc.path === ''))) fail();
     // The local vault authenticates these business copies independently of the
     // ADK. Reject loss or malformed data rather than treating it as empty.
-    for (const doc of archive.documents) validatedBusiness(doc.path, doc.business);
+    for (const doc of archive.documents) requireValidBusiness(doc.path, doc.business);
     const pending = archive.pending;
     if (pending) {
         const { batch, changes } = pending;
@@ -235,7 +244,7 @@ function validatePending(pending: Pending, consentRevision: number) {
         bytes += calculateDocSizeBytes(entry.document);
         if (bytes > MAX_ONLINE_CIPHERTEXT_BYTES) fail();
     }
-    for (const doc of changes) validatedBusiness(doc.path, doc.business);
+    for (const doc of changes) requireValidBusiness(doc.path, doc.business);
 }
 
 export function withOnlineSaveLock<T>(scope: Scope, operation: () => Promise<T>): Promise<T> {
@@ -283,27 +292,43 @@ export async function captureOnlineLocalSession(
  * different owner/consent generation or an unrecognizable format. */
 export function parseOnlineRecoveryArchive(raw: unknown, scope: Scope): Archive {
     const archive = parseArchive(raw, scope.owner);
+    requireRecoverableArchive(archive, scope);
+    return archive;
+}
+
+export function requireRecoverableArchive(archive: Archive, scope: Scope) {
     if (archive.consentRevision !== scope.consentRevision || archive.fenceEpoch > scope.fenceEpoch
         || archive.recoveryGeneration > scope.recoveryGeneration) fail();
-    return archive;
 }
 
 /** Archive already decrypted and validated, bound to the ciphertext that
  * authenticated it. Reuse is valid only while that ciphertext is unchanged. */
 export type OpenedOnlineArchive = Readonly<{ archive: Archive; ciphertext: string }>;
 
-function checkedOpenedArchive(scope: Scope, raw: unknown): Archive {
-    const archive = parseArchive(raw, scope.owner);
-    if (archive.consentRevision !== scope.consentRevision || archive.fenceEpoch !== scope.fenceEpoch) fail();
-    return archive;
+/** The copy last opened or written by one verified operation. It disappears
+ * with its scope and never answers for another session or owner. */
+const openedByScope = new WeakMap<Scope, OpenedOnlineArchive>();
+
+/** Every call reads IndexedDB and the vault again. Only a ciphertext other
+ * than the one this scope already authenticated is decrypted and validated.
+ * Fence, Recovery and pending intents remain the caller's check. */
+export async function observeOnlineLocalArchive(scope: Scope): Promise<OpenedOnlineArchive | undefined> {
+    const known = openedByScope.get(scope);
+    if (known && await readArchiveCiphertext(scope.owner) === known.ciphertext) return known;
+    const record = await openArchiveRecord<unknown>(scope.owner);
+    if (!record) return undefined;
+    const opened = { archive: parseArchive(record.value, scope.owner), ciphertext: record.ciphertext };
+    openedByScope.set(scope, opened);
+    return opened;
 }
 
 export async function openOnlineLocalArchive(scope: Scope): Promise<OpenedOnlineArchive> {
     checkCurrent(scope);
-    const opened = await openArchiveRecord<unknown>(scope.owner);
+    const opened = await observeOnlineLocalArchive(scope);
     checkCurrent(scope);
-    if (!opened) fail();
-    return { archive: checkedOpenedArchive(scope, opened.value), ciphertext: opened.ciphertext };
+    if (!opened || opened.archive.consentRevision !== scope.consentRevision
+        || opened.archive.fenceEpoch !== scope.fenceEpoch) fail();
+    return opened;
 }
 
 export async function readOnlineLocalArchive(scope: Scope): Promise<Archive> {
@@ -326,25 +351,35 @@ export async function reuseOrOpenOnlineLocalArchive(
 export async function updateOpenedOnlineArchive(
     scope: Scope, opened: OpenedOnlineArchive, transform: (archive: Archive) => Archive,
 ): Promise<OpenedOnlineArchive> {
+    const { consentRevision, fenceEpoch } = opened.archive;
+    if (consentRevision !== scope.consentRevision || fenceEpoch !== scope.fenceEpoch) fail();
+    return replaceOnlineLocalArchive(scope, opened, () => transform(opened.archive));
+}
+
+/** Atomic replacement of exactly the observed record, or of its absence. */
+export async function replaceOnlineLocalArchive(
+    scope: Scope, observed: OpenedOnlineArchive | undefined, build: () => Archive,
+): Promise<OpenedOnlineArchive> {
     let written: Archive | undefined;
     let ciphertext: string | undefined;
     try {
         ciphertext = await writeArchiveRecord<unknown>(scope.owner, raw => {
             checkCurrent(scope);
+            if (!observed && raw !== undefined) fail();
             // The ciphertext CAS already proved this is the archive opened
             // earlier; re-validating every document here would repeat that work.
-            const current = raw as Archive;
-            if (current.consentRevision !== scope.consentRevision || current.fenceEpoch !== scope.fenceEpoch) fail();
-            written = transform(current);
+            written = build();
             return written;
-        }, { expectedCiphertext: opened.ciphertext, opened: opened.archive });
+        }, observed && { expectedCiphertext: observed.ciphertext, opened: observed.archive });
     } catch (error) {
         if (error instanceof LocalArchiveChangedError) fail();
         throw error;
     }
     checkCurrent(scope);
     if (!written || typeof ciphertext !== 'string') fail();
-    return { archive: written, ciphertext };
+    const replaced = { archive: written, ciphertext };
+    openedByScope.set(scope, replaced);
+    return replaced;
 }
 
 /** Offline reload verification is a durability check, not an edit grant. */
