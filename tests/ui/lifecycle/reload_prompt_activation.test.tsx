@@ -474,9 +474,9 @@ describe('PWA reload activation and data barriers', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Aggiorna applicazione/i }));
     });
-    const progress = screen.getByRole('progressbar', { name: 'Avanzamento delle fasi di aggiornamento' });
-    expect(progress.getAttribute('aria-valuenow')).toBe('50');
-    expect(progress.getAttribute('aria-valuetext')).toBe('2 di 4 fasi completate');
+    const progress = screen.getByRole('progressbar', { name: 'Avanzamento dell’aggiornamento' });
+    expect(progress.hasAttribute('aria-valuenow')).toBe(false);
+    expect(progress.getAttribute('aria-valuetext')).toBe('Verifica installazione…');
     expect(screen.queryByText(/Il browser sta impiegando più tempo/i)).toBeNull();
     expect(screen.queryByText(/non confermata/i)).toBeNull();
     const close = screen.getByRole('button', { name: 'Annulla aggiornamento' }) as HTMLButtonElement;
@@ -508,7 +508,8 @@ describe('PWA reload activation and data barriers', () => {
     for (const [phase, label] of [['downloading', 'Ricerca e download…'], ['installing', 'Installazione…'], ['activating', 'Attivazione…'], ['verifying', 'Verifica installazione…']] as const) {
       act(() => progress(phase));
       expect(screen.getByRole('button', { name: 'Aggiorna applicazione' }).textContent).toBe(label);
-      expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('50');
+      expect(screen.getByRole('progressbar').hasAttribute('aria-valuenow')).toBe(false);
+      expect(screen.getByRole('progressbar').textContent).toBe('');
       expect(screen.getByRole('button', { name: 'Annulla aggiornamento' })).toHaveProperty('disabled', false);
     }
     await act(async () => fail(new Error('Il browser non ha completato l’aggiornamento.')));
@@ -518,7 +519,7 @@ describe('PWA reload activation and data barriers', () => {
     expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
-  test('advances only after the actual four milestones and retains completion when navigation is requested', async () => {
+  test('shows a percentage only for the files really downloaded, from the first to the reload', async () => {
     endTestGuestSession();
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
     vi.mocked(useRegisterSW).mockReturnValue({
@@ -530,6 +531,7 @@ describe('PWA reload activation and data barriers', () => {
     let finishFinal!: () => void;
     let resolveTarget!: () => void;
     let activate!: () => void;
+    let downloaded!: (completed: number) => void;
     const initial = new Promise<void>(resolve => { finishInitial = resolve; });
     const final = new Promise<void>(resolve => { finishFinal = resolve; });
     const originalPrepare = reloadBarrierModule.prepareForReload;
@@ -544,20 +546,26 @@ describe('PWA reload activation and data barriers', () => {
       expect(assertInstalled).toHaveBeenCalledOnce();
       expect(barrier).toHaveBeenCalledTimes(2);
     });
-    vi.mocked(pwaUpdateModule.applyPWAUpdate).mockImplementationOnce((_container, navigate) =>
+    vi.mocked(pwaUpdateModule.applyPWAUpdate).mockImplementationOnce((_container, navigate, _timeout, options) =>
       new Promise<void>((resolve, reject) => {
+        downloaded = completed => options?.onInstallProgress?.({ completed, total: 48 });
         activate = () => { void Promise.resolve().then(() => navigate(assertInstalled)).then(resolve, reject); };
       }));
     render(<ReloadPrompt reloadDocument={reloadDocument} />);
     const progress = () => screen.getByRole('progressbar').getAttribute('aria-valuenow');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
-    expect(progress()).toBe('0');
+    expect(progress()).toBeNull();
     await act(async () => { finishInitial(); });
-    expect(progress()).toBe('25');
+    expect(progress()).toBeNull();
     await act(async () => { resolveTarget(); });
-    expect(progress()).toBe('50');
+    expect(progress()).toBeNull();
+    for (const [completed, percent] of [[1, '2'], [12, '25'], [47, '97'], [48, '100']] as const) {
+      act(() => downloaded(completed));
+      expect(progress()).toBe(percent);
+      expect(screen.getByRole('progressbar').textContent).toBe(`${percent}%`);
+      expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe(`${completed} di 48 file scaricati`);
+    }
     await act(async () => { activate(); });
-    expect(progress()).toBe('75');
     expect(reloadDocument).not.toHaveBeenCalled();
     await act(async () => { finishFinal(); });
     expect(progress()).toBe('100');
@@ -567,7 +575,7 @@ describe('PWA reload activation and data barriers', () => {
     expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
-  test('does not report 100 percent if the final worker proof or navigation fails', async () => {
+  test('does not report completion if the final worker proof or navigation fails', async () => {
     endTestGuestSession();
     useAppStore.setState({ userData: null, dataOwner: null, localWorkout: null, syncing: false, localPersistenceBlocked: false });
     vi.mocked(useRegisterSW).mockReturnValue({

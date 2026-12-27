@@ -307,7 +307,9 @@
 .reload-prompt-progress svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .reload-prompt-progress__track { stroke: var(--glass-border); }
 .reload-prompt-progress__value { stroke: var(--primary-color); transition: stroke-dasharray .2s ease; }
+.reload-prompt-progress--busy svg { animation: spin 1.2s linear infinite; }
 @media (prefers-reduced-motion: reduce) {
+    .reload-prompt-progress--busy svg { animation: none; }
     .reload-prompt-progress__value { transition: none; }
 }
 .ui-reload-prompt-3 { font-size: var(--font-size-body); }

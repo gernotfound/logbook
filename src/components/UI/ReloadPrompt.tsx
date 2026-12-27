@@ -4,6 +4,7 @@ import { isReloadSessionCurrent } from '../../lib/sync/reloadBarrier';
 import { prepareForSettledReload } from '../../lib/sync/safeReload';
 import { applyPWAUpdate, checkForWaitingReplacement, PWAReleaseNotInstalledError, type PWAUpdatePhase } from '../../lib/pwaUpdate';
 import { usePublishedReleaseNotice } from '../../hooks/usePublishedReleaseNotice';
+import type { PWAInstallProgress } from '../../lib/pwaInstallProgress';
 import { observePublishedRelease, samePWARelease, type PWARelease } from '../../lib/pwaRelease';
 
 type UpdatePhase = 'saving' | 'checking' | PWAUpdatePhase | 'reloading';
@@ -23,7 +24,8 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
   const [updating, setUpdating] = useState(false);
   const [updatePhase, setUpdatePhase] = useState<UpdatePhase>('saving');
   const [updateError, setUpdateError] = useState<string | null>(null);
-  const [completedSteps, setCompletedSteps] = useState(0);
+  const [download, setDownload] = useState<PWAInstallProgress | null>(null);
+  const [reloadReady, setReloadReady] = useState(false);
   const [chunkFailed, setChunkFailed] = useState(false);
   const published = usePublishedReleaseNotice();
 
@@ -131,7 +133,6 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
     return () => window.removeEventListener('logbook:pwa-update-waiting', handleWaitingUpdate);
   }, [setNeedRefresh]);
 
-  const reloadReady = completedSteps === 4;
   if (!needRefresh && !chunkFailed && !published.release && !updating && !updateError && !reloadReady) {
     return null;
   }
@@ -144,15 +145,14 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
     setUpdating(true);
     setUpdatePhase('saving');
     setUpdateError(null);
-    setCompletedSteps(0);
-    let navigationRequested = false;
+    setDownload(null);
+    setReloadReady(false);
     try {
       // A missing hashed module can leave the old app shell active just like
       // a waiting update. Both cases must use the same SW activation path.
       // Never activate or reload until the durable owner-scoped barrier passed.
       const prepared = await prepareForSettledReload(activation.signal);
       if (activation.signal.aborted) throw new DOMException('Aggiornamento annullato.', 'AbortError');
-      setCompletedSteps(1);
       setUpdatePhase('checking');
       // A native waiting signal can precede the network observation, and a
       // shown version can be superseded. Resolve the target again on click.
@@ -164,7 +164,6 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
       if (activation.signal.aborted) throw new DOMException('Aggiornamento annullato.', 'AbortError');
       const expectedRelease = observed.kind !== 'unknown'
         ? observed.release : published.release ?? undefined;
-      setCompletedSteps(2);
       setUpdatePhase('verifying');
       const apply = (target: PWARelease | undefined) => applyPWAUpdate(
         typeof navigator === 'undefined' ? undefined : navigator.serviceWorker,
@@ -173,7 +172,6 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
           // The user can keep editing, and the diary can reopen, while the
           // browser activates its worker. Only this complete barrier permits
           // the navigation; nothing is carried over from the earlier one.
-          setCompletedSteps(3);
           setUpdatePhase('reloading');
           const finalSession = await prepareForSettledReload(activation.signal);
           if (activation.signal.aborted) throw new DOMException('Aggiornamento annullato.', 'AbortError');
@@ -186,15 +184,15 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
           reloadDocument();
           // A synchronous navigation failure must not report completion.
           // Keep the verified result if the old document remains briefly
-          // visible; never delay navigation just to animate the last step.
-          navigationRequested = true;
-          setCompletedSteps(4);
+          // visible; never delay navigation just to animate the indicator.
+          setReloadReady(true);
         },
         undefined,
         {
           signal: activation.signal,
           expectedRelease: target,
           onPhase: phase => { if (!activation.signal.aborted) setUpdatePhase(phase); },
+          onInstallProgress: progress => { if (!activation.signal.aborted) setDownload(progress); },
         },
       );
       try {
@@ -206,7 +204,7 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
         const latest = await observePublishedRelease(activation.signal);
         if (activation.signal.aborted) throw new DOMException('Aggiornamento annullato.', 'AbortError');
         if (latest.kind === 'unknown' || samePWARelease(latest.release, expectedRelease)) throw error;
-        setCompletedSteps(2);
+        setDownload(null);
         await apply(latest.release);
       }
     } catch (err) {
@@ -217,7 +215,6 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
       if (activationAbortRef.current === activation) activationAbortRef.current = null;
       updateInFlight.current = false;
       setUpdating(false);
-      if (!navigationRequested) setCompletedSteps(0);
     }
   };
 
@@ -227,9 +224,16 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
     setNeedRefresh(false);
     setChunkFailed(false);
     setUpdateError(null);
-    setCompletedSteps(0);
+    setReloadReady(false);
     published.dismiss();
   };
+
+  // Only the download can be measured. Every other step shows a moving ring
+  // without a number instead of an invented percentage.
+  const percent = download && Math.floor(download.completed / download.total * 100);
+  // Room for the longest phase label (two lines), so the banner keeps its
+  // height while the phases change.
+  const buttonMinHeight = updating ? '4rem' : '2.75rem';
 
   return (
     <div
@@ -248,15 +252,16 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
         Versione {published.release.version} pubblicata. Premi Aggiorna per prepararla e applicarla in sicurezza.
       </p>}
       {updateError && <p role="alert" className="ui-reload-prompt-2" style={{ margin: 0 }}>{updateError}</p>}
-      {(updating || reloadReady) && <div className="reload-prompt-progress" role="progressbar"
-        aria-label="Avanzamento delle fasi di aggiornamento" aria-valuemin={0} aria-valuemax={100}
-        aria-valuenow={completedSteps * 25} aria-valuetext={`${completedSteps} di 4 fasi completate`}>
+      {(updating || reloadReady) && <div className={`reload-prompt-progress${percent === null ? ' reload-prompt-progress--busy' : ''}`}
+        role="progressbar" aria-label="Avanzamento dell’aggiornamento" aria-valuemin={0} aria-valuemax={100}
+        aria-valuenow={percent ?? undefined}
+        aria-valuetext={download ? `${download.completed} di ${download.total} file scaricati` : reloadReady ? 'Ricaricamento' : UPDATE_PHASE_LABEL[updatePhase]}>
         <svg viewBox="0 0 64 64" aria-hidden="true">
           <circle className="reload-prompt-progress__track" cx="32" cy="32" r="28" fill="none" strokeWidth="4" />
           <circle className="reload-prompt-progress__value" cx="32" cy="32" r="28" fill="none" strokeWidth="4"
-            pathLength="100" strokeDasharray={`${completedSteps * 25} 100`} transform="rotate(-90 32 32)" />
+            pathLength="100" strokeDasharray={`${percent ?? 25} 100`} transform="rotate(-90 32 32)" />
         </svg>
-        <span aria-hidden="true">{completedSteps * 25}%</span>
+        {percent !== null && <span aria-hidden="true">{percent}%</span>}
       </div>}
 
       <div className="reload-prompt-actions" style={{ display: "flex", gap: "0.625rem", width: "100%", justifyContent: "center" }}>
@@ -266,7 +271,7 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
           className="btn btn-primary btn-small ui-reload-prompt-3"
           onClick={handleUpdate}
           disabled={updating}
-          style={{ flex: 1, padding: "0.625rem", margin: 0, minHeight: "2.75rem", cursor: "pointer" }}
+          style={{ flex: 1, padding: "0.625rem", margin: 0, minHeight: buttonMinHeight, cursor: "pointer" }}
         >
           {updating ? UPDATE_PHASE_LABEL[updatePhase] : updateError ? 'Riprova' : reloadReady ? 'Ricarica' : 'Aggiorna'}
         </button>
@@ -276,7 +281,7 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
           className="btn btn-secondary btn-small ui-reload-prompt-4"
           onClick={handleClose}
           disabled={updating && (updatePhase === 'saving' || updatePhase === 'reloading')}
-          style={{ flex: 1, padding: "0.625rem", margin: 0, minHeight: "2.75rem", cursor: "pointer" }}
+          style={{ flex: 1, padding: "0.625rem", margin: 0, minHeight: buttonMinHeight, cursor: "pointer" }}
         >
           {updating ? 'Annulla' : 'Chiudi'}
         </button>
