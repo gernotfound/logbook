@@ -12,7 +12,7 @@ interface NutritionMacroDaySummaryProps {
 export function NutritionMacroDaySummary({ mode, macroRatios, macroTotals }: NutritionMacroDaySummaryProps) {
     return (
         <div className="card" style={{ marginBottom: 0, padding: '15px' }}>
-            <div style={{ fontSize: 'var(--font-size-control)', color: mode === 'on' ? 'var(--primary-color)' : 'var(--text-main)', fontWeight: 'bold', marginBottom: '10px' }}>{mode === 'on' ? '🔥 Giorno ON (Allenamento)' : '🛋️ Giorno OFF (Riposo)'}</div>
+            <div style={{ fontSize: 'var(--font-size-control)', color: mode === 'on' ? 'var(--primary-color)' : 'var(--text-main)', fontWeight: 'bold', marginBottom: '10px' }}>{mode === 'on' ? 'Giorno ON (Allenamento)' : 'Giorno OFF (Riposo)'}</div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
                 <div style={{ fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>Pro: <span style={{ color: 'var(--text-main)' }}>{formatDecimal(Number(macroRatios.proPerKg), 2)} g/kg</span></div>
                 <div style={{ fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>Car: <span style={{ color: 'var(--text-main)' }}>{formatDecimal(Number(macroRatios.carbsPerKg), 2)} g/kg</span></div>

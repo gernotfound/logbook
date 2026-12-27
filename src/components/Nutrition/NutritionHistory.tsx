@@ -65,9 +65,9 @@ const NutritionHistory: React.FC<NutritionHistoryProps> = ({ nutritionHistory, o
                         >
                             <div style={{ width: '100%' }}>
                                 <div style={{ fontWeight: 'bold', fontSize: 'var(--font-size-control)', color: 'var(--text-main)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                    📅 {formatItalianDate(day.date)}
+                                    {formatItalianDate(day.date)}
                                     <span style={{ fontSize: 'var(--font-size-meta)', opacity: 0.8 }}>
-                                        {day.isDayOn === true ? '🔥 ON' : day.isDayOn === false ? '🛋️ OFF' : '— Non specificato'}
+                                        {day.isDayOn === true ? 'ON' : day.isDayOn === false ? 'OFF' : '— Non specificato'}
                                     </span>
                                 </div>
                                 
@@ -92,13 +92,13 @@ const NutritionHistory: React.FC<NutritionHistoryProps> = ({ nutritionHistory, o
 
                                 {day.meals && day.meals.length > 0 && (
                                     <div style={{ marginTop: '10px', fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-                                        🍽️ {countLabel(day.meals.length, 'alimento inserito', 'alimenti inseriti')}
+                                        {countLabel(day.meals.length, 'alimento inserito', 'alimenti inseriti')}
                                     </div>
                                 )}
                                 
                                 {day.supplementsIntake && day.supplementsIntake.length > 0 && (
                                     <div style={{ marginTop: '6px', fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-                                        💊 {day.supplementsIntake.length} integratori assunti
+                                        {day.supplementsIntake.length} integratori assunti
                                     </div>
                                 )}
                             </div>

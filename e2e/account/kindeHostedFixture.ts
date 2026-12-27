@@ -103,7 +103,6 @@ export async function withKindeHostedPwa<T>(
     // The isolated app bundle alone does not include them.
     const appearanceAssets = new Map(await Promise.all([
         ['/appearance.css', 'text/css; charset=utf-8'],
-        ['/appearance.js', 'text/javascript; charset=utf-8'],
         ['/loading-wait.svg', 'image/svg+xml'],
     ].map(async ([path, contentType]) => [path, {
         contentType, content: await readFile(new URL('../../public' + path, import.meta.url)),
@@ -169,7 +168,7 @@ export async function withKindeHostedPwa<T>(
                     outgoing.writeHead(200, {
                         'Content-Type': 'text/html; charset=utf-8',
                         'Referrer-Policy': 'same-origin',
-                    }).end(`<!doctype html><html lang="it"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TheLogBook</title><script src="/appearance.js"></script><link rel="stylesheet" href="/appearance.css"><link rel="stylesheet" href="${stylesheet}"><div id="root"></div><script type="module" src="${entry}"></script></html>`);
+                    }).end(`<!doctype html><html lang="it"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TheLogBook</title><link rel="stylesheet" href="/appearance.css"><link rel="stylesheet" href="${stylesheet}"><div id="root"></div><script type="module" src="${entry}"></script></html>`);
                     return;
                 }
                 if (url.pathname === entry && client) {

@@ -5,7 +5,7 @@ import { continueAsGuestWithLegalConsent } from '../guest-onboarding';
 async function openApplicationSettings(page: Page) {
   await page.goto('/?tab=settings');
   await expect(page.getByRole('heading', { name: 'Impostazioni', exact: true })).toBeVisible();
-  await page.locator('.settings-menu').getByRole('button', { name: /Aspetto e applicazione/ }).click();
+  await page.locator('.settings-menu').getByRole('button', { name: /Applicazione/ }).click();
 }
 
 async function expectWorkoutNote(page: Page, value: string) {

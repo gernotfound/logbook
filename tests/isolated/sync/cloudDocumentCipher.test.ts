@@ -15,7 +15,9 @@ describe('sealed account document', () => {
     it('returns exactly what was sealed, without showing it, and never repeats the bytes', () => {
         const sealed = seal();
         expect(openOnlineCloudDocument(key, uid, path, structuredClone(sealed), 8, 1)).toEqual(business);
-        expect(JSON.stringify(sealed)).not.toContain('w1');
+        // Values too long to appear by chance in the random base64url text, unlike a two-letter id.
+        const visible = JSON.stringify(sealed);
+        for (const secret of [business.w1.date, business.w1.note]) expect(visible).not.toContain(secret);
         expect(seal()._sealed.nonce).not.toBe(sealed._sealed.nonce);
     });
 

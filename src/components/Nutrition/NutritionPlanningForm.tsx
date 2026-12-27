@@ -13,7 +13,7 @@ export function NutritionPlanningForm({ editor }: { editor: ReturnType<typeof us
     return (
         <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
-                <h1 style={{margin: 0, color: 'var(--text-main)'}}>🎯 Pianificazione macro</h1>
+                <h1 style={{margin: 0, color: 'var(--text-main)'}}>Pianificazione macro</h1>
             </div>
 
             <div className="input-row flex-between" style={{ marginBottom: '20px' }}>
@@ -37,7 +37,7 @@ export function NutritionPlanningForm({ editor }: { editor: ReturnType<typeof us
 
                 {/* 3. RISULTATI (SOVRASCRITTI) */}
                 <div style={{ display: 'flex', gap: '10px', flexDirection: 'column', marginTop: '10px' }}>
-                    <div style={{ fontSize: 'var(--font-size-section)', fontWeight: 'bold', marginBottom: '5px', color: 'var(--text-main)' }}>📊 Ripartizione calcolata</div>
+                    <div style={{ fontSize: 'var(--font-size-section)', fontWeight: 'bold', marginBottom: '5px', color: 'var(--text-main)' }}>Ripartizione calcolata</div>
 
                     <NutritionMacroDaySummary mode="on" macroRatios={currentOnMacros} macroTotals={onMacrosCalc} />
                     <NutritionMacroDaySummary mode="off" macroRatios={currentOffMacros} macroTotals={offMacrosCalc} />
@@ -46,7 +46,7 @@ export function NutritionPlanningForm({ editor }: { editor: ReturnType<typeof us
 
             {/* NOTE */}
             <div className="card" style={{ marginTop: '5px' }}>
-                <label htmlFor="nutrition-planning-notes" style={{ fontSize: 'var(--font-size-section)', fontWeight: 'bold', marginBottom: '10px', color: 'var(--text-main)', display: 'block' }}>📝 Note</label>
+                <label htmlFor="nutrition-planning-notes" style={{ fontSize: 'var(--font-size-section)', fontWeight: 'bold', marginBottom: '10px', color: 'var(--text-main)', display: 'block' }}>Note</label>
                 <textarea
                     id="nutrition-planning-notes"
                     placeholder="Scrivi qui eventuali note (es. integratori, orari dei pasti, variazioni nei giorni off...)"
@@ -87,7 +87,7 @@ export function NutritionPlanningForm({ editor }: { editor: ReturnType<typeof us
             {/* TDEE COMPARE (Automatico) */}
             <div className="card" style={{ marginTop: '30px', padding: '15px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
-                    <h2 style={{margin: 0,color: 'var(--text-main)'}}>⚖️ TDEE (normocalorica)</h2>
+                    <h2 style={{margin: 0,color: 'var(--text-main)'}}>TDEE (normocalorica)</h2>
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '15px', background: 'var(--surface-color)', padding: '10px', borderRadius: 'var(--radius-control)' }}>

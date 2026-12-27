@@ -155,9 +155,9 @@
 - **Come ospite si può:** passare a un account ed eliminare i dati dal dispositivo.
 - **Funziona da sé:** un account senza attività per 12 mesi può essere eliminato, senza email di avviso. Non vale per l'ospite.
 
-### Aspetto e applicazione
+### Applicazione
 
-- **Si può:** scegliere tema chiaro, scuro o di sistema; installare l'app; cercare aggiornamenti; vedere spazio occupato e stato della memoria del dispositivo.
+- **Si può:** installare l'app; cercare aggiornamenti; vedere spazio occupato e stato della memoria del dispositivo.
 - **Dove il telefono le supporta:** scorciatoie dall'icona verso Allenamento e Nutrizione.
 - **Non deve:** ricaricare l'app per un aggiornamento mettendo a rischio dati non salvati.
 

@@ -3,55 +3,52 @@ import { expect, test } from '../fixtures';
 // Legal pages are static: they do not require an account or a PWA runtime.
 test.use({ serviceWorkers: 'block' });
 
-test('about, privacy and terms are readable anonymously in light and dark mode', async ({ page }) => {
-  for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.goto('/about.html');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Allenamenti, alimentazione e progressi');
-    await expect(page.getByRole('link', { name: 'Informativa sulla privacy' }).first()).toBeVisible();
-    await expect(page.locator('#auth-login-box')).toHaveCount(0);
-    await expect(page.locator('script')).toHaveCount(0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+test('about, privacy and terms are readable anonymously with the app colours on a light system', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/about.html');
+  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Allenamenti, alimentazione e progressi');
+  await expect(page.getByRole('link', { name: 'Informativa sulla privacy' }).first()).toBeVisible();
+  await expect(page.locator('#auth-login-box')).toHaveCount(0);
+  await expect(page.locator('script')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 
-    await page.goto('/privacy.html');
-    await expect(page.getByRole('heading', { level: 1, name: 'Informativa sulla privacy' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Registrazione, email e accesso con Google' })).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('link', { name: 'Informazioni', exact: true })).toBeVisible();
-    await expect(page.locator('#auth-login-box')).toHaveCount(0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  await page.goto('/privacy.html');
+  await expect(page.getByRole('heading', { level: 1, name: 'Informativa sulla privacy' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Registrazione, email e accesso con Google' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('link', { name: 'Informazioni', exact: true })).toBeVisible();
+  await expect(page.locator('#auth-login-box')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 
-    await page.goto('/terms.html');
-    await expect(page.getByRole('heading', { level: 1, name: 'Termini e condizioni' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: '2. Accesso, accettazione e maggiore età' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Informativa sulla privacy' }).first()).toBeVisible();
-    await expect(page.locator('#auth-login-box')).toHaveCount(0);
-    await expect(page.locator('script')).toHaveCount(0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-  }
+  await page.goto('/terms.html');
+  await expect(page.getByRole('heading', { level: 1, name: 'Termini e condizioni' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '2. Accesso, accettazione e maggiore età' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Informativa sulla privacy' }).first()).toBeVisible();
+  await expect(page.locator('#auth-login-box')).toHaveCount(0);
+  await expect(page.locator('script')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 });
 
 test('public documents retain a visible return link without browser navigation controls', async ({ page }) => {
   await page.route('**/api/auth/session', route => route.fulfill({
     status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'unauthorized' }),
   }));
-  for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
-      await page.setViewportSize(viewport);
-      for (const path of ['/privacy.html', '/terms.html']) {
-        await page.goto(path);
-        const back = page.getByRole('link', { name: 'Torna a TheLogBook' });
-        await expect(back).toHaveAttribute('href', '/');
-        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-        const box = await back.boundingBox();
-        expect(box).not.toBeNull();
-        expect(box!.y).toBeGreaterThanOrEqual(0);
-        expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
-        expect(box!.height).toBeGreaterThanOrEqual(44);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-        await back.click();
-        await expect(page.getByRole('heading', { level: 1, name: 'TheLogBook', exact: true })).toBeVisible();
-      }
+  await page.emulateMedia({ colorScheme: 'light' });
+  for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    for (const path of ['/privacy.html', '/terms.html']) {
+      await page.goto(path);
+      const back = page.getByRole('link', { name: 'Torna a TheLogBook' });
+      await expect(back).toHaveAttribute('href', '/');
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const box = await back.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.y).toBeGreaterThanOrEqual(0);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+      await back.click();
+      await expect(page.getByRole('heading', { level: 1, name: 'TheLogBook', exact: true })).toBeVisible();
     }
   }
 });

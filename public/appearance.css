@@ -80,40 +80,6 @@
   --notice-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 0.5rem);
 }
 
-/* appearance.js risolve la preferenza (sistema, chiaro, scuro) prima del disegno. */
-:root[data-theme="light"] {
-  color-scheme: light;
-  --bg-color: #ffffff;
-  --surface-color: #ffffff;
-  --surface-light: #f0f0f0;
-  --text-main: #0a0a0a;
-  --text-muted: #555555;
-  --glass-border: #c2c2c2;
-  --border-strong: #767676;
-  --primary-color: #000000;
-  --on-primary: #ffffff;
-  --primary-soft: #e4e4e4;
-  --success-color: #12653e;
-  --success-soft: #ecf7f0;
-  --warning-color: #7a4d00;
-  --warning-soft: #fff7e0;
-  --danger-color: #b3263d;
-  --danger-soft: #fff0f2;
-  --chart-grid: #767676;
-  --chart-series: #000000;
-  --chart-bar: #8a8a8a;
-  --chart-line: #005fa3;
-  --muscle-base: #ececec;
-  --muscle-outline: #666666;
-  --muscle-recent: #d9a21b;
-  --muscle-pain: #b3263d;
-  --muscle-primary: #007286;
-  --muscle-secondary: #9a63d8;
-  --muscle-volume-low: #a5d3db;
-  --muscle-volume-mid: #3f9dad;
-  --muscle-volume-high: #00505e;
-}
-
 html {
   background: var(--bg-color);
   color: var(--text-main);
@@ -177,10 +143,6 @@ body:has(.brand-loading-screen) {
   display: block;
   object-fit: contain;
   margin-inline: auto;
-}
-
-:root[data-theme="light"] .brand-loading-screen__mascot {
-  filter: invert(1);
 }
 
 .brand-loading-screen__wordmark {

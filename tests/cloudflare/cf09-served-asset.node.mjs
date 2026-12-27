@@ -247,7 +247,7 @@ const releaseWorkflow = readFileSync(new URL('../../.github/workflows/cloudflare
 function releaseShellSmoke(shortcut, targetPath = '/') {
   const beginning = shortcut
     ? '          shortcut_verified=false'
-    : '          for path in / /index.html /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /version.json /appearance.js /appearance.css /loading-wait.svg /robots.txt /sitemap.xml /.well-known/security.txt /icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico "${workbox_paths[@]}"; do';
+    : '          for path in / /index.html /about /privacy /terms /legal-pages.css /sw.js /manifest.webmanifest /version.json /appearance.css /loading-wait.svg /robots.txt /sitemap.xml /.well-known/security.txt /icon-192.png /icon-512.png /icon-maskable-512.png /icon.svg /apple-touch-icon.png /favicon.png /favicon.ico "${workbox_paths[@]}"; do';
   const ending = shortcut ? '\n          # Missing static resources' : '\n          done';
   const start = releaseWorkflow.indexOf(beginning);
   assert.notEqual(start, -1, 'release smoke entry point must exist');
@@ -400,13 +400,13 @@ void test('release PWA icon smoke rejects matching bytes with invalid MIME', asy
 });
 
 
-void test('release bootstrap JavaScript tolerates transient 404 only with exact bytes and executable MIME', async () => {
+void test('release service worker JavaScript tolerates transient 404 only with exact bytes and executable MIME', async () => {
   const result = await runReleaseShellSmoke([
     { status: 404, mime: 'text/html', body: 'old edge' },
     { status: 200, mime: 'application/javascript', body: 'synthetic-icon-bytes' },
-  ], false, '/appearance.js');
+  ], false, '/sw.js');
   assert.equal(result.code, 0, result.stdout + result.stderr);
-  assert.deepEqual(result.urls, ['/appearance.js', '/appearance.js']);
+  assert.deepEqual(result.urls, ['/sw.js', '/sw.js']);
   assert.deepEqual(result.sleepCalls, ['3']);
 });
 
@@ -459,12 +459,12 @@ void test('release shell refuses cacheable HTML even when bytes and MIME are cor
   assert.match(result.stdout, /Missing no-store on verified public asset: \/$/m);
 });
 
-void test('release bootstrap JavaScript refuses missing no-store even when bytes and MIME match', async () => {
+void test('release service worker JavaScript refuses missing no-store even when bytes and MIME match', async () => {
   const result = await runReleaseShellSmoke([
     { status: 200, mime: 'text/javascript', body: 'synthetic-icon-bytes', cacheControl: null },
-  ], false, '/appearance.js');
+  ], false, '/sw.js');
   assert.equal(result.code, 1, result.stdout + result.stderr);
-  assert.match(result.stdout, /Missing no-store on verified public asset: \/appearance.js/);
+  assert.match(result.stdout, /Missing no-store on verified public asset: \/sw.js/);
 });
 
 void test('release validates direct precached /index.html bytes, MIME and no-store', async () => {

@@ -6,14 +6,13 @@ test.use({ serviceWorkers: 'block' });
 test.describe.configure({ retries: 0 });
 
 const cases = [
-  { width: 320, height: 568, preference: 'system', system: 'light', motion: 'reduce' },
-  { width: 320, height: 568, preference: 'light', system: 'dark', motion: 'no-preference' },
-  { width: 844, height: 390, preference: 'light', system: 'dark', motion: 'reduce' },
-  { width: 844, height: 390, preference: 'dark', system: 'light', motion: 'no-preference' },
-  { width: 844, height: 390, preference: 'system', system: 'light', motion: 'no-preference' },
-  { width: 390, height: 240, preference: 'system', system: 'dark', motion: 'reduce' },
-  { width: 1280, height: 900, preference: 'system', system: 'light', motion: 'no-preference' },
-  { width: 1280, height: 900, preference: 'dark', system: 'light', motion: 'reduce' },
+  { width: 320, height: 568, motion: 'reduce' },
+  { width: 320, height: 568, motion: 'no-preference' },
+  { width: 844, height: 390, motion: 'reduce' },
+  { width: 844, height: 390, motion: 'no-preference' },
+  { width: 390, height: 240, motion: 'reduce' },
+  { width: 1280, height: 900, motion: 'no-preference' },
+  { width: 1280, height: 900, motion: 'reduce' },
 ] as const;
 
 async function sample(page: Page, selector: string) {
@@ -60,16 +59,15 @@ function expectFits(snapshot: Awaited<ReturnType<typeof sample>>, viewport: { wi
 }
 
 for (const scenario of cases) {
-  test(`bootstrap and lazy React loader fit ${scenario.width}x${scenario.height} in ${scenario.preference}/${scenario.system}/${scenario.motion}`, async ({ page }, testInfo) => {
+  test(`bootstrap and lazy React loader fit ${scenario.width}x${scenario.height} with motion ${scenario.motion}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: scenario.width, height: scenario.height });
-    await page.emulateMedia({ colorScheme: scenario.system, reducedMotion: scenario.motion });
-    await page.addInitScript(preference => localStorage.setItem('logbook:appearance:v1', preference), scenario.preference);
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: scenario.motion });
     let releaseData!: () => void;
     const dataGate = new Promise<void>(resolve => { releaseData = resolve; });
     let entryBlocked = false;
     let dataHeld = false;
     // Finish a real first document without the app entry so WebKit can paint
-    // and capture it. Only this request is aborted: HTML, theme script, CSS and
+    // and capture it. Only this request is aborted: HTML, CSS and
     // artwork remain real. The next document loads the real app normally.
     // The alternate PWA upgrade build names its HTML entry "app", while
     // the ordinary build uses "index". Resolve the served HTML instead of
@@ -95,9 +93,6 @@ for (const scenario of cases) {
     try {
       await page.goto('/');
       expect(entryBlocked).toBe(true);
-      const theme = scenario.preference === 'system' ? scenario.system : scenario.preference;
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-      await expect(page.locator('html')).toHaveAttribute('data-theme-preference', scenario.preference);
       const initial = page.locator('#initial-loader');
       await expect(initial).toBeVisible();
       await expect(initial).toHaveCSS('position', 'fixed');
@@ -108,10 +103,9 @@ for (const scenario of cases) {
       )).toBe(true);
       const bootstrap = await sample(page, '#initial-loader');
       expectFits(bootstrap, scenario);
-      const foreground = theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)';
-      expect(bootstrap.background).toBe(theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)');
-      expect(bootstrap.color).toBe(foreground);
-      expect(bootstrap.filter).toBe(theme === 'light' ? 'invert(1)' : 'none');
+      expect(bootstrap.background).toBe('rgb(0, 0, 0)');
+      expect(bootstrap.color).toBe('rgb(255, 255, 255)');
+      expect(bootstrap.filter).toBe('none');
       expect(bootstrap.weight).toBe('800');
       expect(bootstrap.text).toBe('CARICAMENT');
       if (scenario.motion === 'reduce') {
@@ -135,8 +129,6 @@ for (const scenario of cases) {
       const lazy = page.getByRole('status', { name: 'Caricamento sezione in corso', exact: true });
       await expect(lazy).toBeVisible();
       await expect(lazy).toHaveAttribute('aria-busy', 'true');
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-      await expect(page.locator('html')).toHaveAttribute('data-theme-preference', scenario.preference);
       await expect.poll(() => lazy.locator('img.brand-loading-screen__mascot').evaluate(image =>
         (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0,
       )).toBe(true);

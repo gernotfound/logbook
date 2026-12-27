@@ -7,8 +7,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 describe('changes seen from another tab', () => {
     const changed = (key: string | null) => requiresKindeStorageRecheck(new StorageEvent('storage', { key }));
 
-    it('ignores the appearance and the workout permission, which every opening rewrites', () => {
-        expect(changed('logbook:appearance:v1')).toBe(false);
+    it('ignores only the workout permission, which every opening rewrites', () => {
         expect(changed(deviceKey(WORKOUT_GRANT_NAME, 'user:k_' + 'A'.repeat(43)))).toBe(false);
     });
 

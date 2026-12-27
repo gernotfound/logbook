@@ -14,7 +14,6 @@
 .home-settings-button,
 .chart-period-control button,
 .settings-back-button,
-.appearance-option,
 .session-planning-button,
 .readiness-value,
 .workout-metronome-step,
@@ -87,7 +86,6 @@
     color: var(--selected-text);
 }
 
-.appearance-option.is-selected,
 .data-method-option.selected { border-color: var(--primary-color); }
 
 /* Riquadri */

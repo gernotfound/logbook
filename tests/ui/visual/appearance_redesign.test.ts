@@ -1,147 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { runInNewContext } from 'node:vm';
-
-const key = 'logbook:appearance:v1';
-const bootstrap = readFileSync(resolve('public/appearance.js'), 'utf8');
-let stop: (() => void) | undefined;
-let dark = false;
-let listeners: Set<() => void>;
-let originalHeadHTML: string;
-let originalTheme: string | null;
-let originalPreference: string | null;
-let originalColorScheme: string;
-
-beforeEach(() => {
-  originalHeadHTML = document.head.innerHTML;
-  originalTheme = document.documentElement.getAttribute('data-theme');
-  originalPreference = document.documentElement.getAttribute('data-theme-preference');
-  originalColorScheme = document.documentElement.style.colorScheme;
-  vi.resetModules();
-  const values = new Map<string, string>();
-  vi.stubGlobal('localStorage', {
-    getItem: vi.fn((key: string) => values.get(key) ?? null),
-    setItem: vi.fn((key: string, value: string) => { values.set(key, value); }),
-    removeItem: vi.fn((key: string) => { values.delete(key); }),
-    clear: vi.fn(() => values.clear()),
-  });
-  dark = false;
-  listeners = new Set();
-  vi.stubGlobal('matchMedia', vi.fn(() => ({
-    get matches() { return dark; },
-    addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
-    removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
-  })));
-  document.documentElement.removeAttribute('data-theme');
-  document.documentElement.removeAttribute('data-theme-preference');
-  document.head.innerHTML = '<meta name="theme-color" content="#000000">';
-});
-afterEach(() => {
-  stop?.();
-  stop = undefined;
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-  document.head.innerHTML = originalHeadHTML;
-  const root = document.documentElement;
-  if (originalTheme === null) root.removeAttribute('data-theme');
-  else root.setAttribute('data-theme', originalTheme);
-  if (originalPreference === null) root.removeAttribute('data-theme-preference');
-  else root.setAttribute('data-theme-preference', originalPreference);
-  root.style.colorScheme = originalColorScheme;
-});
-
-function runBootstrap() {
-  runInNewContext(bootstrap, { window, document, localStorage });
-}
-function systemChangesTo(value: boolean) {
-  dark = value;
-  listeners.forEach(listener => listener());
-}
-
-describe('local appearance preference', () => {
-  it('applies the saved preference before React and keeps it on initialization', async () => {
-    dark = true;
-    localStorage.setItem(key, 'light');
-    runBootstrap();
-    expect(document.documentElement.dataset.theme).toBe('light');
-    expect(document.documentElement.style.colorScheme).toBe('light');
-    expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe('#ffffff');
-    const { initializeAppearance, useAppearanceStore } = await import('../../../src/store/useAppearanceStore');
-    stop = initializeAppearance();
-    expect(useAppearanceStore.getState()).toMatchObject({ preference: 'light', resolvedTheme: 'light' });
-    systemChangesTo(false);
-    systemChangesTo(true);
-    expect(document.documentElement.dataset.theme).toBe('light');
-  });
-
-  it('follows system changes only in system mode and removes listeners on disposal', async () => {
-    localStorage.setItem(key, 'invalid');
-    runBootstrap();
-    expect(document.documentElement.dataset.themePreference).toBe('system');
-    const { initializeAppearance, useAppearanceStore } = await import('../../../src/store/useAppearanceStore');
-    stop = initializeAppearance();
-    expect(initializeAppearance()).toBe(stop);
-    expect(listeners.size).toBe(1);
-    systemChangesTo(true);
-    expect(document.documentElement.dataset.theme).toBe('dark');
-    useAppearanceStore.getState().setPreference('light');
-    systemChangesTo(false);
-    systemChangesTo(true);
-    expect(document.documentElement.dataset.theme).toBe('light');
-    useAppearanceStore.getState().setPreference('system');
-    expect(document.documentElement.dataset.theme).toBe('dark');
-    stop();
-    expect(listeners.size).toBe(0);
-    systemChangesTo(false);
-    expect(document.documentElement.dataset.theme).toBe('dark');
-    window.dispatchEvent(new StorageEvent('storage', { key, newValue: 'light' }));
-    expect(useAppearanceStore.getState().preference).toBe('system');
-  });
-
-  it('applies a choice while reporting that unavailable storage cannot persist it', async () => {
-    vi.spyOn(localStorage, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
-    dark = true;
-    expect(runBootstrap).not.toThrow();
-    expect(document.documentElement.dataset.theme).toBe('dark');
-    const { initializeAppearance, useAppearanceStore } = await import('../../../src/store/useAppearanceStore');
-    stop = initializeAppearance();
-    vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('quota'); });
-    expect(useAppearanceStore.getState().setPreference('light')).toBe(false);
-    expect(useAppearanceStore.getState()).toMatchObject({ preference: 'light', resolvedTheme: 'light' });
-    expect(document.documentElement.dataset.theme).toBe('light');
-  });
-
-  it('syncs the device preference across tabs without touching other storage keys', async () => {
-    const { initializeAppearance, useAppearanceStore } = await import('../../../src/store/useAppearanceStore');
-    stop = initializeAppearance();
-    const write = vi.spyOn(localStorage, 'setItem');
-    write.mockClear();
-    expect(useAppearanceStore.getState().setPreference('dark')).toBe(true);
-    expect(write.mock.calls).toEqual([[key, 'dark']]);
-    const foreignEvent = new StorageEvent('storage', { key, newValue: 'light' });
-    Object.defineProperty(foreignEvent, 'storageArea', { value: sessionStorage });
-    window.dispatchEvent(foreignEvent);
-    expect(useAppearanceStore.getState().preference).toBe('dark');
-    window.dispatchEvent(new StorageEvent('storage', { key: 'logbook:other', newValue: 'light' }));
-    expect(useAppearanceStore.getState().preference).toBe('dark');
-    window.dispatchEvent(new StorageEvent('storage', { key, newValue: 'light' }));
-    expect(useAppearanceStore.getState()).toMatchObject({ preference: 'light', resolvedTheme: 'light' });
-    window.dispatchEvent(new StorageEvent('storage', { key, newValue: null }));
-    expect(useAppearanceStore.getState().preference).toBe('system');
-    useAppearanceStore.getState().setPreference('dark');
-    window.dispatchEvent(new StorageEvent('storage', { key: null, newValue: null }));
-    expect(useAppearanceStore.getState().preference).toBe('system');
-  });
-
-  it('starts safely when the system-theme API is absent', async () => {
-    vi.stubGlobal('matchMedia', undefined);
-    expect(runBootstrap).not.toThrow();
-    const { initializeAppearance, useAppearanceStore } = await import('../../../src/store/useAppearanceStore');
-    stop = initializeAppearance();
-    expect(useAppearanceStore.getState()).toMatchObject({ preference: 'system', resolvedTheme: 'light' });
-  });
-});
 
 /** public/appearance.css is the only source of tokens: it paints before React and stays loaded. */
 function extractThemeTokens(css: string, selector: string): Record<string, string> {
@@ -174,7 +33,6 @@ function contrast(first: string, second: string): number {
 describe('single source of colours', () => {
   const css = readFileSync(resolve('public/appearance.css'), 'utf8');
   const dark = extractThemeTokens(css, ':root');
-  const themes = { dark, light: { ...dark, ...extractThemeTokens(css, ':root[data-theme="light"]') } };
   const sources = readdirSync(resolve('src'), { recursive: true, encoding: 'utf8' })
     .filter(path => /\.(?:css|tsx?)$/.test(path) && !/\.test\.tsx?$/.test(path))
     .map(path => ({ path, source: readFileSync(resolve('src', path), 'utf8') }));
@@ -183,11 +41,21 @@ describe('single source of colours', () => {
     expect(readFileSync(resolve('index.html'), 'utf8')).toMatch(/rel="stylesheet" href="%BASE_URL%appearance\.css"/);
   });
 
-  it('gives every colour of the dark theme a light value', () => {
-    const colours = Object.entries(dark).filter(([, value]) => value.startsWith('#')).map(([name]) => name);
-    expect(colours.length).toBeGreaterThan(20);
-    const light = extractThemeTokens(css, ':root[data-theme="light"]');
-    expect(colours.filter(name => !(name in light))).toEqual([]);
+  it('has no light theme, in the app or in the standalone pages', () => {
+    for (const path of ['public/appearance.css', 'public/legal-pages.css', 'cloudflare/auth/kinde-callback-failure.mjs']) {
+      const source = readFileSync(resolve(path), 'utf8');
+      expect(source, path).toMatch(/color-scheme:\s*dark[;}]/);
+      expect(source, path).not.toMatch(/data-theme|prefers-color-scheme|color-scheme:\s*light/);
+    }
+  });
+
+  it('uses line icons or plain signs instead of colour emoji', () => {
+    const pages = ['index.html', 'public/about.html', 'public/privacy.html', 'public/terms.html']
+      .map(path => ({ path, source: readFileSync(resolve(path), 'utf8') }));
+    // Emoji_Presentation is drawn in colour by default; U+FE0F asks for colour on the other signs.
+    const found = [...sources, ...pages].flatMap(({ path, source }) =>
+      [...source.matchAll(/\p{Emoji_Presentation}|\uFE0F/gu)].map(match => `${path}: ${match[0]}`));
+    expect(found).toEqual([]);
   });
 
   it('defines every token the application uses, without fallback copies in the sections', () => {
@@ -202,24 +70,23 @@ describe('single source of colours', () => {
       // tests/cssReadCompat.ts expands the imports of global.css: its modules are read on their own.
       .filter(({ path }) => path.endsWith('.css') && !path.endsWith('global.css'))
       .flatMap(({ path, source }) => [...source.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/#[\da-f]{3,8}\b(?=[^{}]*[;}])|rgba?\([^)]*\)/gi)].map(match => `${path}: ${match[0]}`));
-    // The installed iOS status bar has white system icons in both themes.
+    // The installed iOS status bar has white system icons.
     expect(colours).toEqual(['styles/utilities.css: #000000']);
   });
 
-  it.each(['dark', 'light'] as const)('keeps %s text and state colours readable', name => {
-    const theme = themes[name];
+  it('keeps text and state colours readable', () => {
     for (const surface of ['--bg-color', '--surface-color', '--surface-light']) {
       for (const text of ['--text-main', '--text-muted', '--primary-color', '--success-color', '--warning-color', '--danger-color']) {
-        expect(contrast(theme[text], theme[surface]), `${text} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(dark[text], dark[surface]), `${text} on ${surface}`).toBeGreaterThanOrEqual(4.5);
       }
-      expect(contrast(theme['--border-strong'], theme[surface]), `field border on ${surface}`).toBeGreaterThanOrEqual(3);
+      expect(contrast(dark['--border-strong'], dark[surface]), `field border on ${surface}`).toBeGreaterThanOrEqual(3);
     }
-    expect(contrast(theme['--primary-color'], theme['--on-primary'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(dark['--primary-color'], dark['--on-primary'])).toBeGreaterThanOrEqual(4.5);
     for (const state of ['success', 'warning', 'danger']) {
-      expect(contrast(theme[`--${state}-color`], theme[`--${state}-soft`]), state).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(dark[`--${state}-color`], dark[`--${state}-soft`]), state).toBeGreaterThanOrEqual(4.5);
     }
     for (const mark of ['recent', 'pain', 'primary', 'secondary', 'volume-high']) {
-      expect(contrast(theme[`--muscle-${mark}`], theme['--muscle-base']), mark).toBeGreaterThanOrEqual(1.8);
+      expect(contrast(dark[`--muscle-${mark}`], dark['--muscle-base']), mark).toBeGreaterThanOrEqual(1.8);
     }
   });
 

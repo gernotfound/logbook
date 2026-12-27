@@ -734,9 +734,9 @@ test('a saved measurement shows at once on its day and a reload stays on the ope
         await expect(first.getByRole('tab', { name: 'Biometria', selected: true })).toBeVisible();
         await nav.getByRole('button', { name: 'Home' }).click();
         await first.getByRole('button', { name: 'Apri impostazioni' }).click();
-        await first.getByRole('button', { name: /Aspetto e applicazione/ }).click();
-        await expect(first.getByRole('heading', { name: 'Aspetto e applicazione' })).toBeVisible();
+        await first.getByRole('button', { name: /Applicazione/ }).click();
+        await expect(first.getByRole('heading', { name: 'Applicazione' })).toBeVisible();
         await first.reload();
-        await expect(first.getByRole('heading', { name: 'Aspetto e applicazione' })).toBeVisible();
+        await expect(first.getByRole('heading', { name: 'Applicazione' })).toBeVisible();
     });
 });

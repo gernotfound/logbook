@@ -120,7 +120,7 @@ describe('Nutrition Section Style & Color Refactoring Suite', () => {
                 />
             );
             screen.getByText(/Non specificato/i);
-            expect(screen.queryByText('🛋️ OFF')).toBeNull();
+            expect(screen.queryByText('OFF')).toBeNull();
         });
 
         it('renders macro labels in var(--text-muted) and numeric values in var(--text-main)', () => {

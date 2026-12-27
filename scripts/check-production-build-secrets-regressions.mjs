@@ -192,11 +192,6 @@ void test('client and production CSP do not contain diagnostic transport markers
   for (const source of [...clientSources('src'), ...clientSources('public')]) {
     assert.doesNotMatch(readFileSync(source, 'utf8'), forbidden, 'Unexpected diagnostic transport in ' + source);
   }
-  // The bootstrap script runs before React and must never acquire a network transport.
-  assert.match(readFileSync('index.html', 'utf8'), /appearance\.js/);
-  assert.doesNotMatch(readFileSync('public/appearance.js', 'utf8'),
-    /\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\s*\(/,
-    'The standalone appearance bootstrap must remain network-free');
   assert.doesNotMatch(readFileSync('cloudflare/_headers', 'utf8'), forbidden,
     'Cloudflare CSP must not allow external diagnostic ingestion');
 });

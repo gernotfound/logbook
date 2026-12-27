@@ -31,7 +31,7 @@ describe('SettingsView hierarchical navigation', () => {
         expect(screen.getByRole('button', { name: /Account e accesso/i })).toBeDefined();
         expect(screen.getByRole('button', { name: /^Privacy/i })).toBeDefined();
         expect(screen.getByRole('button', { name: /Dati e backup/i })).toBeDefined();
-        expect(screen.getByRole('button', { name: /Aspetto e applicazione/i })).toBeDefined();
+        expect(screen.getByRole('button', { name: /Applicazione/i })).toBeDefined();
 
         fireEvent.click(screen.getByRole('button', { name: /^Privacy/i }));
         expect(screen.getByRole('heading', { name: 'Privacy' })).toBeDefined();
@@ -83,15 +83,12 @@ describe('SettingsView hierarchical navigation', () => {
         expect(onClose).not.toHaveBeenCalled();
     });
 
-    it('groups theme, updates and storage diagnostics under Aspetto e applicazione', () => {
+    it('groups updates and storage diagnostics, without a theme choice, under Applicazione', () => {
         renderGuestSettings(<SettingsView />);
-        fireEvent.click(screen.getByRole('button', { name: /Aspetto e applicazione/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Applicazione/i }));
 
-        expect(screen.getByRole('heading', { name: 'Aspetto e applicazione' })).toBeDefined();
-        expect(screen.getByRole('radio', { name: 'Sistema' })).toBeDefined();
-        expect(screen.getByRole('radio', { name: 'Chiaro' })).toBeDefined();
-        expect(screen.getByRole('radio', { name: 'Scuro' })).toBeDefined();
-        expect(screen.getByRole('heading', { name: 'Tema' })).toBeDefined();
+        expect(screen.getByRole('heading', { name: 'Applicazione' })).toBeDefined();
+        expect(screen.queryByRole('radio')).toBeNull();
         expect(screen.getByRole('button', { name: /Cerca aggiornamenti/i })).toBeDefined();
         expect(screen.getByText(/Diagnostica archiviazione/i)).toBeDefined();
         expect(screen.getByText(/Versione .* build/i)).toBeDefined();
@@ -100,7 +97,7 @@ describe('SettingsView hierarchical navigation', () => {
     it('tells the person the outcome of an update check', async () => {
         const showAlert = vi.spyOn(useDialogStore.getState(), 'showAlert').mockResolvedValue();
         renderGuestSettings(<SettingsView />);
-        fireEvent.click(screen.getByRole('button', { name: /Aspetto e applicazione/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Applicazione/i }));
         fireEvent.click(screen.getByRole('button', { name: /Cerca aggiornamenti/i }));
         await waitFor(() => expect(showAlert).toHaveBeenCalledOnce());
         showAlert.mockRestore();
@@ -108,16 +105,16 @@ describe('SettingsView hierarchical navigation', () => {
 
     it('updates the offline notice on connectivity events without leaving application settings', () => {
         renderGuestSettings(<SettingsView />);
-        fireEvent.click(screen.getByRole('button', { name: /Aspetto e applicazione/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Applicazione/i }));
 
         fireEvent(window, new Event('offline'));
         const notice = screen.getByText('Connessione assente').closest('[role="status"]');
         expect(notice?.classList.contains('settings-offline-card')).toBe(true);
-        expect(screen.getByRole('heading', { name: 'Aspetto e applicazione' })).toBeDefined();
+        expect(screen.getByRole('heading', { name: 'Applicazione' })).toBeDefined();
 
         fireEvent(window, new Event('online'));
         expect(screen.queryByText('Connessione assente')).toBeNull();
-        expect(screen.getByRole('heading', { name: 'Aspetto e applicazione' })).toBeDefined();
+        expect(screen.getByRole('heading', { name: 'Applicazione' })).toBeDefined();
     });
 
     it('returns to Home from the settings landing', () => {

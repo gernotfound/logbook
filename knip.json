@@ -1,7 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
-    "public/appearance.js",
     "src/sw.ts",
     "vitest.mutation.config.mjs",
     "tests/cloudflare/*.node.mjs",

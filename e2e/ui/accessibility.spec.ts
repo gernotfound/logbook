@@ -25,12 +25,11 @@ async function continueAsGuest(page: Page) {
   await expect(page.locator('#volume-calories-correlation-card')).toHaveAttribute('aria-busy', 'false');
 }
 
-for (const theme of ['light', 'dark'] as const) {
-test(`representative guest surfaces have no serious automated accessibility violations in ${theme}`, async ({ page }) => {
-  await page.emulateMedia({ colorScheme: theme });
+test('representative guest surfaces have no serious automated accessibility violations', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'TheLogBook' })).toBeVisible();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
   const blocking = await collectBlockingAccessibilityViolations(page, 'login');
 
   await continueAsGuest(page);
@@ -52,17 +51,16 @@ test(`representative guest surfaces have no serious automated accessibility viol
   await page.goto('/?tab=settings');
   await expect(page.getByRole('heading', { name: 'Impostazioni', exact: true })).toBeVisible();
   blocking.push(...await collectBlockingAccessibilityViolations(page, 'settings'));
-  const appearance = page.getByRole('button', { name: /Aspetto e applicazione/ });
-  await appearance.click();
-  await expect(page.getByRole('heading', { name: 'Aspetto e applicazione', level: 1 })).toBeFocused();
+  const application = page.getByRole('button', { name: /Applicazione/ });
+  await application.click();
+  await expect(page.getByRole('heading', { name: 'Applicazione', level: 1 })).toBeFocused();
+  await expect(page.getByRole('radio')).toHaveCount(0);
   await page.getByRole('button', { name: 'Torna alle impostazioni' }).click();
-  await expect(appearance).toBeFocused();
+  await expect(application).toBeFocused();
 
   expect(blocking, 'axe found critical/serious WCAG violations').toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
-
-}
 
 test('keyboard-opened routine menu retains focus and fits a narrow real viewport', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 850 });

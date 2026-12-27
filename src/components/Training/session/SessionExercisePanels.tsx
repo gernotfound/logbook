@@ -1,3 +1,4 @@
+import { Timer } from 'lucide-react';
 import { BufferedInput } from '../../UI/BufferedInput';
 import type { SessionExercise, SessionExerciseSet } from '../../../types';
 
@@ -47,7 +48,7 @@ export function SessionExerciseHistory({ exIndex, pastWorkouts, trackingType }: 
                                     S{sIdx + 1}: {trackingType === 'cardio' ? (
                                         <b>{cardioDetails.length > 0 ? cardioDetails.join(' · ') : 'Nessun dato registrato'}</b>
                                     ) : trackingType === 'time' ? (
-                                        <><b>{s.kg ? s.kg + 'kg ' : ''}</b>⏱️ <b>{displayTime}</b></>
+                                        <><b>{s.kg ? s.kg + 'kg ' : ''}</b><Timer size={14} aria-hidden="true" style={{ verticalAlign: '-2px' }} /> <b>{displayTime}</b></>
                                     ) : (
                                         <><b>{displayKg}</b> kg × <b>{displayReps}</b>{displayRir !== undefined && <> · <b>{displayRir} RIR</b></>}</>
                                     )}

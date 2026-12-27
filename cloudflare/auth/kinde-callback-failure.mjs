@@ -41,14 +41,14 @@ export function presentLoginCallbackFailure(request, response) {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Accesso non completato – TheLogBook</title>
 <style>
-:root { color-scheme: light dark; font-family: system-ui, sans-serif; background: Canvas; color: CanvasText; }
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #000; color: #f5f5f5; }
 body { margin: 0; min-height: 100vh; display: grid; place-items: center; }
 main { box-sizing: border-box; width: min(100%, 30rem); padding: max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left)); }
 .brand { font-size: 2rem; font-weight: 800; margin: 0 0 1.5rem; }
 h1 { font-size: 1.375rem; line-height: 1.3; }
 p { line-height: 1.5; }
 .diagnostic { font-size: .875rem; overflow-wrap: anywhere; }
-a { display: grid; place-items: center; min-height: 44px; margin-top: 1.5rem; padding: .5rem 1rem; border: 1px solid currentColor; border-radius: .875rem; color: LinkText; text-align: center; font-weight: 600; }
+a { display: grid; place-items: center; min-height: 44px; margin-top: 1.5rem; padding: .5rem 1rem; border: 1px solid currentColor; border-radius: .875rem; color: inherit; text-align: center; font-weight: 600; }
 a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 </style>
 </head>

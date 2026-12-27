@@ -63,6 +63,8 @@ describe('BottomNav & Safe Area Layout Conformance', () => {
     expect(screen.getAllByRole('button')).toHaveLength(tabs.length);
     expect(screen.getByRole('button', { name: 'Home' }).getAttribute('aria-label')).toBe('Home');
     expect(screen.queryByRole('button', { name: 'Impostazioni' })).toBeNull();
+    // PO 27/12: only icons on screen; the names stay for screen readers.
+    expect(screen.getByRole('navigation').textContent).toBe('');
 
     tabs.forEach(({ name, id }) => {
       const btn = screen.getByRole('button', { name: new RegExp(name, 'i') });

@@ -64,7 +64,7 @@ const visiblePaths = [
   'AGENTS.md',
   'CLAUDE.md',
   'assets/brand/thelogbook-icon-master.svg',
-  'public/appearance.js',
+  'public/appearance.css',
   'src/App.tsx',
 ];
 const ignoredPaths = [

@@ -1,13 +1,12 @@
 import { WORKOUT_GRANT_NAME } from '../sync/deviceStorageKeys';
 
-/** Appearance is device presentation only: no owner, consent, vault, replica
- * or journal authority reads this key. Unknown changes (including clear())
- * remain invalidations rather than being silently classified as harmless.
- * The offline workout grant is rewritten by every verified opening: treating
- * it as a change would make two open tabs recheck each other forever.
+/** Every change made by another tab, including clear(), is an invalidation and
+ * is never silently classified as harmless. The offline workout grant is the
+ * only exception: every verified opening rewrites it, so treating it as a
+ * change would make two open tabs recheck each other forever.
  */
 export function requiresKindeStorageRecheck(event: StorageEvent): boolean {
-    return event.key !== 'logbook:appearance:v1' && !event.key?.endsWith(':' + WORKOUT_GRANT_NAME);
+    return !event.key?.endsWith(':' + WORKOUT_GRANT_NAME);
 }
 
 /** A bulk intent must not inherit readiness across an observed disconnect.

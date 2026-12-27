@@ -1,5 +1,5 @@
 import React, { useId, useRef, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Download, Trash2 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useAuth } from '../../hooks/useAuth';
 import { LEGAL_VERSIONS } from '../../lib/legalVersions';
@@ -122,7 +122,7 @@ export const ConsentOverlay: React.FC = () => {
                             onClick={() => void handleExportBackup()}
                             disabled={exportingData}
                         >
-                            <span aria-hidden="true">📥</span> {exportingData ? 'Preparazione backup…' : (isGuest ? 'Backup JSON dei dati locali' : 'Backup JSON dei tuoi dati')}
+                            <Download size={16} aria-hidden="true" /> {exportingData ? 'Preparazione backup…' : (isGuest ? 'Backup JSON dei dati locali' : 'Backup JSON dei tuoi dati')}
                         </button>
                         <button className="btn ui-consent-overlay-14"  onClick={handleDeleteAccount}>
                             <Trash2 size={16} aria-hidden="true" /> {isGuest ? 'Elimina dati locali' : 'Elimina account permanentemente'}
