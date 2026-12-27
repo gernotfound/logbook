@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { del, get, set } from 'idb-keyval';
 import { describe, expect, it } from 'vitest';
-import { getArchiveRecord, updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
+import { updateArchiveRecord } from '../../../src/lib/sync/secureArchiveRepository';
 import { LocalCiphertextError } from '../../../src/lib/sync/secureArchiveCipher';
 import { commitLocal, commitDomainOperations, initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import {
