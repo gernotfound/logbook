@@ -37,7 +37,7 @@ La selezione completa dei contratti resta in [AGENTS](../AGENTS.md). Qui si indi
 | Consenso, diritti e cancellazione soli dati | [Consenso salute](../.agents/rules/health-consent.md) |
 | Gestione errori client e assenza di monitoraggio esterno | [Telemetria e privacy](../.agents/rules/telemetry-and-privacy.md) |
 | CI e collaudi | [Verifica CI](../.agents/rules/ci-verification.md) |
-| UI, temi, installazione e aggiornamento PWA | [Design system](../.agents/rules/design-system.md) e [Storage/reload](../.agents/rules/storage-and-sync.md) |
+| UI, installazione e aggiornamento PWA | [Design system](../.agents/rules/design-system.md) e [Storage/reload](../.agents/rules/storage-and-sync.md) |
 
 ## Architettura
 

@@ -169,7 +169,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.history-day.outside {
+.history-day.outside:not(.selected) {
   color: var(--text-muted);
 }
 

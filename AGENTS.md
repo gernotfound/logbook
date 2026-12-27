@@ -52,7 +52,7 @@ I sottofile **non sono caricati automaticamente** in tutti gli ambienti: aprirli
 | CI, gate canonico, sicurezza workflow e release | [Verifica CI](.agents/rules/ci-verification.md) | Servizi esterni |
 | Librerie, cache e futuro catalogo globale (solo incarico dedicato) | [Catalogo](.agents/rules/catalog-operations.md) | Modello dati |
 | Provider, IAM, quote, segreti e dismissioni | [Servizi esterni](.agents/rules/external-services.md) | CI, registro operativo |
-| UI, temi, accessibilità, brand e icone | [Design system](.agents/rules/design-system.md) | Bozze/storage per editor e reload |
+| UI, accessibilità, brand e icone | [Design system](.agents/rules/design-system.md) | Bozze/storage per editor e reload |
 
 Per il completamento funzionale leggere **prima la [guida breve](docs/operations/current-guide.md)** e i suoi [lavori ancora aperti](docs/operations/current-guide.md#lavori-ancora-aperti). La #1063 è chiusa e superata: solo prova storica, mai piano. L'[indice docs](docs/README.md) orienta gli approfondimenti; commenti storici solo per prove mirate, mai backlog. Riconfermare il live nel provider.
 
@@ -166,7 +166,7 @@ Gate locale: `npm run verify:m8`. Su PR: CI canonica, shard, E2E e CodeQL sullo 
 - **MUST:** non indebolire suite/no-skips, oracle, lint/warning baseline, security check, workflow o protezioni GitHub.
 - **MUST:** i test normativi attraversano boundary reali e oracle indipendenti. Il consenso fra agenti non sostituisce evidenze eseguibili.
 - **MUST:** dopo merge autorizzato verificare SHA e CI di `main`, poi separatamente Worker Cloudflare, D1 e smoke pertinenti. Verificare i provider ancora attivi secondo il diff; motivare eventuali skip. Non ripristinare deployment ritirati.
-- **MUST:** non usare Production come sandbox distruttiva. Gli ambienti remoti di test dismessi non vanno ricreati; restano fixture locali e CI. Verifiche UI richiedono temi, viewport, overlay e dispositivi pertinenti oppure una limitazione esplicita.
+- **MUST:** non usare Production come sandbox distruttiva. Gli ambienti remoti di test dismessi non vanno ricreati; restano fixture locali e CI. Verifiche UI richiedono viewport, overlay e dispositivi pertinenti oppure una limitazione esplicita.
 - **MUST:** distinguere risultato osservato, ipotesi, test locali, CI PR, merge, CI main, deploy, runtime, configurazioni esterne e rischi residui. Non dichiarare letto, testato o verificato ciò che non è stato osservato.
 - **MUST:** dichiarare COMPLETATO rispetto al perimetro autorizzato solo con analisi, soluzione, regressioni appropriate, gate obbligatori ed eventuali approvazioni effettivamente richieste, senza blocker noti. Se è richiesto il rilascio, servono anche merge, CI main e verifiche Production/runtime applicabili. Se il mandato termina al branch, dichiarare esplicitamente che non è integrato né rilasciato.
 - **MUST:** HANDOFF per blocchi/passaggi: obiettivo, SHA main/branch, PR, diff, contratti, prove, ipotesi escluse, residui. Non richiedere informazioni disponibili. Gate bloccato = PARZIALE/BLOCCATO, branch preservato.
