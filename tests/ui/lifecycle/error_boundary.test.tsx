@@ -100,9 +100,14 @@ describe('ErrorBoundary & Dialog Hardening Suite', () => {
         log.mockRestore();
     });
 
-    it('shows the offline recovery fallback for an uncaught dynamic import failure', () => {
+    it.each([
+        'Failed to fetch dynamically imported module: /assets/DataView.js',
+        'error loading dynamically imported module: /assets/DataView.js',
+        'Importing a module script failed.',
+        'Unable to preload CSS for /assets/DataView.css',
+    ])('shows the offline recovery fallback for a failed section download: %s', message => {
         const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-        render(<ErrorBoundary><ProblemChild shouldThrow={true} message="Failed to fetch dynamically imported module" /></ErrorBoundary>);
+        render(<ErrorBoundary><ProblemChild shouldThrow={true} message={message} /></ErrorBoundary>);
         expect(screen.getByRole('heading', { name: 'Sei offline' })).toBeDefined();
         expect(screen.getByText(/Connettiti a internet/i)).toBeDefined();
         expect(screen.getByRole('button', { name: /Ricarica pagina/i })).toBeDefined();

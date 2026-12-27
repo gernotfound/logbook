@@ -351,8 +351,8 @@ describe('Workout lifecycle durable recovery regressions', () => {
             const { result } = renderHook(() => useWorkoutSession());
             await act(async () => { expect(await result.current.deleteWorkout()).toBe(true); });
             expect((await readLocal(owner))?.data.activeWorkout).toBeNull();
+            expect(competingRaw).not.toBeNull();
             expect(readDeviceValueStrict(name, owner)).toBe(competingRaw);
-            expect(useAppStore.getState().saveError).toMatch(/copia locale/i);
         } finally {
             act(() => { useAppStore.setState({ dispatchDomainOperation: originalDispatch }); });
         }

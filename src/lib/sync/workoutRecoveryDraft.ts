@@ -8,21 +8,22 @@ export function readWorkoutRecoveryDraftImage(name: string, owner: string): { va
     return { value: decodeWorkoutRecoveryDraft(raw, name, owner).value, raw };
 }
 
-/** An unreadable previous draft is never overwritten or cleared automatically. */
+/**
+ * One draft per name: with two tabs open the last edit wins and neither is
+ * blocked. `expectedRaw` only protects the cleanup, which must not remove a
+ * copy written later in the other tab. An unreadable previous draft is never
+ * overwritten or cleared automatically.
+ */
 export function writeWorkoutRecoveryDraft(
     name: string, owner: string, data: unknown | null, expectedRaw?: string | null,
 ): string | null {
     const current = readWorkoutRecoveryDraftImage(name, owner);
-    // Owner equality alone cannot distinguish two editors in the same session.
-    if (expectedRaw !== undefined && current.raw !== expectedRaw) {
-        throw new Error('Bozza workout modificata da un’altra scheda: copia più recente conservata.');
-    }
     if (data === null) {
+        if (expectedRaw !== undefined && current.raw !== expectedRaw) return null;
         writeDeviceValue(name, null, owner);
         return null;
     }
-    // Refreshing an unchanged draft must not invalidate a different mounted
-    // editor's observed ciphertext.
+    // Refreshing an unchanged draft must not disown it from the editor that wrote it.
     if (current.raw !== null && equal(current.value, data)) return current.raw;
     const raw = JSON.stringify(data);
     writeDeviceValue(name, raw, owner);

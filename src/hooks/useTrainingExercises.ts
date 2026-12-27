@@ -56,11 +56,8 @@ export function useTrainingExercises() {
         if (initialRecovery.error || localPersistenceBlocked || !isCurrentSession(draftSession)) {
             throw new Error('Sessione, consenso o bozza esercizio non più verificabili.');
         }
-        // Owner and consent can match even when a second editor has replaced
-        // the canonical draft. Keep the exact image observed by this form.
-        if (readExerciseDraftImage(draftOwner).raw !== draftRaw.current) {
-            throw new Error('Bozza esercizio modificata da un’altra scheda: originale conservato.');
-        }
+        // An unreadable copy blocks the form; one written by another tab does not.
+        readExerciseDraftImage(draftOwner);
     }, [draftOwner, draftSession, initialRecovery.error, localPersistenceBlocked]);
     useEffect(() => {
         if (initialRecovery.error) blockExerciseDraft(initialRecovery.error, draftSession);

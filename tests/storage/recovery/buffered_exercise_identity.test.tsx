@@ -272,11 +272,11 @@ describe('F-001 — stable exercise instance recovery with shared catalog editor
         onRemoveSpecialSet: vi.fn(), onUpdateSetTarget: vi.fn(),
         onToggleSpecialMenu: vi.fn(),
     };
-    const cards = () => (
+    const cards = (notes = 'Setup condiviso') => (
         <BufferedWorkoutScope.Provider value={workoutId}>
             {[first, second].map((exItem, exIndex) => (
                 <SessionExerciseCard key={exItem.id} exItem={exItem} exIndex={exIndex}
-                    libDef={{ name: 'Panca', trackingType: 'weight_reps', notes: 'Setup condiviso' }}
+                    libDef={{ name: 'Panca', trackingType: 'weight_reps', notes }}
                     pastWorkouts={[]} isHistoryOpen={false} isSetupOpen={true}
                     openSpecialMenuId={null} {...handlers} />
             ))}
@@ -342,6 +342,38 @@ describe('F-001 — stable exercise instance recovery with shared catalog editor
         }
         expect(useAppStore.getState().localPersistenceBlocked).toBe(false);
         reopened.unmount();
+    });
+
+    it.each([true, false])('keeps a setup note draft until its save is confirmed (saved=%s), even with the field closed', async saved => {
+        await prepareUnlockedTestArchive(captureSession().owner);
+        let settle!: (value: boolean) => void;
+        onUpdateSetupNote.mockImplementationOnce(() => new Promise<boolean>(resolve => { settle = resolve; }));
+        const view = render(cards('Setup condiviso'));
+        const field = input(view.container, 'setup-se-first');
+        fireEvent.change(field, { target: { value: 'Sedile 4' } });
+        fireEvent.blur(field);
+        // The archive on screen is ahead of the device: the draft is still the only copy.
+        view.rerender(cards('Sedile 4'));
+        expect(draft('setup-bench')).toBe('Sedile 4');
+        view.unmount();
+        await act(async () => { settle(saved); });
+        expect(draft('setup-bench')).toBe(saved ? null : 'Sedile 4');
+        expect(useAppStore.getState().localPersistenceBlocked).toBe(false);
+    });
+
+    it('does not let an earlier confirmed save remove the text typed after it', async () => {
+        await prepareUnlockedTestArchive(captureSession().owner);
+        let settle!: (value: boolean) => void;
+        onUpdateSetupNote.mockImplementationOnce(() => new Promise<boolean>(resolve => { settle = resolve; }));
+        const view = render(cards());
+        const field = input(view.container, 'setup-se-first');
+        fireEvent.change(field, { target: { value: 'Sedile 4' } });
+        fireEvent.blur(field);
+        fireEvent.change(field, { target: { value: 'Sedile 5' } });
+        await act(async () => { settle(true); });
+        expect(draft('setup-bench')).toBe('Sedile 5');
+        expect(field.value).toBe('Sedile 5');
+        view.unmount();
     });
 
     it('keeps one shared catalog recovery target, where the last edit wins', async () => {

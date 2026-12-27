@@ -165,7 +165,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
         expect(onStart).not.toHaveBeenCalled();
     });
 
-    it('preserves the newer check-in revision and refuses stale start and edits in the same session', async () => {
+    it('lets the last check-in answer win when another tab answered in between', async () => {
         await prepareUnlockedTestArchive(owner);
         const name = 'draft:pre-session:concurrent-checkin';
         const onStart = vi.fn(async () => true);
@@ -178,15 +178,14 @@ describe('Workout lifecycle durable recovery regressions', () => {
         expect(newer).not.toBe(first);
 
         fireEvent.click(screen.getByRole('button', { name: 'Energia: 3 su 5' }));
-        expect(readDeviceValueStrict(name, owner)).toBe(newer);
-        expect(screen.getByRole('button', { name: 'Energia: 4 su 5' }).getAttribute('aria-pressed')).toBe('true');
-        fireEvent.click(screen.getByRole('button', { name: 'Salta check-in e inizia' }));
-        await waitFor(() => expect(useAppStore.getState().localPersistenceBlocked).toBe(true));
-        expect(onStart).not.toHaveBeenCalled();
-        expect(readDeviceValueStrict(name, owner)).toBe(newer);
+        expect(JSON.parse(readDeviceValueStrict(name, owner)!)).toEqual({ energy: 3 });
+        expect(screen.getByRole('button', { name: 'Energia: 3 su 5' }).getAttribute('aria-pressed')).toBe('true');
+        fireEvent.click(screen.getByRole('button', { name: 'Inizia allenamento' }));
+        await waitFor(() => expect(onStart).toHaveBeenCalledExactlyOnceWith({ energy: 3 }));
+        expect(useAppStore.getState().localPersistenceBlocked).toBe(false);
     });
 
-    it('does not overwrite a newer final rating or complete with an obsolete editor', async () => {
+    it('completes with the rating on screen and keeps the one another tab wrote later', async () => {
         await prepareUnlockedTestArchive(owner);
         const active = workout('post-concurrent', true);
         const name = 'draft:post-session:' + active.id;
@@ -201,10 +200,10 @@ describe('Workout lifecycle durable recovery regressions', () => {
         });
         const newer = readDeviceValueStrict(name, owner);
         fireEvent.click(screen.getByRole('button', { name: 'Salva e termina' }));
-        await waitFor(() => expect(useAppStore.getState().localPersistenceBlocked).toBe(true));
+        await waitFor(() => expect(useAppStore.getState().userData?.history
+            ?.find(item => item.id === active.id)?.moodRating).toBe(5));
+        expect(useAppStore.getState().localPersistenceBlocked).toBe(false);
         expect(readDeviceValueStrict(name, owner)).toBe(newer);
-        expect(useAppStore.getState().localWorkout?.id).toBe(active.id);
-        expect(useAppStore.getState().userData?.history?.some(item => item.id === active.id)).not.toBe(true);
     });
 
     it('keeps corrupted owner metadata in an old workout draft rather than overwriting it', async () => {

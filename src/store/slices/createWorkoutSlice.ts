@@ -75,22 +75,11 @@ function normalizeDeviceWorkout(raw: WorkoutSession): WorkoutSession | null {
     return { ...raw, id: workoutId, exercises };
 }
 
-export const getInitialLocalWorkout = (owner?: string, fallback?: WorkoutSession | null, history?: ReadonlyArray<WorkoutSession>, lastClosedWorkoutId?: string, closedWorkoutIds?: ReadonlyArray<string>): WorkoutSession | null => {
-    const wasClosed = (id: string) => lastClosedWorkoutId === id
-        || closedWorkoutIds?.includes(id) === true
-        || history?.some(item => item.id === id) === true;
-    const recoverFallback = (): WorkoutSession | null => {
-        if (!fallback) return null;
-        const normalized = normalizeDeviceWorkout(fallback);
-        const validated = normalized ? DomainParsers.parseActiveWorkout(normalized) as WorkoutSession | null : null;
-        if (!validated) throw new DeviceWorkoutCorruptError('Fallback activeWorkout locale non valido.');
-        if (wasClosed(String(validated.id))) return null;
-        persistWorkoutSnapshot(validated, owner);
-        return validated;
-    };
-
+/** The device copy as a restart would read it. Reading never rewrites it: a
+ * rewrite would notify the other open tab, which would answer with its own. */
+export function readDeviceWorkout(owner?: string): WorkoutSession | null {
     const saved = readDeviceValueStrict('workout', owner);
-    if (saved === null) return recoverFallback();
+    if (saved === null) return null;
 
     let parsed: unknown;
     try {
@@ -105,6 +94,25 @@ export const getInitialLocalWorkout = (owner?: string, fallback?: WorkoutSession
     if (!normalized) throw new DeviceWorkoutCorruptError('Snapshot workout locale privo di identità valida.');
     const validated = DomainParsers.parseActiveWorkout(normalized) as WorkoutSession | null;
     if (!validated) throw new DeviceWorkoutCorruptError('Snapshot workout locale non valido.');
+    return validated;
+}
+
+export const getInitialLocalWorkout = (owner?: string, fallback?: WorkoutSession | null, history?: ReadonlyArray<WorkoutSession>, lastClosedWorkoutId?: string, closedWorkoutIds?: ReadonlyArray<string>): WorkoutSession | null => {
+    const wasClosed = (id: string) => lastClosedWorkoutId === id
+        || closedWorkoutIds?.includes(id) === true
+        || history?.some(item => item.id === id) === true;
+    const recoverFallback = (): WorkoutSession | null => {
+        if (!fallback) return null;
+        const normalized = normalizeDeviceWorkout(fallback);
+        const validated = normalized ? DomainParsers.parseActiveWorkout(normalized) as WorkoutSession | null : null;
+        if (!validated) throw new DeviceWorkoutCorruptError('Fallback activeWorkout locale non valido.');
+        if (wasClosed(String(validated.id))) return null;
+        persistWorkoutSnapshot(validated, owner);
+        return validated;
+    };
+
+    const validated = readDeviceWorkout(owner);
+    if (!validated) return recoverFallback();
     const savedWorkoutId = normalizeBusinessId(validated.id);
     if (!savedWorkoutId) throw new DeviceWorkoutCorruptError('Snapshot workout locale privo di identità valida.');
 

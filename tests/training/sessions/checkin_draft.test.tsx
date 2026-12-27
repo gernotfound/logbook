@@ -88,14 +88,24 @@ describe('damaged or changed answers', () => {
         expect(saved()).toBe(original);
     });
 
-    it.each(['Inizia allenamento', 'Annulla allenamento', 'Energia: 2 su 5'])('answers given in another tab stop "%s"', async button => {
-        const { onStart, onCancel } = mount();
+    it('answers given in another tab do not stop this one: each tab saves what it shows', async () => {
+        const { onStart } = mount();
         save({ stress: 3 });
-        await press(button);
-        expect(blocked()).toBe(true);
-        expect(onStart).not.toHaveBeenCalled();
-        expect(onCancel).not.toHaveBeenCalled();
+        fireEvent.click(score('Energia', 2));
+        expect(JSON.parse(saved()!)).toEqual({ energy: 2 });
+        save({ stress: 4 });
+        await press('Inizia allenamento');
+        expect(onStart).toHaveBeenCalledExactlyOnceWith({ energy: 2 });
+        expect(blocked()).toBe(false);
+    });
+
+    it('cancelling here leaves the answers written later in another tab', async () => {
+        const { onCancel } = mount();
+        save({ stress: 3 });
+        await press('Annulla allenamento');
+        expect(onCancel).toHaveBeenCalledOnce();
         expect(JSON.parse(saved()!)).toEqual({ stress: 3 });
+        expect(blocked()).toBe(false);
     });
 
     it('a check-in left open by a closed session does nothing, and does not block the new one', async () => {

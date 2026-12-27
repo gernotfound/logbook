@@ -127,6 +127,97 @@ for (const field of ['note', 'setup'] as const) {
   }
 }
 
+const kilos = (page: Page) => page.getByRole('spinbutton', { name: 'Kg' });
+
+test('two guest tabs on one session keep the sets written in both and follow its end', async ({ page, context }) => {
+  await enterGuest(page);
+  await startSessionWithExercise(page, 'Serie in due schede');
+  await page.locator('.session-exercise-summary').click();
+  const second = await context.newPage();
+  await second.goto('/?tab=training');
+  await second.locator('.session-exercise-summary').click();
+
+  await kilos(page).first().fill('80');
+  await kilos(page).first().blur();
+  await expect(kilos(second).first()).toHaveValue('80');
+  // Saving from the other tab rewrites the whole session: 80 must be in it.
+  await second.getByRole('button', { name: 'Aggiungi serie' }).click();
+  await kilos(second).nth(1).fill('85');
+  await kilos(second).nth(1).blur();
+  await expect(kilos(page).nth(1)).toHaveValue('85');
+
+  // Leaving either tab used to block both sessions.
+  for (const tab of [page, second]) {
+    await tab.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+    });
+    await expect(tab.getByRole('button', { name: 'Termina allenamento' })).toBeVisible();
+    await expect(tab.getByText('Persistenza dell’allenamento non confermata')).toHaveCount(0);
+  }
+
+  const viewer = await context.newPage();
+  await viewer.goto('/?tab=training');
+  await viewer.locator('.session-exercise-summary').click();
+  await expect(kilos(viewer).first()).toHaveValue('80');
+  await expect(kilos(viewer).nth(1)).toHaveValue('85');
+  await viewer.getByRole('button', { name: 'Termina allenamento' }).click();
+  await viewer.getByRole('button', { name: 'Salva e termina' }).click();
+  await expect(viewer.getByText('Allenamento completato')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Allenamento libero' })).toBeVisible();
+  await expect(second.getByRole('button', { name: 'Allenamento libero' })).toBeVisible();
+});
+
+for (const { subTab, create, field } of [
+  { subTab: 'Esercizi', create: 'Crea esercizio', field: 'Nome esercizio' },
+  { subTab: 'Schede', create: 'Crea scheda', field: 'Nome scheda' },
+]) {
+  test(`two guest tabs can both write in the ${subTab} form`, async ({ page, context }) => {
+    const open = async (tab: Page) => {
+      await tab.getByRole('button', { name: 'Allenamento', exact: true }).click();
+      await tab.getByRole('tab', { name: subTab, exact: true }).click();
+      const input = tab.getByRole('textbox', { name: field });
+      const button = tab.getByRole('button', { name: create });
+      await expect(input.or(button).first()).toBeVisible();
+      if (!await input.isVisible()) await button.click();
+      return input;
+    };
+    await enterGuest(page);
+    const first = await open(page);
+    const second = await context.newPage();
+    await second.goto('/');
+    const other = await open(second);
+    await first.fill('Prima scheda');
+    await other.fill('Seconda scheda');
+    await first.fill('Ultima modifica');
+    for (const tab of [page, second]) await expect(tab.locator('.sync-error-toast')).toHaveCount(0);
+    await killTab(page);
+    await killTab(second);
+    const viewer = await context.newPage();
+    await viewer.goto('/');
+    await expect(await open(viewer)).toHaveValue('Ultima modifica');
+  });
+}
+
+test('a setup note survives an app closed before its save reaches the archive', async ({ page, context }) => {
+  await enterGuest(page);
+  await startSessionWithExercise(page, 'Nota alla chiusura');
+  const editor = await openField(page, 'setup');
+  // The system may end the app at any point after hiding it: no later archive write lands.
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = () => { throw new DOMException('App closed', 'AbortError'); };
+  });
+  await editor.fill('Sedile alla quarta tacca');
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+  });
+  await page.close();
+  const viewer = await context.newPage();
+  await viewer.goto('/?tab=training');
+  await expect(await openField(viewer, 'setup')).toHaveValue('Sedile alla quarta tacca');
+});
+
 test('guest data settings remain usable at 320px and offer no recovery copies', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 850 });
   await enterGuest(page);
