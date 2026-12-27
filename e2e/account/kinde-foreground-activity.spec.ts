@@ -32,7 +32,7 @@ test('records a trusted candidate interaction once per session across identity r
             return receipt.json();
         };
         expect(await observe()).toEqual({ outcome: 'recorded' });
-        // A failed foreground consent proof hides the candidate. Recovery of
+        // A failed foreground consent proof hides the diary. Recovery of
         // the same session must preserve its cooldown after the unavailable view.
         const failedProbe = first.waitForEvent('requestfailed', {
             predicate: request => new URL(request.url()).pathname === '/v1/consent/status',

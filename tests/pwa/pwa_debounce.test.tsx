@@ -63,7 +63,7 @@ describe('PWA debounced saves', () => {
       const p2 = useAppStore.getState().saveUserData(mockData2);
       expect(useAppStore.getState().syncing).toBe(true);
 
-      // 4. First network write finishes while second save is debouncing
+      // 4. First save finishes while second save is debouncing
       pendingResolvers[0]?.({ ok: true, status: 'synced' });
       await vi.advanceTimersByTimeAsync(100);
 
@@ -75,7 +75,7 @@ describe('PWA debounced saves', () => {
       expect(callCount).toBe(2);
       expect(useAppStore.getState().syncing).toBe(true);
 
-      // 6. Second network write finishes
+      // 6. Second save finishes
       pendingResolvers[1]?.({ ok: true, status: 'synced' });
       await vi.advanceTimersByTimeAsync(50);
       await Promise.all([p1, p2]);

@@ -166,7 +166,7 @@ export function useWorkoutStart({
                 const durable = await readLocal(session.owner);
                 if (!isCurrentSession(session)) return false;
                 const persistedWorkout = durable?.data.activeWorkout;
-                // A cloud-pending response is a successful local start only when the
+                // A response not yet confirmed is a successful start only when the
                 // exact start transition is proven durable, not merely present in UI.
                 if (!persistedWorkout || persistedWorkout.id !== currentWorkout.id
                     || persistedWorkout.globalStartTime !== startedAt

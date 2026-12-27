@@ -27,7 +27,7 @@ describe('Catalog Resolution Pipeline & Service Unit Tests (M1)', () => {
             expect(catalog).toBeDefined();
             expect(catalog).not.toBeNull();
             expect(catalog.manifest.version).toBe('1.0.0');
-            // Arrays must be valid (empty is acceptable — commit e61a133)
+            // Arrays must be valid (the bundled seed is empty on purpose)
             expect(Array.isArray(catalog.exercises)).toBe(true);
             expect(Array.isArray(catalog.foods)).toBe(true);
             // Must mark the catalog as loaded into in-memory cache
@@ -48,7 +48,7 @@ describe('Catalog Resolution Pipeline & Service Unit Tests (M1)', () => {
             expect(seed.manifest.docRefs.foods).toBe('foods_v1');
             expect(seed.manifest.schemaVersion).toBe(1);
 
-            // Baseline seeds are now empty to enforce manual input
+            // The bundled seeds are empty on purpose: people enter their own items
             expect(Array.isArray(seed.exercises)).toBe(true);
             expect(Array.isArray(seed.foods)).toBe(true);
             expect(seed.exercises).toHaveLength(0);
@@ -65,7 +65,7 @@ describe('Catalog Resolution Pipeline & Service Unit Tests (M1)', () => {
             const catalog = await getCachedCatalog();
             expect(catalog).toBeDefined();
             expect(catalog).not.toBeNull();
-            // Must return valid arrays (empty seed is a valid state — commit e61a133)
+            // Must return valid arrays (an empty seed is a valid state)
             expect(Array.isArray(catalog.exercises)).toBe(true);
             expect(Array.isArray(catalog.foods)).toBe(true);
             // Must mark the catalog as loaded into in-memory cache

@@ -342,7 +342,7 @@ jobs:
             test "${status}" = "${expected}" || { echo "Unexpected response ${path}: ${status}, expected ${expected}"; exit 1; }
           }
           # These are non-mutating probes: wrong methods and absent routes must
-          # remain errors even after OAuth is enabled for synthetic tests.
+          # remain errors while the public sign-in is enabled.
           for path in /api/auth/kinde/start /api/auth/session /api/auth/logout; do
             expect_auth_status 405 "${path}"
           done

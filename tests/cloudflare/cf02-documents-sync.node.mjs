@@ -314,7 +314,7 @@ void test('account epoch change revokes receipt lookup instead of implying an ab
 void test('revision-2 consent cannot reuse the initial proof or old receipts', () => withFixture(async db => {
   const batch = attempt('batch000000000066');
   assert.equal((await call(db, 'commit', batch)).status, 200);
-  // Reacceptance is not implemented: changing only the subject revision
+  // A reacceptance needs its own proof: changing only the subject revision
   // cannot turn the immutable revision-1 acceptance into a valid new grant.
   db.sqlite.prepare('UPDATE sync_subjects SET consent_revision = 2 WHERE uid = ?').run(owner);
   assert.deepEqual(await call(db, 'receipt', { batchId: batch.batchId }),

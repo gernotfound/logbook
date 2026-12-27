@@ -5,7 +5,7 @@ import { pureNodeSuitePaths } from './tests/runner/pureNodeSuitePaths.ts';
 import { assertIsolatedVitestEnvironment, TEST_BACKEND_ORIGIN } from './scripts/vitest-env-isolation.ts';
 
 // This runner bypasses the jsdom base config; enforce the same fail-closed
-// environment boundary before isolated persistence tests can initialize SDKs.
+// environment boundary before isolated persistence tests can load the app.
 assertIsolatedVitestEnvironment(loadEnv('test', fileURLToPath(new URL('.', import.meta.url)), 'VITE_'));
 
 const appVersion = process.env.npm_package_version || '0.0.0-test';

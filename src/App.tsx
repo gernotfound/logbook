@@ -155,7 +155,7 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
 
 
   // Transient errors auto-dismiss. A failed sync must remain visible until
-  // a subsequent verified recovery; a toast timeout is not cloud evidence.
+  // a subsequent verified recovery; a toast timeout is not evidence of a save.
   useEffect(() => {
     if (!saveError || syncHealth === 'failed' || localPersistenceBlocked) return;
     const timer = setTimeout(() => {
@@ -196,7 +196,7 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
   ]);
 
 
-  // Sync Lock: prevent tab close/navigation if a cloud sync is currently in progress
+  // Ask before closing or leaving the page while a save is in progress
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       if (useAppStore.getState().syncing) {

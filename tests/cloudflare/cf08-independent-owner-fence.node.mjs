@@ -383,8 +383,8 @@ void test('REST-2: an acknowledged encrypted commit disappears after a whole-D1 
       await enrollIndependentOwner(independent, 'owner-a');
       await recordVerifiedInitialConsent(current, independent, 'owner-a');
 
-      // SQLite's real trigger/receipt contract is exercised by the same
-      // candidate Worker used for normal encrypted commits, not direct inserts.
+      // SQLite's real trigger/receipt contract is exercised by a full
+      // commit through the isolated document adapter, not by direct inserts.
       db.sqlite.prepare('VACUUM INTO ?').run(snapshotPath);
       const batchId = 'batch000000008802';
       const commit = await call(db, 'commit', attempt(batchId, 1, 0,

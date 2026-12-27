@@ -176,8 +176,8 @@ describe('Kinde D1 first health-consent candidate (no UI/production calls)', () 
     });
 
     it('does not block explicit account consent solely because a guest archive exists', async () => {
-        // A later, separate owner-scoped migration decides whether and when
-        // to retire the guest archive; this request must never mutate it.
+        // A separate step retires the transferred guest copy, only after
+        // verification; this request must never mutate it.
         localStorage.setItem('logbook_is_guest', 'true');
         try {
             const send = replies(...preflight(), reply(accepted()), ...readback());
