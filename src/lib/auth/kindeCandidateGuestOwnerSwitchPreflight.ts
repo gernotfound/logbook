@@ -110,8 +110,7 @@ export async function inspectKindeGuestOwnerSwitchPreflight({
         throw new KindeCandidateBoundaryError();
     }
     await assertGuestTransferSessionWitness(intent, first.principal, fence, send);
-    // inspectKindeGuestAccountEscrow is an AFTER-owner-switch observer and
-    // correctly rejects guest mode. Here, use the narrow pre-switch exception
+    // Guest mode is still active: use the narrow pre-switch exception
     // already used by escrow staging: account device vault + trusted Kinde
     // consent, but NEVER account fitness access or business initialization.
     const owner = userOwner(first.principal.uid);

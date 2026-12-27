@@ -28,7 +28,6 @@ export const seed = (): UserData => UserDataSchema.parse({
         routineName: 'Ospite', exercises: [] }],
     nutrition: { '2026-12-01': { date: '2026-12-01', meals: [] } },
 }) as UserData;
-export const principal = { uid: UID, fenceEpoch: 1, healthConsentRevision: 1 };
 const signedConsent = {
     uid: UID, status: 'active', revision: 1, fenceEpoch: 1,
     privacyVersion: LEGAL_VERSIONS.privacy,

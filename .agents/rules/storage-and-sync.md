@@ -165,7 +165,8 @@ nuovi boundary e non concede un cutover.
 Esiste anche un secondo ciphertext separato,
 `guestKindeAccountEscrowStorageKey(owner)`, sigillato con la DEK
 dell'account dopo OAuth e consenso account trusted. Il record è
-create-only, con retry idempotente e parser strict; dopo il cambio
+create-only, con retry idempotente e parser strict; a trasferimento
+provato conserva [soltanto la prova](secure-storage.md), senza dati. Dopo il cambio
 di modalità l'account può leggerlo con verifica indipendente.
 La cancellazione owner-scoped deve eliminare **anche** l'escrow
 prima delle credenziali device; il provisioning non deve mintare una

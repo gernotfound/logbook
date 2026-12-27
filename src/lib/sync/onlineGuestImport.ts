@@ -238,6 +238,8 @@ export function runOnlineGuestImport(
             return { kind: 'account-import-finalized-guest-preserved',
                 documentCount: archive.guestImport.documentCount };
         }
+        // Only a finished transfer drops its data, and that returned above.
+        if (escrow.format !== 2) fail();
         const desired = sanitizeDocumentValues(UserDataSchema.parse({ ...escrow.data, legalConsent }) as unknown as UserData);
         if (findLossyNormalization(escrow.data, desired) || desired.activeWorkout
             || desired.pendingConflicts !== undefined || !equal(desired.legalConsent, legalConsent)) fail();

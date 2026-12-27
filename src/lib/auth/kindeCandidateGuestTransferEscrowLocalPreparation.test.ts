@@ -13,7 +13,7 @@ import { assertNoOrphanedGuestKindeHandoff } from './guestKindeLifecycleSafety';
 import * as guestSource from '../sync/guestKindeSourceCiphertext';
 import * as browserStorage from '../sync/browserStorage';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
-import { lockAllVaults, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
+import { lockAllVaults, requireUnlockedLocalKey, unlockVaultForOwner } from '../sync/secureArchiveSession';
 import { LocalCiphertextError, sealLocalJson } from '../sync/secureArchiveCipher';
 import { captureSession, GUEST_SESSION_KEY, invalidateSession, isActiveGuestSession } from '../sync/session';
 import { markTabSnapshotClean } from '../sync/tabSnapshotCausality';
@@ -25,10 +25,21 @@ import { useAppStore } from '../../store/useAppStore';
 import { inspectKindeGuestTransferSource } from './kindeCandidateGuestTransferSource';
 import { reserveKindeGuestTransferIntent } from './kindeCandidateGuestTransferIntent';
 import * as guestHandoff from './kindeCandidateGuestTransferHandoff';
-import { inspectKindeGuestAccountEscrow, stageKindeGuestAccountEscrow } from './kindeCandidateGuestTransferAccountEscrow';
-import { registerKindeGuestEscrowFixture, UID, OWNER, ESCROW_KEY, cookie, guestKey, generation, principal, mockedAccess, mockedGuestModeHandoffAccess, stageGuestMarker, escrowRequest } from './kindeCandidateGuestTransferAccountEscrowFixture';
+import { stageKindeGuestAccountEscrow } from './kindeCandidateGuestTransferAccountEscrow';
+import { registerKindeGuestEscrowFixture, UID, OWNER, ESCROW_KEY, cookie, guestKey, generation, mockedAccess, mockedGuestModeHandoffAccess, stageGuestMarker, escrowRequest } from './kindeCandidateGuestTransferAccountEscrowFixture';
 
 registerKindeGuestEscrowFixture();
+
+/** What the account side reads after the owner switch, guest vault locked. */
+async function observeEscrow() {
+    const grant = await unlockVaultForOwner(OWNER);
+    try {
+        const escrow = await readGuestKindeAccountEscrow(OWNER);
+        if (!escrow) throw new Error('escrow assente');
+        return { ...escrow, intentId: escrow.handoff.intentId,
+            source: await guestSource.inspectGuestKindeSourceCiphertextStatus(escrow.guestCiphertextDigest, () => true) };
+    } finally { grant.release(); }
+}
 
 describe('guest→Kinde escrow: local preparation, cutover and recovery (candidate only)', () => {
     it('rejects a login reservation before staging an owner escrow', async () => {
@@ -56,7 +67,7 @@ describe('guest→Kinde escrow: local preparation, cutover and recovery (candida
             handoff: { intentId: intent.id, targetUid: UID, consentRevision: 1 },
             data: { profile: { height: '183' }, history: [{ id: 'guest-workout' }] },
         });
-        expect(accountEscrow.data.legalConsent).toBeUndefined();
+        expect(accountEscrow.data?.legalConsent).toBeUndefined();
         expect(accountEscrow.guestCiphertextDigest).toMatch(/^[a-f0-9]{64}$/);
         expect(raw).toMatch(/^tlb-sealed:v1:/);
         expect(String(raw)).not.toContain('guest-workout');
@@ -75,13 +86,10 @@ describe('guest→Kinde escrow: local preparation, cutover and recovery (candida
         localStorage.setItem('logbook_is_guest', 'false');
         invalidateSession();
         await expect(readLocal('guest')).rejects.toThrow();
-        const observation = await inspectKindeGuestAccountEscrow({
-            expected: principal, stillCurrent: () => true,
-            browserCookies: cookie, send: mockedAccess(false, 2),
-        });
+        const observation = await observeEscrow();
         expect(observation).toMatchObject({
-            kind: 'sealed-account-escrow', owner: OWNER, uid: UID,
-            business: { profile: { height: '183' },
+            owner: OWNER, uid: UID,
+            data: { profile: { height: '183' },
                 history: [{ id: 'guest-workout' }] },
         });
         expect(await get(ESCROW_KEY)).toBe(saved);
@@ -104,13 +112,10 @@ describe('guest→Kinde escrow: local preparation, cutover and recovery (candida
         if (malformed) await set(guestKey, 'tlb-sealed:v1:invalid');
         else await del(guestKey);
         const expectedBytes = await get(guestKey);
-        const observation = inspectKindeGuestAccountEscrow({
-            expected: principal, stillCurrent: () => true,
-            browserCookies: cookie, send: mockedAccess(false, 2),
-        });
+        const observation = observeEscrow();
         if (malformed) await expect(observation).rejects.toBeInstanceOf(LocalCiphertextError);
         else await expect(observation).resolves.toMatchObject({
-            kind: 'sealed-account-escrow', source: 'absent',
+            source: 'absent',
         });
         expect(await get(guestKey)).toBe(expectedBytes);
         expect(await get(ESCROW_KEY)).toBe(escrowBytes);
@@ -126,10 +131,7 @@ describe('guest→Kinde escrow: local preparation, cutover and recovery (candida
         localStorage.setItem('logbook_is_guest', 'false');
         invalidateSession();
         localStorage.setItem('logbook:v2:guest:health-consent-withdrawal', 'withdrawn');
-        await expect(inspectKindeGuestAccountEscrow({
-            expected: principal, stillCurrent: () => true,
-            browserCookies: cookie, send: mockedAccess(false, 2),
-        })).rejects.toThrow(/non verificabile/);
+        await expect(observeEscrow()).rejects.toThrow(/non verificabile/);
         expect(await get(guestKey)).toBe(guestBytes);
         expect(await get(ESCROW_KEY)).toBe(escrowBytes);
     });
@@ -147,12 +149,9 @@ describe('guest→Kinde escrow: local preparation, cutover and recovery (candida
         localStorage.setItem('logbook_is_guest', 'false');
         invalidateSession();
         await set(guestKey, changed);
-        const observed = await inspectKindeGuestAccountEscrow({
-            expected: principal, stillCurrent: () => true,
-            browserCookies: cookie, send: mockedAccess(false, 2),
-        });
+        const observed = await observeEscrow();
         expect(observed).toMatchObject({
-            kind: 'sealed-account-escrow', source: 'changed-requires-new-choice',
+            source: 'changed-requires-new-choice',
         });
         expect(await get(guestKey)).toBe(changed);
         expect(await get(ESCROW_KEY)).toBe(escrowBytes);
@@ -240,7 +239,8 @@ describe('guest→Kinde escrow: local preparation, cutover and recovery (candida
         const grant = await createAndMigrateVault(OWNER);
         let rewritten!: string;
         try {
-            const escrow = (await readGuestKindeAccountEscrow(OWNER))!;
+            const escrow = await readGuestKindeAccountEscrow(OWNER);
+            if (escrow?.format !== 2) throw new Error('escrow assente');
             rewritten = sealLocalJson(requireUnlockedLocalKey(OWNER), OWNER, ESCROW_KEY, {
                 ...escrow, data: { ...escrow.data,
                     profile: { ...escrow.data.profile, height: '199' } },
@@ -312,13 +312,10 @@ describe('guest→Kinde escrow: local preparation, cutover and recovery (candida
         // to authenticate and reopen the destination escrow using Kinde.
         lockAllVaults();
         invalidateSession();
-        const recovered = await inspectKindeGuestAccountEscrow({
-            expected: principal, stillCurrent: () => true,
-            browserCookies: cookie, send: mockedAccess(false, 2),
-        });
+        const recovered = await observeEscrow();
         expect(recovered).toMatchObject({
-            kind: 'sealed-account-escrow', source: 'intact',
-            intentId: intent.id, uid: UID, business: { profile: { height: '183' } },
+            source: 'intact',
+            intentId: intent.id, uid: UID, data: { profile: { height: '183' } },
         });
         expect(await get(guestKey)).toBe(guestBytes);
     });

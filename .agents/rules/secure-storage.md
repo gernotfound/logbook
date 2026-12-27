@@ -60,7 +60,7 @@ senza controllo recuperabile e la ripresa `migrating` ne convalida
 AEAD, owner e formato. Un guest ancora attivo non abilita
 `isKindeAccountLocalFitnessClear()`: la preparazione account
 scrive **solo** escrow senza account business o journal.
-Il [trasferimento P4](account-online-sync.md) protegge l'escrow guest, verifica che l'account di destinazione sia nuovo e sigilla l'intero intento prima dell'invio. L'esito del trasferimento richiede la ricevuta esatta e la rilettura integrale dei dati. La presenza dell'escrow attesta soltanto la preparazione e non autorizza la pulizia dell'archivio ospite.
+Il [trasferimento P4](account-online-sync.md) protegge l'escrow guest, verifica che l'account di destinazione sia nuovo e sigilla l'intero intento prima dell'invio. L'esito del trasferimento richiede la ricevuta esatta e la rilettura integrale dei dati. La presenza dell'escrow attesta soltanto la preparazione e non autorizza la pulizia dell'archivio ospite. A trasferimento provato, cioè con marker account `complete` o `empty` durevole e sorgente ospite non divergente, la prima apertura ordinaria del diario riduce l'escrow alla sola prova (`releaseCompletedGuestKindeEscrowData`, formato 3: identificativi, handoff e digest, senza dati): una seconda copia del diario sopravviverebbe a ogni cancellazione dell'utente. Prima di quella prova l'escrow resta integrale e immutabile.
 
 ## Recuperabilità nel passaggio ospite→account
 

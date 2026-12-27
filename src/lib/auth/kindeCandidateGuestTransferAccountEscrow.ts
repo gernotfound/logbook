@@ -3,16 +3,14 @@ import { del, get } from 'idb-keyval';
 import type { UserData } from '../../types';
 import {
     readGuestKindeSourceCiphertextDigest, assertGuestKindeSourceCiphertextUnchanged,
-    inspectGuestKindeSourceCiphertextStatus,
 } from '../sync/guestKindeSourceCiphertext';
 import { readBrowserValueStrict } from '../sync/browserStorage';
-import { guestKindeAccountEscrowStorageKey, type GuestKindeAccountEscrowRecord } from '../sync/guestKindeAccountEscrowRecord';
+import { guestKindeAccountEscrowStorageKey, type StagedGuestKindeAccountEscrow } from '../sync/guestKindeAccountEscrowRecord';
 import {
     readGuestKindeAccountEscrow, stageGuestKindeAccountEscrow,
 } from '../sync/guestKindeAccountEscrowRepository';
 import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
 import { readLocal } from '../sync/localArchiveBootstrap';
-import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { userOwner } from '../sync/owner';
 import { getArchiveRecord } from '../sync/secureArchiveRepository';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
@@ -63,7 +61,7 @@ export async function stageKindeGuestAccountEscrow({
     stillCurrent: () => boolean;
     send?: typeof fetch;
     browserCookies?: () => string;
-}): Promise<Readonly<GuestKindeAccountEscrowRecord>> {
+}): Promise<Readonly<StagedGuestKindeAccountEscrow>> {
     const guest = captureSession();
     const guestCurrent = () => {
         try {
@@ -123,7 +121,7 @@ export async function stageKindeGuestAccountEscrow({
             }
             const data = structuredClone(check.data);
             delete data.legalConsent;
-            const candidate: GuestKindeAccountEscrowRecord = {
+            const candidate: StagedGuestKindeAccountEscrow = {
                 format: 2, owner, uid: first.principal.uid,
                 handoff: { ...marker }, guestCiphertextDigest: guestDigest,
                 // The authenticated source is JSON data; do not carry
@@ -144,7 +142,7 @@ export async function stageKindeGuestAccountEscrow({
         }
         const checked = await readGuestKindeAccountEscrow(owner);
         await assertGuestKindeSourceCiphertextUnchanged(saved.guestCiphertextDigest, scoped);
-        if (!scoped() || !checked || !equal(checked, saved)) {
+        if (!scoped() || checked?.format !== 2 || !equal(checked, saved)) {
             throw new KindeCandidateBoundaryError();
         }
         return checked;
@@ -157,67 +155,6 @@ export async function stageKindeGuestAccountEscrow({
  * Its source must still be revalidated after the owner escrow write. */
 async function inspectStagedGuestWhileLocked() {
     return readLocal('guest');
-}
-
-export type KindeAccountGuestEscrowObservation =
-    | { kind: 'absent' }
-    | { kind: 'sealed-account-escrow'; owner: string; uid: string;
-        intentId: string; sourceDigest: string;
-        source: 'intact' | 'changed-requires-new-choice' | 'absent'; business: UserData };
-
-/**
- * Read the escrow AFTER an authenticated owner switch / reload. A new
- * Kinde session and independently trusted account consent are required,
- * as well as an unlocked owner device vault. This read is not authorization
- * to import, replay, acknowledge or purge any guest records.
- */
-export async function inspectKindeGuestAccountEscrow({
-    expected, stillCurrent, send = fetch, browserCookies = () => document.cookie,
-}: {
-    expected: Readonly<Principal>;
-    stillCurrent: () => boolean;
-    send?: typeof fetch;
-    browserCookies?: () => string;
-}): Promise<KindeAccountGuestEscrowObservation> {
-    const owner = userOwner(expected.uid);
-    const fence = captureKindeCandidateSessionFence({ stillCurrent, browserCookies });
-    const current = () => fence.stillCurrent()
-        && isKindeAccountLocalFitnessClear(owner, expected.healthConsentRevision);
-    if (!current()) throw new KindeCandidateBoundaryError();
-    const first = await readKindeCandidateAccess({
-        stillCurrent: current, send, browserCookies,
-    });
-    verifyAccess(first, expected);
-    if (!current()) throw new KindeCandidateBoundaryError();
-    const grant = await createAndMigrateVault(owner, current);
-    const scoped = () => current() && grant.isCurrent();
-    try {
-        if (!scoped()) throw new KindeCandidateBoundaryError();
-        const stored = await readGuestKindeAccountEscrow(owner);
-        if (!scoped()) throw new KindeCandidateBoundaryError();
-        const second = await readKindeCandidateAccess({
-            stillCurrent: scoped, send, browserCookies,
-        });
-        verifyAccess(second, expected, first.legalConsent);
-        if (!stored) return { kind: 'absent' };
-        if (stored.uid !== expected.uid
-            || stored.handoff.fenceEpoch !== expected.fenceEpoch
-            || stored.handoff.consentRevision !== expected.healthConsentRevision) {
-            throw new KindeCandidateBoundaryError();
-        }
-        const source = await inspectGuestKindeSourceCiphertextStatus(
-            stored.guestCiphertextDigest, scoped,
-        );
-        if (!scoped()) throw new KindeCandidateBoundaryError();
-        return {
-            kind: 'sealed-account-escrow', source,
-            owner, uid: stored.uid, intentId: stored.handoff.intentId,
-            sourceDigest: stored.handoff.sourceDigest,
-            business: structuredClone(stored.data),
-        };
-    } finally {
-        grant.release();
-    }
 }
 
 /**
