@@ -45,8 +45,7 @@ describe('ARCH-02: createSyncSlice', () => {
         
         const promise = useAppStore.getState().saveUserData((prev) => ({ ...prev!, profile: { ...prev!.profile, height: '180' } }));
         
-        // Only the initial 1s debounce belongs to this assertion. Draining
-        // all future timers would also run the new 20s foreground recovery.
+        // Only the initial 1s debounce belongs to this assertion.
         await vi.advanceTimersByTimeAsync(1_100);
         const result = await promise;
 

@@ -58,7 +58,7 @@ export async function fixture({ publicFitness = false, authGateBudget, issuer = 
   applyCurrentD1Schema(sqlite);
   const db = new DB(sqlite);
   // A wholly separate SQLite D1 models the CF-08 registry, not a copy of
-  // identity or health data. Production consent integration remains pending.
+  // identity or health data.
   const registry = new DatabaseSync(':memory:');
   applyCurrentD1RecoverySchema(registry);
   registry.prepare("UPDATE recovery_control SET mode='open',generation=2 WHERE singleton=1").run();

@@ -173,7 +173,7 @@ export async function writeReplicaMutation(db, uid, mutation) {
   // First INSERT is a trigger-enforced CAS. Any later failure undoes the
   // membership mutation and its receipt in the same D1 transaction.
   // Old-schema automatic retirements and claims do not need the new column.
-  // Explicit retirement fails closed until 0019 is actually applied.
+  // Explicit retirement fails closed on a schema without migration 0019.
   const explicit = mutation.action === 'retire' && mutation.retirementMode === 'explicit';
   const statements = [
     db.prepare(`INSERT INTO sync_replica_mutations

@@ -248,7 +248,7 @@ const TrainingSession = ({ onNavigateToHistory, onNavigateToPlanning, isActive =
         );
     }
 
-    // The device snapshot becomes optimistic before the IndexedDB/cloud outcome
+    // The device snapshot becomes optimistic before the outcome of the save
     // is known. Do not expose completion controls until the start is verified.
     if (startPending) {
         return <section role="status" aria-live="polite" className="pre-session-checkin">

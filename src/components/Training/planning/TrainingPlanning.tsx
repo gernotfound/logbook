@@ -111,7 +111,7 @@ export default function TrainingPlanning({ onOpenSession }: TrainingPlanningProp
                 operations.push({ type: 'active-cycle.set', id: savedCycle.id });
             }
             await dispatchDurableOperation(dispatchDomainOperation, operations);
-            // A different editor may have opened while IndexedDB/cloud settled.
+            // A different editor may have opened while the save settled.
             // The old completion cannot dismiss that newer unsaved draft.
             if (editorGenerationRef.current === editorGeneration) handleCancelEditor();
         } catch (error) {

@@ -50,7 +50,7 @@ export const saveUserDataToCache = async (data: UserData | null, base?: UserData
             if (!current) {
                 if (expectedRevision !== undefined) throw new StaleLocalRevisionError(expectedRevision, null);
                 // A genuine mutation has an observed base and needs a journal
-                // even when this is the first envelope for the account.
+                // even when this is the first envelope for the owner.
                 if (base) await commitLocal(session.owner, data, base, guard);
                 else await initializeLocal(session.owner, data, undefined, guard);
             } else if (base && !equal(UserDataSchema.parse(current.data), UserDataSchema.parse(data))) {

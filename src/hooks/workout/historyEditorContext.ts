@@ -72,7 +72,7 @@ export async function restoreSessionAfterHistoryEdit(editorId: string): Promise<
     );
     if (suspended && wasClosed(String(suspended.id))) suspended = null;
     // The suspended device snapshot may include locally-entered sets not yet
-    // reflected in the durable cloud-oriented activeWorkout. It stays preferred
+    // reflected in the durable activeWorkout of the archive. It stays preferred
     // unless closure evidence proves it is no longer live.
     if (!suspended && durable?.data.activeWorkout && !wasClosed(String(durable.data.activeWorkout.id))) {
         suspended = durable.data.activeWorkout;
