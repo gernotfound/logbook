@@ -117,7 +117,7 @@
     "jsdom": "^31.3.0",
     "knip": "^6.56.2",
     "oxlint": "^1.98.0",
-    "oxlint-tsgolint": "^7.0.2007",
+    "oxlint-tsgolint": "^7.1.2000",
     "picomatch": "file:vendor/picomatch",
     "rollup-plugin-visualizer": "^7.1.2",
     "sharp": "^0.35.6",
