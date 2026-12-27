@@ -473,7 +473,7 @@ export function createKindeOAuthFlow(configuration, {
 }
 
 /**
- * Candidate-only reauthentication for a confirmed deletion intent. The start
+ * Reauthentication for a confirmed deletion intent. The start
  * handler receives private Auth Gate claims for the enclosing POST. The
  * callback returns a proof to its server caller and never sets login cookies.
  * The caller must recheck session hash and epoch in the job write.

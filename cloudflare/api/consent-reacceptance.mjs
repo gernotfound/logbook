@@ -25,9 +25,8 @@ const TERMINAL_SESSION = `
 
 /**
  * Primary half of a new health-consent generation. Only a trusted AuthGate
- * caller may supply claims. No public route or fitness grant is provided by
- * this boundary: Recovery must independently attest the new generation, and
- * the browser must obtain a fresh verified session and prepare a clean realm.
+ * caller may supply claims. It grants no fitness access by itself: Recovery
+ * must independently attest the new generation, and the browser must obtain a fresh verified session and prepare a clean realm.
  * A failed/lost response never licenses use of the previous session.
  */
 export async function commitKindeHealthReacceptance(env, claims, body, recoveryGeneration) {

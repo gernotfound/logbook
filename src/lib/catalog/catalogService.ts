@@ -9,7 +9,7 @@
  *    network refresh is isolated in the first-party static asset adapter.
  * 3. Seed Fallback: Instantaneous offline/guest bootstrap using bundled seedExercises.json & seedFoods.json.
  * 4. Local reads use memory, durable IndexedDB or bundled seeds; they do not
- *    initialize Account or depend on Kinde/network availability.
+ *    depend on an account session or network availability.
  */
 
 import { get as idbGet, set as idbSet, del as idbDel } from 'idb-keyval';

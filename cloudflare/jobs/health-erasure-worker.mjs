@@ -385,7 +385,8 @@ async function claimErasureLane(db, recoveryDb) {
 
 export default {
   async scheduled(event, env) {
-    // A cron does not authorize erasure. The isolated manifest has no opt-in.
+    // A cron does not authorize erasure: the opt-in is a Worker variable kept
+    // outside the repository manifest.
     // Pausing leaves all queued jobs and their leases intact for recovery.
     if (env?.CF06_ERASURE_RUN_ENABLED !== 'enabled') return { outcome: 'paused' };
     let mode = env.CF06_ERASURE_RUN_MODE;

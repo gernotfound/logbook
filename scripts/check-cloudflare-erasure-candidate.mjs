@@ -13,8 +13,8 @@ export function validateErasureCandidate(config, api) {
   'erasure: Worker identity or runtime mismatch');
   check(config?.workers_dev === false && config?.preview_urls === false,
   'erasure: public URL exposure');
-  // A D1 erasure Worker cannot be implicitly activated by merely adding
-  // this candidate manifest. Scheduling and production deployment need GO.
+  // The manifest alone never activates the erasure Worker: schedules and
+  // opt-in variables are provisioned separately, with a specific GO.
   check(Object.keys(config ?? {}).sort().join(',') ===
     'compatibility_date,d1_databases,exports,main,name,preview_urls,workers_dev',
   'erasure: unapproved route, schedule, binding or capability');

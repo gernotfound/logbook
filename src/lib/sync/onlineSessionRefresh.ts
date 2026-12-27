@@ -44,7 +44,7 @@ type PrepareOnlineFitnessArchiveOptions = {
 };
 
 /** Fetch and AEAD-open every page at one revision. No partial read, stale
- * snapshot or pre-V6 archive can be installed by this candidate boundary. */
+ * snapshot or pre-V6 archive can be installed by this boundary. */
 export async function readCompleteOnlineSnapshot(scope: Scope, accountKey: Uint8Array, transport: OnlineSessionRefreshTransport) {
     let after: string | null = null;
     let revision: number | null = null;
@@ -242,8 +242,8 @@ async function reuseVerifiedOnlineArchive(
 /** Prepare an already switched Protocol 4 owner. The guest lifecycle lock
  * excludes old escrow/import staging during the first local installation.
  * No cloud activation or old writer is invoked by readiness. An unfinished
- * guest handoff belongs to its own recovery flow, even if the V4 server is
- * empty. Ordinary V6 refreshes need only the owner-specific save lock. */
+ * guest handoff belongs to its own recovery flow, even if the server archive
+ * is empty. Ordinary V6 refreshes need only the owner-specific save lock. */
 export async function prepareOnlineFitnessArchive(
     scope: Scope, legalConsent: LegalConsent, catalog: CachedGlobalCatalog,
     accountKey: Uint8Array, transport: OnlineArchivePrepareTransport,

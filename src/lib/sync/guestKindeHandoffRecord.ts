@@ -29,8 +29,8 @@ function invalid(): never {
 /**
  * This is an encrypted guest-vault observation, NOT a transferrable account
  * credential. Never interpret it as account consent, a D1 receipt or a purge
- * authorization. The source remains in the guest envelope until a future
- * independently verified, crash-resumable owner handoff exists.
+ * authorization. The source remains in the guest envelope until the
+ * transfer is verified and the guest copy is retired separately.
  */
 export function parseGuestKindeHandoffRecord(
     raw: unknown, owner: string, envelopeRevision: number,

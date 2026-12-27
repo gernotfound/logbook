@@ -38,7 +38,7 @@ async function retireVerifiedGuestCopy(owner: string, uid: string, current: () =
 }
 
 /**
- * Candidate account-side recovery screen. A raw IndexedDB presence read is
+ * Account-side recovery screen. A raw IndexedDB presence read is
  * only a routing hint; account/consent, authenticated escrow, local journal,
  * D1 receipt and complete readback are revalidated by their own boundaries.
  * No pending guest escrow may fall through to the ordinary fitness editor.

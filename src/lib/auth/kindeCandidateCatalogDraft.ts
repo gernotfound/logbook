@@ -15,7 +15,7 @@ export class KindeDraftConflictError extends Error {}
 // The verified target no longer exists, so there is no editor to reopen.
 export class KindeDraftDiscarded extends Error {}
 
-// Drafts compare business state and owner/consent, not replica metadata.
+// Drafts compare business state and owner/consent, not sync metadata.
 type KindeDraftCommitBasis = Readonly<{ owner: string; consentRevision?: number; data: UserData }>;
 export type KindeDraftWriteGuard = (current: KindeDraftCommitBasis | undefined, register: RegisterOnlineDraftAttempt) => boolean;
 export type KindeDraftScope = { owner: string; revision: number; permitted: () => boolean;

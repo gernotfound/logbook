@@ -138,7 +138,7 @@ async function performSync(cached: CachedGlobalCatalog, signal: AbortSignal, for
   return { catalog: updated, updated: true, persisted };
 }
 
-/** Candidate-only reader. Not mounted until static assets have been reviewed and published. */
+/** Not used by the app yet: reserved for the global catalog, once its static assets are reviewed and published. */
 export async function syncStaticCatalog(options?: { force?: boolean; timeoutMs?: number }): Promise<SyncResult> {
   if (syncInFlight) return syncInFlight;
   const work = (async () => {

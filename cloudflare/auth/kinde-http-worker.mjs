@@ -1,6 +1,6 @@
 // Private same-origin Kinde HTTP boundary reached only through the public
-// frontend's OAuth/session-only service binding. Health APIs are not exposed;
-// full application Auth/consent/sync still require a separate functional GO.
+// frontend's OAuth/session-only service binding. Health APIs are not served
+// here: consent, keys and sync belong to the private API Worker.
 import { createKindeDeletionOAuthFlow, createKindeOAuthFlow, GUEST_REGISTRATION_HASH_CONTEXT } from './kinde-oauth-flow.mjs';
 import { DELETION_CALLBACK_PATH, DELETION_START_PATH, handleKindeManualDeletion } from './kinde-manual-deletion-http.mjs';
 import { DELETION_STATUS_PATH, readKindeDeletionStatus } from './kinde-deletion-status.mjs';

@@ -303,7 +303,7 @@ export async function openKindeOnlineFitnessRealm({
     try {
         await load();
 
-        // The public identity-only entry has no fitness realm. Once the candidate
+        // Identity-only mode has no fitness realm. Once a realm
         // opens, its owner vault is independent of the guest Zustand session;
         // a PWA reload must prove the archived ciphertext is still readable.
         releaseReloadGuard = registerKindeCandidateReloadGuard({

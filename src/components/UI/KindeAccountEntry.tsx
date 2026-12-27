@@ -113,7 +113,7 @@ function KindeEntryLegalLinks() {
     );
 }
 
-/** Identity-only runtime and the isolated candidate share the same presentation. */
+/** Identity-only and fitness modes share the same presentation. */
 function KindeAccountEntryView({
     identityOnly = false, candidateMode, candidateActivityEnabled = false,
     candidateLifecycleEnabled = false, autoOpenDiary = false, startupTab, onStartupTabConsumed, onLocalGuest, session,
@@ -457,7 +457,7 @@ function KindeRenewedConsentOffer({ busy, terminal, generation, onAccept }: {
 }
 
 /** This guest recovery route is only useful while Kinde is unavailable or
- * its account fitness consent is not active. The consent-confirmed candidate
+ * its account fitness consent is not active. A consent-confirmed account
  * uses the D1 import gate instead; never allow a parallel guest recovery
  * request to race an in-flight batch sender. */
 function CandidateGuestModeRecoveryBoundary({

@@ -1,4 +1,4 @@
-// One candidate route policy shared by the public D1 service-binding gateway
+// One route policy shared by the public D1 service-binding gateway
 // and the private Auth Gate. Internal routes never become public merely
 // because the Auth Gate can authorize them.
 const FITNESS_READ = Object.freeze({ public: true, identityOnly: false,
@@ -61,8 +61,8 @@ export function candidateApiRoutePolicy(path) {
   return Object.hasOwn(ROUTES, path) ? ROUTES[path] : null;
 }
 
-// Rights, revocation, logout and account deletion must work after pilot
-// admission is closed. Initial consent is a separate identity-only bootstrap.
+// Rights, revocation, logout and account deletion must work even when
+// fitness admission is closed. Initial consent is a separate identity-only bootstrap.
 export function requiresCandidatePilotAdmission(path) {
   const policy = candidateApiRoutePolicy(path);
   return policy?.public === true

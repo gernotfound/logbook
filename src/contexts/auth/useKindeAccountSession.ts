@@ -398,7 +398,7 @@ export function useKindeAccountSession({
     // button cannot bind itself to the observation refreshed in the meantime.
     const viewIsCurrent = () => mounted.current && !guestArchivePresent
         && generation.current === view.generation && published.current === view;
-    // The UI calls this only for explicit candidate interactions. A refresh
+    // The UI calls this only for explicit foreground interactions. A refresh
     // invalidates the old callback, but retains the cooldown of the same session.
     const reportInteraction = async () => {
         const session = observed.current;

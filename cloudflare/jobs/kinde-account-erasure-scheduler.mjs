@@ -74,7 +74,7 @@ function newLeaseToken() {
 }
 
 /**
- * One candidate sweep tick with durable progress and a primary-clock lease.
+ * One sweep tick with durable progress and a primary-clock lease.
  * A crash or lost claim cannot skip work: the cursor only moves after the
  * owner step returns and while this exact lease remains current. A replay
  * may repeat an owner step; its own SQL/recovery/provider fences, not this

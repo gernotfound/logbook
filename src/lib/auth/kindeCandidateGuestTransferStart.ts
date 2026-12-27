@@ -154,7 +154,7 @@ export async function requestOriginalKindeGuestRegistrationOAuth({
 }
 
 /**
- * Candidate-only explicit guest OAuth start. A normal HTML form cannot carry
+ * Explicit guest OAuth start. A normal HTML form cannot carry
  * the reservation header, so this path obtains the first-party 200 JSON and
  * its HttpOnly OAuth cookie before navigating to the pinned Kinde issuer.
  * Failure leaves the owner-neutral intent intact for explicit recovery and

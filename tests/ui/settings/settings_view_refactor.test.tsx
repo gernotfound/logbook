@@ -7,7 +7,7 @@ import { GuestHealthConsentSuspended } from '../../../src/components/UI/GuestHea
 import { render } from '@testing-library/react';
 import { AuthContext, defaultAuthContext } from '../../../src/contexts/AuthContextDef';
 
-// Presentation fixture: settings belong to the guest realm, not Account Auth.
+// Presentation fixture: settings belong to the guest realm, not to an account session.
 function renderGuestSettings(view: React.ReactElement) {
     return render(<AuthContext.Provider value={{ ...defaultAuthContext, isGuest: true }}>{view}</AuthContext.Provider>);
 }

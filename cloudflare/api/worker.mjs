@@ -200,7 +200,7 @@ async function handler(request, env, handleRetiredSync) {
   // AuthGate's main-D1 proof is necessary but cannot survive its own restore.
   let recoveryGeneration = null;
   if (route !== '/v1/rights/scan') {
-    // Only the first pilot check is folded into authorization.
+    // Only the first admission check is folded into authorization.
     // Pre-CAS and pre-ACK rechecks below remain independently mandatory.
     if (!initialPilotAttested) await recheckPilot();
     recoveryGeneration = await requireCurrentIndependentSyncFence(env, claims, authorizedGeneration);

@@ -1,7 +1,8 @@
 import { activeSessionArgs, activeSessionPredicateSql } from '../../cloudflare/auth/session-write-fence.mjs';
 import { sessionFencedHashArgs, sessionFencedRequestHashSql } from './retired-document-store.mjs';
 
-// Candidate-only D1 membership writer. The caller verifies real Auth/consent,
+// Retired replica membership writer, kept only to exercise the applied D1
+// triggers. The caller verifies real Auth/consent,
 // session-bound CSRF and a full AEAD-verified scan before allowing adoption.
 // Public cloud clocks are queryable without decrypting business or field guards.
 const SLOT = /^s(?:0[0-9]|1[0-5])$/;
@@ -81,7 +82,7 @@ function chooseReplicaClaim(control, candidateId, current, checkpointClock, now)
 // The receipt is immutable proof of an earlier mutation, NOT a current
 // membership grant. A later business write, another claim or slot reuse must
 // not erase evidence of the original commit. Only the same live consent/epoch
-// can look it up; currentRevision/currentReplicaMatches fence local adoption.
+// can look it up; current_revision/current_replica_matches fence local adoption.
 export async function readReplicaMutationReceipt(db, uid, consentRevision, fenceEpoch, mutationId, sessionHash) {
   return db.withSession('first-primary').prepare(`SELECT e.request_hash, e.action, e.committed_revision, e.slot,
     e.replica_id, e.generation, e.last_seq, e.checkpoint_at_ms, e.lease_until_ms

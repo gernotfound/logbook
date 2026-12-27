@@ -24,9 +24,9 @@ function parseBytes(raw, min, max) {
 }
 
 /**
- * Local candidate format for a provider deletion reference.
+ * Local format for a provider deletion reference.
  * Seal only identity from a trusted login callback, after deriving the owner.
- * A future runner must prove terminal application erasure before opening it.
+ * The runner must prove terminal application erasure before opening it.
  * This codec does not enroll identities, store records or call the provider.
  * @param {{issuer: string, keyId: string, key: CryptoKey}} options
  */

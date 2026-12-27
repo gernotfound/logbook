@@ -1,5 +1,5 @@
-// Private, read-only Auth service binding for the candidate D1 replica API.
-// Only a future trusted Auth issuer may create/revoke these sessions.
+// Private, read-only Auth service binding of the API and Kinde Workers.
+// Only the trusted Kinde callback creates these sessions (session-issuer.mjs).
 // This Worker has no public route and cannot mint an identity on request.
 import { acceptedLegalVersionsSql } from '../sql/accepted-legal-versions.mjs';
 import { D1_NOW_MS } from '../sql/d1-time.mjs';
@@ -205,7 +205,7 @@ async function authorize(request, env) {
   const recoveryGeneration = await requirePinnedIdentityRecoveryAccess(env, row.uid);
   if (witness) {
     // An attestation is not a session grant or an ACK; never return UID,
-    // a token digest or a redirect to a future edge caller.
+    // a token digest or a redirect to the edge caller.
     return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
   }
   const response = json({

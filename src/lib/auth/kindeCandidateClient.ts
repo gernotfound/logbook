@@ -317,7 +317,7 @@ export async function observePinnedKindeFitnessAccess({
     return { ...access, sessionDeadline, ...(recoveryGeneration === undefined ? {} : { recoveryGeneration }) };
 }
 
-/** Strict access gate for every archive, key, replica and writer operation. */
+/** Strict access gate for every archive, key and writer operation. */
 export async function readPinnedKindeFitnessAccess(options: PinnedFitnessOptions): Promise<ConfirmedFitnessAccess> {
     const access = await observePinnedKindeFitnessAccess(options);
     if (access.kind !== 'consent-confirmed') {
@@ -327,8 +327,8 @@ export async function readPinnedKindeFitnessAccess(options: PinnedFitnessOptions
 }
 
 /**
- * Candidate browser status adapter, not wired to React AuthContext or
- * cloud hydration. CSRF permits the server to reconcile already committed
+ * Browser status adapter behind the shared account session observer. It never
+ * hydrates cloud data. CSRF permits the server to reconcile already committed
  * consent. Two separate Worker reads can straddle a session switch;
  * the preflight cookie fence, final session read, trusted consent UID and
  * caller generation reject mixed-owner hints, including A→B→A with equal
@@ -402,7 +402,7 @@ function optionalSessionCsrf(cookies: string): string | null {
 /**
  * Signed-out status can be checked without a CSRF cookie. Authenticated
  * status cannot: preserve the original browser incarnation throughout
- * session/consent/replica reads, including A→B→A with equal server claims.
+ * session/consent reads, including A→B→A with equal server claims.
  * This is a continuity fence, not a grant to an account archive or vault.
  */
 export function captureKindeCandidatePresenceFence({
@@ -426,7 +426,7 @@ export function captureKindeCandidatePresenceFence({
  * Session identity is opaque to the browser: the HttpOnly cookie cannot be
  * compared across awaits. Its independently random, readable CSRF partner
  * changes with each issued D1 session and fences same-UID reauthentication
- * and A→B→A during candidate cloud operations.
+ * and A→B→A during cloud operations.
  */
 export function captureKindeCandidateSessionFence({
     stillCurrent, browserCookies = () => document.cookie,
@@ -440,7 +440,7 @@ export function captureKindeCandidateSessionFence({
 }
 
 /**
- * Explicit candidate foreground request; never called by login, refresh or
+ * Explicit foreground request; never called by login, refresh or
  * sync. The caller must pin the observed session and a foreground action.
  * A successful receipt proves only the server marker, not a fitness grant.
  */
@@ -482,7 +482,7 @@ export async function reportKindeCandidateForegroundActivity({
 }
 
 /**
- * Candidate-only D1 session logout, NOT Kinde identity-provider SSO logout or
+ * D1 session logout, NOT Kinde identity-provider SSO logout or
  * device-vault cleanup. A lost 200 or a concurrent new login must never be
  * misreported as a completed remote logout: require a fresh, unambiguous 401
  * status after the server's conditional session revocation.
@@ -530,7 +530,7 @@ export async function revokeKindeCandidateSession({
  * A cross-origin OAuth 303 must be a browser navigation, not a fetch whose
  * manual redirect is opaque to JS. No password, PKCE secret or return URL is
  * supplied by the app. Call only after an explicit, session-fenced user action;
- * guest->account intent and vault barriers must be handled by the eventual UI.
+ * guest->account intent and vault barriers belong to the calling UI.
  */
 export function submitKindeHostedSignIn(documentRef: Document, stillCurrent: () => boolean,
     mode: 'login' | 'register' | 'other-account' = 'login', shortcut?: 'training' | 'nutrition'): void {

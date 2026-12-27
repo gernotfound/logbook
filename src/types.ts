@@ -435,7 +435,7 @@ export interface UserData {
     activeCycleId?: string | null;
     supplements?: Supplement[];
     activePains?: string[];
-    catalogOverrides?: CatalogOverrides; // New global catalog overrides
+    catalogOverrides?: CatalogOverrides; // Personal changes to global catalog items
     legalConsent?: LegalConsent;
     nutritionPlanningOrigin?: 'generated-default' | 'user-edited';
     pendingConflicts?: {

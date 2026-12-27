@@ -65,7 +65,7 @@ export async function lookupKindeUser({ issuer, subject, accessToken, fetchImpl 
 }
 
 /**
- * Candidate Management API transport. An acknowledgement is evidence about
+ * Management API transport. An acknowledgement is evidence about
  * the provider request only. It is not a durable account erasure receipt.
  * The job must independently prove the application erasure and hold its
  * terminal fence immediately before the outbound request.

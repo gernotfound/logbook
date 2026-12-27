@@ -55,9 +55,8 @@ if (wrangler.workers_dev !== false || wrangler.preview_urls !== false ||
     wrangler.route || wrangler.triggers) {
   failures.push('Frontend must use only thelogbook.me custom domain, with workers.dev and preview URLs disabled');
 }
-// The public development origin is also the only production route. A release
-// must honor the verified exact-main release gate without requiring the
-// independent Documenti reconciliation to finish before an identity-only PWA.
+// thelogbook.me is the only production route. A release must honor the
+// verified exact-main release gate and follow the private Kinde deployment.
 if (!productionWorkflow.includes('name: Cloudflare Workers Static Assets Production') ||
     !productionWorkflow.includes('CLOUDFLARE_APP_ORIGIN: https://thelogbook.me') ||
     !productionWorkflow.includes('workflows:\n      - Cloudflare Kinde HTTP Worker (private, main-only)') ||
@@ -84,8 +83,7 @@ if (/\bVITE_(?:RECAPTCHA_ENTERPRISE_SITE_KEY|ACCOUNT_(?:DELETION_API_ORIGIN|INAC
   failures.push('Cloudflare build must exclude private account settings and smoke must compare the exact live CSP');
 }
 
-// The reviewed public policy is independent of the retired Hosting manifest.
-// Keep an explicit oracle so missing or weakened headers fail closed.
+// Keep an explicit oracle of the reviewed public policy so missing or weakened headers fail closed.
 const requiredSecurityHeaders = [
   [
     "X-Content-Type-Options",

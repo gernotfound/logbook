@@ -25,7 +25,7 @@ import { inspectKindeGuestTransferReservation } from './kindeCandidateGuestTrans
 import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransferPreflight';
 
 /**
- * Candidate ONLY: leave guest mode after a fresh Kinde/consent/escrow
+ * Leave guest mode after a fresh Kinde/consent/escrow
  * observation, then repeat every destructive-adjacent boundary while holding
  * the guest lifecycle lock. Never purge the guest, revoke its generation, copy
  * business into an account or treat a preflight result as authorization.
@@ -34,8 +34,8 @@ import { assertGuestTransferSessionWitness } from './kindeCandidateGuestTransfer
  * The single localStorage guest-mode write is the recovery pivot: a crash
  * before it leaves the guest active, a crash after it leaves the escrow for
  * account-side D1 import. The original guest ciphertext and generation remain
- * available but frozen; restoration after lost Kinde access is still a
- * separate required recovery path before any public UI can call this method.
+ * available but frozen; kindeCandidateGuestModeRecovery restores that view
+ * after lost Kinde access.
  */
 export async function selectKindeGuestAccountModeCandidate({
     stillCurrent, send = fetch, browserCookies = () => document.cookie,

@@ -9,7 +9,7 @@ const UID = /^k_[A-Za-z0-9_-]{43}$/;
 const INTENT_CONTEXT = 'thelogbook:kinde-erasure-intent:v1';
 
 /**
- * The candidate Auth boundary must check this even when the application's
+ * The Auth boundary must check this even when the application's
  * restored database still presents an active principal or session.
  * @param {{ withSession: (policy: 'first-primary') => any }} recoveryDb
  * @param {string} uid
@@ -38,12 +38,12 @@ export async function requireIndependentAccountAccess(recoveryDb, uid, expectedG
 }
 
 /**
- * Candidate-only identity/session Recovery guard, shared by Kinde callback,
- * session readback and AuthGate. Absent opt-in preserves the existing
- * identity-only Production flow; any explicit invalid value fails closed.
+ * Identity/session Recovery guard, shared by Kinde callback, session
+ * readback and AuthGate. Without the opt-in only identity-only flows work:
+ * fitness admission requires it. Any explicit invalid value fails closed.
  * The external generation pin must be provisioned independently of the D1
  * subject to rollback. This is not a distributed transaction: all private
- * routes must enforce the same guard before functional activation.
+ * routes must enforce the same guard.
  *
  * @param {any} env
  */

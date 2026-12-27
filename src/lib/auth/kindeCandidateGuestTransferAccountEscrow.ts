@@ -38,7 +38,7 @@ function verifyAccess(
     }
 }
 
-/** Pre-cutover account escrow safety: does not treat guest mode as account fitness permission. */
+/** Account escrow safety before the owner switch: does not treat guest mode as account fitness permission. */
 export function accountLocallySafe(owner: string, revision: number): boolean {
     try {
         if (readBrowserValueStrict(`logbook:v2:${owner}:health-consent-withdrawal`) !== null) return false;
@@ -49,14 +49,13 @@ export function accountLocallySafe(owner: string, revision: number): boolean {
 
 /**
  * Prepare the ACCOUNT-owned escrow while the guest still exists and is active.
- * This initial pre-cutover preparation writes no account business envelope
- * or journal and cannot claim a replica
- * or send health data to D1. The owner DEK is independent of the guest DEK.
+ * This preparation precedes the owner switch: it writes no account business
+ * envelope or journal and cannot send health data to D1. The owner DEK is
+ * independent of the guest DEK.
  *
- * The escrow is an immutable encrypted witness, not a transfer grant. A future
- * owner switch MUST independently ensure the guest snapshot was frozen and a
- * verified account checkpoint/consent is still current. No owner switch is
- * implemented here.
+ * The escrow is an immutable encrypted witness, not a transfer grant. The
+ * owner switch (kindeCandidateGuestOwnerModeHandoff) MUST independently ensure
+ * the guest snapshot was frozen and a verified account consent is still current.
  */
 export async function stageKindeGuestAccountEscrow({
     stillCurrent, send = fetch, browserCookies = () => document.cookie,
@@ -103,7 +102,7 @@ export async function stageKindeGuestAccountEscrow({
     if (!safe()) throw new KindeCandidateBoundaryError();
 
     // Provision only the destination DEVICE vault; this does not initialize
-    // account fitness data, a causal actor, a consent grant or replica state.
+    // account fitness data or a consent grant.
     const grant = await createAndMigrateVault(owner, safe);
     const scoped = () => safe() && grant.isCurrent();
     try {
@@ -230,7 +229,7 @@ export async function inspectKindeGuestAccountEscrow({
  *
  * This requires independently trusted Kinde account consent/identity, never
  * the guest legal consent. Revoked/deleting accounts use the rights/erasure
- * route instead; this candidate helper does not bypass that boundary.
+ * route instead; this helper does not bypass that boundary.
  */
 export async function retireKindeGuestAccountEscrowExplicitly({
     intentId, stillCurrent, send = fetch, browserCookies = () => document.cookie,
@@ -295,7 +294,7 @@ export async function retireKindeGuestAccountEscrowExplicitly({
             }
             if (escrow) {
                 const escrowKey = guestKindeAccountEscrowStorageKey(owner);
-                // No other candidate stage can race: both operations hold
+                // No other escrow stage can race: both operations hold
                 // the same origin-scoped guest lifecycle Web Lock.
                 if (await get<unknown>(escrowKey) === undefined || !scoped()) {
                     throw new KindeCandidateBoundaryError();

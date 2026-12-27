@@ -36,7 +36,7 @@ export async function readSnapshot(db, uid, consentRevision, fenceEpoch, paths, 
 }
 
 // The replica register and sync revision are read inside one SQL snapshot.
-// All future register/checkpoint/retirement writes MUST advance the revision.
+// Every register/checkpoint/retirement write MUST advance the revision.
 export async function readReplicaControl(db, uid, consentRevision, fenceEpoch, sessionHash) {
   const primary = db.withSession('first-primary');
   const [head, list] = await primary.batch([

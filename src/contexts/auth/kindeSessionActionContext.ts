@@ -46,7 +46,7 @@ export async function withKindeCandidateActionLock<T>(
     }
 }
 
-/** One shared preflight for consent-confirmed replica and portability actions.
+/** One shared preflight for consent-confirmed account and portability actions.
  * Rights after withdrawal, initial consent and identity-only preparation
  * intentionally have different contracts and must not use this guard.
  */

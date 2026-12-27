@@ -70,7 +70,7 @@ export function validateStressAssignment(files, selected) {
 }
 
 // The math suites run with Node and the isolated storage-only setup, not
-// jsdom's Account/browser fixture. They remain listed exactly once in CI.
+// the jsdom browser fixture. They remain listed exactly once in CI.
 export function validatePureNodeOwnership(assignments) {
   const pure = [
     "tests/analytics/analytics.test.ts",

@@ -5,7 +5,7 @@ export function useKindeCandidatePortableSessionActions(ctx: KindeSessionActionC
     const { runCandidate } = ctx;
 
     /**
-     * Candidate-only explicit export. Unlock an already provisioned device
+     * Explicit export. Unlock an already provisioned device
      * vault for this operation, then release the exact grant even on failure.
      * Prepare a blob URL without a synthetic browser-save acknowledgement:
      * the UI must offer a separate, synchronous download gesture.

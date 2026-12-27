@@ -214,7 +214,7 @@ describe('Causal Semantic Merge', () => {
 
 
     it('15. documento business vuoto con tombstone non viene eliminato', () => {
-        // This is handled in transactionWriter (hasFields). We just verify the field exists.
+        // The tombstone lives in the document metadata and must survive the deletion.
         const base = new Map<string, DocumentData>();
         const ops: SemanticOperation[] = [
             { docPath: '', path: ['profile'], isDelete: true, actorId: 'A', seq: 1, clock: { A: 1 } }

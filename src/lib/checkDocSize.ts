@@ -1,6 +1,6 @@
 /**
- * Documenti permits at most 1 MiB per document; use a conservative 950,000-byte
- * pre-write guard for both root and monthly documents.
+ * Conservative 950,000-byte pre-write guard for each root or monthly document;
+ * the server accepts at most eight of them in one read or write.
  */
 
 export const DOC_SIZE_LIMIT_BYTES = 950000;         // 950 KB safety margin

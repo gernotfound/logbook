@@ -5,8 +5,8 @@ import { recordKindeInactivityErasureIntent } from './kinde-inactivity-enqueue.m
 /** @typedef {{policyGeneration: number, recoveryGeneration: number, after: NonNullable<Parameters<typeof readKindeInactivityCandidates>[1]>}} EnqueueCursor */
 
 /**
- * One bounded traversal step for the future inactivity enqueue scheduler.
- * A separate durable scheduler must own this cursor and its lease; never
+ * One bounded traversal step for the inactivity enqueue scheduler.
+ * That scheduler owns this cursor and its lease; never
  * persist it in the diagnostic checkpoint. The SQL decision, not the
  * traversal cursor, authorizes the owner freeze. No cleanup is performed.
  * @param {Parameters<typeof readKindeInactivityCandidates>[0]} db

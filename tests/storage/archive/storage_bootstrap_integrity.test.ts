@@ -95,7 +95,7 @@ describe('Storage bootstrap and owner integrity checks', () => {
     await initApp();
 
     expect(ownerRead.mock.calls.some(([key]) => key === 'logbook:v2:guest')).toBe(false);
-    // Account has not verified this hint. The owner data is inaccessible here.
+    // No account session has verified this hint. The owner data is inaccessible here.
     expect(useAppStore.getState().userData).toBeNull();
     expect(getStorageMarker()).toBeNull();
   });

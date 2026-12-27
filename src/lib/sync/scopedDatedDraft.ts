@@ -12,7 +12,7 @@ import { draftRegistry } from '../utils/draftRegistry';
 type Values = Record<string, string>;
 
 /**
- * A candidate realm owns its archive capability. Use the normal dated record
+ * An account realm owns its archive capability. Use the normal dated record
  * and writer lineage without publishing the vault key to the ordinary UI.
  */
 export async function openScopedDatedDraft({

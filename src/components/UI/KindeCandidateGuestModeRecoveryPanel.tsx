@@ -14,13 +14,13 @@ function readPresence(): Presence {
 }
 
 /**
- * Candidate account-side escape hatch for a failed/interrupted OAuth or
+ * Account-side escape hatch for a failed/interrupted OAuth or
  * offline session. The reservation is only a display hint: the action itself
  * must authenticate the original guest AES-wrapped key, handoff and intent
  * under the origin-wide lifecycle lock. Never re-create a guest generation.
  *
- * Not mounted in the public identity-only runtime or during an active
- * candidate account fitness/import flow.
+ * Not mounted in identity-only mode or during an active account
+ * fitness/import flow.
  */
 export function KindeCandidateGuestModeRecoveryPanel({
     children, reloadDocument = () => window.location.reload(),

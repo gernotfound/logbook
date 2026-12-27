@@ -5,7 +5,7 @@
  * 
  * Architectural Role:
  * Implements in-memory dynamic resolution of global catalog items combined with user-specific
- * overrides and custom additions without duplicating static catalog items in the user's Documenti document.
+ * overrides and custom additions without duplicating static catalog items in the user's archive.
  * 
  * Mathematical Model:
  * EffectiveLibrary = (GlobalExercises \ HiddenExerciseIds) ⊕ ExerciseOverrides ∪ UserCustomExercises
@@ -25,8 +25,6 @@ import type {
     Exercise,
     Food
 } from '../../types';
-
-// Types imported from types.ts
 
 /**
  * Resolves the effective list of exercises by combining global catalog exercises,

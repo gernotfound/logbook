@@ -67,7 +67,7 @@ export function KindeCandidateGuestTransitionGate({
     onClose: () => void;
     // Injectable navigation only for isolated tests; production uses a full reload.
     reloadDocument?: () => void;
-    // Trusted candidate configuration, never a URL, query parameter or OAuth response.
+    // Trusted build configuration, never a URL, query parameter or OAuth response.
     issuerOrigin: string;
 }) {
     const [reservation, setReservation] = useState<Reservation>(readReservation);

@@ -8,9 +8,9 @@ import type { EditTimes, TimedDocument } from './lastWriteMerge';
 /**
  * Versioned, self-authenticating cloud DOCUMENT envelope.
  *
- * This module has no Documenti, Auth, KMS, IndexedDB or PWA lifecycle effects.
- * Live callers must separately enforce authenticated account-key access,
- * Rules, backup/erasure and session fencing; this codec alone authorizes no I/O.
+ * This module has no network, Auth, IndexedDB or PWA lifecycle effects.
+ * Callers must separately enforce authenticated account-key access,
+ * consent, erasure and session fencing; this codec alone authorizes no I/O.
  */
 const CLOUD_CIPHER_FORMAT = 'thelogbook-cloud-document' as const;
 

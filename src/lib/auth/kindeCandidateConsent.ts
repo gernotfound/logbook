@@ -76,7 +76,7 @@ async function submitAcceptance(route: '/v1/consent/initial' | '/v1/consent/rene
 }
 
 /**
- * First-consent candidate only. The UI must capture three separate explicit
+ * First consent only. The UI must capture three separate explicit
  * decisions and bind them to the principal that was shown the form. Neither
  * a session cookie nor an existing guest approval is consent.
  *

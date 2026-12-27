@@ -71,7 +71,7 @@ function assertUnexpired(intent: KindeGuestTransferIntent): void {
 
 /**
  * This is ONLY a pre-OAuth reservation: no Kinde identity, health consent,
- * replica membership, account write, or D1 acknowledgement is recorded here.
+ * account write, or D1 acknowledgement is recorded here.
  * A redirect return needs its own proven OAuth callback and trusted consent.
  * An absent tab receipt after a browser restart must not auto-adopt this record.
  * A copied sessionStorage receipt is not a unique tab proof either: the
@@ -204,7 +204,7 @@ export async function reserveKindeGuestTransferIntent(
     });
 }
 
-/** Recheck before any future owner transaction; this does not prove Auth. */
+/** Recheck before any owner transaction; this does not prove Auth. */
 export async function revalidateKindeGuestTransferIntent(
     intent: KindeGuestTransferIntent,
     source: KindeGuestTransferSource,

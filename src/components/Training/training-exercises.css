@@ -1,4 +1,4 @@
-/* Exercise library — proposal 5 */
+/* Exercise library */
 .exercise-library,
 .training-sub-view.active.exercise-library {
   display: grid;

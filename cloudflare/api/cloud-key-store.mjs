@@ -159,7 +159,7 @@ const provisionSql = renewed => `
 `;
 
 /**
- * Candidate trusted-server boundary, NOT a public HTTP endpoint.
+ * Trusted-server boundary, NOT a public HTTP endpoint.
  * "recovery-inspect" reads only an existing ADK under active fitness fences;
  * unlike "sync", it must never write the issuance ledger. "rights-export"
  * never provisions a missing ADK; a revoked consent can

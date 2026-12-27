@@ -21,7 +21,7 @@ const INSERT_TARGET = `
 `;
 
 /**
- * Candidate storage boundary for the trusted OAuth callback. Only an OIDC
+ * Storage boundary for the trusted OAuth callback. Only an OIDC
  * proof already verified for this owner may supply the subject. No access
  * token, email, credential or plaintext subject is bound to the database.
  *

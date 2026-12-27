@@ -4,7 +4,7 @@
 
 /**
  * Checks if a value is a plain JavaScript object (created via {} or Object.create(null)).
- * Custom class instances, Dates, RegExps, Documenti FieldValues, DocumentReferences, etc.,
+ * Custom class instances, Dates, RegExps, etc.,
  * return false so their prototype and instance methods are preserved.
  */
 export function isPlainObject(value: unknown): value is Record<string, any> {

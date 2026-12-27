@@ -374,7 +374,7 @@ void test('first-party gateway completes synthetic Kinde → consent → ADK →
   const f = await fixture();
   try {
     // Exercise the real HTTP identity handler and private consent boundary
-    // Workers and current canonical SQLite schemas behind the future gateway.
+    // Workers and current canonical SQLite schemas behind the gateway.
     // Token signing is synthetic; no request reaches a provider account.
     const gateway = {
       APP_ORIGIN: ORIGIN,

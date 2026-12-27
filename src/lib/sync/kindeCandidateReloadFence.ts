@@ -1,6 +1,6 @@
 /**
- * The Kinde fitness candidate owns an encrypted archive independent of the
- * guest Zustand session. A PWA update must not treat a live candidate realm
+ * The Kinde fitness realm owns an encrypted archive independent of the
+ * guest Zustand session. A PWA update must not treat a live account realm
  * as an empty login screen merely because the guest identity reader is null.
  *
  * The registry is document-local; it never grants an owner, restores keys or

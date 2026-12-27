@@ -41,7 +41,7 @@ async function verifiedDeletionClaims(request, env, generation) {
 }
 
 /**
- * Private, opt-in candidate for a confirmed UI action. Keep the Recovery
+ * Private, opt-in handler of a confirmed UI action. Keep the Recovery
  * gate on both sides of OAuth start before releasing the redirect or its
  * JSON equivalent to the browser.
  * @param {Request} request

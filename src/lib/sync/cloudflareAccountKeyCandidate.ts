@@ -59,7 +59,7 @@ async function readBoundedJson(response: Response, signal: AbortSignal): Promise
 }
 
 /**
- * Candidate-only, network-only ADK access. The caller must capture its Auth
+ * Network-only ADK access. The caller must capture its Auth
  * generation and consent in stillCurrent (including A→B→A), then wipe returned
  * bytes after this one operation. No vault, identity or journal is activated.
  */

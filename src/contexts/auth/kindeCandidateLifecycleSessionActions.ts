@@ -11,7 +11,7 @@ export function useKindeCandidateLifecycleSessionActions(ctx: KindeSessionAction
 
     /**
      * Destructive Kinde consent withdrawal remains behind a second,
-     * explicit candidate lifecycle flag. The caller must have shown the
+     * explicit lifecycle flag. The caller must have shown the
      * optional pre-withdrawal export before requesting confirmation.
      * A lost response leaves the durable local marker pending. Only a
      * distinct explicit confirmation can resume that same revision; the

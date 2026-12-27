@@ -4,7 +4,7 @@ import { PUBLIC_D1_ROUTES } from './public-d1-route-list.mjs';
 import { presentLoginCallbackFailure } from './auth/kinde-callback-failure.mjs';
 
 // Only explicitly reviewed paths can reach the appropriate private Worker.
-// No wildcard, asset fallback or legacy Account /__/auth/* proxy is allowed.
+// No wildcard, asset fallback or /__/auth/* proxy is allowed.
 const KINDE_AUTH_ROUTES = new Set([
   '/api/auth/invite',
   '/api/auth/kinde/start',
@@ -20,8 +20,8 @@ const KINDE_AUTH_ROUTES = new Set([
 ]);
 const FIRST_PARTY_ROUTES = new Set([...KINDE_AUTH_ROUTES, ...PUBLIC_D1_ROUTES]);
 
-// One server-owned mode for the coordinated cutover; no browser header,
-// runtime environment flag or retired pilot can select it.
+// One mode, chosen by the reviewed source; no browser header or runtime
+// environment flag can select it.
 export function createPublicAuthProxy({ fitnessEnabled = false } = {}) {
   return {
     async fetch(request, env) {

@@ -21,7 +21,7 @@ export type GuestKindeAccountEscrowRecord = {
     writtenAt: string;
 };
 
-/** The only extra owner-scoped IndexedDB record for the candidate handoff.
+/** The only extra owner-scoped IndexedDB record for the guest handoff.
  * Every owner purge and vault provisioning preflight must inventory this key. */
 export function guestKindeAccountEscrowStorageKey(owner: string): string {
     if (!/^user:k_[A-Za-z0-9_-]{43}$/.test(owner)) {
