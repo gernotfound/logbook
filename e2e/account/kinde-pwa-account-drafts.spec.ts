@@ -174,7 +174,7 @@ test('P4 prefers verified steps and discards the divergent draft', async ({ brow
         await steps.getByRole('button', { name: 'Salva passi' }).click();
         await expect.poll(receipts).toBe(2);
         await expect(steps.getByText(/^8[.\s]?000 passi$/)).toBeVisible();
-        expect(await rawDraft()).toMatch(/^tlb-sealed:v1:/);
+        await expect.poll(rawDraft).toBeNull();
     });
 });
 
@@ -228,7 +228,7 @@ test('P4 reopens verified cardio instead of a divergent device draft', async ({ 
         await save.click();
         await expect.poll(receipts).toBe(3);
         await expect(cardio.getByText(/45 min/)).toBeVisible();
-        await expect.poll(rawDraft).toMatch(/^tlb-sealed:v1:/);
+        await expect.poll(rawDraft).toBeNull();
     });
 });
 
