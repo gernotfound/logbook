@@ -66,10 +66,9 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
   });
 
   useEffect(() => {
-    const handlePreloadError = (event: Event) => {
-      event.preventDefault();
-      setChunkFailed(true);
-    };
+    // The import must still reject: with preventDefault() Vite resolves it empty
+    // and the section crashes as a program error instead of a failed download.
+    const handlePreloadError = () => setChunkFailed(true);
     window.addEventListener('vite:preloadError', handlePreloadError);
     return () => window.removeEventListener('vite:preloadError', handlePreloadError);
   }, []);

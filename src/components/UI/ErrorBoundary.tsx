@@ -16,6 +16,9 @@ interface State {
   error?: Error;
 }
 
+// Chromium, Firefox and Safari word a failed section download differently.
+const FAILED_IMPORT = /dynamically imported module|Importing a module script failed|Unable to preload CSS/i;
+
 class ErrorBoundary extends Component<Props, State> {
   public state: State = {
     hasError: false
@@ -108,7 +111,7 @@ class ErrorBoundary extends Component<Props, State> {
 
   public render() {
     if (this.state.hasError) {
-      const isNetworkError = this.state.error?.message?.includes('Failed to fetch dynamically imported module');
+      const isNetworkError = FAILED_IMPORT.test(this.state.error?.message ?? '');
 
       return (
         <div className="ui-error-boundary-1" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100vh", padding: "1.25rem", textAlign: "center" }}>

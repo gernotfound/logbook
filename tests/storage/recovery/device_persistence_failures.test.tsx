@@ -342,20 +342,62 @@ describe('Audit 18 device-critical persistence', () => {
         persistWorkoutSnapshot(latest, owner);
         const originalCiphertext = localStorage.getItem(key);
         expect(originalCiphertext).toMatch(/^tlb-sealed:v1:/);
-        const staleDraft = () => useAppStore.setState({ localWorkout: workout('w-current', '12') });
+        // Text still in a field belongs on top of the newer copy, not of the stale one.
+        const staleDraft = () => useAppStore.setState(({ localWorkout }) => ({
+            localWorkout: { ...localWorkout!, routineName: 'Scritto qui' },
+        }));
         if (flushesDraft) draftRegistry.register(staleDraft);
         try {
             Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
             document.dispatchEvent(new Event('visibilitychange'));
-            expect(localStorage.getItem(key)).toBe(originalCiphertext);
-            expect(JSON.parse(readDeviceValueStrict('workout', owner)!))
-                .toEqual(latest);
+            const expected = flushesDraft ? { ...latest, routineName: 'Scritto qui' } : latest;
+            if (!flushesDraft) expect(localStorage.getItem(key)).toBe(originalCiphertext);
+            expect(JSON.parse(readDeviceValueStrict('workout', owner)!)).toMatchObject(expected);
+            expect(useAppStore.getState().localWorkout).toMatchObject(expected);
             expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();
-            expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
-            expect(useAppStore.getState().saveError).toContain('mettere al sicuro');
+            expect(useAppStore.getState().localPersistenceBlocked).toBe(false);
         } finally {
             if (flushesDraft) draftRegistry.unregister(staleDraft);
         }
+    });
+
+    const notifyOtherTab = () => window.dispatchEvent(new StorageEvent('storage', { key: protectedDeviceKey('workout', owner) }));
+
+    it('continues from the workout another tab saved, without writing it back', () => {
+        persistWorkoutSnapshot(workout('w-current', '14'), owner);
+        const sealed = localStorage.getItem(protectedDeviceKey('workout', owner));
+        notifyOtherTab();
+        expect(useAppStore.getState().localWorkout?.exercises[0].sets[0].reps).toBe('14');
+        // Writing back would notify the other tab in turn, endlessly.
+        expect(localStorage.getItem(protectedDeviceKey('workout', owner))).toBe(sealed);
+    });
+
+    it('keeps the same workout object when the notified copy is not different', () => {
+        const shown = useAppStore.getState().localWorkout;
+        persistWorkoutSnapshot(workout('w-current'), owner);
+        notifyOtherTab();
+        expect(useAppStore.getState().localWorkout).toBe(shown);
+    });
+
+    it('leaves the session when another tab completed it, even if its copy was left behind', () => {
+        persistWorkoutSnapshot(workout('w-current', '14'), owner);
+        useAppStore.setState({ userData: parseUserData({ history: [workout('w-current', '14')] }) });
+        notifyOtherTab();
+        expect(useAppStore.getState().localWorkout).toBeNull();
+        useAppStore.setState({ localWorkout: workout('w-other') });
+        persistWorkoutSnapshot(null, owner);
+        notifyOtherTab();
+        expect(useAppStore.getState().localWorkout).toBeNull();
+    });
+
+    it('keeps the shown workout and the original bytes when the other copy is unreadable', () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const shown = useAppStore.getState().localWorkout;
+        localStorage.setItem(protectedDeviceKey('workout', owner), 'tlb-sealed:v1:altered');
+        notifyOtherTab();
+        expect(useAppStore.getState().localWorkout).toBe(shown);
+        expect(localStorage.getItem(protectedDeviceKey('workout', owner))).toBe('tlb-sealed:v1:altered');
+        expect(warn).toHaveBeenCalled();
     });
 
 

@@ -25,7 +25,7 @@ interface SessionExerciseCardProps {
     onToggleHistory: (exIndex: number) => void;
     onToggleSetup: (exIndex: number) => void;
     onRemoveExercise: (exIndex: number) => void;
-    onUpdateSetupNote: (exId: string, note: string) => void;
+    onUpdateSetupNote: (exId: string, note: string) => void | Promise<boolean | void>;
     onUpdateSessionNote: (exIndex: number, note: string) => void;
     onUpdateTechnicalStandard: (exIndex: number, value: string) => void;
     onAddSet: (exIndex: number) => void;
