@@ -22,7 +22,7 @@ describe('Home health metrics selectors', () => {
         expect(data).toEqual(original);
     });
 
-    it('calculates the bounded weight range and recent weekly coverage from a fixed local day', () => {
+    it('calculates the bounded weight change and recent weekly coverage from a fixed local day', () => {
         const nutrition: Record<string, NutritionDay> = {
             '2026-10-03': day('2026-10-03', '90'),
             '2026-10-08': day('2026-10-08', '79'),
@@ -35,8 +35,7 @@ describe('Home health metrics selectors', () => {
         ]);
         expect(result.points).toEqual([null, null, null, null, 79, null, 80]);
         expect(result.stats).toMatchObject({
-            hasDataInPeriod: true, firstWeight: 79, latestWeight: 80,
-            minWeight: 79, maxWeight: 80, weightDelta: 1,
+            hasDataInPeriod: true, weightDelta: 1,
         });
     });
 
@@ -64,8 +63,8 @@ describe('Home health metrics selectors', () => {
     it('never shows a change from fewer than two weights, nor a week without weights', () => {
         const series = (weights: Record<string, string>, period: '30d' | '180d' = '30d') => calculateHomeWeightSeries(
             Object.fromEntries(Object.entries(weights).map(([date, weight]) => [date, day(date, weight)])), period, '2026-10-10').stats;
-        expect(series({})).toMatchObject({ hasDataInPeriod: false, firstWeight: null, latestWeight: null, minWeight: null, maxWeight: null, weightDelta: null, recentWeeklyAverages: [] });
-        expect(series({ '2026-10-10': '80' })).toMatchObject({ firstWeight: 80, latestWeight: 80, weightDelta: null });
+        expect(series({})).toMatchObject({ hasDataInPeriod: false, weightDelta: null, recentWeeklyAverages: [] });
+        expect(series({ '2026-10-10': '80' })).toMatchObject({ hasDataInPeriod: true, weightDelta: null });
         const averages = series({ '2026-08-24': '90', '2026-08-31': '86', '2026-09-07': '85', '2026-09-21': '84', '2026-10-05': '82', '2026-10-06': '84' }, '180d').recentWeeklyAverages;
         expect(averages.map(point => point.averageWeightKg)).toEqual([86, 85, 84, 83]);
     });

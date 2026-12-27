@@ -63,8 +63,7 @@ describe('ContextMenu Component (Milestone M1)', () => {
   });
 
   it('opens and closes dropdown on trigger button click', () => {
-    const onOpenChange = vi.fn();
-    render(<ContextMenu items={sampleItems} onOpenChange={onOpenChange} />);
+    render(<ContextMenu items={sampleItems} />);
 
     const trigger = screen.getByRole('button', { name: 'Opzioni' }) as HTMLButtonElement;
 
@@ -72,7 +71,6 @@ describe('ContextMenu Component (Milestone M1)', () => {
     fireEvent.click(trigger);
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByRole('menu')).not.toBeNull();
-    expect(onOpenChange).toHaveBeenCalledWith(true);
 
     // Verify visible menu items
     const menuItems = screen.getAllByRole('menuitem');
@@ -85,50 +83,27 @@ describe('ContextMenu Component (Milestone M1)', () => {
     fireEvent.click(trigger);
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('menu')).toBeNull();
-    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it('emits exactly one callback per actual transition in React StrictMode', () => {
-    const onOpenChange = vi.fn();
-    render(
-      <React.StrictMode>
-        <ContextMenu items={sampleItems} onOpenChange={onOpenChange} />
-      </React.StrictMode>,
-    );
-    const trigger = screen.getByRole('button', { name: 'Opzioni' });
-    fireEvent.click(trigger);
-    expect(screen.getByRole('menu')).not.toBeNull();
-    expect(onOpenChange).toHaveBeenCalledTimes(1);
-    expect(onOpenChange).toHaveBeenNthCalledWith(1, true);
-
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('menu')).toBeNull();
-    expect(onOpenChange).toHaveBeenCalledTimes(2);
-    expect(onOpenChange).toHaveBeenNthCalledWith(2, false);
-  });
-
-  it('supports custom ariaLabel, triggerTitle, triggerClassName, and className', () => {
+  it('supports custom ariaLabel, triggerClassName, and className', () => {
     render(
       <ContextMenu
         items={sampleItems}
         ariaLabel="Altre opzioni scheda"
-        triggerTitle="Menu azioni"
         className="custom-container"
         triggerClassName="custom-trigger"
-        style={{ marginTop: '10px' }}
       />
     );
 
     const trigger = screen.getByRole('button', { name: 'Altre opzioni scheda' }) as HTMLButtonElement;
     expect(trigger).not.toBeNull();
-    expect(trigger.getAttribute('title')).toBe('Menu azioni');
+    expect(trigger.getAttribute('title')).toBe('Altre opzioni scheda');
     expect(trigger.classList.contains('context-menu-trigger')).toBe(true);
     expect(trigger.classList.contains('custom-trigger')).toBe(true);
 
     const container = trigger.closest('.context-menu-container') as HTMLDivElement;
     expect(container).not.toBeNull();
     expect(container.classList.contains('custom-container')).toBe(true);
-    expect(container.style.marginTop).toBe('10px');
   });
 
   it('supports align="left" and align="right"', () => {

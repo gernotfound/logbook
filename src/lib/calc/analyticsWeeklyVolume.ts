@@ -52,8 +52,8 @@ function* computeWeeklyVolumeSteps(
     const firstDay = intervals[0].weekStart;
     const lastDay = intervals[intervals.length - 1].weekEnd;
     const referenceDay = referenceDayFor(referenceDate);
-    // Aggregate in history order: session IDs and guarded finite sums keep their original semantics.
-    const weeks = intervals.map(() => ({ volume: 0, workoutCount: 0, sessionIds: [] as string[] }));
+    // Aggregate in history order: guarded finite sums keep their original semantics.
+    const weeks = intervals.map(() => ({ volume: 0, workoutCount: 0 }));
     let scanned = 0;
     for (const session of safeHistory) {
         // Keep the main thread responsive when the Worker is unavailable.
@@ -72,7 +72,6 @@ function* computeWeeklyVolumeSteps(
                 const bucket = weeks[mid];
                 bucket.volume = addFiniteVolume(bucket.volume, Number.isFinite(volume) ? volume : 0);
                 bucket.workoutCount++;
-                if (session.id) bucket.sessionIds.push(session.id);
                 break;
             }
         }
@@ -80,26 +79,18 @@ function* computeWeeklyVolumeSteps(
 
     const points: WeeklyVolumePoint[] = intervals.map((interval, idx) => {
         const bucket = weeks[idx];
-        const volumeKg = Math.round(bucket.volume);
-        const volumeTon = Math.round((volumeKg / 1000) * 100) / 100;
 
         return {
-            weekIndex: idx,
             weekStart: interval.weekStart,
             weekEnd: interval.weekEnd,
             label: interval.label,
-            volumeKg,
-            volumeTon,
-            workoutCount: bucket.workoutCount,
-            sessionIds: bucket.sessionIds
+            volumeKg: Math.round(bucket.volume),
+            workoutCount: bucket.workoutCount
         };
     });
 
-    const activePoints = points.filter(p => p.volumeKg > 0);
     const totalVolumeKg = points.reduce((sum, p) => addFiniteVolume(sum, p.volumeKg), 0);
-    const totalWorkouts = points.reduce((sum, p) => sum + p.workoutCount, 0);
     const avgWeeklyVolumeKg = points.length > 0 ? Math.round(totalVolumeKg / points.length) : 0;
-    const peakWeekVolumeKg = points.reduce((max, p) => Math.max(max, p.volumeKg), 0);
 
     const currentWeekVolumeKg = points.length > 0 ? points[points.length - 1].volumeKg : 0;
     const previousWeekVolumeKg = points.length > 1 ? points[points.length - 2].volumeKg : 0;
@@ -111,15 +102,10 @@ function* computeWeeklyVolumeSteps(
     }
 
     const stats: WeeklyVolumeStats = {
-        totalVolumeKg,
         avgWeeklyVolumeKg,
         currentWeekVolumeKg,
-        previousWeekVolumeKg,
         percentageChange,
-        peakWeekVolumeKg,
-        hasData: activePoints.length > 0,
-        activeWeeksCount: activePoints.length,
-        totalWorkouts
+        hasData: points.some(p => p.volumeKg > 0)
     };
 
     return { points, stats };

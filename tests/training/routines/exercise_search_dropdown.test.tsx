@@ -26,12 +26,10 @@ describe('exercise search', () => {
         }
     });
 
-    it('filters while typing, says when nothing matches, and hides excluded exercises', () => {
-        const { search } = show({ excludeIds: ['ex_bench'] });
+    it('filters while typing and says when nothing matches', () => {
+        const { search } = show();
         search('squat');
         expect(options()).toEqual([expect.stringContaining('Squat con Bilanciere')]);
-        search('panca piana bilanciere');
-        expect(options().some(option => option?.includes('Panca Piana Bilanciere'))).toBe(false);
         search('zzzzzz');
         expect(screen.getByText(/Nessun esercizio trovato/)).toBeDefined();
     });
@@ -161,25 +159,6 @@ describe('exercise search', () => {
         expect(onSelect).toHaveBeenCalledExactlyOnceWith('replacement-a');
     });
 
-    it('clears stale keyboard selection when exclusions change without replacing the library', () => {
-        const onSelect = vi.fn();
-        const { rerender } = render(
-            <ExerciseSearchDropdown library={mockLibrary} onSelectExercise={onSelect} />
-        );
-        const input = screen.getByRole('combobox', { name: 'Cerca esercizio' });
-        fireEvent.focus(input);
-        fireEvent.keyDown(input, { key: 'ArrowDown' });
-        expect(input.getAttribute('aria-activedescendant')).toBeTruthy();
-
-        rerender(<ExerciseSearchDropdown
-            library={mockLibrary}
-            excludeIds={['ex_treadmill']}
-            onSelectExercise={onSelect}
-        />);
-        expect(input.getAttribute('aria-activedescendant')).toBeNull();
-        fireEvent.keyDown(input, { key: 'Enter' });
-        expect(onSelect).not.toHaveBeenCalled();
-    });
     it('retains a highlighted exercise identity when catalog results reorder', () => {
         const original: ExerciseLibraryItem[] = [
             item('item-a', 'Alzate'),

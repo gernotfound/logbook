@@ -74,7 +74,7 @@ describe('flexible training cycles', () => {
             completed('first', '2026-10-01'),
             completed('third', '2026-10-02'),
         ];
-        expect(getNextScheduledRoutine(fourCycle, fourRoutines, weekOneAC)?.nextRoutineId).toBe('fourth');
+        expect(getNextScheduledRoutine(fourCycle, fourRoutines, weekOneAC)?.nextRoutine?.id).toBe('fourth');
 
         // A B on one week -> C D A B on the next, with no compulsory recovery.
         const firstWeekAB = [
@@ -83,7 +83,7 @@ describe('flexible training cycles', () => {
         ];
         const weekTwo: WorkoutSession[] = [...firstWeekAB];
         for (const [index, routineId] of ['third', 'fourth', 'first', 'second'].entries()) {
-            expect(getNextScheduledRoutine(fourCycle, fourRoutines, weekTwo)?.nextRoutineId).toBe(routineId);
+            expect(getNextScheduledRoutine(fourCycle, fourRoutines, weekTwo)?.nextRoutine?.id).toBe(routineId);
             weekTwo.push(completed(routineId, `2026-10-${String(index + 8).padStart(2, '0')}`, `week2-${index}`));
         }
         // A C B D also finishes the four available choices with no prescribed order.
@@ -93,8 +93,8 @@ describe('flexible training cycles', () => {
             completed('second', '2026-10-03'),
             completed('fourth', '2026-10-04'),
         ];
-        expect(getNextScheduledRoutine(fourCycle, fourRoutines, reorderedWeek)?.nextRoutineId).toBe('first');
-        expect(getNextScheduledRoutine(fourCycle, fourRoutines, reorderedWeek)?.completedCount).toBe(4);
+        expect(getNextScheduledRoutine(fourCycle, fourRoutines, reorderedWeek)?.nextRoutine?.id).toBe('first');
+        expect(getNextScheduledRoutine(fourCycle, fourRoutines, reorderedWeek)?.nextSessionIndex).toBe(5);
 
         // Even with D suggested after A C, manually choosing A must remain possible.
         setup(0, fourCycle, fourRoutines, weekOneAC);
@@ -108,15 +108,15 @@ describe('flexible training cycles', () => {
             cycleId: fourCycle.id, cycleName: fourCycle.name,
         });
         const afterRestartA = [...weekOneAC, completed('first', '2026-10-08', 'restart-a')];
-        expect(getNextScheduledRoutine(fourCycle, fourRoutines, afterRestartA)?.nextRoutineId).toBe('second');
+        expect(getNextScheduledRoutine(fourCycle, fourRoutines, afterRestartA)?.nextRoutine?.id).toBe('second');
 
         // The history array itself need not be in chronological order.
         const unsorted = [completed('third', '2026-10-12'), completed('first', '2026-10-10')];
-        expect(getNextScheduledRoutine(fourCycle, fourRoutines, unsorted)?.nextRoutineId).toBe('fourth');
+        expect(getNextScheduledRoutine(fourCycle, fourRoutines, unsorted)?.nextRoutine?.id).toBe('fourth');
         expect(getNextScheduledRoutine(fourCycle, fourRoutines, [
             completed('first', '2026-10-10', 'legacy-first'),
             { id: 'unrelated-cycle', routineId: 'fourth', cycleId: 'other', date: '2026-10-15', exercises: [] },
-        ])?.nextRoutineId).toBe('second');
+        ])?.nextRoutine?.id).toBe('second');
     });
 
     it('permits choosing any planned routine after only one of four suggested weekly sessions', () => {
@@ -194,19 +194,19 @@ describe('flexible training cycles', () => {
             ],
         };
         const first = getNextScheduledRoutine(withMissing, routines, []);
-        expect(first?.nextRoutineId).toBe('first');
+        expect(first?.nextRoutine?.id).toBe('first');
         expect(first?.totalSessions).toBe(8);
         expect(first?.totalRoutinesInCycle).toBe(2);
         const afterDeleted = getNextScheduledRoutine(withMissing, routines, [
             { id: 'w1', cycleId: withMissing.id, routineId: 'deleted', exercises: [] },
         ]);
-        expect(afterDeleted?.nextRoutineId).toBe('second');
-        expect(afterDeleted?.completedCount).toBe(1);
+        expect(afterDeleted?.nextRoutine?.id).toBe('second');
+        expect(afterDeleted?.nextSessionIndex).toBe(2);
         const withoutRoutine = getNextScheduledRoutine(withMissing, routines, [
             { id: 'unknown', cycleId: withMissing.id, exercises: [] },
         ]);
-        expect(withoutRoutine?.nextRoutineId).toBe('first');
-        expect(withoutRoutine?.completedCount).toBe(0);
+        expect(withoutRoutine?.nextRoutine?.id).toBe('first');
+        expect(withoutRoutine?.nextSessionIndex).toBe(1);
         expect(withMissing.routines[0]?.routineId).toBe('deleted');
 
         setup(0, withMissing);

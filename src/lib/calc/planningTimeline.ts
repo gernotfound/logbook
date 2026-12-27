@@ -5,12 +5,8 @@ import type { CycleTimelineInfo } from './planning';
 
 function invalidCycleTimeline(formattedRange: string): CycleTimelineInfo {
     return {
-        formattedStartDate: '',
-        formattedEndDate: '',
         formattedRange,
-        currentWeek: 0,
         totalWeeks: 0,
-        isStarted: false,
         isEnded: false,
         progressPercent: 0,
         statusLabel: 'Parametri del ciclo da correggere',
@@ -28,12 +24,8 @@ export function calculateCycleTimeline(
 
     if (!cycle?.startDate) {
         return {
-            formattedStartDate: '',
-            formattedEndDate: '',
             formattedRange: `${totalWeeks} settimane`,
-            currentWeek: 1,
             totalWeeks,
-            isStarted: true,
             isEnded: false,
             progressPercent: 0,
             statusLabel: `${totalWeeks} settimane`
@@ -80,9 +72,7 @@ export function calculateCycleTimeline(
     }
     const now = startOfDay(today);
 
-    const formattedStartDate = format(start, 'dd/MM/yyyy');
-    const formattedEndDate = format(end, 'dd/MM/yyyy');
-    const formattedRange = `dal ${formattedStartDate} al ${formattedEndDate}`;
+    const formattedRange = `dal ${format(start, 'dd/MM/yyyy')} al ${format(end, 'dd/MM/yyyy')}`;
 
     const diffDays = differenceInCalendarDays(now, start);
     const totalDays = differenceInCalendarDays(end, start) + 1;
@@ -98,16 +88,11 @@ export function calculateCycleTimeline(
         return {
             startDate: format(start, 'yyyy-MM-dd'),
             endDate: format(end, 'yyyy-MM-dd'),
-            formattedStartDate,
-            formattedEndDate,
             formattedRange,
-            currentWeek: 0,
             totalWeeks,
-            isStarted: false,
             isEnded: false,
             progressPercent: 0,
-            statusLabel: daysToStart === 1 ? 'Inizia domani' : `Inizia tra ${daysToStart} giorni`,
-            daysRemaining: daysToStart
+            statusLabel: daysToStart === 1 ? 'Inizia domani' : `Inizia tra ${daysToStart} giorni`
         };
     }
 
@@ -115,35 +100,24 @@ export function calculateCycleTimeline(
         return {
             startDate: format(start, 'yyyy-MM-dd'),
             endDate: format(end, 'yyyy-MM-dd'),
-            formattedStartDate,
-            formattedEndDate,
             formattedRange,
-            currentWeek: totalWeeks,
             totalWeeks,
-            isStarted: true,
             isEnded: true,
             progressPercent: 100,
-            statusLabel: 'Ciclo completato',
-            daysRemaining: 0
+            statusLabel: 'Ciclo completato'
         };
     }
 
     const currentWeek = Math.min(totalWeeks, Math.floor(diffDays / 7) + 1);
     const progressPercent = Math.min(100, Math.max(1, Math.round(((diffDays + 1) / totalDays) * 100)));
-    const daysRemaining = totalDays - (diffDays + 1);
 
     return {
         startDate: format(start, 'yyyy-MM-dd'),
         endDate: format(end, 'yyyy-MM-dd'),
-        formattedStartDate,
-        formattedEndDate,
         formattedRange,
-        currentWeek,
         totalWeeks,
-        isStarted: true,
         isEnded: false,
         progressPercent,
         statusLabel: `Settimana ${currentWeek} di ${totalWeeks}`,
-        daysRemaining
     };
 }

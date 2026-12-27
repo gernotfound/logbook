@@ -12,7 +12,6 @@ import type {
     Supplement,
     SupplementIntake,
     TrainingCycle,
-    TrainingCycleRoutineItem,
     UserProfile,
     WorkoutRoutine,
     WorkoutSession,
@@ -33,7 +32,6 @@ export type DomainOperation =
     | { type: 'profile.patch'; patch: Partial<UserProfile> }
     | { type: 'nutrition-planning.replace'; value: NutritionPlanning; origin?: 'generated-default' | 'user-edited' }
     | { type: 'nutrition-day.patch'; date: string; patch: NutritionDayPatch }
-    | { type: 'nutrition-day.delete'; date: string }
     | { type: 'measurement.delete'; date: string; expected: MeasurementSnapshot }
     | { type: 'activity-steps.set'; date: string; steps: number; source?: 'manual' | 'imported'; capturedAt?: number }
     | { type: 'activity-steps.clear'; date: string; expected?: ActivitySteps }
@@ -42,28 +40,18 @@ export type DomainOperation =
     | { type: 'nutrition-meal.upsert'; date: string; meal: LoggedMealItem }
     | { type: 'nutrition-meal.edit'; date: string; mealId: string; quantity?: number; meal?: string }
     | { type: 'nutrition-meal.delete'; date: string; mealId: string }
-    | { type: 'supplement-intake.upsert'; date: string; intake: SupplementIntake }
     | { type: 'supplement-intake.add'; date: string; intake: SupplementIntake }
     | { type: 'supplement-intake.delete'; date: string; intakeId: string }
     | { type: 'supplement.upsert'; supplement: Supplement }
     | { type: 'supplement.edit'; supplement: Supplement }
     | { type: 'supplement.delete'; id: string }
-    | { type: 'supplement.reorder'; ids: string[] }
     | { type: 'routine.upsert' | 'routine.create'; routine: WorkoutRoutine }
     | { type: 'routine.edit'; id: string; name: string; exercises: RoutineExercise[] }
     | { type: 'routine.delete'; id: string }
-    | { type: 'routine.reorder'; ids: string[] }
-    | { type: 'routine-exercise.upsert'; routineId: string; exercise: RoutineExercise }
-    | { type: 'routine-exercise.delete'; routineId: string; exId: string }
-    | { type: 'routine-exercise.reorder'; routineId: string; exIds: string[] }
     | { type: 'training-cycle.upsert'; cycle: TrainingCycle; expected?: TrainingCycle | null }
     | { type: 'training-cycle.delete'; id: string }
     | { type: 'training-cycle.duplicate'; source: TrainingCycle; id: string; createdAt: number }
     | { type: 'training-cycle.remove'; expected: TrainingCycle; expectedActiveId: string | null }
-    | { type: 'training-cycle.reorder'; ids: string[] }
-    | { type: 'training-cycle-routine.upsert'; cycleId: string; routine: TrainingCycleRoutineItem }
-    | { type: 'training-cycle-routine.delete'; cycleId: string; routineId: string }
-    | { type: 'training-cycle-routine.reorder'; cycleId: string; routineIds: string[] }
     | { type: 'active-cycle.set'; id: string | null }
     | { type: 'active-cycle.switch'; id: string | null; expectedActiveId: string | null }
     | { type: 'history.upsert'; workout: WorkoutSession }

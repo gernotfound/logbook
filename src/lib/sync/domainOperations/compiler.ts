@@ -54,26 +54,17 @@ function collectScope(before: UserData, after: UserData, operations: readonly Do
             case 'nutrition-planning.replace': root('nutritionPlanning', 'nutritionPlanningOrigin'); break;
             case 'supplement.upsert':
             case 'supplement.edit':
-            case 'supplement.delete':
-            case 'supplement.reorder': root('supplements'); break;
+            case 'supplement.delete': root('supplements'); break;
             case 'routine.upsert':
             case 'routine.create':
             case 'routine.edit':
-            case 'routine.delete':
-            case 'routine.reorder':
-            case 'routine-exercise.upsert':
-            case 'routine-exercise.delete':
-            case 'routine-exercise.reorder': root('routines'); break;
+            case 'routine.delete': root('routines'); break;
             case 'training-cycle.upsert':
                 root('trainingCycles');
                 if (operation.expected === null) root('activeCycleId');
                 break;
             case 'training-cycle.duplicate':
-            case 'training-cycle.delete':
-            case 'training-cycle.reorder':
-            case 'training-cycle-routine.upsert':
-            case 'training-cycle-routine.delete':
-            case 'training-cycle-routine.reorder': root('trainingCycles'); break;
+            case 'training-cycle.delete': root('trainingCycles'); break;
             case 'training-cycle.remove': root('trainingCycles', 'activeCycleId'); break;
             case 'active-cycle.set':
             case 'active-cycle.switch': root('activeCycleId'); break;
@@ -91,7 +82,6 @@ function collectScope(before: UserData, after: UserData, operations: readonly Do
             case 'catalog.food.visibility': root('catalogOverrides'); break;
             case 'legal-consent.set': root('legalConsent'); break;
             case 'nutrition-day.patch':
-            case 'nutrition-day.delete':
             case 'measurement.delete':
             case 'activity-steps.set':
             case 'activity-steps.clear':
@@ -100,7 +90,6 @@ function collectScope(before: UserData, after: UserData, operations: readonly Do
             case 'nutrition-meal.upsert':
             case 'nutrition-meal.edit':
             case 'nutrition-meal.delete':
-            case 'supplement-intake.upsert':
             case 'supplement-intake.add':
             case 'supplement-intake.delete': {
                 const date = requireDate(operation.date);

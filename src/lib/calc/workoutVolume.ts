@@ -17,8 +17,7 @@ export function parsePositiveWeight(raw: unknown): number | null {
 }
 
 export function getLatestUserWeight(
-    nutrition?: Record<string, { weight?: string | number | null } | undefined> | null,
-    nutritionPlanning?: { weight?: number | string } | null
+    nutrition?: Record<string, { weight?: string | number | null } | undefined> | null
 ): number {
     let latestWeight: number | null = null;
     if (nutrition && typeof nutrition === 'object') {
@@ -34,12 +33,7 @@ export function getLatestUserWeight(
             }
         }
     }
-    if (latestWeight !== null) return latestWeight;
-    if (nutritionPlanning?.weight) {
-        const planWeight = parsePositiveWeight(nutritionPlanning.weight);
-        if (planWeight !== null) return planWeight;
-    }
-    return 80;
+    return latestWeight ?? 80;
 }
 
 // Assisted sets can have signed loads; malformed or non-finite numeric

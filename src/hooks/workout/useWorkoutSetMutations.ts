@@ -95,11 +95,6 @@ export function useWorkoutSetMutations({ setLocalWorkout, showConfirm, scope = g
         });
     }, [setLocalWorkout]);
 
-    const moveExercise = useCallback((index: number, direction: 'up' | 'down') => {
-        const targetIndex = direction === 'up' ? index - 1 : index + 1;
-        reorderExercises(index, targetIndex);
-    }, [reorderExercises]);
-
     const removeActiveExercise = useCallback(async (exIndex: number, closePanelsCallback?: (index: number) => void) => {
         const isCurrent = scope.capture();
         if (!isCurrent) return;
@@ -314,7 +309,6 @@ export function useWorkoutSetMutations({ setLocalWorkout, showConfirm, scope = g
         addExtraExercise,
         addSpecialSet,
         reorderExercises,
-        moveExercise,
         removeActiveExercise,
         addSet,
         removeSet,

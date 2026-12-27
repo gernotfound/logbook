@@ -43,15 +43,13 @@ describe('Domain reducer input isolation across operations', () => {
         const cases: DomainOperation[] = [
             { type: 'profile.patch', patch: { height: '171' } },
             { type: 'nutrition-day.patch', date: '2026-09-15', patch: { weight: '80' } },
-            { type: 'nutrition-day.delete', date: '2026-09-15' },
             { type: 'activity-steps.set', date: '2026-09-15', steps: 4567 },
             { type: 'activity-steps.clear', date: '2026-09-15' },
             { type: 'nutrition-meal.upsert', date: '2026-09-15', meal: {
                 id: 'meal-1', name: 'Pasto', meal: 'Pranzo', baseQty: 100, quantity: 100,
                 kcal: 120, carbs: 12, pro: 8, fat: 4,
             } },
-            { type: 'routine-exercise.upsert', routineId: 'r-1', exercise: { exId: 'e-1', setsCount: 4 } },
-            { type: 'routine-exercise.reorder', routineId: 'r-1', exIds: ['e-1'] },
+            { type: 'routine.edit', id: 'r-1', name: 'Routine', exercises: [{ exId: 'e-1', setsCount: 4 }] },
             { type: 'exercise.delete', id: 'e-1' },
             { type: 'history.upsert', workout: { ...session, date: '2026-10-15' } },
             { type: 'history.delete', id: 'w-1' },

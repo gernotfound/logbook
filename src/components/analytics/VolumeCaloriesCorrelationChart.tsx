@@ -13,7 +13,6 @@ export interface VolumeCaloriesCorrelationChartProps {
   nutrition?: Record<string, NutritionDay>;
   library?: Exercise[];
   userWeight?: number;
-  defaultWeeks?: number;
 }
 
 const EMPTY_HISTORY: WorkoutSession[] = [];
@@ -27,10 +26,9 @@ export default function VolumeCaloriesCorrelationChart({
   history = EMPTY_HISTORY,
   nutrition = EMPTY_NUTRITION,
   library = EMPTY_LIBRARY,
-  userWeight = 80,
-  defaultWeeks = 8
+  userWeight = 80
 }: VolumeCaloriesCorrelationChartProps) {
-  const [selectedWeeks, setSelectedWeeks] = useState<number>(defaultWeeks);
+  const [selectedWeeks, setSelectedWeeks] = useState<number>(8);
   const [isCalculating, setIsCalculating] = useState(true);
   const [calcError, setCalcError] = useState(false);
   const { calculateCorrelationStats } = useAnalyticsWorker(isActive, true);
@@ -39,7 +37,7 @@ export default function VolumeCaloriesCorrelationChart({
     points: [],
     stats: {
       hasData: false, correlationCoefficient: null, correlationInsight: '',
-      avgWeeklyVolumeKg: 0, avgDailyKcal: 0, validDataPointsCount: 0,
+      validDataPointsCount: 0,
     },
   });
 

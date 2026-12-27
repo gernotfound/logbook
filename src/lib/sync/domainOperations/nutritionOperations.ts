@@ -6,7 +6,7 @@ import { calculateLoggedMealTotals } from '../../nutrition/calculateLoggedMealTo
 import { captureMeasurement, MEASUREMENT_CLEAR_PATCH } from '../../nutrition/measurementHistory';
 import { hasMeasurementData } from '../../nutrition/measurementPresence';
 import type { DomainOperation } from './contracts';
-import { applyPatch, assertNeverDomainOperation, assertUnique, deleteById, reorderByIds, requireDate, requireId, upsertById } from './validation';
+import { applyPatch, assertNeverDomainOperation, assertUnique, deleteById, requireDate, requireId, upsertById } from './validation';
 
 function ensureNutritionDay(data: UserData, date: string): NutritionDay {
     const validDate = requireDate(date);
@@ -40,7 +40,6 @@ function requireCapturedAt(value: number | undefined): number | undefined {
 type NutritionOperation = Extract<DomainOperation, { type:
     | 'nutrition-planning.replace'
     | 'nutrition-day.patch'
-    | 'nutrition-day.delete'
     | 'measurement.delete'
     | 'activity-steps.set'
     | 'activity-steps.clear'
@@ -49,13 +48,11 @@ type NutritionOperation = Extract<DomainOperation, { type:
     | 'nutrition-meal.upsert'
     | 'nutrition-meal.edit'
     | 'nutrition-meal.delete'
-    | 'supplement-intake.upsert'
     | 'supplement-intake.add'
     | 'supplement-intake.delete'
     | 'supplement.upsert'
     | 'supplement.edit'
     | 'supplement.delete'
-    | 'supplement.reorder'
 }>;
 
 export function applyNutritionOperation(data: UserData, operation: NutritionOperation): void {
@@ -69,13 +66,6 @@ export function applyNutritionOperation(data: UserData, operation: NutritionOper
             const day = ensureNutritionDay(data, date);
             const patched = applyPatch<NutritionDay>(day, operation.patch);
             data.nutrition = { ...(data.nutrition ?? {}), [date]: { ...patched, date } };
-            break;
-        }
-        case 'nutrition-day.delete': {
-            const date = requireDate(operation.date);
-            const nutrition = { ...(data.nutrition ?? {}) };
-            delete nutrition[date];
-            data.nutrition = nutrition;
             break;
         }
         case 'measurement.delete': {
@@ -171,7 +161,6 @@ export function applyNutritionOperation(data: UserData, operation: NutritionOper
             data.nutrition = { ...(data.nutrition ?? {}), [date]: withMealTotals({ ...day, date, meals }) };
             break;
         }
-        case 'supplement-intake.upsert':
         case 'supplement-intake.add': {
             const date = requireDate(operation.date);
             const intakeId = requireId(operation.intake.id, 'Assunzione integratore');
@@ -179,7 +168,7 @@ export function applyNutritionOperation(data: UserData, operation: NutritionOper
             if (!Number.isFinite(operation.intake.amount) || operation.intake.amount <= 0) {
                 throw new Error('La quantità assunta deve essere positiva.');
             }
-            if (operation.type === 'supplement-intake.add' && !data.supplements?.some(item => item.id === supplementId)) {
+            if (!data.supplements?.some(item => item.id === supplementId)) {
                 throw new Error('Integratore non più presente nella libreria.');
             }
             const day = ensureNutritionDay(data, date);
@@ -220,9 +209,6 @@ export function applyNutritionOperation(data: UserData, operation: NutritionOper
         }
         case 'supplement.delete':
             data.supplements = deleteById(data.supplements, requireId(operation.id, 'Integratore'), item => requireId(item.id, 'Integratore'), 'Integratori');
-            break;
-        case 'supplement.reorder':
-            data.supplements = reorderByIds(data.supplements, operation.ids, item => requireId(item.id, 'Integratore'), 'Integratori');
             break;
         default: return assertNeverDomainOperation(operation);
     }

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import DataChart, { type ChartSeries } from '../../../src/components/UI/DataChart';
 import WeightChart from '../../../src/components/Home/WeightChart';
 import { axisTicks, curvePath } from '../../../src/components/UI/chartGeometry';
@@ -65,16 +65,13 @@ describe('volume and calories on two axes', () => {
     ];
 
     it('describes the values of the week, without the missing ones', () => {
-        const onSelect = vi.fn();
-        render(<DataChart ariaLabel="Prova" labels={['a', 'b']} series={series} titleOf={index => `T${index}`} onSelect={onSelect} />);
+        render(<DataChart ariaLabel="Prova" labels={['a', 'b']} series={series} titleOf={index => `T${index}`} />);
         const chart = screen.getByRole('img');
         const [first, second] = marks('rect').map(at);
         fireEvent.mouseMove(chart, first);
         expect(tip()).toBe('T0V0');
         fireEvent.mouseMove(chart, second);
         expect(tip()).toBe('T1V1C1');
-        fireEvent.click(chart, second);
-        expect(onSelect).toHaveBeenCalledExactlyOnceWith(1);
         fireEvent.mouseMove(chart, { clientX: 0, clientY: 0 });
         expect(tip()).toBeNull();
     });

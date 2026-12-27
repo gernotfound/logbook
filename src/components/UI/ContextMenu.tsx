@@ -18,8 +18,6 @@ export interface ContextMenuItem {
   disabled?: boolean;
   /** Condizione di visibilità (se true, la voce viene esclusa dal rendering) */
   hidden?: boolean;
-  /** Tooltip accessibile o titolo opzionale */
-  title?: string;
   /** Label accessibile opzionale */
   'aria-label'?: string;
 }
@@ -29,18 +27,12 @@ export interface ContextMenuProps {
   items: ContextMenuItem[];
   /** Label accessibile per lo screen reader e trigger (default: "Opzioni") */
   ariaLabel?: string;
-  /** Titolo opzionale per il tooltip del pulsante trigger */
-  triggerTitle?: string;
   /** Classe CSS aggiuntiva per il pulsante trigger */
   triggerClassName?: string;
   /** Classe CSS aggiuntiva per il contenitore */
   className?: string;
   /** Allineamento orizzontale del dropdown (default: 'right') */
   align?: 'right' | 'left';
-  /** Stile inline per il container */
-  style?: React.CSSProperties;
-  /** Callback opzionale al cambio dello stato di apertura */
-  onOpenChange?: (isOpen: boolean) => void;
 }
 
 /**
@@ -63,12 +55,9 @@ type RenderedContextMenuProps = ContextMenuProps & { visibleItems: ContextMenuIt
 const RenderedContextMenu: React.FC<RenderedContextMenuProps> = ({
   visibleItems,
   ariaLabel = 'Opzioni',
-  triggerTitle,
   triggerClassName = '',
   className = '',
-  align = 'right',
-  style,
-  onOpenChange
+  align = 'right'
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -82,8 +71,7 @@ const RenderedContextMenu: React.FC<RenderedContextMenuProps> = ({
     if (next === isOpen) return;
     if (!next) requestedFocus.current = null;
     setIsOpen(next);
-    onOpenChange?.(next);
-  }, [isOpen, onOpenChange]);
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen || !requestedFocus.current) return;
@@ -262,7 +250,6 @@ const RenderedContextMenu: React.FC<RenderedContextMenuProps> = ({
     item.onClick(e);
   };
 
-  const resolvedTriggerTitle = triggerTitle || ariaLabel;
   const containerClassName = `context-menu-container ${className}`.trim();
   const triggerBtnClassName = `context-menu-trigger ${triggerClassName}`.trim();
   const dropdownClassName = `context-menu-dropdown ${align === 'left' ? 'align-left' : 'align-right'}`;
@@ -271,7 +258,6 @@ const RenderedContextMenu: React.FC<RenderedContextMenuProps> = ({
     <div
       ref={containerRef}
       className={containerClassName}
-      style={style}
     >
       <button
         ref={triggerRef}
@@ -280,7 +266,7 @@ const RenderedContextMenu: React.FC<RenderedContextMenuProps> = ({
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label={ariaLabel}
-        title={resolvedTriggerTitle}
+        title={ariaLabel}
         onClick={handleTriggerClick}
         onKeyDown={handleTriggerKeyDown}
       >
@@ -316,8 +302,8 @@ const RenderedContextMenu: React.FC<RenderedContextMenuProps> = ({
                 type="button"
                 disabled={item.disabled}
                 aria-disabled={item.disabled}
-                title={item.title || item.label}
-                aria-label={item['aria-label'] || item.title || item.label}
+                title={item.label}
+                aria-label={item['aria-label'] || item.label}
                 className={itemClassNames}
                 onFocus={(e) => { focusedMenuItemRef.current = e.currentTarget; }}
                 onClick={(e) => handleItemClick(e, item)}

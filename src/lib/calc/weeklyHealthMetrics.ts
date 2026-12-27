@@ -10,22 +10,12 @@ export function computeWeeklyNutritionSeries(
     nutrition: Record<string, NutritionDay> | null | undefined = {},
     numWeeks: number = 8,
     referenceDate: Date | string = new Date()
-): { points: WeeklyNutritionPoint[]; stats: { avgDailyKcalOverall: number; hasData: boolean } } {
+): WeeklyNutritionPoint[] {
     const safeNutrition = nutrition && typeof nutrition === 'object' ? nutrition : {};
-    const intervals = generateWeekIntervals(numWeeks, referenceDate);
     const referenceDay = referenceDayFor(referenceDate);
 
-    let overallKcalSum = 0;
-    let overallLoggedDays = 0;
-
-    const points: WeeklyNutritionPoint[] = intervals.map((interval, idx) => {
+    return generateWeekIntervals(numWeeks, referenceDate).map((interval): WeeklyNutritionPoint => {
         let weekKcalSum = 0;
-        let weekCarbsSum = 0;
-        let weekProSum = 0;
-        let weekFatSum = 0;
-        let carbsOverflow = false;
-        let proOverflow = false;
-        let fatOverflow = false;
         let loggedDays = 0;
 
         let cur = parseISO(interval.weekStart);
@@ -33,57 +23,23 @@ export function computeWeeklyNutritionSeries(
         const end = parseISO(effectiveEnd);
 
         while (cur <= end) {
-            const dateStr = format(cur, 'yyyy-MM-dd');
-            const dayData = safeNutrition[dateStr];
+            const dayData = safeNutrition[format(cur, 'yyyy-MM-dd')];
 
             if (dayData && Number.isFinite(dayData.kcal) && dayData.kcal > 0) {
                 const nextWeeklyKcal = finiteSum(weekKcalSum, dayData.kcal);
-                const nextOverallKcal = finiteSum(overallKcalSum, dayData.kcal);
-                if (nextWeeklyKcal !== null && nextOverallKcal !== null) {
+                if (nextWeeklyKcal !== null) {
                     weekKcalSum = nextWeeklyKcal;
-                    overallKcalSum = nextOverallKcal;
                     loggedDays++;
-                    overallLoggedDays++;
-
-                    const nextCarbs = finiteSum(weekCarbsSum, Number.isFinite(dayData.carbs) ? dayData.carbs : 0);
-                    const nextPro = finiteSum(weekProSum, Number.isFinite(dayData.pro) ? dayData.pro : 0);
-                    const nextFat = finiteSum(weekFatSum, Number.isFinite(dayData.fat) ? dayData.fat : 0);
-                    if (nextCarbs === null) carbsOverflow = true;
-                    else if (!carbsOverflow) weekCarbsSum = nextCarbs;
-                    if (nextPro === null) proOverflow = true;
-                    else if (!proOverflow) weekProSum = nextPro;
-                    if (nextFat === null) fatOverflow = true;
-                    else if (!fatOverflow) weekFatSum = nextFat;
                 }
             }
             cur = addDays(cur, 1);
         }
 
-        const avgDailyKcal = loggedDays > 0 ? Math.round(weekKcalSum / loggedDays) : 0;
-
         return {
-            weekIndex: idx,
-            weekStart: interval.weekStart,
-            weekEnd: interval.weekEnd,
-            label: interval.label,
-            avgDailyKcal,
-            totalKcal: Math.round(weekKcalSum),
+            avgDailyKcal: loggedDays > 0 ? Math.round(weekKcalSum / loggedDays) : 0,
             loggedDaysCount: loggedDays,
-            ...(!carbsOverflow ? { avgCarbs: loggedDays > 0 ? roundFinite(weekCarbsSum / loggedDays, 10) : 0 } : {}),
-            ...(!proOverflow ? { avgPro: loggedDays > 0 ? roundFinite(weekProSum / loggedDays, 10) : 0 } : {}),
-            ...(!fatOverflow ? { avgFat: loggedDays > 0 ? roundFinite(weekFatSum / loggedDays, 10) : 0 } : {})
         };
     });
-
-    const avgDailyKcalOverall = overallLoggedDays > 0 ? Math.round(overallKcalSum / overallLoggedDays) : 0;
-
-    return {
-        points,
-        stats: {
-            avgDailyKcalOverall,
-            hasData: overallLoggedDays > 0
-        }
-    };
 }
 
 export function computeWeeklyActivitySeries(
@@ -95,7 +51,7 @@ export function computeWeeklyActivitySeries(
     const intervals = generateWeekIntervals(numWeeks, referenceDate);
     const referenceDateStr = referenceDayFor(referenceDate);
 
-    const points = intervals.map((interval, weekIndex): WeeklyActivityPoint => {
+    const points = intervals.map((interval): WeeklyActivityPoint => {
         const effectiveEnd = interval.weekEnd < referenceDateStr ? interval.weekEnd : referenceDateStr;
         let totalSteps = 0;
         let stepDaysCount = 0;
@@ -136,7 +92,6 @@ export function computeWeeklyActivitySeries(
         }
 
         return {
-            weekIndex,
             weekStart: interval.weekStart,
             weekEnd: interval.weekEnd,
             label: interval.label,
@@ -170,7 +125,7 @@ export function computeWeeklyWeightSeries(
     const intervals = generateWeekIntervals(numWeeks, referenceDate);
     const referenceDateStr = referenceDayFor(referenceDate);
 
-    const points = intervals.map((interval, weekIndex): WeeklyWeightPoint => {
+    const points = intervals.map((interval): WeeklyWeightPoint => {
         const effectiveEnd = interval.weekEnd < referenceDateStr ? interval.weekEnd : referenceDateStr;
         let sumWeight = 0;
         let recordedDaysCount = 0;
@@ -196,7 +151,6 @@ export function computeWeeklyWeightSeries(
         }
 
         return {
-            weekIndex,
             weekStart: interval.weekStart,
             weekEnd: interval.weekEnd,
             label: interval.label,

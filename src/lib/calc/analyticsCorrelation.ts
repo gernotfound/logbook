@@ -1,5 +1,4 @@
 import type { WorkoutSession, Exercise, NutritionDay } from '../../types';
-import { addFiniteVolume } from './finiteAnalyticsMath';
 import { computeWeeklyNutritionSeries } from './weeklyHealthMetrics';
 import { computeWeeklyVolumeSeries, computeWeeklyVolumeSeriesCooperative } from './analyticsWeeklyVolume';
 import type { WeeklyVolumePoint, VolumeCaloriesPoint, VolumeCaloriesCorrelationStats } from './analytics';
@@ -51,17 +50,15 @@ function correlateVolumeAndNutrition(
     numWeeks: number,
     referenceDate: Date | string
 ): { points: VolumeCaloriesPoint[]; stats: VolumeCaloriesCorrelationStats } {
-    const { points: nutritionPoints } = computeWeeklyNutritionSeries(nutrition, numWeeks, referenceDate);
+    const nutritionPoints = computeWeeklyNutritionSeries(nutrition, numWeeks, referenceDate);
 
     const points: VolumeCaloriesPoint[] = volumePoints.map((vp, idx) => {
         const np = nutritionPoints[idx] || { avgDailyKcal: 0, loggedDaysCount: 0 };
         return {
-            weekIndex: idx,
             weekStart: vp.weekStart,
             weekEnd: vp.weekEnd,
             label: vp.label,
             volumeKg: vp.volumeKg,
-            volumeTon: vp.volumeTon,
             avgDailyKcal: np.avgDailyKcal,
             workoutCount: vp.workoutCount,
             loggedNutritionDays: np.loggedDaysCount
@@ -93,22 +90,10 @@ function correlateVolumeAndNutrition(
         correlationInsight = 'Servono almeno 3 settimane confrontabili con allenamento e nutrizione registrati per stimare l\'associazione lineare.';
     }
 
-    const totalVol = points.reduce((sum, p) => addFiniteVolume(sum, p.volumeKg), 0);
-    const avgWeeklyVolumeKg = points.length > 0 ? Math.round(totalVol / points.length) : 0;
-
-    const loggedKcalPoints = points.filter(p => p.avgDailyKcal > 0);
-    let averageKcal = 0;
-    for (let index = 0; index < loggedKcalPoints.length; index++) {
-        averageKcal += (loggedKcalPoints[index].avgDailyKcal - averageKcal) / (index + 1);
-    }
-    const avgDailyKcal = loggedKcalPoints.length > 0 ? Math.round(averageKcal) : 0;
-
     const stats: VolumeCaloriesCorrelationStats = {
         hasData,
         correlationCoefficient: correlation,
         correlationInsight,
-        avgWeeklyVolumeKg,
-        avgDailyKcal,
         validDataPointsCount: validPairs.length
     };
 

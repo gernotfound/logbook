@@ -175,11 +175,10 @@ describe('F-003 nutrition identity integrity', () => {
         });
         expect(withoutIntake.nutrition?.['2026-09-29'].supplementsIntake).toEqual([]);
 
-        const withNewIntake = applyDomainOperations(withoutIntake, {
-            type: 'supplement-intake.upsert',
-            date: '2026-09-29',
-            intake: { ...validIntake, id: 'intake-new' },
-        });
+        const withNewIntake = applyDomainOperations(withoutIntake, [
+            { type: 'supplement.upsert', supplement: { id: validIntake.supplementId, name: 'Creatina', unit: 'g' } },
+            { type: 'supplement-intake.add', date: '2026-09-29', intake: { ...validIntake, id: 'intake-new' } },
+        ]);
         expect(withNewIntake.nutrition?.['2026-09-29'].supplementsIntake?.map(item => item.id)).toEqual(['intake-new']);
     });
 

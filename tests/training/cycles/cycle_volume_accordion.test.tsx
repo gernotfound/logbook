@@ -6,6 +6,8 @@ import { calculateCycleMacroVolume } from '../../../src/components/Training/plan
 import type { Exercise, TrainingCycle, WorkoutRoutine } from '../../../src/types';
 
 describe('CycleVolumeAccordion', () => {
+    const open = () => fireEvent.click(screen.getByRole('button', { name: 'Volume settimanale per macroarea' }));
+
     it('uses the visible button text as its accessible name and toggles its content', () => {
         render(<CycleVolumeAccordion items={[{ key: 'chest', label: 'Petto', sets: 4 }]} />);
         const button = screen.getByRole('button', { name: 'Volume settimanale per macroarea' });
@@ -22,9 +24,9 @@ describe('CycleVolumeAccordion', () => {
         expect(screen.queryByText('Petto')).toBeNull();
     });
 
-    it('shows the explicit empty state for an initially expanded accordion', () => {
-        render(<CycleVolumeAccordion items={[]} defaultOpen />);
-        expect(screen.getByRole('button', { name: 'Volume settimanale per macroarea' }).getAttribute('aria-expanded')).toBe('true');
+    it('shows the explicit empty state when opened without volume', () => {
+        render(<CycleVolumeAccordion items={[]} />);
+        open();
         expect(screen.getByText('Nessun volume disponibile per le schede del ciclo.')).toBeDefined();
         expect(document.querySelectorAll('.planning-volume-row')).toHaveLength(0);
     });
@@ -48,7 +50,8 @@ describe('CycleVolumeAccordion', () => {
         const items = calculateCycleMacroVolume(cycle, routines, library);
         expect(items.map(item => [item.label, item.sets])).toEqual([['Dorso', 3], ['Petto', 1.5]]);
 
-        render(<CycleVolumeAccordion items={items} defaultOpen />);
+        render(<CycleVolumeAccordion items={items} />);
+        open();
         const chest = screen.getByText('Petto').closest('.planning-volume-row');
         const back = screen.getByText('Dorso').closest('.planning-volume-row');
         expect(chest?.lastElementChild?.textContent).toBe('1,5');
@@ -60,10 +63,11 @@ describe('CycleVolumeAccordion', () => {
     it('updates the displayed values when the active cycle changes without mutating input', () => {
         const first = [{ key: 'chest', label: 'Petto', sets: 2 }];
         const second = [{ key: 'chest', label: 'Petto', sets: 2.5 }];
-        const { rerender } = render(<CycleVolumeAccordion items={first} defaultOpen />);
+        const { rerender } = render(<CycleVolumeAccordion items={first} />);
+        open();
         expect(screen.getByText('2')).toBeDefined();
 
-        rerender(<CycleVolumeAccordion items={second} defaultOpen />);
+        rerender(<CycleVolumeAccordion items={second} />);
         expect(screen.getByText('2,5')).toBeDefined();
         expect(first[0].sets).toBe(2);
     });

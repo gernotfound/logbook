@@ -133,17 +133,11 @@ describe('reordering', () => {
         expect(workout!.exercises).toEqual([b, c, a]);
         edit.reorderExercises(1, 0);
         expect(workout!.exercises).toEqual([c, b, a]);
-        edit.moveExercise(0, 'down');
-        expect(ids()).toEqual(['b', 'c', 'a']);
-        edit.moveExercise(2, 'up');
-        expect(ids()).toEqual(['b', 'a', 'c']);
     });
 
     it('ignores moves outside the list', () => {
         const edit = mount();
         const before = workout;
-        edit.moveExercise(0, 'up');
-        edit.moveExercise(2, 'down');
         for (const [from, to] of [[1, 1], [-1, 0], [3, 0], [0, 3]]) edit.reorderExercises(from, to);
         expect(workout).toBe(before);
     });

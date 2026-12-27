@@ -17,7 +17,7 @@ const cycle: TrainingCycle = {
 function ProgressProbe() {
     const today = useLocalToday();
     const progress = calculateCycleTimeline(cycle, today);
-    return <p data-testid="day-progress">{today} / {progress.currentWeek}</p>;
+    return <p data-testid="day-progress">{today} / {progress.statusLabel}</p>;
 }
 
 describe('training cycle local-day progress', () => {
@@ -73,13 +73,13 @@ describe('training cycle local-day progress', () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date(2026, 9, 19, 23, 59, 58));
         render(<ProgressProbe />);
-        expect(screen.getByTestId('day-progress').textContent).toBe('2026-10-19 / 1');
+        expect(screen.getByTestId('day-progress').textContent).toBe('2026-10-19 / Settimana 1 di 2');
 
         await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
-        expect(screen.getByTestId('day-progress').textContent).toBe('2026-10-20 / 2');
+        expect(screen.getByTestId('day-progress').textContent).toBe('2026-10-20 / Settimana 2 di 2');
 
         vi.setSystemTime(new Date(2026, 9, 21, 12, 0));
         await act(async () => { window.dispatchEvent(new Event('focus')); });
-        expect(screen.getByTestId('day-progress').textContent).toBe('2026-10-21 / 2');
+        expect(screen.getByTestId('day-progress').textContent).toBe('2026-10-21 / Settimana 2 di 2');
     });
 });

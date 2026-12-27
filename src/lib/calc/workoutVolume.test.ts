@@ -86,16 +86,14 @@ describe('workout volume', () => {
 });
 
 describe('bodyweight used for the calculation', () => {
-    it.each<[string, unknown, unknown, number]>([
-        ['the latest day, whatever the order', { '2026-08-10': { weight: 75 }, '2028-02-29': { weight: '78,5' }, '2026-08-01': { weight: 74 } }, { weight: 85 }, 78.5],
-        ['the latest valid day', { '2026-08-01': { weight: 70 }, '2026-08-05': { weight: 0 }, '2026-08-10': { weight: -5 }, '2026-08-15': { weight: 'x' }, '2026-08-20': { weight: null } }, { weight: 90 }, 70],
-        ['the planned weight without valid days', { '2026-08-01': { weight: 0 } }, { weight: '73,4' }, 73.4],
-        ['80 kg without any weight', null, null, 80],
-        ['a valid day key only', { '2026-08-01': { weight: 70 }, '2026-9-1': { weight: 99 }, '02/09/2026': { weight: 99 }, '2026-09-03': undefined }, null, 70],
-        ['80 kg with an invalid planned weight', {}, { weight: -10 }, 80],
-    ])('%s', (_case, nutrition, planning, expected) => {
-        type Args = Parameters<typeof getLatestUserWeight>;
-        expect(getLatestUserWeight(nutrition as Args[0], planning as Args[1])).toBe(expected);
+    it.each<[string, unknown, number]>([
+        ['the latest day, whatever the order', { '2026-08-10': { weight: 75 }, '2028-02-29': { weight: '78,5' }, '2026-08-01': { weight: 74 } }, 78.5],
+        ['the latest valid day', { '2026-08-01': { weight: 70 }, '2026-08-05': { weight: 0 }, '2026-08-10': { weight: -5 }, '2026-08-15': { weight: 'x' }, '2026-08-20': { weight: null } }, 70],
+        ['80 kg without valid days', { '2026-08-01': { weight: 0 } }, 80],
+        ['80 kg without a diary', null, 80],
+        ['a valid day key only', { '2026-08-01': { weight: 70 }, '2026-9-1': { weight: 99 }, '02/09/2026': { weight: 99 }, '2026-09-03': undefined }, 70],
+    ])('%s', (_case, nutrition, expected) => {
+        expect(getLatestUserWeight(nutrition as Parameters<typeof getLatestUserWeight>[0])).toBe(expected);
     });
 });
 

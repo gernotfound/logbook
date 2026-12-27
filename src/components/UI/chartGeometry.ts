@@ -33,8 +33,10 @@ export function axisTicks(values: ReadonlyArray<number | null>, fromZero: boolea
   return Array.from({ length: last - first + 1 }, (_, index) => Number(((first + index) * step).toPrecision(12)));
 }
 
+const CURVE_TENSION = 0.35;
+
 /** Smooth line through the points; its handles never leave the plot height. */
-export function curvePath(points: readonly ChartPoint[], top: number, bottom: number, tension = 0.35): string {
+export function curvePath(points: readonly ChartPoint[], top: number, bottom: number): string {
   const cap = (y: number) => Math.min(bottom, Math.max(top, y));
   const at = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
   const handles = points.map((point, index) => {
@@ -43,8 +45,8 @@ export function curvePath(points: readonly ChartPoint[], top: number, bottom: nu
     const before = Math.hypot(point.x - previous.x, point.y - previous.y);
     const after = Math.hypot(next.x - point.x, next.y - point.y);
     const total = before + after || 1;
-    const dx = tension * (next.x - previous.x) / total;
-    const dy = tension * (next.y - previous.y) / total;
+    const dx = CURVE_TENSION * (next.x - previous.x) / total;
+    const dy = CURVE_TENSION * (next.y - previous.y) / total;
     return {
       before: at(point.x - dx * before, cap(point.y - dy * before)),
       after: at(point.x + dx * after, cap(point.y + dy * after)),

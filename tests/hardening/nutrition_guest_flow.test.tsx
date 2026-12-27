@@ -288,8 +288,7 @@ describe('M5 nutrition guest flow through useNutritionMeals', () => {
         try {
             const { result } = renderHook(() => useNutritionMeals(DATE));
             act(() => {
-                result.current.setEditingFoodId('food-chicken');
-                result.current.setShowCustomModal(true);
+                result.current.startEditCustomFood(useAppStore.getState().userData!.customFoods!.find(food => food.id === 'food-chicken')!);
                 result.current.setCfData({
                     name: 'Petto di pollo modificato', brand: 'Fixture', unit: 'g', pieceWeight: '',
                     kcal: '107', carbs: '10', pro: '10', fat: '3',

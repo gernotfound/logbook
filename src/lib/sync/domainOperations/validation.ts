@@ -85,22 +85,3 @@ export function deleteById<T>(
     assertUnique(current, identity, label);
     return current.filter(value => identity(value) !== id);
 }
-
-export function reorderByIds<T>(
-    items: readonly T[] | undefined,
-    ids: readonly string[],
-    identity: (value: T) => string,
-    label: string,
-): T[] {
-    const current = [...(items ?? [])];
-    assertUnique(current, identity, label);
-    const normalized = ids.map(id => requireId(id, label));
-    if (new Set(normalized).size !== normalized.length) throw new Error(`${label}: ordine duplicato`);
-    const currentIds = current.map(identity);
-    const requestedIds = new Set(normalized);
-    if (normalized.length !== currentIds.length || currentIds.some(id => !requestedIds.has(id))) {
-        throw new Error(`${label}: l'ordine deve contenere esattamente le entità correnti`);
-    }
-    const byId = new Map(current.map(item => [identity(item), item]));
-    return normalized.map(id => byId.get(id)!);
-}

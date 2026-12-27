@@ -370,8 +370,6 @@ describe('workout session preparation', () => {
 
         const prepared = prepareCompletedWorkout(currentWorkout, 3_601_000, createRuntime());
 
-        expect(prepared.diff).toBe(3600);
-        expect(prepared.durationStr).toBe('01:00:00');
         expect(prepared.sessionPains).toEqual(['back']);
         expect(prepared.finishedWorkout).toMatchObject({
             id: 'active-1',

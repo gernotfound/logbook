@@ -4,11 +4,10 @@ import type { CycleMacroVolumeItem } from './cycleMacroVolume';
 
 interface CycleVolumeAccordionProps {
     items: CycleMacroVolumeItem[];
-    defaultOpen?: boolean;
 }
 
-export function CycleVolumeAccordion({ items, defaultOpen = false }: CycleVolumeAccordionProps) {
-    const [isOpen, setIsOpen] = useState(defaultOpen);
+export function CycleVolumeAccordion({ items }: CycleVolumeAccordionProps) {
+    const [isOpen, setIsOpen] = useState(false);
     const maxSets = Math.max(1, ...items.map(item => item.sets));
 
     return (

@@ -1,5 +1,3 @@
-import { GROUP_MAP } from '../constants/muscles';
-import { roundToTenth } from '../utils/rounding';
 import { getCycleVolumeFrequencies, isRepresentableCycleVolume } from './cycleLimits';
 import type { TrainingCycle, WorkoutRoutine, Exercise } from '../../types';
 import type { CycleVolumeResult } from './planning';
@@ -48,8 +46,6 @@ export function calculateCycleVolume(
         return {
             totalWorkoutsPerWeek: 0,
             totalSetsPerWeek: 0,
-            muscleVolumes: [],
-            muscleColors: {},
             highlightedMuscles: []
         };
     }
@@ -59,8 +55,6 @@ export function calculateCycleVolume(
         return {
             totalWorkoutsPerWeek: 0,
             totalSetsPerWeek: 0,
-            muscleVolumes: [],
-            muscleColors: {},
             highlightedMuscles: []
         };
     }
@@ -69,16 +63,14 @@ export function calculateCycleVolume(
     const counts = getCycleVolumeFrequencies(cycle.routines, cycle.sessionsPerWeek);
     if (!counts) return {
         totalWorkoutsPerWeek: 0, totalSetsPerWeek: 0,
-        muscleVolumes: [], muscleColors: {}, highlightedMuscles: [],
+        highlightedMuscles: [],
     };
     const sessionsPerWeek = counts.sessionsPerWeek;
 
     const totalWorkoutsPerWeek = sessionsPerWeek;
     let totalSetsPerWeek = 0;
     let invalidVolume = false;
-    const volumeMap = new Map<string, { label: string; sets: number }>();
     const highlightedMusclesSet = new Set<string>();
-    const rawMuscleSets = new Map<string, number>();
 
     cycle.routines.forEach((item, index) => {
         const routine = routineMap.get(item.routineId);
@@ -98,77 +90,19 @@ export function calculateCycleVolume(
             totalSetsPerWeek += weeklySetsForEx;
 
             // Process primary muscles only (as chosen by user)
-            // Repeated muscle IDs represent one primary target, including on the heatmap.
-            const primaryMuscles = new Set(Array.isArray(libEx.muscles) ? libEx.muscles : []);
-            const uniqueCategoriesInEx = new Set<string>();
-
-            primaryMuscles.forEach(mId => {
-                if (!mId || typeof mId !== 'string') return;
-                highlightedMusclesSet.add(mId);
-                rawMuscleSets.set(mId, (rawMuscleSets.get(mId) || 0) + weeklySetsForEx);
-
-                const { key, label } = getDetailedMuscleCategory(mId);
-                uniqueCategoriesInEx.add(key);
-                if (!volumeMap.has(key)) {
-                    volumeMap.set(key, { label, sets: 0 });
-                }
-            });
-
-            // Distribute sets once per macro category per exercise to avoid double counting
-            uniqueCategoriesInEx.forEach(key => {
-                const current = volumeMap.get(key);
-                if (current) {
-                    current.sets += weeklySetsForEx;
-                }
-            });
+            for (const mId of Array.isArray(libEx.muscles) ? libEx.muscles : []) {
+                if (mId && typeof mId === 'string') highlightedMusclesSet.add(mId);
+            }
         });
     });
 
-    const allVolumeValues = [...volumeMap.values()].map(value => value.sets);
-    if (invalidVolume || !isRepresentableCycleVolume(totalSetsPerWeek)
-        || allVolumeValues.some(value => !isRepresentableCycleVolume(value))
-        || [...rawMuscleSets.values()].some(value => !isRepresentableCycleVolume(value))) {
-        return { totalWorkoutsPerWeek: 0, totalSetsPerWeek: 0, muscleVolumes: [], muscleColors: {}, highlightedMuscles: [] };
+    if (invalidVolume || !isRepresentableCycleVolume(totalSetsPerWeek)) {
+        return { totalWorkoutsPerWeek: 0, totalSetsPerWeek: 0, highlightedMuscles: [] };
     }
-    const roundedTotalSets = Math.round(totalSetsPerWeek);
-    const totalCalculatedSets = allVolumeValues.reduce((sum, value) => sum + value, 0);
-    if (!isRepresentableCycleVolume(totalCalculatedSets)) {
-        return { totalWorkoutsPerWeek: 0, totalSetsPerWeek: 0, muscleVolumes: [], muscleColors: {}, highlightedMuscles: [] };
-    }
-
-    const muscleVolumes: CycleVolumeResult['muscleVolumes'] = Array.from(volumeMap.entries())
-        .map(([key, data]) => ({
-            key,
-            label: data.label,
-            sets: roundToTenth(data.sets),
-            percentage: totalCalculatedSets > 0 ? Math.round((data.sets / totalCalculatedSets) * 100) : 0
-        }))
-        .sort((a, b) => b.sets - a.sets);
-
-    // Canonical groups can overlap anatomically (e.g. chest and chest_upper).
-    // Keep the strongest signal on each path: summing duplicates broad/narrow
-    // targets, while last-write-wins makes the colors depend on routine order.
-    const pathSets = new Map<string, number>();
-    rawMuscleSets.forEach((sets, mId) => {
-        const paths = GROUP_MAP[mId] ?? [mId];
-        for (const path of new Set([...paths, mId])) {
-            pathSets.set(path, Math.max(pathSets.get(path) ?? 0, sets));
-        }
-    });
-
-    const muscleColors: Record<string, string> = {};
-    const maxMuscleSets = Math.max(1, ...Array.from(rawMuscleSets.values()));
-    pathSets.forEach((sets, path) => {
-        const ratio = sets / maxMuscleSets;
-        muscleColors[path] = ratio >= 0.75 ? 'var(--muscle-volume-high)'
-            : ratio >= 0.4 ? 'var(--muscle-volume-mid)' : 'var(--muscle-volume-low)';
-    });
 
     return {
         totalWorkoutsPerWeek,
-        totalSetsPerWeek: roundedTotalSets,
-        muscleVolumes,
-        muscleColors,
+        totalSetsPerWeek: Math.round(totalSetsPerWeek),
         highlightedMuscles: Array.from(highlightedMusclesSet)
     };
 }

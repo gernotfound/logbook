@@ -2,7 +2,6 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
     "src/sw.ts",
-    "vitest.mutation.config.mjs",
     "tests/cloudflare/*.node.mjs",
     "vendor/picomatch/posix.js",
     "vendor/picomatch/lib/utils.js",

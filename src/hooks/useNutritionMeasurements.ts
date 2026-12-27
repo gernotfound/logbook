@@ -181,9 +181,7 @@ export function useNutritionMeasurements(selectedDate?: string, includeHistory =
     return {
         profile,
         targetDateStr,
-        selectedDate,
         editingDate,
-        setEditingDate,
         hasExistingData,
         bfProvenance: targetDayData?.bfProvenance as BodyFatProvenance | undefined,
         measureTime, setMeasureTime: (value: string) => draft.setField('measureTime', value),

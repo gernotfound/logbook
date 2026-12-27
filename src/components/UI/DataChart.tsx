@@ -21,7 +21,6 @@ interface Props {
   /** One series, or two: the first reads on the left axis, the second on the right. */
   series: [ChartSeries] | [ChartSeries, ChartSeries];
   titleOf: (index: number) => string;
-  onSelect?: (index: number) => void;
 }
 
 const FONT_SIZE = 12;
@@ -32,7 +31,7 @@ const MAX_DATE_LABELS = 7;
 const textWidth = (texts: string[]) => Math.max(0, ...texts.map(text => text.length)) * CHAR_WIDTH;
 
 /** Bars and lines drawn as SVG: colours, font and reduced motion come from the stylesheet. */
-export default function DataChart({ ariaLabel, labels, series, titleOf, onSelect }: Props) {
+export default function DataChart({ ariaLabel, labels, series, titleOf }: Props) {
   const plotRef = useRef<HTMLDivElement>(null);
   const [[width, height], setSize] = useState([320, 240]);
   const [hidden, setHidden] = useState<string[]>([]);
@@ -102,10 +101,6 @@ export default function DataChart({ ariaLabel, labels, series, titleOf, onSelect
   };
   const point = (event: MouseEvent) => setSelected(indexAt(event.clientX, event.clientY));
   const touch = (event: TouchEvent) => setSelected(indexAt(event.touches[0].clientX, event.touches[0].clientY));
-  const choose = (event: MouseEvent) => {
-    const index = indexAt(event.clientX, event.clientY);
-    if (index !== null) onSelect?.(index);
-  };
 
   const shown = selected === null ? [] : axes.filter(axis => axis.values[selected] != null);
   const tipX = selected === null ? 0 : xOf(selected);
@@ -122,7 +117,7 @@ export default function DataChart({ ariaLabel, labels, series, titleOf, onSelect
           </button>;
         })}
       </div>}
-      <div className="data-chart-plot" ref={plotRef} onMouseMove={point} onMouseLeave={() => setSelected(null)} onTouchStart={touch} onTouchMove={touch} onClick={choose}>
+      <div className="data-chart-plot" ref={plotRef} onMouseMove={point} onMouseLeave={() => setSelected(null)} onTouchStart={touch} onTouchMove={touch}>
         <svg role="img" aria-label={ariaLabel} width={width} height={height} fontSize={FONT_SIZE}>
           {axes.map(axis => <g key={axis.name} fill={axis.right ? axis.color : undefined} textAnchor={axis.right ? 'start' : 'end'}>
             {axis.ticks.map((tick, index) => <g key={tick}>

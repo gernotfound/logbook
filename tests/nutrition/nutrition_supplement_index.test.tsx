@@ -154,7 +154,7 @@ describe('supplement intake catalogue lookups', () => {
         }
         for (const amount of [0, -2, NaN, Infinity]) {
             expect(() => applyDomainOperations(empty, {
-                type: 'supplement-intake.upsert',
+                type: 'supplement-intake.add',
                 date: '2026-09-14',
                 intake: { id: 'i', supplementId: 's', amount, time: 1 },
             })).toThrow(/quantit/i);
@@ -168,7 +168,7 @@ describe('supplement intake catalogue lookups', () => {
         const previous = useAppStore.getState();
         const initial = applyDomainOperations(emptyUserData, [
             { type: 'supplement.upsert', supplement },
-            { type: 'supplement-intake.upsert', date, intake },
+            { type: 'supplement-intake.add', date, intake },
         ]);
         let durable = initial;
         const dispatch: typeof previous.dispatchDomainOperation = async operation => {

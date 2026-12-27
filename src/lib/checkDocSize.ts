@@ -5,14 +5,6 @@
 
 export const DOC_SIZE_LIMIT_BYTES = 950000;         // 950 KB safety margin
 
-interface DocSizeAssessment {
-    valid: boolean;
-    sizeBytes: number;
-    maxBytes: number;
-    remainingBytes: number;
-    percentage: number;
-}
-
 /** Calculates the UTF-8 byte length of a serialized document or JSON string. */
 export function calculateDocSizeBytes(data: unknown): number {
     if (data === undefined || data === null) {
@@ -32,27 +24,6 @@ export function calculateDocSizeBytes(data: unknown): number {
 }
 
 /**
- * Evaluates whether a document payload is within the permitted size thresholds.
- */
-function isDocSizeWithinLimit(
-    data: unknown, 
-    maxBytes: number = DOC_SIZE_LIMIT_BYTES
-): DocSizeAssessment {
-    const sizeBytes = calculateDocSizeBytes(data);
-    const valid = sizeBytes <= maxBytes;
-    const remainingBytes = Math.max(0, maxBytes - sizeBytes);
-    const percentage = Number(((sizeBytes / maxBytes) * 100).toFixed(2));
-
-    return {
-        valid,
-        sizeBytes,
-        maxBytes,
-        remainingBytes,
-        percentage
-    };
-}
-
-/**
  * Validates document size and throws a descriptive, user-friendly Italian Error if it exceeds maxBytes.
  * 
  * @param data The payload to inspect (object, array, or JSON string)
@@ -65,9 +36,9 @@ export function checkDocSize(
     docName: string = 'principale', 
     maxBytes: number = DOC_SIZE_LIMIT_BYTES
 ): void {
-    const assessment = isDocSizeWithinLimit(data, maxBytes);
-    if (!assessment.valid) {
-        const formattedSize = formatBytes(assessment.sizeBytes);
+    const sizeBytes = calculateDocSizeBytes(data);
+    if (sizeBytes > maxBytes) {
+        const formattedSize = formatBytes(sizeBytes);
         const formattedMax = formatBytes(maxBytes);
         throw new Error(
             `Il documento ${docName} supera il limite di dimensione di sicurezza del documento (${formattedSize} / limite ${formattedMax}). Ridurre i dati inseriti o archiviare i record precedenti.`

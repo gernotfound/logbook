@@ -333,13 +333,13 @@ Per il [trasferimento ospite P4](account-online-sync.md) proteggere sorgente ed 
 
 ## Gate di regressione
 
-`verify:m0`, `verify:m2`, `verify:m3`, `verify:m4` e `verify:m5` restano subgate/storici delle milestone che li hanno introdotti. Il gate repository umbrella corrente è:
+`verify:m2` e `verify:m5` restano subgate delle milestone che li hanno introdotti. Il gate repository umbrella corrente è:
 
 ```bash
 npm run verify:m8
 ```
 
-`verify:m8` include transitivamente M7 → M6 → M5 e i gate/suite precedenti. Un conteggio parziale di test verdi o il superamento del solo `verify:m0` non equivale alla validazione canonica corrente. Vedi `.agents/rules/ci-verification.md`.
+`verify:m8` include transitivamente M7 → M6 → M5 e i gate/suite precedenti. Un conteggio parziale di test verdi o il superamento di un solo subgate non equivale alla validazione canonica corrente. Vedi `.agents/rules/ci-verification.md`.
 
 ## Documentazione complementare
 

@@ -53,7 +53,7 @@ describe('training cycle bounded input and safe legacy evaluation', () => {
         expect(TrainingCycleSchema.parse({ ...cycle, durationWeeks: 'invalid' }).durationWeeks).toBe(4);
     });
 
-    it('rejects invalid routine frequencies in both cycle and individual-routine writes', () => {
+    it('rejects invalid routine frequencies in cycle writes', () => {
         const base = UserDataSchema.parse({ trainingCycles: [cycle] }) as UserData;
         const before = structuredClone(base);
         for (const bad of [0, -1, 1.5, 15, NaN, Infinity, null, 'not-a-number']) {
@@ -62,16 +62,11 @@ describe('training cycle bounded input and safe legacy evaluation', () => {
             expect(() => applyDomainOperations(base, {
                 type: 'training-cycle.upsert', cycle: badCycle,
             })).toThrow(/Frequenza routine ciclo non valida/);
-            expect(() => applyDomainOperations(base, {
-                type: 'training-cycle-routine.upsert', cycleId: cycle.id,
-                routine: { routineId: 'r', frequencyPerWeek },
-            })).toThrow(/Frequenza routine ciclo non valida/);
         }
         expect(base).toEqual(before);
 
         const valid = applyDomainOperations(base, {
-            type: 'training-cycle-routine.upsert', cycleId: cycle.id,
-            routine: { routineId: 'r', frequencyPerWeek: 14 },
+            type: 'training-cycle.upsert', cycle: { ...cycle, routines: [{ routineId: 'r', frequencyPerWeek: 14 }] },
         });
         expect(valid.trainingCycles?.[0]?.routines[0].frequencyPerWeek).toBe(14);
         expect(base).toEqual(before);
@@ -89,14 +84,6 @@ describe('training cycle bounded input and safe legacy evaluation', () => {
 
         const stored = TrainingCycleSchema.parse(noExplicitSchedule);
         expect(stored.routines).toHaveLength(2);
-        const existing = UserDataSchema.parse({ trainingCycles: [{
-            ...noExplicitSchedule, routines: [{ routineId: 'r', frequencyPerWeek: 14 }],
-        }] }) as UserData;
-        expect(() => applyDomainOperations(existing, {
-            type: 'training-cycle-routine.upsert', cycleId: cycle.id,
-            routine: { routineId: 'r2', frequencyPerWeek: 1 },
-        })).toThrow(/Frequenza routine ciclo non valida/);
-        expect(existing.trainingCycles?.[0]?.routines).toHaveLength(1);
     });
 
     it('shares a single weekly-frequency contract between Zod and domain writes', () => {
@@ -136,10 +123,6 @@ describe('training cycle bounded input and safe legacy evaluation', () => {
             // Domain operations consume the normalized routine type, whose frequency is required.
             const created = applyDomainOperations(base, { type: 'training-cycle.upsert', cycle: parsed });
             expect(created.trainingCycles?.[0].routines[0].frequencyPerWeek).toBe(1);
-            const updated = applyDomainOperations(base, {
-                type: 'training-cycle-routine.upsert', cycleId: cycle.id, routine: parsed.routines[0],
-            });
-            expect(updated.trainingCycles?.[0].routines[0].frequencyPerWeek).toBe(1);
             expect(input).toEqual(source);
             expect(base).toEqual(before);
         }

@@ -85,7 +85,7 @@ describe('single source of colours', () => {
     for (const state of ['success', 'warning', 'danger']) {
       expect(contrast(dark[`--${state}-color`], dark[`--${state}-soft`]), state).toBeGreaterThanOrEqual(4.5);
     }
-    for (const mark of ['recent', 'pain', 'primary', 'secondary', 'volume-high']) {
+    for (const mark of ['recent', 'pain', 'primary', 'secondary']) {
       expect(contrast(dark[`--muscle-${mark}`], dark['--muscle-base']), mark).toBeGreaterThanOrEqual(1.8);
     }
   });

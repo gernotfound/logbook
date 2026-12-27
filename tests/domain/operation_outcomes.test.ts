@@ -36,8 +36,6 @@ type Case = [name: string, operation: DomainOperation, documents: string[], chan
 
 // Every change must reach its own documents, leave all the other fields alone and be rebuilt identically elsewhere.
 it.each<Case>([
-    ['a day is deleted', { type: 'nutrition-day.delete', date }, ['nutrition_months/2026-09'], ['nutrition'],
-        data => expect(Object.keys(data.nutrition!)).toEqual([other])],
     ['steps are typed over imported ones', { type: 'activity-steps.set', date, steps: 0 }, ['nutrition_months/2026-09'], ['nutrition'],
         data => { expect(today(data)).toMatchObject({ steps: 0, stepsSource: 'manual', weight: 80 }); expect(today(data)).not.toHaveProperty('stepsCapturedAt'); }],
     ['imported steps keep their time', { type: 'activity-steps.set', date: '2026-10-01', steps: 7000, source: 'imported', capturedAt: 0 }, ['nutrition_months/2026-10'], ['nutrition'],
@@ -140,8 +138,8 @@ describe('refused changes', () => {
         ['the removal of a cycle after the active one changed', { type: 'training-cycle.remove', expected: archive().trainingCycles![0], expectedActiveId: 'c2' }, 'attivo è cambiato'],
         ['a finished workout that is not the expected one', { type: 'workout.complete', workout: workout('w9'), expectedActiveWorkoutId: 'live', activePains: [] }, 'sessione attesa'],
         ['a finished workout that is not the live one', { type: 'workout.complete', workout: workout('w9'), expectedActiveWorkoutId: 'w9', activePains: [] }, 'sessione attiva'],
-        ['a day that does not exist', { type: 'nutrition-day.delete', date: '2026-02-30' }, 'Data dominio'],
-        ['a date with something around it', { type: 'nutrition-day.delete', date: `${date}T00` }, 'Data dominio'],
+        ['a day that does not exist', { type: 'nutrition-day.patch', date: '2026-02-30', patch: { weight: 80 } }, 'Data dominio'],
+        ['a date with something around it', { type: 'nutrition-day.patch', date: `${date}T00`, patch: { weight: 80 } }, 'Data dominio'],
         ['a past workout without a date', { type: 'history.upsert', workout: { id: 'w3', exercises: [] } }, 'Data dominio'],
         ['two equal sets in one exercise', { type: 'active-workout.set', workout: workout('live', { exercises: [{ id: 'e', exId: 'row', sessionNote: '', sets: [{ id: 's', kg: '', reps: '' }, { id: 's', kg: '', reps: '' }] }] }) }, 'duplicato'],
         ['two equal segments in one set', { type: 'active-workout.set', workout: workout('live', { exercises: [{ id: 'e', exId: 'row', sessionNote: '', sets: [{ id: 's', kg: '', reps: '', segments: [{ id: 'g', kg: '', reps: '' }, { id: 'g', kg: '', reps: '' }] }] }] }) }, 'duplicato'],

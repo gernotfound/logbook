@@ -146,8 +146,8 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
             navigateToSection('training');
         }
     };
-    const openSettingsFromDiary = (start: SettingsSection | null = null) => {
-        setSettingsStartSection(start);
+    const openSettingsFromDiary = () => {
+        setSettingsStartSection(null);
         scrollPositions.current.set(section, window.scrollY);
         pendingScroll.current = 0;
         setSettingsFromDiary(true);
@@ -307,7 +307,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                             <div className="kinde-candidate-app-content" inert={saving} style={{ display: settingsOpen ? 'none' : 'block' }}>
                                 <div style={{ display: section === 'home' ? 'block' : 'none' }}>
                                     <KindeCandidateHome realm={realm} runningWorkout={runningWorkout} isActive={!settingsOpen && section === 'home'}
-                                        onNavigate={navigateFromHome} onOpenSettings={() => openSettingsFromDiary()} />
+                                        onNavigate={navigateFromHome} onOpenSettings={openSettingsFromDiary} />
                                 </div>
                             </div>
                         </div>

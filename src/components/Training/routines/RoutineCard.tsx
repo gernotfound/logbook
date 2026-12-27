@@ -16,7 +16,6 @@ interface RoutineCardProps {
     onEdit?: (routine: Routine) => void;
     onDelete?: (id: string, e: React.MouseEvent) => void;
     onDuplicate?: (routine: Routine, e: React.MouseEvent) => void;
-    isCreating?: boolean;
 }
 
 const formatExerciseTarget = (exercise: RoutineExercise, libraryItem?: ExerciseLibraryItem) => {
@@ -41,8 +40,7 @@ export const RoutineCard: React.FC<RoutineCardProps> = ({
     onToggleExpand,
     onEdit,
     onDuplicate,
-    onDelete,
-    isCreating
+    onDelete
 }) => {
     const indexedLibrary = React.useMemo(
         () => libraryById ?? new Map(library.map(item => [item.id, item] as const)),
@@ -74,7 +72,7 @@ export const RoutineCard: React.FC<RoutineCardProps> = ({
     if (onEdit) {
         menuItems.push({
             id: 'edit-routine', label: 'Modifica', icon: <Pencil size={16} />,
-            disabled: isCreating, onClick: () => onEdit(routine),
+            onClick: () => onEdit(routine),
         });
     }
     if (onDuplicate) {

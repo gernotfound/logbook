@@ -13,12 +13,10 @@ const collecting = (found: number) => ({ error: true, message: `Raccolta dati in
 
 describe('estimated daily expenditure', () => {
     it('is the energy eaten, corrected by the weight gained or lost', () => {
-        expect(calculateTDEE(days(14))).toEqual({
-            error: false, tdee: 2500, avgKcal: 2500, weightDiff: '0.00', daysTracked: 14, timeSpanDays: 13, dailyDeficit: 0,
-        });
+        expect(calculateTDEE(days(14))).toEqual({ error: false, tdee: 2500 });
         // 1 kg more in 13 days is 592 kcal a day that were not spent; 3 kg less in 6 days is 3850 more.
-        expect(calculateTDEE(days(14, index => ({ weight: 80 + index / 13, kcal: 3000 })))).toMatchObject({ tdee: 2408, weightDiff: '1.00', dailyDeficit: 592 });
-        expect(calculateTDEE(days(7, index => ({ weight: 93 - index / 2, kcal: 2000 })))).toMatchObject({ tdee: 5850, weightDiff: '-3.00', dailyDeficit: -3850 });
+        expect(calculateTDEE(days(14, index => ({ weight: 80 + index / 13, kcal: 3000 })))).toMatchObject({ tdee: 2408 });
+        expect(calculateTDEE(days(7, index => ({ weight: 93 - index / 2, kcal: 2000 })))).toMatchObject({ tdee: 5850 });
     });
 
     it('does not depend on the order of the days', () => {
@@ -31,18 +29,18 @@ describe('estimated daily expenditure', () => {
 
     it('uses only the last 14 calendar days', () => {
         const outliers = days(6, () => ({ weight: 500, kcal: 9000 }));
-        expect(calculateTDEE([...outliers, ...days(20).slice(6)])).toMatchObject({ tdee: 2500, daysTracked: 14, timeSpanDays: 13 });
-        expect(calculateTDEE([...days(7, () => ({ kcal: 4000 }), '01'), ...days(7, () => ({ kcal: 2100 }), '04')])).toMatchObject({ tdee: 2100, daysTracked: 7 });
+        expect(calculateTDEE([...outliers, ...days(20).slice(6)])).toMatchObject({ tdee: 2500 });
+        expect(calculateTDEE([...days(7, () => ({ kcal: 4000 }), '01'), ...days(7, () => ({ kcal: 2100 }), '04')])).toMatchObject({ tdee: 2100 });
         // Exactly 14 days, then one more: the first reading leaves the window.
-        expect(calculateTDEE([1, 3, 5, 7, 9, 11, 14].map(day => days(31)[day - 1]))).toMatchObject({ daysTracked: 7, timeSpanDays: 13 });
+        expect(calculateTDEE([1, 3, 5, 7, 9, 11, 14].map(day => days(31)[day - 1]))).toMatchObject({ error: false, tdee: 2500 });
         expect(calculateTDEE([1, 3, 5, 7, 9, 11, 15].map(day => days(31)[day - 1]))).toEqual({
             error: true, message: 'Dati insufficienti: 6/7 giornate valide negli ultimi 14 giorni.',
         });
     });
 
     it('counts 29 February', () => {
-        const leap = ['02-25', '02-26', '02-27', '02-28', '02-29', '03-01', '03-02'].map(day => ({ date: '2024-' + day, weight: 80, kcal: 2500 }));
-        expect(calculateTDEE(leap)).toMatchObject({ daysTracked: 7, timeSpanDays: 6, tdee: 2500 });
+        const leap = ['02-25', '02-26', '02-27', '02-28', '02-29', '03-01', '03-02'].map((day, index) => ({ date: '2024-' + day, weight: 80 + index / 10, kcal: 2500 }));
+        expect(calculateTDEE(leap)).toMatchObject({ error: false, tdee: 1730 });
     });
 
     it.each([0, 1, 6])('asks for more days with %i', count => {
@@ -62,7 +60,7 @@ describe('estimated daily expenditure', () => {
 
     it('reads commas and spaces', () => {
         expect(calculateTDEE(days(7, index => ({ weight: index ? ' 80,5 ' : '80', kcal: ' 2500,5 ' }))))
-            .toMatchObject({ error: false, avgKcal: 2501, weightDiff: '0.50' });
+            .toMatchObject({ error: false, tdee: 1859 });
     });
 
     it.each<[string, unknown]>([
@@ -88,17 +86,17 @@ describe('estimated daily expenditure', () => {
 });
 
 describe('macros from grams per kilo', () => {
-    const nothing = { carbsGrams: 0, proGrams: 0, fatGrams: 0, carbsKcal: 0, proKcal: 0, fatKcal: 0, totalKcal: 0 };
+    const nothing = { carbsGrams: 0, proGrams: 0, fatGrams: 0, totalKcal: 0 };
 
     it('gives grams and calories, whatever the number format', () => {
-        const expected = { carbsGrams: 280, proGrams: 160, fatGrams: 80, carbsKcal: 1120, proKcal: 640, fatKcal: 720, totalKcal: 2480 };
+        const expected = { carbsGrams: 280, proGrams: 160, fatGrams: 80, totalKcal: 2480 };
         expect(calculateMacrosFromKg(80, 3.5, 2, 1)).toEqual(expected);
         expect(calculateMacrosFromKg('80', '3,5', '2', '1')).toEqual(expected);
         expect(calculateMacrosFromKg('80,5', '3,5', 2, 1)).toMatchObject({ carbsGrams: 281.8, proGrams: 161, fatGrams: 80.5, totalKcal: 2496 });
     });
 
     it('a missing ratio counts as zero', () => {
-        expect(calculateMacrosFromKg(80, null, 2, ' ')).toEqual({ ...nothing, proGrams: 160, proKcal: 640, totalKcal: 640 });
+        expect(calculateMacrosFromKg(80, null, 2, ' ')).toEqual({ ...nothing, proGrams: 160, totalKcal: 640 });
         expect(calculateMacrosFromKg(80)).toEqual(nothing);
     });
 

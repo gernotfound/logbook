@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import { InvalidRoutineSessionPlanError } from '../../lib/routineSessionLimits';
 import { getLocalDateString } from '../../lib/utils/date';
 import { readWorkoutTimerSnapshot, resetGlobalWorkoutTimer, writeWorkoutTimerSnapshot } from '../../lib/workoutTimerStorage';
@@ -23,12 +23,9 @@ type StartDependencies = {
 export function useWorkoutStart({
     mutateActiveWorkout, setSyncedLocalWorkout, showAlert,
 }: StartDependencies) {
-    const [selectedRoutine, setSelectedRoutine] = useState('');
-
     const startWorkout = useCallback(async (routineIdToStart?: string, cycleInfo?: { cycleId?: string; cycleName?: string }) => {
         const currentLocal = useAppStore.getState().localWorkout;
-        const targetId = (typeof routineIdToStart === 'string' && routineIdToStart) ? routineIdToStart : selectedRoutine;
-        if (!targetId) {
+        if (typeof routineIdToStart !== 'string' || !routineIdToStart) {
             await showAlert("Seleziona una scheda per iniziare!");
             return;
         }
@@ -39,7 +36,7 @@ export function useWorkoutStart({
 
         const userData = useAppStore.getState().userData;
         const currentRoutines = userData?.routines || [];
-        const routine = currentRoutines.find(r => r.id === targetId);
+        const routine = currentRoutines.find(r => r.id === routineIdToStart);
         if (!routine) {
             await showAlert("Scheda non trovata.");
             return;
@@ -54,7 +51,7 @@ export function useWorkoutStart({
             return;
         }
         mutateActiveWorkout(newActiveWorkout);
-    }, [selectedRoutine, showAlert, mutateActiveWorkout]);
+    }, [showAlert, mutateActiveWorkout]);
 
     const startFreeWorkout = useCallback(async () => {
         const currentLocal = useAppStore.getState().localWorkout;
@@ -204,5 +201,5 @@ export function useWorkoutStart({
         }
     }, [setSyncedLocalWorkout, showAlert]);
 
-    return { selectedRoutine, setSelectedRoutine, startWorkout, startFreeWorkout, confirmWorkoutStart };
+    return { startWorkout, startFreeWorkout, confirmWorkoutStart };
 }

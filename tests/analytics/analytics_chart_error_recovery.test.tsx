@@ -18,18 +18,13 @@ vi.mock('../../src/hooks/useAnalyticsWorker', () => ({
 }));
 
 const validWeeklyResult = {
-  points: generateWeekIntervals(8, '2026-11-07').map(({ weekIndex, weekStart, weekEnd, label }, index) => ({
-    weekIndex, weekStart, weekEnd, label,
+  points: generateWeekIntervals(8, '2026-11-07').map(({ weekStart, weekEnd, label }, index) => ({
+    weekStart, weekEnd, label,
     volumeKg: index === 7 ? 1200 : 0,
-    volumeTon: index === 7 ? 1.2 : 0,
     workoutCount: index === 7 ? 1 : 0,
-    sessionIds: index === 7 ? ['workout-a'] : [],
   })),
   stats: {
-    hasData: true, totalVolumeKg: 1200, avgWeeklyVolumeKg: 150,
-    currentWeekVolumeKg: 1200, previousWeekVolumeKg: 0,
-    percentageChange: null, peakWeekVolumeKg: 1200,
-    activeWeeksCount: 1, totalWorkouts: 1,
+    hasData: true, avgWeeklyVolumeKg: 150, currentWeekVolumeKg: 1200, percentageChange: null,
   },
 } satisfies ReturnType<typeof computeWeeklyVolumeSeries>;
 
@@ -37,19 +32,19 @@ const volumes = [0, 0, 0, 0, 0, 1200, 1600, 2000];
 const calories = [0, 0, 0, 0, 0, 1900, 2100, 2100];
 const insight = 'Associazione positiva forte osservata nelle settimane disponibili. Non indica un rapporto di causa-effetto.';
 const validCorrelationResult = {
-  points: generateWeekIntervals(8, '2026-11-07').map(({ weekIndex, weekStart, weekEnd, label }, index) => {
+  points: generateWeekIntervals(8, '2026-11-07').map(({ weekStart, weekEnd, label }, index) => {
     const volumeKg = volumes[index] ?? 0;
     const avgDailyKcal = calories[index] ?? 0;
     return {
-      weekIndex, weekStart, weekEnd, label,
-      volumeKg, volumeTon: volumeKg / 1000, avgDailyKcal,
+      weekStart, weekEnd, label,
+      volumeKg, avgDailyKcal,
       loggedNutritionDays: avgDailyKcal > 0 ? 1 : 0,
       workoutCount: volumeKg > 0 ? 1 : 0,
     };
   }),
   stats: {
     hasData: true, correlationCoefficient: 0.87, correlationInsight: insight,
-    avgWeeklyVolumeKg: 600, avgDailyKcal: 2033, validDataPointsCount: 3,
+    validDataPointsCount: 3,
   },
 } satisfies ReturnType<typeof computeVolumeCaloriesCorrelation>;
 
