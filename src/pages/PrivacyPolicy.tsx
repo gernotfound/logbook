@@ -18,7 +18,7 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
               Informativa sulla privacy
             </h2>
             <p style={{ margin: '4px 0 0', fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-              Versione 2.5.0 · In vigore dal 24 dicembre 2026 · Revisione 3 del 28 dicembre 2026
+              Versione 2.5.0 · In vigore dal 24 dicembre 2026 · Revisione 4 del 28 dicembre 2026
             </p>
           </div>
           <button
@@ -91,7 +91,7 @@ export const PrivacyPolicy: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             <li><strong>__Host-logbook_delete_oauth</strong>: protezione della verifica di identità per la cancellazione dell'account, 5 minuti.</li>
             <li><strong>__Host-logbook_delete_receipt</strong>: consultazione dello stato della cancellazione, 45 giorni.</li>
             <li><strong>__Host-logbook_invite</strong>: contiene il codice invito inserito, per completare la creazione dell'account, 7 giorni.</li>
-            <li><strong>cf_clearance</strong>: impostato da Cloudflare dopo una verifica superata, per non ripeterla a ogni richiesta. La verifica vale di norma 30 minuti, fino a un'ora in più per le richieste inviate dall'app già aperta; poi può esserne necessaria una nuova.</li>
+            <li><strong>cf_clearance</strong>: impostato da Cloudflare dopo una verifica superata, per non ripeterla a ogni richiesta. La verifica vale di norma 4 ore, fino a un'ora in più per le richieste inviate dall'app già aperta; poi può esserne necessaria una nuova.</li>
             </ul>
             <p>IndexedDB, localStorage, sessionStorage e la cache della PWA sono utilizzati per archivi e bozze locali, preferenze, sicurezza e funzionamento dell'applicazione. I dati possono restare sul dispositivo fino all'eliminazione nell'app o nel browser, salvo scadenze specifiche. Rimuovere o bloccare questi strumenti può impedire il funzionamento del servizio o causare la perdita dei dati locali.</p>
             <p>Le pagine di autenticazione esterne possono utilizzare propri cookie. Per informazioni consulta le informative dei rispettivi fornitori: <a href="https://kinde.com/privacy-policy/">Kinde</a> e <a href="https://policies.google.com/privacy?hl=it">Google</a>.</p>
