@@ -20,8 +20,11 @@ describe('public TheLogBook branding', () => {
       .toBe('TheLogBook');
     expect(document.querySelector('meta[name="twitter:title"]')?.getAttribute('content'))
       .toBe('TheLogBook');
-    expect(document.querySelector('meta[name="description"]')?.getAttribute('content'))
-      .toContain('TheLogBook');
+    // Frase approvata dal PO: il nome non si ripete perché le anteprime dei link lo mostrano già nel titolo.
+    for (const selector of ['meta[name="description"]', 'meta[property="og:description"]', 'meta[name="twitter:description"]']) {
+      expect(document.querySelector(selector)?.getAttribute('content'), selector)
+        .toBe('Registra allenamenti, pasti e misure in un unico diario e segui i tuoi progressi.');
+    }
     expect(document.querySelector('link[rel="icon"][type="image/svg+xml"]')?.getAttribute('href'))
       .toMatch(/^%BASE_URL%icon\.svg\?v=[\w-]+$/);
   });
