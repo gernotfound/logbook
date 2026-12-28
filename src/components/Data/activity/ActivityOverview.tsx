@@ -44,7 +44,7 @@ export function ActivityOverview({ currentWeek: week, trainingActivityContext }:
                         <p>Co-visualizzazione descrittiva delle ultime 8 settimane. Passi, cardio e allenamento non vengono convertiti in un unico punteggio di fatica.</p>
                     </div>
                 </div>
-                <div style={{ overflowX: 'auto' }}>
+                <div role="region" aria-labelledby={title + '-context'} tabIndex={0} style={{ overflowX: 'auto' }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '560px', fontSize: 'var(--font-size-meta)' }}>
                         <thead>
                             <tr>

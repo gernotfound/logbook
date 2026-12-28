@@ -309,6 +309,16 @@ describe('public Kinde identity-only entry boundary', () => {
         expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
     });
 
+    it('says that the network is missing, without naming the provider, and still offers guest mode', async () => {
+        vi.spyOn(document, 'cookie', 'get').mockReturnValue('');
+        vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+        vi.mocked(readKindeCandidateIdentity).mockRejectedValue(new TypeError('Failed to fetch'));
+        render(<KindeAccountEntry onLocalGuest={vi.fn(async () => {})} />);
+        expect(await screen.findByText(/Manca la connessione/)).toBeDefined();
+        expect(screen.getByRole('button', { name: /Continua senza account/ })).toBeDefined();
+        expect(screen.getByRole('main').textContent).not.toMatch(/Kinde|Impossibile verificare/i);
+    });
+
     it('does not offer guest mode if an unavailable identity check still has a session witness', async () => {
         vi.mocked(readKindeCandidateIdentity).mockRejectedValue(new Error('503'));
         render(<KindeAccountEntry identityOnly onLocalGuest={vi.fn()} />);

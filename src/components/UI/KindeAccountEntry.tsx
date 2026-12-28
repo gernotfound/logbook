@@ -8,6 +8,7 @@ import { TermsAndConditions } from '../../pages/TermsAndConditions';
 import { useSharedKindeAccountSession } from '../../contexts/auth/kindeAccountSessionContext';
 import { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateBackupPanel } from './KindeCandidateBackupPanel';
+import { useOnline } from '../../hooks/useOnline';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { KindeInitialConsentForm } from './KindeInitialConsentForm';
 import { readBrowserValueStrict } from '../../lib/sync/browserStorage';
@@ -120,6 +121,7 @@ function KindeAccountEntryView({
 }: Pick<EntryProps, 'identityOnly' | 'candidateMode' | 'candidateActivityEnabled' | 'candidateLifecycleEnabled' | 'autoOpenDiary' | 'startupTab' | 'onStartupTabConsumed' | 'onLocalGuest'> & { session: Session }) {
     const { view, busy, retry, signIn, enterGuest, acceptConsent, logout } = session;
     const { phase } = view;
+    const online = useOnline();
     const [inviteRefusal] = useState(readInviteRefusal);
     const [invited, setInvited] = useState(() => inviteRefusal === null && hasEnteredInvite());
     useEffect(() => { if (inviteRefusal !== null) consumeInviteRefusal(); }, [inviteRefusal]);
@@ -353,7 +355,9 @@ function KindeAccountEntryView({
                 && phase !== 'guest-blocked' && (
                     <p role="status">{phase === 'unavailable' && view.rateLimited
                         ? 'Troppe verifiche della sessione in poco tempo. Attendi circa un minuto, poi riprova.'
-                        : showFitnessEntry ? 'Identità e consenso verificati.' : copy[phase]}</p>
+                        : phase === 'unavailable' && !online
+                            ? 'Manca la connessione: l’account non è raggiungibile. Riprova quando torna la rete.'
+                            : showFitnessEntry ? 'Identità e consenso verificati.' : copy[phase]}</p>
                 )}
             {candidateEnabled && phase === 'consent-confirmed' && 'principal' in view && (
                 <div key={String(view.generation) + ':' + view.principal.uid + ':'
@@ -430,7 +434,7 @@ function KindeAccountEntryView({
                                 <span>Continua senza account</span>
                                 <span className="auth-guest-action__detail">I dati saranno salvati solo sul dispositivo.</span>
                             </button>
-                            <p>Modalità locale anche offline: nessun account Kinde o accesso cloud è stato verificato.</p>
+                            <p>Funziona anche senza rete e non apre nessun account.</p>
                         </>
                     )}
                 </>

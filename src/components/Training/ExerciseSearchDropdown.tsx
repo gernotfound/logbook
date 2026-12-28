@@ -137,9 +137,9 @@ export const ExerciseSearchDropdown: React.FC<ExerciseSearchDropdownProps> = ({
                     type="text"
                     role="combobox"
                     aria-label={inputId ? undefined : 'Cerca esercizio'}
-                    aria-expanded={isOpen}
+                    aria-expanded={isOpen && filteredExercises.length > 0}
                     aria-autocomplete="list"
-                    aria-controls={isOpen ? listboxId : undefined}
+                    aria-controls={isOpen && filteredExercises.length > 0 ? listboxId : undefined}
                     aria-activedescendant={isOpen && highlightedIndex >= 0 && highlightedIndex < filteredExercises.length ? `${listboxId}-option-${highlightedIndex}` : undefined}
                     value={searchTerm}
                     placeholder={placeholder}
@@ -212,7 +212,8 @@ export const ExerciseSearchDropdown: React.FC<ExerciseSearchDropdownProps> = ({
                     ref={dropdownRef}
                     className="floating-panel"
                     id={listboxId}
-                    role="listbox"
+                    // A listbox without options is invalid: the empty notice is a status.
+                    role={filteredExercises.length > 0 ? 'listbox' : 'status'}
                     onScroll={event => {
                         const list = event.currentTarget;
                         if (filteredExercises.length > renderedCount

@@ -38,6 +38,9 @@ test('representative guest surfaces have no serious automated accessibility viol
   await page.getByRole('button', { name: 'Dati e statistiche', exact: true }).click();
   await expect(page.locator('#view-data')).toBeVisible();
   blocking.push(...await collectBlockingAccessibilityViolations(page, 'data'));
+  await page.getByRole('tab', { name: 'Attività', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Contesto attività + allenamento' })).toBeVisible();
+  blocking.push(...await collectBlockingAccessibilityViolations(page, 'data-activity'));
 
   await page.getByRole('button', { name: 'Allenamento', exact: true }).click();
   await page.getByRole('tab', { name: 'Schede', exact: true }).click();

@@ -27,11 +27,15 @@ describe('exercise search', () => {
     });
 
     it('filters while typing and says when nothing matches', () => {
-        const { search } = show();
+        const { input, search } = show();
         search('squat');
         expect(options()).toEqual([expect.stringContaining('Squat con Bilanciere')]);
+        expect(input.getAttribute('aria-expanded')).toBe('true');
         search('zzzzzz');
-        expect(screen.getByText(/Nessun esercizio trovato/)).toBeDefined();
+        expect(screen.getByRole('status').textContent).toContain('Nessun esercizio trovato');
+        expect(screen.queryByRole('listbox')).toBeNull();
+        expect(input.getAttribute('aria-expanded')).toBe('false');
+        expect(input.hasAttribute('aria-controls')).toBe(false);
     });
 
     it('chooses one exercise, then starts again from an empty search', () => {
