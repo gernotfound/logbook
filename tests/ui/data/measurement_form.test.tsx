@@ -11,7 +11,7 @@ import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { emptyUserData, idbStore } from '../../setup';
 
 const form = (props: Partial<ComponentProps<typeof DataMeasurements>> = {}) => <DataMeasurements
-    profile={{ gender: 'M' }} editingDate={null} measureTime="08:00" setMeasureTime={vi.fn()} weight="75.5" setWeight={vi.fn()}
+    profile={{ gender: 'M' }} editingDate={null} measureTime="08:00" setMeasureTime={vi.fn()} weight="75.5" setWeight={vi.fn()} bf="" setBf={vi.fn()}
     waist="82" setWaist={vi.fn()} neck="" setNeck={vi.fn()} hip="" setHip={vi.fn()} chest="" setChest={vi.fn()}
     shoulders="" setShoulders={vi.fn()} biceps="" setBiceps={vi.fn()} thighs="" setThighs={vi.fn()} calves="" setCalves={vi.fn()}
     handleCancelEdit={vi.fn()} calculateAndSave={vi.fn()} {...props} />;

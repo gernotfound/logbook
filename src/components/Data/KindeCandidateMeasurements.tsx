@@ -8,6 +8,7 @@ import type { KindeMeasurementDraft, KindeMeasurementValues } from '../../lib/au
 import { useLocalToday } from '../../hooks/useLocalToday';
 import { hasMeasurementData } from '../../lib/nutrition/measurementPresence';
 import { bodyMeasurementMessage, prepareBodyMeasurements } from '../../lib/nutrition/measurementInput';
+import { prepareBodyFat } from '../../lib/nutrition/bodyFatInput';
 import { useDialogStore } from '../../store/useDialogStore';
 import { formatItalianDate } from '../../lib/utils/date';
 import type { UserProfile } from '../../types';
@@ -15,7 +16,8 @@ import DataMeasurements from './DataMeasurements';
 import { MeasurementValues } from './MeasurementValues';
 import { KindeCandidateMeasurementHistory } from './KindeCandidateMeasurementHistory';
 import './data.css';
-import { DRAFT_NOT_ONLINE } from '../../lib/userMessage';
+import { leaveAccountEditor } from './leaveAccountEditor';
+import { DRAFT_NOT_ONLINE, INPUT_NOT_STORED } from '../../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type ActiveEditor = { draft: KindeMeasurementDraft; isCurrent: () => boolean; fromHistory: boolean };
@@ -34,9 +36,6 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
     const busy = useRef(false);
     const blocked = useRef(false);
     const [blockedUi, setBlockedUi] = useState(false);
-    const [failed, setFailed] = useState(false);
-    const [working, setWorking] = useState(false);
-    const showConfirm = useDialogStore(state => state.showConfirm);
     const showAlert = useDialogStore(state => state.showAlert);
 
     const update = (patch: Partial<KindeMeasurementValues>) => {
@@ -51,29 +50,12 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
         } catch {
             blocked.current = true;
             setBlockedUi(true);
-            setFailed(true);
         }
     };
-    const close = () => {
+    const leave = (keep = false) => {
         if (busy.current) return;
-        draft.close();
+        leaveAccountEditor(editor, keep);
         onClose();
-    };
-    const discard = async () => {
-        if (busy.current || !isCurrent()) return;
-        busy.current = true;
-        setWorking(true);
-        try {
-            if (!(await showConfirm('Eliminare la bozza di misurazione da questo dispositivo?'))
-                || !isCurrent()) return;
-            draft.discard();
-            onClose();
-        } catch {
-            if (isCurrent()) setFailed(true);
-        } finally {
-            busy.current = false;
-            setWorking(false);
-        }
     };
     const save = async (event?: { preventDefault(): void }, calculateBf = false) => {
         event?.preventDefault();
@@ -85,8 +67,12 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
             await showAlert(bodyMeasurementMessage(prepared.reason));
             return false;
         }
+        const bodyFat = prepareBodyFat({ calculateBf, manualBf: latest.current.bf, measures: prepared.values, profile });
+        if (!bodyFat.ok) {
+            await showAlert(bodyFat.message);
+            return false;
+        }
         busy.current = true;
-        setWorking(true);
         try {
             await realm.saveMeasurementDraft(draft);
             onClose();
@@ -96,18 +82,11 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
             return false;
         } finally {
             busy.current = false;
-            setWorking(false);
         }
     };
 
     return (
-        <section aria-label="Bozza misurazione account">
-            <p>Bozza del {formatItalianDate(date)}. Se chiudi, quello che hai scritto resta solo su questo dispositivo finché non lo salvi.</p>
-            <div className="data-action-row">
-                <button type="button" className="btn" disabled={working} onClick={close}>Chiudi e conserva bozza</button>
-                <button type="button" className="btn btn-danger" disabled={working}
-                    onClick={() => { void discard(); }}>Elimina bozza</button>
-            </div>
+        <section aria-label="Modulo misurazione account">
             {!blockedUi && (
                 <DataMeasurements
                     profile={profile}
@@ -116,6 +95,7 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
                     editingDate={editor.fromHistory ? date : null}
                     measureTime={values.measureTime} setMeasureTime={measureTime => update({ measureTime })}
                     weight={values.weight} setWeight={weight => update({ weight })}
+                    bf={values.bf} setBf={bf => update({ bf })}
                     waist={values.waist} setWaist={waist => update({ waist })}
                     neck={values.neck} setNeck={neck => update({ neck })}
                     hip={values.hip} setHip={hip => update({ hip })}
@@ -126,12 +106,17 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
                     calves={values.calves} setCalves={calves => update({ calves })}
                     calculateBfChoice={values.calculateBf}
                     onCalculateBfChoiceChange={calculateBf => update({ calculateBf })}
-                    handleCancelEdit={() => { void discard(); }}
+                    cancellable handleCancelEdit={() => leave()}
                     calculateAndSave={save}
                     onOpenBiometry={onOpenBiometry}
                 />
             )}
-            {failed && <p role="alert">L’ultima modifica non è stata salvata. È rimasta la bozza di prima: chiudi e riapri la misurazione per riprovare.</p>}
+            {blockedUi && <>
+                <p role="alert">{INPUT_NOT_STORED}</p>
+                <div className="data-action-row">
+                    <button type="button" className="btn" onClick={() => leave(true)}>Chiudi</button>
+                </div>
+            </>}
         </section>
     );
 }
@@ -171,7 +156,7 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, isActi
             if (!witness.isCurrent()) { draft.close(); return; }
             setEditor({ draft, isCurrent: witness.isCurrent, fromHistory: fromHistory && draft.initial.date === requestedDate });
         } catch {
-            if (witness.isCurrent()) await showAlert('Non è stato possibile aprire la misurazione. Potresti avere già una bozza aperta in un’altra scheda. Riapri TheLogBook e riprova.');
+            if (witness.isCurrent()) await showAlert('Non è stato possibile aprire la misurazione. Potrebbe essere già aperta in un’altra scheda. Riapri TheLogBook e riprova.');
         } finally {
             opening.current = false;
             setIsOpening(false);
@@ -198,8 +183,7 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, isActi
                 {editor ? (
                     <>
                         {editor.draft.initial.date !== date && (
-                            <p role="status">È aperta la bozza del {formatItalianDate(editor.draft.initial.date)}, non del {formatItalianDate(date)}.
-                                Chiudila o completa il salvataggio prima di modificare un’altra data.</p>
+                            <p role="status">Avevi lasciato a metà la misurazione del {formatItalianDate(editor.draft.initial.date)}. Salvala o annullala per passare al {formatItalianDate(date)}.</p>
                         )}
                         <MeasurementDraftEditor key={editor.draft.initial.date} editor={editor}
                             profile={ready.snapshot.data.profile ?? {}} realm={realm}
@@ -222,12 +206,12 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, isActi
                             <span className="data-icon-tile" aria-hidden="true"><Ruler size={20} /></span>
                         </div>
                         {recorded && <div className="data-detail-grid"><MeasurementValues day={recorded} /></div>}
-                        {hasDraft && <p>Hai una bozza non ancora salvata.</p>}
+                        {hasDraft && <p className="data-unsaved-note">Hai lasciato a metà una misurazione: non è ancora salvata.</p>}
                         <div className="data-action-row">
                             <button type="button" className="btn btn-primary" disabled={isOpening}
                                 onClick={() => { void open(date); }}>
                                 {(recorded || hasDraft) && <Pencil size={16} aria-hidden="true" />}
-                                {hasDraft ? 'Riprendi bozza' : recorded ? 'Modifica' : 'Inserisci misurazione'}
+                                {hasDraft ? 'Riprendi' : recorded ? 'Modifica' : 'Inserisci misurazione'}
                             </button>
                         </div>
                     </div>

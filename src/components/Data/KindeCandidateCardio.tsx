@@ -8,7 +8,8 @@ import { EMPTY_CARDIO_DRAFT, prepareCardioSessionFields } from '../../lib/activi
 import type { KindeCardioDraft } from '../../lib/auth/kindeCandidateCardioDraft';
 import { useDialogStore } from '../../store/useDialogStore';
 import type { CardioSession } from '../../types';
-import { DRAFT_NOT_ONLINE, DRAFT_NOT_DELETED } from '../../lib/userMessage';
+import { leaveAccountEditor } from './leaveAccountEditor';
+import { DRAFT_NOT_ONLINE, INPUT_NOT_STORED } from '../../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type Editor = { draft: KindeCardioDraft; isCurrent: () => boolean };
@@ -29,7 +30,7 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
     const displayed = [...(sessions ?? [])].sort((a, b) =>
         (a.startedAt ?? Number.MAX_SAFE_INTEGER) - (b.startedAt ?? Number.MAX_SAFE_INTEGER) || a.id.localeCompare(b.id));
 
-    const status = blocked ? 'L’ultima modifica non è stata salvata. È rimasta la bozza di prima: chiudi e riapri il giorno per riprovare.' : null;
+    const status = blocked ? INPUT_NOT_STORED : null;
 
     const open = async (id: string | null) => {
         const witness = realm.captureEditWitness();
@@ -45,7 +46,7 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
             setBlocked(false);
             opened = true;
         } catch (reason) {
-            if (!(reason instanceof KindeDraftDiscarded) && witness.isCurrent()) await showAlert('Non è stato possibile aprire la sessione. Potresti avere già una bozza per quel giorno: premi «Aggiungi cardio» per ritrovarla.');
+            if (!(reason instanceof KindeDraftDiscarded) && witness.isCurrent()) await showAlert('Non è stato possibile aprire la sessione. Potresti averne già una lasciata a metà per quel giorno: premi «Aggiungi cardio» per ritrovarla.');
         } finally {
             setOpening(false);
             if (!opened) access.release();
@@ -61,20 +62,13 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
         } catch { setBlocked(true); }
     };
     const close = () => {
-        editor?.draft.close();
         setEditor(null);
         access.release();
         return true;
     };
-    const discard = async () => {
-        if (!editor?.isCurrent()) return;
-        try {
-            if (!(await showConfirm('Eliminare la bozza cardio da questo dispositivo?')) || !editor.isCurrent()) return;
-            editor.draft.discard();
-            close();
-        } catch {
-            if (editor.isCurrent()) await showAlert(DRAFT_NOT_DELETED);
-        }
+    const cancel = () => {
+        if (editor) leaveAccountEditor(editor, blocked);
+        return close();
     };
     const save = async () => {
         if (!editor?.isCurrent() || status) return false;
@@ -82,6 +76,7 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
         if (!prepared.ok) { await showAlert(prepared.message); return false; }
         try {
             await realm.saveCardioDraft(editor.draft);
+            editor.draft.close();
             return close();
         } catch {
             if (editor.isCurrent()) await showAlert(DRAFT_NOT_ONLINE);
@@ -102,7 +97,7 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
         } finally { access.release(); }
     };
 
-    return <ActivityCardioSection disabled={access.disabled || opening} accountDraft={{ status, discard }} activity={{
+    return <ActivityCardioSection disabled={access.disabled || opening} accountDraft={{ status }} activity={{
         cardioForm: values,
         cardioSessions: displayed,
         editingCardioId: editor ? editor.draft.initial.sessionId ?? '/new' : null,
@@ -111,7 +106,7 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
         editCardio: id => { void open(id); },
         deleteCardio: remove,
         setCardioField,
-        cancelCardio: close,
+        cancelCardio: cancel,
         saveCardio: save,
     }} />;
 }

@@ -237,8 +237,3 @@
     gap: .65rem;
 }
 
-/* Con una bozza dell'account i tasti sono tre: quello che resta solo prende la riga. */
-:is(#view-data, .kinde-candidate-activity) .activity-editor-actions > .activity-action:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-}
-

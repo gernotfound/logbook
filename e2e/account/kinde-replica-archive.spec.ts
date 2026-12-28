@@ -75,7 +75,7 @@ test('edits a Kinde measurement from history without replacing a draft for anoth
         await history.getByRole('button', { name: 'Apri dettaglio del 18/10/2026' }).click();
         await history.getByRole('dialog', { name: 'Dettaglio dati' }).getByRole('button', { name: 'Modifica', exact: true }).click();
         await expect(tabs.getByRole('tab', { name: 'Misurazioni' })).toHaveAttribute('aria-selected', 'true');
-        await expect(measurements.getByText(/^Bozza del 18\/10\/2026\./)).toBeVisible();
+        await expect(measurements.getByLabel('Data della misurazione')).toHaveValue(dates[1]);
         const weight = measurements.getByLabel(/^Peso/);
         await expect(weight).toHaveValue('78');
         await weight.fill('79');
@@ -87,18 +87,12 @@ test('edits a Kinde measurement from history without replacing a draft for anoth
         await history.getByRole('button', { name: /17 ottobre 2026, 1 rilevazione/i }).click();
         await history.getByRole('button', { name: 'Opzioni' }).click();
         await history.getByRole('menuitem', { name: 'Modifica misurazione' }).click();
-        await expect(measurements.getByText(/È aperta la bozza del 18\/10\/2026, non del 17\/10\/2026/)).toBeVisible();
+        await expect(measurements.getByText(/lasciato a metà la misurazione del 18\/10\/2026.*passare al 17\/10\/2026/)).toBeVisible();
         await expect(weight).toHaveValue('79');
         await tabs.getByRole('tab', { name: 'Sonno' }).click();
         await expect(first.getByRole('region', { name: 'Sonno account' }).getByLabel('Data della notte')).toHaveValue(dates[0]);
         await tabs.getByRole('tab', { name: 'Misurazioni' }).click();
 
-        await measurements.getByRole('button', { name: 'Chiudi e conserva bozza' }).click();
-        await expect(measurements.getByLabel('Data della misurazione')).toHaveValue(dates[0]);
-        await expect(measurements.getByText('77,5 kg', { exact: true })).toBeVisible();
-        await measurements.getByRole('button', { name: 'Riprendi bozza' }).click();
-        await expect(measurements.getByText(/^Bozza del 18\/10\/2026\./)).toBeVisible();
-        await expect(weight).toHaveValue('79');
         expect(receipts()).toBe(before);
         expect(firstCommitStatuses).toEqual([]);
 
@@ -119,7 +113,6 @@ test('edits a Kinde measurement from history without replacing a draft for anoth
         await expect(weight).toHaveValue('79');
         await weight.fill('80');
         await measurements.getByRole('button', { name: 'Annulla', exact: true }).click();
-        await first.getByRole('alertdialog', { name: 'Conferma' }).getByRole('button', { name: 'Conferma' }).click();
         await expect(tabs.getByRole('tab', { name: 'Storico' })).toHaveAttribute('aria-selected', 'true');
         expect(receipts()).toBe(before + 1);
         await history.getByRole('button', { name: 'Apri dettaglio del 18/10/2026' }).click();

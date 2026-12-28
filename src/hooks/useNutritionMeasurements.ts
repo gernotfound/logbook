@@ -6,10 +6,10 @@ import { captureSession, isCurrentSession } from '../lib/sync/session';
 import { useAppStore } from '../store/useAppStore';
 import { useDialogStore } from '../store/useDialogStore';
 import { formatItalianDate } from '../lib/utils/date';
-import { calculateBodyFatByMethod } from '../lib/calc/bodyFat';
+import { manualBodyFatText, prepareBodyFat } from '../lib/nutrition/bodyFatInput';
 import { hasMeasurementData } from '../lib/nutrition/measurementPresence';
 import { MEASUREMENT_CLEAR_PATCH, selectMeasurementHistory } from '../lib/nutrition/measurementHistory';
-import { bodyMeasurementMessage, parseHeightCm, prepareBodyMeasurements } from '../lib/nutrition/measurementInput';
+import { bodyMeasurementMessage, prepareBodyMeasurements } from '../lib/nutrition/measurementInput';
 import type { BodyFatProvenance, NutritionDay, UserProfile } from '../types';
 
 const EMPTY_NUTRITION: Record<string, NutritionDay> = {};
@@ -30,11 +30,11 @@ export function useNutritionMeasurements(selectedDate?: string, includeHistory =
     const targetDayData = nutrition[targetDateStr];
     const field = (name: keyof NutritionDay) => targetDayData?.[name]?.toString() ?? '';
     const draft = useDatedDraft('measurement', targetDateStr, {
-        weight: field('weight'), waist: field('waist'), neck: field('neck'), hip: field('hip'),
+        weight: field('weight'), bf: manualBodyFatText(targetDayData), waist: field('waist'), neck: field('neck'), hip: field('hip'),
         chest: field('chest'), shoulders: field('shoulders'), biceps: field('biceps'),
         thighs: field('thighs'), calves: field('calves'), measureTime: field('measurementTime') || defaultMeasureTime
     });
-    const { weight, waist, neck, hip, chest, shoulders, biceps, thighs, calves, measureTime } = draft.values;
+    const { weight, bf, waist, neck, hip, chest, shoulders, biceps, thighs, calves, measureTime } = draft.values;
     const hasExistingData = hasMeasurementData(targetDayData);
 
     const measurementsHistory = useMemo(() => {
@@ -90,58 +90,10 @@ export function useNutritionMeasurements(selectedDate?: string, includeHistory =
                 return false;
             }
             const measurements = prepared.values;
-            const height = parseHeightCm(profile.height);
-            let bf: number | null = null;
-            let bfProvenance: BodyFatProvenance | undefined;
-
-            const calculateUsNavy = async () => {
-                if (profile.gender !== 'M' && profile.gender !== 'F') {
-                    await showAlert('Imposta il sesso nella sezione Biometria per calcolare la massa grassa.');
-                    return false;
-                }
-                const female = profile.gender === 'F';
-                if (!waist || !neck || (female && !hip)) {
-                    await showAlert(female
-                        ? 'Per il calcolo US Navy inserisci vita, collo e fianchi.'
-                        : 'Per il calcolo US Navy inserisci vita e collo.');
-                    return false;
-                }
-                if (height === null) {
-                    await showAlert('Imposta la tua altezza nella sezione Biometria per calcolare la massa grassa.');
-                    return false;
-                }
-
-                const calculatedBf = calculateBodyFatByMethod(female ? 'navy_female' : 'navy_male', {
-                    gender: profile.gender || 'M',
-                    height,
-                    waist: measurements.waist,
-                    neck: measurements.neck,
-                    hip: female ? measurements.hip : undefined
-                });
-                if (calculatedBf === null || !Number.isFinite(calculatedBf)) {
-                    await showAlert(female
-                        ? 'Impossibile calcolare la massa grassa. Verifica vita, collo e fianchi.'
-                        : 'Impossibile calcolare la massa grassa. Verifica che la vita sia maggiore del collo.');
-                    return false;
-                }
-                const calculatedProvenance: BodyFatProvenance = {
-                    method: 'us_navy',
-                    inputs: {
-                        heightCm: height,
-                        waistCm: measurements.waist,
-                        neckCm: measurements.neck,
-                        ...(hip && female ? { hipCm: measurements.hip } : {}),
-                        gender: profile.gender || 'M',
-                    },
-                };
-                return { bf: calculatedBf, provenance: calculatedProvenance };
-            };
-
-            if (calculateBf) {
-                const calculation = await calculateUsNavy();
-                if (!calculation) return false;
-                bf = calculation.bf;
-                bfProvenance = calculation.provenance;
+            const bodyFat = prepareBodyFat({ calculateBf, manualBf: submitted.bf, measures: measurements, profile });
+            if (!bodyFat.ok) {
+                await showAlert(bodyFat.message);
+                return false;
             }
             const targetDate = targetDateStr;
             try {
@@ -160,8 +112,8 @@ export function useNutritionMeasurements(selectedDate?: string, includeHistory =
                         biceps: measurements.biceps,
                         thighs: measurements.thighs,
                         calves: measurements.calves,
-                        bf: bf !== null && !isNaN(bf) ? Math.round(bf * 10) / 10 : undefined,
-                        bfProvenance,
+                        bf: bodyFat.bf,
+                        bfProvenance: bodyFat.bfProvenance,
                         measurementTime: measureTime,
                     },
                 });
@@ -184,6 +136,7 @@ export function useNutritionMeasurements(selectedDate?: string, includeHistory =
         bfProvenance: targetDayData?.bfProvenance as BodyFatProvenance | undefined,
         measureTime, setMeasureTime: (value: string) => draft.setField('measureTime', value),
         weight, setWeight: (value: string) => draft.setField('weight', value),
+        bf, setBf: (value: string) => draft.setField('bf', value),
         waist, setWaist: (value: string) => draft.setField('waist', value),
         neck, setNeck: (value: string) => draft.setField('neck', value),
         hip, setHip: (value: string) => draft.setField('hip', value),

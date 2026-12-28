@@ -123,11 +123,13 @@
 
 ## Dati
 
+Con l'account, ogni inserimento o modifica si abbandona con «Annulla»; se l'app si chiude a metà, si può riprendere da dove si era (PO 28/12/2026).
+
 ### Misurazioni
 
 - **Serve a:** registrare e vedere le misure del corpo di un giorno.
-- **Si può:** vedere peso e altre misure già registrate nel giorno scelto; inserire, correggere ed eliminare peso (da 20 a 500 kg), orario e circonferenze (da 5 a 300 cm); stimare la massa grassa con il metodo US Navy.
-- **Non deve:** rendere obbligatoria la stima della massa grassa o presentarla come una misura esatta.
+- **Si può:** vedere peso e altre misure già registrate nel giorno scelto; inserire, correggere ed eliminare peso (da 20 a 500 kg), orario e circonferenze (da 5 a 300 cm); indicare la massa grassa scrivendola a mano (da 2 a 75%, per esempio quella della bilancia) oppure calcolandola con il metodo US Navy (PO 28/12/2026).
+- **Non deve:** rendere obbligatoria la massa grassa o presentare la stima come una misura esatta.
 
 ### Sonno
 

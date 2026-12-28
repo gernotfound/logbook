@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Ruler, UserRound } from 'lucide-react';
 import { calculateBodyFatByMethod } from '../../lib/calc/bodyFat';
 import { parseHeightCm } from '../../lib/nutrition/measurementInput';
@@ -45,6 +46,8 @@ interface BodyFatMeasurementsProps {
     profile: Pick<UserProfile, 'gender'> & { height?: string | number };
     calculateBf: boolean;
     onCalculateBfChange: (enabled: boolean) => void;
+    bf: string;
+    setBf: (value: string) => void;
     waist: string;
     setWaist: (value: string) => void;
     neck: string;
@@ -56,8 +59,9 @@ interface BodyFatMeasurementsProps {
 
 export function BodyFatMeasurements({
     profile, calculateBf, onCalculateBfChange,
-    waist, setWaist, neck, setNeck, hip, setHip, onOpenBiometry,
+    bf, setBf, waist, setWaist, neck, setNeck, hip, setHip, onOpenBiometry,
 }: BodyFatMeasurementsProps) {
+    const methodName = useId();
     const isFemale = profile?.gender === 'F';
     const profileHeight = parseHeightCm(profile?.height);
     const profileComplete = Boolean(
@@ -93,15 +97,20 @@ export function BodyFatMeasurements({
             <fieldset className="data-bf-method">
                 <legend>Massa grassa (facoltativa)</legend>
                 <div className="data-method-switch">
-                    <label className={'data-method-option' + (calculateBf ? ' selected' : '')}>
-                        <input type="checkbox" checked={calculateBf}
-                            onChange={event => onCalculateBfChange(event.target.checked)} />
-                        <span className="data-method-dot" aria-hidden="true" />
-                        <span>
-                            <strong>Calcola la massa grassa</strong>
-                            <small>Stima opzionale con metodo US Navy</small>
-                        </span>
-                    </label>
+                    {([
+                        [false, 'Inserisci a mano', 'Per esempio il valore della bilancia'],
+                        [true, 'Calcola dalle misure', 'Stima US Navy con circonferenze e dati biometrici'],
+                    ] as const).map(([calculated, title, detail]) => (
+                        <label key={title} className={'data-method-option' + (calculateBf === calculated ? ' selected' : '')}>
+                            <input type="radio" name={methodName} checked={calculateBf === calculated}
+                                onChange={() => onCalculateBfChange(calculated)} />
+                            <span className="data-method-dot" aria-hidden="true" />
+                            <span>
+                                <strong>{title}</strong>
+                                <small>{detail}</small>
+                            </span>
+                        </label>
+                    ))}
                 </div>
             </fieldset>
 
@@ -124,6 +133,7 @@ export function BodyFatMeasurements({
                     </div>
                 )}
                 <div className="data-form-grid">
+                    {!calculateBf && <MeasurementField id="measure-bf" label="Percentuale di massa grassa" value={bf} unit="%" onChange={setBf} full />}
                     <MeasurementField id="measure-waist" label="Vita" value={waist} onChange={setWaist} />
                     <MeasurementField id="measure-neck" label="Collo" value={neck} onChange={setNeck} />
                     {isFemale && <MeasurementField id="measure-hip" label="Fianchi" value={hip} onChange={setHip} full />}

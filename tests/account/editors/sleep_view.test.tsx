@@ -21,10 +21,10 @@ describe('account sleep of the chosen night', () => {
         expect(screen.queryByText(/bozza|riprendi/i)).toBeNull();
     });
 
-    it('mentions a draft only when one is on the device', () => {
+    it('offers to resume only when one is on the device', () => {
         localStorage.setItem(protectedDeviceKey('draft_sleep', 'user:k_' + 'X'.repeat(43)), 'cifrata');
         show();
-        expect(screen.getByRole('button', { name: 'Riprendi bozza' })).toBeDefined();
+        expect(screen.getByRole('button', { name: 'Riprendi' })).toBeDefined();
         expect(screen.getByText('07:20')).toBeDefined();
     });
 });

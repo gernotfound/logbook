@@ -16,6 +16,8 @@ function measurementProps(overrides: Record<string, unknown> = {}) {
         setMeasureTime: vi.fn(),
         weight: '81.6',
         setWeight: vi.fn(),
+        bf: '',
+        setBf: vi.fn(),
         waist: '84.5',
         setWaist: vi.fn(),
         neck: '38',
@@ -40,20 +42,20 @@ function measurementProps(overrides: Record<string, unknown> = {}) {
 }
 
 describe('Data UI redesign', () => {
-    it('removes manual BF input and keeps circumference fields visible exactly once', () => {
+    it('offers typed or estimated BF, one at a time, and keeps circumference fields visible exactly once', () => {
         const { container } = render(<DataMeasurements {...measurementProps()} />);
-        const estimate = screen.getByRole('checkbox', { name: /Calcola la massa grassa/i }) as HTMLInputElement;
+        const estimate = screen.getByRole('radio', { name: /Calcola dalle misure/i }) as HTMLInputElement;
         expect(estimate.checked).toBe(false);
-        expect(container.querySelector('#measure-bf')).toBeNull();
-        expect(screen.queryByText('BF manuale')).toBeNull();
+        expect(container.querySelectorAll('#measure-bf')).toHaveLength(1);
         expect(container.querySelectorAll('#measure-waist')).toHaveLength(1);
         expect(container.querySelectorAll('#measure-neck')).toHaveLength(1);
         expect((container.querySelector('#measure-waist') as HTMLInputElement).value).toBe('84.5');
         fireEvent.click(estimate);
         expect(estimate.checked).toBe(true);
         expect(container.querySelector('.data-calculation-preview')).not.toBeNull();
+        expect(container.querySelector('#measure-bf')).toBeNull();
         expect(container.querySelectorAll('#measure-waist')).toHaveLength(1);
-        fireEvent.click(estimate);
+        fireEvent.click(screen.getByRole('radio', { name: /Inserisci a mano/i }));
         expect(estimate.checked).toBe(false);
         expect((container.querySelector('#measure-neck') as HTMLInputElement).value).toBe('38');
     });
@@ -62,7 +64,7 @@ describe('Data UI redesign', () => {
         const profile = { gender: 'M', height: '180' };
         const input = measurementProps({ profile, waist: '0x55', neck: '38' });
         const { rerender } = render(<DataMeasurements {...input} />);
-        fireEvent.click(screen.getByRole('checkbox', { name: /Calcola la massa grassa/i }));
+        fireEvent.click(screen.getByRole('radio', { name: /Calcola dalle misure/i }));
         expect(screen.getByText('Controlla le misure')).toBeDefined();
         expect(screen.queryByText(/Metodo US Navy · valore indicativo/)).toBeNull();
 
@@ -109,7 +111,7 @@ describe('Data UI redesign', () => {
         const { rerender, container } = render(<DataMeasurements {...measurementProps({
             profile, waist: '76', neck: '32', hip: '',
         })} />);
-        fireEvent.click(screen.getByRole('checkbox', { name: /Calcola la massa grassa/i }));
+        fireEvent.click(screen.getByRole('radio', { name: /Calcola dalle misure/i }));
         expect(screen.getByText('Inserisci le misure richieste')).toBeDefined();
         expect(screen.getByText('Servono vita, collo e fianchi.')).toBeDefined();
         expect(container.querySelectorAll('#measure-hip')).toHaveLength(1);
@@ -126,7 +128,7 @@ describe('Data UI redesign', () => {
 
     it('resets optional BF calculation on date or saved provenance change', () => {
         const { rerender } = render(<DataMeasurements {...measurementProps()} />);
-        const estimate = screen.getByRole('checkbox', { name: /Calcola la massa grassa/i }) as HTMLInputElement;
+        const estimate = screen.getByRole('radio', { name: /Calcola dalle misure/i }) as HTMLInputElement;
         fireEvent.click(estimate);
         expect(estimate.checked).toBe(true);
         rerender(<DataMeasurements {...measurementProps({ selectedDate: '2026-10-04', targetDateStr: '2026-10-04' })} />);
@@ -138,12 +140,26 @@ describe('Data UI redesign', () => {
         expect(estimate.checked).toBe(true);
     });
 
+    it('keeps a value typed over an estimate when the form is opened again', () => {
+        render(<DataMeasurements {...measurementProps({ bfProvenance: { method: 'us_navy' }, bf: '17' })} />);
+        expect(screen.getByLabelText<HTMLInputElement>(/^Percentuale di massa grassa/).value).toBe('17');
+    });
+
+    it('stays on the typed value when its text is emptied to be written again', () => {
+        const estimated = { bfProvenance: { method: 'us_navy' as const }, selectedDate: '2026-10-04', targetDateStr: '2026-10-04' };
+        const { rerender } = render(<DataMeasurements {...measurementProps()} />);
+        rerender(<DataMeasurements {...measurementProps({ ...estimated, bf: '17' })} />);
+        fireEvent.change(screen.getByLabelText(/^Percentuale di massa grassa/), { target: { value: '' } });
+        rerender(<DataMeasurements {...measurementProps({ ...estimated, bf: '' })} />);
+        expect(screen.getByLabelText<HTMLInputElement>(/^Percentuale di massa grassa/).value).toBe('');
+    });
+
     it('passes the opt-in flag to the actual save control', () => {
         const calculateAndSave = vi.fn().mockResolvedValue(true);
         render(<DataMeasurements {...measurementProps({ calculateAndSave })} />);
         fireEvent.click(screen.getByRole('button', { name: /Salva misurazione/i }));
         expect(calculateAndSave).toHaveBeenLastCalledWith(expect.anything(), false);
-        fireEvent.click(screen.getByRole('checkbox', { name: /Calcola la massa grassa/i }));
+        fireEvent.click(screen.getByRole('radio', { name: /Calcola dalle misure/i }));
         fireEvent.click(screen.getByRole('button', { name: /Salva misurazione/i }));
         expect(calculateAndSave).toHaveBeenLastCalledWith(expect.anything(), true);
     });

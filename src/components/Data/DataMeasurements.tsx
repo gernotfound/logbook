@@ -19,6 +19,8 @@ interface DataMeasurementsProps {
     setMeasureTime: (val: string) => void;
     weight: string;
     setWeight: (val: string) => void;
+    bf: string;
+    setBf: (val: string) => void;
     waist: string;
     setWaist: (val: string) => void;
     neck: string;
@@ -35,6 +37,8 @@ interface DataMeasurementsProps {
     setThighs: (val: string) => void;
     calves: string;
     setCalves: (val: string) => void;
+    /** The form was opened on request and can always be left without saving. */
+    cancellable?: boolean;
     handleCancelEdit: () => void;
     onDeleteMeasurement?: (date: string) => void | Promise<void>;
     calculateAndSave: (e?: { preventDefault(): void }, calculateBf?: boolean) => Promise<unknown>;
@@ -52,6 +56,7 @@ const DataMeasurements: React.FC<DataMeasurementsProps> = ({
     calculateBfChoice, onCalculateBfChoiceChange,
     measureTime, setMeasureTime,
     weight, setWeight,
+    bf, setBf,
     waist, setWaist,
     neck, setNeck,
     hip, setHip,
@@ -60,6 +65,7 @@ const DataMeasurements: React.FC<DataMeasurementsProps> = ({
     biceps, setBiceps,
     thighs, setThighs,
     calves, setCalves,
+    cancellable = false,
     handleCancelEdit,
     onDeleteMeasurement,
     calculateAndSave,
@@ -68,9 +74,10 @@ const DataMeasurements: React.FC<DataMeasurementsProps> = ({
     const activeDateStr = targetDateStr || selectedDate || editingDate || getLocalDateString();
     const todayStr = getLocalDateString();
     const isEditing = Boolean(editingDate || hasExistingData);
-    // The optional calculation follows the saved provenance for the selected day.
+    // The choice between typed and estimated follows the saved provenance for the selected day.
     const selectionKey = `${activeDateStr}:${bfProvenance?.method ?? 'none'}`;
-    const savedCalculation = bfProvenance?.method === 'us_navy';
+    // Text in the manual field of an estimated day is an unsaved choice to type the value.
+    const savedCalculation = bfProvenance?.method === 'us_navy' && bf === '';
     const [selection, setSelection] = useState(() => ({ key: selectionKey, enabled: savedCalculation }));
     const calculateBf = onCalculateBfChoiceChange
         ? (calculateBfChoice ?? savedCalculation)
@@ -146,6 +153,12 @@ const DataMeasurements: React.FC<DataMeasurementsProps> = ({
                         if (onCalculateBfChoiceChange) onCalculateBfChoiceChange(enabled);
                         else setSelection({ key: selectionKey, enabled });
                     }}
+                    bf={bf}
+                    setBf={value => {
+                        // Typing here is a choice: emptying the field must not bring the estimate back.
+                        if (!onCalculateBfChoiceChange) setSelection({ key: selectionKey, enabled: false });
+                        setBf(value);
+                    }}
                     waist={waist} setWaist={setWaist}
                     neck={neck} setNeck={setNeck}
                     hip={hip} setHip={setHip}
@@ -161,7 +174,7 @@ const DataMeasurements: React.FC<DataMeasurementsProps> = ({
                 />
 
                 <div className="data-action-row">
-                    {editingDate ? (
+                    {editingDate || cancellable ? (
                         <button type="button" className="btn" onClick={handleCancelEdit}>
                             Annulla
                         </button>

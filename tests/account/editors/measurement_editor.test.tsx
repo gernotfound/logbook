@@ -14,7 +14,7 @@ beforeEach(() => { dialog = dialogs(); });
 afterEach(cleanup);
 
 const emptyValues = {
-    measureTime: '', weight: '', waist: '', neck: '', hip: '', chest: '', shoulders: '',
+    measureTime: '', weight: '', bf: '', waist: '', neck: '', hip: '', chest: '', shoulders: '',
     biceps: '', thighs: '', calves: '', calculateBf: false,
 };
 
@@ -38,7 +38,7 @@ function renderTabs(realm: Realm, activeTab = 'measurements') {
 }
 async function openEditor() {
     fireEvent.click(button('Inserisci misurazione'));
-    await screen.findByRole('region', { name: 'Bozza misurazione account' });
+    await screen.findByRole('region', { name: 'Modulo misurazione account' });
 }
 const weight = () => screen.getByLabelText<HTMLInputElement>(/^Peso/);
 
@@ -51,12 +51,11 @@ describe('account measurement editor', () => {
         fireEvent.change(weight(), { target: { value: '80.5' } });
         expect(draft.write).toHaveBeenLastCalledWith(expect.objectContaining({ weight: '80.5' }));
         fireEvent.click(button(/^Salva/));
-        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Il salvataggio online non è confermato. Quello che hai scritto resta in una bozza su questo dispositivo: riprova.'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Il salvataggio online non è confermato. Quello che hai scritto resta su questo dispositivo: riprova.'));
         expect(weight().value).toBe('80.5');
         expect(draft.discard).not.toHaveBeenCalled();
-        await waitFor(() => expect(button('Elimina bozza').disabled).toBe(false));
         fireEvent.click(button(/^Salva/));
-        await waitFor(() => expect(screen.queryByRole('region', { name: 'Bozza misurazione account' })).toBeNull());
+        await waitFor(() => expect(screen.queryByRole('region', { name: 'Modulo misurazione account' })).toBeNull());
         expect(saveMeasurementDraft).toHaveBeenCalledTimes(2);
     });
 
@@ -90,6 +89,9 @@ describe('account measurement editor', () => {
         expect((await screen.findByRole('alert')).textContent).toContain('L’ultima modifica non è stata salvata');
         expect(screen.queryByLabelText(/^Peso/)).toBeNull();
         expect(saveMeasurementDraft).not.toHaveBeenCalled();
+        fireEvent.click(button('Chiudi'));
+        expect(draft.close).toHaveBeenCalledOnce();
+        expect(draft.discard).not.toHaveBeenCalled();
     });
 
     it('ignores typing and saving after the session ended', async () => {
@@ -113,36 +115,74 @@ describe('account measurement editor', () => {
         endSession();
         await act(async () => { opening.resolve(draft); });
         expect(draft.close).toHaveBeenCalledOnce();
-        expect(screen.queryByRole('region', { name: 'Bozza misurazione account' })).toBeNull();
+        expect(screen.queryByRole('region', { name: 'Modulo misurazione account' })).toBeNull();
     });
 
-    it('does not discard when the session ends during confirmation', async () => {
-        const { realm, draft, endSession } = fixture();
-        const answer = deferred<boolean>();
-        dialog.confirm.mockReturnValueOnce(answer.promise);
+    it('drops the input with one tap on «Annulla», without questions and without mentioning drafts', async () => {
+        const { realm, draft, saveMeasurementDraft } = fixture();
         renderTabs(realm);
         await openEditor();
-        fireEvent.click(button('Elimina bozza'));
-        endSession();
-        await act(async () => { answer.resolve(true); });
-        expect(draft.discard).not.toHaveBeenCalled();
+        expect(document.body.textContent).not.toMatch(/bozza/i);
+        fireEvent.change(weight(), { target: { value: '80.5' } });
+        fireEvent.click(button('Annulla'));
+        expect(draft.discard).toHaveBeenCalledOnce();
+        expect(dialog.confirm).not.toHaveBeenCalled();
+        expect(saveMeasurementDraft).not.toHaveBeenCalled();
+        expect(button('Inserisci misurazione')).toBeDefined();
     });
 
-    it('reports a failed discard and keeps the editor open', async () => {
+    it('leaves the form but keeps the device copy when the session has ended', async () => {
+        const { realm, draft, endSession } = fixture();
+        renderTabs(realm);
+        await openEditor();
+        endSession();
+        fireEvent.click(button('Annulla'));
+        expect(draft.discard).not.toHaveBeenCalled();
+        expect(draft.close).toHaveBeenCalledOnce();
+        expect(screen.queryByRole('region', { name: 'Modulo misurazione account' })).toBeNull();
+    });
+
+    it('says when the device refuses to drop the input, without trapping the person in the form', async () => {
         const { realm, draft } = fixture();
         draft.discard.mockImplementation(() => { throw new Error('locked'); });
         renderTabs(realm);
         await openEditor();
-        fireEvent.click(button('Elimina bozza'));
-        expect(await screen.findByRole('alert')).toBeDefined();
-        expect(screen.getByRole('region', { name: 'Bozza misurazione account' })).toBeDefined();
+        fireEvent.click(button('Annulla'));
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('L’annullamento non è riuscito: quello che hai scritto è ancora su questo dispositivo. Riprova.');
+        expect(draft.close).toHaveBeenCalledOnce();
+        expect(button('Inserisci misurazione')).toBeDefined();
+    });
+
+    it('stores a typed body fat and refuses an impossible one before sending', async () => {
+        const { realm, draft, saveMeasurementDraft } = fixture();
+        renderTabs(realm);
+        await openEditor();
+        const bodyFat = screen.getByLabelText(/^Percentuale di massa grassa/);
+        fireEvent.change(weight(), { target: { value: '80.5' } });
+        fireEvent.change(bodyFat, { target: { value: '184' } });
+        fireEvent.click(button(/^Salva/));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Inserisci una massa grassa valida. Valori ammessi: da 2 a 75%.'));
+        expect(saveMeasurementDraft).not.toHaveBeenCalled();
+        fireEvent.change(bodyFat, { target: { value: '18.4' } });
+        expect(draft.write).toHaveBeenLastCalledWith(expect.objectContaining({ bf: '18.4', calculateBf: false }));
+        fireEvent.click(button(/^Salva/));
+        await waitFor(() => expect(saveMeasurementDraft).toHaveBeenCalledOnce());
+    });
+
+    it('explains what the estimate still needs instead of blaming the connection', async () => {
+        const { realm, saveMeasurementDraft } = fixture({ values: { ...emptyValues, weight: '80', calculateBf: true } });
+        renderTabs(realm);
+        await openEditor();
+        fireEvent.click(button(/^Salva/));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Imposta il sesso nella sezione Biometria per calcolare la massa grassa.'));
+        expect(saveMeasurementDraft).not.toHaveBeenCalled();
     });
 
     it('names the day of a recovered draft instead of saving it under the selected day', async () => {
         const { realm } = fixture({ date: '2026-01-10' });
         renderTabs(realm);
         await openEditor();
-        expect(screen.getByText(/È aperta la bozza del 10\/01\/2026/)).toBeDefined();
+        expect(screen.getByText(/lasciato a metà la misurazione del 10\/01\/2026/)).toBeDefined();
         const date = screen.getByLabelText<HTMLInputElement>('Data della misurazione');
         expect(date.value).toBe('2026-01-10');
         expect(date.disabled).toBe(true);
@@ -173,7 +213,7 @@ describe('account measurement of the chosen day', () => {
         await waitFor(() => expect(openMeasurementDraft).toHaveBeenCalledExactlyOnceWith(today));
     });
 
-    it('mentions a draft only when this account has one on the device', () => {
+    it('offers to resume only when this account has one on the device', () => {
         const { realm } = fixture({}, { [today]: day });
         const key = protectedDeviceKey('draft_measurement', 'user:k_' + 'X'.repeat(43));
         localStorage.setItem(protectedDeviceKey('draft_measurement', 'user:k_' + 'Y'.repeat(43)), 'altrui');
@@ -182,7 +222,7 @@ describe('account measurement of the chosen day', () => {
         cleanup();
         localStorage.setItem(key, 'cifrata');
         renderTabs(realm);
-        expect(button('Riprendi bozza')).toBeDefined();
+        expect(button('Riprendi')).toBeDefined();
         expect(recorded().getByText('80,5 kg')).toBeDefined();
         localStorage.clear();
     });

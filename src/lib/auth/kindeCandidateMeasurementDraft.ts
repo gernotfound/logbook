@@ -1,15 +1,16 @@
-import { calculateBodyFatByMethod } from '../calc/bodyFat';
 import { getLocalDateString, parseDateInput } from '../utils/date';
 import { captureMeasurement } from '../nutrition/measurementHistory';
 import { hasMeasurementData } from '../nutrition/measurementPresence';
-import { bodyMeasurementMessage, parseHeightCm, prepareBodyMeasurements, type BodyMeasurementDraft } from '../nutrition/measurementInput';
+import { bodyMeasurementMessage, prepareBodyMeasurements, type BodyMeasurementDraft } from '../nutrition/measurementInput';
+import { manualBodyFatText, prepareBodyFat } from '../nutrition/bodyFatInput';
 import { z } from '../zod';
-import type { BodyFatProvenance, NutritionDay, UserProfile } from '../../types';
+import type { NutritionDay, UserProfile } from '../../types';
 import type { DomainOperation } from '../sync/domainOperations';
 import { KindeDraftConflictError, openKindeCatalogDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
 export type KindeMeasurementValues = BodyMeasurementDraft & {
     measureTime: string;
+    bf: string;
     calculateBf: boolean;
 };
 
@@ -18,6 +19,8 @@ const valueSchema = z.object({
     hip: z.string().max(80), chest: z.string().max(80), shoulders: z.string().max(80),
     biceps: z.string().max(80), thighs: z.string().max(80), calves: z.string().max(80),
     measureTime: z.string().max(16), calculateBf: z.boolean(),
+    // Absent in an entry left open before the field existed: it must still open.
+    bf: z.string().max(80).default(''),
 }).strict();
 
 const draftSchema = z.strictObject({
@@ -52,6 +55,7 @@ function initialValues(day?: NutritionDay): KindeMeasurementValues {
         chest: dayValue(day?.chest), shoulders: dayValue(day?.shoulders),
         biceps: dayValue(day?.biceps), thighs: dayValue(day?.thighs), calves: dayValue(day?.calves),
         measureTime: day?.measurementTime || new Date().toTimeString().slice(0, 5),
+        bf: manualBodyFatText(day),
         calculateBf: day?.bfProvenance?.method === 'us_navy',
     };
 }
@@ -65,37 +69,12 @@ function measurementPatch(values: KindeMeasurementValues, profile?: UserProfile)
         throw new Error('Orario della misurazione non valido.');
     }
     const measures = prepared.values;
-    let bf: number | undefined;
-    let bfProvenance: BodyFatProvenance | undefined;
-    if (values.calculateBf) {
-        const gender = profile?.gender;
-        const height = parseHeightCm(profile?.height);
-        if ((gender !== 'M' && gender !== 'F') || height === null) {
-            throw new Error('Imposta sesso e altezza nella sezione Biometria.');
-        }
-        if (!measures.waist || !measures.neck || (gender === 'F' && !measures.hip)) {
-            throw new Error('Inserisci le circonferenze richieste per il metodo US Navy.');
-        }
-        const result = calculateBodyFatByMethod(gender === 'F' ? 'navy_female' : 'navy_male', {
-            gender, height, waist: measures.waist, neck: measures.neck,
-            hip: gender === 'F' ? measures.hip : undefined,
-        });
-        if (result === null || !Number.isFinite(result)) {
-            throw new Error('Impossibile calcolare la massa grassa con le misure inserite.');
-        }
-        bf = Math.round(result * 10) / 10;
-        bfProvenance = {
-            method: 'us_navy',
-            inputs: {
-                heightCm: height, waistCm: measures.waist, neckCm: measures.neck,
-                ...(gender === 'F' ? { hipCm: measures.hip } : {}), gender,
-            },
-        };
-    }
+    const bodyFat = prepareBodyFat({ calculateBf: values.calculateBf, manualBf: values.bf, measures, profile });
+    if (!bodyFat.ok) throw new Error(bodyFat.message);
     return {
         ...measures,
         hip: profile?.gender === 'F' ? measures.hip : undefined,
-        bf, bfProvenance, measurementTime: values.measureTime,
+        bf: bodyFat.bf, bfProvenance: bodyFat.bfProvenance, measurementTime: values.measureTime,
     };
 }
 
@@ -127,7 +106,10 @@ export async function openKindeCandidateMeasurementDraft({
         const observed = observe(stored.date);
         const diverges = (record: RecordDraft) => (record.basis !== observed.basis || record.profileBasis !== observed.profileBasis);
         if (!stored.submitted && diverges(stored)) {
-            await device.discardConflict(observed);
+            // A new height or sex does not contradict what was typed: the form itself
+            // sends people to Biometria. The estimate is recomputed when saving.
+            const onlyProfile = stored.basis === observed.basis;
+            await device.discardConflict(onlyProfile ? { ...observed, values: stored.values } : observed, onlyProfile);
             stored = device.current();
         }
         const showCurrent = !stored.submitted && diverges(stored);

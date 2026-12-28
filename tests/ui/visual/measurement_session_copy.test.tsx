@@ -11,6 +11,8 @@ function measurementProps(): ComponentProps<typeof DataMeasurements> {
     setMeasureTime: vi.fn(),
     weight: '',
     setWeight: vi.fn(),
+    bf: '',
+    setBf: vi.fn(),
     waist: '',
     setWaist: vi.fn(),
     neck: '',

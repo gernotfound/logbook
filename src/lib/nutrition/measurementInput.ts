@@ -16,6 +16,7 @@ export function parseMeasurementNumber(value: unknown): number | null {
 export const HEIGHT_CM = { min: 50, max: 250 } as const;
 const WEIGHT_KG = { min: 20, max: 500 } as const;
 const CIRCUMFERENCE_CM = { min: 5, max: 300 } as const;
+const BODY_FAT_PERCENT = { min: 2, max: 75 } as const;
 
 const within = (value: number, range: { min: number; max: number }) => value >= range.min && value <= range.max;
 
@@ -57,6 +58,15 @@ function optionalCircumference(value: string): number | undefined | null {
     if (value === '') return undefined;
     const parsed = parseMeasurementNumber(value);
     return parsed !== null && within(parsed, CIRCUMFERENCE_CM) ? parsed : null;
+}
+
+export const BODY_FAT_MESSAGE = `Inserisci una massa grassa valida. Valori ammessi: da ${BODY_FAT_PERCENT.min} a ${BODY_FAT_PERCENT.max}%.`;
+
+/** The percentage read elsewhere, for example on a scale: empty means not recorded, null not acceptable. */
+export function parseManualBodyFat(value: string): number | undefined | null {
+    if (value === '') return undefined;
+    const parsed = parseMeasurementNumber(value);
+    return parsed !== null && within(parsed, BODY_FAT_PERCENT) ? parsed : null;
 }
 
 export function prepareBodyMeasurements(form: BodyMeasurementDraft): Preparation {

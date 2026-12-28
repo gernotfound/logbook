@@ -54,7 +54,7 @@
   - **Passi, sonno e misure**
     - Per i passi datati, il valore e la sua provenienza formano un gruppo.
     - Il sonno e le misure conservano la data della bozza originale e usano i valori della stessa data per la vista verificata.
-    - Per le misure anche il profilo usato dal calcolo resta parte della base.
+    - Per le misure anche il profilo usato dal calcolo resta parte della base. Se cambia soltanto il profilo, alla riapertura i valori scritti restano e adottano il profilo corrente; la stima si ricalcola al salvataggio.
     - Una bozza di passi mai inviata, quando il confronto conferma il conflitto, lascia visibili i passi correnti e viene scartata.
     - Un nuovo input usa la base corrente; un conflitto confermato non resta come evidenza di recupero né come bozza portabile.
   - **Alimenti, porzioni e integratori**

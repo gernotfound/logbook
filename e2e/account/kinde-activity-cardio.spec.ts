@@ -58,7 +58,6 @@ test('recovers cardio on the selected day and discards the draft of a session re
 
         await cardio.getByRole('button', { name: 'Modifica Camminata' }).click();
         await duration.fill('41');
-        await cardio.getByRole('button', { name: 'Chiudi e conserva bozza cardio' }).click();
         const removeFromSecond = await second.evaluate(async date => {
             const realm = window.kindeReplicaFixture!;
             const day = (await realm.refresh()).data.nutrition?.[date];

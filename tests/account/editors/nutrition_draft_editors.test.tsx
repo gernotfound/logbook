@@ -58,7 +58,7 @@ describe('account meal portion draft', () => {
         draft.write.mockImplementation(() => { throw new Error('quota'); });
         act(() => result.current.input!.write({ quantity: '150', meal: 'Pranzo' }));
         expect(result.current.input?.values.quantity).toBe('120');
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('L’ultima modifica non è stata salvata. È rimasta la bozza di prima: riprova.');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('L’ultima modifica non è stata salvata. Restano i valori di prima: riprova.');
     });
 
     it('does not send an unchanged or invalid portion', async () => {
@@ -289,7 +289,7 @@ describe('account custom food draft', () => {
         draft.write.mockImplementationOnce(() => { throw new Error('quota'); });
         act(() => result.current.setValues({ ...values, name: 'Perso' }));
         expect(result.current.values.name).toBe('Pane integrale');
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('L’ultima modifica non è stata salvata. È rimasta la bozza di prima: riprova.');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('L’ultima modifica non è stata salvata. Restano i valori di prima: riprova.');
     });
 
     it.each([
@@ -455,7 +455,7 @@ describe('account supplement drafts', () => {
         draft.writeIntake.mockImplementationOnce(() => { throw new Error('Spazio esaurito.'); });
         act(() => result.current.editor.changeQuickInput('s1', '4'));
         expect(result.current.editor.quickInputs.s1).toBe('3');
-        expect(dialog.alert).toHaveBeenLastCalledWith('L’ultima modifica non è stata salvata. È rimasta la bozza di prima: riprova.');
+        expect(dialog.alert).toHaveBeenLastCalledWith('L’ultima modifica non è stata salvata. Restano i valori di prima: riprova.');
         draft.ensureIntake.mockImplementationOnce(() => { throw new Error('Spazio esaurito.'); });
         await act(async () => { await result.current.editor.recordIntake(creatine); });
         expect(saveSupplementIntakeDraft).not.toHaveBeenCalled();

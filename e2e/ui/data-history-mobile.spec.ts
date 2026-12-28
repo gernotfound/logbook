@@ -15,7 +15,7 @@ test('history detail exposes scrollable geometry and a reachable close action on
   await page.getByRole('tab', { name: 'Misurazioni', exact: true }).click();
 
   await page.locator('#measure-weight').fill('81.4');
-  await expect(page.locator('#measure-bf')).toHaveCount(0);
+  await page.locator('#measure-bf').fill('18.4');
   await page.getByText('Altre misurazioni', { exact: true }).click();
   await page.locator('#measure-waist').fill('84.2');
   await page.locator('#measure-neck').fill('38');
@@ -36,7 +36,7 @@ test('history detail exposes scrollable geometry and a reachable close action on
   await expect(dialog).toBeVisible();
   await expect(scrollArea).toBeVisible();
   for (const [label, value] of [
-    ['Peso', '81,4 kg'], ['Vita', '84,2 cm'],
+    ['Peso', '81,4 kg'], ['BF · inserita a mano', '18,4%'], ['Vita', '84,2 cm'],
     ['Collo', '38 cm'], ['Torace', '101 cm'], ['Spalle', '118 cm'],
     ['Braccia', '37,5 cm'], ['Cosce', '59 cm'], ['Polpacci', '38,5 cm'],
   ]) {

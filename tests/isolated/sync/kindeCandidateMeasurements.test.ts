@@ -12,6 +12,7 @@ import kinde from '../../../cloudflare/auth/kinde-http-worker.mjs';
 import { routeCandidateFirstPartyApi } from '../../../cloudflare/first-party-api-candidate.mjs';
 import { createCloudKeyHttpFixture, ORIGIN } from '../../cloudflare/cloud-key-http-fixture.mjs';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
+import { openScopedDeviceRecord } from '../../../src/lib/sync/scopedDeviceRecord';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
 import { isVaultUnlocked, lockAllVaults } from '../../../src/lib/sync/secureArchiveSession';
 
@@ -208,6 +209,82 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
             expect(realm.snapshot()?.data.nutrition?.[DATE]).toMatchObject({
                 weight: 79, bfProvenance: { method: 'us_navy', inputs: { gender: 'M', heightCm: 177 } },
             });
+            realm.close();
+        } finally { fixture.close(); }
+    });
+
+    it('saves a typed body fat without an estimate source, and an estimate replaces it', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const client = browser(fixture);
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected });
+            await realm.submit({ type: 'profile.patch', patch: { height: '177', gender: 'M' } });
+            const typed = await realm.openMeasurementDraft(DATE);
+            typed.write({ ...typed.initial.values, weight: '79', bf: '18,4' });
+            await realm.saveMeasurementDraft(typed);
+            const saved = realm.snapshot()?.data.nutrition?.[DATE];
+            expect(saved).toMatchObject({ weight: 79, bf: 18.4 });
+            expect(saved?.bfProvenance).toBeUndefined();
+
+            const estimated = await realm.openMeasurementDraft(DATE);
+            expect(estimated.initial.values).toMatchObject({ bf: '18.4', calculateBf: false });
+            estimated.write({ ...estimated.initial.values, waist: '92', neck: '38', calculateBf: true });
+            await realm.saveMeasurementDraft(estimated);
+            expect(realm.snapshot()?.data.nutrition?.[DATE]?.bfProvenance).toMatchObject({ method: 'us_navy' });
+
+            // The estimate is not offered back as a typed value.
+            const manual = await realm.openMeasurementDraft(DATE);
+            expect(manual.initial.values).toMatchObject({ bf: '', calculateBf: true });
+            manual.write({ ...manual.initial.values, bf: '17', calculateBf: false });
+            await realm.saveMeasurementDraft(manual);
+            const last = (await realm.refresh()).data.nutrition?.[DATE];
+            expect(last?.bf).toBe(17);
+            expect(last?.bfProvenance).toBeUndefined();
+            realm.close();
+        } finally { fixture.close(); }
+    });
+
+    it('keeps what was typed when the missing biometric data are filled in and estimates with them', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const realm = await openKindeOnlineFitnessRealm({ ...browser(fixture), expected });
+            const draft = await realm.openMeasurementDraft(DATE);
+            draft.write({ ...draft.initial.values, weight: '79', waist: '92', neck: '38', calculateBf: true });
+            await expect(realm.saveMeasurementDraft(draft)).rejects.toThrow('Biometria');
+            draft.close();
+            await realm.submit({ type: 'profile.patch', patch: { height: '177', gender: 'M' } });
+
+            const resumed = await realm.openMeasurementDraft(DATE);
+            expect(resumed.initial.values).toMatchObject({ weight: '79', waist: '92', neck: '38', calculateBf: true });
+            await realm.saveMeasurementDraft(resumed);
+            expect(realm.snapshot()?.data.nutrition?.[DATE]).toMatchObject({
+                weight: 79, bfProvenance: { method: 'us_navy', inputs: { gender: 'M', heightCm: 177 } },
+            });
+            expect(localStorage.getItem(slot)).toBeNull();
+            realm.close();
+        } finally { fixture.close(); }
+    });
+
+    it('opens an entry left on the device before typed body fat existed', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const realm = await openKindeOnlineFitnessRealm({ ...browser(fixture), expected });
+            const draft = await realm.openMeasurementDraft(DATE);
+            draft.write({ ...draft.initial.values, weight: '79' });
+            draft.close();
+            await new Promise<void>(resolve => setImmediate(resolve));
+            const device = await openScopedDeviceRecord(owner, 'draft_measurement', () => true);
+            const { raw, plaintext } = device.read();
+            expect(plaintext).toContain(',"bf":""');
+            device.replace(raw, plaintext!.replace(',"bf":""', ''));
+            await device.close();
+
+            const resumed = await realm.openMeasurementDraft(DATE);
+            expect(resumed.initial.values).toMatchObject({ weight: '79', bf: '' });
+            resumed.close();
             realm.close();
         } finally { fixture.close(); }
     });

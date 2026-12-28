@@ -24,10 +24,10 @@ function stepsFixture({ day, submitted = false }: { day?: Partial<NutritionDay>;
 async function openSteps(realm: Realm) {
     render(<KindeCandidateActivity realm={realm} />);
     fireEvent.click(button(/^(Inserisci|Modifica) passi$/));
-    await screen.findByRole('form', { name: 'Bozza passi account' });
+    await screen.findByRole('form', { name: 'Modulo passi account' });
 }
 const typeSteps = (value: string) => fireEvent.change(screen.getByLabelText('Numero di passi'), { target: { value } });
-const submitSteps = () => fireEvent.submit(screen.getByRole('form', { name: 'Bozza passi account' }));
+const submitSteps = () => fireEvent.submit(screen.getByRole('form', { name: 'Modulo passi account' }));
 
 describe('account steps editor', () => {
     it('keeps the draft and refuses a blind retry after a failed save', async () => {
@@ -36,13 +36,15 @@ describe('account steps editor', () => {
         await openSteps(realm);
         typeSteps('8200');
         submitSteps();
-        expect((await screen.findByRole('alert')).textContent).toContain('chiudi e riapri il giorno per riprovare.');
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Il salvataggio online non è confermato. Quello che hai scritto resta in una bozza su questo dispositivo: riprova.');
+        expect((await screen.findByRole('alert')).textContent).toContain('Chiudi e riapri');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Il salvataggio online non è confermato. Quello che hai scritto resta su questo dispositivo: riprova.');
         expect(draft.write).toHaveBeenLastCalledWith('8200');
-        expect(draft.discard).not.toHaveBeenCalled();
         submitSteps();
         await act(async () => {});
         expect(saveStepsDraft).toHaveBeenCalledTimes(1);
+        fireEvent.click(button('Chiudi'));
+        expect(draft.close).toHaveBeenCalledOnce();
+        expect(draft.discard).not.toHaveBeenCalled();
     });
 
     it.each(['', '-1', '12.5'])('rejects %j without sending anything', async value => {
@@ -58,14 +60,14 @@ describe('account steps editor', () => {
         const { realm, openStepsDraft } = stepsFixture();
         const view = render(<KindeCandidateActivity realm={realm} />);
         fireEvent.click(button('Inserisci passi'));
-        await screen.findByRole('form', { name: 'Bozza passi account' });
+        await screen.findByRole('form', { name: 'Modulo passi account' });
         expect(button('Aggiungi cardio').disabled).toBe(true);
         view.rerender(<KindeCandidateActivity realm={afterSave(realm)} />);
-        expect(screen.queryByRole('form', { name: 'Bozza passi account' })).toBeNull();
+        expect(screen.queryByRole('form', { name: 'Modulo passi account' })).toBeNull();
         expect(button('Aggiungi cardio').disabled).toBe(false);
         await act(async () => { fireEvent.click(button('Inserisci passi')); });
         expect(openStepsDraft).toHaveBeenCalledTimes(2);
-        expect(screen.getByRole('form', { name: 'Bozza passi account' })).toBeDefined();
+        expect(screen.getByRole('form', { name: 'Modulo passi account' })).toBeDefined();
     });
 
     it('never displays a value the device could not store', async () => {
@@ -86,7 +88,7 @@ describe('account steps editor', () => {
         await openSteps(realm);
         typeSteps('1');
         submitSteps();
-        await waitFor(() => expect(screen.queryByRole('form', { name: 'Bozza passi account' })).toBeNull());
+        await waitFor(() => expect(screen.queryByRole('form', { name: 'Modulo passi account' })).toBeNull());
         expect(dialog.alert).not.toHaveBeenCalled();
     });
 
@@ -99,7 +101,7 @@ describe('account steps editor', () => {
         endSession();
         await act(async () => { opening.resolve(draft); });
         expect(draft.close).toHaveBeenCalledOnce();
-        expect(screen.queryByRole('form', { name: 'Bozza passi account' })).toBeNull();
+        expect(screen.queryByRole('form', { name: 'Modulo passi account' })).toBeNull();
     });
 
     it('explains a failed opening and lets the user try again', async () => {
@@ -109,23 +111,16 @@ describe('account steps editor', () => {
         fireEvent.click(button(/^(Inserisci|Modifica) passi$/));
         await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Non è stato possibile aprire i passi. Riprova.'));
         fireEvent.click(button(/^(Inserisci|Modifica) passi$/));
-        expect(await screen.findByRole('form', { name: 'Bozza passi account' })).toBeDefined();
+        expect(await screen.findByRole('form', { name: 'Modulo passi account' })).toBeDefined();
     });
 
-    it('discards only after confirmation, and only while the same session is open', async () => {
+    it('leaves the form but keeps the device copy when the session has ended', async () => {
         const { realm, draft, endSession } = stepsFixture();
         await openSteps(realm);
-        dialog.confirm.mockResolvedValueOnce(false);
-        fireEvent.click(button('Elimina bozza'));
-        await waitFor(() => expect(button('Elimina bozza').disabled).toBe(false));
-        expect(draft.discard).not.toHaveBeenCalled();
-
-        const answer = deferred<boolean>();
-        dialog.confirm.mockReturnValueOnce(answer.promise);
-        fireEvent.click(button('Elimina bozza'));
         endSession();
-        await act(async () => { answer.resolve(true); });
+        fireEvent.click(button('Annulla'));
         expect(draft.discard).not.toHaveBeenCalled();
+        expect(draft.close).toHaveBeenCalledOnce();
     });
 
     it('removes the recorded steps with the value the user saw as precondition', async () => {
@@ -148,23 +143,24 @@ describe('account steps editor', () => {
         expect(submit).not.toHaveBeenCalled();
     });
 
-    it('deletes the draft once confirmed and frees the day for a new edit', async () => {
+    it('drops the input at once and frees the day for a new edit', async () => {
         const { realm, draft } = stepsFixture();
         await openSteps(realm);
-        fireEvent.click(button('Elimina bozza'));
-        await waitFor(() => expect(screen.queryByRole('form', { name: 'Bozza passi account' })).toBeNull());
+        fireEvent.click(button('Annulla'));
+        await waitFor(() => expect(screen.queryByRole('form', { name: 'Modulo passi account' })).toBeNull());
         expect(draft.discard).toHaveBeenCalledOnce();
         expect(button('Aggiungi cardio').disabled).toBe(false);
         expect(button(/^(Inserisci|Modifica) passi$/).disabled).toBe(false);
     });
 
-    it('keeps the draft on screen when the device cannot delete it', async () => {
+    it('says when the device cannot drop the input and frees the day', async () => {
         const { realm, draft } = stepsFixture();
         draft.discard.mockImplementation(() => { throw new Error('quota'); });
         await openSteps(realm);
-        fireEvent.click(button('Elimina bozza'));
-        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('La bozza non è stata eliminata: è ancora su questo dispositivo. Riprova.'));
-        expect(screen.getByRole('form', { name: 'Bozza passi account' })).toBeDefined();
+        fireEvent.click(button('Annulla'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('L’annullamento non è riuscito: quello che hai scritto è ancora su questo dispositivo. Riprova.'));
+        expect(screen.queryByRole('form', { name: 'Modulo passi account' })).toBeNull();
+        expect(button('Aggiungi cardio').disabled).toBe(false);
     });
 
     it('reports a refused removal and stays silent for a save still to be sent', async () => {
@@ -175,10 +171,10 @@ describe('account steps editor', () => {
         await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Non è certo che i passi siano stati rimossi. Controlla e riprova.'));
         await waitFor(() => expect(button(/^(Inserisci|Modifica) passi$/).disabled).toBe(false));
         fireEvent.click(button(/^(Inserisci|Modifica) passi$/));
-        await screen.findByRole('form', { name: 'Bozza passi account' });
+        await screen.findByRole('form', { name: 'Modulo passi account' });
         saveStepsDraft.mockResolvedValueOnce({ outcome: { kind: 'local-pending' }, draftCleared: false });
         submitSteps();
-        await waitFor(() => expect(screen.queryByRole('form', { name: 'Bozza passi account' })).toBeNull());
+        await waitFor(() => expect(screen.queryByRole('form', { name: 'Modulo passi account' })).toBeNull());
         expect(dialog.alert).toHaveBeenCalledOnce();
     });
 
@@ -224,7 +220,7 @@ describe('account cardio editor', () => {
         await openCardio(realm);
         fireEvent.change(screen.getByLabelText('Durata (min)'), { target: { value: '45' } });
         fireEvent.click(button('Salva cardio'));
-        await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Il salvataggio online non è confermato. Quello che hai scritto resta in una bozza su questo dispositivo: riprova.'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Il salvataggio online non è confermato. Quello che hai scritto resta su questo dispositivo: riprova.'));
         expect(screen.getByLabelText<HTMLInputElement>('Durata (min)').value).toBe('45');
         expect(draft.close).not.toHaveBeenCalled();
         await waitFor(() => expect(button('Salva cardio').disabled).toBe(false));
@@ -262,6 +258,9 @@ describe('account cardio editor', () => {
         expect(screen.getByText(/L’ultima modifica non è stata salvata/)).toBeDefined();
         expect(screen.getByLabelText<HTMLInputElement>('Durata (min)').value).toBe('30');
         expect(button('Salva cardio').disabled).toBe(true);
+        fireEvent.click(button('Chiudi'));
+        expect(draft.close).toHaveBeenCalledOnce();
+        expect(draft.discard).not.toHaveBeenCalled();
     });
 
     it('deletes exactly the chosen session and reports a refusal', async () => {
@@ -301,20 +300,18 @@ describe('account cardio editor', () => {
         expect(screen.queryByRole('button', { name: 'Salva cardio' })).toBeNull();
     });
 
-    it('deletes the draft only after confirmation and keeps it when the device refuses', async () => {
+    it('drops the input at once, and frees the day even when the device refuses', async () => {
         const { realm, draft } = cardioFixture();
         await openCardio(realm);
-        dialog.confirm.mockResolvedValueOnce(false);
-        fireEvent.click(button('Elimina bozza cardio'));
-        await act(async () => {});
-        expect(draft.discard).not.toHaveBeenCalled();
+        expect(document.body.textContent).not.toMatch(/bozza/i);
+        fireEvent.click(button('Annulla'));
+        expect(draft.discard).toHaveBeenCalledOnce();
+        expect(dialog.confirm).not.toHaveBeenCalled();
         draft.discard.mockImplementationOnce(() => { throw new Error('quota'); });
-        fireEvent.click(button('Elimina bozza cardio'));
-        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('La bozza non è stata eliminata: è ancora su questo dispositivo. Riprova.'));
-        expect(button('Salva cardio')).toBeDefined();
-        fireEvent.click(button('Elimina bozza cardio'));
-        await waitFor(() => expect(screen.queryByRole('button', { name: 'Salva cardio' })).toBeNull());
-        expect(draft.discard).toHaveBeenCalledTimes(2);
+        fireEvent.click(button('Aggiungi cardio'));
+        fireEvent.click(await screen.findByRole('button', { name: 'Annulla' }));
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('L’annullamento non è riuscito: quello che hai scritto è ancora su questo dispositivo. Riprova.');
+        expect(screen.queryByRole('button', { name: 'Salva cardio' })).toBeNull();
         expect(button(/^(Inserisci|Modifica) passi$/).disabled).toBe(false);
     });
 
@@ -349,7 +346,7 @@ describe('account activity day', () => {
         expect(button('Aggiungi cardio').disabled).toBe(true);
         const day = screen.getByLabelText<HTMLInputElement>('Giorno attività');
         expect(day.disabled).toBe(true);
-        fireEvent.click(button('Chiudi e conserva bozza'));
+        fireEvent.click(button('Annulla'));
         expect(button('Aggiungi cardio').disabled).toBe(false);
         expect(day.disabled).toBe(false);
     });

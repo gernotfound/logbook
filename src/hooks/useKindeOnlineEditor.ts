@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { useKindeCandidateFitnessLifecycle } from '../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { useDialogStore } from '../store/useDialogStore';
-import { DRAFT_NOT_DELETED } from '../lib/userMessage';
+import { DRAFT_NOT_DELETED, INPUT_NOT_CANCELLED } from '../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type Snapshot = Extract<Realm['state'], { phase: 'ready' }>['snapshot'];
@@ -73,14 +73,15 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
             if (entry.abandoned()) entry.draft.close();
         }
     };
-    const discard = async () => {
+    /** A form with its own «Annulla» drops the input at once, without asking. */
+    const discard = async (ask = true) => {
         if (saving.current || !entry?.isCurrent()) return false;
-        if (!await showConfirm('Eliminare la bozza da questo dispositivo?') || !entry.isCurrent() || saving.current) return false;
+        if ((ask && !await showConfirm('Eliminare la bozza da questo dispositivo?')) || !entry.isCurrent() || saving.current) return false;
         try {
             entry.draft.discard();
             reopen();
             return true;
-        } catch { if (entry.isCurrent()) await showAlert(DRAFT_NOT_DELETED); return false; }
+        } catch { if (entry.isCurrent()) await showAlert(ask ? DRAFT_NOT_DELETED : INPUT_NOT_CANCELLED); return false; }
     };
     return { entry, closing, failed: !!snapshot && error === snapshot, reopen, save, discard };
 }
