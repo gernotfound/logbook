@@ -30,7 +30,7 @@ describe('Kinde fitness realm: nutrition planning and offline readiness', () => 
                 nutritionPlanning: plan, nutritionPlanningOrigin: 'user-edited',
             });
             expect(await get('logbook:v2:' + owner)).toMatch(/^tlb-sealed:v1:/);
-            expect(client.paths).toContain('/v1/sync/online/receipt');
+            expect(client.paths).toContain('/v1/sync/online/commit');
             expect(fixture.count('online_sync_receipts', uid)).toBe(1);
             expect(isVaultUnlocked(owner)).toBe(false);
             realm.close();

@@ -206,6 +206,10 @@ export async function resumeLocked(
     verifyGuestReadback?: (pending: Pending, revision: number) => Promise<void>,
     expectedIntent?: Pending,
     opened?: OpenedOnlineArchive,
+    // Only the writer that staged expectedIntent under this same uninterrupted
+    // lock may set it: no request has carried that batch, so no receipt exists.
+    // The server CAS still decides, and any failed send reads the receipt.
+    neverSent = false,
 ): Promise<'idle' | 'acknowledged' | 'pending' | 'recovery-only' | 'refresh-required'> {
     checkOnline(scope);
     checkAccountKey(accountKey);
@@ -214,6 +218,7 @@ export async function resumeLocked(
     const pending = before.pending;
     if (expectedIntent && !equal(pending, expectedIntent)) fail();
     if (!pending) return 'idle';
+    if (neverSent && !expectedIntent) fail();
     const guest = before.guestImport?.state === 'staged' ? before.guestImport : undefined;
     if (Boolean(guest) !== Boolean(verifyGuestReadback)) fail();
     const finish = await verifyPending(pending, scope, accountKey);
@@ -223,9 +228,9 @@ export async function resumeLocked(
         checkCurrent(scope);
         return verifyResult(result, pending, scope);
     };
-    let result = await inspect();
-    if (result.outcome === 'recovery-only') return 'recovery-only';
-    if (result.outcome === 'retryable') {
+    let result = neverSent ? undefined : await inspect();
+    if (result?.outcome === 'recovery-only') return 'recovery-only';
+    if (!result || result.outcome === 'retryable') {
         // Another tab may already have resolved the durable record.
         await reuseOrOpenOnlineLocalArchive(scope, current);
         checkOnline(scope);

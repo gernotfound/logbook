@@ -628,7 +628,7 @@ describe('online account domain operations', () => {
             })).toBe('acknowledged');
         expect(await competing).toBe('idle');
         expect(t.commit).toHaveBeenCalledTimes(1);
-        expect(t.inspect).toHaveBeenCalledTimes(1);
+        expect(t.inspect).not.toHaveBeenCalled();
         expect((await readOnlineFitnessSnapshot(scope, legalConsent, catalog)).data.profile?.height).toBe('171');
     });
 

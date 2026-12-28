@@ -224,7 +224,7 @@ async function commitOnlineProjectedSnapshot(
             closedWorkoutIds, draftEffect: effect, writtenAt, resolvesUnsent, opened: currentOpened });
         const intent = staged.pending;
         try {
-            const result = await resumeLocked(scope, accountKey, transport, undefined, intent, staged.opened);
+            const result = await resumeLocked(scope, accountKey, transport, undefined, intent, staged.opened, true);
             if (result === 'idle') fail();
             // The exact receipt is already verified. A newer head prevents
             // installing this image, not classifying its original commit.

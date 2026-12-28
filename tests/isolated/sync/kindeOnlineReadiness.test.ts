@@ -8,6 +8,7 @@ import erasureWorker from '../../../cloudflare/jobs/health-erasure-worker.mjs';
 import { hashSessionSecret } from '../../../cloudflare/auth/session-gate.mjs';
 import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mjs';
 import { withKindeOnlineFitnessReadiness, submitKindeOnlineDomainIntent } from '../../../src/lib/auth/kindeOnlineFitnessReadiness';
+import { KindeCandidateBoundaryError } from '../../../src/lib/auth/kindeCandidateClient';
 import { isVaultUnlocked } from '../../../src/lib/sync/secureArchiveSession';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { prepareKindeOnlinePortableBackupJson } from '../../../src/lib/auth/kindeOnlineExport';
@@ -379,7 +380,7 @@ describe('saving at the visible revision', () => {
                 // Access is checked before the save, before the commit and once more
                 // after it: the saved diary needs no other request to be shown.
                 expect(paths).toEqual(['/v1/consent/status', '/v1/cloud-key/sync', '/v1/sync/online/status',
-                    '/v1/consent/status', '/v1/sync/online/receipt', '/v1/sync/online/commit', '/v1/consent/status']);
+                    '/v1/consent/status', '/v1/sync/online/commit', '/v1/consent/status']);
             } finally { realm.close(); }
         } finally { f.close(); }
     });
@@ -416,6 +417,38 @@ describe('saving at the visible revision', () => {
                     .toEqual({ kind: 'cloud-acknowledged' });
                 expect(paths).toContain('/v1/sync/online/page');
                 expect(realm.snapshot()?.data).toMatchObject({ profile: { height: '175', gender: 'F' } });
+            } finally { realm.close(); }
+        } finally { f.close(); }
+    });
+
+    it('merges the save when another writer advances the head just before it is sent', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switchedAccount(f);
+            const paths: string[] = [];
+            const client = firstPartySession(f, (path, _init, response) => { paths.push(path); return response; });
+            let advance: (() => Promise<void>) | undefined;
+            const send: typeof fetch = async (input, init) => {
+                if (String(input) === '/v1/sync/online/commit') {
+                    const run = advance;
+                    advance = undefined;
+                    await run?.();
+                }
+                return client.send(input, init);
+            };
+            const realm = await openKindeOnlineFitnessRealm({ ...client, send, expected: principal });
+            try {
+                const { legalConsent } = realm.snapshot()!.data;
+                advance = () => otherWriterAdvancesHead(f, legalConsent);
+                paths.length = 0;
+                await expect(realm.submit({ type: 'profile.patch', patch: { gender: 'F' } }))
+                    .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
+                const refused = paths.indexOf('/v1/sync/online/commit');
+                expect(paths.slice(0, refused)).not.toContain('/v1/sync/online/receipt');
+                // The server compare-and-swap refuses the stale batch; only then is its receipt read.
+                expect(paths[refused + 1]).toBe('/v1/sync/online/receipt');
+                expect((await realm.refresh()).data).toMatchObject({ profile: { height: '175', gender: 'F' } });
+                expect(f.count('online_sync_receipts', uid)).toBe(2);
             } finally { realm.close(); }
         } finally { f.close(); }
     });
