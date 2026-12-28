@@ -80,6 +80,21 @@ for (const viewport of viewports) {
     await page.getByRole('button', { name: 'Allenamento libero' }).click();
     await page.getByRole('button', { name: 'Salta check-in e inizia' }).click();
     await expect(page.locator('.workout-sticky-timer')).toBeVisible();
+    // The rest time has tenths: past 100 minutes it must still fit beside its buttons.
+    const readout = page.locator('.workout-timer-readout');
+    await expect(readout).toHaveText('00:00,0');
+    const longestRest = await readout.locator('output').evaluate(output => {
+      const text = output.textContent;
+      output.textContent = '100:00,0';
+      const range = document.createRange();
+      range.selectNodeContents(output);
+      const right = range.getBoundingClientRect().right;
+      const lines = range.getClientRects().length;
+      output.textContent = text;
+      return { right, lines };
+    });
+    expect(longestRest.lines).toBe(1);
+    expect(longestRest.right).toBeLessThanOrEqual((await page.locator('.timer-controls').boundingBox())!.x);
     await capture(page, testInfo, 'active-workout');
 
     await page.getByRole('button', { name: 'Opzioni timer' }).click();

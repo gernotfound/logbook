@@ -1,5 +1,9 @@
+import { useContext } from 'react';
 import { X } from 'lucide-react';
 import { BufferedInput } from '../../UI/BufferedInput';
+import { DurableWorkoutEditScope } from '../../UI/bufferedWorkoutScope';
+import { useDialogStore } from '../../../store/useDialogStore';
+import { captureCurrentSessionCheck } from '../../../lib/sync/session';
 import { continuationTechniqueLabel, getContinuationTechnique } from '../../../lib/advancedSets';
 import type { SessionExerciseSet } from '../../../types';
 import type { SessionSetRowProps } from './sessionSetRowTypes';
@@ -12,6 +16,14 @@ interface SessionSetAdvancedSegmentsProps extends Pick<SessionSetRowProps, 'set'
 export function SessionSetAdvancedSegments({ set: s, exIndex, recoveryPrefix, advancedSegments, onUpdateSpecialSet, onRemoveSpecialSet, onUpdateSetTarget }: SessionSetAdvancedSegmentsProps) {
     const hasRootTargetTechnique = Boolean(s.target)
         && (s.technique === 'rep_match' || s.technique === 'diminishing');
+    const captureEdit = useContext(DurableWorkoutEditScope) ?? captureCurrentSessionCheck;
+
+    const removeAfterConfirm = async (segmentId: string, label: string) => {
+        const isCurrent = captureEdit();
+        if (!isCurrent) return;
+        const confirmed = await useDialogStore.getState().showConfirm(`Vuoi davvero rimuovere ${label} da questa serie?`);
+        if (confirmed && isCurrent()) onRemoveSpecialSet(exIndex, s.id, 'segments', segmentId);
+    };
 
     return (
         <div style={{ marginLeft: '20px', borderLeft: '2px solid var(--primary-color)', padding: '8px 0 8px 10px', marginBottom: '6px' }}>
@@ -53,7 +65,7 @@ export function SessionSetAdvancedSegments({ set: s, exIndex, recoveryPrefix, ad
                             ) : (
                                 <BufferedInput id={`${recoveryPrefix}seg-reps-${s.id}-${segment.id}`} type="number" placeholder="Reps" value={segment.reps ?? ''} onChange={val => onUpdateSpecialSet(exIndex, s.id, 'segments', segment.id, 'reps', val)} style={{ margin: 0, minWidth: 0 }} />
                             )}
-                            <button className="btn-icon" aria-label={`Rimuovi ${label}`} style={{ minWidth: '44px', minHeight: '44px', color: 'var(--danger-color)' }} onClick={() => onRemoveSpecialSet(exIndex, s.id, 'segments', segment.id)}><X size={16} aria-hidden="true" /></button>
+                            <button className="btn-icon" aria-label={`Rimuovi ${label}`} style={{ minWidth: '44px', minHeight: '44px', color: 'var(--danger-color)' }} onClick={() => void removeAfterConfirm(segment.id, label)}><X size={16} aria-hidden="true" /></button>
                         </div>
                         {(technique === 'rep_match' || technique === 'diminishing') && Boolean(segment.technique) && (
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '5px' }}>

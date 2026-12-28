@@ -36,9 +36,10 @@ export function normalizeTimerSnapshot(value: unknown): WorkoutTimerSnapshot | n
     };
 }
 
+/** Minuti, secondi e decimi, troncati: un decimo compare solo quando è trascorso per intero. */
 export function formatTimerMs(ms: number): string {
-    const elapsed = Math.max(0, Math.floor(ms / 1000));
-    const minutes = Math.floor(elapsed / 60);
-    const seconds = elapsed % 60;
-    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+    const elapsed = Math.max(0, Math.floor(ms / 100));
+    const minutes = Math.floor(elapsed / 600);
+    const seconds = Math.floor(elapsed / 10) % 60;
+    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')},${elapsed % 10}`;
 }

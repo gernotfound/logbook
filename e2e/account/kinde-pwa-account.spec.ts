@@ -947,7 +947,7 @@ test('a change from another tab rechecks the diary; trusted re-entry restores na
             await expect(workout.getByRole('button', { name: 'Pausa recupero' })).toBeVisible();
             const elapsed = async () => {
                 const value = await workout.getByLabel('Tempo di recupero', { exact: true }).textContent();
-                return value?.trim().split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0) ?? -1;
+                return value?.trim().replace(',', '.').split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0) ?? -1;
             };
             await expect.poll(elapsed).toBeGreaterThan(0);
             const before = await elapsed();

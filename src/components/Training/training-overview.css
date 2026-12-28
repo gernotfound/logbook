@@ -160,7 +160,6 @@
   .workout-report-page { padding: .75rem; }
   .workout-timer .timer-controls { gap: .25rem; }
   .workout-timer .timer-btn { width: 2.75rem; min-width: 2.75rem; }
-  .workout-timer .timer-display { font-size: var(--font-size-display-md); }
 }
 
 @media (prefers-reduced-motion: reduce) {

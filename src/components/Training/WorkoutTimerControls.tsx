@@ -6,7 +6,53 @@ import WorkoutMetronome from './WorkoutMetronome';
 import './metronome.css';
 import { TIMER_UNAVAILABLE } from '../../lib/userMessage';
 
-const TIMER_REPAINT_MS = 500;
+const TIMER_REPAINT_MS = 100;
+
+const elapsedRestMs = (timer: WorkoutTimerSnapshot, now: number): number => (
+    timer.accumulated + (timer.state === 'running' ? Math.max(0, now - timer.startTime) : 0)
+);
+
+/** Il tempo cambia dieci volte al secondo: resta qui dentro, così tasti, menu e metronomo non si ridisegnano. */
+function RestTimeReadout({ snapshot: restTimer, isActive }: { snapshot: WorkoutTimerSnapshot; isActive: boolean }) {
+    const [displayNow, setDisplayNow] = useState(() => Date.now());
+
+    // The timeout chain is only a repaint trigger. Elapsed time always derives
+    // from absolute timestamps, so mobile background throttling cannot make the
+    // timer drift and no interval cadence becomes a second source of truth.
+    useEffect(() => {
+        if (restTimer.state !== 'running' || !isActive) return;
+
+        let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+        const repaint = () => {
+            timeoutId = null;
+            if (document.visibilityState !== 'visible') return;
+            const now = Date.now();
+            setDisplayNow(now);
+            // Aim at the next tenth: a fixed delay would drift and skip digits.
+            timeoutId = setTimeout(repaint, TIMER_REPAINT_MS - elapsedRestMs(restTimer, now) % TIMER_REPAINT_MS);
+        };
+
+        const handleVisibilityChange = () => {
+            if (timeoutId) clearTimeout(timeoutId);
+            repaint();
+        };
+
+        timeoutId = setTimeout(repaint, 0);
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+
+        return () => {
+            if (timeoutId) clearTimeout(timeoutId);
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+        };
+    }, [restTimer, isActive]);
+
+    return (
+        <output className="timer-display" aria-live="off" aria-label="Tempo di recupero">
+            {formatTimerMs(elapsedRestMs(restTimer, displayNow))}
+        </output>
+    );
+}
 
 export function WorkoutTimerControls({
     snapshot: restTimer, isActive = true, timerUnreadable = false, timerConflict = false, onChange,
@@ -17,58 +63,11 @@ export function WorkoutTimerControls({
     timerConflict?: boolean;
     onChange: (next: WorkoutTimerSnapshot) => boolean;
 }) {
-    const [displayNow, setDisplayNow] = useState(() => Date.now());
     const [metronomeOpen, setMetronomeOpen] = useState(false);
-    const restDisplay = restTimer.state === 'running'
-        ? formatTimerMs(displayNow - restTimer.startTime + restTimer.accumulated)
-        : (restTimer.state === 'paused' ? formatTimerMs(restTimer.accumulated) : '00:00');
 
     const commitTimer = (next: WorkoutTimerSnapshot) => {
-        if (!timerUnreadable && onChange(next) && next.state === 'running') setDisplayNow(Date.now());
+        if (!timerUnreadable) onChange(next);
     };
-
-    // The timeout chain is only a repaint trigger. Elapsed time always derives
-    // from absolute timestamps, so mobile background throttling cannot make the
-    // timer drift and no interval cadence becomes a second source of truth.
-    useEffect(() => {
-        if (restTimer.state !== 'running' || !isActive) return;
-
-        let timeoutId: ReturnType<typeof setTimeout> | null = null;
-        let active = true;
-
-        const scheduleNextTick = () => {
-            if (!active || document.visibilityState !== 'visible') return;
-            timeoutId = setTimeout(() => {
-                if (!active || document.visibilityState !== 'visible') return;
-                setDisplayNow(Date.now());
-                scheduleNextTick();
-            }, TIMER_REPAINT_MS);
-        };
-
-        const handleVisibilityChange = () => {
-            if (timeoutId) clearTimeout(timeoutId);
-            timeoutId = null;
-            if (document.visibilityState === 'visible') {
-                setDisplayNow(Date.now());
-                scheduleNextTick();
-            }
-        };
-
-        if (document.visibilityState === 'visible') {
-            timeoutId = setTimeout(() => {
-                if (!active) return;
-                setDisplayNow(Date.now());
-                scheduleNextTick();
-            }, 0);
-        }
-        document.addEventListener('visibilitychange', handleVisibilityChange);
-
-        return () => {
-            active = false;
-            if (timeoutId) clearTimeout(timeoutId);
-            document.removeEventListener('visibilitychange', handleVisibilityChange);
-        };
-    }, [restTimer.state, restTimer.startTime, isActive]);
 
     const startRest = () => {
         if (restTimer.state === 'running') return;
@@ -107,9 +106,7 @@ export function WorkoutTimerControls({
         <div className="workout-timer-shell">
             <div className="workout-timer" aria-label="Cronometro recupero">
                 <div className="workout-timer-readout">
-                    <output className="timer-display" aria-live="off" aria-label="Tempo di recupero">
-                        {restDisplay}
-                    </output>
+                    <RestTimeReadout snapshot={restTimer} isActive={isActive} />
                 </div>
                 {timerUnreadable && (
                     <p role="alert" className="text-muted">{TIMER_UNAVAILABLE}</p>

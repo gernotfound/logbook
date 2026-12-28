@@ -73,6 +73,9 @@ describe('panels of a live session', () => {
         expect(card('Squat').queryByRole('button', { name: 'Dropset' })).toBeNull();
         expect(live()[1]).toMatchObject({ technicalStandard: 'Fermo 1 s', sets: [{ segments: [{ technique: 'dropset' }] }] });
         expect(useAppStore.getState().userData?.library?.map(item => item.notes)).toEqual([undefined, 'Sedile 4', undefined, undefined]);
+        showConfirm.mockResolvedValueOnce(false);
+        await press('Squat', 'Rimuovi Dropset 1');
+        expect(live()[1].sets[0].segments).toHaveLength(1);
         await press('Squat', 'Rimuovi Dropset 1');
         expect(live()[1].sets[0].segments ?? []).toEqual([]);
         expect([0, 2, 3].map(index => live()[index].sets)).toEqual(['Panca', 'Stacco', 'Trazioni'].map(name => [{ id: `set-${name}`, kg: '10', reps: '5' }]));
