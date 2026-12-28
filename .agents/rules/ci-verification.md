@@ -175,7 +175,7 @@ Prima di attribuire garanzie attuali, verificare i ruleset GitHub di repository 
 - VERIFY: required status checks/rulesets sono configurazione GitHub esterna; non dichiararli required senza leggere il ruleset effettivo.
 - MUST: non reintrodurre sorgenti, manifest, Function, cron o integrazioni di deployment ritirati. Il test M7 ne controlla l'assenza.
 - MUST: le action privilegiate di tutti i workflow di rilascio sono pin-nate a commit SHA immutabili.
-- MUST: i job che leggono credenziali Cloudflare usano l'ambiente GitHub `cloudflare-production`, limitato al ramo `main`; le stesse credenziali non restano fra i secret del repository. Il test statico verifica il job, non le impostazioni dell'ambiente.
+- MUST: i job che leggono credenziali Cloudflare usano l'ambiente GitHub `cloudflare-production`, limitato al ramo `main`; le stesse credenziali non vanno messe fra i secret del repository ([configurazione e rinnovo](../../docs/operations/external-services-register.md#piani-e-configurazioni-durevoli)). Il test statico verifica il job, non le impostazioni dell'ambiente.
 - MUST: i workflow di rilascio devono attestare l'exact SHA, confrontare con il provider live, fallire chiusi su stato indeterminabile e mutare solo differenze autorizzate.
 - VERIFY: IAM e variabili/secret non sono dimostrati dalla sola configurazione repository.
 
