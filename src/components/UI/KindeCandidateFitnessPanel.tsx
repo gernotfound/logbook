@@ -172,6 +172,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     };
     const startingAutomatically = autoOpenDiary && !openingAttempted && !failed;
     const workoutBlocked = (phase === 'closed' && !startingAutomatically) || phase === 'unavailable' || phase === 'refresh-required';
+    const workoutFailure = !settingsOpen && (failed || ((phase === 'unavailable' || phase === 'refresh-required') && 'archive'));
     const latestRealm = useRef(realm);
     useLayoutEffect(() => { latestRealm.current = realm; });
     const [workoutSlot, setWorkoutSlot] = useState<HTMLElement | null>(null);
@@ -179,11 +180,11 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     const workoutVisible = phase === 'ready' && !settingsOpen && section === 'training' && trainingTab === 'session';
     useLayoutEffect(() => {
         onWorkoutHost?.({
-            slot: workoutSlot, visible: workoutVisible, blocked: workoutBlocked, state: realmState, realm: () => latestRealm.current,
+            slot: workoutSlot, visible: workoutVisible, blocked: workoutBlocked, failure: workoutFailure, state: realmState, realm: () => latestRealm.current,
             toPlanning: () => setTrainingTab('planning'),
             toHome: () => { setSettingsOpen(false); setSection('home'); },
         });
-    }, [onWorkoutHost, workoutSlot, workoutVisible, workoutBlocked, realmState]);
+    }, [onWorkoutHost, workoutSlot, workoutVisible, workoutBlocked, workoutFailure, realmState]);
     useLayoutEffect(() => () => onWorkoutHost?.(null), [onWorkoutHost]);
     const run = useCallback((action: () => Promise<void>) => {
         if (openingInFlight.current) return;

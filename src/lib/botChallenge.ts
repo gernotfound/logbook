@@ -13,6 +13,7 @@ const SITE_KEY = '0x4AAAAAAG-aoPUQhrgDEsRp'; // Public identifier, not a secret.
 const LOAD_TIMEOUT_MS = 15_000;
 const SILENT_TIMEOUT_MS = 30_000;
 const INTERACTIVE_TIMEOUT_MS = 120_000;
+const REPEAT_TIMEOUT_MS = 15_000;
 
 interface TurnstileApi {
   render(container: HTMLElement, options: Record<string, unknown>): string | undefined;
@@ -118,7 +119,9 @@ export function withBotChallenge(send: typeof fetch, check: () => Promise<void> 
       // the connection returns, and a passed check means exactly that.
       void passed.then(() => { if (signal?.aborted) window.dispatchEvent(new Event('online')); }, () => {});
       await untilAborted(passed, signal);
-      repeated = await send(again, init);
+      // The check takes seconds on a phone and used up the time of the first
+      // request, which never reached the server: the repeated one has its own.
+      repeated = await send(again, signal ? { ...init, signal: AbortSignal.timeout(REPEAT_TIMEOUT_MS) } : init);
     } catch (error) {
       throw new TypeError('Security check not completed', { cause: error });
     }

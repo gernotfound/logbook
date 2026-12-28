@@ -37,7 +37,7 @@ const KindeCandidateGuestModeRecoveryPanel = lazy(async () =>
 
 type Phase = ReturnType<typeof useKindeAccountSession>['view']['phase'];
 
-/** A workout that kept the screen while the diary was verified stays on it. */
+/** A workout, or its report, that kept the screen while the diary was verified stays on it. */
 const WORKOUT_NAVIGATION: KindeDiaryNavigation = {
     section: 'training', trainingTab: 'session', nutritionTab: 'meals', lastDiaryTab: 'meals', dataTab: 'measurements', settings: null,
 };
@@ -283,6 +283,7 @@ function KindeAccountEntryView({
             aria-labelledby={titleId}>
             {candidateEnabled && candidateMode === 'fitness' && !fitnessLifecycleMissing && <Suspense fallback={null}>
                 <KindeWorkoutSession phase={phase} host={workoutHost} busy={busy} onStatus={updateWorkout}
+                    rateLimited={view.phase === 'unavailable' && view.rateLimited === true}
                     startOnWorkout={autoOpenDiary && startupTab !== 'nutrition' && !reloadedElsewhere} onRetry={() => { resumeDiary(); void retry(); }} />
             </Suspense>}
             <h2 id={titleId} ref={title} tabIndex={-1}>{phase !== 'signed-out' ? 'Il tuo account'
@@ -368,7 +369,7 @@ function KindeAccountEntryView({
                                 <KindeCandidateFitnessPanel session={session} management={management}
                                     onWorkoutHost={setWorkoutHost} runningWorkout={workout.running}
                                     startupTab={startupDestination}
-                                    initialNavigation={workout.running && workout.standalone ? WORKOUT_NAVIGATION
+                                    initialNavigation={workout.standalone ? WORKOUT_NAVIGATION
                                         : diaryRoute?.scope === diaryScope ? diaryRoute?.navigation : undefined}
                                     autoOpenDiary={autoOpenDiary && diaryScope !== null && !entryBlock}
                                     initialEntryFailure={entryBlock === 'paused' ? undefined : entryBlock}
