@@ -69,7 +69,7 @@
   - usare il cronometro di recupero, con i centesimi di secondo, vedere la durata totale e usare il metronomo;
   - eliminare la sessione in corso.
 - **Alla fine, si può:** valutare umore, pump, stanchezza, acqua e dolori; vedere il report con record e confronti; salvare come scheda un allenamento libero.
-- **Funziona da sé:** lo schermo resta acceso durante la sessione, dove il dispositivo lo permette; una sessione in corso si ritrova alla riapertura, con i dati già inseriti; tutta la sessione, dall'inizio alla fine, funziona senza rete anche con l'account. Con l'account si salva online una volta sola, alla fine: se manca la rete l'allenamento resta sul dispositivo, è indicato come «non ancora salvato online» e parte da solo quando la rete torna.
+- **Funziona da sé:** lo schermo resta acceso durante la sessione, dove il dispositivo lo permette; una sessione in corso si ritrova alla riapertura, con i dati già inseriti; tutta la sessione, dall'inizio alla fine, funziona senza rete anche con l'account, senza avvisi: la rete mancante è segnalata solo se si apre un'altra pagina o se il salvataggio finale non riesce. Con l'account si salva online una volta sola, alla fine: se manca la rete l'allenamento resta sul dispositivo, è indicato come «non ancora salvato online» e parte da solo quando la rete torna.
 - **Non deve:** obbligare a seguire la scheda suggerita o a compilare il check-in; confrontare come equivalenti prestazioni con standard tecnici diversi.
 
 ### Pianificazione

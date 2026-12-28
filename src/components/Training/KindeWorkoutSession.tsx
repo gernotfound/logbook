@@ -17,6 +17,7 @@ import { generateId } from '../../lib/utils/date';
 import { isWorkoutClockAnomalyError, resetWorkoutClockGuard } from '../../lib/workoutClockGuard';
 import { useDialogStore } from '../../store/useDialogStore';
 import type { UserData, WorkoutSession } from '../../types';
+import BottomNav from '../UI/BottomNav';
 import { DurableWorkoutEditScope } from '../UI/bufferedWorkoutScope';
 import { KindeCandidateJournalStatus } from '../UI/KindeCandidateJournalStatus';
 import { WorkoutReadinessForm } from './PreSessionCheckIn';
@@ -75,6 +76,7 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
     const { state: local, inTurn, open, close, begin, read, write, finish, drop } = useKindeLocalWorkout();
     const online = useOnline();
     const showConfirm = useDialogStore(store => store.showConfirm);
+    const showAlert = useDialogStore(store => store.showAlert);
     const [error, setError] = useState<string | null>(null);
     const [report, setReport] = useState<WorkoutSession | null>(null);
     const [deliveryFailed, setDeliveryFailed] = useState(false);
@@ -276,6 +278,19 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
         if (host?.state.phase === 'recheck-required') void host.realm().recheck().catch(ignore);
         else if (!ready) onRetry();
     };
+    // A workout under way does not need the network until its end: the bar stays
+    // in place and the missing diary is mentioned only to who asks for it. Who
+    // was on another page still reads why the workout took the screen.
+    const undisturbed = running !== null && wanted;
+    const leaveWorkout = (tab: string) => {
+        if (tab === 'training') { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+        if (!disconnected && host?.blocked) { setWanted(false); return; }
+        if (online && phase === 'unavailable' && !limited && !busy) onRetry();
+        void showAlert((!online ? 'Senza rete puoi usare soltanto l’allenamento. Le altre pagine tornano con la connessione.'
+            : limited ? 'Troppe verifiche in poco tempo: attendi circa un minuto, poi riprova ad aprire le altre pagine.'
+                : 'Il diario online non è ancora collegato: riprova tra qualche secondo.')
+            + ' L’allenamento resta su questo dispositivo.');
+    };
     const saveReportAsRoutine = async (name: string) => {
         const realm = host?.realm();
         if (!report || !realm?.captureEditWitness()?.isCurrent()) throw new Error('Archivio non disponibile.');
@@ -387,18 +402,19 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
             <div className="view-section active">
                 {standalone && <div className="workout-save-status">
                     {host?.state.phase === 'offline-pending' && <KindeCandidateJournalStatus state={host.state} onRetry={ignore} />}
-                    {disconnected && !finished && <>
+                    {disconnected && !finished && !undisturbed && <>
                         <p role="status">{online ? 'Il diario online non risponde.' : 'Senza rete.'} L’allenamento funziona
                             lo stesso e resta su questo dispositivo; il resto del diario torna con la connessione.</p>
                         {online && <button type="button" className="btn" disabled={busy} onClick={onRetry}>Riprova</button>}
                     </>}
-                    {!disconnected && host?.blocked && <>
+                    {!disconnected && host?.blocked && !undisturbed && <>
                         <p role="status">Il diario non si è riaperto. L’allenamento resta su questo dispositivo.</p>
                         <button type="button" className="btn" onClick={() => setWanted(false)}>Vai al diario</button>
                     </>}
                 </div>}
                 <div ref={setPage} />
             </div>
+            {standalone && undisturbed && <BottomNav activeTab="training" setActiveTab={leaveWorkout} />}
         </section>
         {createPortal(content, surface)}
     </>;

@@ -166,7 +166,8 @@ describe('account workout session on the device', () => {
         device.diary = diary();
         const second = show(null, { phase: 'unavailable' });
         expect(await screen.findByRole('button', { name: /^Panca piana/ })).toBeDefined();
-        expect(screen.getByText(/^Senza rete\./).textContent).toContain('L’allenamento funziona lo stesso');
+        expect(screen.queryByText(/Senza rete/)).toBeNull();
+        expect(screen.getByRole('navigation', { name: 'Navigazione principale' })).toBeDefined();
         expect(second.status()).toMatchObject({ running: { routineName: 'Spinta' }, standalone: true });
         fireEvent.click(button(/^Panca piana/));
         fireEvent.click(button(/Aggiungi serie/i));
@@ -579,6 +580,41 @@ describe('what the person reads and can still do', () => {
         expect(screen.queryByRole('button', { name: /Spinta/ })).toBeNull();
     });
 
+    it('mentions the missing network only to who leaves the workout', async () => {
+        keep();
+        const view = show(fixture());
+        await screen.findByRole('button', { name: /Termina allenamento/ });
+        act(() => setConnected(false));
+        view.update({}, false);
+        expect(screen.queryByText(/Senza rete/)).toBeNull();
+        fireEvent.click(button('Allenamento'));
+        expect(dialog.alert).not.toHaveBeenCalled();
+        fireEvent.click(button('Nutrizione'));
+        expect(dialog.alert).toHaveBeenLastCalledWith(expect.stringContaining('Senza rete puoi usare soltanto l’allenamento'));
+        expect(view.onRetry).not.toHaveBeenCalled();
+
+        act(() => setConnected(true));
+        view.update({ phase: 'unavailable', rateLimited: true }, false);
+        expect(screen.queryByText(/non risponde/)).toBeNull();
+        fireEvent.click(button('Home'));
+        expect(dialog.alert).toHaveBeenLastCalledWith(expect.stringContaining('attendi circa un minuto'));
+        expect(view.onRetry).not.toHaveBeenCalled();
+        view.update({ phase: 'unavailable' }, false);
+        fireEvent.click(button('Home'));
+        expect(dialog.alert).toHaveBeenLastCalledWith(expect.stringContaining('non è ancora collegato'));
+        expect(view.onRetry).toHaveBeenCalledOnce();
+    });
+
+    it('still says why the workout took the place of another page', async () => {
+        keep();
+        const view = show(fixture(), {}, false);
+        await waitFor(() => expect(view.status().running).not.toBeNull());
+        act(() => setConnected(false));
+        view.update({}, false);
+        expect(screen.getByText(/^Senza rete\./).textContent).toContain('L’allenamento funziona lo stesso');
+        expect(screen.queryByRole('navigation')).toBeNull();
+    });
+
     it('offers the diary when it did not open again under a running workout', async () => {
         keep();
         const account = fixture();
@@ -588,9 +624,10 @@ describe('what the person reads and can still do', () => {
             toPlanning: vi.fn(), toHome: vi.fn() } as unknown as KindeWorkoutHost;
         device.diary = diary();
         render(<KindeWorkoutSession phase="consent-confirmed" host={host} onRetry={vi.fn()} onStatus={value => { status = value; }} />);
-        await screen.findByText(/Il diario non si è riaperto/);
+        await screen.findByRole('button', { name: /Termina allenamento/ });
         expect(status.standalone).toBe(true);
-        fireEvent.click(button('Vai al diario'));
+        expect(screen.queryByText(/Il diario non si è riaperto/)).toBeNull();
+        fireEvent.click(button('Home'));
         expect(status).toMatchObject({ standalone: false, running: { routineName: 'Spinta' } });
     });
 });
