@@ -88,6 +88,19 @@ describe('audit interaction regressions', () => {
         expect(await answer).toBe(true);
     });
 
+    it('asks a question once however many times its button is pressed', async () => {
+        const ask = () => useDialogStore.getState().showConfirm('Procedere?');
+        const answers = Array.from({ length: 20 }, ask);
+        act(() => { useDialogStore.getState().onConfirm(); });
+        expect((await Promise.all(answers)).filter(Boolean)).toHaveLength(1);
+        expect(useDialogStore.getState().isOpen).toBe(false);
+
+        const later = ask();
+        expect(useDialogStore.getState().isOpen).toBe(true);
+        act(() => { useDialogStore.getState().cancelAll(); });
+        await expect(later).resolves.toBe(false);
+    });
+
     it('removes a completed local workout immediately, before a timer or background event', async () => {
         const owner = captureSession().owner;
         persistWorkoutSnapshot(workout, owner);

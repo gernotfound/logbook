@@ -1,6 +1,6 @@
 import { useState, type SetStateAction } from 'react';
 import type { useKindeCandidateFitnessLifecycle } from '../contexts/auth/useKindeCandidateFitnessLifecycle';
-import type { ActiveCustomFoodDraft, CustomFoodLocation, KindeCustomFoodDraft } from '../lib/auth/kindeCandidateCustomFoodDraft';
+import { customFoodMatches, type ActiveCustomFoodDraft, type CustomFoodLocation, type KindeCustomFoodDraft } from '../lib/auth/kindeCandidateCustomFoodDraft';
 import { validateCustomFood } from '../lib/calc/nutrition';
 import { customFoodValidationInput, emptyCustomFoodDraft, type CustomFoodDraft } from '../lib/nutrition/customFoodDraft';
 import { useDialogStore } from '../store/useDialogStore';
@@ -20,7 +20,7 @@ export function useKindeCustomFoodEditor(realm: Realm, snapshot: Snapshot | null
     const visibleState = state?.handle === handle ? state : null;
     const active = handle ? visibleState?.active ?? handle.initial.active : null;
     const visible = !!active && (visibleState?.visible ?? true);
-    const stale = !!active && !!snapshot && !!handle && !handle.matchesBasis(snapshot.data.customFoods);
+    const stale = !!active && !!snapshot && !customFoodMatches(active, snapshot.data.customFoods);
     const current = () => !!lease.entry?.isCurrent() && !!realm.captureEditWitness()?.isCurrent();
     const start = (location: CustomFoodLocation, food?: Food) => {
         if (!handle || !current()) {

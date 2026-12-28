@@ -5,7 +5,7 @@ import { useKindeMealPortionEditor } from '../../../src/hooks/useKindeMealPortio
 import { useKindeSupplementEditor } from '../../../src/hooks/useKindeSupplementEditor';
 import type { SupplementDraftRecord } from '../../../src/lib/auth/kindeCandidateSupplementDraft';
 import { emptyCustomFoodDraft } from '../../../src/lib/nutrition/customFoodDraft';
-import type { LoggedMealItem, Supplement, UserData } from '../../../src/types';
+import type { Food, LoggedMealItem, Supplement, UserData } from '../../../src/types';
 import { accountRealm, confirmed, dayOf, deviceDraft, dialogs, type Realm } from './accountEditorFixture';
 
 const DATE = '2026-11-20';
@@ -184,17 +184,18 @@ describe('account custom food draft', () => {
     type Location = 'meals' | 'archive';
     const activeOf = (location: Location, basis: unknown = null, current = values) => ({ location, basis, id: 'f1', values: current });
 
-    function setup({ active = null, submitted = false }: { active?: ReturnType<typeof activeOf> | null; submitted?: boolean } = {}) {
+    function setup({ active = null, submitted = false, customFoods = active?.basis ? [active.basis as Food] : [] }: {
+        active?: ReturnType<typeof activeOf> | null; submitted?: boolean; customFoods?: Food[];
+    } = {}) {
         const draft = {
             ...deviceDraft({ active, submitted }),
             start: vi.fn((location: Location, id?: string | number) => activeOf(location, id === undefined ? null : { id })),
             write: vi.fn((next: typeof values) => activeOf('archive', null, next)),
-            matchesBasis: vi.fn(() => true),
             discardPristine: vi.fn(() => false),
         };
         const openCustomFoodDraft = vi.fn(async () => draft);
         const saveCustomFoodDraft = vi.fn(async (_draft: unknown): Promise<unknown> => confirmed);
-        const account = accountRealm({ customFoods: [] }, { openCustomFoodDraft, saveCustomFoodDraft });
+        const account = accountRealm({ customFoods }, { openCustomFoodDraft, saveCustomFoodDraft });
         const snapshot = snapshotOf(account.realm);
         const select = vi.fn();
         const hook = renderHook(() => useKindeCustomFoodEditor(account.realm, snapshot, select));
@@ -219,8 +220,9 @@ describe('account custom food draft', () => {
     });
 
     it('refuses to overwrite a food changed on the server', async () => {
-        const { result, draft, saveCustomFoodDraft } = setup({ active: activeOf('archive', { id: 'f1' }) });
-        draft.matchesBasis.mockReturnValue(false);
+        const { result, saveCustomFoodDraft } = setup({
+            active: activeOf('archive', { id: 'f1' }), customFoods: [{ id: 'f1', name: 'Altro nome' } as Food],
+        });
         await waitFor(() => expect(result.current.ready).toBe(true));
         expect(result.current.stale).toBe(true);
         expect(result.current.visibleIn('archive')).toBe(false);
@@ -260,7 +262,9 @@ describe('account custom food draft', () => {
     });
 
     it('opens new and existing foods where the draft belongs', async () => {
-        const { result, draft, select } = setup();
+        const { result, draft, select } = setup({ customFoods: [{ id: 'f1' } as Food] });
+        // A food already in the library cannot take the id of a new one.
+        draft.start.mockImplementation((location, id) => ({ ...activeOf(location, id === undefined ? null : { id }), id: String(id ?? 'new') }));
         act(() => result.current.start('archive'));
         expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Editor alimento non ancora disponibile. Riprova.');
         await waitFor(() => expect(result.current.ready).toBe(true));

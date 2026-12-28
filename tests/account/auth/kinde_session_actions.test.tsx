@@ -191,6 +191,29 @@ describe('signing in', () => {
         expect(submitKindeHostedSignIn).toHaveBeenCalledExactlyOnceWith(document, expect.any(Function), 'login', 'nutrition');
     });
 
+    it('starts one attempt however many times the button is pressed', async () => {
+        identity.mockResolvedValue({ kind: 'signed-out' });
+        const session = await mount('signed-out');
+        const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+        act(() => { for (let press = 0; press < 20; press += 1) session.current.signIn(press % 2 ? 'register' : 'login'); });
+        expect(submitKindeHostedSignIn).toHaveBeenCalledOnce();
+        // The navigation never happened: the button works again.
+        clock.mockReturnValue(6000);
+        act(() => session.current.signIn());
+        expect(submitKindeHostedSignIn).toHaveBeenCalledTimes(2);
+        clock.mockRestore();
+    });
+
+    it('works at once after coming back from the sign-in page', async () => {
+        identity.mockResolvedValue({ kind: 'signed-out' });
+        const session = await mount('signed-out');
+        act(() => session.current.signIn());
+        await act(async () => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
+        await waitFor(() => expect(session.current.view.phase).toBe('signed-out'));
+        act(() => session.current.signIn());
+        expect(submitKindeHostedSignIn).toHaveBeenCalledTimes(2);
+    });
+
     it('stops on an old screen or a refused redirect', async () => {
         identity.mockResolvedValue({ kind: 'signed-out' });
         const stale = await mount('signed-out');

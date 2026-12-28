@@ -123,7 +123,7 @@
 ### Misurazioni
 
 - **Serve a:** registrare e vedere le misure del corpo di un giorno.
-- **Si può:** vedere peso e altre misure già registrate nel giorno scelto; inserire, correggere ed eliminare peso, orario e circonferenze; stimare la massa grassa con il metodo US Navy.
+- **Si può:** vedere peso e altre misure già registrate nel giorno scelto; inserire, correggere ed eliminare peso (da 20 a 500 kg), orario e circonferenze (da 5 a 300 cm); stimare la massa grassa con il metodo US Navy.
 - **Non deve:** rendere obbligatoria la stima della massa grassa o presentarla come una misura esatta.
 
 ### Sonno
@@ -140,7 +140,7 @@
 ### Biometria
 
 - **Serve a:** conservare i dati del profilo usati nei calcoli.
-- **Si può:** indicare data di nascita, altezza e sesso.
+- **Si può:** indicare data di nascita, altezza (da 50 a 250 cm) e sesso.
 
 ### Storico
 
@@ -151,7 +151,7 @@
 
 ### Account e accesso
 
-- **Con l'account si può:** uscire, eliminare definitivamente l'account e controllare lo stato della richiesta.
+- **Con l'account si può:** uscire, eliminare definitivamente l'account e controllare lo stato della richiesta. Per chiudere il diario si usa «Esci»: il tasto separato è stato tolto (PO 28/12/2026).
 - **Come ospite si può:** passare a un account ed eliminare i dati dal dispositivo.
 - **Funziona da sé:** un account senza attività per 12 mesi può essere eliminato, senza email di avviso. Non vale per l'ospite.
 

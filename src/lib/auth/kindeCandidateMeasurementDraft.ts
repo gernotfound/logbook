@@ -2,7 +2,7 @@ import { calculateBodyFatByMethod } from '../calc/bodyFat';
 import { getLocalDateString, parseDateInput } from '../utils/date';
 import { captureMeasurement } from '../nutrition/measurementHistory';
 import { hasMeasurementData } from '../nutrition/measurementPresence';
-import { parseMeasurementNumber, prepareBodyMeasurements, type BodyMeasurementDraft } from '../nutrition/measurementInput';
+import { bodyMeasurementMessage, parseHeightCm, prepareBodyMeasurements, type BodyMeasurementDraft } from '../nutrition/measurementInput';
 import { z } from '../zod';
 import type { BodyFatProvenance, NutritionDay, UserProfile } from '../../types';
 import type { DomainOperation } from '../sync/domainOperations';
@@ -59,9 +59,7 @@ function initialValues(day?: NutritionDay): KindeMeasurementValues {
 function measurementPatch(values: KindeMeasurementValues, profile?: UserProfile) {
     const prepared = prepareBodyMeasurements(values);
     if (!prepared.ok) {
-        throw new Error(prepared.reason === 'weight'
-            ? 'Inserisci un valore valido per il peso.'
-            : 'Inserisci misure numeriche valide.');
+        throw new Error(bodyMeasurementMessage(prepared.reason));
     }
     if (values.measureTime !== '' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(values.measureTime)) {
         throw new Error('Orario della misurazione non valido.');
@@ -71,8 +69,8 @@ function measurementPatch(values: KindeMeasurementValues, profile?: UserProfile)
     let bfProvenance: BodyFatProvenance | undefined;
     if (values.calculateBf) {
         const gender = profile?.gender;
-        const height = parseMeasurementNumber(profile?.height);
-        if ((gender !== 'M' && gender !== 'F') || height === null || height <= 0) {
+        const height = parseHeightCm(profile?.height);
+        if ((gender !== 'M' && gender !== 'F') || height === null) {
             throw new Error('Imposta sesso e altezza nella sezione Biometria.');
         }
         if (!measures.waist || !measures.neck || (gender === 'F' && !measures.hip)) {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { verified } from './KindeAccountEntryTestFixture';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 import { submitKindeHostedSignIn } from '../../lib/auth/kindeCandidateClient';
@@ -51,6 +51,20 @@ describe('invite code', () => {
         expect(screen.getByRole('button', { name: /Continua senza account/ })).toBeTruthy();
         expect(new Headers(inviteCalls().at(-1)?.[1]?.headers).get('x-logbook-invite-code')).toBe('ABCD-EFGH-JKMN');
         expect(localStorage.getItem(ENTERED)).toBe('true');
+    });
+
+    it('sends the code once however many times it is submitted at the same moment', async () => {
+        const { inviteCalls } = backend(() => new Response(null, { status: 403 }));
+        render(<KindeAccountEntry identityOnly />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Registrati' }));
+        const field = screen.getByLabelText<HTMLInputElement>('Codice invito');
+        fireEvent.change(field, { target: { value: 'ABCD-EFGH-JKMN' } });
+        act(() => { for (let press = 0; press < 20; press++) field.form?.requestSubmit(); });
+        await screen.findByRole('alert');
+        expect(inviteCalls()).toHaveLength(1);
+
+        await enter('ABCD-EFGH-JKMP');
+        await waitFor(() => expect(inviteCalls()).toHaveLength(2));
     });
 
     it.each([[429, 'Troppi tentativi'], [503, 'Controlla la connessione']])(

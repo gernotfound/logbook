@@ -1,4 +1,4 @@
-import { parseMeasurementNumber } from '../nutrition/measurementInput';
+import { parseHeightCm, parseMeasurementNumber } from '../nutrition/measurementInput';
 
 interface NavyMeasurements {
     gender: 'M' | 'F';
@@ -10,7 +10,7 @@ interface NavyMeasurements {
 
 
 function calculateUsNavyBodyFat({ gender, height, waist, neck, hip }: NavyMeasurements): number | null {
-    if (![height, waist, neck].every(Number.isFinite) || height < 50 || height > 250 || waist <= 0 || neck <= 0) {
+    if (![height, waist, neck].every(Number.isFinite) || waist <= 0 || neck <= 0) {
         return null;
     }
     let denominator: number;
@@ -27,7 +27,7 @@ function calculateUsNavyBodyFat({ gender, height, waist, neck, hip }: NavyMeasur
 }
 
 function calculateFromMeasurements(gender: 'M' | 'F', inputs: Record<string, unknown>): number | null {
-    const height = parseMeasurementNumber(inputs.height);
+    const height = parseHeightCm(inputs.height);
     const waist = parseMeasurementNumber(inputs.waist);
     const neck = parseMeasurementNumber(inputs.neck);
     if (height === null || waist === null || neck === null) return null;

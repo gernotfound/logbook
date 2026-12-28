@@ -12,6 +12,19 @@ export function parseMeasurementNumber(value: unknown): number | null {
     return Number.isFinite(parsed) ? parsed : null;
 }
 
+/** Widest values a person can have: they stop typos, they do not judge the body. */
+export const HEIGHT_CM = { min: 50, max: 250 } as const;
+const WEIGHT_KG = { min: 20, max: 500 } as const;
+const CIRCUMFERENCE_CM = { min: 5, max: 300 } as const;
+
+const within = (value: number, range: { min: number; max: number }) => value >= range.min && value <= range.max;
+
+/** The stored height is free text: only a plausible one can be saved or used in a formula. */
+export function parseHeightCm(value: unknown): number | null {
+    const height = parseMeasurementNumber(value);
+    return height !== null && within(height, HEIGHT_CM) ? height : null;
+}
+
 export interface BodyMeasurementDraft {
     weight: string;
     waist: string;
@@ -34,24 +47,30 @@ type Preparation =
     | { ok: true; values: BodyMeasurementValues }
     | { ok: false; reason: 'weight' | 'optional' };
 
-function optionalPositiveDecimal(value: string): number | undefined | null {
+export function bodyMeasurementMessage(reason: 'weight' | 'optional'): string {
+    return reason === 'weight'
+        ? `Inserisci un valore valido per il peso. Valori ammessi: da ${WEIGHT_KG.min} a ${WEIGHT_KG.max} kg.`
+        : `Inserisci misure numeriche valide. Valori ammessi: da ${CIRCUMFERENCE_CM.min} a ${CIRCUMFERENCE_CM.max} cm.`;
+}
+
+function optionalCircumference(value: string): number | undefined | null {
     if (value === '') return undefined;
     const parsed = parseMeasurementNumber(value);
-    return parsed !== null && parsed > 0 ? parsed : null;
+    return parsed !== null && within(parsed, CIRCUMFERENCE_CM) ? parsed : null;
 }
 
 export function prepareBodyMeasurements(form: BodyMeasurementDraft): Preparation {
     const weight = parseMeasurementNumber(form.weight);
-    if (weight === null || weight <= 0) return { ok: false, reason: 'weight' };
+    if (weight === null || !within(weight, WEIGHT_KG)) return { ok: false, reason: 'weight' };
     const parsed = {
-        waist: optionalPositiveDecimal(form.waist),
-        neck: optionalPositiveDecimal(form.neck),
-        hip: optionalPositiveDecimal(form.hip),
-        chest: optionalPositiveDecimal(form.chest),
-        shoulders: optionalPositiveDecimal(form.shoulders),
-        biceps: optionalPositiveDecimal(form.biceps),
-        thighs: optionalPositiveDecimal(form.thighs),
-        calves: optionalPositiveDecimal(form.calves),
+        waist: optionalCircumference(form.waist),
+        neck: optionalCircumference(form.neck),
+        hip: optionalCircumference(form.hip),
+        chest: optionalCircumference(form.chest),
+        shoulders: optionalCircumference(form.shoulders),
+        biceps: optionalCircumference(form.biceps),
+        thighs: optionalCircumference(form.thighs),
+        calves: optionalCircumference(form.calves),
     };
     if (Object.values(parsed).some(value => value === null)) {
         return { ok: false, reason: 'optional' };

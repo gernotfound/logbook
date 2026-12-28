@@ -48,6 +48,21 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('biometric profile draft persistence', () => {
+    it('refuses an impossible height, but still saves another field over an old one', async () => {
+        const { result } = renderHook(() => useSettingsProfile());
+        act(() => result.current.setHeight('1e308'));
+        await act(async () => { await result.current.handleSaveProfile(); });
+        expect(state.showAlert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('da 50 a 250 cm'));
+        expect(state.dispatch).not.toHaveBeenCalled();
+        cleanup();
+
+        state.profile = { ...state.profile, height: '-5' };
+        const old = renderHook(() => useSettingsProfile()).result;
+        act(() => old.current.setGender('F'));
+        await act(async () => { await old.current.handleSaveProfile(); });
+        expect(state.dispatch).toHaveBeenCalledExactlyOnceWith({ type: 'profile.patch', patch: { gender: 'F' } });
+    });
+
     it('does not write untouched fields and preserves an explicit clear', async () => {
         const { result } = renderHook(() => useSettingsProfile());
         await act(async () => { await result.current.handleSaveProfile(); });
