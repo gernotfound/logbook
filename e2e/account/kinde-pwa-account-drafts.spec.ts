@@ -738,13 +738,18 @@ test('a saved measurement shows at once on its day and a reload stays on the ope
         await first.reload();
         await expect(nav.getByRole('button', { name: 'Dati' })).toHaveAttribute('aria-current', 'page');
         await expect(measurements.getByText('80,5 kg', { exact: true })).toBeVisible();
+        // The open page is recorded a few milliseconds after it changes: a reload
+        // sent by the browser driver can be faster than any person.
+        const recorded = () => first.evaluate(() => sessionStorage.getItem('logbook:account-diary-route'));
         await first.getByRole('tab', { name: 'Biometria' }).click();
+        await expect.poll(recorded).toContain('"dataTab":"biometry"');
         await first.reload();
         await expect(first.getByRole('tab', { name: 'Biometria', selected: true })).toBeVisible();
         await nav.getByRole('button', { name: 'Home' }).click();
         await first.getByRole('button', { name: 'Apri impostazioni' }).click();
         await first.getByRole('button', { name: /Applicazione/ }).click();
         await expect(first.getByRole('heading', { name: 'Applicazione' })).toBeVisible();
+        await expect.poll(recorded).toContain('"settings":"application"');
         await first.reload();
         await expect(first.getByRole('heading', { name: 'Applicazione' })).toBeVisible();
     });
