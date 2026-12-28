@@ -21,7 +21,7 @@ Descrivere problema, comportamento atteso e root cause se pertinente.
 - `main` base SHA e SHA **candidato**: compilare con dati reali, non anticipare la CI.
 - Test locali realmente eseguiti e relativo esito; subset diagnostici distinti.
 - Distinguere `npm run verify:m8` locale dalla CI PR `Milestone Verification` (`Canonical Verification`, inclusa `Security / CodeQL`): indicare esiti realmente osservati sullo SHA esatto e link alla run; altrimenti segnare *non eseguito / in corso / mancante*.
-- Review: non richiedere un revisore indipendente per default, neppure per CRITICAL, salvo la [prova in corso](../.agents/rules/ci-verification.md#rilettura-indipendente-in-prova) per le modifiche delicate. Verificare le sole approvazioni imposte dal ruleset corrente o dal mandato esplicito; risolvere i thread bloccanti. Se una review è presente, riportarne lo SHA; i nuovi commit ne invalidano la validità sul candidato.
+- Review: non richiedere un revisore indipendente per default, neppure per CRITICAL, salvo per le [modifiche delicate](../.agents/rules/ci-verification.md#rilettura-indipendente). Verificare le sole approvazioni imposte dal ruleset corrente o dal mandato esplicito; risolvere i thread bloccanti. Se una review è presente, riportarne lo SHA; i nuovi commit ne invalidano la validità sul candidato.
 
 ## Dopo il merge (solo se autorizzato; non anticipare)
 - SHA remoto di `main`, `Main Release Gate` e CodeQL post-merge: riportare soltanto esiti realmente osservati sullo SHA di `main`, separati dalla CI della PR.
