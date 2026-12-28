@@ -21,6 +21,9 @@ export const useDialogStore = create<DialogState>((set) => {
   const queued: Array<{ show: () => void; cancel: () => void }> = [];
   let cancelActive: (() => void) | null = null;
   let cancellingOwner = false;
+  // Repeated presses must not stack copies of a question still waiting for its
+  // answer: each copy, once confirmed, would run the same action again.
+  const openConfirms = new Set<string>();
 
   const showNext = () => {
     if (cancelActive || cancellingOwner) return;
@@ -79,13 +82,21 @@ export const useDialogStore = create<DialogState>((set) => {
         });
       }, undefined),
 
-    showConfirm: (message, title = 'Conferma') =>
-      enqueue<boolean>((finish, cancel) => {
-        set({
-          isOpen: true, type: 'confirm', title, message,
-          onConfirm: () => finish(true), onCancel: cancel,
-        });
-      }, false),
+    showConfirm: async (message, title = 'Conferma') => {
+      const question = JSON.stringify([title, message]);
+      if (openConfirms.has(question)) return false;
+      openConfirms.add(question);
+      try {
+        return await enqueue<boolean>((finish, cancel) => {
+          set({
+            isOpen: true, type: 'confirm', title, message,
+            onConfirm: () => finish(true), onCancel: cancel,
+          });
+        }, false);
+      } finally {
+        openConfirms.delete(question);
+      }
+    },
 
     cancelAll,
   };

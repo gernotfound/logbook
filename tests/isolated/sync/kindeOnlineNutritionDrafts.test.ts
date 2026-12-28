@@ -7,6 +7,7 @@ import { unlockVaultForOwner } from '../../../src/lib/sync/secureArchiveSession'
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { deviceCopies } from './deviceCopiesFixture';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
+import { customFoodMatches } from '../../../src/lib/auth/kindeCandidateCustomFoodDraft';
 
 describe('online account: supplements, meals and foods', () => {
     beforeEach(serializeAccountLocks);
@@ -512,7 +513,7 @@ describe('online account: supplements, meals and foods', () => {
                     expect(restored.initial.active?.values.name).toBe('Modifica locale');
                     expect(restored.initial.active?.values.kcal).toBe('100');
                     expect(restored.initial.active?.values.carbs).toBe('20');
-                    expect(restored.matchesBasis(next.snapshot()?.data.customFoods)).toBe(true);
+                    expect(customFoodMatches(restored.initial.active!, next.snapshot()?.data.customFoods)).toBe(true);
                     expect(await next.saveCustomFoodDraft(restored)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
                     expect(next.snapshot()?.data.customFoods?.find(item => item.id === food.id)).toMatchObject({
                         ...food, name: 'Modifica locale', fiber: 5, potassium: 135,
@@ -551,7 +552,6 @@ describe('online account: supplements, meals and foods', () => {
             try {
                 const recovered = await next.openCustomFoodDraft();
                 expect(recovered.initial.active).toBeNull();
-                expect(recovered.matchesBasis(next.snapshot()?.data.customFoods)).toBe(false);
                 expect(localStorage.getItem(slot)).toBeNull();
                 expect(next.snapshot()?.data.customFoods?.find(item => item.id === food.id)?.name).toBe('Nuovo server');
                 expect(f.count('online_sync_receipts', uid)).toBe(2);

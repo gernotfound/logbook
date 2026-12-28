@@ -7,13 +7,17 @@ import type { ProfileDraftInput } from '../../../src/lib/profileDraft';
 const showAlert = vi.fn(async () => {});
 const dispatch = vi.fn(async () => {});
 const write = vi.fn();
+// Like the account archive, no session is available while a save is running.
+let archiveBusy = false;
 
 beforeEach(() => {
     vi.resetAllMocks();
+    archiveBusy = false;
 });
 
 const mount = (initial: Partial<ProfileDraftInput['initial']> = {}) => renderHook(() => useProfileEditor({
-    owner: 'user:a', profile: { height: '180', gender: 'M' }, capture: () => ({ owner: 'user:a', isCurrent: () => true }), dispatch,
+    owner: 'user:a', profile: { height: '180', gender: 'M' }, dispatch,
+    capture: () => archiveBusy ? null : { owner: 'user:a', isCurrent: () => true },
     deviceDraft: { initial: { edits: {}, submitted: false, ...initial }, write },
 }, showAlert)).result;
 
@@ -47,11 +51,13 @@ it('a profile being sent is neither edited nor sent twice', async () => {
     const editor = mount({ edits: { height: { value: '181' } } });
     let saving!: Promise<void>;
     act(() => { saving = editor.current.handleSaveProfile(); });
+    archiveBusy = true;
     act(() => editor.current.setHeight('182'));
     await act(() => editor.current.handleSaveProfile());
     await act(async () => { finish(); await saving; });
     expect(write).not.toHaveBeenCalled();
     expect(dispatch).toHaveBeenCalledOnce();
+    expect(showAlert).not.toHaveBeenCalled();
 });
 
 it('a refused save can be tried again', async () => {

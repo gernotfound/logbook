@@ -18,7 +18,7 @@ type Tab = Parameters<typeof KindeCandidateNutritionMeals>[0]['tab'];
 function setup(tab: Tab, { food = null, portion = null, supplements = {}, submitted = false, foodFailures = 0, data = {} }: {
     food?: unknown; portion?: unknown; supplements?: Record<string, unknown>; submitted?: boolean; foodFailures?: number; data?: Partial<UserData>;
 } = {}) {
-    const foodDraft = { ...deviceDraft({ active: food, submitted }), start: vi.fn(() => food), matchesBasis: () => true, discardPristine: () => false };
+    const foodDraft = { ...deviceDraft({ active: food, submitted }), start: vi.fn(() => food), discardPristine: () => false };
     const portionDraft = { ...deviceDraft({ active: portion, submitted }), start: vi.fn(), discardPristine: () => false };
     const record = { form: null, intakes: [], submitted, ...supplements };
     const supplementDraft = {

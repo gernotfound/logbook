@@ -64,6 +64,8 @@ export function useProfileEditor(
 
     const handleSaveProfile = async (event?: { preventDefault: () => void }) => {
         event?.preventDefault();
+        // The save in progress holds the session: a repeated press is not a failure.
+        if (saving.current) return;
         let witness: ProfileEditWitness | null = null;
         try {
             witness = source.capture();
@@ -77,7 +79,7 @@ export function useProfileEditor(
                 return;
             }
             if (source.deviceDraft) {
-                if (saving.current || !Object.keys(persistedRef.current).length) return;
+                if (!Object.keys(persistedRef.current).length) return;
                 saving.current = true;
                 try {
                     const patch: Partial<UserProfile> = {};

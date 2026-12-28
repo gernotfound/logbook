@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { submitInviteCode, type InviteRefusal, type InviteResult } from '../../lib/auth/inviteAccess';
 
 const REFUSAL: Record<InviteRefusal, string> = {
@@ -20,12 +20,16 @@ export function KindeInviteGate({ refusal, onAccepted }: {
     const [code, setCode] = useState('');
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState(refusal ? REFUSAL[refusal] : null);
+    // Repeated presses in one turn all see the same rendered state: the ref does not.
+    const checking = useRef(false);
     const submit = async (event: FormEvent) => {
         event.preventDefault();
-        if (busy || !code.trim()) return;
+        if (checking.current || !code.trim()) return;
+        checking.current = true;
         setBusy(true);
         setMessage(null);
         const result = await submitInviteCode(code.trim());
+        checking.current = false;
         setBusy(false);
         if (result === 'accepted') onAccepted();
         else setMessage(FAILURE[result]);
