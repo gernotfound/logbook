@@ -83,7 +83,7 @@ Per il completamento funzionale leggere **prima la [guida breve](docs/operations
 
 Classificare **STANDARD**, **SENSITIVE** o **CRITICAL**. Sono CRITICAL Auth, salute/consenso, cifratura/chiavi, IndexedDB, sync, database, schema/migrazioni, import/export, backup/restore, cancellazione, update PWA e sicurezza. Anche il riordino delle istruzioni critiche richiede preservazione degli invarianti.
 
-- **MUST:** pianificare lavori strutturali/CRITICAL con profondità proporzionale al rischio. La review indipendente non è automatica per classe: è richiesta solo da ruleset, mandato o vincolo esterno verificato.
+- **MUST:** pianificare lavori strutturali/CRITICAL con profondità proporzionale al rischio. La review indipendente serve solo se richiesta da ruleset, mandato o [prova in corso](.agents/rules/ci-verification.md#rilettura-indipendente-in-prova).
 - **MUST (sequenza preflight CRITICAL):** prima di chiedere login, presenza in console, creazione di identità sintetiche o altra azione manuale al proprietario, completare tutti i controlli tecnici non interattivi disponibili: codice e gate exact-SHA, inventario provider, schema/ledger, binding, flag, permessi, quote e condizioni di pausa/rollback. Distinguere **GO del proprietario**, **prontezza runtime verificata** e **singola azione umana necessaria ora**. Un GO anticipato non trasforma una dipendenza ancora assente in una richiesta di accesso urgente. Se il preflight fallisce, correggere prima il blocco tecnico senza creare account di prova o far perdere tempo al proprietario.
 - **MUST:** seguire chiamanti, UI, stato, tipi, persistenza/backend, configurazioni, test e workflow; cercare crash, race, retry, recovery, cause concorrenti ed evidenze contrarie, distinguendo sintomo, root cause, debito e opportunità. Non passare oltre con percorsi pertinenti ancora irrisolti.
 - **MUST:** correggere la causa radice con il diff più semplice, senza workaround fragili, refactor estranei o compatibilità speculative.
@@ -154,7 +154,7 @@ Un incarico operativo copre il normale ciclo tecnico pertinente fino a verifiche
 2. **MUST:** aprire una PR draft quando esiste un insieme coerente da verificare; mantenerla draft durante sviluppo, CI e correzioni. Renderla pronta solo dopo la validazione finale e nei limiti del mandato.
 3. **MUST:** prima del candidato finale includere il bump applicativo previsto per lo squash merge: `MAJOR.MINOR.(PATCH+1)`, con i due campi root di `package-lock.json` coerenti. Calcolarlo dal vero main remoto; non incrementare per ogni commit intermedio.
 4. **MUST:** un merge concorrente richiede controllo del delta, ricalcolo della versione e rivalidazione del nuovo SHA. Non applicare bump dopo la CI o un'eventuale review né introdurre commit automatici su main.
-5. **MUST:** rivedere il diff completo, risolvere blocker e conversazioni aperte sul candidato esatto. Squash merge autonomo solo quando autorizzato e con i gate effettivamente richiesti soddisfatti; non imporre review indipendenti supplementari per prassi e rispettare le approvazioni richieste dal ruleset o dal mandato esplicito.
+5. **MUST:** rivedere il diff completo, risolvere blocker e conversazioni aperte sul candidato esatto. Squash merge autonomo solo quando autorizzato e con i gate effettivamente richiesti soddisfatti; niente altre review indipendenti per prassi; rispettare le approvazioni richieste dal ruleset o dal mandato esplicito.
 
 Il bump non modifica schema, catalogo o `LEGAL_VERSIONS`.
 

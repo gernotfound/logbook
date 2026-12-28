@@ -63,6 +63,7 @@ const visiblePaths = [
   'cloudflare/api/wrangler.local.jsonc',
   'AGENTS.md',
   'CLAUDE.md',
+  '.claude/agents/__new_agent__.md',
   'assets/brand/thelogbook-icon-master.svg',
   'public/appearance.css',
   'src/App.tsx',
