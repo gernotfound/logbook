@@ -5,6 +5,7 @@ import { useAppStore } from './store/useAppStore';
 import { requiredUpdateHardReload } from './lib/sync/safeReload';
 import { scheduleSequentialIdlePreload } from './lib/backgroundPreload';
 import { useAppNavigation } from './hooks/useAppNavigation';
+import { useWakeLock } from './hooks/useWakeLock';
 import { GuestBanner, GuestKindeTransitionGate } from './components/UI/AppGuestAccess';
 import { RequiredUpdateGate } from './components/UI/AppOperationalGates';
 
@@ -114,6 +115,13 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
   const needsLocalLegalUpdate = useAppStore(state => needsLegalUpdate(state.userData?.legalConsent));
   const dataOwner = useAppStore(state => state.dataOwner);
   const hasLocalWorkout = useAppStore(state => state.localWorkout !== null);
+  // Held here, not in the workout page: the screen stays on while the guest looks at other pages.
+  const workoutRunning = useAppStore(state => {
+    // The history editor takes the place of the session, which goes on underneath.
+    const workout = state.localWorkout?.isEditingHistory ? state.userData?.activeWorkout : state.localWorkout;
+    return state.dataOwner === 'guest' && Boolean(workout?.globalStartTime);
+  });
+  useWakeLock(isGuest && healthConsentStatus === 'active' && workoutRunning);
   const saveError = useAppStore(state => state.saveError);
   const syncHealth = useAppStore(state => state.syncHealth);
   const syncPresentation = useAppStore(state => state.syncPresentation);
