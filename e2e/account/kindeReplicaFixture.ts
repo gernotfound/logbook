@@ -172,10 +172,10 @@ export async function openKindeAccountArchive(page: Page, section: KindeAccountS
 }
 
 export async function closeKindeAccountArchive(page: Page) {
-    await selectKindeAccountSection(page, 'home');
-    await page.getByRole('button', { name: 'Apri impostazioni' }).click();
-    await page.getByRole('button', { name: /Account e accesso/ }).click();
-    await page.getByRole('button', { name: 'Chiudi archivio account' }).click();
+    // No control closes an open diary: a returning connection does, and this
+    // entry point waits for an explicit opening instead of reopening it.
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(page.getByRole('button', { name: 'Apri archivio account' })).toBeVisible();
 }
 
 export async function readKindeSealedArchive(page: Page, owner = 'user:k_' + 'T'.repeat(43)): Promise<unknown> {

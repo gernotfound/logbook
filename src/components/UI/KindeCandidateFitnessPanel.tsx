@@ -314,7 +314,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                     )}
                     {diaryKeepAlive && <>
                         {/* Preserve device drafts and nested tabs during receipt recheck,
-                            but unmount editors on explicit archive closure. Unvisited
+                            but unmount editors when the archive closes. Unvisited
                             sections stay unmounted until the first visit. */}
                         {sectionMounted('training') && <div id="view-training" className="kinde-candidate-app-content view-section active" role="group" aria-label="Sezione allenamento account"
                             inert={saving && trainingTab !== 'session'}
@@ -392,8 +392,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                                     setSettingsOpen(false);
                                 }
                             }}
-                            returnToDiary={autoOpenDiary && settingsFromDiary}
-                            onCloseArchive={phase === 'ready' ? closeDiary : undefined}
+                            diaryOpen={phase === 'ready' || (autoOpenDiary && settingsFromDiary)}
                             onLogout={session.logout} />
                     </div>
                 </div>

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { useEffect } from 'react';
 import { KindeCandidateSettings } from './KindeCandidateSettings';
@@ -15,7 +15,7 @@ describe('Kinde owner Settings', () => {
         const onBack = vi.fn();
         const onLogout = vi.fn().mockResolvedValue(undefined);
         render(<KindeCandidateSettings management={{ account: <div>Gestione dati e consenso Kinde</div>, privacy: null, data: null }}
-            onBack={onBack} onCloseArchive={vi.fn()} onLogout={onLogout} busy={false} />);
+            onBack={onBack} diaryOpen onLogout={onLogout} busy={false} />);
         expect(screen.queryByRole('button', { name: 'Esci' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: /Account e accesso/ }));
         expect(screen.getByText('Gestione dati e consenso Kinde').closest('.settings-detail-stack')).toHaveProperty('style.display', '');
@@ -30,20 +30,18 @@ describe('Kinde owner Settings', () => {
     });
 
     it('separates ordinary account controls from synchronization and deletion without exposing unsupported credentials', () => {
-        const onCloseArchive = vi.fn();
         const onLogout = vi.fn().mockResolvedValue(undefined);
         const accountDeletion = <button type="button">Verifica ricevuta</button>;
         const management = { account: <p>Registro verificabile</p>, accountDeletion, privacy: null, data: null };
-        render(<KindeCandidateSettings management={management} onBack={vi.fn()} onCloseArchive={onCloseArchive}
+        render(<KindeCandidateSettings management={management} onBack={vi.fn()} diaryOpen
             onLogout={onLogout} busy={false} />);
         fireEvent.click(screen.getByRole('button', { name: /Account e accesso/ }));
         expect(screen.getByRole('heading', { name: 'Il tuo account' })).toBeDefined();
         expect(screen.getByText('Registro verificabile').closest('.settings-detail-card')).toBeTruthy();
         expect(screen.getByRole('region', { name: 'Zona pericolosa' }).contains(screen.getByRole('button', { name: 'Verifica ricevuta' }))).toBe(true);
         expect(screen.queryByRole('button', { name: /Cambia password|Modifica email|Collega Google/ })).toBeNull();
-        fireEvent.click(screen.getByRole('button', { name: 'Chiudi archivio account' }));
-        expect(onCloseArchive).toHaveBeenCalledOnce();
-        expect(onLogout).not.toHaveBeenCalled();
+        const session = within(screen.getByRole('region', { name: 'Sessione account' }));
+        expect(session.getAllByRole('button').map(button => button.textContent?.trim())).toEqual(['Esci']);
     });
 
     it('mounts only the selected management section and releases its temporary state on exit', () => {
@@ -53,7 +51,7 @@ describe('Kinde owner Settings', () => {
             return <label>Anteprima recupero<input /></label>;
         }
         const management = { account: <RecoveryPreview />, privacy: null, data: <p>Backup personale</p> };
-        const props = { management, onBack: vi.fn(), onCloseArchive: vi.fn(), onLogout: vi.fn(), busy: false };
+        const props = { management, onBack: vi.fn(), diaryOpen: true, onLogout: vi.fn(), busy: false };
         const { rerender } = render(<KindeCandidateSettings {...props} />);
         expect(screen.queryByLabelText('Anteprima recupero')).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: /Account e accesso/ }));
@@ -72,7 +70,7 @@ describe('Kinde owner Settings', () => {
 
     it('moves focus into each selected section and returns it to the originating menu row', () => {
         render(<KindeCandidateSettings management={{ account: null, privacy: null, data: null }} onBack={vi.fn()}
-            onCloseArchive={vi.fn()} onLogout={vi.fn()} busy={false} />);
+            diaryOpen onLogout={vi.fn()} busy={false} />);
         for (const title of ['Account e accesso', 'Privacy', 'Dati e backup', 'Applicazione']) {
             const row = screen.getByRole('button', { name: new RegExp(title) });
             row.focus();
@@ -85,7 +83,7 @@ describe('Kinde owner Settings', () => {
 
     it('shows legal documents only after the owner opens them', async () => {
         render(<KindeCandidateSettings management={{ account: null, privacy: null, data: null }} onBack={vi.fn()}
-            onCloseArchive={vi.fn()} onLogout={vi.fn()} busy={false} />);
+            diaryOpen onLogout={vi.fn()} busy={false} />);
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(screen.queryByRole('button', { name: 'Informativa sulla privacy' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: /Privacy/ }));
