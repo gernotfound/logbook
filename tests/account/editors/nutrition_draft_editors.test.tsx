@@ -22,8 +22,8 @@ describe('account meal portion draft', () => {
     const item: LoggedMealItem = { id: 'm1', name: 'Riso', meal: 'Pranzo', quantity: 100, kcal: 350, carbs: 78, pro: 7, fat: 1 };
     const activeOf = (quantity = '100', date = DATE) => ({ date, basis: item, values: { quantity, meal: 'Pranzo' } });
 
-    function setup({ data = { nutrition: { [DATE]: dayOf(DATE, { meals: [item] }) } }, active = null, submitted = false }: {
-        data?: Partial<UserData>; active?: ReturnType<typeof activeOf> | null; submitted?: boolean;
+    function setup({ data = { nutrition: { [DATE]: dayOf(DATE, { meals: [item] }) } }, active = null, submitted = false, fails = false }: {
+        data?: Partial<UserData>; active?: ReturnType<typeof activeOf> | null; submitted?: boolean; fails?: boolean;
     } = {}) {
         const draft = {
             ...deviceDraft({ active, submitted }),
@@ -31,6 +31,7 @@ describe('account meal portion draft', () => {
             write: vi.fn((values: { quantity: string | number; meal: string }) => ({ date: DATE, basis: item, values })),
         };
         const openMealPortionDraft = vi.fn(async () => draft);
+        if (fails) openMealPortionDraft.mockRejectedValueOnce(new Error('locked'));
         const saveMealPortionDraft = vi.fn(async (_draft: unknown): Promise<unknown> => confirmed);
         const removeMealPortionDraft = vi.fn(async (_draft: unknown): Promise<unknown> => confirmed);
         const account = accountRealm(data, { openMealPortionDraft, saveMealPortionDraft, removeMealPortionDraft });
@@ -129,14 +130,12 @@ describe('account meal portion draft', () => {
     });
 
     it('reopens after a failed opening', async () => {
-        const failing = setup();
-        await waitFor(() => expect(failing.result.current.ready).toBe(true));
-        failing.openMealPortionDraft.mockRejectedValueOnce(new Error('locked'));
-        act(() => failing.result.current.reopen());
-        await waitFor(() => expect(failing.result.current.failed).toBe(true));
-        act(() => failing.result.current.reopen());
-        await waitFor(() => expect(failing.result.current.ready).toBe(true));
-        expect(failing.result.current.failed).toBe(false);
+        const { result } = setup({ fails: true });
+        await waitFor(() => expect(result.current.failure).not.toBeNull());
+        expect(result.current.ready).toBe(false);
+        act(() => result.current.failure!.reopen());
+        await waitFor(() => expect(result.current.ready).toBe(true));
+        expect(result.current.failure).toBeNull();
     });
 
     it('leaving a portion drops its changes and frees the editor', async () => {

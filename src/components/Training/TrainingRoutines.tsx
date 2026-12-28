@@ -77,6 +77,7 @@ const TrainingRoutines: React.FC = () => {
                         setRoutineName={setRoutineName}
                         editingRoutineId={editingRoutineId}
                         routineExercises={routineExercises}
+                        savedRoutine={routines.find(routine => routine.id === editingRoutineId)}
                         library={library}
                         libraryById={libraryById}
                         editMuscles={editMuscles}

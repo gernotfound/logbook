@@ -17,6 +17,7 @@ import NutritionHistory, { NUTRITION_HISTORY_PAGE_SIZE } from './NutritionHistor
 import { NutritionMealsForm } from './NutritionMealsForm';
 import { NutritionSupplementsForm } from './NutritionSupplementsForm';
 import './TrackingViews.css';
+import { EditorOpenFailure, type OpenFailure } from '../UI/EditorOpenFailure';
 import { UnfinishedInput } from '../UI/UnfinishedInput';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
@@ -41,7 +42,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
         location => location === 'meals' ? onSelectMeals() : onSelectArchive());
     // The realm serializes asynchronous capability opens. Both slots can
     // retain evidence, but opening the second waits for the first to settle.
-    const portion = useKindeMealPortionEditor(realm, isActive && tab === 'meals' && (customFood.ready || customFood.failed)
+    const portion = useKindeMealPortionEditor(realm, isActive && tab === 'meals' && (customFood.ready || customFood.failure)
         ? snapshot : null, date, selectDate);
     const supplementDraft = useKindeSupplementEditor(realm, isActive && tab === 'supplements' ? snapshot : null, date);
     const day = data?.nutrition?.[date];
@@ -74,7 +75,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
         },
     });
 
-    const pending = (draft: { ready: boolean; failed: boolean }) => !draft.ready && !draft.failed;
+    const pending = (draft: { ready: boolean; failure: OpenFailure }) => !draft.ready && !draft.failure;
     const opening = !!snapshot && isActive && (((tab === 'meals' || tab === 'archive') && pending(customFood))
         || (tab === 'meals' && pending(portion)) || (tab === 'supplements' && pending(supplementDraft)));
     // Every save opens the drafts again: a page already shown stays there, not editable, until they are ready.
@@ -84,12 +85,12 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
     if (!snapshot) return null;
     if (opening && shownTab !== tab) return <p role="status">Apertura in corso…</p>;
     const portionStatus = tab === 'meals' && <>
-        {portion.failed && <p role="alert">Non è stato possibile aprire la modifica dei pasti. Se avevi scritto qualcosa, è ancora su questo dispositivo. <button type="button" className="btn" onClick={portion.reopen}>Riprova</button></p>}
+        <EditorOpenFailure failure={portion.failure} label="la modifica dei pasti" />
         {portion.active && !portion.stale && !portion.item
             && <UnfinishedInput onResume={portion.resume}>Hai lasciato a metà la modifica di un pasto: non è ancora salvata.</UnfinishedInput>}
     </>;
     const foodStatus = (tab === 'meals' || tab === 'archive') && <>
-        {customFood.failed && <p role="alert">Non è stato possibile aprire la modifica degli alimenti. Se avevi scritto qualcosa, è ancora su questo dispositivo. <button type="button" className="btn" onClick={customFood.reopen}>Riprova</button></p>}
+        <EditorOpenFailure failure={customFood.failure} label="la modifica degli alimenti" />
         {customFood.active && !customFood.stale && !customFood.visibleIn(tab)
             && <UnfinishedInput onResume={() => customFood.start(tab)}>Hai lasciato a metà un alimento: non è ancora salvato.</UnfinishedInput>}
     </>;
@@ -115,7 +116,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
                             document.getElementById(`${diaryId}-tab-meals`)?.focus();
                         }} />}
                 {tab === 'supplements' && <>
-                    {supplementDraft.failed && <p role="alert">Non è stato possibile aprire la modifica degli integratori. Se avevi scritto qualcosa, è ancora su questo dispositivo. <button type="button" className="btn" onClick={supplementDraft.reopen}>Riprova</button></p>}
+                    <EditorOpenFailure failure={supplementDraft.failure} label="la modifica degli integratori" />
                     {supplementDraft.entries.filter(entry => !entry.stale).map(entry => (
                         <div key={entry.id}>
                             <p role="status">{entry.basis.name} · {entry.date}: {entry.amount || 'quantità incompleta'} {entry.basis.unit} — quantità non registrata</p>

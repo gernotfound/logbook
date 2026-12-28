@@ -3,13 +3,14 @@ import type { KindeRoutineDraft } from '../../../lib/auth/kindeCandidateRoutineD
 import { routineExerciseEditorActions } from '../../../hooks/trainingRoutines/routineExerciseEditorActions';
 import { routineDraftValidationError } from '../../../lib/routineSaveIntent';
 import { useDialogStore } from '../../../store/useDialogStore';
-import type { Exercise } from '../../../types';
+import type { Exercise, WorkoutRoutine } from '../../../types';
 import { leaveAccountEditor } from '../../UI/leaveAccountEditor';
 import { RoutineEditor } from './RoutineEditor';
 
-export function KindeRoutineEditor({ draft, library, isCurrent, onClose, onSave }: {
+export function KindeRoutineEditor({ draft, library, routines, isCurrent, onClose, onSave }: {
     draft: KindeRoutineDraft;
     library: Exercise[];
+    routines: readonly WorkoutRoutine[];
     isCurrent: () => boolean;
     onClose: () => void;
     onSave: () => Promise<void>;
@@ -73,6 +74,7 @@ export function KindeRoutineEditor({ draft, library, isCurrent, onClose, onSave 
                 setRoutineName={name => update({ ...current.current, name })}
                 editingRoutineId={editingRoutineId}
                 routineExercises={values.exercises}
+                savedRoutine={routines.find(routine => routine.id === editingRoutineId)}
                 library={library}
                 libraryById={libraryById}
                 editMuscles={definitions.flatMap(definition => definition?.muscles ?? [])}

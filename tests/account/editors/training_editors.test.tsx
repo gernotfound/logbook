@@ -60,6 +60,79 @@ describe('an exercise, routine or past workout left halfway', () => {
     });
 });
 
+describe('leaving a form with «Chiudi»', () => {
+    const LEAVE = ['Vuoi uscire senza salvare? Quello che hai scritto andrà perso.', 'Uscire senza salvare',
+        { confirm: 'Esci', cancel: 'Continua a scrivere' }] as const;
+    const emptyExercise = { name: '', notes: '', trackingType: 'weight_reps', isBodyweight: false, equipmentWeight: '',
+        selectedMuscles: [], secondaryMuscles: [] };
+    const benchValues = { ...emptyExercise, name: 'Panca piana', selectedMuscles: [{ id: 'petto', name: 'Petto' }] };
+    const forms = {
+        esercizio: { Page: KindeCandidateExercises, open: 'openExerciseDraft', create: 'Crea esercizio', name: 'Nome esercizio',
+            fresh: { editingId: null, values: emptyExercise },
+            edited: { editingId: 'bench', values: benchValues },
+            typed: { editingId: 'bench', values: { ...benchValues, notes: 'Sedile 4' } } },
+        scheda: { Page: KindeCandidateRoutines, open: 'openRoutineDraft', create: 'Crea scheda', name: 'Nome scheda',
+            fresh: { editing: false, routineId: 'new', name: '', exercises: [] },
+            edited: { editing: true, routineId: 'r1', name: 'Spinta', exercises: routine.exercises },
+            typed: { editing: true, routineId: 'r1', name: 'Spinta', exercises: [{ exId: 'bench', setsCount: 4 }] } },
+        ciclo: { Page: KindeCandidateTrainingCycles, open: 'openCycleDraft', create: 'Crea ciclo', name: 'Nome ciclo',
+            fresh: { cycle: null, values: initialCycleForm() },
+            edited: { cycle, values: initialCycleForm(cycle) },
+            typed: { cycle, values: { ...initialCycleForm(cycle), notes: 'Scarico' } } },
+    } as const;
+    async function show(kind: keyof typeof forms, state: 'fresh' | 'edited' | 'typed') {
+        const { Page, open, create, name } = forms[kind];
+        const draft = deviceDraft({ submitted: false, ...forms[kind][state] });
+        const account = accountRealm({ library: [bench], routines: [routine], trainingCycles: [cycle], activeCycleId: 'c1', history: [] },
+            { [open]: vi.fn(async () => draft) });
+        render(<Page realm={account.realm} />);
+        await act(async () => { fireEvent.click(button(create)); });
+        return { ...account, draft, field: () => screen.queryByLabelText<HTMLInputElement>(name) };
+    }
+    const close = () => act(async () => { fireEvent.click(button('Chiudi')); });
+
+    describe.each(['esercizio', 'scheda', 'ciclo'] as const)('%s', kind => {
+        it.each(['fresh', 'edited'] as const)('closes at once when nothing was written (%s)', async state => {
+            const { draft, field } = await show(kind, state);
+            await close();
+            expect(dialog.confirm).not.toHaveBeenCalled();
+            expect(draft.discard).toHaveBeenCalledOnce();
+            expect(field()).toBeNull();
+        });
+
+        it('asks before dropping what was written, and stays when the person goes on writing', async () => {
+            const { draft, field } = await show(kind, 'fresh');
+            fireEvent.change(field()!, { target: { value: 'Nuovo' } });
+            dialog.confirm.mockResolvedValueOnce(false);
+            await close();
+            expect(dialog.confirm).toHaveBeenCalledExactlyOnceWith(...LEAVE);
+            expect(draft.discard).not.toHaveBeenCalled();
+            expect(field()!.value).toBe('Nuovo');
+            await close();
+            expect(draft.discard).toHaveBeenCalledOnce();
+            expect(field()).toBeNull();
+        });
+
+        it('asks also for what was written before resuming', async () => {
+            await show(kind, 'typed');
+            await close();
+            expect(dialog.confirm).toHaveBeenCalledExactlyOnceWith(...LEAVE);
+        });
+
+        it('keeps the copy when the session ends while the question is open', async () => {
+            const { draft, field, endSession } = await show(kind, 'fresh');
+            fireEvent.change(field()!, { target: { value: 'Nuovo' } });
+            const answer = deferred<boolean>();
+            dialog.confirm.mockReturnValueOnce(answer.promise);
+            await close();
+            endSession();
+            await act(async () => { answer.resolve(true); });
+            expect(draft.discard).not.toHaveBeenCalled();
+            expect(draft.close).toHaveBeenCalled();
+        });
+    });
+});
+
 describe('account training cycles', () => {
     function fixture(initial: Record<string, unknown> = {}, trainingCycles = [cycle]) {
         const draft = deviceDraft({ cycle, values: initialCycleForm(cycle), submitted: false, ...initial });
@@ -239,7 +312,7 @@ describe('account routine draft editor', () => {
         const onClose = vi.fn();
         const onSave = vi.fn(async () => {});
         render(<KindeRoutineEditor draft={draft as unknown as Parameters<typeof KindeRoutineEditor>[0]['draft']}
-            library={[bench, { ...bench, id: 'squat', name: 'Squat' }]} isCurrent={() => current} onClose={onClose} onSave={onSave} />);
+            library={[bench, { ...bench, id: 'squat', name: 'Squat' }]} routines={[routine]} isCurrent={() => current} onClose={onClose} onSave={onSave} />);
         return { draft, onClose, onSave, endSession: () => { current = false; } };
     }
     const name = () => screen.getByLabelText<HTMLInputElement>('Nome scheda');
@@ -477,7 +550,7 @@ describe('account exercise draft editor', () => {
         expect(onClose).toHaveBeenCalledOnce();
         expect(dialog.confirm).not.toHaveBeenCalled();
         draft.discard.mockImplementationOnce(() => { throw new Error('locked'); });
-        fireEvent.click(button('Chiudi'));
+        fireEvent.click(button('Annulla'));
         expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('L’annullamento non è riuscito: quello che hai scritto è ancora su questo dispositivo. Riprova.');
         expect(onClose).toHaveBeenCalledTimes(2);
     });

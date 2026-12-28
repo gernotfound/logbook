@@ -1,4 +1,6 @@
 import { RotateCcw } from 'lucide-react';
+import { useConfirmedClose } from '../../../hooks/useConfirmedClose';
+import { exerciseDraftChanged } from '../../../lib/exerciseEditorModel';
 import type { MuscleSelectionMode } from '../../../hooks/trainingExercises/exerciseMuscleEditor';
 import type { MuscleDef } from '../../../lib/constants/muscles';
 import type { ExerciseTrackingType } from '../../../lib/exerciseEditorDraft';
@@ -74,6 +76,9 @@ export function ExerciseEditorForm({
         handleToggleMuscleById,
         removeMuscleById,
     } = hook;
+    const close = useConfirmedClose(onCancel, () => !keepsInput && exerciseDraftChanged({
+        name: exName, notes: exNotes, trackingType, selectedMuscles, secondaryMuscles, isBodyweight, equipmentWeight,
+    }, editingExercise));
 
     return (
         <section
@@ -86,7 +91,7 @@ export function ExerciseEditorForm({
                 <button
                     type="button"
                     className="btn exercise-editor-close"
-                    onClick={onCancel}
+                    onClick={() => { void close(); }}
                     disabled={isSaving}
                 >
                     Chiudi

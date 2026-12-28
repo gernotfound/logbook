@@ -102,6 +102,7 @@ export function KindeExerciseEditor({ draft, library, isCurrent, onClose, onSave
                     removeMuscleById: removeById,
                 }}
                 isSaving={waiting}
+                editingExercise={library.find(exercise => exercise.id === editingId)}
                 keepsInput={failed}
                 onCancel={leave}
                 onSave={save}

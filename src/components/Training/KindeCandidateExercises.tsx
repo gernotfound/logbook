@@ -13,6 +13,7 @@ import { UnfinishedInput } from '../UI/UnfinishedInput';
 import { ExerciseArchive } from './exercises/ExerciseArchive';
 import { KindeExerciseEditor } from './exercises/KindeExerciseEditor';
 import './training.css';
+import { removeUnreadableInput } from '../../hooks/removeUnreadableInput';
 
 const EMPTY_LIBRARY: readonly Exercise[] = [];
 const EMPTY_ROUTINES: readonly WorkoutRoutine[] = [];
@@ -45,7 +46,8 @@ export function KindeCandidateExercises({ realm }: { realm: ReturnType<typeof us
             const draft = await realm.openExerciseDraft(id);
             if (!witness.isCurrent()) { draft.close(); return; }
             setEditing({ draft, isCurrent: witness.isCurrent });
-        } catch {
+        } catch (reason) {
+            if (await removeUnreadableInput(realm, reason, witness.isCurrent)) return;
             if (witness.isCurrent()) await showAlert(id === undefined
                 ? 'Non è stato possibile aprire l’esercizio. Se avevi scritto qualcosa, è ancora su questo dispositivo: riprova.'
                 : 'Non è stato possibile aprire l’esercizio. Potresti averne già uno lasciato a metà: premi «Riprendi» o «Crea» per ritrovarlo.');
@@ -96,7 +98,7 @@ export function KindeCandidateExercises({ realm }: { realm: ReturnType<typeof us
                 <button type="button" aria-pressed={showCatalog}
                     onClick={() => { setSource('catalog'); setSelectedExId(null); }}>Catalogo ({catalogExercises.length})</button>
             </div>}
-            {!editing && hasStoredCatalogDraft(snapshot.owner, 'draft_exercise')
+            {!editing && hasStoredCatalogDraft(snapshot, 'draft_exercise')
                 && <UnfinishedInput disabled={opening} onResume={() => { void openEditor(); }}>Hai lasciato a metà un esercizio: non è ancora salvato.</UnfinishedInput>}
             {editing ? <KindeExerciseEditor
                 draft={editing.draft}

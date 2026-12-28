@@ -1,8 +1,16 @@
+import equal from 'fast-deep-equal';
 import { normalizeBusinessId } from './businessIdentity';
 import { MAX_ROUTINE_SEGMENTS, parseRoutineSetCount } from './routineSessionLimits';
 import { generateUniqueName } from './utils/string';
 import type { DomainOperation } from './sync/domainOperations';
 import type { RoutineExercise, WorkoutRoutine } from '../types';
+
+/** Whether the form holds something its saved routine, or an empty form, does not. */
+export function routineDraftChanged(name: string, exercises: readonly RoutineExercise[], saved?: WorkoutRoutine): boolean {
+    // Stored records drop undefined fields that an editor may leave behind.
+    const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
+    return name !== (saved?.name ?? '') || !equal(plain(exercises), plain(saved?.exercises ?? []));
+}
 
 export function routineDraftValidationError(name: string, exercises: readonly RoutineExercise[]): string | null {
     if (!name.trim()) return 'Inserisci il nome della scheda';

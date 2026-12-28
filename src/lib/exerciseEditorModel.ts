@@ -1,3 +1,4 @@
+import equal from 'fast-deep-equal';
 import type { Exercise } from '../types';
 import type { ExerciseDraft } from './exerciseEditorDraft';
 import type { ExerciseEditableFields } from './sync/domainOperations/contracts';
@@ -22,6 +23,21 @@ export function exerciseDraftProblem(library: readonly Exercise[], editingId: st
     if (weight && (!/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i.test(weight)
         || !Number.isFinite(parsedWeight) || parsedWeight < 0)) return 'Inserisci un peso attrezzo valido.';
     return null;
+}
+
+/** Whether the form holds something its saved exercise, or an empty form, does not. */
+export function exerciseDraftChanged(draft: ExerciseDraft, saved?: Exercise): boolean {
+    const ids = (muscles: readonly string[] = []) => [...muscles].sort();
+    return !equal({
+        ...draft,
+        selectedMuscles: ids(draft.selectedMuscles.map(muscle => muscle.id)),
+        secondaryMuscles: ids(draft.secondaryMuscles.map(muscle => muscle.id)),
+    }, {
+        name: saved?.name ?? '', notes: saved?.notes ?? '', trackingType: saved?.trackingType ?? 'weight_reps',
+        selectedMuscles: ids(saved?.muscles), secondaryMuscles: ids(saved?.secondaryMuscles),
+        isBodyweight: saved?.isBodyweight ?? false,
+        equipmentWeight: saved?.equipmentWeight == null ? '' : String(saved.equipmentWeight),
+    });
 }
 
 export function buildExerciseEditorFields(draft: ExerciseDraft): ExerciseEditableFields {

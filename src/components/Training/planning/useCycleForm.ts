@@ -1,3 +1,4 @@
+import equal from 'fast-deep-equal';
 import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { formatItalianDate, generateId, parseDateInput } from '../../../lib/utils/date';
 import { calculateCycleSchedule, calculateCycleTimeline } from '../../../lib/calc/planning';
@@ -209,7 +210,7 @@ export function useCycleForm({ initialCycle, routines, onSave, showAlert, draft 
             setProgressionFocus: (next: CycleEditorDraft['progressionFocus']) => field('progressionFocus', next),
             showSchedulePreview, setShowSchedulePreview, isSaving, writeBlocked, keepsInput: writeBlocked || saveFailed, tempWeeks, tempFreq,
         },
-        computed: { timeline, schedule },
+        computed: { timeline, schedule, hasChanges: () => !equal(observed.current, initialCycleForm(initialCycle)) },
         handlers: {
             handleDurationWeeksChange,
             handleStartDateTextChange, handleStartDateTextBlur, handleStartCalendarDateChange,

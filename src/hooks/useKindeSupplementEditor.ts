@@ -61,7 +61,7 @@ export function useKindeSupplementEditor(realm: Realm, snapshot: Snapshot | null
     }));
     for (const entry of entries) if (entry.date === date && !entry.stale) quickInputs[entry.basis.id] = entry.amount;
     return {
-        ready: !!handle, failed: lease.failed, reopen: lease.reopen,
+        ready: !!handle, failure: lease.failure,
         entries,
         editor: {
             showForm: formVisible, editing: !!form?.basis, form: form?.values ?? EMPTY_SUPPLEMENT_FORM,

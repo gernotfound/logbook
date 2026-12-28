@@ -14,6 +14,7 @@ import './planning/planning-redesign.css';
 import { hasStoredCatalogDraft } from '../../lib/auth/kindeCandidateCatalogDraft';
 import { leaveAccountEditor } from '../UI/leaveAccountEditor';
 import { UnfinishedInput } from '../UI/UnfinishedInput';
+import { removeUnreadableInput } from '../../hooks/removeUnreadableInput';
 
 export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: ReturnType<typeof useKindeCandidateFitnessLifecycle>; onOpenSession?: () => void }) {
     const pending = useRef(false);
@@ -37,7 +38,8 @@ export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: 
             if (!witness.isCurrent()) { draft.close(); return; }
             setEditor({ draft, isCurrent: witness.isCurrent });
             window.scrollTo({ top: 0, behavior: 'smooth' });
-        } catch {
+        } catch (reason) {
+            if (await removeUnreadableInput(realm, reason, witness.isCurrent)) return;
             if (witness.isCurrent()) await showAlert('Non è stato possibile aprire il ciclo. Potresti averne già uno lasciato a metà: premi «Riprendi» o «Crea» per ritrovarlo.');
         } finally {
             pending.current = false;
@@ -122,7 +124,7 @@ export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: 
                 <button type="button" className="planning-create-button" disabled={opening}
                     aria-label="Crea ciclo" onClick={() => { void open(); }}><Plus size={16} aria-hidden="true" /> Crea</button>
             </header>
-            {hasStoredCatalogDraft(realm.state.snapshot.owner, 'draft_training_cycle')
+            {hasStoredCatalogDraft(realm.state.snapshot, 'draft_training_cycle')
                 && <UnfinishedInput disabled={opening} onResume={() => { void open(); }}>Hai lasciato a metà un ciclo: non è ancora salvato.</UnfinishedInput>}
             <TrainingPlanningOverview activeCycle={activeCycle} inactiveCycles={inactiveCycles}
                 trainingCycles={trainingCycles} routines={routines} library={library} history={history}

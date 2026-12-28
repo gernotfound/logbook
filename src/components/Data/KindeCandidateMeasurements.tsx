@@ -18,6 +18,7 @@ import { KindeCandidateMeasurementHistory } from './KindeCandidateMeasurementHis
 import './data.css';
 import { leaveAccountEditor } from '../UI/leaveAccountEditor';
 import { DRAFT_NOT_ONLINE, INPUT_NOT_STORED } from '../../lib/userMessage';
+import { removeUnreadableInput } from '../../hooks/removeUnreadableInput';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type ActiveEditor = { draft: KindeMeasurementDraft; isCurrent: () => boolean; fromHistory: boolean };
@@ -144,7 +145,7 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, isActi
     const date = chosenDate ?? today;
     const day = ready.snapshot.data.nutrition?.[date];
     const recorded = day && hasMeasurementData(day) ? day : null;
-    const hasDraft = !editor && hasStoredCatalogDraft(ready.snapshot.owner, 'draft_measurement');
+    const hasDraft = !editor && hasStoredCatalogDraft(ready.snapshot, 'draft_measurement');
     const open = async (requestedDate: string, fromHistory = false) => {
         if (opening.current || editor || !requestedDate || requestedDate > today) return;
         const witness = realm.captureEditWitness();
@@ -155,7 +156,8 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, isActi
             const draft = await realm.openMeasurementDraft(requestedDate);
             if (!witness.isCurrent()) { draft.close(); return; }
             setEditor({ draft, isCurrent: witness.isCurrent, fromHistory: fromHistory && draft.initial.date === requestedDate });
-        } catch {
+        } catch (reason) {
+            if (await removeUnreadableInput(realm, reason, witness.isCurrent)) return;
             if (witness.isCurrent()) await showAlert('Non è stato possibile aprire la misurazione. Potrebbe essere già aperta in un’altra scheda. Riapri TheLogBook e riprova.');
         } finally {
             opening.current = false;

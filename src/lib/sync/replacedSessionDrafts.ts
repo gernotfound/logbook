@@ -1,4 +1,4 @@
-import { openScopedDeviceRecord } from './scopedDeviceRecord';
+import { decodeDeviceRecord, openScopedDeviceRecord, UnreadableDeviceRecordError } from './scopedDeviceRecord';
 import { openScopedDatedDraft } from './scopedDatedDraft';
 import { ACCOUNT_EDITOR_DRAFT_KEYS } from './deviceStorageKeys';
 import { decodeWorkoutRecoveryDraft } from './workoutRecoveryDraftRecord';
@@ -24,8 +24,9 @@ function editorDraftNames(owner: string): string[] {
 /**
  * Drop editor input of a replaced session that the user never saved. A draft
  * with an attempt was saved: the merge of that save decides its outcome. An
- * unreadable copy is left in place by throwing before the new session witness
- * is stored.
+ * unreadable copy stays where it is and must not keep the whole diary closed:
+ * its editor reports it and lets its owner drop it. Any other failure stops the
+ * replacement before the new session witness is stored.
  */
 export async function discardUnsentDraftsOfReplacedSession({
     owner, consentRevision, permitted,
@@ -35,27 +36,35 @@ export async function discardUnsentDraftsOfReplacedSession({
     permitted: () => boolean;
 }) {
     for (const name of editorDraftNames(owner)) {
-        if (DATED_DRAFT.test(name)) {
-            const draft = await openScopedDatedDraft({ name, owner, revision: consentRevision, permitted });
-            let dropped = false;
-            try {
-                const values = draft.current();
-                if (values && !values.onlineAttempt) {
-                    draft.discard();
-                    dropped = true;
-                }
-            } finally {
-                if (!dropped) draft.close();
-            }
-            continue;
-        }
-        const device = await openScopedDeviceRecord(owner, name, permitted);
+        try { await discardUnsentDraft({ name, owner, consentRevision, permitted }); }
+        catch (error) { if (!(error instanceof UnreadableDeviceRecordError)) throw error; }
+    }
+}
+
+async function discardUnsentDraft({ name, owner, consentRevision, permitted }: {
+    name: string; owner: string; consentRevision: number; permitted: () => boolean;
+}) {
+    if (DATED_DRAFT.test(name)) {
+        const draft = await openScopedDatedDraft({ name, owner, revision: consentRevision, permitted });
+        let dropped = false;
         try {
-            const current = device.read();
-            if (current.raw === null || current.plaintext === null) continue;
-            if (!decodeWorkoutRecoveryDraft(current.plaintext, name, owner).onlineAttempt) device.replace(current.raw, null);
+            const values = draft.current();
+            if (values && !values.onlineAttempt) {
+                draft.discard();
+                dropped = true;
+            }
         } finally {
-            await device.close();
+            if (!dropped) draft.close();
         }
+        return;
+    }
+    const device = await openScopedDeviceRecord(owner, name, permitted);
+    try {
+        const { raw, plaintext } = device.read();
+        if (raw === null || plaintext === null) return;
+        const { onlineAttempt } = decodeDeviceRecord({ name, raw }, () => decodeWorkoutRecoveryDraft(plaintext, name, owner));
+        if (!onlineAttempt) device.replace(raw, null);
+    } finally {
+        await device.close();
     }
 }

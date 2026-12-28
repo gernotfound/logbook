@@ -54,7 +54,7 @@ export function useKindeMealPortionEditor(realm: Realm, snapshot: Snapshot | nul
         } catch { if (current()) await showAlert(saveUnconfirmed('del pasto')); return false; }
     };
     return {
-        active, stale, ready: !!handle, failed: lease.failed, reopen: lease.reopen,
+        active, stale, ready: !!handle, failure: lease.failure,
         resume, start, save,
         item: visible ? active.basis : null,
         input: visible ? { values: active.values, readOnly: stale, write } : undefined,

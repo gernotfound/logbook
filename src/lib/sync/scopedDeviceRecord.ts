@@ -7,6 +7,23 @@ import { LocalVaultLockedError, readVaultControl } from './secureArchiveSession'
 
 type DeviceRecord = { raw: string | null; plaintext: string | null };
 
+/** One exact copy of this device, to be dropped only at the request of its owner. */
+export type UnreadableDeviceCopy = Readonly<{ name: string; raw: string }>;
+
+/**
+ * This copy will never open again: altered, malformed or typed under an earlier
+ * consent. A busy lock, a locked vault or lost access are never reported so.
+ */
+export class UnreadableDeviceRecordError extends LocalCiphertextError {
+    constructor(readonly copy: UnreadableDeviceCopy) { super(); }
+}
+
+/** `decode` must depend on the copy and its consent alone, never on the diary. */
+export function decodeDeviceRecord<T>(copy: UnreadableDeviceCopy, decode: () => T): T {
+    try { return decode(); }
+    catch { throw new UnreadableDeviceRecordError(copy); }
+}
+
 /** One owner record, available only during one verified editor lease. */
 export function openScopedDeviceRecord(owner: string, name: string, permitsLease: () => boolean) {
     const sealedKey = protectedDeviceKey(name, owner);
@@ -14,8 +31,8 @@ export function openScopedDeviceRecord(owner: string, name: string, permitsLease
     return new Promise<{
         read: () => DeviceRecord;
         replace: (expectedRaw: string | null, plaintext: string | null) => string | null;
-        /** Also a copy that no longer decrypts. Only at the request of its owner. */
-        remove: () => void;
+        /** Also a copy that no longer decrypts. Only at the request of its owner, and only that one when `expectedRaw` is given. */
+        remove: (expectedRaw?: string) => void;
         /** Settles once another opening can take the lock. */
         close: () => Promise<void>;
     }>((resolve, reject) => {
@@ -49,7 +66,14 @@ export function openScopedDeviceRecord(owner: string, name: string, permitsLease
                 requireCurrent();
                 if (readBrowserValueStrict(deviceKey(name, owner)) !== null) throw new LocalCiphertextError();
                 const raw = readBrowserValueStrict(sealedKey);
-                const plaintext = raw === null ? null : openLocalText(key, owner, sealedKey, raw);
+                let plaintext: string | null = null;
+                try { if (raw !== null) plaintext = openLocalText(key, owner, sealedKey, raw); }
+                catch (error) {
+                    // A key released meanwhile proves nothing about the copy.
+                    requireCurrent();
+                    if (raw === null || !(error instanceof LocalCiphertextError)) throw error;
+                    throw new UnreadableDeviceRecordError({ name, raw });
+                }
                 requireCurrent();
                 return { raw, plaintext };
             };
@@ -57,8 +81,11 @@ export function openScopedDeviceRecord(owner: string, name: string, permitsLease
                 requireCurrent();
                 resolve({
                     read, close,
-                    remove: () => {
+                    remove: expectedRaw => {
                         requireCurrent();
+                        if (expectedRaw !== undefined && readBrowserValueStrict(sealedKey) !== expectedRaw) {
+                            throw new Error('Bozza cambiata: copia più recente conservata.');
+                        }
                         removeBrowserValue(sealedKey);
                     },
                     replace: (expectedRaw, plaintext) => {

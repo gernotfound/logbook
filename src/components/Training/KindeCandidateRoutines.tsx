@@ -12,6 +12,7 @@ import { UnfinishedInput } from '../UI/UnfinishedInput';
 import { RoutineLibraryList } from './routines/RoutineLibraryList';
 import { KindeRoutineEditor } from './routines/KindeRoutineEditor';
 import './routines/routines.css';
+import { removeUnreadableInput } from '../../hooks/removeUnreadableInput';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 
@@ -40,7 +41,8 @@ export function KindeCandidateRoutines({ realm }: { realm: Realm }) {
                 return;
             }
             setEditing({ draft, isCurrent: witness.isCurrent });
-        } catch {
+        } catch (reason) {
+            if (await removeUnreadableInput(realm, reason, witness.isCurrent)) return;
             if (witness.isCurrent()) await showAlert(routineId === undefined
                 ? 'Non è stato possibile aprire la scheda. Se avevi scritto qualcosa, è ancora su questo dispositivo: riprova.'
                 : 'Non è stato possibile aprire la scheda. Potresti averne già una lasciata a metà: premi «Riprendi» o «Crea» per ritrovarla.');
@@ -100,11 +102,12 @@ export function KindeCandidateRoutines({ realm }: { realm: Realm }) {
                     <Plus size={18} aria-hidden="true" /> Crea
                 </button>}
             </header>
-            {!editing && hasStoredCatalogDraft(realm.state.snapshot.owner, 'draft_routine')
+            {!editing && hasStoredCatalogDraft(realm.state.snapshot, 'draft_routine')
                 && <UnfinishedInput disabled={opening} onResume={() => { void openEditor(); }}>Hai lasciato a metà una scheda: non è ancora salvata.</UnfinishedInput>}
             {editing ? <KindeRoutineEditor
                 draft={editing.draft}
                 library={library}
+                routines={routines}
                 isCurrent={editing.isCurrent}
                 onClose={closeEditor}
                 onSave={async () => { await realm.saveRoutineDraft(editing.draft); }}
