@@ -172,6 +172,10 @@ textarea {
     -webkit-appearance: none;
 }
 
+/* Su PC la rotellina cambierebbe il numero del campo attivo invece di scorrere la pagina.
+   Chromium lo fa solo se queste freccette sono presenti: appearance: none non basta. */
+input[type="number"]::-webkit-inner-spin-button { display: none; }
+
 input,
 select,
 textarea {
