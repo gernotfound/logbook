@@ -17,7 +17,7 @@ export function NutritionFoodArchiveForm({ editor }: { editor: ReturnType<typeof
         <div>
             {/* Header & Create Button */}
             <div className="section-divider">
-                <div className="flex-between mb-15 items-center">
+                <div className="flex-between tracking-title-row mb-15 items-center">
                     <div>
                         <h1 className="m-0" style={{color: 'var(--text-main)'}}>Alimenti</h1>
                         <p className="text-muted text-base m-0 mt-4">

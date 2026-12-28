@@ -366,7 +366,7 @@ export function KindeCandidateGuestImportProgressGate({
                     onClick={() => { autoResumed.current = true; run('resume'); }}>Riprendi il trasferimento</button>
             )}
         </>}
-        <details>
+        <details className="auth-details">
             <summary className="disclosure-summary">Gestione dell’account</summary>
             {management}
         </details>

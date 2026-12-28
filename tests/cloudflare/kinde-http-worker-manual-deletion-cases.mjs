@@ -107,7 +107,7 @@ export function registerManualDeletionHttpTests() {
       const callback = manualDeletionCallback(f, login, started);
       const result = await f.handler(callback, f.env);
       assert.equal(result.status, 200);
-      assert.match(await result.text(), /dei dati è in corso/);
+      assert.match(await result.text(), /salvati online è iniziata/);
       assert.equal(result.headers.getSetCookie().length, 3);
       assert.equal(result.headers.getSetCookie().some(cookie => cookie.startsWith('__Host-logbook_delete_receipt=')), false);
       assert.equal(f.sqlite.prepare('SELECT status FROM auth_principals').get().status, 'disabled');
@@ -185,7 +185,8 @@ export function registerManualDeletionHttpTests() {
       assert.match(accepted.headers.get('content-type'), /^text\/html/);
       assert.match(accepted.headers.get('content-security-policy'), /style-src 'unsafe-inline'/);
       const page = await accepted.text();
-      assert.match(page, /Richiesta ricevuta/);
+      assert.match(page, /<h1>Stiamo eliminando il tuo account<\/h1>/);
+      assert.doesNotMatch(page, /stat[oi] eliminat/);
       assert.match(page, /color-scheme: dark/);
       assert.match(page, /href="\/"[^>]*>Torna a TheLogBook/);
       assert.equal(accepted.headers.getSetCookie().length, 3);
@@ -275,7 +276,7 @@ export function registerManualDeletionHttpTests() {
       };
       const pending = await f.handler(callback, f.env);
       assert.equal(pending.status, 202, 'a recorded decision is not reported as a failed request');
-      assert.match(await pending.text(), /dei dati partirà da sola/);
+      assert.match(await pending.text(), /salvati online partirà da sola/);
       assert.deepEqual(pending.headers.getSetCookie().map(cookie => cookie.split(';')[0]),
         ['__Host-logbook_session=', '__Host-logbook_csrf=', '__Host-logbook_delete_oauth=']);
       f.env.RECOVERY_DB.withSession = original;

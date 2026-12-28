@@ -48,6 +48,25 @@
 .sub-nav-btn:active,
 .disclosure-summary:active { background: var(--button-pressed); }
 
+/* Il tasto «Scegli file» è disegnato dal browser: senza queste regole resta grigio. */
+input[type="file"]:not([hidden]) {
+    display: block;
+    width: 100%;
+    margin-bottom: 0.75rem;
+}
+input[type="file"]::file-selector-button {
+    min-height: 2.75rem;
+    margin-right: 0.75rem;
+    padding: 0.5rem 0.875rem;
+    border: 1px solid var(--button-border);
+    border-radius: var(--radius-control);
+    background: var(--button-bg);
+    color: var(--button-text);
+    font: inherit;
+    letter-spacing: inherit;
+    cursor: pointer;
+}
+
 /* Azione principale della schermata */
 .btn-primary,
 .planning-create-button {

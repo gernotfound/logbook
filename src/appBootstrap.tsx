@@ -42,19 +42,16 @@ export function renderStorageUnavailable(rootElement: HTMLElement | null): void 
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          padding: '24px',
-          background: 'var(--bg-color)',
-          color: 'var(--text-main)',
-          fontFamily: '-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif',
+          padding: '1rem',
         }}
       >
-        <div style={{ maxWidth: '480px', textAlign: 'center' }}>
-          <h1 style={{ marginBottom: '12px' }}>I dati su questo dispositivo non si aprono</h1>
-          <p style={{ lineHeight: 1.5 }}>{STORAGE_UNAVAILABLE_MESSAGE}</p>
+        <div className="auth-panel">
+          <h1>I dati su questo dispositivo non si aprono</h1>
+          <p>{STORAGE_UNAVAILABLE_MESSAGE}</p>
           <button
             type="button"
+            className="btn btn-primary"
             onClick={() => window.location.reload()}
-            style={{ minHeight: '44px', padding: '10px 18px', marginTop: '8px' }}
           >
             Riprova
           </button>

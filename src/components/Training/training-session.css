@@ -242,14 +242,16 @@
   color: var(--text-muted);
 }
 
+/* Il tasto della pianificazione c'è solo con un ciclo attivo: senza, «Allenamento
+   libero» prende tutta la riga. */
 .session-free-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 2.75rem;
+  display: flex;
   gap: .5rem;
 }
 
 .session-free-button {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   min-height: 2.75rem;
   margin: 0;
 }

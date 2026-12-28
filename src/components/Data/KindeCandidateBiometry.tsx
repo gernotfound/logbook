@@ -23,7 +23,7 @@ function PersistedBiometry({ realm, snapshot, draft, save, discard }: {
         <DataBiometry editor={editor} />
         {editor.hasDeviceDraft && <>
             <p role="status">{DRAFT_ONLY_HERE}</p>
-            <button type="button" className="btn" onClick={discard}>Elimina bozza locale</button>
+            <button type="button" className="btn btn-danger" onClick={discard}>Elimina bozza locale</button>
         </>}
     </>;
 }

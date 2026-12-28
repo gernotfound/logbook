@@ -192,7 +192,15 @@ test('food search results remain visible and can be added to a meal', async ({ p
 test('completed workout report has a reachable close control on a narrow viewport', async ({ page }) => {
   await continueAsGuest(page);
   await page.getByRole('button', { name: 'Allenamento', exact: true }).click();
-  await page.getByRole('button', { name: 'Allenamento libero' }).click();
+  const free = page.getByRole('button', { name: 'Allenamento libero' });
+  await expect(free).toBeVisible();
+  // Senza un ciclo attivo manca il tasto accanto: la riga non deve restare vuota.
+  expect(await free.evaluate(button => {
+    const own = button.getBoundingClientRect();
+    const row = button.parentElement!.getBoundingClientRect();
+    return Math.abs(row.width - own.width);
+  })).toBeLessThan(1);
+  await free.click();
   await page.getByRole('button', { name: 'Salta check-in e inizia' }).click();
   await page.getByRole('button', { name: /Termina/ }).click();
   await expect(page.getByRole('heading', { name: /andato l.allenamento/i })).toBeVisible();

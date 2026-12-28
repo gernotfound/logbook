@@ -330,6 +330,29 @@ void test('browser callback handles a binding failure and excludes invalid diagn
   assert.match(await limited.text(), /Troppi tentativi/);
 });
 
+void test('a refused sign-in or registration form is a readable page, never raw JSON', async () => {
+  for (const path of ['/api/auth/kinde/start', '/api/auth/kinde/start?tab=training', '/api/auth/kinde/register']) {
+    for (const [status, text] of [[429, /Troppi tentativi/], [503, /Accesso non completato/]]) {
+      const refused = () => harness(async () => Response.json({ error: 'authentication-unavailable' }, {
+        status, headers: { 'Cache-Control': 'no-store' },
+      })).env;
+      const page = await frontend.fetch(post(path, { 'Sec-Fetch-Mode': 'navigate' }), refused());
+      assert.equal(page.status, status);
+      assert.match(page.headers.get('content-type'), /^text\/html/);
+      const html = await page.text();
+      assert.match(html, text);
+      assert.doesNotMatch(html, /authentication-unavailable|<script|<form/);
+      // The guest transfer calls the same route with a fetch and reads JSON.
+      const machine = await frontend.fetch(post(path, { Accept: 'application/json', 'Sec-Fetch-Mode': 'same-origin' }), refused());
+      assert.equal((await machine.json()).error, 'authentication-unavailable');
+    }
+  }
+  // Reopening the address left by a refused form is a GET of a POST route.
+  const reopened = await frontend.fetch(get('/api/auth/kinde/start', { 'Sec-Fetch-Mode': 'navigate' }), harness(async () => assert.fail()).env);
+  assert.equal(reopened.status, 405);
+  assert.match(await reopened.text(), /Torna a TheLogBook/);
+});
+
 void test('a failed deletion return is a readable page that never denies a recorded request', async () => {
   const failure = async () => Response.json({ error: 'account-deletion-unavailable', secret: 'private-detail' }, {
     status: 503, headers: { 'Cache-Control': 'no-store' },

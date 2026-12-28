@@ -17,7 +17,7 @@
 .tracking-full-button { width: 100%; margin: 0; }
 .tracking-row { display: flex; justify-content: space-between; align-items: center; gap: .75rem; min-width: 0; }
 .tracking-row > :first-child { min-width: 0; }
-.tracking-row.tracking-day-type { width: 18.9375rem; max-width: 100%; }
+.tracking-row.tracking-day-type { width: 100%; }
 .tracking-row.tracking-day-type > button { flex: 1 1 0; min-width: min-content; padding-inline: .125rem; overflow-wrap: normal; }
 .tracking-row--wrap { flex-wrap: wrap; }
 .tracking-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; border-radius: var(--radius-control); background: var(--surface-light); padding: .75rem; font-variant-numeric: tabular-nums; }
@@ -35,7 +35,7 @@
 .tracking-search-results { max-height: 24rem; overflow-y: auto; margin: .75rem 0; }
 .tracking-food-result { padding: .875rem; border-bottom: 1px solid var(--glass-border); }
 .tracking-food-result:last-child { border-bottom: 0; }
-.tracking-quick-meals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-top: .75rem; }
+.tracking-quick-meals { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-top: .75rem; }
 .tracking-quick-meals button { min-height: 2.75rem; padding: .5rem; margin: 0; font-size: var(--font-size-secondary); }
 .tracking-meal-row { display: flex; align-items: center; gap: .5rem; border-bottom: 1px solid var(--glass-border); padding: .5rem 0; }
 .tracking-meal-row:last-child { border-bottom: 0; }
@@ -46,8 +46,13 @@
 .tracking-view .btn-link { min-width: 2.75rem; min-height: 2.75rem; }
 .tracking-view :is(h1, h2, h3, p, label, button) { overflow-wrap: anywhere; }
 .tracking-view .flex-between { gap: .75rem; flex-wrap: wrap; }
+.tracking-view .flex-between > .btn { margin-bottom: 0; }
+/* Il tasto sta accanto al titolo se c'è posto; quando va a capo prende la riga. */
+.tracking-title-row > :first-child { flex: 999 1 15rem; }
+.tracking-title-row > .btn { flex: 1 0 auto; }
 @media (min-width: 36rem) {
-    .tracking-quick-meals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .tracking-row.tracking-day-type { width: 18.9375rem; }
+    .tracking-quick-meals { width: auto; grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .tracking-panel, .tracking-view .section-divider, .tracking-view .section-divider-last { padding: 1.25rem; }
 }
 @media (max-width: 22rem) {

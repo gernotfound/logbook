@@ -62,18 +62,18 @@
 .accordion-btn.expanded { background: var(--surface-light); }
 
 .disclosure-summary {
-    width: fit-content;
-    max-width: 100%;
+    width: 100%;
     min-height: 2.75rem;
     box-sizing: border-box;
     padding: 0.5rem 0.875rem;
     cursor: pointer;
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 0.5rem;
     font-size: var(--font-size-secondary);
     font-weight: 600;
     line-height: 1.25;
+    text-align: left;
     list-style: none;
     user-select: none;
 }

@@ -55,7 +55,7 @@ La variante `content` mantiene esattamente proporzioni, spaziatura, testo e spin
 La mascotte condivide fra bootstrap e React un limite di larghezza e altezza utile: anche su viewport basse/orizzontali immagine e wordmark devono restare interamente visibili e centrati. Il limite responsive precede la scala uniforme della variante content.
 Entrambe le varianti sono overlay fissi e non scrollabili: durante la loro presenza il documento non deve poter scorrere, mentre la variante `content` lascia accessibile la bottom navigation.
 
-**MUST:** `public/appearance.css` è l'unica fonte dei token, per il primo disegno e per l'app montata: non ricrearne una copia nel bundle. Le pagine pubbliche autonome usano `public/legal-pages.css`, che va tenuto coerente a mano.
+**MUST:** `public/appearance.css` è l'unica fonte dei token, per il primo disegno e per l'app montata: non ricrearne una copia nel bundle. Le pagine che si aprono senza l'app ne ripetono i valori: le pubbliche e il 404 in `public/legal-pages.css`, gli avvisi del server (accesso non riuscito, eliminazione dell'account) in `authPage` di `cloudflare/auth/kinde-callback-failure.mjs`, che non può caricare file. `tests/ui/visual/appearance_redesign.test.ts` confronta colori, carattere e angoli. Ogni passaggio aperto dal browser stesso, come il modulo di accesso, risponde con una di queste pagine anche quando fallisce, mai con JSON o pagina vuota.
 
 ## Tipografia
 
@@ -67,6 +67,7 @@ La scala tipografica ha come fonte `public/appearance.css`. Il carattere è quel
 
 ## Layout, controlli e accessibilità
 
+- **MUST:** i tasti di una colonna e le voci apribili (`disclosure-summary`) hanno la stessa larghezza e non si toccano. Se un tasto compare solo in certi casi, gli altri riempiono comunque la riga: nessuna colonna vuota.
 - **MUST:** controlli principali e navigazione con area di tocco almeno 44×44 px; mantenere il rispetto delle safe area e uno spazio in fondo ai contenuti sopra la barra fissa.
 - **MUST:** la schermata di accesso ha un unico scorrimento verticale sull'overlay (inclusi tastiera mobile, zoom e registrazione), senza tagliare il titolo o annidare scroll nella card. Il titolo TheLogBook e la card mantengono le stesse posizioni iniziali passando tra accesso e registrazione; l'overlay dedicato ancora il contenuto in alto, nel rispetto della safe area. Nessun selettore di modalità (PO 28/12/2026): «Accedi al tuo account» è l'azione primaria e avvia subito l'accesso, «Crea un account» è secondaria e apre il passo di registrazione, con «Torna indietro» e il focus sul titolo del passo; la modalità senza account rimane un'azione secondaria evidente con la nota sui dati locali **all'interno dello stesso pulsante**, leggibile e associata anche per le tecnologie assistive. Le etichette dei campi rimangono visibili durante la digitazione.
 - **MUST:** nella schermata iniziale di accesso e registrazione non esporre il marchio del fornitore di autenticazione; usare azioni orientate all'utente, lasciando invariati il flusso ospitato e le informative sui fornitori.
