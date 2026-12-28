@@ -32,7 +32,7 @@ async function startSessionWithExercise(page: Page, exercise: string) {
 
 const editors = {
   note: { open: /nota per la prossima volta/, placeholder: 'Note per la prossima volta (dolori, feedback)...' },
-  setup: { open: /^Setup$/, placeholder: 'Es. altezza sedile abituale' },
+  setup: { open: /^Setup$/, placeholder: 'Permanente per l’esercizio' },
 } as const;
 
 async function openField(page: Page, field: keyof typeof editors) {
