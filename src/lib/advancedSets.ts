@@ -1,6 +1,6 @@
 import type { PlannedSetTechnique, SessionExerciseSet, SetContinuationTechnique, SetSegment, SetTarget, SetTechnique } from '../types';
 
-function techniqueLabel(technique: SetTechnique): string {
+export function techniqueLabel(technique: SetTechnique): string {
     return ({ straight: 'Serie normale', dropset: 'Dropset', rest_pause: 'Rest-pause', cluster: 'Cluster', rep_match: 'Rep-match', diminishing: 'Diminishing set' })[technique];
 }
 

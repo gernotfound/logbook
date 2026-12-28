@@ -22,8 +22,8 @@ describe('contextual progression engine: timed measurements and trends', () => {
             expect(analysis.detail).toContain(`${previousTime}s → ${currentTime}s`);
             if (change !== 'same') expect(analysis.detail).toContain('non indica automaticamente');
             else {
-                expect(analysis.headline).toBe('Durata registrata stabile');
-                expect(analysis.detail).toContain('non prova da sola');
+                expect(analysis.headline).toBe('Stessa durata');
+                expect(analysis.detail).toContain('da sola non basta');
             }
         },
     );

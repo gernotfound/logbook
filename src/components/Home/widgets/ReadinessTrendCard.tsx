@@ -22,7 +22,7 @@ export default function ReadinessTrendCard({ history }: { history: WorkoutSessio
         <section className="card home-chart-card" aria-labelledby="readiness-trends-title">
             <div className="home-chart-header">
                 <div>
-                    <h2 id="readiness-trends-title">Trend readiness</h2>
+                    <h2 id="readiness-trends-title">Andamento readiness</h2>
                     <p className="text-sm home-muted" style={{ margin: '4px 0 0' }}>
                         {stats.sessionsWithReadiness === 1 ? 'Ultimo check-in' : `Ultimi ${stats.sessionsWithReadiness} check-in`} readiness. Le dimensioni restano separate e non vengono combinate in un punteggio unico.
                     </p>

@@ -167,8 +167,8 @@ describe('Analytics UI Components & Dashboard Integration', () => {
 
             // Existing elements
             expect(screen.getByText('TheLogBook')).toBeDefined();
-            expect(screen.getByText(/Esposizione recente e dolori/i)).toBeDefined();
-            expect(screen.getByText('Trend peso corporeo')).toBeDefined();
+            expect(screen.getByText(/Muscoli allenati di recente e dolori/i)).toBeDefined();
+            expect(screen.getByText('Andamento peso corporeo')).toBeDefined();
 
             // Lazy loaded analytics charts
             await waitFor(() => {

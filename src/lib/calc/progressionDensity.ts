@@ -35,28 +35,28 @@ export function densityAnalysis(
     }
     const previousDuration = previous ? getWorkoutDurationSeconds(previous) : undefined;
     if (!previous || currentDuration === undefined || previousDuration === undefined) {
-        return { quality: 'limited', headline: 'Confronto densità limitato', detail: 'Serve la durata di due sessioni della stessa scheda; non vengono inventati tempi per esercizio.' };
+        return { quality: 'limited', headline: 'Densità: confronto non disponibile', detail: 'Serve la durata di due allenamenti della stessa scheda con obiettivo densità.' };
     }
     const currentSets = observedSessionWorkSets(current, libraryMap, context);
     const previousSets = observedSessionWorkSets(previous, libraryMap, context);
     if (currentSets === 0 || previousSets === 0) {
         return {
             quality: 'limited',
-            headline: 'Confronto densità senza lavoro osservabile',
-            detail: 'Serve almeno una serie eseguita osservabile in entrambe le sessioni; la sola durata non misura la densità.',
+            headline: 'Densità: mancano serie registrate',
+            detail: 'Serve almeno una serie registrata in entrambi gli allenamenti: la durata da sola non misura la densità.',
             previousDurationSeconds: previousDuration,
             currentDurationSeconds: currentDuration,
         };
     }
     const similarWork = Math.abs(currentSets - previousSets) <= Math.max(1, Math.round(previousSets * 0.1));
     if (!similarWork) {
-        return { quality: 'limited', headline: 'Durata cambiata con lavoro diverso', detail: `${Math.round(previousDuration / 60)} → ${Math.round(currentDuration / 60)} min, ma il numero di serie è cambiato: non dichiaro una progressione di densità.`, previousDurationSeconds: previousDuration, currentDurationSeconds: currentDuration };
+        return { quality: 'limited', headline: 'Densità: quantità di lavoro diversa', detail: `${Math.round(previousDuration / 60)} → ${Math.round(currentDuration / 60)} min, ma il numero di serie è cambiato: le due durate non si possono confrontare.`, previousDurationSeconds: previousDuration, currentDurationSeconds: currentDuration };
     }
     const direction = currentDuration < previousDuration ? 'ridotta' : currentDuration > previousDuration ? 'aumentata' : 'stabile';
     return {
         quality: 'preliminary',
-        headline: `Durata sessione ${direction} con lavoro osservabile simile`,
-        detail: `${Math.round(previousDuration / 60)} → ${Math.round(currentDuration / 60)} min. È un'indicazione a livello di sessione, non una misura precisa per esercizio.`,
+        headline: `Durata ${direction}, con un numero di serie simile`,
+        detail: `${Math.round(previousDuration / 60)} → ${Math.round(currentDuration / 60)} min. Vale per l'intero allenamento, non per i singoli esercizi.`,
         previousDurationSeconds: previousDuration,
         currentDurationSeconds: currentDuration,
     };

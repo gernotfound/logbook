@@ -75,7 +75,7 @@ describe('contextual progression engine: incomplete and invalid inputs', () => {
         const result = computeProgressionEngine(current, [previous], library);
 
         expect(result.density?.quality).toBe('limited');
-        expect(result.density?.headline).toContain('senza lavoro osservabile');
+        expect(result.density?.headline).toContain('mancano serie registrate');
         expect(result.density?.currentDurationSeconds).toBe(45 * 60);
         expect(result.density?.previousDurationSeconds).toBe(70 * 60);
         expect(result.exercises[0].current.workSets).toBe(0);
@@ -93,7 +93,7 @@ describe('contextual progression engine: incomplete and invalid inputs', () => {
         expect(analysis.previousComparable?.sessionId).toBe('recent-limited');
         expect(analysis.bestHistorical?.sessionId).toBe('old-high');
         expect(analysis.comparison.level).toBe('medium');
-        expect(analysis.qualityReasons.join(' ')).toContain('Esposizione più recente esclusa');
+        expect(analysis.qualityReasons.join(' ')).toContain('Ultimo allenamento non confrontato');
         expect(analysis.isRecord).toBe(false);
     });
 

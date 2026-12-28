@@ -40,15 +40,15 @@ export function WorkoutReportContent({ workout, report, titleId }: WorkoutReport
             )}
 
             <section className="workout-report-phase" aria-labelledby={`${titleId}-session`}>
-                <h2 id={`${titleId}-session`}>Progressione contestuale</h2>
+                <h2 id={`${titleId}-session`}>I tuoi progressi</h2>
                 <div className="workout-report-metrics">
-                    <span>Strategia <strong>{getCycleStrategyLabel(workout.cycleStrategy)}</strong></span>
-                    <span>Tonnellaggio <strong>{report.totalVolumeIsComplete ? formatKg(report.totalVolume) : 'Dati incompleti'}</strong></span>
-                    <span>Esercizi analizzati <strong>{report.exerciseComparisons.length}</strong></span>
+                    <span>Obiettivo del ciclo <strong>{workout.cycleStrategy?.intent ? getCycleStrategyLabel(workout.cycleStrategy) : 'Non specificato'}</strong></span>
+                    <span>Peso totale sollevato <strong>{report.totalVolumeIsComplete ? formatKg(report.totalVolume) : 'Dati incompleti'}</strong></span>
+                    <span>Esercizi <strong>{report.exerciseComparisons.length}</strong></span>
                 </div>
                 {!report.totalVolumeIsComplete && (
                     <p style={{ margin: 0, fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-                        Il tonnellaggio totale non è disponibile quando mancano misurazioni necessarie oppure la somma supera i limiti numerici.
+                        Il peso totale non si può calcolare: manca qualche carico o qualche ripetizione, oppure un valore è troppo grande.
                     </p>
                 )}
             </section>
@@ -62,9 +62,9 @@ export function WorkoutReportContent({ workout, report, titleId }: WorkoutReport
 
             {report.isFirstSession && (
                 <div className="card" style={{ margin: 0, padding: '16px', display: 'grid', gap: '6px' }}>
-                    <strong style={{ color: 'var(--primary-color)' }}>Nuova baseline registrata</strong>
+                    <strong style={{ color: 'var(--primary-color)' }}>Nuovo punto di partenza</strong>
                     <span style={{ fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-                        Non ci sono esposizioni precedenti sufficientemente confrontabili per questo contesto e standard registrato. Questa sessione diventa il riferimento per i confronti successivi.
+                        Non c'è ancora un allenamento precedente da confrontare con questo. I prossimi, con la stessa scheda e gli esercizi svolti nello stesso modo, si confronteranno con questo.
                     </span>
                 </div>
             )}
@@ -72,7 +72,7 @@ export function WorkoutReportContent({ workout, report, titleId }: WorkoutReport
             {report.newPRs.length > 0 && (
                 <div className="card" style={{ margin: 0, padding: '16px', background: 'var(--warning-soft)', border: '1px solid var(--warning-color)' }}>
                     <h3 style={{ margin: '0 0 12px', color: 'var(--warning-color)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <Trophy size={16} /> Record nelle condizioni confrontabili
+                        <Trophy size={16} /> Nuovi record
                     </h3>
                     <div style={{ display: 'grid', gap: '8px' }}>
                         {report.newPRs.map(pr => (

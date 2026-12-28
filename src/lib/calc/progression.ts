@@ -9,6 +9,7 @@ import type {
     TrainingCycleProgressionFocus,
     WorkoutSession,
 } from '../../types';
+import { formatItalianDate } from '../utils/date';
 import { orderedEarlierSessions } from './progressionHistory';
 import {
     createHistoricalBodyweightLookup,
@@ -237,7 +238,7 @@ export function computeProgressionEngine(
         const previousComparable = comparable.at(-1)?.exposure;
         const comparison = comparable.at(-1)?.comparison
             ?? comparisons.at(-1)?.comparison
-            ?? { level: 'none' as const, reasons: ['Nessuna esposizione precedente disponibile.'] };
+            ?? { level: 'none' as const, reasons: ['Non ci sono allenamenti precedenti con questo esercizio.'] };
         const recentHistorical = comparable.slice(-3);
         const recentComparable = [...recentHistorical.map(item => item.exposure), current];
         const recentLimitations = recentHistorical.filter(item => item.comparison.level === 'medium');
@@ -261,19 +262,19 @@ export function computeProgressionEngine(
             : qualityFor(comparison, recentComparable.length, recentLimitations.length > 0);
         const qualityReasons = [
             ...comparison.reasons,
-            ...(timedOutputUnverified ? ['Durata non verificabile per tutti i segmenti temporizzati confrontati.'] : []),
+            ...(timedOutputUnverified ? ['Durata non verificabile: manca il tempo di almeno una parte della serie.'] : []),
         ];
         for (const limitation of recentLimitations) {
             if (limitation.exposure.sessionId === previousComparable?.sessionId) continue;
             qualityReasons.push(
                 ...limitation.comparison.reasons.map(
-                    reason => `Esposizione del ${limitation.exposure.date || 'data non disponibile'}: ${reason}`,
+                    reason => `Allenamento del ${formatItalianDate(limitation.exposure.date) || '(data non disponibile)'}: ${reason}`,
                 ),
             );
         }
         if (latestExposure && previousComparable && latestExposure.sessionId !== previousComparable.sessionId) {
             const latestComparison = comparisons.at(-1)?.comparison;
-            if (latestComparison) qualityReasons.unshift(...latestComparison.reasons.map(reason => `Esposizione più recente esclusa: ${reason}`));
+            if (latestComparison) qualityReasons.unshift(...latestComparison.reasons.map(reason => `Ultimo allenamento non confrontato: ${reason}`));
         }
         const description = describe(classification, current, previousComparable ?? latestExposure);
         analyses.push({

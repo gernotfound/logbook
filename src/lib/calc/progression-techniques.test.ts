@@ -13,7 +13,7 @@ describe('contextual progression engine: advanced techniques and execution conte
         expect(analysis.comparison.level).toBe('none');
         expect(analysis.classification).toBe('new_baseline');
         expect(analysis.isRecord).toBe(false);
-        expect(analysis.qualityReasons.join(' ')).toContain('Tecnica diversa');
+        expect(analysis.qualityReasons.join(' ')).toContain('Tecnica diversa: Serie normale → Rest-pause.');
     });
 
     it.each(['rep_match', 'cluster', 'diminishing'] as const)(
@@ -36,7 +36,7 @@ describe('contextual progression engine: advanced techniques and execution conte
         const analysis = computeProgressionEngine(current, [previous], library).exercises[0];
 
         expect(analysis.comparison.level).toBe('none');
-        expect(analysis.qualityReasons.join(' ')).toContain('Recuperi strutturati');
+        expect(analysis.qualityReasons.join(' ')).toContain('Recuperi diversi dentro le tecniche avanzate');
     });
 
     it('degrades record confidence when the exposure adds a different advanced-set structure', () => {
@@ -56,7 +56,7 @@ describe('contextual progression engine: advanced techniques and execution conte
         expect(analysis.comparison.level).toBe('medium');
         expect(analysis.quality).toBe('preliminary');
         expect(analysis.isRecord).toBe(false);
-        expect(analysis.qualityReasons.join(' ')).toContain('mix di tecniche');
+        expect(analysis.qualityReasons.join(' ')).toContain('struttura delle serie');
     });
 
     it('starts an independent progression context when the same exercise is used in another routine', () => {
@@ -107,7 +107,7 @@ describe('contextual progression engine: advanced techniques and execution conte
         expect(analysis.comparison.level).toBe('medium');
         expect(analysis.quality).toBe('preliminary');
         expect(analysis.isRecord).toBe(false);
-        expect(analysis.qualityReasons.join(' ')).toContain('RIR mancante');
+        expect(analysis.qualityReasons.join(' ')).toContain('RIR non segnato');
     });
 
     it('marks the first execution as a baseline, not a PR', () => {

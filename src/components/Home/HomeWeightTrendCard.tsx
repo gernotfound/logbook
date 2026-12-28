@@ -23,7 +23,7 @@ export default function HomeWeightTrendCard({ chartData, weightStats, weightPeri
             <section className="card home-chart-card" id="home-chart-widget">
                 <div className="home-chart-header">
                     <div>
-                        <h2>Trend peso corporeo</h2>
+                        <h2>Andamento peso corporeo</h2>
                     </div>
 
                     {/* Period Selector Tabs */}

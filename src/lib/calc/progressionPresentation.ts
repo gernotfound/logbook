@@ -33,69 +33,74 @@ export function describe(
     const previousRef = formatProgressionReference(previous);
     switch (classification) {
         case 'performance_record':
-            return { headline: 'Record nelle condizioni confrontabili', detail: `${previousRef} → ${currentRef}, migliore delle esposizioni storiche direttamente confrontabili.` };
+            return { headline: 'Nuovo record', detail: `${previousRef} → ${currentRef}. È il tuo miglior risultato fra gli allenamenti svolti nelle stesse condizioni.` };
         case 'output_up_effort_up':
-            return { headline: 'Output aumentato con effort maggiore', detail: `${previousRef} → ${currentRef}. L'output è salito insieme all'effort dichiarato.` };
+            return { headline: 'Risultato migliore, con più sforzo', detail: `${previousRef} → ${currentRef}. Hai fatto di più, ma con meno ripetizioni rimaste (RIR).` };
         case 'progression':
-            return { headline: 'Progressione osservata', detail: `${previousRef} → ${currentRef}.` };
+            return { headline: 'Risultato migliore', detail: `${previousRef} → ${currentRef}.` };
         case 'stable_less_effort':
-            return { headline: 'Output stabile, effort minore', detail: `${currentRef}. Stesso output con RIR dichiarato più alto.` };
+            return { headline: 'Stesso risultato, con meno sforzo', detail: `${currentRef}. Hai segnato più ripetizioni rimaste (RIR) rispetto a prima.` };
         case 'stable_more_effort':
-            return { headline: 'Output stabile, effort maggiore', detail: `${currentRef}. Stesso output con RIR dichiarato più basso.` };
+            return { headline: 'Stesso risultato, con più sforzo', detail: `${currentRef}. Hai segnato meno ripetizioni rimaste (RIR) rispetto a prima.` };
         case 'stable':
             if (current.trackingType === 'time') {
-                return { headline: 'Durata registrata stabile', detail: `${previousRef} → ${currentRef}. La stessa durata non prova da sola una prestazione equivalente.` };
+                return { headline: 'Stessa durata', detail: `${previousRef} → ${currentRef}. La durata da sola non basta a dire che la prestazione è la stessa.` };
             }
-            return { headline: 'Prestazione stabile', detail: `${previousRef} → ${currentRef}.` };
+            return { headline: 'Stesso risultato', detail: `${previousRef} → ${currentRef}.` };
         case 'output_lower':
-            return { headline: 'Output di riferimento inferiore', detail: `${previousRef} → ${currentRef}. È una variazione osservata della prestazione, non una conclusione fisiologica.` };
+            return { headline: 'Risultato più basso', detail: `${previousRef} → ${currentRef}. È solo il confronto fra due allenamenti: non dice nulla sul tuo stato fisico.` };
         case 'volume_progression':
             return {
-                headline: 'Volume di lavoro aumentato',
-                detail: `${previous?.workSets ?? 0} → ${current.workSets} serie, ${previous?.totalReps ?? 0} → ${current.totalReps} ripetizioni. Set di riferimento: ${previousRef} → ${currentRef}.`,
+                headline: 'Più lavoro svolto',
+                detail: `${previous?.workSets ?? 0} → ${current.workSets} serie, ${previous?.totalReps ?? 0} → ${current.totalReps} ripetizioni. Serie confrontata: ${previousRef} → ${currentRef}.`,
             };
         case 'maintenance_stable':
-            return { headline: 'Performance di riferimento stabile nel mantenimento', detail: `Set di riferimento: ${previousRef} → ${currentRef}. Dose osservata: ${previous?.workSets ?? 0} → ${current.workSets} serie.` };
+            return { headline: 'Mantenimento: stesso risultato', detail: `Serie confrontata: ${previousRef} → ${currentRef}. Lavoro svolto: ${previous?.workSets ?? 0} → ${current.workSets} serie.` };
         case 'maintenance_change':
-            return { headline: 'Mantenimento: variazione osservata', detail: `Set di riferimento: ${previousRef} → ${currentRef}. Dose osservata: ${previous?.workSets ?? 0} → ${current.workSets} serie. Il dato descrive la prestazione, non il mantenimento della massa muscolare.` };
+            return { headline: 'Mantenimento: cosa è cambiato', detail: `Serie confrontata: ${previousRef} → ${currentRef}. Lavoro svolto: ${previous?.workSets ?? 0} → ${current.workSets} serie. Riguarda l'allenamento: non dice se hai mantenuto la massa muscolare.` };
         case 'deload_change':
-            return { headline: 'Deload: variazione descrittiva', detail: `Set di riferimento: ${previousRef} → ${currentRef}. Dose osservata: ${previous?.workSets ?? 0} → ${current.workSets} serie. Le riduzioni programmate non vengono classificate come regressione.` };
+            return { headline: 'Deload: cosa è cambiato', detail: `Serie confrontata: ${previousRef} → ${currentRef}. Lavoro svolto: ${previous?.workSets ?? 0} → ${current.workSets} serie. Nel deload fare meno è previsto: non conta come un peggioramento.` };
         case 'execution_baseline':
-            return { headline: 'Esecuzione: baseline registrata', detail: 'TheLogBook usa modalità, esecuzione da mantenere e parametri registrati. Non deduce la qualità tecnica da dati non inseriti.' };
+            return { headline: 'Esecuzione: dati registrati', detail: 'TheLogBook si basa sulla modalità, sull\'esecuzione da mantenere e sui valori che hai registrato: non può giudicare la qualità della tecnica.' };
         case 'density_limited':
-            return { headline: 'Densità: confronto limitato alla sessione', detail: 'Non sono disponibili timestamp per attribuire una densità precisa al singolo esercizio.' };
+            return { headline: 'Densità: si confronta solo l\'intero allenamento', detail: 'I tempi dei singoli esercizi non vengono registrati, quindi non si può calcolare la densità di questo esercizio.' };
         case 'new_baseline':
-            return { headline: 'Nuova baseline', detail: previous ? 'Le condizioni registrate sono sostanzialmente diverse; evito un confronto diretto.' : `Prima esposizione confrontabile registrata: ${currentRef}.` };
+            return {
+                headline: 'Nuovo punto di partenza',
+                detail: previous
+                    ? 'Le condizioni sono troppo diverse da prima per un confronto diretto.'
+                    : `Primo allenamento registrato con questo esercizio: ${currentRef}.`,
+            };
         case 'descriptive_change':
             if (current.trackingType === 'time') {
                 return {
-                    headline: 'Variazione della durata registrata',
-                    detail: `${previousRef} → ${currentRef}. La durata è cambiata, ma senza una direzione-obiettivo non indica automaticamente un miglioramento o un peggioramento.`,
+                    headline: 'Durata cambiata',
+                    detail: `${previousRef} → ${currentRef}. Una durata diversa non indica automaticamente un miglioramento o un peggioramento.`,
                 };
             }
-            return { headline: 'Variazione descrittiva', detail: `${previousRef} → ${currentRef}. Carico e ripetizioni sono cambiati in direzioni che non supportano una conclusione univoca.` };
+            return { headline: 'Risultato misto', detail: `${previousRef} → ${currentRef}. Carico e ripetizioni sono cambiati in direzioni diverse: non si può dire se è un miglioramento.` };
         default:
-            return { headline: 'Dati insufficienti', detail: 'Le informazioni disponibili non supportano una conclusione diretta robusta.' };
+            return { headline: 'Dati insufficienti', detail: 'I dati registrati non bastano per un confronto.' };
     }
 }
 
 export function progressionQualityLabel(quality: ProgressionQuality): string {
-    if (quality === 'clear') return 'Trend chiaro';
-    if (quality === 'preliminary') return 'Indicazione preliminare';
-    return 'Confronto limitato';
+    if (quality === 'clear') return 'Confronto affidabile';
+    if (quality === 'preliminary') return 'Confronto indicativo';
+    return 'Confronto non disponibile';
 }
 
 export function progressionTrendLabel(
     direction: ExerciseProgressionAnalysis['trendDirection'],
     intent?: TrainingCycleIntent,
 ): string {
-    if (intent === 'deload') return 'Deload: andamento descrittivo';
-    if (intent === 'maintenance') return 'Andamento in mantenimento';
+    if (intent === 'deload') return 'Andamento durante il deload';
+    if (intent === 'maintenance') return 'Andamento durante il mantenimento';
     if (direction === 'duration_up') return 'Durata in aumento';
     if (direction === 'duration_down') return 'Durata in diminuzione';
-    if (direction === 'up') return 'Trend in crescita';
-    if (direction === 'stable') return 'Trend stabile';
-    if (direction === 'down') return 'Trend in calo';
-    if (direction === 'mixed') return 'Trend misto';
-    return 'Trend non ancora definito';
+    if (direction === 'up') return 'Andamento in crescita';
+    if (direction === 'stable') return 'Andamento stabile';
+    if (direction === 'down') return 'Andamento in calo';
+    if (direction === 'mixed') return 'Andamento misto';
+    return 'Andamento non ancora disponibile';
 }

@@ -49,7 +49,7 @@ describe('contextual progression engine: historical comparability and reference 
         expect(analysis.current.bodyweightKg).toBeUndefined();
         expect(analysis.current.tonnageComplete).toBe(false);
         expect(analysis.comparison.level).toBe('medium');
-        expect(analysis.qualityReasons.join(' ')).toContain('Peso corporeo storico');
+        expect(analysis.qualityReasons.join(' ')).toContain('Manca il peso corporeo');
     });
 
     it('exposes cycle baseline and best historical comparable references separately', () => {
@@ -74,7 +74,7 @@ describe('contextual progression engine: historical comparability and reference 
         const emptyWorkout = workout({ id: 'w3', date: '2026-09-15', sets: [] });
         const withoutSets = normalizeExerciseExposure(emptyWorkout, emptyWorkout.exercises[0], bench);
         for (const pair of [[withoutSets, firstExposure], [firstExposure, withoutSets]] as const) {
-            expect(compareExposureCompatibility(...pair)).toEqual({ level: 'none', reasons: ['Manca un set di riferimento osservabile.'] });
+            expect(compareExposureCompatibility(...pair)).toEqual({ level: 'none', reasons: ['Manca una serie registrata da confrontare.'] });
         }
     });
 
@@ -98,7 +98,7 @@ describe('contextual progression engine: historical comparability and reference 
         const current = workout({ id: 'density-current', date: '2026-09-24', routineId: 'density-r', focus: 'density', duration: '00:50:00', sets: blanks });
         const density = computeProgressionEngine(current, [previous], library).density;
         expect(density?.quality).toBe('limited');
-        expect(density?.headline).toContain('lavoro diverso');
+        expect(density?.headline).toContain('quantità di lavoro diversa');
     });
 
     it('marks a changed technical standard as not comparable and starts a new baseline', () => {
