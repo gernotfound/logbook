@@ -1,9 +1,11 @@
 import { act, renderHook } from '@testing-library/react';
+import { del, set } from 'idb-keyval';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useGuestLogin } from '../../../src/contexts/auth/useGuestLogin';
 import { getCachedCatalog } from '../../../src/lib/catalog/catalogService';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { captureSession, GUEST_REVOCATION_KEY, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
+import { hasUnlinkedGuestDiary, reopenUnlinkedGuestDiary } from '../../../src/lib/auth/unlinkedGuestDiary';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { useAppStore } from '../../../src/store/useAppStore';
 import type { CachedGlobalCatalog, UserData } from '../../../src/types';
@@ -12,6 +14,11 @@ import type { CachedGlobalCatalog, UserData } from '../../../src/types';
 vi.hoisted(() => vi.resetModules());
 vi.mock('../../../src/lib/catalog/catalogService', async original => ({
     ...await original<typeof import('../../../src/lib/catalog/catalogService')>(), getCachedCatalog: vi.fn(),
+}));
+
+vi.mock('../../../src/lib/auth/unlinkedGuestDiary', async original => ({
+    ...await original<typeof import('../../../src/lib/auth/unlinkedGuestDiary')>(),
+    hasUnlinkedGuestDiary: vi.fn(async () => false), reopenUnlinkedGuestDiary: vi.fn(async () => {}),
 }));
 
 const catalog = {
@@ -25,13 +32,14 @@ function login() {
     const deps = {
         authRunRef: { current: 1 }, isGuestRef: { current: false }, setIsGuest: vi.fn(),
         purgeGuest: vi.fn(async () => {}), guardGuestActivation: vi.fn(async () => {}),
-        setUserData: vi.fn(store().setUserData),
+        setUserData: vi.fn(store().setUserData), reloadDocument: vi.fn(),
     };
     const { result } = renderHook(() => useGuestLogin(deps));
     return { deps, enter: () => act(async () => { await result.current(); }) };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+    await del('logbook:v2:guest');
     invalidateSession();
     localStorage.clear();
     store().resetStore();
@@ -106,4 +114,26 @@ it('a session that ends while the catalog is read publishes nothing', async () =
     expect(deps.isGuestRef.current).toBe(false);
     expect(deps.setIsGuest).not.toHaveBeenCalled();
     expect(deps.setUserData).not.toHaveBeenCalled();
+});
+
+it('a diary already on the device is reopened by a reload, never replaced by a new one', async () => {
+    const { deps, enter } = login();
+    vi.mocked(hasUnlinkedGuestDiary).mockResolvedValueOnce(true);
+    await enter();
+    expect(reopenUnlinkedGuestDiary).toHaveBeenCalledOnce();
+    expect(deps.reloadDocument).toHaveBeenCalledOnce();
+    expect(deps.guardGuestActivation).not.toHaveBeenCalled();
+    expect(localStorage.getItem(GUEST_SESSION_KEY)).toBeNull();
+    expect(deps.setIsGuest).not.toHaveBeenCalled();
+});
+
+it('a diary opened meanwhile in another tab is shown by a reload, without a second session', async () => {
+    const { deps, enter } = login();
+    localStorage.setItem('logbook_is_guest', 'true');
+    await set('logbook:v2:guest', 'tlb-sealed:v1:synthetic');
+    localStorage.setItem(GUEST_SESSION_KEY, 'b'.repeat(32));
+    await enter();
+    expect(deps.reloadDocument).toHaveBeenCalledOnce();
+    expect(localStorage.getItem(GUEST_SESSION_KEY)).toBe('b'.repeat(32));
+    expect(deps.guardGuestActivation).not.toHaveBeenCalled();
 });

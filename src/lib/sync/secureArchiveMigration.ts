@@ -134,6 +134,13 @@ function withSecureMigrationLock<T>(owner: string, operation: () => Promise<T>):
     return owner === 'guest' ? withGuestLifecycleLock(execute) : execute();
 }
 
+/** Restores a control lost by one of its two copies, never a new key. For a
+ * caller that already holds the guest lifecycle lock, which is not reentrant. */
+export function reconcileGuestVaultControl(): Promise<void> {
+    return navigator.locks.request('thelogbook:secure-archive:guest', { mode: 'exclusive' },
+        () => reconcileVaultControl('guest'));
+}
+
 /**
  * Called automatically after current account/guest ownership is established.
  * A failed step leaves existing ciphertext untouched and a durable MIGRATING

@@ -719,6 +719,62 @@ test('P4 leaves an unconfirmed guest transfer without losing the guest diary and
     }, { guestTransfer: true });
 });
 
+test('a guest diary left unlinked on the device reopens intact from the entry and from the account', async ({ browser }) => {
+    test.setTimeout(90_000);
+    await withKindeHostedPwa(browser, async ({ first }) => {
+        const height = first.locator('#biometry-height');
+        const save = async (value: string) => {
+            const before = await readKindeSealedArchive(first, 'guest');
+            await height.fill(value);
+            await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
+            await expect.poll(() => readKindeSealedArchive(first, 'guest')).not.toBe(before);
+        };
+        // The browser lost what says whose diary this is, not the diary.
+        const unlink = async () => {
+            await first.evaluate(() => {
+                localStorage.removeItem('logbook_is_guest');
+                localStorage.removeItem('logbook_guest_session_id_v1');
+            });
+            await first.reload();
+        };
+        await first.bringToFront();
+        await continueAsGuestWithLegalConsent(first);
+        await first.getByRole('button', { name: 'Dati e statistiche', exact: true }).click();
+        await first.getByRole('tab', { name: 'Biometria', exact: true }).click();
+        await save('181');
+
+        await unlink();
+        const otherTab = await first.context().newPage();
+        await otherTab.goto(first.url());
+        await expect(otherTab.getByRole('button', { name: 'Continua senza account' })).toBeVisible();
+        await first.bringToFront();
+        await first.getByRole('button', { name: 'Continua senza account' }).click();
+        await expect(height).toHaveValue('181', { timeout: 20_000 });
+        // A tab still on the entry reaches the same diary, not a warning.
+        await otherTab.bringToFront();
+        await otherTab.getByRole('button', { name: 'Continua senza account' }).click();
+        await expect(otherTab.locator('#biometry-height')).toHaveValue('181', { timeout: 20_000 });
+        await otherTab.close();
+        await first.bringToFront();
+        await save('182');
+
+        await unlink();
+        await first.getByRole('button', { name: 'Accedi al tuo account' }).click();
+        await acceptHealthConsent(first);
+        await expect(first.getByRole('heading', { name: 'C’è un altro diario su questo dispositivo' })).toBeVisible({ timeout: 30_000 });
+        await first.getByRole('button', { name: 'Riapri il diario senza account' }).click();
+        await expect(height).toHaveValue('182', { timeout: 20_000 });
+        await save('183');
+
+        // Leaving that diary is what gives the account back.
+        await first.locator('.guest-banner').getByRole('button', { name: 'Esci', exact: true }).click();
+        await first.locator('.dialog-overlay').getByRole('button', { name: 'Conferma' }).click();
+        await expect.poll(() => readKindeSealedArchive(first, 'guest')).toBeUndefined();
+        await expect(first.locator('.guest-banner')).toHaveCount(0);
+        await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible({ timeout: 30_000 });
+    });
+});
+
 test('P4 opens the verified archive on a new login without replica registration', async ({ browser }) => {
     test.setTimeout(90_000);
     await withKindeHostedPwa(browser, async ({ first, second, additionalDevice, receipts, setSubject }) => {
