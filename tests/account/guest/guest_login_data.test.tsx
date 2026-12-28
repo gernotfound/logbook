@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { useGuestLogin } from '../../../src/contexts/auth/useGuestLogin';
 import { getCachedCatalog } from '../../../src/lib/catalog/catalogService';
 import { UserDataSchema } from '../../../src/lib/schema';
-import { captureSession, GUEST_REVOCATION_KEY, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
+import { activateGuestSession, captureSession, GUEST_REVOCATION_KEY, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
 import { hasUnlinkedGuestDiary, reopenUnlinkedGuestDiary } from '../../../src/lib/auth/unlinkedGuestDiary';
 import { useDialogStore } from '../../../src/store/useDialogStore';
 import { useAppStore } from '../../../src/store/useAppStore';
@@ -132,6 +132,8 @@ it('a diary opened meanwhile in another tab is shown by a reload, without a seco
     localStorage.setItem('logbook_is_guest', 'true');
     await set('logbook:v2:guest', 'tlb-sealed:v1:synthetic');
     localStorage.setItem(GUEST_SESSION_KEY, 'b'.repeat(32));
+    // A page that never was a guest adopts the identifier it finds.
+    activateGuestSession('b'.repeat(32));
     await enter();
     expect(deps.reloadDocument).toHaveBeenCalledOnce();
     expect(localStorage.getItem(GUEST_SESSION_KEY)).toBe('b'.repeat(32));

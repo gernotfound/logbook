@@ -141,7 +141,7 @@ describe('guest→Kinde escrow: cancellation and source preservation (candidate 
         await expect(retireKindeGuestAccountEscrowExplicitly({
             intentId: intent.id, stillCurrent: () => true,
             browserCookies: cookie, send: mockedAccess(false, 2),
-        })).rejects.toThrow(/Archivio account già presente/);
+        })).rejects.toThrow(/non si può più annullare/);
         expect(await get(ESCROW_KEY)).toBe(original);
         expect((await readLocal('guest'))?.guestKindeHandoff?.intentId).toBe(intent.id);
     });

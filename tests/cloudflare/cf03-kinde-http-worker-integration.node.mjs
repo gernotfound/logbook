@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
 import test from 'node:test';
 import kindeHttpWorker from '../../cloudflare/auth/kinde-http-worker.mjs';
 import apiWorker from './retired-document-api-fixture.mjs';
@@ -552,18 +551,20 @@ void test('OAuth guest witness status verifies original intent, current session 
     });
     assert.equal((await ask('d'.repeat(32))).status, 409);
     assert.equal((await ask(id, cookie, 'A'.repeat(43))).status, 403);
-    const newHash = f.sqlite.prepare('SELECT guest_transfer_hash FROM auth_sessions').get().guest_transfer_hash;
-    const oldHash = createHash('sha256').update('TheLogBook:CF03:guest-transfer:v1:' + id).digest('hex');
-    assert.notEqual(newHash, oldHash);
-    f.sqlite.prepare('UPDATE auth_sessions SET guest_transfer_hash=?').run(oldHash);
-    assert.equal((await ask(id)).status, 409, 'an earlier guest-login witness is not a new account admission');
-    f.sqlite.prepare('UPDATE auth_sessions SET guest_transfer_hash=?').run(newHash);
-    assert.equal((await ask(id)).status, 200);
     assert.equal((await ask(id, '')).status, 401);
     assert.equal((await ask('malformed')).status, 400);
     const next = await f.login();
-    assert.equal((await ask(id, next.cookie, next.csrf)).status, 409);
+    // Leaving midway does not lose the transfer: the binding, not the session,
+    // recognizes the account that this registration created.
+    assert.equal((await ask(id, next.cookie, next.csrf)).status, 200);
+    assert.equal((await ask('d'.repeat(32), next.cookie, next.csrf)).status, 409);
     assert.equal((await ask(id)).status, 401);
+    f.setSubject('kp_synthetic_other_account');
+    const other = await f.login();
+    assert.equal((await ask(id, other.cookie, other.csrf)).status, 409, 'another account never receives this transfer');
+    assert.equal((await ask(id, next.cookie, next.csrf)).status, 200);
+    f.sqlite.exec('UPDATE auth_principals SET auth_epoch=2; UPDATE auth_sessions SET auth_epoch=2 WHERE revoked_at_ms IS NULL');
+    assert.equal((await ask(id, next.cookie, next.csrf)).status, 409, 'a later authorization epoch cannot resume it');
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM sync_documents').get().n, 0);
   } finally { f.close(); }
 });

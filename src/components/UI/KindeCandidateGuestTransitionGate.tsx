@@ -18,7 +18,7 @@ import {
     inspectKindeGuestTransferReservation,
     type KindeGuestTransferReservationState,
 } from '../../lib/auth/kindeCandidateGuestTransferIntent';
-import { GuestTransferUnfinishedError } from '../../lib/sync/guestKindeTransferMutationFence';
+import { GuestTransferSignInRequiredError, GuestTransferStartedError, GuestTransferUnfinishedError } from '../../lib/sync/guestKindeTransferMutationFence';
 import { cancelKindeGuestTransferSafely } from '../../lib/auth/kindeCandidateGuestTransferCancellation';
 import {
     recoverKindeGuestTransferTabExplicitly,
@@ -31,7 +31,8 @@ const ACCOUNT_CREATION_FAILED = 'Non è stato possibile creare l’account. Il d
 
 function guestTransferRecoveryHint(error: unknown): string | null {
     if (!(error instanceof Error)) return null;
-    if (error instanceof GuestTransferUnfinishedError) return error.message;
+    if (error instanceof GuestTransferUnfinishedError || error instanceof GuestTransferStartedError
+        || error instanceof GuestTransferSignInRequiredError) return error.message;
     if (error.message.includes('Consenso salute ospite revocato')) {
         return 'Il consenso ai dati sulla salute è stato revocato o non si può leggere, quindi il diario non può passare all’account.';
     }
@@ -43,6 +44,7 @@ function guestTransferRecoveryHint(error: unknown): string | null {
 type TransferStep =
     | { kind: 'needs-account-consent'; uid: string; fenceEpoch: number }
     | { kind: 'ready-to-transfer' }
+    | { kind: 'sign-in-required'; otherAccount: boolean }
     | { kind: 'mode-selected-reload-required' }
     | null;
 type TransferPhase = 'idle' | 'checking-access' | 'preparing-copy' | 'verifying-copies' | 'switching-account';
@@ -58,6 +60,17 @@ function phaseLabel(phase: TransferPhase): string | null {
     if (phase === 'verifying-copies') return 'Verifica dei dati salvati…';
     if (phase === 'switching-account') return 'Passaggio all’account…';
     return null;
+}
+
+type StagedHandoff = Extract<Awaited<ReturnType<typeof inspectStagedKindeGuestHandoff>>, { kind: 'staged' }>;
+
+/** Only the account created for a staged transfer can finish or withdraw it.
+ * An unreachable server answers null: the next step reports that by itself. */
+async function requiredSignIn(staged: StagedHandoff, stillCurrent: () => boolean) {
+    const identity = await readKindeCandidateIdentity({ stillCurrent }).catch(() => null);
+    if (identity?.kind === 'signed-out') return { kind: 'sign-in-required', otherAccount: false } as const;
+    return identity?.kind === 'email-verified' && identity.principal.uid !== staged.record.targetUid
+        ? { kind: 'sign-in-required', otherAccount: true } as const : null;
 }
 
 export function KindeCandidateGuestTransitionGate({
@@ -188,7 +201,9 @@ export function KindeCandidateGuestTransitionGate({
                 || state.intent.mode !== 'register') throw new KindeCandidateBoundaryError();
             // The durable marker is not a new OAuth or consent proof.
             // Escrow staging will independently recheck the Worker witness.
-            setTransferStep({ kind: 'ready-to-transfer' });
+            const signIn = await requiredSignIn(staged, current);
+            if (!current()) return;
+            setTransferStep(signIn ?? { kind: 'ready-to-transfer' });
             return;
         }
         const observation = await inspectKindeGuestTransferOAuthReturn({ stillCurrent: current });
@@ -301,13 +316,15 @@ export function KindeCandidateGuestTransitionGate({
 
     const retryOriginalRegistration = () => {
         void run(async current => {
+            const staged = await inspectStagedKindeGuestHandoff(current);
+            const signIn = staged.kind === 'staged' ? await requiredSignIn(staged, current) : null;
             const identity = await readKindeCandidateIdentity({ stillCurrent: current });
             if (!current()) return;
-            if (identity.kind === 'email-verified') {
+            if (identity.kind === 'email-verified' && !signIn) {
                 await verifyAccess(current);
                 return;
             }
-            if (identity.kind !== 'signed-out') throw new KindeCandidateBoundaryError();
+            if (identity.kind !== 'signed-out' && !signIn) throw new KindeCandidateBoundaryError();
             await retryOriginalKindeGuestRegistrationOAuth({
                 issuerOrigin, stillCurrent: current,
             });
@@ -320,9 +337,17 @@ export function KindeCandidateGuestTransitionGate({
         void run(async current => {
             const state = inspectKindeGuestTransferReservation();
             if (state.kind === 'absent') return;
-            await cancelKindeGuestTransferSafely({
-                intentId: state.intent.id, stillCurrent: current,
-            });
+            try {
+                await cancelKindeGuestTransferSafely({
+                    intentId: state.intent.id, stillCurrent: current,
+                });
+            } catch (cause) {
+                const staged = await inspectStagedKindeGuestHandoff(current);
+                if (staged.kind === 'staged' && await requiredSignIn(staged, current)) {
+                    throw new GuestTransferSignInRequiredError();
+                }
+                throw cause;
+            }
             if (current()) {
                 autoVerified.current = false;
                 setTransferStep(null);
@@ -381,6 +406,15 @@ export function KindeCandidateGuestTransitionGate({
                 <button className="btn btn-primary" type="button" disabled={busy}
                     onClick={transfer}>Passa all’account e porta con te i tuoi dati</button>
             )}
+            {own && !expired && transferStep?.kind === 'sign-in-required' && (
+                <>
+                    <p role="status">{transferStep.otherAccount
+                        ? 'Hai fatto l’accesso con un altro account. Accedi con quello creato per questo diario: gli altri non possono riceverlo.'
+                        : 'L’account esiste già, ma ne sei uscito prima della fine del trasferimento. Accedi con le stesse credenziali per riprenderlo.'}</p>
+                    <button className="btn btn-primary" type="button" disabled={busy}
+                        onClick={retryOriginalRegistration}>Accedi e riprendi il trasferimento</button>
+                </>
+            )}
             {needsReload && (
                 <>
                     <p role="status">Manca un passo: il diario non è ancora nell’account.
@@ -413,7 +447,7 @@ export function KindeCandidateGuestTransitionGate({
                     </button>
                 </>
             )}
-            {own && !expired && !needsReload && (creationFailed || error) && (
+            {own && !expired && !needsReload && transferStep?.kind !== 'sign-in-required' && (creationFailed || error) && (
                 <>
                     <button className="btn btn-primary" type="button" disabled={busy}
                         onClick={verify}>Riprova la verifica dell’accesso</button>

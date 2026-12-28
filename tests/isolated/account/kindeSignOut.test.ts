@@ -125,8 +125,8 @@ describe('an unfinished guest transfer', () => {
         const confirm = vi.spyOn(useDialogStore.getState(), 'showConfirm').mockResolvedValue(true);
         await expect(confirmKindeSignOut(uid, yes)).resolves.toBe('keep');
         expect(confirm).toHaveBeenCalledWith(expect.stringContaining('trasferimento del diario nell’account'));
-        // The server binds the transfer to the session that is about to end.
-        expect(confirm).toHaveBeenCalledWith(expect.stringContaining('potresti non riuscire più a completarlo'));
+        // The transfer waits for a new sign-in, on this device only.
+        expect(confirm).toHaveBeenCalledWith(expect.stringContaining('per completarlo dovrai accedere di nuovo da questo dispositivo'));
         await expect(leave()).resolves.toBe(false);
         expect(await get('logbook:v2:' + owner)).toBeDefined();
     }));

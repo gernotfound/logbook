@@ -119,8 +119,8 @@ export function KindeCandidateGuestModeRecoveryPanel({
                 </>
             ) : (
                 <>
-                    <p>Il diario è ancora su questo dispositivo. Se non riesci a entrare
-                        nell’account, puoi riaprirlo per leggerlo, ma non per modificarlo,
+                    <p>Il diario è ancora su questo dispositivo. Per completare il trasferimento
+                        accedi al tuo account. Se non ci riesci, puoi riaprire il diario per leggerlo, ma non per modificarlo,
                         finché la registrazione non è conclusa o annullata.</p>
                     {phase === 'error' && <p role="alert">Non è stato possibile riaprire il
                         diario. Non è stato cancellato né trasferito: riprova.</p>}

@@ -126,11 +126,14 @@ async function guestTransferStatus(request, env) {
     const digest = await crypto.subtle.digest('SHA-256',
       new TextEncoder().encode(GUEST_REGISTRATION_HASH_CONTEXT + id));
     const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    // The immutable binding, not the session, says which account this transfer
+    // created: whoever left midway resumes it with an ordinary login.
     const row = await env.DB.withSession('first-primary').prepare(`
       SELECT 1 AS matched FROM auth_sessions t
       JOIN auth_principals p ON p.uid = t.uid
-      WHERE t.token_hash = ? AND t.uid = ? AND t.auth_epoch = ?
-        AND t.guest_transfer_hash = ?
+      JOIN kinde_guest_registration_bindings b ON b.uid = p.uid
+      WHERE t.token_hash = ? AND t.uid = ? AND t.auth_epoch = ? AND t.auth_epoch = 1
+        AND b.guest_transfer_hash = ?
         AND t.revoked_at_ms IS NULL AND p.status = 'active'
         AND p.auth_epoch = t.auth_epoch
         AND t.issued_at_ms <= ${D1_NOW_MS}

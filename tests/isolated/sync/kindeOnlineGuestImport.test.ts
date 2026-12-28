@@ -345,7 +345,7 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
         } finally { f.close(); }
     });
 
-    it('recovers a lost final response by receipt and full readback under a renewed matching guest admission, without replay', async () => {
+    it('recovers a lost final response by receipt and full readback after an ordinary new login, without replay', async () => {
         const f = await createCloudKeyHttpFixture([]);
         try {
             const saved = await prepared(f);
@@ -374,11 +374,8 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             await expect(probe()).rejects.toThrow();
             await set(guestKey, saved.guestBytes);
             expect(await get(accountKey)).toBe(pending);
-            // A plain login is not permission to finish a guest handoff.
+            // The person left midway: an ordinary login of that same account resumes it.
             await session(f);
-            await expect(runKindeOnlineGuestImport(options(f))).rejects.toThrow();
-            expect(await get(accountKey)).toBe(pending);
-            await session(f, saved.admission);
             const paths: string[] = [];
             expect(await runKindeOnlineGuestImport(options(f, (path, _init, response) => {
                 paths.push(path); return response;
@@ -412,14 +409,6 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             await set(guestKey, saved.changed);
             useAppStore.getState().resetStore();
             await session(f);
-            const deniedCalls: string[] = [];
-            await expect(reopenKindeOnlineGuestViewForReconciliation(options(f, (path, _init, response) => {
-                deniedCalls.push(path);
-                return response;
-            }))).rejects.toThrow();
-            expect(deniedCalls).not.toContain('/v1/cloud-key/recovery-inspect');
-            expect(localStorage.getItem('logbook_is_guest')).toBe('false');
-            await session(f, saved.admission);
             const withdrawalKey = 'logbook:v2:guest:health-consent-withdrawal';
             let observedReceipt = false;
             await expect(reopenKindeOnlineGuestViewForReconciliation(options(f, (path, _init, response) => {
