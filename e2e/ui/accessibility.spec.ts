@@ -39,7 +39,7 @@ test('representative guest surfaces have no serious automated accessibility viol
   await expect(page.locator('#view-data')).toBeVisible();
   blocking.push(...await collectBlockingAccessibilityViolations(page, 'data'));
   await page.getByRole('tab', { name: 'Attività', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Contesto attività + allenamento' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Tabella delle ultime 8 settimane' })).toBeVisible();
   blocking.push(...await collectBlockingAccessibilityViolations(page, 'data-activity'));
 
   await page.getByRole('button', { name: 'Allenamento', exact: true }).click();
