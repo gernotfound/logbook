@@ -7,6 +7,12 @@ export class OnlineCommitConflict extends Error {
   constructor(code) { super(code); this.name = 'OnlineCommitConflict'; this.code = code; }
 }
 
+// The only validation of a write body, before any claim or database use: its
+// result is what gets hashed and stored. The Worker maps this refusal to 400.
+function requireValidInput(parse, raw) {
+  try { return parse(raw); } catch { throw new OnlineCommitConflict('invalid-input'); }
+}
+
 // The storage core is not itself an HTTP route. Its caller must acquire
 // genuine private AuthGate claims (including CSRF/rate proof) and a bounded
 // body. A client-supplied witness is only a comparison, never authorization.
@@ -58,9 +64,11 @@ async function observe(env, claims, batch, hash, generation) {
 // already observed: a later write makes the commit fail, never exceed this.
 const MAX_ACCOUNT_DOCUMENTS = 8192;
 const MAX_ACCOUNT_CIPHERTEXT_BYTES = 64 * 1024 * 1024;
+// octet_length is the stored UTF-8 size read from the row header: summing it
+// never loads the envelopes, unlike length(CAST(... AS BLOB)).
 async function requireAccountCapacity(env, uid, entries) {
   const kept = await env.DB.withSession('first-primary').prepare(`
-    SELECT count(*) AS documents,COALESCE(sum(length(CAST(envelope_json AS BLOB))),0) AS bytes
+    SELECT count(*) AS documents,COALESCE(sum(octet_length(envelope_json)),0) AS bytes
     FROM sync_documents WHERE uid=? AND path NOT IN (SELECT value FROM json_each(?))
   `).bind(uid,JSON.stringify(entries.map(entry=>entry.path))).first();
   if (!Number.isSafeInteger(kept?.documents) || !Number.isSafeInteger(kept.bytes)) {
@@ -84,7 +92,7 @@ export async function inspectOnlineSessionBatch(env, claims, input, expectedGene
 }
 
 export async function commitOnlineSessionBatch(env, claims, input, expectedGeneration = null, beforeWrite = async () => {}) {
-  const batch = parseOnlineBatch(input);
+  const batch = requireValidInput(parseOnlineBatch,input);
   checkClaims(claims,batch);
   const hash = await onlineBatchHash(batch);
   const generation = await requireCurrentIndependentSyncFence(env,claims,expectedGeneration);
@@ -184,7 +192,7 @@ export async function readOnlineSessionPage(env, claims, input) {
  * manifest receipt changes the diary. Repeating start for the same attempt
  * preserves its prefix; replacing a stale upload cannot change business. */
 export async function writeOnlineBulk(env,claims,raw,expectedGeneration=null,beforeWrite=async()=>{}) {
-  const input=parseOnlineBulk(raw);
+  const input=requireValidInput(parseOnlineBulk,raw);
   checkClaims(claims,input);
   const generation=await requireCurrentIndependentSyncFence(env,claims,expectedGeneration);
   if (input.expectedRecoveryGeneration!==generation) throw new OnlineCommitConflict('recovery-generation-changed');

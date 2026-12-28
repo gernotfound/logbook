@@ -249,6 +249,33 @@ void test('bulk stage cannot publish under a new session, changed revision or Re
   assert.equal(snapshot(db).docs.length,1);
 }));
 
+void test('malformed ordinary and bulk writes are refused with 400 before any database write',()=>withFixture(async db=>{
+  await activateFixture(db);
+  const before=snapshot(db),batch=input(),bulk=await bulkFixture();
+  const stage=bulk.stage(true,bulk.documents.slice(0,8));
+  const altered=(value,change)=>{const copy=structuredClone(value);change(copy);return copy;};
+  const refused=[
+    ['online/commit',null],
+    ['online/commit',{...batch,unexpected:true}],
+    ['online/commit',{...batch,consentRevision:2}],
+    ['online/commit',altered(batch,value=>{value.documents.push(structuredClone(value.documents[0]));})],
+    ['online/commit',altered(batch,value=>{value.documents[0].document._sync.revision+=1;})],
+    ['online/commit',altered(batch,value=>{value.documents[0].document.business={secret:'synthetic'};})],
+    ['online/bulk',{...stage,unexpected:true}],
+    ['online/bulk',{...bulk.finish,manifest:[...bulk.finish.manifest].reverse()}],
+    ['online/bulk',altered(stage,value=>{value.documents[1].path=value.documents[0].path;})],
+    ['online/bulk',altered(stage,value=>{value.documents[0].document._sync.revision+=1;})],
+    ['online/bulk',altered(stage,value=>{value.documents[0].document._sync.consentRevision=3;})],
+    ['online/bulk',altered(stage,value=>{value.documents[0].document._sealed.ciphertext='B'.repeat(950_000);})],
+  ];
+  for(const [index,[route,body]] of refused.entries()) {
+    const reply=await call(db,route,body);
+    assert.deepEqual([reply.status,reply.body],[400,{error:'invalid-input'}],'case '+index);
+  }
+  assert.deepEqual(snapshot(db),before);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM online_bulk_documents').get().n,0);
+}));
+
 const monthPath=index=>'history_months/'+String(1000+Math.floor(index/12))+'-'+String(index%12+1).padStart(2,'0');
 
 void test('ordinary saves stop at the 64 MiB account ceiling without partial writes and can still replace documents',()=>withFixture(async db=>{
