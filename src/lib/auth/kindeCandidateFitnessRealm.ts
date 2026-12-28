@@ -516,7 +516,8 @@ export async function openKindeOnlineFitnessRealm({
                 }
                 catch { /* The business save is durable even if the exact draft cannot be cleared. */ }
             }, shown, writtenAt);
-            const kept = outcome.kind === 'cloud-acknowledged' && !draftCleared ? sentCopy?.() : undefined;
+            // Acknowledged, or nothing to change: either way the diary already holds it.
+            const kept = outcome.kind !== 'local-pending' && !draftCleared ? sentCopy?.() : undefined;
             if (kept?.raw) settledCopies = { ...settledCopies, [kept.key]: kept.raw };
             return { outcome, draftCleared };
         } finally { closeDrafts(); }

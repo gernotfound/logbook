@@ -5,6 +5,7 @@ import { issueVerifiedSession } from '../../../cloudflare/auth/session-issuer.mj
 import { hasStoredCatalogDraft } from '../../../src/lib/auth/kindeCandidateCatalogDraft';
 import { openKindeOnlineFitnessRealm } from '../../../src/lib/auth/kindeCandidateFitnessRealm';
 import { protectedDeviceKey } from '../../../src/lib/sync/deviceStorageKeys';
+import { LocalVaultLockedError } from '../../../src/lib/sync/secureArchiveSession';
 import { openScopedDeviceRecord, UnreadableDeviceRecordError } from '../../../src/lib/sync/scopedDeviceRecord';
 
 const date = '2026-11-20';
@@ -74,7 +75,7 @@ describe('online account: a device copy that can never be read again', () => {
         expect(await realm.saveStepsDraft(steps)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' }, draftCleared: true });
     }));
 
-    it('includes values no editor can use and copies typed under an earlier consent', () => withRealm(async realm => {
+    it('includes values no editor can use and copies typed under another consent', () => withRealm(async realm => {
         const steps = 'draft:activity-steps:' + date;
         const dated = (values: unknown, consentRevision = 1) => JSON.stringify({ __logbookDatedDraft: 2, owner,
             revisionId: 'a'.repeat(32), consentRevision, values });
@@ -115,6 +116,17 @@ describe('online account: a device copy that can never be read again', () => {
         expect((await realm.openRoutineDraft()).initial.name).toBe('Ancora leggibile');
     }));
 
+    it('is not reported by an editor whose access ends while reading', () => withRealm(async () => {
+        await seal('draft_routine', 'readable');
+        const slot = protectedDeviceKey('draft_routine', owner);
+        localStorage.setItem(slot, localStorage.getItem(slot)!.slice(0, -4) + 'AAAA');
+        let checks = Infinity;
+        const device = await openScopedDeviceRecord(owner, 'draft_routine', () => checks-- > 0);
+        checks = 1;
+        try { expect(() => device.read()).toThrow(LocalVaultLockedError); }
+        finally { await device.close(); }
+    }));
+
     it('is not dropped once another copy has taken its place', () => withRealm(async realm => {
         const slot = protectedDeviceKey('draft_routine', owner);
         const raw = await seal('draft_routine', 'not a record');
@@ -142,6 +154,8 @@ describe('online account: a device copy that can never be read again', () => {
             try {
                 expect([localStorage.getItem(protectedDeviceKey('draft_exercise', owner)),
                     localStorage.getItem(protectedDeviceKey(steps, owner))]).toEqual(copies);
+                // The readable one, never sent, is still dropped.
+                expect(localStorage.getItem(protectedDeviceKey('draft_routine', owner))).toBeNull();
                 expect(await failureOf(next.openExerciseDraft())).toBeInstanceOf(UnreadableDeviceRecordError);
                 expect(await next.submit({ type: 'profile.patch', patch: { height: '181' } })).toEqual({ kind: 'cloud-acknowledged' });
             } finally { next.close(); }
@@ -149,16 +163,20 @@ describe('online account: a device copy that can never be read again', () => {
     });
 });
 
+const refuseRemoval = (slot: string) => {
+    const remove = localStorage.removeItem.bind(localStorage);
+    return vi.spyOn(localStorage, 'removeItem').mockImplementation(key => {
+        if (key === slot) throw new DOMException('denied', 'SecurityError');
+        remove(key);
+    });
+};
+
 describe('online account: a saved entry whose copy the device refuses to remove', () => {
     beforeEach(serializeAccountLocks);
 
     it('is not offered again, now or after reopening, and goes away when the device allows it', () => withRealm(async (realm, f) => {
         const slot = protectedDeviceKey('draft_routine', owner);
-        const remove = localStorage.removeItem.bind(localStorage);
-        const refused = vi.spyOn(localStorage, 'removeItem').mockImplementation(key => {
-            if (key === slot) throw new DOMException('denied', 'SecurityError');
-            remove(key);
-        });
+        const refused = refuseRemoval(slot);
         try {
             const draft = await realm.openRoutineDraft();
             draft.write({ name: 'Già nel diario', exercises: [] });
@@ -177,5 +195,17 @@ describe('online account: a saved entry whose copy the device refuses to remove'
         next.write({ name: 'Nuova', exercises: [] });
         expect(hasStoredCatalogDraft(realm.snapshot()!, 'draft_routine')).toBe(true);
         expect(realm.snapshot()?.data.routines).toMatchObject([{ name: 'Già nel diario' }]);
+    }));
+
+    it('is not offered again when nothing had changed', () => withRealm(async realm => {
+        await realm.submit({ type: 'routine.create', routine: { id: 'r1', name: 'Spinta', exercises: [] } });
+        const draft = await realm.openRoutineDraft('r1');
+        draft.write({ name: 'Spinta', exercises: [] });
+        const refused = refuseRemoval(protectedDeviceKey('draft_routine', owner));
+        try {
+            expect(await realm.saveRoutineDraft(draft)).toMatchObject({ outcome: { kind: 'local-only' }, draftCleared: false });
+            expect(localStorage.getItem(protectedDeviceKey('draft_routine', owner))).not.toBeNull();
+            expect(hasStoredCatalogDraft(realm.snapshot()!, 'draft_routine')).toBe(false);
+        } finally { refused.mockRestore(); }
     }));
 });
