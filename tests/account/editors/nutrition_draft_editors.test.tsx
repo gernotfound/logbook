@@ -29,7 +29,6 @@ describe('account meal portion draft', () => {
             ...deviceDraft({ active, submitted }),
             start: vi.fn((date: string, _id: string) => activeOf('100', date)),
             write: vi.fn((values: { quantity: string | number; meal: string }) => ({ date: DATE, basis: item, values })),
-            discardPristine: vi.fn(() => false),
         };
         const openMealPortionDraft = vi.fn(async () => draft);
         const saveMealPortionDraft = vi.fn(async (_draft: unknown): Promise<unknown> => confirmed);
@@ -140,18 +139,14 @@ describe('account meal portion draft', () => {
         expect(failing.result.current.failed).toBe(false);
     });
 
-    it('closing keeps modified input but frees an untouched portion', async () => {
+    it('leaving a portion drops its changes and frees the editor', async () => {
         const { result, draft, openMealPortionDraft } = setup({ active: activeOf('150') });
         act(() => result.current.start(item));
         expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Il diario si sta ancora aprendo. Attendi qualche secondo e riprova.');
         await waitFor(() => expect(result.current.ready).toBe(true));
         act(() => result.current.start(null));
-        expect(result.current.input).toBeUndefined();
-        expect(result.current.active?.values.quantity).toBe('150');
-        act(() => result.current.resume());
-        expect(result.current.input?.values.quantity).toBe('150');
-        draft.discardPristine.mockReturnValue(true);
-        act(() => result.current.start(null));
+        expect(draft.discard).toHaveBeenCalledOnce();
+        expect(dialog.confirm).not.toHaveBeenCalled();
         await waitFor(() => expect(openMealPortionDraft).toHaveBeenCalledTimes(2));
     });
 
@@ -161,9 +156,9 @@ describe('account meal portion draft', () => {
         draft.start.mockImplementationOnce(() => { throw new Error('Bozza già aperta.'); });
         act(() => result.current.start(item));
         expect(dialog.alert).toHaveBeenLastCalledWith('Non è stato possibile aprire l’alimento. Riprova.');
-        draft.discardPristine.mockImplementationOnce(() => { throw new Error('quota'); });
+        draft.discard.mockImplementationOnce(() => { throw new Error('quota'); });
         act(() => result.current.start(null));
-        expect(dialog.alert).toHaveBeenLastCalledWith('Non è stato possibile chiudere la bozza: è ancora su questo dispositivo. Riprova.');
+        expect(dialog.alert).toHaveBeenLastCalledWith('L’annullamento non è riuscito: quello che hai scritto è ancora su questo dispositivo. Riprova.');
         expect(result.current.input?.values.quantity).toBe('150');
     });
 
@@ -191,7 +186,6 @@ describe('account custom food draft', () => {
             ...deviceDraft({ active, submitted }),
             start: vi.fn((location: Location, id?: string | number) => activeOf(location, id === undefined ? null : { id })),
             write: vi.fn((next: typeof values) => activeOf('archive', null, next)),
-            discardPristine: vi.fn(() => false),
         };
         const openCustomFoodDraft = vi.fn(async () => draft);
         const saveCustomFoodDraft = vi.fn(async (_draft: unknown): Promise<unknown> => confirmed);
@@ -241,15 +235,12 @@ describe('account custom food draft', () => {
         expect(select).not.toHaveBeenCalled();
     });
 
-    it('closing keeps modified input but frees an untouched form', async () => {
+    it('leaving the form drops its input and frees the editor', async () => {
         const { result, draft, openCustomFoodDraft } = setup({ active: activeOf('archive') });
         await waitFor(() => expect(result.current.ready).toBe(true));
         act(() => result.current.close());
-        expect(result.current.active?.values.name).toBe('Pane');
-        expect(result.current.visibleIn('archive')).toBe(false);
-        expect(draft.discard).not.toHaveBeenCalled();
-        draft.discardPristine.mockReturnValue(true);
-        act(() => result.current.close());
+        expect(draft.discard).toHaveBeenCalledOnce();
+        expect(dialog.confirm).not.toHaveBeenCalled();
         await waitFor(() => expect(openCustomFoodDraft).toHaveBeenCalledTimes(2));
     });
 
@@ -298,17 +289,16 @@ describe('account custom food draft', () => {
         const { result, select } = setup({ active: activeOf(location, basis) });
         await waitFor(() => expect(result.current.ready).toBe(true));
         act(() => result.current.close());
-        expect(select).toHaveBeenCalledTimes(times);
-        await act(async () => { expect(await result.current.save()).toBe(true); });
-        expect(select).toHaveBeenCalledTimes(times * 2);
+        expect(select.mock.calls).toEqual(Array(times).fill(['archive']));
+        await waitFor(() => expect(result.current.ready).toBe(true));
     });
 
     it('keeps the form open when the device cannot close it', async () => {
         const { result, draft } = setup({ active: activeOf('archive') });
         await waitFor(() => expect(result.current.ready).toBe(true));
-        draft.discardPristine.mockImplementationOnce(() => { throw new Error('quota'); });
+        draft.discard.mockImplementationOnce(() => { throw new Error('quota'); });
         act(() => result.current.close());
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Non è stato possibile chiudere la bozza: è ancora su questo dispositivo. Riprova.');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('L’annullamento non è riuscito: quello che hai scritto è ancora su questo dispositivo. Riprova.');
         expect(result.current.visibleIn('archive')).toBe(true);
     });
 
@@ -326,7 +316,7 @@ describe('account custom food draft', () => {
         endSession();
         act(() => { start('archive'); close(); setValues(values); });
         await act(async () => { expect(await save()).toBe(false); });
-        for (const call of [draft.start, draft.write, draft.discardPristine, select, saveCustomFoodDraft]) expect(call).not.toHaveBeenCalled();
+        for (const call of [draft.start, draft.write, draft.discard, select, saveCustomFoodDraft]) expect(call).not.toHaveBeenCalled();
     });
 
     it('stays silent when the session ends during the save', async () => {
@@ -351,7 +341,6 @@ describe('account supplement drafts', () => {
             ...deviceDraft(initial),
             startForm: vi.fn((_id?: string) => ({ ...initial, form: form() })),
             writeForm: vi.fn((field: string, value: string) => ({ ...initial, form: form({ [field]: value }) })),
-            closePristineForm: vi.fn(() => initial),
             writeIntake: vi.fn((date: string, _id: string, amount: string) => ({ ...initial, intakes: [intake(amount, date)] })),
             ensureIntake: vi.fn((_date: string, _id: string) => initial),
             discardForm: vi.fn((_form: unknown) => ({ ...initial, form: null })),
@@ -404,29 +393,39 @@ describe('account supplement drafts', () => {
         saveSupplementDraft.mockRejectedValueOnce(new Error('offline'));
         await act(async () => { await result.current.editor.save(); });
         expect(dialog.alert).toHaveBeenLastCalledWith("Il salvataggio dell’integratore non è confermato. Controlla il dato prima di riprovare.");
-        expect(result.current.form?.values.name).toBe('Creatina');
+        expect(result.current.editor.form.name).toBe('Creatina');
         expect(draft.discardForm).not.toHaveBeenCalled();
     });
 
     it('does not save a form whose supplement changed on the server', async () => {
         const { result, saveSupplementDraft } = setup({ form: form() }, [{ ...creatine, portion: 10 }]);
         await waitFor(() => expect(result.current.ready).toBe(true));
-        expect(result.current.staleForm).toBe(true);
-        expect(result.current.formVisible).toBe(false);
+        expect(result.current.editor.showForm).toBe(false);
         await act(async () => { await result.current.editor.save(); });
         expect(saveSupplementDraft).not.toHaveBeenCalled();
     });
 
-    it('discards one draft at a time and only after confirmation', async () => {
+    it('cancels one amount at a time, without asking', async () => {
         const entry = intake('3');
         const { result, draft } = setup({ form: form(), intakes: [entry] });
         await waitFor(() => expect(result.current.ready).toBe(true));
-        dialog.confirm.mockResolvedValueOnce(false);
-        await act(async () => { await result.current.discardIntake(entry.id); });
-        expect(draft.discardIntake).not.toHaveBeenCalled();
-        await act(async () => { await result.current.discardIntake(entry.id); });
+        act(() => result.current.discardIntake(entry.id));
         expect(draft.discardIntake).toHaveBeenCalledExactlyOnceWith(entry);
         expect(draft.discardForm).not.toHaveBeenCalled();
+        expect(dialog.confirm).not.toHaveBeenCalled();
+    });
+
+    it('says that a refused cancellation left the input on the device', async () => {
+        const entry = intake('3');
+        const { result, draft } = setup({ form: form(), intakes: [entry] });
+        await waitFor(() => expect(result.current.ready).toBe(true));
+        const refuse = () => { throw new Error('quota'); };
+        draft.discardForm.mockImplementation(refuse);
+        draft.discardIntake.mockImplementation(refuse);
+        act(() => result.current.editor.closeForm());
+        act(() => result.current.discardIntake(entry.id));
+        expect(dialog.alert.mock.calls).toEqual(Array(2).fill(['L’annullamento non è riuscito: quello che hai scritto è ancora su questo dispositivo. Riprova.']));
+        expect(result.current.editor.showForm).toBe(true);
     });
 
     it('opens, hides and frees the form', async () => {
@@ -445,7 +444,7 @@ describe('account supplement drafts', () => {
         expect(draft.startForm).toHaveBeenCalledExactlyOnceWith('s1');
         expect(result.current.editor).toMatchObject({ showForm: true, editing: true });
         act(() => result.current.editor.closeForm());
-        expect(draft.closePristineForm).toHaveBeenCalledOnce();
+        expect(draft.discardForm).toHaveBeenCalledExactlyOnceWith(form());
         expect(result.current.editor.showForm).toBe(false);
     });
 
@@ -474,27 +473,14 @@ describe('account supplement drafts', () => {
         expect(saveSupplementIntakeDraft).toHaveBeenCalledOnce();
     });
 
-    it('discards the form it showed, unless the session ends during confirmation', async () => {
-        const shown = form();
-        const { result, draft, endSession } = setup({ form: shown });
-        await waitFor(() => expect(result.current.ready).toBe(true));
-        await act(async () => { await result.current.discardForm(); });
-        expect(draft.discardForm).toHaveBeenCalledExactlyOnceWith(shown);
-        expect(result.current.form).toBeNull();
-        act(() => result.current.editor.openForm(creatine));
-        dialog.confirm.mockImplementationOnce(async () => { endSession(); return true; });
-        await act(async () => { await result.current.discardForm(); });
-        expect(draft.discardForm).toHaveBeenCalledOnce();
-    });
-
     it('does nothing after the session ended', async () => {
         const { result, draft, saveSupplementDraft, saveSupplementIntakeDraft, endSession } = setup({ form: form(), intakes: [intake('3')] });
         await waitFor(() => expect(result.current.ready).toBe(true));
-        const { editor, discardForm } = result.current;
+        const { editor } = result.current;
         endSession();
         act(() => { editor.changeForm('name', 'X'); editor.changeQuickInput('s1', '9'); editor.closeForm(); });
-        await act(async () => { await editor.save(); await editor.recordIntake(creatine); await discardForm(); });
-        for (const call of [draft.writeForm, draft.writeIntake, draft.closePristineForm, draft.ensureIntake, draft.discardForm,
+        await act(async () => { await editor.save(); await editor.recordIntake(creatine); });
+        for (const call of [draft.writeForm, draft.writeIntake, draft.ensureIntake, draft.discardForm,
             saveSupplementDraft, saveSupplementIntakeDraft, dialog.confirm]) expect(call).not.toHaveBeenCalled();
     });
 
@@ -506,9 +492,9 @@ describe('account supplement drafts', () => {
         await waitFor(() => expect(result.current.ready).toBe(true));
         expect(result.current.editor.quickInputs).toEqual({ s1: '3' });
         expect([result.current.intakeDisabled('s1'), result.current.intakeDisabled('s2')]).toEqual([false, true]);
-        await act(async () => { await result.current.discardIntake('i-changed'); });
+        act(() => result.current.discardIntake('i-changed'));
         expect(draft.discardIntake).toHaveBeenCalledExactlyOnceWith(changed);
-        await act(async () => { await result.current.discardIntake('i-missing'); });
+        act(() => result.current.discardIntake('i-missing'));
         expect(draft.discardIntake).toHaveBeenCalledOnce();
         expect(saveSupplementIntakeDraft).not.toHaveBeenCalled();
     });

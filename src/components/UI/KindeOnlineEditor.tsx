@@ -11,7 +11,7 @@ export function KindeOnlineEditor<Draft extends { close: () => void; discard: ()
 }: {
     realm: Realm; snapshot: Snapshot; open: (realm: Realm) => Promise<Draft>;
     saveDraft: (realm: Realm, draft: Draft) => Promise<DraftSave>;
-    View: ComponentType<{ realm: Realm; snapshot: Snapshot; draft: Draft; save: (commit?: (realm: Realm, draft: Draft) => Promise<DraftSave>) => Promise<DraftSave>; discard: (ask?: boolean) => void }>;
+    View: ComponentType<{ realm: Realm; snapshot: Snapshot; draft: Draft; save: (commit?: (realm: Realm, draft: Draft) => Promise<DraftSave>) => Promise<DraftSave>; discard: () => void }>;
     label: string;
 }) {
     const { entry, closing, failed, reopen, save, discard } = useKindeOnlineEditor({ realm, snapshot, open, saveDraft });
@@ -20,6 +20,6 @@ export function KindeOnlineEditor<Draft extends { close: () => void; discard: ()
         ? <p role="alert">Non è stato possibile aprire {label}. Se avevi scritto qualcosa, è ancora su questo dispositivo. <button type="button" className="btn" onClick={reopen}>Riprova</button></p>
         : <p role="status">Apertura in corso…</p>;
     return <div key={visible.id} inert={!entry} aria-busy={!entry}>
-        <View realm={realm} snapshot={visible.snapshot} draft={visible.draft} save={save} discard={ask => { void discard(ask); }} />
+        <View realm={realm} snapshot={visible.snapshot} draft={visible.draft} save={save} discard={discard} />
     </div>;
 }

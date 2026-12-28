@@ -239,7 +239,7 @@ describe('Audit 18 device-critical persistence', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Stress: 3 su 5' }));
 
         expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
-        expect(useAppStore.getState().saveError).toContain('Una bozza su questo dispositivo non si può leggere o salvare');
+        expect(useAppStore.getState().saveError).toContain('Quello che stavi scrivendo non si può leggere o salvare su questo dispositivo');
         expect(localStorage.getItem(key)).toBeNull();
         expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
     });

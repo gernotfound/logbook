@@ -1,7 +1,8 @@
-import { useRef } from 'react';
+import { useReducer, useRef } from 'react';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { useKindeSnapshotEditor } from '../../hooks/useKindeSnapshotEditor';
 import { useDialogStore } from '../../store/useDialogStore';
+import { UnfinishedInput } from '../UI/UnfinishedInput';
 import { TrainingHistoryView } from './history/TrainingHistoryView';
 import { WorkoutReportView } from './report/WorkoutReportView';
 import { hasStoredCatalogDraft, KindeDraftDiscarded } from '../../lib/auth/kindeCandidateCatalogDraft';
@@ -15,6 +16,7 @@ type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 export function KindeCandidateTrainingHistory({ realm, isActive = true }: { realm: Realm; isActive?: boolean }) {
     const operationInFlight = useRef(false);
     const [editor, setEditor] = useKindeSnapshotEditor<{ draft: KindeHistoryWorkoutDraft; isCurrent: () => boolean }>(realm.state);
+    const [, repaint] = useReducer((count: number) => count + 1, 0);
     const showConfirm = useDialogStore(state => state.showConfirm);
     const showAlert = useDialogStore(state => state.showAlert);
     if (realm.state.phase !== 'ready') return null;
@@ -32,7 +34,9 @@ export function KindeCandidateTrainingHistory({ realm, isActive = true }: { real
             setEditor({ draft, isCurrent: witness.isCurrent });
         } catch (reason) {
             draft?.close();
-            if (!(reason instanceof KindeDraftDiscarded) && witness.isCurrent()) await showAlert('Non è stato possibile aprire l’allenamento. Potresti averne già uno in modifica: se vedi «Riprendi bozza dello storico», premilo.');
+            // The workout is gone and so is its copy: the invitation to resume goes too.
+            if (reason instanceof KindeDraftDiscarded) repaint();
+            else if (witness.isCurrent()) await showAlert('Non è stato possibile aprire l’allenamento. Potresti averne già uno in modifica: se vedi «Riprendi», premilo.');
         } finally { operationInFlight.current = false; }
     };
 
@@ -60,7 +64,7 @@ export function KindeCandidateTrainingHistory({ realm, isActive = true }: { real
 
     return (<>
         {hasStoredCatalogDraft(realm.state.snapshot.owner, 'draft:history-workout')
-            && <button type="button" className="btn" onClick={() => { void openEditor(); }}>Riprendi bozza dello storico</button>}
+            && <UnfinishedInput onResume={() => { void openEditor(); }}>Hai lasciato a metà la modifica di un allenamento: non è ancora salvata.</UnfinishedInput>}
         <TrainingHistoryView
             history={history}
             isActive={isActive}

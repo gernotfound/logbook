@@ -30,7 +30,6 @@ export type KindeMealPortionDraft = {
     write: (values: MealPortionValues) => ActiveMealPortionDraft;
     close: () => void;
     discard: () => void;
-    discardPristine: () => boolean;
 };
 export type KindeMealPortionController = KindeCatalogDraftController<KindeMealPortionDraft> & {
     prepareRemoval: KindeCatalogDraftController<KindeMealPortionDraft>['prepare'];
@@ -94,7 +93,7 @@ export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope,
                     const current = device.editable();
                     if (current.active && matches(current.active, data)) {
                         if (current.active.date !== date || current.active.basis.id !== id) {
-                            throw new UserMessageError('Hai già un pasto in modifica. Finiscilo o elimina la bozza prima di modificarne un altro.');
+                            throw new UserMessageError('Hai già un pasto in modifica. Salvalo o annullalo prima di modificarne un altro.');
                         }
                         return structuredClone(current.active);
                     }
@@ -110,13 +109,6 @@ export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope,
                     const active = activeSchema.parse({ ...current.active, values });
                     device.persist({ ...current, active });
                     return structuredClone(active);
-                },
-                discardPristine: () => {
-                    const current = device.editable();
-                    if (!current.active || !matches(current.active, data) || !equal(current.active.values, mealPortionValues(current.active.basis))) return false;
-                    // Closing a never-modified editor is not a recovery action.
-                    device.discard();
-                    return true;
                 },
                 close: device.close, discard: device.discard,
             },

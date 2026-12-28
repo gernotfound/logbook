@@ -8,7 +8,7 @@ import { EMPTY_CARDIO_DRAFT, prepareCardioSessionFields } from '../../lib/activi
 import type { KindeCardioDraft } from '../../lib/auth/kindeCandidateCardioDraft';
 import { useDialogStore } from '../../store/useDialogStore';
 import type { CardioSession } from '../../types';
-import { leaveAccountEditor } from './leaveAccountEditor';
+import { leaveAccountEditor } from '../UI/leaveAccountEditor';
 import { DRAFT_NOT_ONLINE, INPUT_NOT_STORED } from '../../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;

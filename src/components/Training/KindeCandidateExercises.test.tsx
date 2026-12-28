@@ -125,10 +125,10 @@ describe('catalogo esercizi Kinde', () => {
         })} />);
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Modifica Personale' })); });
         expect(openExerciseDraft).toHaveBeenLastCalledWith('Personale');
-        expect(showAlert).toHaveBeenLastCalledWith(expect.stringContaining('premi «Crea» per ritrovarla'));
+        expect(showAlert).toHaveBeenLastCalledWith(expect.stringContaining('premi «Riprendi» o «Crea» per ritrovarlo'));
         const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Crea esercizio' });
         await act(async () => { fireEvent.click(create); });
-        expect(showAlert).toHaveBeenLastCalledWith(expect.stringContaining('È ancora su questo dispositivo'));
+        expect(showAlert).toHaveBeenLastCalledWith(expect.stringContaining('è ancora su questo dispositivo'));
         fireEvent.click(create);
         expect(create.disabled).toBe(true);
         current = false;

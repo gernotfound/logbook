@@ -11,7 +11,9 @@ import { TrainingPlanningOverview } from './planning/TrainingPlanningOverview';
 import type { ContextMenuItem } from '../UI/ContextMenu';
 import { CycleEditor } from './planning/CycleEditor';
 import './planning/planning-redesign.css';
-import { DRAFT_NOT_DELETED } from '../../lib/userMessage';
+import { hasStoredCatalogDraft } from '../../lib/auth/kindeCandidateCatalogDraft';
+import { leaveAccountEditor } from '../UI/leaveAccountEditor';
+import { UnfinishedInput } from '../UI/UnfinishedInput';
 
 export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: ReturnType<typeof useKindeCandidateFitnessLifecycle>; onOpenSession?: () => void }) {
     const pending = useRef(false);
@@ -36,27 +38,16 @@ export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: 
             setEditor({ draft, isCurrent: witness.isCurrent });
             window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch {
-            if (witness.isCurrent()) await showAlert('Non è stato possibile aprire il ciclo. Potresti avere già una bozza: premi «+ Crea» per ritrovarla.');
+            if (witness.isCurrent()) await showAlert('Non è stato possibile aprire il ciclo. Potresti averne già uno lasciato a metà: premi «Riprendi» o «Crea» per ritrovarlo.');
         } finally {
             pending.current = false;
             setOpening(false);
         }
     };
-    const close = () => {
+    const leave = (keep?: boolean) => {
         if (pending.current || !editor) return;
-        editor.draft.close();
+        leaveAccountEditor(editor, keep);
         setEditor(null);
-    };
-    const discard = async () => {
-        if (pending.current || !editor?.isCurrent()) return;
-        pending.current = true;
-        try {
-            if (!(await showConfirm('Eliminare la bozza del ciclo da questo dispositivo?')) || !editor.isCurrent()) return;
-            editor.draft.discard();
-            setEditor(null);
-        } catch {
-            if (editor.isCurrent()) await showAlert(DRAFT_NOT_DELETED);
-        } finally { pending.current = false; }
     };
 
     const run = async (prepare: () => DomainOperation, errorMessage: string, confirmation?: string) => {
@@ -99,7 +90,7 @@ export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: 
         return <section className="planning-page" aria-label="Cicli di allenamento account">
             <CycleEditor initialCycle={cycle} routines={routines} library={library}
                 hasRecordedSessions={cycle !== null && (history.some(session => session.cycleId === cycle.id) || activeWorkout?.cycleId === cycle.id)}
-                onCancel={close} onDiscardDraft={() => { void discard(); }}
+                onCancel={leave}
                 draft={{
                     values,
                     write: next => {
@@ -131,6 +122,8 @@ export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: 
                 <button type="button" className="planning-create-button" disabled={opening}
                     aria-label="Crea ciclo" onClick={() => { void open(); }}><Plus size={16} aria-hidden="true" /> Crea</button>
             </header>
+            {hasStoredCatalogDraft(realm.state.snapshot.owner, 'draft_training_cycle')
+                && <UnfinishedInput disabled={opening} onResume={() => { void open(); }}>Hai lasciato a metà un ciclo: non è ancora salvato.</UnfinishedInput>}
             <TrainingPlanningOverview activeCycle={activeCycle} inactiveCycles={inactiveCycles}
                 trainingCycles={trainingCycles} routines={routines} library={library} history={history}
                 activeMenuItems={activeMenuItems} activeMutationPending={opening} onOpenSession={onOpenSession}

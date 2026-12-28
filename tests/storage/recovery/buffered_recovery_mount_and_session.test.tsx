@@ -82,7 +82,7 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
             expect(phaseOfBlock).toEqual([true]);
             expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
             expect(useAppStore.getState().syncHealth).toBe('failed');
-            expect(useAppStore.getState().saveError).toMatch(/bozza/i);
+            expect(useAppStore.getState().saveError).toContain('Quello che stavi scrivendo non si può leggere o salvare');
             expect(onChange).not.toHaveBeenCalled();
             expect(consoleError.mock.calls.some(args => args.some(arg =>
                 typeof arg === 'string' && /Cannot update a component while rendering/i.test(arg),

@@ -11,7 +11,7 @@ import { formatItalianDate, formatSleepTime } from '../../lib/utils/date';
 import type { SleepDraftValues } from '../../lib/sleepForm';
 import DataSleep from './DataSleep';
 import './data.css';
-import { leaveAccountEditor } from './leaveAccountEditor';
+import { leaveAccountEditor } from '../UI/leaveAccountEditor';
 import { DRAFT_NOT_ONLINE, INPUT_NOT_STORED } from '../../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;

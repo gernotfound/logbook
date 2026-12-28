@@ -78,7 +78,7 @@ describe('damaged or changed answers', () => {
         const original = saved();
         const { onStart, onCancel } = mount();
         expect(blocked()).toBe(true);
-        expect(useAppStore.getState().saveError).toContain('Una bozza su questo dispositivo non si può leggere o salvare');
+        expect(useAppStore.getState().saveError).toContain('Quello che stavi scrivendo non si può leggere o salvare su questo dispositivo');
         fireEvent.click(score('Energia', 2));
         await press('Inizia allenamento');
         await press('Annulla allenamento');

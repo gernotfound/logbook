@@ -17,10 +17,8 @@ export function useKindeCustomFoodEditor(realm: Realm, snapshot: Snapshot | null
         realm, snapshot, open: active => active.openCustomFoodDraft(), saveDraft: (active, draft) => active.saveCustomFoodDraft(draft),
     });
     const handle = lease.entry?.draft;
-    const [state, setState] = useState<{ handle: KindeCustomFoodDraft; active: ActiveCustomFoodDraft; visible: boolean } | null>(null);
-    const visibleState = state?.handle === handle ? state : null;
-    const active = handle ? visibleState?.active ?? handle.initial.active : null;
-    const visible = !!active && (visibleState?.visible ?? true);
+    const [state, setState] = useState<{ handle: KindeCustomFoodDraft; active: ActiveCustomFoodDraft } | null>(null);
+    const active = handle ? (state?.handle === handle ? state.active : handle.initial.active) : null;
     const stale = !!active && !!snapshot && !customFoodMatches(active, snapshot.data.customFoods);
     const current = () => !!lease.entry?.isCurrent() && !!realm.captureEditWitness()?.isCurrent();
     const start = (location: CustomFoodLocation, food?: Food) => {
@@ -31,25 +29,19 @@ export function useKindeCustomFoodEditor(realm: Realm, snapshot: Snapshot | null
         try {
             if (food && food.id == null) throw new Error('Alimento senza identificativo valido.');
             const next = handle.start(location, food?.id ?? undefined);
-            setState({ handle, active: next, visible: true });
+            setState({ handle, active: next });
             select(next.location);
         } catch (error) { if (current()) void showAlert(userMessage(error, 'Non è stato possibile aprire l’alimento. Riprova.')); }
     };
     const close = () => {
         if (!handle || !active || !current()) return;
-        try {
-            // Closing a modified form preserves evidence. A pristine form
-            // has no unsaved user input and must not reserve the editor slot.
-            if (handle.discardPristine()) lease.reopen();
-            else setState({ handle, active, visible: false });
-            if (active.basis !== null && active.location === 'meals') select('archive');
-        } catch { if (current()) void showAlert('Non è stato possibile chiudere la bozza: è ancora su questo dispositivo. Riprova.'); }
+        if (lease.discard() && active.basis !== null && active.location === 'meals') select('archive');
     };
     const setValues = (value: SetStateAction<CustomFoodDraft>) => {
         if (!handle || !active || !current()) return;
         try {
             const next = handle.write(typeof value === 'function' ? value(active.values) : value);
-            setState({ handle, active: next, visible: true });
+            setState({ handle, active: next });
         } catch { if (current()) void showAlert(DRAFT_CHANGE_FAILED); }
     };
     const save = async (): Promise<boolean> => {
@@ -68,10 +60,9 @@ export function useKindeCustomFoodEditor(realm: Realm, snapshot: Snapshot | null
         } catch { if (current()) await showAlert(saveUnconfirmed('dell’alimento')); return false; }
     };
     return {
-        stale, active, ready: !!handle, failed: lease.failed, reopen: lease.reopen, discard: lease.discard,
-        start, close, save, setValues,
+        stale, active, ready: !!handle, failed: lease.failed, reopen: lease.reopen, start, close, save, setValues,
         values: active?.values ?? emptyCustomFoodDraft(),
         editingId: active && active.basis !== null ? active.id : null,
-        visibleIn: (location: CustomFoodLocation) => visible && !stale && active?.location === location,
+        visibleIn: (location: CustomFoodLocation) => !stale && active?.location === location,
     };
 }

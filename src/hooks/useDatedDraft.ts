@@ -153,7 +153,7 @@ export function useDatedDraft<T extends Record<string, string>>(kind: string, da
                 writeDatedDraft(name, session!.owner, null);
             }
         } catch (error) {
-            useAppStore.getState().setSaveError('Dati salvati. È rimasta anche la vecchia bozza: se la ritrovi aperta, controlla i valori prima di salvare di nuovo.');
+            useAppStore.getState().setSaveError('Dati salvati. È rimasta anche la copia di quello che stavi scrivendo: se la ritrovi aperta, controlla i valori prima di salvare di nuovo.');
             throw error;
         }
         current.current = { ...draft, values: source, dirty: false, observedRaw: null };

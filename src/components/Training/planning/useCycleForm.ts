@@ -32,6 +32,7 @@ export function useCycleForm({ initialCycle, routines, onSave, showAlert, draft 
     const failedWrite = useRef(false);
     const [isSaving, setIsSaving] = useState(false);
     const [writeBlocked, setWriteBlocked] = useState(false);
+    const [saveFailed, setSaveFailed] = useState(false);
     const [value, setValue] = useState(() => draft?.values ?? initialCycleForm(initialCycle));
     const observed = useRef(value);
     const [showSchedulePreview, setShowSchedulePreview] = useState(false);
@@ -177,7 +178,8 @@ export function useCycleForm({ initialCycle, routines, onSave, showAlert, draft 
                 isActive: initialCycle?.isActive ?? false,
             });
         } catch (error) {
-            if (!draft) console.error('Errore salvataggio ciclo:', error);
+            if (draft) setSaveFailed(true);
+            else console.error('Errore salvataggio ciclo:', error);
             await showAlert(draft
                 ? DRAFT_NOT_ONLINE
                 : 'Ciclo non salvato. Riprova prima di chiudere.');
@@ -205,7 +207,7 @@ export function useCycleForm({ initialCycle, routines, onSave, showAlert, draft 
             setSessionsPerWeek: (next: string) => field('sessionsPerWeek', next),
             setNotes: (next: string) => field('notes', next),
             setProgressionFocus: (next: CycleEditorDraft['progressionFocus']) => field('progressionFocus', next),
-            showSchedulePreview, setShowSchedulePreview, isSaving, writeBlocked, tempWeeks, tempFreq,
+            showSchedulePreview, setShowSchedulePreview, isSaving, writeBlocked, keepsInput: writeBlocked || saveFailed, tempWeeks, tempFreq,
         },
         computed: { timeline, schedule },
         handlers: {

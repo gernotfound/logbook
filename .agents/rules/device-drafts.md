@@ -132,7 +132,11 @@ la base della bozza è cambiata. Una sessione eliminata può essere seguita
 da una nuova sessione con un nuovo ID e solo dopo un nuovo input.
 Il commit ricontrolla la sessione e la bozza osservate.
 
-**MUST (PO 28/12/2026, pagina Dati dell’account):** misurazioni, sonno, passi, cardio e biometria non parlano di «bozze». C’è un solo «Annulla», senza conferma, che elimina la copia del dispositivo e chiude il modulo; nella biometria ripristina i dati salvati. La copia cifrata resta una protezione silenziosa contro chiusura dell’app, aggiornamento e rete assente: se ne trova una, misurazioni e sonno dicono che l’inserimento è rimasto a metà e offrono «Riprendi»; passi, cardio e biometria la ritrovano aprendo il modulo. Se il dispositivo rifiuta una scrittura, «Chiudi» conserva la copia precedente. Se l’eliminazione fallisce o la sessione è cambiata, il modulo si chiude e la copia resta (`leaveAccountEditor.ts`); la biometria, che non ha un modulo da chiudere, lascia i valori scritti e avvisa.
+**MUST (PO 28/12/2026, moduli dell’account):** Dati, Nutrizione e Allenamento non parlano di «bozze». Ogni modulo ha un solo «Annulla», senza conferma, che elimina la copia del dispositivo e chiude; X e «Chiudi» fanno lo stesso, come per l’ospite. Lo storico allenamenti chiede conferma, come per l’ospite. Biometria e pianificazione nutrizionale, sempre aperte, ripristinano i dati salvati.
+- **Protezione silenziosa:** la copia cifrata resta contro chiusura dell’app, aggiornamento e rete assente. Se ne trova una, la pagina dice che l’inserimento è rimasto a metà e offre «Riprendi» (`UnfinishedInput.tsx`; misurazioni e sonno nella scheda del giorno). Passi, cardio, integratori, biometria e pianificazione nutrizionale la mostrano aprendo la pagina o il modulo.
+- **Scrittura rifiutata:** «Chiudi» conserva la copia precedente, perché ciò che si vede non è tutto salvato. Vale anche dopo un salvataggio fallito nei moduli che restano aperti con l’avviso.
+- **Eliminazione fallita o sessione cambiata:** il modulo si chiude, la copia resta e, se serve, un avviso lo dice (`leaveAccountEditor.ts`). Nei moduli di `useKindeOnlineEditor.ts` i valori scritti restano visibili con lo stesso avviso.
+- **Escluso:** la seduta in corso segue la sezione successiva.
 
 **MUST (annullamento in UI):** la vista Misurazioni dell'ospite può uscire dalla modifica e navigare allo Storico solo quando `draft.clear()` conferma la pulizia della copia device; un errore o un esito `false` conservano il form e la bozza persistente, senza segnalare falsamente l'annullamento.
 

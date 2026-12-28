@@ -23,7 +23,7 @@ test('an account workout starts, survives restarts and ends without the network,
             await openKindeAccountArchive(first, 'training', 'Esercizi');
             await first.getByRole('button', { name: 'Crea esercizio' }).click();
             await first.getByRole('textbox', { name: 'Nome esercizio' }).fill('Panca sintetica');
-            await first.getByRole('region', { name: 'Bozza esercizio account' }).getByRole('button', { name: 'Salva', exact: true }).click();
+            await first.getByRole('region', { name: 'Modulo esercizio account' }).getByRole('button', { name: 'Salva', exact: true }).click();
             await expect.poll(receipts).toBe(1);
             await openKindeAccountArchive(first, 'training', 'Sessione');
             const workout = first.getByRole('region', { name: 'Allenamento account', exact: true });

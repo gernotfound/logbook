@@ -296,7 +296,6 @@ test('keeps the open food draft and the page when another control of the diary s
         const diary = first.getByRole('group', { name: 'Sezione nutrizione account' });
         await diary.getByRole('button', { name: 'Crea alimento' }).click();
         await diary.getByLabel(/^Nome alimento/).fill('Riso in bozza');
-        await expect(diary.getByText(/^Non ancora salvato online/)).toBeVisible();
         const dayType = diary.getByRole('group', { name: 'Tipo di giornata' });
         // Twenty presses in one turn are still one save.
         await dayType.getByRole('button', { name: 'ON', exact: true }).evaluate((button: HTMLButtonElement) => {

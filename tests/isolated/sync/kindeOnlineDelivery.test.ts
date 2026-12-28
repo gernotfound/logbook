@@ -173,6 +173,12 @@ describe('online account: interrupted saves and replaced sessions', () => {
                 return response;
             });
             const slot = protectedDeviceKey('draft_routine', owner);
+            const copies = async () => {
+                const grant = await unlockVaultForOwner(owner);
+                try { return await deviceCopies(owner); }
+                finally { grant.release(); }
+            };
+            let marker: Parameters<typeof classifyOnlineDraftAttempt>[2];
             const first = await openKindeOnlineFitnessRealm({ ...lossy, expected: principal });
             try {
                 const draft = await first.openRoutineDraft();
@@ -181,6 +187,7 @@ describe('online account: interrupted saves and replaced sessions', () => {
                     outcome: { kind: 'local-pending' }, draftCleared: false,
                 });
                 expect(dropped).toBe(true);
+                marker = JSON.parse((await copies()).recovery.draft_routine).onlineAttempt;
                 expect(localStorage.getItem(slot)).toMatch(/^tlb-sealed:v1:/);
                 expect(f.count('online_sync_receipts', uid)).toBe(1);
             } finally { first.close(); }
@@ -197,12 +204,9 @@ describe('online account: interrupted saves and replaced sessions', () => {
             const options = { ...firstPartySession(f, (path, _init, response) => { paths.push(path); return response; }), expected: principal };
             const restarted = await openKindeOnlineFitnessRealm(options);
             try {
-                const grant = await unlockVaultForOwner(owner);
-                try {
-                    const file = await deviceCopies(owner);
-                    const marker = JSON.parse(file.recovery.draft_routine).onlineAttempt;
-                    expect(classifyOnlineDraftAttempt(file.envelope.draftAttempts, 'draft_routine', marker)).toBe('confirmed');
-                } finally { grant.release(); }
+                // The reopened diary already contains the save, so nothing is left to resume.
+                expect(localStorage.getItem(slot)).toBeNull();
+                expect(classifyOnlineDraftAttempt((await copies()).envelope.draftAttempts, 'draft_routine', marker)).toBe('confirmed');
                 const routine = restarted.snapshot()?.data.routines?.[0];
                 expect(routine).toMatchObject({ name: 'Una sola scheda' });
                 const recovered = await restarted.openRoutineDraft(routine!.id);

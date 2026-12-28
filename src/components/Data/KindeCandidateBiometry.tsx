@@ -11,14 +11,14 @@ type DraftSave = Awaited<ReturnType<Realm['saveProfileDraft']>>;
 
 function PersistedBiometry({ realm, snapshot, draft, save, discard }: {
     realm: Realm; snapshot: Snapshot; draft: KindeProfileDraft;
-    save: () => Promise<DraftSave>; discard: (ask?: boolean) => void;
+    save: () => Promise<DraftSave>; discard: () => void;
 }) {
     const showAlert = useDialogStore(state => state.showAlert);
     const editor = useProfileEditor({
         owner: snapshot.owner, profile: snapshot.data.profile, capture: realm.captureEditWitness,
         deviceDraft: draft, dispatch: async () => { await save(); },
     }, showAlert);
-    return <DataBiometry editor={editor} onCancel={editor.hasDeviceDraft ? () => discard(false) : undefined} />;
+    return <DataBiometry editor={editor} onCancel={editor.hasDeviceDraft ? discard : undefined} />;
 }
 
 /** The verified realm owns both the visible profile and its writer. */

@@ -25,7 +25,7 @@ test('recovers a Kinde cycle draft after reload and edits the same active cycle 
         expect(receipts()).toBe(before);
         await first.reload();
         await open();
-        await resume.click();
+        await cycles.getByRole('button', { name: 'Riprendi', exact: true }).click();
         await expect(name).toHaveValue('Ciclo in bozza');
         await expect(cycles.getByRole('heading', { name: 'Sequenza rotazione schede (1)' })).toBeVisible();
         await cycles.getByRole('button', { name: 'Salva ciclo', exact: true }).click();
@@ -45,9 +45,11 @@ test('recovers a Kinde cycle draft after reload and edits the same active cycle 
         await original.getByRole('button', { name: 'Opzioni' }).click();
         await original.getByRole('menuitem', { name: 'Modifica' }).click();
         await name.fill('Ciclo riveduto');
-        await cycles.getByRole('button', { name: 'Chiudi e conserva bozza' }).click();
-        await resume.click();
-        await expect(name).toHaveValue('Ciclo riveduto');
+        await cycles.getByRole('button', { name: 'Annulla', exact: true }).click();
+        await original.getByRole('button', { name: 'Opzioni' }).click();
+        await original.getByRole('menuitem', { name: 'Modifica' }).click();
+        await expect(name).toHaveValue('Ciclo in bozza');
+        await name.fill('Ciclo riveduto');
         await cycles.getByRole('button', { name: 'Salva modifiche' }).click();
         await expect(cycles.getByRole('article').filter({ hasText: 'Ciclo riveduto' })).toBeVisible();
         await expect.poll(receipts).toBe(before + 2);

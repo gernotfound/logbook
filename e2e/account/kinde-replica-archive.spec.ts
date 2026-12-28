@@ -138,7 +138,7 @@ test('recovers an encrypted Kinde routine draft after reload, then creates and e
         const title = 'Scheda recuperata';
         const draftSlot = `logbook:v2:user:k_${'T'.repeat(43)}:sealed:draft_routine`;
         const library = first.getByRole('region', { name: 'Schede allenamento account' });
-        const editor = library.getByRole('region', { name: 'Bozza scheda account' });
+        const editor = library.getByRole('region', { name: 'Modulo scheda account' });
         const open = async () => {
             await mountKindePlanning(first);
             await openKindeAccountArchive(first, 'training', 'Schede');
@@ -165,20 +165,22 @@ test('recovers an encrypted Kinde routine draft after reload, then creates and e
         await editor.getByRole('button', { name: 'Salva', exact: true }).click();
         await expect.poll(() => firstCommitStatuses).toEqual([429]);
         await expect(first.getByRole('button', { name: 'Riprova' })).toBeVisible();
-        // An unverified save keeps its sealed draft; reopening the editor after
-        // the online check releases it.
+        // An unverified save keeps its sealed draft; the online check releases it.
         expect(await first.evaluate(key => localStorage.getItem(key), draftSlot)).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
         expect(receipts()).toBe(before);
         allowFirstCommit();
         await first.getByRole('button', { name: 'Riprova' }).click();
         await expect(library.getByText(title, { exact: true })).toBeVisible();
+        await expect(library.getByRole('button', { name: 'Riprendi' })).toHaveCount(0);
 
         await library.getByRole('button', { name: 'Opzioni' }).click();
         await library.getByRole('menuitem', { name: 'Modifica' }).click();
         await editor.getByRole('textbox', { name: 'Nome scheda' }).fill('Scheda aggiornata');
-        await editor.getByRole('button', { name: 'Chiudi' }).click();
-        await library.getByRole('button', { name: 'Crea scheda' }).click();
-        await expect(editor.getByRole('textbox', { name: 'Nome scheda' })).toHaveValue('Scheda aggiornata');
+        await editor.getByRole('button', { name: 'Annulla' }).click();
+        await library.getByRole('button', { name: 'Opzioni' }).click();
+        await library.getByRole('menuitem', { name: 'Modifica' }).click();
+        await expect(editor.getByRole('textbox', { name: 'Nome scheda' })).toHaveValue(title);
+        await editor.getByRole('textbox', { name: 'Nome scheda' }).fill('Scheda aggiornata');
         await editor.getByRole('button', { name: 'Salva modifiche' }).click();
         await expect(library.getByText('Scheda aggiornata', { exact: true })).toBeVisible();
         expect(firstCommitStatuses).toEqual([429, 200, 200]);

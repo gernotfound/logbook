@@ -55,7 +55,7 @@ test('finds and duplicates a personal Kinde exercise without modifying routines 
 test('recovers a Kinde exercise draft and replicates its creation, edit and confirmed deletion', async ({ browser }) => {
     await withKindeReplicaDevices(browser, async ({ first, second, receipts, firstCommitStatuses, allowFirstCommit }) => {
         const archive = first.getByRole('region', { name: 'Esercizi personali account' });
-        const draft = archive.getByRole('region', { name: 'Bozza esercizio account' });
+        const draft = archive.getByRole('region', { name: 'Modulo esercizio account' });
         const start = receipts();
         const sealedSlot = `logbook:v2:user:k_${'T'.repeat(43)}:sealed:draft_exercise`;
         const openArchive = () => openKindeAccountArchive(first, 'training', 'Esercizi');
@@ -88,13 +88,14 @@ test('recovers a Kinde exercise draft and replicates its creation, edit and conf
         await draft.getByRole('button', { name: 'Salva', exact: true }).click();
         await expect.poll(() => firstCommitStatuses).toEqual([429]);
         await expect(first.getByRole('button', { name: 'Riprova' })).toBeVisible();
-        // An unverified save keeps its sealed draft; reopening the editor after
-        // the online check releases it.
+        // An unverified save keeps its sealed draft; the online check releases it.
         expect(await first.evaluate(key => localStorage.getItem(key), sealedSlot)).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
         expect(receipts()).toBe(start);
 
         allowFirstCommit();
         await first.getByRole('button', { name: 'Riprova' }).click();
+        await expect(archive.getByRole('button', { name: 'Apri dettaglio di Panca dal dispositivo' })).toBeVisible();
+        await expect(archive.getByRole('button', { name: 'Riprendi' })).toHaveCount(0);
         await archive.getByRole('button', { name: 'Apri dettaglio di Panca dal dispositivo' }).click();
         await archive.getByRole('button', { name: 'Modifica', exact: true }).click();
         await draft.getByRole('textbox', { name: 'Nome esercizio' }).fill('Panca modificata');

@@ -20,7 +20,7 @@ function PersistedPlanningForm({ realm, snapshot, draft, save, discard }: {
     return <>
         <NutritionPlanningForm editor={editor} />
         {editor.saveStatus === 'device-draft'
-            && <button type="button" className="btn btn-danger" onClick={discard}>Elimina bozza locale</button>}
+            && <button type="button" className="btn" onClick={discard}>Annulla</button>}
     </>;
 }
 

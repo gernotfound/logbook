@@ -229,7 +229,7 @@ export function useTrainingExercises() {
             const cleared = handleCancelEdit();
             if (!isCurrentSession(draftSession)) return false;
             if (!cleared) {
-                await showAlert('Esercizio salvato. È rimasta anche la vecchia bozza: se la ritrovi aperta, controlla i valori prima di salvare di nuovo.');
+                await showAlert('Esercizio salvato. È rimasta anche la copia di quello che stavi scrivendo: se la ritrovi aperta, controlla i valori prima di salvare di nuovo.');
             }
             return true;
         } catch {

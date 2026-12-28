@@ -20,7 +20,8 @@ import { openKindeCandidateCycleDraft, type KindeCycleDraft } from './kindeCandi
 import { openKindeCandidateHistoryWorkoutDraft, type KindeHistoryWorkoutDraft } from './kindeCandidateHistoryWorkoutDraft';
 import { openKindeCandidateWorkoutDraft, type KindeWorkoutDraft } from './kindeCandidateWorkoutDraft';
 import { rememberKindeWorkoutGrant } from './kindeWorkoutGrant';
-import type { KindeCatalogDraftController, KindeDraftScope, KindeDraftWriteGuard } from './kindeCandidateCatalogDraft';
+import { hasStoredCatalogDraft, releaseSettledCatalogDraft,
+    type KindeCatalogDraftController, type KindeDraftScope, type KindeDraftWriteGuard, RESUMABLE_DRAFT_KEYS } from './kindeCandidateCatalogDraft';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { assertNoLocalPurge } from '../sync/localPurgeFence';
 import { readVaultControl, unlockVaultForOwner, type PersistedVaultControl } from '../sync/secureArchiveSession';
@@ -306,10 +307,58 @@ export async function openKindeOnlineFitnessRealm({
         return task;
     };
 
+    const draftCurrent = () => viewPermitted() && !needsReconciliation;
+    const withVerifiedDraftView = async <T>(visit: (ready: {
+        inspectDraftAttempt: (name: string, marker: OnlineDraftAttempt) => Promise<OnlineDraftOutcome>;
+    }) => Promise<T>) => {
+        const proof = readiness;
+        const observed = visible;
+        if (!proof || !draftCurrent() || !observed) throw new KindeCandidateBoundaryError();
+        const result = await withKindeOnlineFitnessReadiness({ ...request, stillCurrent: draftCurrent }, async ready => {
+            if (ready.sessionWitness !== proof.sessionWitness || ready.access.recoveryGeneration !== proof.recoveryGeneration) {
+                throw new KindeCandidateBoundaryError();
+            }
+            if (ready.snapshot.revision !== proof.revision || !equal(ready.snapshot.data, observed.data)) {
+                throw new OnlineDraftViewChanged();
+            }
+            return visit(ready);
+        });
+        if (result.kind !== 'ready' || !draftCurrent() || readiness !== proof) throw new KindeCandidateBoundaryError();
+        return result.value;
+    };
+    const verifyDraftView = () => withVerifiedDraftView(async () => {});
+    const resolveAttempt: KindeDraftScope['resolveAttempt'] = async (name, marker, freshlyLoaded) => {
+        if (!freshlyLoaded) return withVerifiedDraftView(ready => ready.inspectDraftAttempt(name, marker));
+        const proof = readiness;
+        const observed = visible;
+        if (!proof || !draftCurrent() || !observed) throw new KindeCandidateBoundaryError();
+        // This path follows a complete trusted load, so only
+        // read back the exact attempt in the owner vault.
+        const grant = await unlockVaultForOwner(owner, () => draftCurrent() && readiness === proof);
+        try {
+            const result = await inspectOnlineDraftAttempt({ owner, fenceEpoch: principal.fenceEpoch,
+                consentRevision: principal.healthConsentRevision, recoveryGeneration: proof.recoveryGeneration,
+                sessionWitness: proof.sessionWitness }, name, marker, { revision: proof.revision, data: observed.data });
+            if (!draftCurrent() || readiness !== proof || !grant.isCurrent()) throw new KindeCandidateBoundaryError();
+            return result;
+        } finally { grant.release(); }
+    };
+    const scope: KindeDraftScope = { owner, revision: principal.healthConsentRevision,
+        permitted: draftCurrent, verifyDraftView, resolveAttempt };
+    /** A copy already saved online is not an entry left halfway: pages must not offer to resume it. */
+    const releaseSettledDrafts = async () => {
+        for (const key of RESUMABLE_DRAFT_KEYS) {
+            if (!hasStoredCatalogDraft(owner, key)) continue;
+            try { await releaseSettledCatalogDraft(scope, key); }
+            catch { /* The copy stays, and opening its editor explains the problem. */ }
+        }
+    };
+
     if (typeof window !== 'undefined') window.addEventListener('offline', interruptConnection);
     let releaseReloadGuard: () => void;
     try {
         await load();
+        await releaseSettledDrafts();
 
         // Identity-only mode has no fitness realm. Once a realm
         // opens, its owner vault is independent of the guest Zustand session;
@@ -414,44 +463,6 @@ export async function openKindeOnlineFitnessRealm({
         if (busy || !visible || !viewPermitted()) throw new KindeCandidateBoundaryError();
         busy = true;
         try {
-            const draftCurrent = () => viewPermitted() && !needsReconciliation;
-            const withVerifiedDraftView = async <T>(visit: (ready: {
-                inspectDraftAttempt: (name: string, marker: OnlineDraftAttempt) => Promise<OnlineDraftOutcome>;
-            }) => Promise<T>) => {
-                const proof = readiness;
-                const observed = visible;
-                if (!proof || !draftCurrent() || !observed) throw new KindeCandidateBoundaryError();
-                const result = await withKindeOnlineFitnessReadiness({ ...request, stillCurrent: draftCurrent }, async ready => {
-                    if (ready.sessionWitness !== proof.sessionWitness || ready.access.recoveryGeneration !== proof.recoveryGeneration) {
-                        throw new KindeCandidateBoundaryError();
-                    }
-                    if (ready.snapshot.revision !== proof.revision || !equal(ready.snapshot.data, observed.data)) {
-                        throw new OnlineDraftViewChanged();
-                    }
-                    return visit(ready);
-                });
-                if (result.kind !== 'ready' || !draftCurrent() || readiness !== proof) throw new KindeCandidateBoundaryError();
-                return result.value;
-            };
-            const verifyDraftView = () => withVerifiedDraftView(async () => {});
-            const resolveAttempt: KindeDraftScope['resolveAttempt'] = async (name, marker, freshlyLoaded) => {
-                if (!freshlyLoaded) return withVerifiedDraftView(ready => ready.inspectDraftAttempt(name, marker));
-                const proof = readiness;
-                const observed = visible;
-                if (!proof || !draftCurrent() || !observed) throw new KindeCandidateBoundaryError();
-                // This path follows a complete trusted load, so only
-                // read back the exact attempt in the owner vault.
-                const grant = await unlockVaultForOwner(owner, () => draftCurrent() && readiness === proof);
-                try {
-                    const result = await inspectOnlineDraftAttempt({ owner, fenceEpoch: principal.fenceEpoch,
-                        consentRevision: principal.healthConsentRevision, recoveryGeneration: proof.recoveryGeneration,
-                        sessionWitness: proof.sessionWitness }, name, marker, { revision: proof.revision, data: observed.data });
-                    if (!draftCurrent() || readiness !== proof || !grant.isCurrent()) throw new KindeCandidateBoundaryError();
-                    return result;
-                } finally { grant.release(); }
-            };
-            const scope: KindeDraftScope = { owner, revision: principal.healthConsentRevision,
-                permitted: draftCurrent, verifyDraftView, resolveAttempt };
             let opened: DraftControllers[K];
             try {
                 opened = await create(visible.data, scope);
@@ -526,8 +537,11 @@ export async function openKindeOnlineFitnessRealm({
             visible = null;
             saveStatus = null;
             sessionPermit = null;
-            try { return await load(); }
-            finally { busy = false; }
+            try {
+                const snapshot = await load();
+                await releaseSettledDrafts();
+                return snapshot;
+            } finally { busy = false; }
         },
         submit: async (operation, verifyBasis) => {
             if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();

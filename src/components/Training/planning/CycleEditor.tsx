@@ -18,8 +18,8 @@ type CycleEditorProps = CycleFormPersistence & {
     routines: WorkoutRoutine[];
     library?: Exercise[];
     hasRecordedSessions?: boolean;
-    onCancel: () => void;
-    onDiscardDraft?: () => void;
+    /** `keep` after a refused change or a failed save: the copy on the device stays. */
+    onCancel: (keep?: boolean) => void;
 };
 
 export const CycleEditor: React.FC<CycleEditorProps> = ({
@@ -30,7 +30,6 @@ export const CycleEditor: React.FC<CycleEditorProps> = ({
     onSave,
     onCancel,
     draft,
-    onDiscardDraft,
 }) => {
     const showAlert = useDialogStore(state => state.showAlert);
     const form = useCycleForm({ initialCycle, routines, showAlert, ...(draft ? { draft } : { onSave }) });
@@ -58,7 +57,7 @@ export const CycleEditor: React.FC<CycleEditorProps> = ({
             showSchedulePreview,
             setShowSchedulePreview,
             isSaving,
-            writeBlocked,
+            writeBlocked, keepsInput,
             tempWeeks,
             tempFreq
         },
@@ -119,11 +118,11 @@ export const CycleEditor: React.FC<CycleEditorProps> = ({
                     {initialCycle ? 'Modifica ciclo' : 'Nuovo ciclo'}
                     {!initialCycle ? <span className="sr-only"> Crea ciclo di allenamento</span> : null}
                 </h2>
-                <button type="button" className="planning-close-button" onClick={onCancel}
+                <button type="button" className="planning-close-button" onClick={() => onCancel(keepsInput)}
                     disabled={Boolean(draft && isSaving)}>Chiudi</button>
             </header>
 
-            {writeBlocked && <p role="alert">L’ultima modifica non è stata salvata. È rimasta la bozza di prima: chiudi e riapri il ciclo per riprovare.</p>}
+            {writeBlocked && <p role="alert">L’ultima modifica non è stata salvata. Chiudi e riapri il ciclo: ritrovi i valori scritti prima.</p>}
             <fieldset className="planning-editor-fields" disabled={writeBlocked} inert={isSaving}>
             <legend className="sr-only">Dati del ciclo</legend>
             <label className="planning-field" htmlFor="cycle-name">
@@ -304,11 +303,9 @@ export const CycleEditor: React.FC<CycleEditorProps> = ({
             </fieldset>
 
             <div className="planning-editor-actions">
-                <button type="button" className="btn" onClick={onCancel} disabled={Boolean(draft && isSaving)}>
-                    {draft ? 'Chiudi e conserva bozza' : 'Annulla'}
+                <button type="button" className="btn" onClick={() => onCancel(keepsInput)} disabled={Boolean(draft && isSaving)}>
+                    {keepsInput ? 'Chiudi' : 'Annulla'}
                 </button>
-                {onDiscardDraft && <button type="button" className="btn btn-danger" onClick={onDiscardDraft}
-                    disabled={isSaving}>Elimina bozza ciclo</button>}
                 <button type="submit" className="btn btn-primary" disabled={isSaving || writeBlocked}>
                     {isSaving ? 'Salvataggio in corso…' : initialCycle ? 'Salva modifiche' : 'Salva ciclo'}
                 </button>

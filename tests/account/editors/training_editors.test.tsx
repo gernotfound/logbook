@@ -1,6 +1,10 @@
 import { useLayoutEffect, type JSXElementConstructor, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { KindeCandidateExercises } from '../../../src/components/Training/KindeCandidateExercises';
+import { KindeCandidateRoutines } from '../../../src/components/Training/KindeCandidateRoutines';
+import { KindeCandidateTrainingHistory } from '../../../src/components/Training/KindeCandidateTrainingHistory';
+import { KindeDraftDiscarded } from '../../../src/lib/auth/kindeCandidateCatalogDraft';
 import { KindeCandidateTrainingCycles } from '../../../src/components/Training/KindeCandidateTrainingCycles';
 import { KindeHistoryWorkoutEditor } from '../../../src/components/Training/KindeHistoryWorkoutEditor';
 import { KindeExerciseEditor } from '../../../src/components/Training/exercises/KindeExerciseEditor';
@@ -23,6 +27,38 @@ const cycle: TrainingCycle = {
     id: 'c1', name: 'Blocco A', startDate: '2026-11-02', endDate: '2026-11-29', durationWeeks: 4, sessionsPerWeek: 1,
     routines: [{ routineId: 'r1', frequencyPerWeek: 1 }], progressionMode: 'sequential', createdAt: 1, isActive: true,
 } as TrainingCycle;
+
+describe('an exercise, routine or past workout left halfway', () => {
+    const slotOf = (key: string) => `logbook:v2:user:k_${'X'.repeat(43)}:sealed:${key}`;
+    afterEach(() => localStorage.clear());
+
+    it.each([
+        ['draft_exercise', 'openExerciseDraft', KindeCandidateExercises, 'Hai lasciato a metà un esercizio: non è ancora salvato.'],
+        ['draft_routine', 'openRoutineDraft', KindeCandidateRoutines, 'Hai lasciato a metà una scheda: non è ancora salvata.'],
+    ] as const)('is offered again (%s)', async (key, method, Page, text) => {
+        const open = vi.fn().mockRejectedValue(new Error('locked'));
+        const { realm } = accountRealm({ library: [bench], routines: [routine] }, { [method]: open });
+        const { unmount } = render(<Page realm={realm} />);
+        expect(screen.queryByRole('button', { name: 'Riprendi' })).toBeNull();
+        unmount();
+        localStorage.setItem(slotOf(key), 'sealed');
+        render(<Page realm={realm} />);
+        expect(screen.getByText(text)).toBeDefined();
+        await act(async () => { fireEvent.click(button('Riprendi')); });
+        expect(open).toHaveBeenCalledExactlyOnceWith(undefined);
+    });
+
+    it('is no longer offered once the workout was deleted elsewhere', async () => {
+        const slot = slotOf('draft:history-workout');
+        localStorage.setItem(slot, 'sealed');
+        const openHistoryWorkoutDraft = vi.fn(async () => { localStorage.removeItem(slot); throw new KindeDraftDiscarded(); });
+        const { realm } = accountRealm({ library: [], history: [] }, { openHistoryWorkoutDraft });
+        render(<KindeCandidateTrainingHistory realm={realm} />);
+        await act(async () => { fireEvent.click(button('Riprendi')); });
+        expect(screen.queryByRole('button', { name: 'Riprendi' })).toBeNull();
+        expect(dialog.alert).not.toHaveBeenCalled();
+    });
+});
 
 describe('account training cycles', () => {
     function fixture(initial: Record<string, unknown> = {}, trainingCycles = [cycle]) {
@@ -54,6 +90,17 @@ describe('account training cycles', () => {
         expect(saveCycleDraft).toHaveBeenCalledTimes(2);
     });
 
+    it('closes without cancelling after a failed save', async () => {
+        const { realm, draft, saveCycleDraft } = fixture();
+        saveCycleDraft.mockRejectedValueOnce(new Error('offline'));
+        await openEditor(realm);
+        await act(async () => { fireEvent.click(button('Salva modifiche')); });
+        expect(screen.queryByRole('button', { name: 'Annulla' })).toBeNull();
+        fireEvent.click(screen.getAllByRole('button', { name: 'Chiudi' })[1]!);
+        expect(draft.close).toHaveBeenCalledOnce();
+        expect(draft.discard).not.toHaveBeenCalled();
+    });
+
     it('stops editing and saving after the session ended', async () => {
         const { realm, draft, saveCycleDraft, endSession } = fixture();
         await openEditor(realm);
@@ -76,18 +123,45 @@ describe('account training cycles', () => {
         expect(screen.queryByLabelText(/^Nome/)).toBeNull();
     });
 
-    it('discards only after confirmation and keeps the copy when discarding fails', async () => {
+    it('cancels at once, and closes with the copy kept when the device refuses', async () => {
         const { realm, draft } = fixture();
         await openEditor(realm);
-        dialog.confirm.mockResolvedValueOnce(false);
-        await act(async () => { fireEvent.click(button('Elimina bozza ciclo')); });
-        expect(draft.discard).not.toHaveBeenCalled();
-        draft.discard.mockImplementationOnce(() => { throw new Error('locked'); });
-        await act(async () => { fireEvent.click(button('Elimina bozza ciclo')); });
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('La bozza non è stata eliminata: è ancora su questo dispositivo. Riprova.');
-        expect(screen.getByLabelText(/^Nome/)).toBeDefined();
-        await act(async () => { fireEvent.click(button('Elimina bozza ciclo')); });
+        fireEvent.click(button('Annulla'));
+        expect(draft.discard).toHaveBeenCalledOnce();
+        expect(dialog.confirm).not.toHaveBeenCalled();
         expect(screen.queryByLabelText(/^Nome/)).toBeNull();
+        draft.discard.mockImplementationOnce(() => { throw new Error('locked'); });
+        fireEvent.click(button('Crea ciclo'));
+        await screen.findByLabelText(/^Nome/);
+        fireEvent.click(button('Chiudi'));
+        expect(draft.close).toHaveBeenCalledOnce();
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('L’annullamento non è riuscito: quello che hai scritto è ancora su questo dispositivo. Riprova.');
+        expect(screen.queryByLabelText(/^Nome/)).toBeNull();
+    });
+
+    it('keeps the copy when the device refused the last change', async () => {
+        const { realm, draft } = fixture();
+        await openEditor(realm);
+        draft.write.mockImplementation(() => { throw new Error('quota'); });
+        fireEvent.change(screen.getByLabelText(/^Nome/), { target: { value: 'Blocco B' } });
+        expect(screen.queryByRole('button', { name: 'Annulla' })).toBeNull();
+        fireEvent.click(screen.getAllByRole('button', { name: 'Chiudi' })[1]!);
+        expect(draft.close).toHaveBeenCalledOnce();
+        expect(draft.discard).not.toHaveBeenCalled();
+        expect(button('Crea ciclo')).toBeDefined();
+    });
+
+    it('offers a cycle left on the device again', async () => {
+        const { realm, openCycleDraft } = fixture();
+        const slot = `logbook:v2:user:k_${'X'.repeat(43)}:sealed:draft_training_cycle`;
+        localStorage.setItem(slot, 'sealed');
+        try {
+            render(<KindeCandidateTrainingCycles realm={realm} />);
+            expect(screen.getByText('Hai lasciato a metà un ciclo: non è ancora salvato.')).toBeDefined();
+            await act(async () => { fireEvent.click(button('Riprendi')); });
+            expect(openCycleDraft).toHaveBeenCalledExactlyOnceWith(undefined);
+            expect(screen.getByLabelText(/^Nome/)).toBeDefined();
+        } finally { localStorage.removeItem(slot); }
     });
 
     async function chooseCycleAction(name: string) {
@@ -127,18 +201,15 @@ describe('account training cycles', () => {
         expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Non è certo che il ciclo sia stato duplicato. Controlla prima di riprovare.');
     });
 
-    it('opens the chosen cycle and keeps its draft when closed', async () => {
-        const { realm, draft, openCycleDraft } = fixture();
+    it('opens the chosen cycle', async () => {
+        const { realm, openCycleDraft } = fixture();
         openCycleDraft.mockRejectedValueOnce(new Error('locked'));
         render(<KindeCandidateTrainingCycles realm={realm} />);
         await chooseCycleAction('Modifica');
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Non è stato possibile aprire il ciclo. Potresti avere già una bozza: premi «+ Crea» per ritrovarla.');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Non è stato possibile aprire il ciclo. Potresti averne già uno lasciato a metà: premi «Riprendi» o «Crea» per ritrovarlo.');
         await chooseCycleAction('Modifica');
         expect(openCycleDraft).toHaveBeenLastCalledWith('c1');
-        fireEvent.click(button('Chiudi e conserva bozza'));
-        expect(draft.close).toHaveBeenCalledOnce();
-        expect(draft.discard).not.toHaveBeenCalled();
-        expect(button('Crea ciclo')).toBeDefined();
+        expect(screen.getByLabelText<HTMLInputElement>(/^Nome/).value).toBe('Blocco A');
     });
 
     it('switches off the active cycle only after confirmation', async () => {
@@ -177,10 +248,14 @@ describe('account routine draft editor', () => {
         const { draft, onSave } = setup();
         draft.write.mockImplementation(() => { throw new Error('quota'); });
         fireEvent.change(name(), { target: { value: 'Tirata' } });
-        expect(screen.getByRole('alert').textContent).toContain('Quello che hai scritto è in una bozza su questo dispositivo');
+        expect(screen.getByRole('alert').textContent).toContain('Quello che hai scritto è su questo dispositivo');
         expect(name().value).toBe('Spinta');
         await act(async () => { fireEvent.click(button('Salva modifiche')); });
         expect(onSave).not.toHaveBeenCalled();
+        expect(screen.queryByRole('button', { name: 'Annulla' })).toBeNull();
+        fireEvent.click(screen.getAllByRole('button', { name: 'Chiudi' })[1]!);
+        expect(draft.discard).not.toHaveBeenCalled();
+        expect(draft.close).toHaveBeenCalledOnce();
     });
 
     it('explains an unnamed routine instead of saving it', async () => {
@@ -272,40 +347,30 @@ describe('account routine draft editor', () => {
         expect(stored()).toEqual(['squat']);
     });
 
-    it('discards the draft only after a confirmation given in the same session', async () => {
-        const { draft, onClose, endSession } = setup();
-        const cancel = () => act(async () => { fireEvent.click(button('Annulla')); });
-        dialog.confirm.mockResolvedValueOnce(false);
-        await cancel();
-        expect(draft.discard).not.toHaveBeenCalled();
-        await cancel();
+    it.each(['Annulla', 'Chiudi'])('«%s» drops the input at once', leave => {
+        const { draft, onClose } = setup();
+        fireEvent.click(button(leave));
         expect(draft.discard).toHaveBeenCalledOnce();
         expect(onClose).toHaveBeenCalledOnce();
-        dialog.confirm.mockImplementationOnce(async () => { endSession(); return true; });
-        await cancel();
-        expect(draft.discard).toHaveBeenCalledOnce();
+        expect(dialog.confirm).not.toHaveBeenCalled();
     });
 
-    it('asks once for each discard, and cannot be closed while asking', async () => {
-        const { onClose } = setup();
-        const answer = deferred<boolean>();
-        dialog.confirm.mockReturnValueOnce(answer.promise);
+    it('keeps the copy after the session ended', () => {
+        const { draft, onClose, endSession } = setup();
+        endSession();
         fireEvent.click(button('Annulla'));
-        fireEvent.click(button('Chiudi'));
-        fireEvent.change(name(), { target: { value: 'Tirata' } });
-        expect(name().value).toBe('Spinta');
-        expect(onClose).not.toHaveBeenCalled();
-        await act(async () => { answer.resolve(false); });
-        fireEvent.change(name(), { target: { value: 'Tirata' } });
-        expect(name().value).toBe('Tirata');
+        expect(draft.discard).not.toHaveBeenCalled();
+        expect(draft.close).toHaveBeenCalledOnce();
+        expect(onClose).toHaveBeenCalledOnce();
     });
 
-    it('stays open when the draft cannot be discarded', async () => {
+    it('closes and says so when the device refuses to cancel', () => {
         const { draft, onClose } = setup();
         draft.discard.mockImplementation(() => { throw new Error('locked'); });
-        await act(async () => { fireEvent.click(button('Annulla')); });
-        expect(screen.getByRole('alert').textContent).toContain('Quello che hai scritto è in una bozza su questo dispositivo');
-        expect(onClose).not.toHaveBeenCalled();
+        fireEvent.click(button('Annulla'));
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('L’annullamento non è riuscito: quello che hai scritto è ancora su questo dispositivo. Riprova.');
+        expect(draft.close).toHaveBeenCalledOnce();
+        expect(onClose).toHaveBeenCalledOnce();
     });
 
     it('cannot be closed or changed while a save is running', async () => {
@@ -320,7 +385,6 @@ describe('account routine draft editor', () => {
         await act(async () => { saving.resolve(); });
         fireEvent.click(button('Chiudi'));
         expect(onClose).toHaveBeenCalledOnce();
-        expect(draft.discard).not.toHaveBeenCalled();
     });
 });
 
@@ -406,24 +470,26 @@ describe('account exercise draft editor', () => {
         expect(onSave).not.toHaveBeenCalled();
     });
 
-    it('discards the draft only after a confirmation, and stays open when it cannot', async () => {
+    it('drops the input at once, and says so when the device refuses', () => {
         const { draft, onClose } = setup();
-        const cancel = () => act(async () => { fireEvent.click(button('Annulla')); });
-        dialog.confirm.mockResolvedValueOnce(false);
-        await cancel();
-        expect(draft.discard).not.toHaveBeenCalled();
-        draft.discard.mockImplementationOnce(() => { throw new Error('locked'); });
-        await cancel();
-        expect(screen.getByRole('alert')).toBeDefined();
-        expect(onClose).not.toHaveBeenCalled();
-        await cancel();
+        fireEvent.click(button('Annulla'));
+        expect(draft.discard).toHaveBeenCalledOnce();
         expect(onClose).toHaveBeenCalledOnce();
+        expect(dialog.confirm).not.toHaveBeenCalled();
+        draft.discard.mockImplementationOnce(() => { throw new Error('locked'); });
+        fireEvent.click(button('Chiudi'));
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('L’annullamento non è riuscito: quello che hai scritto è ancora su questo dispositivo. Riprova.');
+        expect(onClose).toHaveBeenCalledTimes(2);
     });
 
-    it('closes without deleting the draft', () => {
+    it('keeps the copy when leaving after a refused change', () => {
         const { draft, onClose } = setup();
-        fireEvent.click(button('Chiudi'));
+        draft.write.mockImplementation(() => { throw new Error('quota'); });
+        fireEvent.change(name(), { target: { value: 'X' } });
+        expect(screen.queryByRole('button', { name: 'Annulla' })).toBeNull();
+        fireEvent.click(screen.getAllByRole('button', { name: 'Chiudi' })[1]!);
         expect(onClose).toHaveBeenCalledOnce();
+        expect(draft.close).toHaveBeenCalledOnce();
         expect(draft.discard).not.toHaveBeenCalled();
     });
 
@@ -465,6 +531,15 @@ describe('account history workout editor', () => {
         expect(draft.discard).not.toHaveBeenCalled();
         await save();
         expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it('cancels nothing when the session changes while the question is open', async () => {
+        const { draft, onClose, endSession } = setup();
+        dialog.confirm.mockImplementationOnce(async () => { endSession(); return true; });
+        await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Annulla' })[0]!); });
+        expect(dialog.confirm).toHaveBeenCalledOnce();
+        expect(draft.discard).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
     });
 
     it('keeps a value entered as soon as the fields appear', () => {
@@ -557,19 +632,35 @@ describe('account history workout editor', () => {
         expect(saveHistoryWorkoutDraft).not.toHaveBeenCalled();
     });
 
-    it('closes without deleting the draft', () => {
+    it('drops the changes only after a confirmation', async () => {
         const { draft, onClose } = setup();
-        fireEvent.click(button('Chiudi e conserva bozza'));
+        expect(screen.queryByRole('button', { name: 'Chiudi' })).toBeNull();
+        const cancel = () => act(async () => { fireEvent.click(button('Annulla modifica')); });
+        dialog.confirm.mockResolvedValueOnce(false);
+        await cancel();
+        expect(draft.discard).not.toHaveBeenCalled();
+        await cancel();
+        expect(dialog.confirm).toHaveBeenLastCalledWith('Annullare le modifiche a questo allenamento?');
+        expect(draft.discard).toHaveBeenCalledOnce();
+        expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it('can be left with the copy kept when the device refuses a change', () => {
+        const { draft, onClose } = setup();
+        draft.write.mockImplementation(() => { throw new Error('quota'); });
+        fireEvent.change(duration(), { target: { value: '00:30:00' } });
+        fireEvent.click(button('Chiudi'));
         expect(draft.close).toHaveBeenCalledOnce();
         expect(draft.discard).not.toHaveBeenCalled();
         expect(onClose).toHaveBeenCalledOnce();
     });
 
-    it('stays open when the draft cannot be discarded', async () => {
+    it('closes and says so when the device refuses to cancel', async () => {
         const { draft, onClose } = setup();
         draft.discard.mockImplementation(() => { throw new Error('storage'); });
         await act(async () => { fireEvent.click(button('Annulla modifica')); });
-        expect(screen.getByRole('alert').textContent).toContain('La bozza non è stata eliminata');
-        expect(onClose).not.toHaveBeenCalled();
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('L’annullamento non è riuscito: quello che hai scritto è ancora su questo dispositivo. Riprova.');
+        expect(draft.close).toHaveBeenCalledOnce();
+        expect(onClose).toHaveBeenCalledOnce();
     });
 });
