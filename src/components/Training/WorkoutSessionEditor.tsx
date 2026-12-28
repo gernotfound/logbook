@@ -32,7 +32,7 @@ type WorkoutSessionEditorProps = ActiveWorkoutSessionProps & {
         | 'activeWorkout' | 'library' | 'history' | 'deleteWorkout'
         | 'addExtraExercise' | 'reorderExercises' | 'removeActiveExercise' | 'addSet' | 'removeSet'
         | 'removeLastSet' | 'updateSet' | 'addSpecialSet' | 'updateSpecialSet' | 'removeSpecialSet'
-        | 'updateSetTarget' | 'updateSetupNote' | 'updateSessionNote' | 'updateTechnicalStandard'>;
+        | 'updateSetTarget' | 'updateSetupNote' | 'updateSessionNote'>;
     historyEditor?: Pick<ReturnType<typeof useWorkoutSession>,
         | 'historySaving' | 'saveHistoryEdit' | 'cancelHistoryEdit'
         | 'mood' | 'setMood' | 'pump' | 'setPump' | 'fatigue' | 'setFatigue' | 'water' | 'setWater'
@@ -51,7 +51,7 @@ export function WorkoutSessionEditor({
         addExtraExercise, reorderExercises, removeActiveExercise,
         addSet, removeSet, removeLastSet, updateSet,
         addSpecialSet, updateSpecialSet, removeSpecialSet, updateSetTarget,
-        updateSetupNote, updateSessionNote, updateTechnicalStandard
+        updateSetupNote, updateSessionNote
     } = session;
     const editing = activeWorkout?.isEditingHistory ? historyEditor : undefined;
 
@@ -106,10 +106,6 @@ export function WorkoutSessionEditor({
     const handleUpdateSessionNote = useCallback((exIndex: number, note: string) => {
         updateSessionNote(exIndex, note);
     }, [updateSessionNote]);
-
-    const handleUpdateTechnicalStandard = useCallback((exIndex: number, value: string) => {
-        updateTechnicalStandard(exIndex, value);
-    }, [updateTechnicalStandard]);
 
     const handleAddSet = useCallback((exIndex: number) => {
         addSet(exIndex);
@@ -232,7 +228,6 @@ export function WorkoutSessionEditor({
                                 onRemoveExercise={index => applyToOriginalExercise(index, () => handleRemoveExercise(index))}
                                 onUpdateSetupNote={(exId, note) => applyToOriginalExercise(exIndex, () => handleUpdateSetupNote(exId, note))}
                                 onUpdateSessionNote={(index, note) => applyToOriginalExercise(index, () => handleUpdateSessionNote(index, note))}
-                                onUpdateTechnicalStandard={(index, note) => applyToOriginalExercise(index, () => handleUpdateTechnicalStandard(index, note))}
                                 onAddSet={index => applyToOriginalExercise(index, () => handleAddSet(index))}
                                 onRemoveSet={(index, setIndex, setId, exerciseId, workoutId, expectedSet) => applyToOriginalExercise(index,
                                     () => handleRemoveSet(index, setIndex, setId, exerciseId, workoutId, expectedSet))}

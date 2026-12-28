@@ -27,7 +27,6 @@ interface SessionExerciseCardProps {
     onRemoveExercise: (exIndex: number) => void;
     onUpdateSetupNote: (exId: string, note: string) => void | Promise<boolean | void>;
     onUpdateSessionNote: (exIndex: number, note: string) => void;
-    onUpdateTechnicalStandard: (exIndex: number, value: string) => void;
     onAddSet: (exIndex: number) => void;
     onRemoveSet: (exIndex: number, sIndex: number, setId: string, exerciseId?: string, workoutId?: string | null, expectedSet?: SessionExerciseSet) => void;
     onUpdateSet: (exIndex: number, setId: string, field: string, value: unknown) => void;
@@ -54,7 +53,6 @@ const SessionExerciseCardInner: React.FC<SessionExerciseCardProps> = ({
     onRemoveExercise,
     onUpdateSetupNote,
     onUpdateSessionNote,
-    onUpdateTechnicalStandard,
     onAddSet,
     onRemoveSet,
     onUpdateSet,
@@ -121,8 +119,8 @@ const SessionExerciseCardInner: React.FC<SessionExerciseCardProps> = ({
 
             {isHistoryOpen && <SessionExerciseHistory exIndex={exIndex} pastWorkouts={pastWorkouts} trackingType={libDef?.trackingType} />}
 
-            {isSetupOpen && <SessionExerciseSetup exItem={exItem} exIndex={exIndex} exNotes={exNotes} exerciseInstanceId={exerciseInstanceId}
-                onUpdateTechnicalStandard={onUpdateTechnicalStandard} onUpdateSetupNote={onUpdateSetupNote} />}
+            {isSetupOpen && <SessionExerciseSetup exId={exItem.exId} exIndex={exIndex} exNotes={exNotes} exerciseInstanceId={exerciseInstanceId}
+                onUpdateSetupNote={onUpdateSetupNote} />}
 
             {lastNote && (
                 <div className="session-previous-note">

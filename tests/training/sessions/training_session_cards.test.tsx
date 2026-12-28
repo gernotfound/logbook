@@ -41,7 +41,6 @@ const baseExerciseProps = {
     onRemoveExercise: vi.fn(),
     onUpdateSetupNote: vi.fn(),
     onUpdateSessionNote: vi.fn(),
-    onUpdateTechnicalStandard: vi.fn(),
     onAddSet: vi.fn(),
     onRemoveSet: vi.fn(),
     onUpdateSet: vi.fn(),

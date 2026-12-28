@@ -116,7 +116,7 @@ describe('contextual progression engine: historical comparability and reference 
         const analysis = computeProgressionEngine(current, [previous], library).exercises[0];
 
         expect(analysis.comparisonStatus).toBe('not_comparable');
-        expect(analysis.comparison.reasons.join(' ')).toContain('Standard tecnico');
+        expect(analysis.comparison.reasons.join(' ')).toContain('Esecuzione da mantenere diversa');
         expect(analysis.classification).toBe('new_baseline');
         expect(analysis.isRecord).toBe(false);
     });

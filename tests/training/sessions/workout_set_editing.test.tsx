@@ -102,16 +102,12 @@ describe('techniques', () => {
     });
 });
 
-it('targets and the technical standard are set and removed on one exercise only', () => {
+it('targets are set and removed on one exercise only', () => {
     const edit = mount();
     edit.updateSetTarget(0, 'a2', 10);
     expect(sets()[1].target).toEqual({ type: 'reps', reps: 10 });
     edit.updateSetTarget(0, 'a2', undefined);
     expect(sets()[1]).toEqual(set('a2'));
-    edit.updateTechnicalStandard(0, 'Fermo al petto');
-    expect(workout!.exercises.map(item => item.technicalStandard)).toEqual(['Fermo al petto', undefined]);
-    edit.updateTechnicalStandard(0, '  ');
-    expect(workout!.exercises[0]).not.toHaveProperty('technicalStandard');
 });
 
 it('an extra exercise starts with one empty set', () => {
@@ -207,7 +203,7 @@ it('does nothing without a workout', async () => {
     const edit = mount();
     edit.addSet(0); edit.addExtraExercise('a'); edit.addSpecialSet(0, 'a1', 'dropset'); edit.reorderExercises(0, 1);
     edit.updateSet(0, 'a1', 'kg', '1'); edit.updateSpecialSet(0, 'a1', 'segments', 's', 'kg', '1'); edit.removeSpecialSet(0, 'a1', 'segments', 's');
-    edit.updateSetTarget(0, 'a1', 1); edit.updateSessionNote(0, 'x'); edit.updateTechnicalStandard(0, 'x'); edit.removeSet(0, 0, 'a1');
+    edit.updateSetTarget(0, 'a1', 1); edit.updateSessionNote(0, 'x'); edit.removeSet(0, 0, 'a1');
     await act(async () => { await edit.removeLastSet(0); await edit.removeActiveExercise(0); });
     expect(workout).toBeNull();
     expect(showConfirm).not.toHaveBeenCalled();

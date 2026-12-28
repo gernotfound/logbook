@@ -23,7 +23,7 @@ function cardProps(sets: SessionExerciseSet[], libDef: Exercise = bench): CardPr
         exItem: { id: 'item', exId: libDef.id, sets, sessionNote: '' }, exIndex: 0, libDef, pastWorkouts: [],
         isHistoryOpen: false, isSetupOpen: false, openSpecialMenuId: null,
         onToggleHistory: ignored, onToggleSetup: ignored, onRemoveExercise: ignored, onUpdateSetupNote: ignored,
-        onUpdateSessionNote: ignored, onUpdateTechnicalStandard: ignored, onAddSet: ignored, onRemoveSet: vi.fn(),
+        onUpdateSessionNote: ignored, onAddSet: ignored, onRemoveSet: vi.fn(),
         onUpdateSet: ignored, onAddSpecialSet: ignored, onUpdateSpecialSet: ignored, onRemoveSpecialSet: ignored,
         onUpdateSetTarget: ignored, onToggleSpecialMenu: ignored,
     };

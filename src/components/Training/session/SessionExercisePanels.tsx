@@ -63,34 +63,24 @@ export function SessionExerciseHistory({ exIndex, pastWorkouts, trackingType }: 
 }
 
 interface SessionExerciseSetupProps {
-    exItem: SessionExercise;
+    exId: SessionExercise['exId'];
     exIndex: number;
     exNotes: string;
     exerciseInstanceId: string;
-    onUpdateTechnicalStandard: (exIndex: number, value: string) => void;
     onUpdateSetupNote: (exId: string, note: string) => void | Promise<boolean | void>;
 }
 
-export function SessionExerciseSetup({ exItem, exIndex, exNotes, exerciseInstanceId, onUpdateTechnicalStandard, onUpdateSetupNote }: SessionExerciseSetupProps) {
+export function SessionExerciseSetup({ exId, exIndex, exNotes, exerciseInstanceId, onUpdateSetupNote }: SessionExerciseSetupProps) {
     return (
         <div id={`session-setup-${exIndex}`} style={{ padding: '12px', background: 'var(--surface-light)', borderRadius: 'var(--radius-control)', marginBottom: '15px', border: '1px solid var(--glass-border)' }}>
-            <label className="text-muted" style={{ fontSize: 'var(--font-size-meta)', fontWeight: 400 }} htmlFor={`technical-standard-${exerciseInstanceId}`}>Standard tecnico di questa sessione</label>
-            <BufferedInput
-                id={`technical-standard-${exerciseInstanceId}`}
-                type="text"
-                value={exItem.technicalStandard || ''}
-                placeholder="Solo per questa sessione"
-                onChange={value => onUpdateTechnicalStandard(exIndex, value)}
-                style={{ margin: '4px 0 10px', width: '100%', fontSize: '16px' }}
-            />
             <label className="text-muted" style={{ fontSize: 'var(--font-size-meta)', fontWeight: 400 }} htmlFor={`setup-${exerciseInstanceId}`}>Note esercizio</label>
             <BufferedInput
                 id={`setup-${exerciseInstanceId}`}
-                recoveryId={`setup-${exItem.exId}`}
+                recoveryId={`setup-${exId}`}
                 type="text"
                 value={exNotes}
                 placeholder="Permanente per l’esercizio"
-                onChange={value => onUpdateSetupNote(exItem.exId, value)}
+                onChange={value => onUpdateSetupNote(exId, value)}
                 style={{ margin: '4px 0 0', width: '100%', fontSize: '16px' }}
             />
         </div>
