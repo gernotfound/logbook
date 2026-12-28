@@ -128,6 +128,19 @@ function KindeAccountEntryView({
     const updateWorkout = useCallback((next: KindeWorkoutStatus) => setWorkout(previous =>
         previous.running === next.running && previous.standalone === next.standalone ? previous : next), []);
     const [authMode, setAuthMode] = useState<'login' | 'register'>(inviteRefusal === null ? 'login' : 'register');
+    const title = useRef<HTMLHeadingElement>(null);
+    const stepChanged = useRef(false);
+    const openStep = (step: 'login' | 'register') => {
+        stepChanged.current = true;
+        setAuthMode(step);
+        setConfirmedAdultForRegistration(false);
+    };
+    // The pressed button leaves the page with its step: focus moves to the new title.
+    useEffect(() => {
+        if (!stepChanged.current) return;
+        stepChanged.current = false;
+        title.current?.focus();
+    }, [authMode]);
     // Only a new account needs a code: login and guest entry never ask for one.
     const inviteRequired = phase === 'signed-out' && authMode === 'register' && !invited;
     const [startupDestination, setStartupDestination] = useState(startupTab ?? null);
@@ -270,7 +283,8 @@ function KindeAccountEntryView({
                 <KindeWorkoutSession phase={phase} host={workoutHost} busy={busy} onStatus={updateWorkout}
                     startOnWorkout={autoOpenDiary && startupTab !== 'nutrition' && !reloadedElsewhere} onRetry={() => { resumeDiary(); void retry(); }} />
             </Suspense>}
-            <h2 id={titleId}>{phase === 'signed-out' ? 'Il tuo diario fitness' : 'Il tuo account'}</h2>
+            <h2 id={titleId} ref={title} tabIndex={-1}>{phase !== 'signed-out' ? 'Il tuo account'
+                : authMode === 'login' ? 'Il tuo diario fitness' : 'Crea un account'}</h2>
             {phase === 'checking' && (ordinaryDiaryEntry
                 ? <KindeDiaryLoading />
                 : <p role="status">Verifica della sessione…</p>)}
@@ -284,22 +298,19 @@ function KindeAccountEntryView({
                         : view.accountCopy === 'still-here'
                             ? <p role="alert">Sei uscito, ma i dati dell’account sono ancora su questo dispositivo. Ricarica l’app per completare l’eliminazione.</p>
                             : view.sessionEnded && <p role="status">La sessione è terminata. Accedi nuovamente per continuare.</p>)}
-                    <p className="auth-entry-intro">Allenamenti, alimentazione e progressi, in un unico posto.</p>
-                    <div className="auth-mode-switch" role="group" aria-label="Tipo di accesso">
-                        <button type="button" aria-pressed={authMode === 'login'} disabled={busy}
-                            onClick={() => { setAuthMode('login'); setConfirmedAdultForRegistration(false); }}>Accedi</button>
-                        <button type="button" aria-pressed={authMode === 'register'} disabled={busy}
-                            onClick={() => { setAuthMode('register'); setConfirmedAdultForRegistration(false); }}>Registrati</button>
-                    </div>
+                    {authMode === 'login' && <p className="auth-entry-intro">Allenamenti, alimentazione e progressi, in un unico posto.</p>}
+                    {/* The refused credentials already exist: signing in with them completes the account. */}
+                    {authMode === 'login' && inviteRefusal === 'non-associato' && invited
+                        && <p role="status">Codice accettato. Per completare la creazione premi «Accedi al tuo account» e usa le stesse credenziali.</p>}
                     {inviteRequired ? (
                         <KindeInviteGate refusal={inviteRefusal} onAccepted={() => {
                             setInvited(true);
                             // Kinde already knows this person: a login completes the account.
-                            if (inviteRefusal === 'non-associato') setAuthMode('login');
+                            if (inviteRefusal === 'non-associato') openStep('login');
                         }} />
                     ) : <>
                         <p className="auth-method-description">{authMode === 'login'
-                            ? 'Accedi con email e password oppure con Google.'
+                            ? 'Accedi o crea un account con email e password oppure con Google.'
                             : 'Crea un account con email e password oppure con Google.'}</p>
                         {authMode === 'register' && (
                             <label className="auth-registration-adult">
@@ -321,8 +332,12 @@ function KindeAccountEntryView({
                             }}>
                             {authMode === 'login' ? 'Accedi al tuo account' : 'Crea account'}
                         </button>
+                        {authMode === 'login' && <button type="button" className="btn" disabled={busy}
+                            onClick={() => openStep('register')}>Crea un account</button>}
                         <p className="auth-provider-note">Le credenziali vengono gestite dal fornitore di autenticazione, non da TheLogBook.</p>
                     </>}
+                    {authMode === 'register' && <button type="button" className="btn" disabled={busy}
+                        onClick={() => openStep('login')}>Torna indietro</button>}
                     {guestEntry}
                     <KindeInstallEntry />
                     <KindeEntryLegalLinks />

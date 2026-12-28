@@ -16,7 +16,7 @@ function backend(invite: () => Response) {
 }
 const enter = async (code: string) => {
     if (!screen.queryByLabelText('Codice invito')) {
-        fireEvent.click(await screen.findByRole('button', { name: 'Registrati' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Crea un account' }));
     }
     fireEvent.change(await screen.findByLabelText('Codice invito'), { target: { value: code } });
     fireEvent.click(screen.getByRole('button', { name: 'Continua' }));
@@ -34,7 +34,7 @@ describe('invite code', () => {
         render(<KindeAccountEntry identityOnly onLocalGuest={vi.fn()} />);
         await screen.findByRole('button', { name: 'Accedi al tuo account' });
         expect(screen.queryByLabelText('Codice invito')).toBeNull();
-        fireEvent.click(screen.getByRole('button', { name: 'Registrati' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
         expect(screen.getByLabelText('Codice invito')).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Crea account' })).toBeNull();
         expect(screen.getByRole('button', { name: /Continua senza account/ })).toBeTruthy();
@@ -56,7 +56,7 @@ describe('invite code', () => {
     it('sends the code once however many times it is submitted at the same moment', async () => {
         const { inviteCalls } = backend(() => new Response(null, { status: 403 }));
         render(<KindeAccountEntry identityOnly />);
-        fireEvent.click(await screen.findByRole('button', { name: 'Registrati' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Crea un account' }));
         const field = screen.getByLabelText<HTMLInputElement>('Codice invito');
         fireEvent.change(field, { target: { value: 'ABCD-EFGH-JKMN' } });
         act(() => { for (let press = 0; press < 20; press++) field.form?.requestSubmit(); });
@@ -92,7 +92,10 @@ describe('invite code', () => {
         await waitFor(() => expect(window.location.search).toBe('?tab=training'));
         expect(localStorage.getItem(ENTERED)).toBeNull();
         await enter('ABCD-EFGH-JKMN');
-        fireEvent.click(await screen.findByRole('button', { name: 'Accedi al tuo account' }));
+        const login = await screen.findByRole('button', { name: 'Accedi al tuo account' });
+        // Both buttons are on screen: only signing in completes the refused identity.
+        expect(screen.getByText(/^Codice accettato/)).toBeTruthy();
+        fireEvent.click(login);
         expect(submitKindeHostedSignIn).toHaveBeenLastCalledWith(document, expect.any(Function), 'login');
     });
 
@@ -114,7 +117,7 @@ describe('invite code', () => {
         window.history.replaceState(null, '', '/?invito=non-associato');
         render(<KindeAccountEntry identityOnly />);
         expect((await screen.findByRole('alert')).textContent).toContain('Se hai già un account');
-        fireEvent.click(screen.getByRole('button', { name: 'Accedi' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Torna indietro' }));
         fireEvent.click(screen.getByRole('button', { name: 'Accedi al tuo account' }));
         expect(submitKindeHostedSignIn).toHaveBeenLastCalledWith(document, expect.any(Function), 'other-account');
     });

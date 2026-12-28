@@ -19,11 +19,13 @@ describe('Kinde candidate entry: identity and verified consent', () => {
         expect(screen.queryByText(/Identità e consenso verificati/)).toBeNull();
     });
 
-    it('explicitly switches to signup without opening health or guest account data', async () => {
+    it('opens signup as its own step without opening health or guest account data', async () => {
         render(<KindeAccountEntry identityOnly />);
-        const register = await screen.findByRole('button', { name: 'Registrati', pressed: false });
+        const register = await screen.findByRole('button', { name: 'Crea un account' });
         fireEvent.click(register);
-        expect(screen.getByRole('button', { name: 'Registrati', pressed: true })).toBeDefined();
+        expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Crea un account' }));
+        expect(screen.queryByRole('button', { name: 'Accedi al tuo account' })).toBeNull();
+        expect(submitKindeHostedSignIn).not.toHaveBeenCalled();
         const startRegistration = screen.getByRole('button', { name: 'Crea account' });
         expect(startRegistration.hasAttribute('disabled')).toBe(true);
         fireEvent.click(screen.getByRole('checkbox', { name: 'Dichiaro di avere almeno 18 anni.' }));
