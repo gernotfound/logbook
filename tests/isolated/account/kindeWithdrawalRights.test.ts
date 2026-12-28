@@ -15,7 +15,6 @@ import {
     finalizeKindeCandidateHealthLocalErasure, readKindeCandidateWithdrawalMarker,
     reconcileKindeCandidateWithdrawal, withdrawKindeCandidateHealthConsent,
 } from '../../../src/lib/auth/kindeCandidateWithdrawal';
-import { resumeInterruptedLocalPurge } from '../../../src/lib/db/localPurgeRecovery';
 import { purgeCompletedAccountLocalData } from '../../../src/lib/db/completedAccountLocalPurge';
 import { isLocalPurgeIncomplete, readLocalPurgeScope } from '../../../src/lib/sync/localPurgeFence';
 import { deviceVaultKeyId } from '../../../src/lib/sync/secureArchiveKeys';
@@ -443,8 +442,6 @@ describe('Kinde withdrawal and rights-only client against first-party Workers an
             expect(await get(deviceKey)).toBe('synthetic ciphertext');
             expect(readLocalPurgeScope(owner)).toBe('health');
             expect(isLocalPurgeIncomplete(owner)).toBe(true);
-            expect(localStorage.getItem(snapshot)).toBe('encrypted draft');
-            await expect(resumeInterruptedLocalPurge(owner)).rejects.toThrow();
             expect(localStorage.getItem(snapshot)).toBe('encrypted draft');
             const noRecoveryEvidence = browser(fixture, (path, response) => path === '/v1/consent/status'
                 ? Response.json({ error: 'unavailable' }, { status: 503 }) : response);

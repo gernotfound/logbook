@@ -152,6 +152,7 @@
 ### Account e accesso
 
 - **Con l'account si può:** uscire, eliminare definitivamente l'account e controllare lo stato della richiesta. Per chiudere il diario si usa «Esci»: il tasto separato è stato tolto (PO 28/12/2026).
+- **Uscendo:** i dati dell'account e la chiave che li apre si eliminano dal dispositivo; online restano. Se c'è qualcosa di non ancora salvato online, l'app avvisa prima. Una sessione scaduta non elimina nulla.
 - **Come ospite si può:** passare a un account ed eliminare i dati dal dispositivo.
 - **Funziona da sé:** un account senza attività per 12 mesi può essere eliminato, senza email di avviso. Non vale per l'ospite.
 

@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { purgeGuestLocalData } from '../../../src/lib/db/guestLocalPurge';
-import { resumeInterruptedLocalPurge } from '../../../src/lib/db/localPurgeRecovery';
+import { resumeInterruptedGuestPurge } from '../../../src/lib/db/localPurgeRecovery';
 import { purgeOwnerLocalData } from '../../../src/lib/db/ownerLocalPurge';
 
 vi.mock('../../../src/lib/db/ownerLocalPurge', () => ({ purgeOwnerLocalData: vi.fn() }));
@@ -22,7 +22,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('Guest-only purge without account identity SDK', () => {
     it('never replays a completed purge or acquires its destructive lifecycle lock', async () => {
         localStorage.setItem(GUEST_FENCE, 'purge-complete:v1');
-        await expect(resumeInterruptedLocalPurge('guest')).resolves.toBeUndefined();
+        await expect(resumeInterruptedGuestPurge()).resolves.toBeUndefined();
         expect(purgeOwnerLocalData).not.toHaveBeenCalled();
     });
 
@@ -35,7 +35,7 @@ describe('Guest-only purge without account identity SDK', () => {
         const original = Object.getOwnPropertyDescriptor(navigator, 'locks');
         Object.defineProperty(navigator, 'locks', { configurable: true, value: { request } });
         try {
-            await expect(resumeInterruptedLocalPurge('guest')).resolves.toBeUndefined();
+            await expect(resumeInterruptedGuestPurge()).resolves.toBeUndefined();
             expect(request).toHaveBeenCalledWith('thelogbook:guest-lifecycle', { mode: 'exclusive' }, expect.any(Function));
             expect(purgeOwnerLocalData).not.toHaveBeenCalled();
         } finally {

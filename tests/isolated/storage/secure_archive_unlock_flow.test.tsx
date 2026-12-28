@@ -13,11 +13,11 @@ vi.mock('../../../src/lib/sync/secureArchiveSession', () => ({
 vi.mock('../../../src/lib/sync/secureArchiveMigration', () => ({
     createAndMigrateVault: vi.fn(),
 }));
-vi.mock('../../../src/lib/db/localPurgeRecovery', () => ({ resumeInterruptedLocalPurge: vi.fn() }));
+vi.mock('../../../src/lib/db/localPurgeRecovery', () => ({ resumeInterruptedGuestPurge: vi.fn() }));
 
 import { createAndMigrateVault } from '../../../src/lib/sync/secureArchiveMigration';
 import { beginLocalPurge, markLocalPurgeComplete } from '../../../src/lib/sync/localPurgeFence';
-import { resumeInterruptedLocalPurge } from '../../../src/lib/db/localPurgeRecovery';
+import { resumeInterruptedGuestPurge } from '../../../src/lib/db/localPurgeRecovery';
 import {
     cancelLocalVaultReadiness, ensureLocalVaultReady,
 } from '../../../src/lib/sync/secureArchiveUnlockFlow';
@@ -31,7 +31,7 @@ beforeEach(() => {
     vault.grant = 0;
     attempts = [];
     localStorage.removeItem('logbook:local-purge-fence:v1:guest');
-    vi.mocked(resumeInterruptedLocalPurge).mockReset().mockResolvedValue(undefined);
+    vi.mocked(resumeInterruptedGuestPurge).mockReset().mockResolvedValue(undefined);
     vi.mocked(createAndMigrateVault).mockReset().mockImplementation((_owner, isCurrent) =>
         new Promise<Awaited<ReturnType<typeof createAndMigrateVault>>>((resolve, reject) => {
             attempts.push({
@@ -66,7 +66,7 @@ describe('cancelled secure archive readiness', () => {
         markLocalPurgeComplete('guest');
         const pending = ensureLocalVaultReady('guest');
         await expectStarted(1);
-        expect(resumeInterruptedLocalPurge).not.toHaveBeenCalled();
+        expect(resumeInterruptedGuestPurge).not.toHaveBeenCalled();
         attempts[0].finish();
         await pending;
         expect(vault.unlocked).toBe(true);
@@ -75,11 +75,11 @@ describe('cancelled secure archive readiness', () => {
     it('awaits actual incomplete purge recovery before provisioning the guest vault', async () => {
         beginLocalPurge('guest');
         let completeRecovery!: () => void;
-        vi.mocked(resumeInterruptedLocalPurge).mockImplementationOnce(() => new Promise<void>(resolve => {
+        vi.mocked(resumeInterruptedGuestPurge).mockImplementationOnce(() => new Promise<void>(resolve => {
             completeRecovery = resolve;
         }));
         const pending = ensureLocalVaultReady('guest');
-        await vi.waitFor(() => expect(resumeInterruptedLocalPurge).toHaveBeenCalledWith('guest'));
+        await vi.waitFor(() => expect(resumeInterruptedGuestPurge).toHaveBeenCalledOnce());
         expect(attempts).toHaveLength(0);
         markLocalPurgeComplete('guest');
         completeRecovery();

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '../fixtures';
 import { withKindeHostedPwa } from './kindeHostedFixture';
 import { openKindeAccountArchive } from './kindeReplicaFixture';
-import { acceptHealthConsent, sealedSlotValue, sealedSlotValues, signIn } from './kindePwaAccountFlow';
+import { acceptHealthConsent, sealedSlotValue, sealedSlotValues, signIn, signOutFromArchive } from './kindePwaAccountFlow';
 
 test('the real P4 App preserves an incomplete encrypted plan through navigation and reload, then discards it after a new login', async ({ browser }) => {
     test.setTimeout(120_000);
@@ -88,6 +88,15 @@ test('the real P4 biometric editor keeps an encrypted draft through reload and c
         await expect(dob).toHaveValue('2000-01-01');
         await expect.poll(rawDraft).toEqual([]);
         expect(onlineActivationReceipts()).toBe(1);
+
+        // A draft that never reached the server is lost only after a warning.
+        await height.fill('190');
+        await expect.poll(async () => (await rawDraft()).length).toBe(1);
+        await signOutFromArchive(first, true);
+        await signIn(first);
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        await expect(height).toHaveValue('184');
+        expect(receipts()).toBe(1);
     });
 });
 
@@ -729,13 +738,18 @@ test('a saved measurement shows at once on its day and a reload stays on the ope
         await first.reload();
         await expect(nav.getByRole('button', { name: 'Dati' })).toHaveAttribute('aria-current', 'page');
         await expect(measurements.getByText('80,5 kg', { exact: true })).toBeVisible();
+        // The open page is recorded a few milliseconds after it changes: a reload
+        // sent by the browser driver can be faster than any person.
+        const recorded = () => first.evaluate(() => sessionStorage.getItem('logbook:account-diary-route'));
         await first.getByRole('tab', { name: 'Biometria' }).click();
+        await expect.poll(recorded).toContain('"dataTab":"biometry"');
         await first.reload();
         await expect(first.getByRole('tab', { name: 'Biometria', selected: true })).toBeVisible();
         await nav.getByRole('button', { name: 'Home' }).click();
         await first.getByRole('button', { name: 'Apri impostazioni' }).click();
         await first.getByRole('button', { name: /Applicazione/ }).click();
         await expect(first.getByRole('heading', { name: 'Applicazione' })).toBeVisible();
+        await expect.poll(recorded).toContain('"settings":"application"');
         await first.reload();
         await expect(first.getByRole('heading', { name: 'Applicazione' })).toBeVisible();
     });

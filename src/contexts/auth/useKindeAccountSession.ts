@@ -8,9 +8,11 @@ import {
 import { createKindeCandidateActivityReporter } from '../../lib/auth/kindeCandidateActivityReporter';
 import { matchesKindeEndedSession } from '../../lib/auth/kindeEndedSessionHint';
 import { forgetKindeWorkoutGrants } from '../../lib/auth/kindeWorkoutGrant';
+import { hasKindeSignOutRequest, observeKindeSignOutRequest } from '../../lib/auth/kindeSignOutRequest';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
 import { isKindeAccountLocalFitnessClear } from '../../lib/sync/kindeOwnerLocalFitnessFence';
 import { userOwner } from '../../lib/sync/owner';
+import { useDialogStore } from '../../store/useDialogStore';
 import { requiresKindeStorageRecheck } from '../../lib/auth/kindeBrowserLifecycle';
 import { acceptKindeCandidateInitialConsent, acceptKindeCandidateLegalUpdate } from '../../lib/auth/kindeCandidateConsent';
 import {
@@ -45,6 +47,8 @@ export function useKindeAccountSession({
         phase: guestArchivePresent ? 'guest-blocked' : 'checking', generation: 0,
     });
     const [busy, setBusy] = useState(false);
+    const askingToLeave = useRef(false);
+    const copyRemoved = useRef(false);
     const published = useRef(view);
     const mounted = useRef(false);
     const busyRef = useRef(false);
@@ -92,15 +96,31 @@ export function useKindeAccountSession({
         publish({ phase: 'checking', generation: token });
         try {
             const session = captureKindeCandidatePresenceFence({ stillCurrent: current });
-            if (activity.current && activity.current.csrf !== session.csrfToken) activity.current = null;
             observed.current = session;
+            // Before any answer about who is signed in, see settleKindeSignOut.
+            const signOutRequest = hasKindeSignOutRequest() ? await observeKindeSignOutRequest() : null;
+            if (!current()) return;
+            const settleSignOut = async (signedInUid: string | null) => {
+                if (!signOutRequest) return null;
+                const { settleKindeSignOut } = await import('../../lib/auth/kindeSignOut');
+                return settleKindeSignOut(signOutRequest, signedInUid, session.stillCurrent);
+            };
+            const publishSignedOut = async (sessionEnded: boolean) => {
+                const settled = await settleSignOut(null).catch(() => 'failed' as const);
+                if (!current()) return;
+                const removed = copyRemoved.current || settled === 'removed';
+                copyRemoved.current = false;
+                publish({ phase: 'signed-out', generation: token, sessionEnded,
+                    ...(removed ? { accountCopy: 'removed' } : settled === 'failed' ? { accountCopy: 'still-here' } : {}) });
+            };
+            if (activity.current && activity.current.csrf !== session.csrfToken) activity.current = null;
             // Reuse a verified identity denial only for its original cookie.
             // A new cookie needs the ordinary observer, not the old denial.
             if (deniedCsrf !== null && session.csrfToken === deniedCsrf) {
-                publish({ phase: 'signed-out', generation: token, sessionEnded: true });
+                await publishSignedOut(true);
                 return;
             }
-            if (continuity && session.csrfToken === continuity.csrfToken) {
+            if (continuity && !signOutRequest && session.csrfToken === continuity.csrfToken) {
                 // Invalidate the previous React generation as before. The
                 // previous principal is a comparison key, never an old grant.
                 // A fresh trusted proof can classify ordinary foreground
@@ -129,11 +149,17 @@ export function useKindeAccountSession({
             if (!current()) return;
             if (!session.stillCurrent()) throw new KindeCandidateBoundaryError();
             if (identity.kind === 'signed-out') {
-                publish({ phase: 'signed-out', generation: token, sessionEnded: session.csrfToken !== null });
+                await publishSignedOut(session.csrfToken !== null);
                 return;
             }
             if (session.csrfToken === null) throw new KindeCandidateBoundaryError();
             const principal = identity.principal;
+            copyRemoved.current = false;
+            if (signOutRequest) {
+                await settleSignOut(principal.uid);
+                if (!current()) return;
+                if (!session.stillCurrent()) throw new KindeCandidateBoundaryError();
+            }
             if (activity.current && (activity.current.uid !== principal.uid || activity.current.epoch !== principal.fenceEpoch)) {
                 activity.current = null;
             }
@@ -156,7 +182,7 @@ export function useKindeAccountSession({
                     if (!current()) return;
                     if (!session.stillCurrent()) throw new KindeCandidateBoundaryError();
                     if (confirmed.kind === 'signed-out') {
-                        publish({ phase: 'signed-out', generation: token, sessionEnded: true });
+                        await publishSignedOut(true);
                         return;
                     }
                 }
@@ -174,7 +200,7 @@ export function useKindeAccountSession({
             if (!current()) return;
             if (!session.stillCurrent()) throw new KindeCandidateBoundaryError();
             if (access.kind === 'signed-out') {
-                publish({ phase: 'signed-out', generation: token, sessionEnded: true });
+                await publishSignedOut(true);
                 return;
             }
             if (access.principal.uid !== principal.uid
@@ -200,6 +226,7 @@ export function useKindeAccountSession({
                 publish({ phase: 'unavailable', generation: token,
                     allowLocalGuest: observation?.stillCurrent() === true
                         && (observation.csrfToken === null || ended === true),
+                    signOutUnconfirmed: hasKindeSignOutRequest(),
                     rateLimited: error instanceof KindeCandidateBoundaryError && error.status === 429 });
             }
         } finally {
@@ -273,7 +300,7 @@ export function useKindeAccountSession({
                 const observer = foregroundContinuity.current;
                 const prior = published.current;
                 const fence = observed.current;
-                if (hard || prior.phase !== 'consent-confirmed' || !fence?.stillCurrent()
+                if (hard || hasKindeSignOutRequest() || prior.phase !== 'consent-confirmed' || !fence?.stillCurrent()
                     || observer?.view !== prior || !observer.retain()) {
                     void refresh(true);
                     return;
@@ -443,7 +470,8 @@ export function useKindeAccountSession({
     };
     const canAct = () => viewIsCurrent() && !busyRef.current;
     const failAction = () => {
-        if (viewIsCurrent()) publish({ phase: 'unavailable', generation: view.generation, allowLocalGuest: false });
+        if (viewIsCurrent()) publish({ phase: 'unavailable', generation: view.generation, allowLocalGuest: false,
+            signOutUnconfirmed: hasKindeSignOutRequest() });
     };
     const runAction = async (action: () => Promise<void>): Promise<boolean> => {
         if (!canAct()) return false;
@@ -567,14 +595,36 @@ export function useKindeAccountSession({
     const lifecycleActions = useKindeCandidateLifecycleSessionActions(candidateContext);
 
     const logout = async () => {
-        if (!('principal' in view)) return;
+        if (!('principal' in view) || !canAct() || askingToLeave.current) return;
+        const { uid } = view.principal;
+        askingToLeave.current = true;
+        let choice: 'remove' | 'keep' | null;
+        try {
+            const { confirmKindeSignOut } = await import('./confirmKindeSignOut');
+            choice = await confirmKindeSignOut(uid, viewIsCurrent);
+        } catch {
+            failAction();
+            return;
+        } finally { askingToLeave.current = false; }
+        if (!choice) return;
+        if (!canAct()) {
+            // Coming back to the app verified the session again meanwhile.
+            if (mounted.current && 'principal' in published.current) {
+                await useDialogStore.getState().showAlert('La sessione è stata verificata di nuovo. Per uscire premi ancora «Esci».');
+            }
+            return;
+        }
         const completed = await runAction(async () => {
             const session = observed.current;
             if (!session?.csrfToken || !session.stillCurrent()) throw new KindeCandidateBoundaryError();
+            const expectedCsrfToken = session.csrfToken;
             // Even if the answer is lost, leaving also ends the offline workout permission.
             forgetKindeWorkoutGrants();
-            await revokeKindeCandidateSession({
-                stillCurrent: viewIsCurrent, expectedCsrfToken: session.csrfToken,
+            const revoke = () => revokeKindeCandidateSession({ stillCurrent: viewIsCurrent, expectedCsrfToken });
+            if (choice === 'keep') { await revoke(); return; }
+            const { signOutAndRemoveAccountCopy } = await import('../../lib/auth/kindeSignOut');
+            copyRemoved.current = await signOutAndRemoveAccountCopy({
+                uid, revoke, stillCurrent: () => viewIsCurrent() && session.stillCurrent(),
             });
         });
         if (completed && viewIsCurrent()) await refresh();

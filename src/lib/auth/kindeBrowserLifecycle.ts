@@ -1,12 +1,14 @@
 import { WORKOUT_GRANT_NAME } from '../sync/deviceStorageKeys';
+import { KINDE_SIGN_OUT_REQUEST } from './kindeSignOutRequest';
 
 /** Every change made by another tab, including clear(), is an invalidation and
- * is never silently classified as harmless. The offline workout grant is the
- * only exception: every verified opening rewrites it, so treating it as a
- * change would make two open tabs recheck each other forever.
+ * is never silently classified as harmless. Two exceptions: every verified
+ * opening rewrites the offline workout grant, so two open tabs would recheck
+ * each other forever; a sign-out request precedes its answer, and what follows
+ * the answer is a change of its own.
  */
 export function requiresKindeStorageRecheck(event: StorageEvent): boolean {
-    return !event.key?.endsWith(':' + WORKOUT_GRANT_NAME);
+    return event.key !== KINDE_SIGN_OUT_REQUEST && !event.key?.endsWith(':' + WORKOUT_GRANT_NAME);
 }
 
 /** A bulk intent must not inherit readiness across an observed disconnect.

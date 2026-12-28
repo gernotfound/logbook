@@ -1,14 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deviceKey, WORKOUT_GRANT_NAME } from '../sync/deviceStorageKeys';
 import { requiresKindeStorageRecheck, withKindeOnlineEditConnection } from './kindeBrowserLifecycle';
+import { KINDE_SIGN_OUT_REQUEST } from './kindeSignOutRequest';
 
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('changes seen from another tab', () => {
     const changed = (key: string | null) => requiresKindeStorageRecheck(new StorageEvent('storage', { key }));
 
-    it('ignores only the workout permission, which every opening rewrites', () => {
+    it('ignores the workout permission, which every opening rewrites', () => {
         expect(changed(deviceKey(WORKOUT_GRANT_NAME, 'user:k_' + 'A'.repeat(43)))).toBe(false);
+    });
+
+    it('ignores a sign-out request, which precedes its answer', () => {
+        expect(changed(KINDE_SIGN_OUT_REQUEST)).toBe(false);
     });
 
     it('checks again after any other change and after a complete clearing', () => {

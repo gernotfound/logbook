@@ -50,10 +50,10 @@ export function ensureLocalVaultReady(requestedOwner: string): Promise<void> {
         busy = true;
         try {
             // A completed purge is a provisioning fence, not pending deletion.
-            if (isLocalPurgeIncomplete(owner)) {
-                const { resumeInterruptedLocalPurge } = await import('../db/localPurgeRecovery');
+            if (owner === 'guest' && isLocalPurgeIncomplete(owner)) {
+                const { resumeInterruptedGuestPurge } = await import('../db/localPurgeRecovery');
                 if (finished) return;
-                await resumeInterruptedLocalPurge(owner);
+                await resumeInterruptedGuestPurge();
                 if (finished) return;
             }
             // Always reconcile the mirrored control under the vault Web Lock

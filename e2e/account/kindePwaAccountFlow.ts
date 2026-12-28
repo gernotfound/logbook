@@ -22,15 +22,46 @@ export async function signIn(page: Page, prepareRenewedDevice = false) {
     });
 }
 
-export async function signOutFromArchive(page: Page) {
+/** Everything the account left on this device, apart from technical markers. */
+function accountRemains(page: Page): Promise<string[]> {
+    return page.evaluate(async () => {
+        const request = indexedDB.open('keyval-store');
+        const database = await new Promise<IDBDatabase>((resolve, reject) => {
+            request.onsuccess = () => { resolve(request.result); };
+            request.onerror = () => { reject(request.error); };
+        });
+        const keys = database.transaction('keyval').objectStore('keyval').getAllKeys();
+        const records = await new Promise<string[]>((resolve, reject) => {
+            keys.onsuccess = () => { resolve(keys.result.map(String)); };
+            keys.onerror = () => { reject(keys.error); };
+        });
+        database.close();
+        return [...records, ...Object.keys(localStorage)].filter(key => key.includes('user:k_')
+            && !key.startsWith('logbook:local-purge-fence:') && !key.endsWith(':health-consent-generation'));
+    });
+}
+
+/** `unsaved`: the app has something to lose and asks before leaving. */
+export async function signOutFromArchive(page: Page, unsaved = false) {
     await page.getByRole('navigation', { name: 'Navigazione principale' })
         .getByRole('button', { name: 'Home', exact: true }).click();
     await page.getByRole('button', { name: 'Apri impostazioni' }).click();
     await page.getByRole('button', { name: /Account e accesso/ }).click();
     const account = page.getByRole('region', { name: 'Account e accesso', exact: true });
     await expect(account.getByRole('region', { name: 'Zona pericolosa' })).toBeVisible();
+    expect(await accountRemains(page)).not.toEqual([]);
     await account.getByRole('button', { name: 'Esci' }).click();
+    if (unsaved) {
+        const question = page.locator('.dialog-overlay');
+        await expect(question).toContainText('modifiche non ancora salvate online');
+        await question.getByRole('button', { name: 'Annulla' }).click();
+        await expect(account).toBeVisible();
+        await account.getByRole('button', { name: 'Esci' }).click();
+        await question.getByRole('button', { name: 'Conferma' }).click();
+    }
+    await expect(page.getByText('Sei uscito. I dati dell’account sono stati eliminati da questo dispositivo.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
+    expect(await accountRemains(page)).toEqual([]);
 }
 
 export async function acceptHealthConsent(root: ConsentRoot) {
