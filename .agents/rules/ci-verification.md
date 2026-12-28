@@ -55,13 +55,13 @@ Il gate verifica il candidato del branch; non autorizza merge o deploy. Se l'ute
 - MUST: prima di pubblicare Static Assets, oltre all'attestazione GitHub della catena privata, verificare dal provider live **sia** Kinde **sia** API/AuthGate tramite i rispettivi verificatori strict; un attestato del job precedente non sostituisce il readback contemporaneo. Ricontrollare il lease exact-main immediatamente prima del comando Wrangler. Nel dispatch manuale non usare una vecchia run Kinde riuscita per nascondere la run automatica più recente dello stesso SHA quando è fallita, sospesa o ancora in corso.
 - MUST: anche quando il planner salta il redeploy privato, il job deve verificare sul provider live la configurazione corrente tramite i verificatori read-only strict di API/AuthGate e Kinde. Il successo storico della run precedente non dimostra che binding, KEK o isolamento non siano cambiati fuori da GitHub; il readback assente o fallito blocca l'attestazione dello skip, senza effettuare scritture o creare nuove risorse.
 - MUST: ogni report di validazione indica lo SHA esatto realmente verificato.
-- MUST: una review indipendente non è un gate obbligatorio per impostazione predefinita, neppure per i task CRITICAL. Possono renderla obbligatoria solo il ruleset GitHub attuale, un requisito esplicito del mandato o la [prova qui sotto](#rilettura-indipendente-in-prova). Quando una review indipendente è svolta o citata come evidenza, indicare lo SHA candidato esaminato oppure dichiarare esplicitamente la diversa baseline; non usarla al posto di CI e prove runtime.
+- MUST: una review indipendente non è un gate obbligatorio per impostazione predefinita, neppure per i task CRITICAL. Possono renderla obbligatoria solo il ruleset GitHub attuale, un requisito esplicito del mandato o la [regola qui sotto](#rilettura-indipendente). Quando una review indipendente è svolta o citata come evidenza, indicare lo SHA candidato esaminato oppure dichiarare esplicitamente la diversa baseline; non usarla al posto di CI e prove runtime.
 
-## Rilettura indipendente (in prova)
+## Rilettura indipendente
 
-Decisione PO 28/12/2026: prova sulle prossime 5 PR delicate, poi il PO decide se tenerla. Il conteggio e gli esiti stanno nella memoria del progetto e nelle PR, non qui.
+Decisione PO 28/12/2026: regola stabile dopo una prova su 5 PR.
 
-- **Quando:** la PR cambia il comportamento di salvataggio, sincronizzazione, bozze, accesso o uscita, consenso, cifratura o cancellazione. Non per testi, stile, documenti, soli test o aggiornamenti di librerie.
+- **MUST — quando:** la PR cambia il comportamento di salvataggio, sincronizzazione, bozze, accesso o uscita, consenso, cifratura o cancellazione. Non per testi, stile, documenti, soli test o aggiornamenti di librerie.
 - **Come:** l'autore fa la prima rilettura completa e corregge. La seconda, che oggi rifarebbe l'autore, la fa l'agente [`reviewer`](../../.claude/agents/reviewer.md), che non ha visto come è nato il codice e può soltanto leggere. Dargli lo scopo della modifica, i contratti pertinenti e il diff completo in un file fuori dal repository. Una AI senza agenti usa una chat nuova con le stesse istruzioni.
 - **Dopo:** l'autore verifica ogni rilievo sul codice prima di correggere. Se corregge un difetto importante, il revisore rilegge la correzione e ciò che tocca. Preferenze di stile e casi impossibili non si correggono.
 - **Nella PR:** SHA riletto, rilievi importanti confermati, rilievi respinti e perché.
