@@ -84,12 +84,12 @@ describe('Kinde guest transfer source inspection (candidate only)', () => {
             const retained = await get(guestKey);
             expect(retained).not.toBe(previousCiphertext);
             expect((await readLocal('guest'))?.revision).toBe(source.witness.sourceRevision);
-            await expect(inspectKindeGuestTransferSource()).rejects.toThrow(/recuperi ancora da gestire/);
+            await expect(inspectKindeGuestTransferSource()).rejects.toThrow(/Hai un allenamento o una bozza ancora aperti/);
             await expect(assertKindeGuestTransferSourceStillIntact(source)).rejects.toThrow(
-                /recuperi ancora da gestire/,
+                /Hai un allenamento o una bozza ancora aperti/,
             );
             await expect(reserveKindeGuestTransferIntent(source, 'login')).rejects.toThrow(
-                /recuperi ancora da gestire/,
+                /Hai un allenamento o una bozza ancora aperti/,
             );
             expect(await get(guestKey)).toBe(retained);
             expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBeNull();

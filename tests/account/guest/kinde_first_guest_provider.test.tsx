@@ -166,7 +166,7 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         expect(localStorage.getItem(intentKey)).toBe('persisted-original-intent');
         expect(isActiveGuestSession()).toBe(true);
         expect(purgeGuestLocalData).not.toHaveBeenCalled();
-        expect(useAppStore.getState().saveError).toContain('Hai iniziato a creare un account');
+        expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(expect.stringContaining('Hai iniziato a creare un account'));
     });
 
     it('preserves unrevoked orphan guest ciphertext instead of minting an unrelated generation', async () => {
@@ -179,7 +179,7 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
             expect(localStorage.getItem('logbook_is_guest')).toBeNull();
             expect(localStorage.getItem(GUEST_SESSION_KEY)).toBeNull();
             expect(await get(archiveKey)).toBe('tlb-sealed:v1:original-orphaned-guest');
-            expect(useAppStore.getState().saveError).toContain('Hai iniziato a creare un account');
+            expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(expect.stringContaining('Hai iniziato a creare un account'));
             expect(purgeGuestLocalData).not.toHaveBeenCalled();
         } finally {
             await del(archiveKey);

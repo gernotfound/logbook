@@ -5,7 +5,7 @@ import type { LocalEnvelope } from '../sync/localEnvelopeValidation';
 import { readBrowserValueStrict } from '../sync/browserStorage';
 import { readDeviceValueStrict } from '../sync/deviceStorage';
 import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
-import { assertNoGuestDeviceRecoveryCopies } from '../sync/guestKindeTransferMutationFence';
+import { assertNoGuestDeviceRecoveryCopies, GuestTransferUnfinishedError } from '../sync/guestKindeTransferMutationFence';
 import { isReloadSessionCurrent, prepareForReload } from '../sync/reloadBarrier';
 import { captureSession, GUEST_SESSION_KEY, isActiveGuestSession, isCurrentSession } from '../sync/session';
 import { readVaultControl, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
@@ -51,7 +51,7 @@ export function assertKindeGuestTransferEnvelopeReady(local: LocalEnvelope): voi
         || local.guestKindeHandoff
         || local.data.pendingConflicts?.nutritionPlanning
         || Object.keys(local.syncMetaByDocument).length > 0) {
-        throw new Error('Archivio ospite con dati o recuperi ancora da gestire: nessun trasferimento.');
+        throw new GuestTransferUnfinishedError();
     }
 }
 

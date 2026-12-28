@@ -132,13 +132,12 @@ class ErrorBoundary extends Component<Props, State> {
             >
               <RefreshCw size={16} aria-hidden="true" /> Ricarica pagina
             </button>
-            <button
-              className="btn ui-error-boundary-4"
-
-              onClick={this.handleLocalReset}
-            >
-              <Trash2 size={16} aria-hidden="true" /> Azzera dati locali
-            </button>
+            {/* The reset erases the guest diary alone: with an account it could only fail. */}
+            {isActiveGuestSession() && (
+              <button className="btn ui-error-boundary-4" onClick={this.handleLocalReset}>
+                <Trash2 size={16} aria-hidden="true" /> Azzera dati locali
+              </button>
+            )}
           </div>
         </div>
       );

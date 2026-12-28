@@ -64,7 +64,8 @@ void test('deployed frontend imports the strict public admission gateway, never 
   const entrypoint = readFileSync(new URL('../../cloudflare/auth-proxy.mjs', import.meta.url), 'utf8');
   assert.match(entrypoint, /import \{ routePublicFitnessFirstPartyApi \} from '\.\/first-party-api-candidate\.mjs'/);
   assert.match(entrypoint, /const response = await routePublicFitnessFirstPartyApi\(request, \{/);
-  assert.match(entrypoint, /\? presentLoginCallbackFailure\(request, response\) : response;/);
+  assert.match(entrypoint, /if \(url\.pathname === '\/api\/auth\/kinde\/callback'\) return presentLoginCallbackFailure\(request, response\);/);
+  assert.match(entrypoint, /if \(url\.pathname === '\/api\/auth\/kinde\/deletion\/callback'\) return presentDeletionCallbackFailure\(request, response\);/);
   assert.doesNotMatch(entrypoint, /routeCandidateFirstPartyApi\b/);
 });
 

@@ -78,7 +78,7 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
         const sealedKey = protectedDeviceKey(name, 'guest');
         const original = localStorage.getItem(sealedKey);
         expect(original).toMatch(/^tlb-sealed:v1:/);
-        await expect(inspectKindeGuestTransferSource()).rejects.toThrow(/bozze o recuperi/);
+        await expect(inspectKindeGuestTransferSource()).rejects.toThrow(/Hai un allenamento o una bozza ancora aperti/);
         expect(localStorage.getItem(sealedKey)).toBe(original);
         expect(readDeviceValueStrict(name, 'guest')).toBe('pending-value');
         writeDeviceValue(name, null, 'guest');
@@ -191,7 +191,7 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
         await expect(inspectStagedKindeGuestHandoff()).resolves.toEqual({
             kind: 'staged', source: 'intact', record,
         });
-        await expect(inspectKindeGuestTransferSource()).rejects.toThrow(/recuperi ancora da gestire/);
+        await expect(inspectKindeGuestTransferSource()).rejects.toThrow(/Hai un allenamento o una bozza ancora aperti/);
         expect(await get(guestKey)).toBe(ciphertext);
     });
 
@@ -223,7 +223,7 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
         // A same-origin old tab can bypass the new synchronous deny-only
         // guard. The separate device inventory must still block import.
         await expect(readGuestKindeSourceCiphertextDigest())
-            .rejects.toThrow(/bozze o recuperi/);
+            .rejects.toThrow(/Hai un allenamento o una bozza ancora aperti/);
         expect(await get(guestKey)).toBe(original);
         expect(localStorage.getItem(lateKey)).toBe('tlb-sealed:v1:unverified-independent-copy');
         await expect(inspectStagedKindeGuestHandoff()).resolves.toEqual({

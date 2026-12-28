@@ -30,6 +30,14 @@ export function assertGuestTransferDeviceWriteAllowed(owner: string): void {
     }
 }
 
+/** Something on the device still has to be finished: it would not reach the account. */
+export class GuestTransferUnfinishedError extends UserMessageError {
+    constructor() {
+        super('Hai un allenamento o una bozza ancora aperti. Torna al diario, concludili o eliminali, poi riprova. Non è stato cancellato nulla.');
+        this.name = 'GuestTransferUnfinishedError';
+    }
+}
+
 /**
  * Device-only drafts, timer and workout witnesses are outside the UserData
  * snapshot. Reject unknown or unmerged copies rather than silently dropping
@@ -45,7 +53,7 @@ export function assertNoGuestDeviceRecoveryCopies(): void {
             || suffix === 'timer' || suffix === 'draft_exercise'
             || suffix === 'draft_routine' || suffix === 'history-editor-context'
             || suffix.startsWith('draft:')) {
-            throw new Error('Archivio ospite con bozze o recuperi ancora da gestire: nessun trasferimento.');
+            throw new GuestTransferUnfinishedError();
         }
     }
 }

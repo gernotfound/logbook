@@ -30,7 +30,6 @@ export function GuestOnlyAuthProvider({ children }: { children: ReactNode }) {
     const authRunRef = useRef(0);
     const logoutBusy = useRef(false);
     const setUserData = useAppStore(state => state.setUserData);
-    const setSaveError = useAppStore(state => state.setSaveError);
 
     useEffect(() => {
         const reconcile = () => {
@@ -69,7 +68,7 @@ export function GuestOnlyAuthProvider({ children }: { children: ReactNode }) {
 
     const loginAsGuest = useGuestLogin({
         authRunRef, isGuestRef, setIsGuest,
-        setUserData, setSaveError,
+        setUserData,
         purgeGuest: purgeGuestLocalData,
         guardGuestActivation: assertNoOrphanedGuestKindeHandoff,
     });

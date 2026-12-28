@@ -183,7 +183,11 @@ export function registerManualDeletionHttpTests() {
       const accepted = await frontend.fetch(callback, gateway);
       assert.equal(accepted.status, 200);
       assert.match(accepted.headers.get('content-type'), /^text\/html/);
-      assert.match(await accepted.text(), /href="\/"[^>]*>Torna a TheLogBook/);
+      assert.match(accepted.headers.get('content-security-policy'), /style-src 'unsafe-inline'/);
+      const page = await accepted.text();
+      assert.match(page, /Richiesta ricevuta/);
+      assert.match(page, /color-scheme: dark/);
+      assert.match(page, /href="\/"[^>]*>Torna a TheLogBook/);
       assert.equal(accepted.headers.getSetCookie().length, 3);
       assert.equal((await f.handler(f.post(SESSION, login.cookie), f.env)).status, 401);
       const requestStatus = binding => frontend.fetch(new Request(ORIGIN + DELETION_STATUS, {
