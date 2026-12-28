@@ -98,6 +98,12 @@ test('adds, edits and removes a meal through the Kinde diary on the selected day
         expect(receipts()).toBe(3);
 
         await diary.getByRole('button', { name: `Rimuovi ${foodName}` }).click();
+        const question = first.getByRole('alertdialog', { name: 'Conferma' });
+        await question.getByRole('button', { name: 'Annulla' }).click();
+        await expect(edit).toContainText('60g');
+        expect(receipts()).toBe(3);
+        await diary.getByRole('button', { name: `Rimuovi ${foodName}` }).click();
+        await question.getByRole('button', { name: 'Conferma' }).click();
         await expect(edit).toHaveCount(0);
         expect(await readMeals()).toEqual([]);
         expect(firstCommitStatuses).toEqual([429, 200, 200, 200]);
@@ -201,6 +207,7 @@ test('manages supplements and dated intakes through the Kinde archive', async ({
         expect(await readIntakes()).toMatchObject([{ amount: 3 }]);
         expect(receipts()).toBe(5);
         await removeIntake.click();
+        await first.getByRole('alertdialog', { name: 'Conferma' }).getByRole('button', { name: 'Conferma' }).click();
         await expect(creatine).toBeVisible();
         await expect(removeIntake).toHaveCount(0);
         expect(await readIntakes()).toEqual([]);
@@ -235,6 +242,7 @@ test('edits and removes a Kinde archive food without removing its logged meal', 
         await openEdit();
         await mealsPanel.getByLabel('Kcal', { exact: true }).fill('361');
         await mealsPanel.getByRole('button', { name: 'Annulla', exact: true }).click();
+        await first.getByRole('alertdialog', { name: 'Uscire senza salvare' }).getByRole('button', { name: 'Esci' }).click();
         await expect(diary.getByRole('tab', { name: 'Alimenti' })).toHaveAttribute('aria-selected', 'true');
         await expect(row.getByText('350 kcal')).toBeVisible();
         expect(receipts()).toBe(1);

@@ -153,6 +153,18 @@ describe('account steps editor', () => {
         expect(button(/^(Inserisci|Modifica) passi$/).disabled).toBe(false);
     });
 
+    it('asks before dropping typed steps', async () => {
+        const { realm, draft } = stepsFixture();
+        await openSteps(realm);
+        fireEvent.change(screen.getByRole('form', { name: 'Modulo passi account' }).querySelector('input')!, { target: { value: '9876' } });
+        dialog.confirm.mockResolvedValueOnce(false);
+        await act(async () => { fireEvent.click(button('Annulla')); });
+        expect(draft.discard).not.toHaveBeenCalled();
+        await act(async () => { fireEvent.click(button('Annulla')); });
+        expect(dialog.confirm).toHaveBeenCalledTimes(2);
+        expect(draft.discard).toHaveBeenCalledOnce();
+    });
+
     it('says when the device cannot drop the input and frees the day', async () => {
         const { realm, draft } = stepsFixture();
         draft.discard.mockImplementation(() => { throw new Error('quota'); });
@@ -242,6 +254,14 @@ describe('account cardio editor', () => {
         expect(draft.write.mock.lastCall![0]).toEqual({ ...EMPTY_CARDIO_DRAFT, ...values });
     });
 
+    it('leaves an empty session without asking', async () => {
+        const { realm, draft } = cardioFixture({ values: EMPTY_CARDIO_DRAFT });
+        await openCardio(realm);
+        await act(async () => { fireEvent.click(button('Annulla')); });
+        expect(draft.discard).toHaveBeenCalledOnce();
+        expect(dialog.confirm).not.toHaveBeenCalled();
+    });
+
     it('does not send an invalid session', async () => {
         const { realm, saveCardioDraft } = cardioFixture({ values: { ...validCardio, averageHeartRate: '999' } });
         await openCardio(realm);
@@ -300,16 +320,20 @@ describe('account cardio editor', () => {
         expect(screen.queryByRole('button', { name: 'Salva cardio' })).toBeNull();
     });
 
-    it('drops the input at once, and frees the day even when the device refuses', async () => {
+    it('asks before dropping the input, and frees the day even when the device refuses', async () => {
         const { realm, draft } = cardioFixture();
         await openCardio(realm);
         expect(document.body.textContent).not.toMatch(/bozza/i);
-        fireEvent.click(button('Annulla'));
+        const press = (name: string) => act(async () => { fireEvent.click(button(name)); });
+        dialog.confirm.mockResolvedValueOnce(false);
+        await press('Annulla');
+        expect(draft.discard).not.toHaveBeenCalled();
+        await press('Chiudi modulo cardio');
         expect(draft.discard).toHaveBeenCalledOnce();
-        expect(dialog.confirm).not.toHaveBeenCalled();
+        expect(dialog.confirm).toHaveBeenCalledTimes(2);
         draft.discard.mockImplementationOnce(() => { throw new Error('quota'); });
-        fireEvent.click(button('Aggiungi cardio'));
-        fireEvent.click(await screen.findByRole('button', { name: 'Annulla' }));
+        await press('Aggiungi cardio');
+        await press('Annulla');
         expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('L’annullamento non è riuscito: quello che hai scritto è ancora su questo dispositivo. Riprova.');
         expect(screen.queryByRole('button', { name: 'Salva cardio' })).toBeNull();
         expect(button(/^(Inserisci|Modifica) passi$/).disabled).toBe(false);

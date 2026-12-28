@@ -68,6 +68,7 @@ export function useSleepMeasurements() {
     return {
         editingDate,
         setEditingDate,
+        hasChanges: draft.changed,
         cancelEdit,
         selectedDate: targetDate,
         setSelectedDate,

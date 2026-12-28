@@ -13,7 +13,7 @@ interface SupplementCardProps {
     onDuplicate: () => Promise<void>;
     onDelete: () => Promise<void>;
     onAddIntake: () => Promise<void>;
-    onRemoveIntake: (id: string) => Promise<void>;
+    onRemoveIntake: (id: string, description: string) => Promise<void>;
 }
 
 export function SupplementCard({
@@ -84,7 +84,7 @@ export function SupplementCard({
                                 </div>
                                 <button type="button" className="btn-icon text-danger"
                                     aria-label={`Rimuovi assunzione di ${intake.amount} ${supplement.unit} delle ${time}`}
-                                    onClick={() => onRemoveIntake(intake.id)}><X size={16} aria-hidden="true" /></button>
+                                    onClick={() => onRemoveIntake(intake.id, `${intake.amount} ${supplement.unit} di ${supplement.name} delle ${time}`)}><X size={16} aria-hidden="true" /></button>
                             </div>
                         );
                     })}

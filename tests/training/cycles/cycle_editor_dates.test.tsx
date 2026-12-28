@@ -159,7 +159,7 @@ describe('cycle editor saving', () => {
         fireEvent.click(screen.getAllByTitle('Sposta giù nella sequenza')[0]);
         await submit();
         expect(onSave.mock.calls[0][0].routines.map(item => item.routineId)).toEqual(['pull', 'push', 'legs']);
-        fireEvent.click(screen.getAllByTitle('Rimuovi scheda dalla sequenza')[1]);
+        await act(async () => { fireEvent.click(screen.getAllByTitle('Rimuovi scheda dalla sequenza')[1]); });
         await submit();
         expect(onSave.mock.calls[1][0].routines.map(item => item.routineId)).toEqual(['pull', 'legs']);
     });

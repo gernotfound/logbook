@@ -38,3 +38,10 @@ export function customFoodValidationInput(draft: CustomFoodDraft) {
         servingWeight: draft.unit === 'pezzo' ? draft.pieceWeight : null,
     };
 }
+
+/** Whether the form holds something other than the food it was opened on, or than an empty form. */
+export function customFoodDraftChanged(draft: CustomFoodDraft, food?: Food): boolean {
+    const original = food ? customFoodDraftFrom(food) : emptyCustomFoodDraft();
+    return (['name', 'brand', 'unit', 'pieceWeight', 'baseQty', 'kcal', 'carbs', 'pro', 'fat'] as const)
+        .some(field => String(draft[field] ?? '') !== String(original[field] ?? ''));
+}

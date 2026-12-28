@@ -4,6 +4,7 @@ import type { ActiveMealPortionDraft, KindeMealPortionDraft } from '../lib/auth/
 import { matchesMealPortionBasis, mealPortionChanges, type MealPortionValues } from '../lib/nutrition/mealPortionDraft';
 import { useDialogStore } from '../store/useDialogStore';
 import { useKindeOnlineEditor } from './useKindeOnlineEditor';
+import { confirmMealRemoval } from './confirmMealRemoval';
 import type { LoggedMealItem } from '../types';
 import { userMessage, DRAFT_CHANGE_FAILED, saveUnconfirmed } from '../lib/userMessage';
 
@@ -48,6 +49,7 @@ export function useKindeMealPortionEditor(realm: Realm, snapshot: Snapshot | nul
     const save = async (removing = false) => {
         if (!handle || !active || !snapshot || !current() || stale || active.date !== date) return false;
         if (!removing && !mealPortionChanges(active.basis, active.values)) return false;
+        if (removing && (!(await confirmMealRemoval(active.basis)) || !current())) return false;
         try {
             const result = await lease.save(removing ? (currentRealm, draft) => currentRealm.removeMealPortionDraft(draft) : undefined);
             return result.outcome.kind === 'cloud-acknowledged' && result.draftCleared;

@@ -14,6 +14,7 @@ export function useSupplements(dateStr?: string) {
 
     const dispatchDomainOperation = useAppStore(state => state.dispatchDomainOperation);
     const showAlert = useDialogStore(state => state.showAlert);
+    const showConfirm = useDialogStore(state => state.showConfirm);
     return {
         targetDateStr,
         supplementsLibrary,
@@ -21,7 +22,7 @@ export function useSupplements(dateStr?: string) {
         ...createSupplementActions(targetDateStr, {
             capture: captureNutritionStoreSession,
             dispatch: operation => dispatchDurableOperation(dispatchDomainOperation, operation),
-            showAlert,
+            showAlert, showConfirm,
         }),
     };
 }

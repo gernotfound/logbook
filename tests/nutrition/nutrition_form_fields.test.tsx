@@ -9,7 +9,7 @@ import { emptyCustomFoodDraft } from '../../src/lib/nutrition/customFoodDraft';
 const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 describe('custom food form', () => {
-    function show(onCancel?: () => void) {
+    function show(onCancel?: () => Promise<boolean>) {
         let current = emptyCustomFoodDraft();
         const setShowCustomModal = vi.fn();
         function Form() {
@@ -36,7 +36,7 @@ describe('custom food form', () => {
         const plain = show();
         fireEvent.click(screen.getByRole('button', { name: 'Annulla' }));
         expect(plain.setShowCustomModal).toHaveBeenCalledExactlyOnceWith(false);
-        const onCancel = vi.fn();
+        const onCancel = vi.fn(async () => true);
         const owned = show(onCancel);
         fireEvent.click(screen.getAllByRole('button', { name: 'Annulla' })[1]);
         expect(onCancel).toHaveBeenCalledOnce();
@@ -76,7 +76,7 @@ describe('supplement of the day', () => {
         const { card, onRemoveIntake } = show();
         expect(card.getByText(/^Assunto:/).textContent).toBe('Assunto: 4.5 g / 5 g');
         fireEvent.click(card.getByRole('button', { name: 'Rimuovi assunzione di 1.5 g delle 20:30' }));
-        expect(onRemoveIntake).toHaveBeenCalledExactlyOnceWith('b');
+        expect(onRemoveIntake).toHaveBeenCalledExactlyOnceWith('b', '1.5 g di Creatina delle 20:30');
     });
 
     it('proposes the usual portion and records the typed one', () => {

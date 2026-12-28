@@ -243,7 +243,7 @@ describe('account workout session on the device', () => {
         fireEvent.change(screen.getByPlaceholderText(/Cerca muscolo dolorante/), { target: { value: 'petto destro' } });
         fireEvent.click(await screen.findByRole('button', { name: /^Petto destro.*Aggiungi$/ }));
         expect(stored().review?.values).toEqual({ mood: '4', pump: '', fatigue: '2', water: '', pains: ['chest_right'] });
-        fireEvent.click(button(/^Rimuovi dolore/));
+        await act(async () => { fireEvent.click(button(/^Rimuovi dolore/)); });
         fireEvent.click(button('Torna all’allenamento'));
         expect(stored().review).toEqual({ endedAt: null, values: { mood: '4', pump: '', fatigue: '2', water: '', pains: [] } });
         expect(button(/Termina allenamento/)).toBeDefined();

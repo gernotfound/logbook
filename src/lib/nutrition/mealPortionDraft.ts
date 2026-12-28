@@ -13,6 +13,12 @@ export function mealPortionValues(item: LoggedMealItem): MealPortionValues {
     return { quantity: getLoggedMealPortion(item).quantity, meal: item.meal || 'Colazione' };
 }
 
+/** Whether leaving now would lose something typed, valid or not. */
+export function mealPortionEdited(item: LoggedMealItem, { quantity, meal }: MealPortionValues): boolean {
+    const original = mealPortionValues(item);
+    return String(quantity) !== String(original.quantity) || meal !== original.meal;
+}
+
 export function mealPortionQuantity(value: MealPortionValues['quantity']): number | null {
     if (typeof value === 'string' && !value.trim()) return null;
     const parsed = Number(value);

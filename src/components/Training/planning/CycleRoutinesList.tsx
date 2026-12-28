@@ -1,5 +1,6 @@
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Search, Trash2 } from 'lucide-react';
+import { useConfirmedRemoval } from '../../../hooks/useConfirmedClose';
 import type { Exercise, TrainingCycleRoutineItem, WorkoutRoutine } from '../../../types';
 import { countLabel } from '../../../lib/utils/displayText';
 
@@ -27,6 +28,7 @@ export const CycleRoutinesList = memo(function CycleRoutinesList({
     const [activeRoutineId, setActiveRoutineId] = useState<string | null>(null);
     const resultsRef = useRef<HTMLDivElement>(null);
     const resultsId = useId();
+    const confirmRemoval = useConfirmedRemoval();
     const exerciseNames = useMemo(() => new Map(library.map(exercise => [exercise.id, exercise.name])), [library]);
     const routineMap = useMemo(() => new Map(routines.map(routine => [routine.id, routine])), [routines]);
     const selectedIds = useMemo(() => new Set(cycleRoutines.map(item => item.routineId)), [cycleRoutines]);
@@ -191,7 +193,7 @@ export const CycleRoutinesList = memo(function CycleRoutinesList({
                                     <button
                                         type="button"
                                         className="danger"
-                                        onClick={() => onRemove(item.routineId)}
+                                        onClick={() => { void confirmRemoval(`Rimuovere “${name}” dalla sequenza? La scheda resta nell’archivio.`, () => onRemove(item.routineId)); }}
                                         aria-label={`Rimuovi ${name} dalla sequenza`}
                                         title="Rimuovi scheda dalla sequenza"
                                     >

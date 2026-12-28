@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { CaptureNutritionSession, useNutritionMealEditor } from '../../hooks/useNutritionMealEditor';
-import type { MealPortionInput } from '../../lib/nutrition/mealPortionDraft';
+import { confirmLeaving } from '../../hooks/useConfirmedClose';
+import { mealPortionEdited, mealPortionValues, type MealPortionInput, type MealPortionValues } from '../../lib/nutrition/mealPortionDraft';
 import { useDialogStore } from '../../store/useDialogStore';
 import type { LoggedMealItem, Supplement } from '../../types';
 import { NutritionDateNavigator } from './meals/NutritionDateNavigator';
@@ -13,11 +14,11 @@ const MEAL_TYPES = ['Colazione', 'Pranzo', 'Cena', 'Spuntini'] as const;
 export function NutritionMealsForm({
     hook, dataOwner, capture, supplementsLibrary, removeIntake, setSelectedDate, portionEditor,
 }: {
-    hook: ReturnType<typeof useNutritionMealEditor>;
+    hook: Omit<ReturnType<typeof useNutritionMealEditor>, 'startEditCustomFood'>;
     dataOwner: string | null;
     capture: CaptureNutritionSession;
     supplementsLibrary: Supplement[];
-    removeIntake: (id: string) => Promise<void>;
+    removeIntake: (id: string, description: string) => Promise<void>;
     setSelectedDate?: (date: string) => void;
     portionEditor?: { item: LoggedMealItem | null; input?: MealPortionInput; stale: boolean;
         start: (item: LoggedMealItem | null) => void; save: (removing?: boolean) => Promise<boolean> };
@@ -33,15 +34,24 @@ export function NutritionMealsForm({
 
     const showConfirm = useDialogStore(state => state.showConfirm);
     const [editContext, setEditContext] = useState<{
-        owner: string | null; date: string; item: LoggedMealItem;
+        owner: string | null; date: string; item: LoggedMealItem; values: MealPortionValues;
     } | null>(null);
     const editingMealItem = portionEditor ? (portionEditor.stale ? null : portionEditor.item)
         : editContext !== null && editContext.owner === dataOwner && editContext.date === targetDateStr
             ? editContext.item : null;
-    const setEditingMealItem = (item: LoggedMealItem | null) => {
+    const setEditingMealItem = async (item: LoggedMealItem | null) => {
         if (portionEditor) { portionEditor.start(item); return; }
-        setEditContext(item ? { owner: dataOwner, date: targetDateStr, item } : null);
+        if (!item) { setEditContext(null); return; }
+        // Opening another portion replaces the one being written, even on another day.
+        const session = capture();
+        if (editContext?.owner === dataOwner && mealPortionEdited(editContext.item, editContext.values)
+            && (!(await confirmLeaving()) || !session?.isCurrent())) return;
+        setEditContext({ owner: dataOwner, date: targetDateStr, item, values: mealPortionValues(item) });
     };
+    const portionInput = portionEditor ? portionEditor.input : editingMealItem && editContext ? {
+        values: editContext.values,
+        write: (values: MealPortionValues) => setEditContext(previous => previous && { ...previous, values }),
+    } : undefined;
     const savePortion = portionEditor ? () => portionEditor.save() : updateMealItem;
     const removeEditedPortion = portionEditor ? () => portionEditor.save(true) : undefined;
     const visibleMealItems = (type: string) => {
@@ -141,8 +151,8 @@ export function NutritionMealsForm({
                     mealType={mealType}
                     mealItems={visibleMealItems(mealType)}
                     editingMealItem={editingMealItem}
-                    onEditingMealItemChange={setEditingMealItem}
-                    deviceDraft={portionEditor?.input}
+                    onEditingMealItemChange={item => { void setEditingMealItem(item); }}
+                    deviceDraft={portionInput}
                     onUpdateMealItem={savePortion}
                     onRemoveEditedMeal={removeEditedPortion}
                     onRemoveFood={removeFood}
@@ -153,8 +163,8 @@ export function NutritionMealsForm({
                     mealType="Aggiunte rapide"
                     mealItems={visibleMealItems('quick')}
                     editingMealItem={editingMealItem}
-                    onEditingMealItemChange={setEditingMealItem}
-                    deviceDraft={portionEditor?.input}
+                    onEditingMealItemChange={item => { void setEditingMealItem(item); }}
+                    deviceDraft={portionInput}
                     onUpdateMealItem={savePortion}
                     onRemoveEditedMeal={removeEditedPortion}
                     onRemoveFood={removeFood}

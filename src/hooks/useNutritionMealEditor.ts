@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
 import { createFoodSearcher } from '../lib/calc/foodSearch';
 import { calculateDailyMacroTarget, validateCustomFood } from '../lib/calc/nutrition';
-import { customFoodDraftFrom, customFoodValidationInput, emptyCustomFoodDraft } from '../lib/nutrition/customFoodDraft';
+import { customFoodDraftChanged, customFoodDraftFrom, customFoodValidationInput, emptyCustomFoodDraft } from '../lib/nutrition/customFoodDraft';
 import type { DomainOperation } from '../lib/sync/domainOperations';
 import { getLatestUserWeight } from '../lib/calc/workoutVolume';
 import { generateId } from '../lib/utils/date';
 import type { Food, LoggedMealItem, NutritionDay, UserData } from '../types';
 import { createLoggedMealItem } from '../lib/nutrition/createLoggedMealItem';
+import { confirmLeaving } from './useConfirmedClose';
+import { confirmMealRemoval } from './confirmMealRemoval';
 import { saveUnconfirmed } from '../lib/userMessage';
 
 const EMPTY_FOODS: Food[] = [];
@@ -55,16 +57,25 @@ export function useNutritionMealEditor(targetDateStr: string, source: {
 
     const meals: LoggedMealItem[] = todayNutrition.meals || [];
 
-    const startEditCustomFood = (food: Food) => {
+    const losesCustomFood = () => customFoodDraftChanged(cfData,
+        editingFoodId === null ? undefined : customFoods.find(food => food.id === editingFoodId));
+
+    /** Resolves to `false` when the person kept the food already being written. */
+    const startEditCustomFood = async (food: Food) => {
+        const session = capture();
+        if (losesCustomFood() && (!(await confirmLeaving()) || !session?.isCurrent())) return false;
         setEditingFoodId(food.id ?? null);
         setCfData(customFoodDraftFrom(food));
         setShowCustomModal(true);
+        return true;
     };
 
-    const cancelCustomFood = () => {
+    const cancelCustomFood = async () => {
+        if (losesCustomFood() && !(await confirmLeaving())) return false;
         setShowCustomModal(false);
         setEditingFoodId(null);
         setCfData(emptyCustomFoodDraft());
+        return true;
     };
 
     const handleSearch = (query: string) => setSearchQuery(query);
@@ -116,6 +127,7 @@ export function useNutritionMealEditor(targetDateStr: string, source: {
             await showAlert('Questo alimento non è più nei pasti del giorno.');
             return false;
         }
+        if (!(await confirmMealRemoval(current)) || !session.isCurrent()) return false;
         try {
             await persistNutrition({ type: 'nutrition-meal.delete', date: targetDateStr, mealId: current.id });
             return session.isCurrent();

@@ -19,7 +19,7 @@ function renderMeasurements(overrides: Partial<React.ComponentProps<typeof DataM
             profile={{ gender: 'M' }}
             selectedDate="2026-08-10"
             targetDateStr="2026-08-10"
-            measureTime="08:00"
+            hasChanges={false} measureTime="08:00"
             setMeasureTime={vi.fn()}
             weight=""
             setWeight={vi.fn()}

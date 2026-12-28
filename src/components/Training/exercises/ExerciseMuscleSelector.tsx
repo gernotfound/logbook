@@ -1,4 +1,5 @@
 import { Search, X } from 'lucide-react';
+import { useConfirmedRemoval } from '../../../hooks/useConfirmedClose';
 import type { MuscleSelectionMode } from '../../../hooks/trainingExercises/exerciseMuscleEditor';
 import type { MuscleDef } from '../../../lib/constants/muscles';
 import { getExpandedMuscleIds } from '../../../hooks/trainingExercises/muscleSelection';
@@ -35,6 +36,7 @@ export function ExerciseMuscleSelector({
     const secondaryMuscleIds = secondaryMuscles.map(muscle => muscle.id);
     const primaryExpandedIds = getExpandedMuscleIds(selectedMuscles);
     const secondaryExpandedIds = getExpandedMuscleIds(secondaryMuscles);
+    const confirmRemoval = useConfirmedRemoval();
     const hasSearch = Boolean(muscleSearch.trim());
 
     return (
@@ -147,7 +149,7 @@ export function ExerciseMuscleSelector({
                         key={`primary-${muscle.id}`}
                         type="button"
                         className="exercise-muscle-tag primary"
-                        onClick={() => removeMuscleById(muscle.id)}
+                        onClick={() => { void confirmRemoval(`Rimuovere “${muscle.name}” dai muscoli primari?`, () => removeMuscleById(muscle.id)); }}
                         disabled={disabled}
                         aria-label={`Rimuovi ${muscle.name} dai muscoli primari`}
                     >
@@ -160,7 +162,7 @@ export function ExerciseMuscleSelector({
                         key={`secondary-${muscle.id}`}
                         type="button"
                         className="exercise-muscle-tag secondary"
-                        onClick={() => removeMuscleById(muscle.id)}
+                        onClick={() => { void confirmRemoval(`Rimuovere “${muscle.name}” dai muscoli secondari?`, () => removeMuscleById(muscle.id)); }}
                         disabled={disabled}
                         aria-label={`Rimuovi ${muscle.name} dai muscoli secondari`}
                     >

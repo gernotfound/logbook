@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react';
-import { mealPortionChanges, mealPortionQuantity, mealPortionValues, type MealPortionInput } from '../../lib/nutrition/mealPortionDraft';
+import { mealPortionChanges, mealPortionEdited, mealPortionQuantity, mealPortionValues, type MealPortionInput } from '../../lib/nutrition/mealPortionDraft';
+import { useConfirmedClose } from '../../hooks/useConfirmedClose';
 import { getLoggedMealPortion } from '../../lib/nutrition/calculateLoggedMealTotals';
 import { Pencil, Trash2, Save, X } from 'lucide-react';
 import type { LoggedMealItem } from '../../types';
@@ -33,6 +34,9 @@ export default function EditMealItemModal({ item, onClose, onSave, onDelete, dev
     const currentCarbs = Math.round((Number(item.carbs) || 0) * ratio * 10) / 10;
     const currentPro = Math.round((Number(item.pro) || 0) * ratio * 10) / 10;
     const currentFat = Math.round((Number(item.fat) || 0) * ratio * 10) / 10;
+
+    // The X leaves without saving; a confirmed save closes the form by itself.
+    const close = useConfirmedClose(onClose, () => mealPortionEdited(item, values));
 
     const submit = async (operation: () => Promise<boolean>) => {
         if (submitting.current || deviceDraft?.readOnly) return;
@@ -75,7 +79,7 @@ export default function EditMealItemModal({ item, onClose, onSave, onDelete, dev
                 <button 
                     type="button" 
                     className="btn-icon" 
-                    onClick={onClose}
+                    onClick={() => { void close(); }}
                     disabled={saving}
                     aria-label="Chiudi modifica porzione"
                     style={{ color: 'var(--text-muted)' }}

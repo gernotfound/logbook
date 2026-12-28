@@ -1,9 +1,12 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, X, Check, Plus, ChevronUp, ChevronDown } from 'lucide-react';
 import MuscleModel from '../MuscleModel';
-import { getMuscleName } from '../../../lib/calc/muscleNames';
 import { searchMuscles } from '../../../lib/calc/workoutMuscleSearch';
 import { getPainMuscleColors } from '../../../lib/calc/muscleMapPresentation';
+import { confirmPainRemoval } from '../../../hooks/confirmPainRemoval';
+import { captureCurrentSessionCheck } from '../../../lib/sync/session';
+import { DurableWorkoutEditScope } from '../../UI/bufferedWorkoutScope';
+import { PainBadge } from '../../UI/PainBadge';
 
 interface SessionPainPickerProps {
     pains: string[];
@@ -22,19 +25,34 @@ export function SessionPainPicker({ pains, onTogglePain, onSetPains }: SessionPa
 
     const activePainsSet = useMemo(() => new Set(pains), [pains]);
 
+    // Another tab may change the pains, or the whole workout, while the question is open.
+    const latestPains = useRef<string[] | null>(null);
+    useEffect(() => {
+        latestPains.current = pains;
+        return () => { latestPains.current = null; };
+    }, [pains]);
+
     const painColors = useMemo(() => getPainMuscleColors(pains), [pains]);
 
-    const handleToggleMuscle = useCallback((muscleId: string) => {
+    const captureEdit = useContext(DurableWorkoutEditScope) ?? captureCurrentSessionCheck;
+
+    const handleToggleMuscle = useCallback(async (muscleId: string) => {
         if (!muscleId || typeof muscleId !== 'string') return;
+        if (activePainsSet.has(muscleId)) {
+            const isCurrent = captureEdit();
+            if (!isCurrent || !(await confirmPainRemoval(muscleId)) || !isCurrent()) return;
+            // Toggling a pain already gone would add it back.
+            if (!latestPains.current?.includes(muscleId)) return;
+        }
         if (onTogglePain) {
             onTogglePain(muscleId);
         } else if (onSetPains) {
             const nextPains = activePainsSet.has(muscleId)
-                ? pains.filter(p => p !== muscleId)
+                ? (latestPains.current ?? pains).filter(p => p !== muscleId)
                 : [...pains, muscleId];
             onSetPains(nextPains);
         }
-    }, [onTogglePain, onSetPains, activePainsSet, pains]);
+    }, [onTogglePain, onSetPains, activePainsSet, pains, captureEdit]);
 
     return (
         <div style={{ margin: '20px 0', background: 'var(--surface-light)', borderRadius: 'var(--radius-card)', border: '1px solid var(--glass-border)', overflow: 'hidden' }}>
@@ -135,7 +153,7 @@ export function SessionPainPicker({ pains, onTogglePain, onSetPains }: SessionPa
                                         <button
                                             key={m.id}
                                             type="button"
-                                            onClick={() => handleToggleMuscle(m.id)}
+                                            onClick={() => { void handleToggleMuscle(m.id); }}
                                             style={{
                                                 display: 'flex',
                                                 justifyContent: 'space-between',
@@ -166,38 +184,7 @@ export function SessionPainPicker({ pains, onTogglePain, onSetPains }: SessionPa
                     {pains.length > 0 && (
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '14px' }}>
                             {pains.map(mId => (
-                                <span 
-                                    key={mId} 
-                                    style={{
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: '6px',
-                                        background: 'var(--danger-soft)',
-                                        border: '1px solid var(--danger-color)',
-                                        color: 'var(--danger-color)',
-                                        padding: '4px 10px',
-                                        borderRadius: 'var(--radius-control)',
-                                        fontSize: 'var(--font-size-meta)',
-                                        fontWeight: 600
-                                    }}
-                                >
-                                    {getMuscleName(mId)}
-                                    <button
-                                        type="button"
-                                        onClick={() => handleToggleMuscle(mId)}
-                                        className="btn-link"
-                                        style={{
-                                            color: 'var(--danger-color)',
-                                            padding: '0 2px',
-                                            display: 'inline-flex',
-                                            alignItems: 'center',
-                                            lineHeight: 1
-                                        }}
-                                        aria-label={`Rimuovi dolore ${getMuscleName(mId)}`}
-                                    >
-                                        <X size={14} aria-hidden="true" />
-                                    </button>
-                                </span>
+                                <PainBadge key={mId} muscleId={mId} onRemove={() => { void handleToggleMuscle(mId); }} />
                             ))}
                         </div>
                     )}
@@ -206,7 +193,7 @@ export function SessionPainPicker({ pains, onTogglePain, onSetPains }: SessionPa
                         <MuscleModel 
                             muscleColors={painColors} 
                             interactive={true} 
-                            onToggleMuscle={handleToggleMuscle} 
+                            onToggleMuscle={id => { void handleToggleMuscle(id); }} 
                         />
                     </div>
                 </div>

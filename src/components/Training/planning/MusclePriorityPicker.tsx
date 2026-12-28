@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { useConfirmedRemoval } from '../../../hooks/useConfirmedClose';
 import { MUSCLES, type MuscleDef } from '../../../lib/constants/muscles';
 import { getMuscleName } from '../../../lib/trainingCycleStrategy';
 
@@ -40,6 +41,7 @@ export function MusclePriorityPicker({
     const [open, setOpen] = useState(false);
     const [activeMuscleId, setActiveMuscleId] = useState<string | null>(null);
     const resultsRef = useRef<HTMLDivElement>(null);
+    const confirmRemoval = useConfirmedRemoval();
     const id = useId();
     const label = priority === 'primary' ? 'Focus primario' : 'Focus secondario';
     const inputId = `${id}-input`;
@@ -152,7 +154,7 @@ export function MusclePriorityPicker({
                             key={id}
                             type="button"
                             className="badge"
-                            onClick={() => onRemoveMuscle(priority, id)}
+                            onClick={() => { void confirmRemoval(`Rimuovere “${getMuscleName(id)}” dal focus ${priority === 'primary' ? 'primario' : 'secondario'}?`, () => onRemoveMuscle(priority, id)); }}
                             aria-label={`Rimuovi ${getMuscleName(id)} dal focus ${priority === 'primary' ? 'primario' : 'secondario'}`}
                         >
                             {getMuscleName(id)} <X size={14} aria-hidden="true" />

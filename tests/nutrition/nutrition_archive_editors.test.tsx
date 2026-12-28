@@ -25,6 +25,24 @@ describe('food archive', () => {
     const rice: Food = { id: 'rice', name: 'Riso', kcal: 350, carbs: 78, pro: 7, fat: 1, baseQty: 100, unit: 'g', isCustom: true };
     const mount = (foods: Food[] | undefined = [rice]) => renderHook(() => useNutritionFoodArchive({ foods, capture, dispatch })).result;
 
+    it('asks before editing another food replaces the one being written, not after the form is closed', async () => {
+        const onEditFood = vi.fn();
+        const archive = renderHook(() => useNutritionFoodArchive({ foods: [rice], capture, dispatch, onEditFood })).result;
+        act(() => archive.current.openCreateModal());
+        act(() => archive.current.setCfData(data => ({ ...data, name: 'Pane' })));
+        showConfirm.mockResolvedValueOnce(false);
+        await act(() => archive.current.openEditModal(rice));
+        showConfirm.mockImplementationOnce(async () => { current = false; return true; });
+        await act(() => archive.current.openEditModal(rice));
+        expect(onEditFood).not.toHaveBeenCalled();
+        expect(archive.current).toMatchObject({ showModal: true, cfData: { name: 'Pane' } });
+        current = true;
+        await act(async () => { await archive.current.cancelModal(); });
+        await act(() => archive.current.openEditModal(rice));
+        expect(onEditFood).toHaveBeenCalledExactlyOnceWith(rice);
+        expect(showConfirm).toHaveBeenCalledTimes(3);
+    });
+
     it('creates a food, then an edit keeps its id', async () => {
         const archive = mount();
         act(() => archive.current.openCreateModal());
@@ -38,7 +56,7 @@ describe('food archive', () => {
         expect(dispatch.mock.lastCall![0]).toMatchObject({ type: 'food.upsert', food: { id: expect.any(String), name: 'Pane', kcal: 265 } });
         expect(archive.current.showModal).toBe(false);
 
-        act(() => archive.current.openEditModal(rice));
+        await act(() => archive.current.openEditModal(rice));
         expect(archive.current.cfData).toMatchObject({ name: 'Riso', kcal: '350' });
         act(() => archive.current.setCfData(data => ({ ...data, name: 'Riso basmati' })));
         await act(() => archive.current.handleSaveFood());
@@ -70,7 +88,7 @@ describe('food archive', () => {
     it.each([NaN, '  ', null])('a food whose id is %j is neither opened nor deleted', async id => {
         const damaged = { ...rice, id } as unknown as Food;
         const archive = mount(undefined);
-        act(() => archive.current.openEditModal(damaged));
+        await act(() => archive.current.openEditModal(damaged));
         await act(() => archive.current.handleDeleteFood(damaged));
         expect(archive.current.showModal).toBe(false);
         expect(showAlert).toHaveBeenCalledTimes(2);
@@ -83,7 +101,7 @@ describe('food archive', () => {
     ] as const;
     it.each(actions)('"%s" is shown to the person who acted, not to the next one', async (message, action) => {
         const archive = mount();
-        act(() => archive.current.openEditModal(rice));
+        await act(() => archive.current.openEditModal(rice));
         const perform = () => act(() => archive.current[action](rice, 'Cena'));
         dispatch.mockImplementationOnce(refused);
         await perform();
@@ -102,7 +120,7 @@ describe('supplements', () => {
     const creatine: Supplement = { id: 'cr', name: 'Creatina', unit: 'g', portion: 5 };
     const zinc: Supplement = { id: 'zn', name: 'Zinco', unit: 'mg' };
     const mount = (intakes: SupplementIntake[] = []) => renderHook(() => useNutritionSupplementEditor({
-        library: [zinc, creatine], intakes, capture, actions: createSupplementActions('2026-08-20', { capture, dispatch, showAlert }),
+        library: [zinc, creatine], intakes, capture, actions: createSupplementActions('2026-08-20', { capture, dispatch, showAlert, showConfirm }),
     })).result;
 
     it('lists them by name with their intakes of the day', () => {
@@ -114,7 +132,7 @@ describe('supplements', () => {
 
     it('creates, edits, duplicates and deletes', async () => {
         const editor = mount();
-        act(() => editor.current.openForm());
+        await act(() => editor.current.openForm());
         await act(() => editor.current.save());
         expect(showAlert).toHaveBeenLastCalledWith("Inserisci il nome e l'unità dell'integratore.");
         act(() => { editor.current.changeForm('name', ' Omega 3 '); editor.current.changeForm('target', '-1'); });
@@ -125,7 +143,7 @@ describe('supplements', () => {
         expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: 'supplement.upsert', supplement: { id: expect.any(String), name: 'Omega 3', unit: 'g', target: 2.5 } });
         expect(editor.current).toMatchObject({ showForm: false, saving: false, form: { name: '', unit: 'g' } });
 
-        act(() => editor.current.openForm(creatine));
+        await act(() => editor.current.openForm(creatine));
         expect(editor.current).toMatchObject({ editing: true, form: { name: 'Creatina', portion: '5' } });
         await act(() => editor.current.save());
         expect(dispatch).toHaveBeenLastCalledWith({ type: 'supplement.edit', supplement: creatine });
@@ -153,6 +171,43 @@ describe('supplements', () => {
         expect(editor.current.quickInputs).toEqual({});
     });
 
+    it('removes an intake only after confirmation, and only for the person who asked', async () => {
+        const editor = mount();
+        showConfirm.mockClear();
+        showConfirm.mockResolvedValueOnce(false);
+        await act(() => editor.current.removeIntake('i', '5 g'));
+        expect(showConfirm).toHaveBeenCalledExactlyOnceWith('Rimuovere l’assunzione di 5 g?');
+        expect(dispatch).not.toHaveBeenCalled();
+        showConfirm.mockImplementationOnce(async () => { current = false; return true; });
+        await act(() => editor.current.removeIntake('i', '5 g'));
+        expect(dispatch).not.toHaveBeenCalled();
+        current = true;
+        await act(() => editor.current.removeIntake('i', '5 g'));
+        expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: 'supplement-intake.delete', date: '2026-08-20', intakeId: 'i' });
+    });
+
+    it('leaves the form without asking only when nothing was typed', async () => {
+        const editor = mount();
+        showConfirm.mockClear();
+        await act(() => editor.current.openForm(creatine));
+        await act(() => editor.current.cancelForm());
+        expect(showConfirm).not.toHaveBeenCalled();
+        await act(() => editor.current.openForm(creatine));
+        act(() => editor.current.changeForm('portion', '6'));
+        showConfirm.mockResolvedValueOnce(false);
+        await act(() => editor.current.cancelForm());
+        expect(editor.current).toMatchObject({ showForm: true, form: { portion: '6' } });
+        showConfirm.mockResolvedValueOnce(false);
+        await act(() => editor.current.openForm(zinc));
+        expect(editor.current.form).toMatchObject({ name: 'Creatina', portion: '6' });
+        await act(() => editor.current.openForm(zinc));
+        expect(editor.current.form).toMatchObject({ name: 'Zinco' });
+        expect(showConfirm).toHaveBeenCalledTimes(3);
+        await act(() => editor.current.cancelForm());
+        expect(editor.current.showForm).toBe(false);
+        expect(showConfirm).toHaveBeenCalledTimes(3);
+    });
+
     it('an amount typed while the previous one is being saved stays', async () => {
         const editor = mount();
         act(() => editor.current.changeQuickInput('zn', '10'));
@@ -166,11 +221,11 @@ describe('supplements', () => {
         ['Non è certo che l’integratore sia stato duplicato. Controlla prima di riprovare.', (editor: ReturnType<typeof mount>) => editor.current.duplicate(creatine)],
         ["L’eliminazione dell’integratore non è confermata. Controlla prima di riprovare.", (editor: ReturnType<typeof mount>) => editor.current.removeSupplement('cr')],
         ["Il salvataggio dell’assunzione non è confermato. Controlla il dato prima di riprovare.", (editor: ReturnType<typeof mount>) => editor.current.recordIntake(creatine)],
-        ["L’eliminazione dell’assunzione non è confermata. Controlla prima di riprovare.", (editor: ReturnType<typeof mount>) => editor.current.removeIntake('i')],
+        ["L’eliminazione dell’assunzione non è confermata. Controlla prima di riprovare.", (editor: ReturnType<typeof mount>) => editor.current.removeIntake('i', '5 g')],
     ] as const;
     it.each(actions)('"%s" is shown to the person who acted, not to the next one', async (message, action) => {
         const editor = mount();
-        act(() => editor.current.openForm(creatine));
+        await act(() => editor.current.openForm(creatine));
         dispatch.mockImplementationOnce(refused);
         await act(() => action(editor));
         expect(showAlert).toHaveBeenCalledExactlyOnceWith(message);

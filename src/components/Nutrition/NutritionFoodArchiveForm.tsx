@@ -9,7 +9,7 @@ const MEAL_TYPES = ['Colazione', 'Pranzo', 'Cena', 'Spuntini'];
 export function NutritionFoodArchiveForm({ editor }: { editor: ReturnType<typeof useNutritionFoodArchive> }) {
     const {
         customFoods, filteredFoods, visibleFoods, searchQuery, showModal, editingFoodId, cfData, setCfData, setShowModal,
-        openCreateModal, openEditModal, closeModal, handleSaveFood, handleDuplicateFood, handleDeleteFood, handleQuickAddToMeal,
+        openCreateModal, openEditModal, cancelModal, handleSaveFood, handleDuplicateFood, handleDeleteFood, handleQuickAddToMeal,
         updateSearchQuery, showMore,
     } = editor;
 
@@ -44,7 +44,7 @@ export function NutritionFoodArchiveForm({ editor }: { editor: ReturnType<typeof
                     showCustomModal={showModal}
                     setShowCustomModal={setShowModal}
                     isEditing={editingFoodId !== null}
-                    onCancel={closeModal}
+                    onCancel={cancelModal}
                 />
 
                 {/* Search Bar */}
@@ -83,7 +83,7 @@ export function NutritionFoodArchiveForm({ editor }: { editor: ReturnType<typeof
                             food={f}
                             isLast={idx === visibleFoods.length - 1}
                             mealTypes={MEAL_TYPES}
-                            onEdit={openEditModal}
+                            onEdit={food => { void openEditModal(food); }}
                             onDelete={handleDeleteFood}
                                 onDuplicate={handleDuplicateFood}
                             onQuickAddToMeal={handleQuickAddToMeal}

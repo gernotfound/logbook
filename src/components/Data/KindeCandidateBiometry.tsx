@@ -1,6 +1,7 @@
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { useProfileEditor } from '../../hooks/profile/useProfileEditor';
 import type { KindeProfileDraft } from '../../lib/auth/kindeCandidateProfileDraft';
+import { useConfirmedClose } from '../../hooks/useConfirmedClose';
 import { useDialogStore } from '../../store/useDialogStore';
 import { KindeOnlineEditor } from '../UI/KindeOnlineEditor';
 import DataBiometry from './DataBiometry';
@@ -18,7 +19,8 @@ function PersistedBiometry({ realm, snapshot, draft, save, discard }: {
         owner: snapshot.owner, profile: snapshot.data.profile, capture: realm.captureEditWitness,
         deviceDraft: draft, dispatch: async () => { await save(); },
     }, showAlert);
-    return <DataBiometry editor={editor} onCancel={editor.hasDeviceDraft ? discard : undefined} />;
+    const cancel = useConfirmedClose(discard, () => true);
+    return <DataBiometry editor={editor} onCancel={editor.hasDeviceDraft ? () => { void cancel(); } : undefined} />;
 }
 
 /** The verified realm owns both the visible profile and its writer. */

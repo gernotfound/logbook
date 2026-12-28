@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { useKindeCandidateFitnessLifecycle } from '../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { supplementFormMatches, supplementIntakeMatches, type KindeSupplementDraft, type SupplementDraftRecord } from '../lib/auth/kindeCandidateSupplementDraft';
-import { EMPTY_SUPPLEMENT_FORM, validateSupplementForm, parseOptionalDose, type SupplementEditorFormValues } from '../lib/nutrition/supplementDraft';
+import { EMPTY_SUPPLEMENT_FORM, supplementFormChanged, validateSupplementForm, parseOptionalDose, type SupplementEditorFormValues } from '../lib/nutrition/supplementDraft';
 import { useDialogStore } from '../store/useDialogStore';
 import { useKindeOnlineEditor } from './useKindeOnlineEditor';
+import { confirmLeaving } from './useConfirmedClose';
 import type { Supplement } from '../types';
 import { userMessage, DRAFT_CHANGE_FAILED, INPUT_NOT_CANCELLED, saveUnconfirmed } from '../lib/userMessage';
 
@@ -31,8 +32,9 @@ export function useKindeSupplementEditor(realm: Realm, snapshot: Snapshot | null
         if (!handle || !current()) { void showAlert('Il diario si sta ancora aprendo. Attendi qualche secondo e riprova.'); return; }
         update(draft => draft.startForm(supplement?.id));
     };
-    const closeForm = () => {
-        if (form) update(draft => draft.discardForm(form), INPUT_NOT_CANCELLED);
+    const cancelForm = async () => {
+        if (!form || (supplementFormChanged(form.values, form.basis) && !(await confirmLeaving()))) return;
+        update(draft => draft.discardForm(form), INPUT_NOT_CANCELLED);
     };
     const changeForm = (field: keyof SupplementEditorFormValues, value: string) => { update(draft => draft.writeForm(field, value)); };
     const save = async () => {
@@ -66,13 +68,17 @@ export function useKindeSupplementEditor(realm: Realm, snapshot: Snapshot | null
         editor: {
             showForm: formVisible, editing: !!form?.basis, form: form?.values ?? EMPTY_SUPPLEMENT_FORM,
             saving: !handle || staleForm, quickInputs,
-            openForm, closeForm, save, changeForm, changeQuickInput, recordIntake,
+            openForm, cancelForm, save, changeForm, changeQuickInput, recordIntake,
         },
         intakeInputDisabled: !handle,
         intakeDisabled: (id: string) => !handle || entries.some(entry => entry.date === date && entry.basis.id === id && entry.stale),
-        discardIntake: (id: string) => {
+        discardIntake: async (id: string) => {
             const expected = record?.intakes.find(item => item.id === id);
-            if (expected) update(draft => draft.discardIntake(expected), INPUT_NOT_CANCELLED);
+            if (!expected) return;
+            // The suggested portion alone is not something the person wrote.
+            const typed = expected.amount !== '' && expected.amount !== (expected.basis.portion?.toString() ?? '');
+            if (typed && !(await confirmLeaving())) return;
+            update(draft => draft.discardIntake(expected), INPUT_NOT_CANCELLED);
         },
     };
 }

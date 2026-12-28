@@ -12,7 +12,7 @@ function measurementProps(overrides: Record<string, unknown> = {}) {
         targetDateStr: '2026-10-05',
         editingDate: null,
         hasExistingData: false,
-        measureTime: '07:30',
+        hasChanges: false, measureTime: '07:30',
         setMeasureTime: vi.fn(),
         weight: '81.6',
         setWeight: vi.fn(),

@@ -7,7 +7,7 @@ import { SessionRatings } from '../../../src/components/Training/session/Session
 function measurementProps(): ComponentProps<typeof DataMeasurements> {
   return {
     profile: { gender: 'M' },
-    measureTime: '',
+    hasChanges: false, measureTime: '',
     setMeasureTime: vi.fn(),
     weight: '',
     setWeight: vi.fn(),

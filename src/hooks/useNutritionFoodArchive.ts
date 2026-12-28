@@ -2,13 +2,14 @@ import { useMemo, useState } from 'react';
 import { createFoodSearcher } from '../lib/calc/foodSearch';
 import { validateCustomFood } from '../lib/calc/nutrition';
 import { createLoggedMealItem } from '../lib/nutrition/createLoggedMealItem';
-import { customFoodDraftFrom, customFoodValidationInput, emptyCustomFoodDraft } from '../lib/nutrition/customFoodDraft';
+import { customFoodDraftChanged, customFoodDraftFrom, customFoodValidationInput, emptyCustomFoodDraft } from '../lib/nutrition/customFoodDraft';
 import type { DomainOperation } from '../lib/sync/domainOperations';
 import { generateId, getLocalDateString } from '../lib/utils/date';
 import { generateUniqueName } from '../lib/utils/string';
 import { useDialogStore } from '../store/useDialogStore';
 import type { Food } from '../types';
 import type { CaptureNutritionSession } from './useNutritionMealEditor';
+import { confirmLeaving } from './useConfirmedClose';
 import { saveUnconfirmed } from '../lib/userMessage';
 
 const PAGE_SIZE = 50;
@@ -45,12 +46,17 @@ export function useNutritionFoodArchive({
         setCfData(emptyCustomFoodDraft());
         setShowModal(true);
     };
-    const openEditModal = (food: Food) => {
+    // A closed form keeps its last values: only an open one has something to lose.
+    const losesInput = () => showModal && customFoodDraftChanged(cfData,
+        editingFoodId === null ? undefined : customFoods.find(food => food.id === editingFoodId));
+    const openEditModal = async (food: Food) => {
         const id = editableFoodId(food.id);
         if (id === null) {
             void showAlert('Questo alimento non si può modificare. Riapri TheLogBook e riprova.');
             return;
         }
+        const session = capture();
+        if (losesInput() && (!(await confirmLeaving()) || !session?.isCurrent())) return;
         if (onEditFood) {
             onEditFood(food);
             return;
@@ -62,6 +68,11 @@ export function useNutritionFoodArchive({
     const closeModal = () => {
         setShowModal(false);
         setEditingFoodId(null);
+    };
+    const cancelModal = async () => {
+        if (losesInput() && !(await confirmLeaving())) return false;
+        closeModal();
+        return true;
     };
     const handleSaveFood = async () => {
         const session = capture();
@@ -120,7 +131,7 @@ export function useNutritionFoodArchive({
     };
     return {
         customFoods, filteredFoods, visibleFoods, searchQuery, showModal, editingFoodId, cfData, setCfData, setShowModal,
-        openCreateModal, openEditModal, closeModal, handleSaveFood, handleDuplicateFood, handleDeleteFood, handleQuickAddToMeal,
+        openCreateModal, openEditModal, cancelModal, handleSaveFood, handleDuplicateFood, handleDeleteFood, handleQuickAddToMeal,
         updateSearchQuery(value: string) {
             setSearchQuery(value);
             setPage({ query: value, count: PAGE_SIZE });

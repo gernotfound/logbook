@@ -9,7 +9,7 @@ function props(choice: boolean, onChoice: (choice: boolean) => void,
     return {
         profile: { gender: 'M' as const, height: 177 },
         targetDateStr: '2026-11-20', hasExistingData: true,
-        measureTime: '08:00', setMeasureTime: noop,
+        hasChanges: false, measureTime: '08:00', setMeasureTime: noop,
         weight: '81', setWeight: noop,
         bf: '', setBf: noop,
         waist: '89', setWaist: noop,

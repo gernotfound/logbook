@@ -19,7 +19,7 @@ const emptyValues = {
 };
 
 function fixture(initial: Record<string, unknown> = {}, nutrition: Record<string, NutritionDay> = {}, profile: UserData['profile'] = {}) {
-    const draft = deviceDraft({ date: today, hasExisting: false, submitted: false, values: { ...emptyValues }, ...initial });
+    const draft = deviceDraft({ date: today, hasExisting: false, submitted: false, values: { ...emptyValues }, saved: { ...emptyValues }, ...initial });
     const openMeasurementDraft = vi.fn(async (_date: string) => draft);
     const saveMeasurementDraft = vi.fn(async (_draft: unknown): Promise<unknown> => confirmed);
     const account = accountRealm({ profile, nutrition }, { openMeasurementDraft, saveMeasurementDraft });
@@ -118,17 +118,36 @@ describe('account measurement editor', () => {
         expect(screen.queryByRole('region', { name: 'Modulo misurazione account' })).toBeNull();
     });
 
-    it('drops the input with one tap on «Annulla», without questions and without mentioning drafts', async () => {
+    it('asks before «Annulla» drops the input, without mentioning drafts', async () => {
         const { realm, draft, saveMeasurementDraft } = fixture();
         renderTabs(realm);
         await openEditor();
         expect(document.body.textContent).not.toMatch(/bozza/i);
         fireEvent.change(weight(), { target: { value: '80.5' } });
-        fireEvent.click(button('Annulla'));
+        dialog.confirm.mockResolvedValueOnce(false);
+        await act(async () => { fireEvent.click(button('Annulla')); });
+        expect(draft.discard).not.toHaveBeenCalled();
+        expect(weight().value).toBe('80.5');
+        await act(async () => { fireEvent.click(button('Annulla')); });
         expect(draft.discard).toHaveBeenCalledOnce();
-        expect(dialog.confirm).not.toHaveBeenCalled();
+        expect(dialog.confirm).toHaveBeenCalledTimes(2);
         expect(saveMeasurementDraft).not.toHaveBeenCalled();
         expect(button('Inserisci misurazione')).toBeDefined();
+    });
+
+    it('asks about input found again on the device, not about an untouched form', async () => {
+        const resumed = fixture({ values: { ...emptyValues, weight: '80.5' } });
+        renderTabs(resumed.realm);
+        await openEditor();
+        await act(async () => { fireEvent.click(button('Annulla')); });
+        expect(dialog.confirm).toHaveBeenCalledOnce();
+        cleanup();
+        const untouched = fixture();
+        renderTabs(untouched.realm);
+        await openEditor();
+        await act(async () => { fireEvent.click(button('Annulla')); });
+        expect(dialog.confirm).toHaveBeenCalledOnce();
+        expect(untouched.draft.discard).toHaveBeenCalledOnce();
     });
 
     it('leaves the form but keeps the device copy when the session has ended', async () => {

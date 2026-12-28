@@ -17,6 +17,8 @@ function fixture() {
             date: '2026-11-20', hasExisting: false, submitted: false,
             values: { sleepHours: '', sleepDeep: '', sleepLight: '',
                 sleepRem: '', sleepAwake: '' },
+            saved: { sleepHours: '', sleepDeep: '', sleepLight: '',
+                sleepRem: '', sleepAwake: '' },
         },
         write: vi.fn(),
         discard: vi.fn(),
@@ -165,6 +167,18 @@ describe('Kinde candidate sleep UI', () => {
             fireEvent.click(button('Chiudi'));
             expect(draft.close).toHaveBeenCalledOnce();
             expect(draft.discard).not.toHaveBeenCalled();
+        });
+
+        it('asks before dropping a typed night', async () => {
+            const { draft } = await opened();
+            fireEvent.change(screen.getByLabelText('Ore di sonno totali'), { target: { value: '07:30' } });
+            vi.mocked(showConfirm).mockResolvedValueOnce(false);
+            await act(async () => { fireEvent.click(button('Annulla')); });
+            expect(draft.discard).not.toHaveBeenCalled();
+            expect(screen.getByLabelText<HTMLInputElement>('Ore di sonno totali').value).toBe('07:30');
+            await act(async () => { fireEvent.click(button('Annulla')); });
+            expect(showConfirm).toHaveBeenCalledTimes(2);
+            expect(draft.discard).toHaveBeenCalledOnce();
         });
 
         it('leaves the form even when the device refuses to drop the input', async () => {

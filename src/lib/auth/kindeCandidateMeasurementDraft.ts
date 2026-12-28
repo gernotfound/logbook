@@ -36,7 +36,8 @@ const draftSchema = z.strictObject({
 type RecordDraft = z.infer<typeof draftSchema>;
 
 export type KindeMeasurementDraft = {
-    initial: { date: string; hasExisting: boolean; values: KindeMeasurementValues; submitted: boolean };
+    /** `saved` is what the diary holds: `values` may already contain input left unfinished. */
+    initial: { date: string; hasExisting: boolean; values: KindeMeasurementValues; saved: KindeMeasurementValues; submitted: boolean };
     write: (values: KindeMeasurementValues) => void;
     discard: () => void;
     close: () => void;
@@ -118,7 +119,8 @@ export async function openKindeCandidateMeasurementDraft({
             handle: {
                 initial: {
                     date: visible.date, hasExisting: visible.hasExisting,
-                    values: structuredClone(visible.values), submitted: stored.submitted,
+                    values: structuredClone(visible.values), saved: structuredClone(observed.values),
+                    submitted: stored.submitted,
                 },
                 write: values => {
                     device.editable();

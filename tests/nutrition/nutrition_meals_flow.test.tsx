@@ -119,6 +119,40 @@ describe('NutritionMeals navigation, day type and archive editing', () => {
         expect(removeFood).toHaveBeenCalledWith('m1');
     });
 
+    it('asks before another portion replaces a typed one, and keeps it when the day changes', async () => {
+        const showConfirm = vi.mocked(useDialogStore.getState().showConfirm);
+        showConfirm.mockReset().mockResolvedValue(true);
+        const meal = (id: string, name: string) => ({ id, name, quantity: 80, baseQty: 100, unit: 'g', kcal: 300, pro: 10, carbs: 50, fat: 5, meal: 'Pranzo' });
+        const hook = (date: string) => ({
+            targetDateStr: date, todayNutrition: { date, kcal: 0, carbs: 0, pro: 0, fat: 0 }, dailyTarget: {},
+            searchQuery: '', searchResults: [], cfData: {}, editingFoodId: null, showCustomModal: false,
+            meals: date === '2026-08-16' ? [meal('a', 'Avena'), meal('b', 'Riso')] : [],
+        }) as unknown as React.ComponentProps<typeof NutritionMeals>['mealsHook'];
+        const view = render(<NutritionMeals mealsHook={hook('2026-08-16')} selectedDate="2026-08-16" />);
+        const open = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name: `Modifica porzione di ${name}` })); });
+        const quantity = () => screen.getByLabelText<HTMLInputElement>(/^Quantità \(/);
+        await open('Avena');
+        await open('Riso');
+        expect(showConfirm).not.toHaveBeenCalled();
+        fireEvent.change(quantity(), { target: { value: '210' } });
+        showConfirm.mockResolvedValueOnce(false);
+        await open('Avena');
+        expect(quantity().value).toBe('210');
+        view.rerender(<NutritionMeals mealsHook={hook('2026-08-17')} selectedDate="2026-08-17" />);
+        view.rerender(<NutritionMeals mealsHook={hook('2026-08-16')} selectedDate="2026-08-16" />);
+        expect(quantity().value).toBe('210');
+        await open('Avena');
+        expect(quantity().value).toBe('80');
+        expect(showConfirm).toHaveBeenCalledTimes(2);
+        fireEvent.change(quantity(), { target: { value: '90' } });
+        showConfirm.mockResolvedValueOnce(false);
+        const close = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Chiudi modifica porzione' })); });
+        await close();
+        expect(quantity().value).toBe('90');
+        await close();
+        expect(screen.queryByLabelText(/^Quantità \(/)).toBeNull();
+    });
+
     it('returns to the actual local today using the production nutrition date navigator', () => {
         vi.useFakeTimers();
         vi.stubEnv('TZ', 'Europe/Rome');
@@ -176,7 +210,7 @@ describe('NutritionMeals navigation, day type and archive editing', () => {
                 }] },
             });
             fireEvent.click(await screen.findByRole('button', { name: 'Opzioni' }));
-            fireEvent.click(screen.getByRole('menuitem', { name: 'Modifica' }));
+            await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Modifica' })); });
             expect(screen.getByTestId('nutrition-tab').textContent).toBe('meals');
             screen.getByRole('heading', { name: 'Modifica alimento' });
             fireEvent.click(screen.getByRole('button', { name: 'Salva modifiche' }));

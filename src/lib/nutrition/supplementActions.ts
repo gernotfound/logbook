@@ -6,11 +6,12 @@ export const EMPTY_SUPPLEMENTS: Supplement[] = [];
 export const EMPTY_INTAKES: SupplementIntake[] = [];
 
 export function createSupplementActions(date: string, {
-    capture, dispatch, showAlert,
+    capture, dispatch, showAlert, showConfirm,
 }: {
     capture: () => { isCurrent: () => boolean } | null;
     dispatch: (operation: DomainOperation) => Promise<void>;
     showAlert: (message: string) => Promise<unknown>;
+    showConfirm: (message: string) => Promise<boolean>;
 }) {
     const remove = async (operation: DomainOperation, message: string) => {
         const session = capture();
@@ -38,7 +39,10 @@ export function createSupplementActions(date: string, {
                 intake: { id: generateId('intake'), supplementId, amount, time: Date.now() },
             });
         },
-        removeIntake(intakeId: string) {
+        async removeIntake(intakeId: string, description: string) {
+            const session = capture();
+            if (!session?.isCurrent()) return;
+            if (!(await showConfirm(`Rimuovere l’assunzione di ${description}?`)) || !session.isCurrent()) return;
             return remove({ type: 'supplement-intake.delete', date, intakeId }, 'L’eliminazione dell’assunzione non è confermata. Controlla prima di riprovare.');
         },
     };

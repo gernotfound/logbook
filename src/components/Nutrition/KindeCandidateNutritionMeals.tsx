@@ -36,6 +36,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
     const date = chosenDate ?? today;
     const selectDate = (selected: string) => setChosenDate(selected === today ? null : selected);
     const showAlert = useDialogStore(state => state.showAlert);
+    const showConfirm = useDialogStore(state => state.showConfirm);
     const snapshot = realm.state.phase === 'ready' ? realm.state.snapshot : null;
     const data = snapshot?.data;
     const customFood = useKindeCustomFoodEditor(realm, isActive && (tab === 'meals' || tab === 'archive') ? snapshot : null,
@@ -59,7 +60,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
         capture: realm.captureEditWitness,
         dispatch,
     }, showAlert);
-    const supplementActions = createSupplementActions(date, { capture: realm.captureEditWitness, dispatch, showAlert });
+    const supplementActions = createSupplementActions(date, { capture: realm.captureEditWitness, dispatch, showAlert, showConfirm });
     const supplementEditor = useNutritionSupplementEditor({
         library: supplements,
         intakes: day?.supplementsIntake ?? EMPTY_INTAKES,
@@ -70,7 +71,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
         foods: data?.customFoods, capture: realm.captureEditWitness, dispatch,
         onEditFood: food => {
             if (!realm.captureEditWitness()?.isCurrent()) return;
-            editor.startEditCustomFood(food);
+            void editor.startEditCustomFood(food);
             onSelectMeals();
         },
     });
@@ -101,8 +102,8 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
                 {tab === 'meals' && <NutritionMealsForm hook={{
                     ...editor, showCustomModal: customFood.visibleIn('meals'), editingFoodId: customFood.editingId,
                     cfData: customFood.values, setCfData: customFood.setValues,
-                    setShowCustomModal: show => { if (show) customFood.start('meals'); else customFood.close(); },
-                    startEditCustomFood: food => customFood.start('meals', food), cancelCustomFood: customFood.close,
+                    setShowCustomModal: show => { if (show) customFood.start('meals'); else void customFood.close(); },
+                    cancelCustomFood: customFood.close,
                     saveCustomFood: customFood.save,
                 }} dataOwner={snapshot.owner}
                     capture={realm.captureEditWitness} supplementsLibrary={supplements}
@@ -121,7 +122,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
                         <div key={entry.id}>
                             <p role="status">{entry.basis.name} · {entry.date}: {entry.amount || 'quantità incompleta'} {entry.basis.unit} — quantità non registrata</p>
                             {entry.date !== date && <button type="button" className="btn" onClick={() => selectDate(entry.date)}>Apri giornata</button>}
-                            <button type="button" className="btn" onClick={() => supplementDraft.discardIntake(entry.id)}>Annulla</button>
+                            <button type="button" className="btn" onClick={() => { void supplementDraft.discardIntake(entry.id); }}>Annulla</button>
                         </div>
                     ))}
                     <NutritionSupplementsForm editor={{ ...supplementEditor, ...supplementDraft.editor }}
@@ -133,9 +134,9 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
                 {tab === 'archive' && <NutritionFoodArchiveForm editor={{
                     ...foodArchive, showModal: customFood.visibleIn('archive'), editingFoodId: customFood.editingId,
                     cfData: customFood.values, setCfData: customFood.setValues,
-                    setShowModal: show => { if (show) customFood.start('archive'); else customFood.close(); },
+                    setShowModal: show => { if (show) customFood.start('archive'); else void customFood.close(); },
                     openCreateModal: () => customFood.start('archive'),
-                    openEditModal: food => customFood.start('meals', food), closeModal: customFood.close,
+                    openEditModal: async food => { customFood.start('meals', food); }, cancelModal: customFood.close,
                     handleSaveFood: async () => { await customFood.save(); },
                 }} />}
         </div>
