@@ -180,6 +180,38 @@ void test('bounded erasure drains P4 data, activation and save receipts before t
   assert.equal(db.sqlite.prepare('SELECT write_protocol FROM sync_state WHERE uid=?').get(owner).write_protocol,4);
 }));
 
+void test('save receipts drain in larger steps while ciphertext rows keep the small one',()=>withFixture(async db=>{
+  await activateFixture(db);
+  const env=makeEnv(db), months=Array.from({length:6},(_,i)=>'history_months/2026-0'+(i+1));
+  for(let revision=1;revision<=70;revision++) {
+    await commitOnlineSessionBatch(env,claims,
+      input('online-many-'+String(revision).padStart(6,'0'),revision,witness,revision===1?months:['']));
+  }
+  const receipts=()=>db.sqlite.prepare('SELECT count(*) AS n FROM online_sync_receipts WHERE uid=?').get(owner).n;
+  db.sqlite.prepare('INSERT INTO health_erasure_jobs (uid,consent_revision,fence_epoch,requested_at_ms) VALUES (?,?,?,?)')
+    .run(owner,1,5,Date.now()-1000);
+  const expire=()=>db.sqlite.prepare('UPDATE health_erasure_jobs SET lease_until_ms=? WHERE uid=?').run(Date.now()-60000,owner);
+  const primary=new D1(db.sqlite), steps=[];
+  // The first receipt DELETE loses its lease just before running.
+  let lost=false;
+  const contended={withSession:mode=>{const actual=primary.withSession(mode);return {prepare(sql){
+    const statement=actual.prepare(sql);
+    if(lost||!sql.startsWith('DELETE FROM online_sync_receipts')) return statement;
+    return {bind:(...args)=>({run(){lost=true;expire();return statement.bind(...args).run();}})};
+  }};}};
+  for(let i=0;i<12;i++) {
+    const before=receipts(), alreadyLost=lost;
+    const result=await runOneHealthErasureStep(contended);
+    if(lost&&!alreadyLost) assert.equal(receipts(),before);
+    if(result.outcome==='awaiting-keys') break;
+    if(result.table!=='sync_replicas') steps.push([result.table??result.outcome,result.removed]);
+    expire();
+  }
+  assert.deepEqual(steps,[['sync_documents',4],['sync_documents',3],['contended',undefined],
+    ['online_sync_receipts',64],['online_sync_receipts',6],['online_conversion_receipts',1]]);
+  assert.equal(receipts(),0);
+}));
+
 async function bulkFixture(revision=1,id='bulk-archive-00001',sessionWitness=witness) {
   const paths=['',...Array.from({length:9},(_,i)=>'nutrition_months/2026-0'+(i+1))];
   const {documents,...scope}=input(id,revision,sessionWitness,paths);

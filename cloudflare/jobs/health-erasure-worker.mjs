@@ -17,7 +17,7 @@ import { runKindeInactivityEnqueueTick } from './kinde-inactivity-enqueue-schedu
 // Private CF-06 scheduled worker without a public fetch route.
 // Terminal key erasure requires migration 0010: a single SQL INSERT atomically
 // destroys the wrapped ADK and records the complete, generation-fenced proof.
-const MAX_ROWS_PER_STEP = 4;
+const DEFAULT_ROWS_PER_STEP = 4;
 const LEASE_MS = 30_000;
 const SERVER_NOW = D1_NOW_MS;
 
@@ -29,10 +29,14 @@ function newLeaseToken() {
   return token;
 }
 
-function deletedRowCount(result) {
+function rowsPerStep(table) {
+  return table.maxRows ?? DEFAULT_ROWS_PER_STEP;
+}
+
+function deletedRowCount(result, table) {
   const count = result?.meta?.changes;
   if (result?.success !== true || !Number.isSafeInteger(count)
-    || count < 0 || count > MAX_ROWS_PER_STEP) throw new Error('erasure-write-unproven');
+    || count < 0 || count > rowsPerStep(table)) throw new Error('erasure-write-unproven');
   return count;
 }
 
@@ -43,7 +47,7 @@ function deleteBoundedSql(table) {
     'DELETE FROM ' + table.name,
     'WHERE uid = ? AND ' + table.key + ' IN (',
     '  SELECT ' + table.key + ' FROM ' + table.name,
-    '  WHERE uid = ? ORDER BY ' + table.key + ' LIMIT ' + MAX_ROWS_PER_STEP,
+    '  WHERE uid = ? ORDER BY ' + table.key + ' LIMIT ' + rowsPerStep(table),
     ') AND EXISTS (',
     '  SELECT 1 FROM health_erasure_jobs j',
     '  JOIN sync_subjects s ON s.uid = j.uid',
@@ -347,7 +351,7 @@ async function runApplicationHealthErasureStep(db, recoveryDb = null, generation
     if (recoveryDb) await readOpenRecoveryGeneration(recoveryDb, generation);
     const result = await primary.prepare(deleteBoundedSql(table))
       .bind(candidate.uid, candidate.uid, ...scope).run();
-    const removed = deletedRowCount(result);
+    const removed = deletedRowCount(result, table);
     if (removed > 0) return { outcome: 'progress', phase: 'data', removed, table: table.name };
   }
   if (recoveryDb) await readOpenRecoveryGeneration(recoveryDb, generation);
