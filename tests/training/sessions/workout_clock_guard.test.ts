@@ -95,7 +95,7 @@ describe('workout clock guard', () => {
             vi.advanceTimersByTime(1_000);
         });
 
-        expect(screen.getByRole('alert').textContent).toContain('Orologio del dispositivo modificato');
+        expect(screen.getByRole('alert').textContent).toContain('L’ora del dispositivo è cambiata');
         expect(useAppStore.getState().saveError).toContain('L’orologio del dispositivo è cambiato');
         expect(() => prepareCompletedWorkout(current, 222_000)).toThrow(WorkoutClockAnomalyError);
         unmount();
@@ -118,7 +118,7 @@ describe('workout clock guard', () => {
         });
         expect(screen.queryByRole('alert')).toBeNull();
         rerender(timer(true));
-        expect(screen.getByRole('alert').textContent).toContain('Orologio del dispositivo modificato');
+        expect(screen.getByRole('alert').textContent).toContain('L’ora del dispositivo è cambiata');
     });
 
     it('accepts an end fixed before minutes spent on the final ratings', () => {

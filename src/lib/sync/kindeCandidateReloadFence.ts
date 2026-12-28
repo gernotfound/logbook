@@ -1,3 +1,5 @@
+import { UserMessageError } from '../userMessage';
+
 /**
  * The Kinde fitness realm owns an encrypted archive independent of the
  * guest Zustand session. A PWA update must not treat a live account realm
@@ -17,9 +19,9 @@ let epoch = 0;
 
 /** The realm is saving, closing or reopening: the same check can pass once it
  * settles. An unreadable archive is never reported with this error. */
-export class KindeCandidateReloadUnsettledError extends Error {
+export class KindeCandidateReloadUnsettledError extends UserMessageError {
     constructor() {
-        super('Archivio account in verifica: aggiornamento sospeso. I dati locali sono conservati.');
+        super('TheLogBook sta controllando i tuoi dati. Attendi qualche secondo, poi riprova ad aggiornare.');
         this.name = 'KindeCandidateReloadUnsettledError';
     }
 }

@@ -9,6 +9,7 @@ import { generateUniqueName } from '../lib/utils/string';
 import { useDialogStore } from '../store/useDialogStore';
 import type { Food } from '../types';
 import type { CaptureNutritionSession } from './useNutritionMealEditor';
+import { saveUnconfirmed } from '../lib/userMessage';
 
 const PAGE_SIZE = 50;
 const EMPTY_FOODS: Food[] = [];
@@ -47,7 +48,7 @@ export function useNutritionFoodArchive({
     const openEditModal = (food: Food) => {
         const id = editableFoodId(food.id);
         if (id === null) {
-            void showAlert('Impossibile modificare un alimento senza identificativo valido.');
+            void showAlert('Questo alimento non si può modificare. Riapri TheLogBook e riprova.');
             return;
         }
         if (onEditFood) {
@@ -76,7 +77,7 @@ export function useNutritionFoodArchive({
             await dispatch({ type: editingFoodId === null ? 'food.upsert' : 'food.edit', food: { ...validation.cleanData, id } });
             if (session.isCurrent()) closeModal();
         } catch {
-            if (session.isCurrent()) await showAlert("Errore durante il salvataggio dell'alimento.");
+            if (session.isCurrent()) await showAlert(saveUnconfirmed('dell’alimento'));
         }
     };
     const handleDuplicateFood = async (food: Food) => {
@@ -86,7 +87,7 @@ export function useNutritionFoodArchive({
         try {
             await dispatch({ type: 'food.upsert', food: { ...food, id: generateId('cf'), name } });
         } catch {
-            if (session.isCurrent()) await showAlert('Errore durante la duplicazione.');
+            if (session.isCurrent()) await showAlert('Non è certo che l’alimento sia stato duplicato. Controlla prima di riprovare.');
         }
     };
     const handleDeleteFood = async (food: Food) => {
@@ -94,7 +95,7 @@ export function useNutritionFoodArchive({
         if (!session?.isCurrent()) return;
         const id = editableFoodId(food.id);
         if (id === null) {
-            await showAlert('Impossibile eliminare un alimento senza identificativo valido.');
+            await showAlert('Questo alimento non si può eliminare. Riapri TheLogBook e riprova.');
             return;
         }
         // The global dialog can outlive the owner that opened it.
@@ -103,7 +104,7 @@ export function useNutritionFoodArchive({
         try {
             await dispatch({ type: 'food.delete', id });
         } catch {
-            if (session.isCurrent()) await showAlert("Errore durante l'eliminazione dell'alimento.");
+            if (session.isCurrent()) await showAlert('L’eliminazione dell’alimento non è confermata. Controlla prima di riprovare.');
         }
     };
     const handleQuickAddToMeal = async (food: Food, mealType: string) => {
@@ -114,7 +115,7 @@ export function useNutritionFoodArchive({
             const meal = createLoggedMealItem(food, mealType, generateId('meal'), Date.now());
             await dispatch({ type: 'nutrition-meal.upsert', date, meal });
         } catch {
-            if (session.isCurrent()) await showAlert("Errore durante l'aggiunta dell'alimento.");
+            if (session.isCurrent()) await showAlert(saveUnconfirmed('dell’alimento'));
         }
     };
     return {

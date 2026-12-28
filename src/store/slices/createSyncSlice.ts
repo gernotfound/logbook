@@ -13,6 +13,7 @@ import { applyDomainOperations, type DomainOperationBatch } from '../../lib/sync
 import { assertGuestTransferDeviceWriteAllowed } from '../../lib/sync/guestKindeTransferMutationFence';
 import { markTabSnapshotClean, markTabSnapshotDirty } from '../../lib/sync/tabSnapshotCausality';
 import { requiredUpdateRecoveryRegistry } from '../../lib/sync/requiredUpdateRecovery';
+import { userMessage, DEVICE_SAVE_FAILED, UNEXPECTED_FAILURE, UPDATE_BLOCKED } from '../../lib/userMessage';
 
 type SyncHealth = 'saving' | 'synced' | 'local-pending' | 'failed';
 type SyncPresentation = 'normal' | 'quiet-workout';
@@ -50,8 +51,8 @@ let pending: Job[] = [];
 let active: Job[] = [];
 let running: Promise<void> | null = null;
 const synced: SyncResult = { ok: true, status: 'synced' };
-const LOCAL_PERSISTENCE_BLOCKED_MESSAGE = 'Archivio locale non leggibile dopo un errore di salvataggio. Le modifiche sono bloccate per evitare perdita di dati; riapri TheLogBook prima di continuare.';
-const localPersistenceFailure = () => new Error(LOCAL_PERSISTENCE_BLOCKED_MESSAGE);
+
+const localPersistenceFailure = () => new Error(DEVICE_SAVE_FAILED);
 
 function rejectBlockedJobs(): void {
     if (timer) clearTimeout(timer);
@@ -82,7 +83,7 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
         if (get().dataOwner === 'guest' && !isActiveGuestSession()) {
             throw new Error('Sessione locale terminata in un’altra scheda. I dati non possono essere modificati.');
         }
-        if (get().localPersistenceBlocked) throw new Error(LOCAL_PERSISTENCE_BLOCKED_MESSAGE);
+        if (get().localPersistenceBlocked) throw new Error(DEVICE_SAVE_FAILED);
     };
 
     const enterUpdateRequired = (error: unknown) => {
@@ -93,15 +94,14 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
             // the session that owns them.
             requiredUpdateRecoveryRegistry.captureAll();
         } catch (recoveryError) {
-            const recoveryMessage = recoveryError instanceof Error
-                ? recoveryError.message
-                : 'Impossibile mettere al sicuro le modifiche ancora presenti nell’interfaccia.';
+            console.error('Recupero delle modifiche prima dell’aggiornamento non riuscito:',
+                recoveryError);
             set({
                 localPersistenceBlocked: true,
                 syncing: false,
                 syncHealth: 'failed',
                 syncPresentation: 'normal',
-                saveError: `Aggiornamento richiesto, ma il ricaricamento è bloccato: ${recoveryMessage}`,
+                saveError: UPDATE_BLOCKED,
                 compatibilityError: message,
                 syncGeneration: get().syncGeneration + 1,
             });
@@ -183,7 +183,7 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
                     throw result.error instanceof Error ? result.error : new Error('Salvataggio fallito', { cause: result.error });
                 }
                 if (current() && get().syncGeneration === last.generation) {
-                    set({ syncHealth: result.status, saveError: result.status === 'local-pending' ? 'Salvataggio in attesa: verifica il consenso ai dati sulla salute.' : null });
+                    set({ syncHealth: result.status, saveError: result.status === 'local-pending' ? 'La modifica non è ancora confermata: non è stato possibile verificare il consenso ai dati sulla salute. Riapri TheLogBook.' : null });
                 }
                 jobs.forEach(job => job.resolve(result));
             } catch (error) {
@@ -192,8 +192,8 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
                 jobs.forEach(job => job.reject(error));
                 if (current() && get().syncGeneration === last.generation && !get().localPersistenceBlocked) {
                     if (isUpdateRequiredError(error)) enterUpdateRequired(error);
-                    else if (blockLocalPersistence) set({ localPersistenceBlocked: true, syncHealth: 'failed', saveError: LOCAL_PERSISTENCE_BLOCKED_MESSAGE });
-                    else set({ syncHealth: 'failed', saveError: error instanceof Error ? error.message : 'Impossibile salvare i dati.' });
+                    else if (blockLocalPersistence) set({ localPersistenceBlocked: true, syncHealth: 'failed', saveError: DEVICE_SAVE_FAILED });
+                    else set({ syncHealth: 'failed', saveError: userMessage(error, UNEXPECTED_FAILURE) });
                 }
             } finally {
                 active = [];
@@ -323,7 +323,7 @@ export const createSyncSlice: StateCreator<AppState, [], [], SyncSlice> = (set, 
             rejectBlockedJobs();
             set({ syncing: false, syncHealth: 'failed', syncPresentation: 'normal',
                 syncGeneration: get().syncGeneration + 1,
-                saveError: get().saveError ?? LOCAL_PERSISTENCE_BLOCKED_MESSAGE });
+                saveError: get().saveError ?? DEVICE_SAVE_FAILED });
         },
         cancelPendingSyncs: () => {
             invalidateSession();

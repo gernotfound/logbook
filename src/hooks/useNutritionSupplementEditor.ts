@@ -5,6 +5,7 @@ import { generateUniqueName } from '../lib/utils/string';
 import { useDialogStore } from '../store/useDialogStore';
 import type { Supplement, SupplementIntake } from '../types';
 import type { CaptureNutritionSession } from './useNutritionMealEditor';
+import { saveUnconfirmed } from '../lib/userMessage';
 
 export function useNutritionSupplementEditor({
     library, intakes, actions, capture,
@@ -63,7 +64,7 @@ export function useNutritionSupplementEditor({
                 setForm(EMPTY_SUPPLEMENT_FORM);
             }
         } catch {
-            if (session.isCurrent()) await showAlert("Errore durante il salvataggio dell'integratore.");
+            if (session.isCurrent()) await showAlert(saveUnconfirmed('dell’integratore'));
         } finally {
             savingRef.current = false;
             setSaving(false);
@@ -76,7 +77,7 @@ export function useNutritionSupplementEditor({
         try {
             await saveSupplementToLibrary({ ...supplement, name });
         } catch {
-            if (session.isCurrent()) await showAlert('Errore durante la duplicazione.');
+            if (session.isCurrent()) await showAlert('Non è certo che l’integratore sia stato duplicato. Controlla prima di riprovare.');
         }
     };
     const removeSupplement = async (id: string) => {
@@ -107,7 +108,7 @@ export function useNutritionSupplementEditor({
                 return next;
             });
         } catch {
-            if (session.isCurrent()) await showAlert("Errore durante l'aggiunta dell'assunzione.");
+            if (session.isCurrent()) await showAlert(saveUnconfirmed('dell’assunzione'));
         } finally {
             pendingIntakes.current.delete(id);
         }

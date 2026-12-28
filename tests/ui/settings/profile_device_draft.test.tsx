@@ -42,7 +42,7 @@ it('an edit the device cannot keep is not shown as kept', () => {
     const editor = mount();
     act(() => editor.current.setHeight('181'));
     expect(editor.current).toMatchObject({ height: '180', hasDeviceDraft: false });
-    expect(showAlert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Impossibile conservare'));
+    expect(showAlert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('L’ultima modifica non è stata salvata'));
 });
 
 it('a profile being sent is neither edited nor sent twice', async () => {
@@ -64,7 +64,7 @@ it('a refused save can be tried again', async () => {
     dispatch.mockRejectedValueOnce(new Error('Rete assente'));
     const editor = mount({ edits: { height: { value: '181' } } });
     await act(() => editor.current.handleSaveProfile());
-    expect(showAlert).toHaveBeenCalledExactlyOnceWith('Errore durante il salvataggio del profilo.');
+    expect(showAlert).toHaveBeenCalledExactlyOnceWith('Il salvataggio del profilo non è confermato. Controlla il dato prima di riprovare.');
     await act(() => editor.current.handleSaveProfile());
     expect(dispatch).toHaveBeenCalledTimes(2);
 });

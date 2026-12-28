@@ -163,7 +163,7 @@ describe('Kinde training history: owner-scoped presentation and deletion', () =>
         fireEvent.click(screen.getByRole('button', { name: 'Opzioni' }));
         fireEvent.click(screen.getByRole('menuitem', { name: 'Elimina allenamento' }));
         await waitFor(() => expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(
-            "Errore durante l'eliminazione dell'allenamento.",
+            "L’eliminazione dell’allenamento non è confermata. Controlla prima di riprovare.",
         ));
         expect(realm.submit).toHaveBeenCalledTimes(1);
     });
@@ -216,7 +216,7 @@ describe('Kinde training history: owner-scoped presentation and deletion', () =>
             expect(alert()).not.toHaveBeenCalled();
             openHistoryWorkoutDraft.mockRejectedValueOnce(new Error('locked'));
             await edit();
-            expect(alert()).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Impossibile aprire la seduta'));
+            expect(alert()).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Non è stato possibile aprire l’allenamento'));
             expect(history()).not.toBeNull();
         });
 

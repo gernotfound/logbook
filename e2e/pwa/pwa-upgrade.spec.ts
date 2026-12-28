@@ -64,7 +64,7 @@ test('two real PWA builds wait, reject unsafe reload, then activate without losi
   // and install the real replacement. No synthetic waiting event is dispatched.
   upgradeServer.useNextBuild();
   await background.getByRole('button', { name: /Cerca aggiornamenti/ }).click();
-  await expect(background.getByRole('alertdialog')).toContainText('Nuova versione trovata');
+  await expect(background.getByRole('alertdialog')).toContainText('C’è una nuova versione');
   await background.getByRole('alertdialog').getByRole('button', { name: 'OK', exact: true }).click();
   await expect(page.getByText('Nuova versione disponibile', { exact: true })).toBeVisible();
   await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.waiting?.state === 'installed');

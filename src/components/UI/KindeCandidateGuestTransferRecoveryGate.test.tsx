@@ -69,7 +69,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         await candidateDialog();
         confirmAdultForRegistration();
         fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
-        expect(await screen.findByText(/Completa o verifica queste operazioni/)).toBeTruthy();
+        expect(await screen.findByText(/Hai un allenamento o una bozza ancora aperti/)).toBeTruthy();
         expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
     });
@@ -81,7 +81,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         expect(recoverKindeGuestTransferTabExplicitly).not.toHaveBeenCalled();
         expect(inspectKindeGuestTransferOAuthReturn).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', {
-            name: 'Riprendi la registrazione verificando Kinde',
+            name: 'Riprendi la registrazione',
         }));
         await waitFor(() => expect(recoverKindeGuestTransferTabExplicitly).toHaveBeenCalledTimes(1));
         expect(await screen.findByRole('region', { name: 'Consenso iniziale' })).toBeTruthy();
@@ -97,10 +97,10 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         mount();
         await candidateDialog();
         fireEvent.click(screen.getByRole('button', {
-            name: 'Riprendi la registrazione verificando Kinde',
+            name: 'Riprendi la registrazione',
         }));
-        expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'Annulla in sicurezza il tentativo di un’altra scheda' })).toBeTruthy();
+        expect(await screen.findByText(/Operazione non riuscita/)).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Annulla la registrazione' })).toBeTruthy();
         expect(screen.queryByRole('region', { name: 'Consenso iniziale' })).toBeNull();
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
     });
@@ -111,7 +111,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         await candidateDialog();
         expect(retryOriginalKindeGuestRegistrationOAuth).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', {
-            name: 'Riprova Kinde con la registrazione originale',
+            name: 'Ripeti l’accesso e riprendi',
         }));
         await waitFor(() => {
             expect(retryOriginalKindeGuestRegistrationOAuth).toHaveBeenCalledTimes(1);
@@ -132,11 +132,11 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         mount();
         await candidateDialog();
         fireEvent.click(screen.getByRole('button', {
-            name: 'Riprova Kinde con la registrazione originale',
+            name: 'Ripeti l’accesso e riprendi',
         }));
-        expect(await screen.findByText(/Non è stato possibile creare l’account. Puoi riprovare/)).toBeTruthy();
+        expect(await screen.findByText(/Non è stato possibile creare l’account. Il diario su questo dispositivo non è cambiato. Riprova./)).toBeTruthy();
         expect(screen.getByRole('button', {
-            name: 'Annulla in sicurezza il tentativo di un’altra scheda',
+            name: 'Annulla la registrazione',
         })).toBeTruthy();
         expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
     });
@@ -154,7 +154,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         await candidateDialog();
         expect(screen.queryByRole('button', { name: /Accedi al tuo account/ })).toBeNull();
         expect(screen.queryByRole('button', { name: /Crea account/ })).toBeNull();
-        expect(screen.getByText(/Se hai già un account, i progressi ospite non saranno importati automaticamente/)).toBeTruthy();
+        expect(screen.getByText(/uscendo, il diario di questo dispositivo viene eliminato/)).toBeTruthy();
         expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
         confirmAdultForRegistration();
         fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));

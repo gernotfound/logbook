@@ -58,14 +58,14 @@ describe('guest health consent withdrawal', () => {
         const logout = open();
         await confirm();
         expect(logout).not.toHaveBeenCalled();
-        expect(showAlert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Non è stato possibile verificare o registrare la revoca'));
+        expect(showAlert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('La revoca non è riuscita'));
         expect(button('Revoca il consenso e cancella i dati').disabled).toBe(false);
     });
 
     it('says that the data are blocked but still present when clearing fails', async () => {
         open(vi.fn(async () => { throw new Error('purge'); }));
         await confirm();
-        expect(showAlert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('la pulizia del dispositivo non è stata completata'));
+        expect(showAlert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('una parte dei dati è ancora su questo dispositivo'));
     });
 
     it('runs once even when the person presses twice', async () => {
@@ -83,10 +83,10 @@ describe('guest health consent withdrawal', () => {
 
 describe('manual update check', () => {
     it.each([
-        ['available', 'Nuova versione trovata'],
+        ['available', 'C’è una nuova versione'],
         ['current', 'TheLogBook è aggiornato'],
-        ['unavailable', 'Non è stato possibile verificare la versione'],
-        ['error', 'Errore durante il controllo'],
+        ['unavailable', 'Riprova quando c’è la rete'],
+        ['error', 'controllare gli aggiornamenti. Riprova.'],
     ])('reports %s', async (status, message) => {
         const check = vi.mocked(checkForAvailablePWAUpdate).mockReset();
         if (status === 'error') check.mockRejectedValue(new Error('offline'));

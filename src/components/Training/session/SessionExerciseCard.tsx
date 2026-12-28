@@ -138,7 +138,7 @@ const SessionExerciseCardInner: React.FC<SessionExerciseCardProps> = ({
                     exerciseInstanceId={exerciseInstanceId}
                     exIndex={exIndex}
                     onUpdateSet={onUpdateSet}
-                /> : <p role="alert">Serie cardio senza identificativo: dati di recupero non modificabili.</p>
+                /> : <p role="alert">Questi dati cardio sono incompleti e non si possono modificare.</p>
             ) : (
                 <>
                     {(exItem.sets || []).map((s, sIndex: number) => (

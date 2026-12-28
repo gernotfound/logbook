@@ -105,7 +105,7 @@ export function KindeRoutineEditor({ draft, library, isCurrent, onClose, onSave 
                 onCancel={() => { void discard(); }}
                 onSave={() => { void save(); }}
             />
-            {failed && <p role="alert">Salvataggio non riuscito. La bozza è conservata: chiudi e riapri la scheda.</p>}
+            {failed && <p role="alert">Il salvataggio online non è confermato. Quello che hai scritto è in una bozza su questo dispositivo: chiudi e riapri la scheda.</p>}
         </section>
     );
 }

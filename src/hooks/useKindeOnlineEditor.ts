@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { useKindeCandidateFitnessLifecycle } from '../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { useDialogStore } from '../store/useDialogStore';
+import { DRAFT_NOT_DELETED } from '../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type Snapshot = Extract<Realm['state'], { phase: 'ready' }>['snapshot'];
@@ -79,7 +80,7 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
             entry.draft.discard();
             reopen();
             return true;
-        } catch { if (entry.isCurrent()) await showAlert('Impossibile eliminare la bozza.'); return false; }
+        } catch { if (entry.isCurrent()) await showAlert(DRAFT_NOT_DELETED); return false; }
     };
     return { entry, closing, failed: !!snapshot && error === snapshot, reopen, save, discard };
 }

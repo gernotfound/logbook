@@ -18,14 +18,14 @@ Prima di continuare, leggi i documenti e conferma separatamente la maggiore età
 
 ### Informazioni presso la revoca del consenso
 
-- Ospite: Esportazione facoltativa prima della revoca; la revoca avvia la cancellazione dei dati ospite dal dispositivo.
-- Account: Esportazione facoltativa prima della revoca; quando comunicata al server, la revoca avvia la cancellazione dei dati fitness senza eliminare l'account.
+- Ospite: Il diario viene eliminato da questo dispositivo. Prima puoi salvarne una copia.
+- Account: Il diario e i tuoi dati online vengono eliminati. L’account resta. Prima puoi salvarne una copia.
 
 ### Informazioni presso l'esportazione
 
 - Account: Con un account, le funzioni del diario richiedono una connessione a Internet, salvo la sessione di allenamento. I dati confermati sono conservati in forma cifrata sul server. Non sono necessarie esportazioni periodiche per il normale utilizzo. Le modifiche non ancora confermate possono esistere soltanto sul dispositivo e non sono recuperabili se questo perde tutte le copie prima del salvataggio sul server.
-- Backup JSON: Il Backup JSON è facoltativo e consente di conservare una copia personale consultabile dei dati disponibili nella modalità in uso; non può essere ricaricato per ripristinare il diario. Verifica che il file contenga i dati che desideri conservare.
-- CSV: Crea file tabellari dai dati attualmente caricati su questo dispositivo. Il CSV è pensato per analisi in un foglio di calcolo e non sostituisce il Backup JSON.
+- Backup JSON: Il backup è una copia personale, facoltativa, dei dati salvati. Serve per consultarli: non può essere ricaricato nel diario.
+- CSV: Crea tabelle da aprire in un foglio di calcolo. Non contengono tutto: per una copia completa usa il Backup JSON.
 - Avvertenza: I file JSON/CSV esportati sono leggibili in chiaro e possono contenere dati relativi alla salute. Conservali in un luogo protetto.
 
 **Verifica aperta C-02:** verificare sul prodotto definitivo che questi testi corrispondano alla funzione offerta, distinguendo backup consultabile, esportazione per diritti e recupero; non fissare logiche tecniche in questo documento.

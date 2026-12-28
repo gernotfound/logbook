@@ -457,7 +457,7 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
                 expect(restored?.guestKindeHandoff?.intentId).toBe(saved.escrow.handoff.intentId);
                 expect(restored?.data.profile?.height).toBe('184');
                 await expect(commitDomainOperations('guest', { type: 'profile.patch', patch: { height: '185' } }, saved.guest))
-                    .rejects.toThrow('Trasferimento ospite in corso');
+                    .rejects.toThrow('stai creando un account');
                 expect(await get(guestKey)).toBe(saved.changed);
             } finally { grant.release(); }
             expect(localStorage.getItem('logbook_is_guest')).toBe('true');
@@ -513,7 +513,7 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
                 const restored = await readLocal('guest');
                 expect(restored?.data.profile?.height).toBe('184');
                 await expect(commitDomainOperations('guest', { type: 'profile.patch', patch: { height: '185' } }, saved.guest))
-                    .rejects.toThrow('Trasferimento ospite in corso');
+                    .rejects.toThrow('stai creando un account');
             } finally { grant.release(); }
             expect(f.count('online_sync_receipts', uid)).toBe(receipts);
         } finally { f.close(); }

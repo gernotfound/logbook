@@ -218,7 +218,7 @@ export function KindeCandidateGuestImportProgressGate({
         if (action === 'resume' || action === 'restart') setReconciliationRequired(false);
         setInterrupted(false);
         setRestartOffer(null);
-        setStep('Verifica dell’account e delle copie cifrate…');
+        setStep('Verifica dell’account e dei dati…');
         void (async () => {
             if (!current()) throw new Error('Sessione cambiata.');
             if (action === 'guest-recovery') {
@@ -230,7 +230,7 @@ export function KindeCandidateGuestImportProgressGate({
             }
             const { runKindeOnlineGuestImport } = await import('../../lib/auth/kindeOnlineFitnessReadiness');
             if (!current()) throw new Error('Sessione cambiata.');
-            setStep('Trasferimento protetto dei dati e verifica del salvataggio…');
+            setStep('Trasferimento dei dati e verifica del salvataggio…');
             const result = await runKindeOnlineGuestImport({ expected: pinned, stillCurrent: current,
                 ...(action === 'restart' && restartOffer ? { restart: restartOffer.witness } : {}) });
             if (!current()) return;
@@ -278,10 +278,10 @@ export function KindeCandidateGuestImportProgressGate({
     }, [presence, busy, failed, restartOffer, transferCompleted, interrupted, run]);
 
     if (guestReloadRequired) {
-        return <section aria-label="Ripresa della copia ospite">
-            <p role="status">Ricarica la scheda per consultare la copia ospite in sola lettura.</p>
+        return <section aria-label="Diario senza account">
+            <p role="status">Ricarica la pagina per rileggere il diario. Per ora non potrai modificarlo.</p>
             <button type="button" className="btn btn-primary" onClick={reloadDocument}>
-                Ricarica nella modalità ospite
+                Ricarica e apri il diario
             </button>
         </section>;
     }
@@ -295,24 +295,24 @@ export function KindeCandidateGuestImportProgressGate({
     if (presence === 'absent' || presence === 'account-import-complete'
         || presence === 'account-no-import-required') return <>{children}</>;
     if (presence === 'checking' && ordinaryEntry) return <KindeDiaryLoading />;
-    return <section aria-label="Recupero trasferimento ospite" aria-busy={busy}>
+    return <section aria-label="Trasferimento del diario" aria-busy={busy}>
         <h3>Trasferisci i tuoi progressi</h3>
-        <p>Il diario ospite resta sul dispositivo finché il trasferimento non è confermato e verificato.</p>
-        {presence === 'checking' && <p role="status">Controllo delle copie cifrate…</p>}
-        {presence === 'unreadable' && <p role="alert">Non posso verificare lo stato
-            del trasferimento: l’archivio account resta bloccato.</p>}
+        <p>Il diario resta su questo dispositivo finché il trasferimento non è confermato.</p>
+        {presence === 'checking' && <p role="status">Controllo dei dati…</p>}
+        {presence === 'unreadable' && <p role="alert">Non è possibile verificare se il diario è
+            stato trasferito, quindi quello dell’account resta chiuso. Ricarica la pagina e non
+            cancellare i dati del browser.</p>}
         {presence === 'guest-source-changed' && <>
-            <p role="alert">La copia ospite è cambiata dopo la registrazione. Puoi consultarla in sola lettura dopo la verifica.</p>
+            <p role="alert">Il diario su questo dispositivo è cambiato dopo la registrazione e non può essere trasferito. Puoi riaprirlo per leggerlo.</p>
             {busy && <p role="status">{step}</p>}
-            {failed && <p role="alert">Impossibile verificare la copia ospite. Le copie cifrate sono conservate.</p>}
+            {failed && <p role="alert">Non è stato possibile riaprire il diario. Non è stato cancellato: riprova.</p>}
             <button type="button" className="btn btn-primary" disabled={busy} onClick={() => run('guest-recovery')}>
-                Verifica la copia ospite in sola lettura
+                Riapri il diario senza account (sola lettura)
             </button>
         </>}
         {presence === 'guest-handoff-unresolved' && <p role="alert">
-            La preparazione ospite è ancora in sospeso, ma la copia cifrata account
-            non è presente. Nessun dato viene considerato trasferito: recupera
-            o annulla il tentativo originale dalla modalità ospite prima di procedere.
+            Il diario non è stato trasferito. Torna al diario senza account e riprendi o annulla
+            la registrazione.
         </p>}
         {presence === 'guest-archive-unresolved' && <p role="alert">
             Sul dispositivo esiste ancora un archivio ospite, ma non è possibile
@@ -321,23 +321,23 @@ export function KindeCandidateGuestImportProgressGate({
             usare gli editor dell’account.
         </p>}
         {presence === 'escrow-present' && <>
-            <p role="status">Il trasferimento non è ancora completato. Puoi riprenderlo senza perdere la copia originale.</p>
+            <p role="status">Il trasferimento non è ancora completo. Il diario è ancora su questo dispositivo.</p>
             {busy && <p role="status" aria-live="polite">{step}</p>}
-            {failed && <p role="alert">Operazione non confermata. I dati e le ricevute
-                già salvati sono conservati. Puoi tentare una nuova verifica esplicita.</p>}
+            {failed && <p role="alert">Il trasferimento non è confermato. Il diario è ancora su
+                questo dispositivo: riprova.</p>}
             {reconciliationRequired && (
                 <p role="alert">È necessaria una riconciliazione o una verifica ulteriore.
                     Nessuna conclusione o pulizia dei dati è autorizzata.</p>
             )}
             {canInspectOnlineGuest && (
                 <button type="button" className="btn" disabled={busy} onClick={() => run('guest-recovery')}>
-                    Verifica la copia ospite in sola lettura
+                    Riapri il diario senza account (sola lettura)
                 </button>
             )}
             {restartOffer?.generation === view.generation && <>
-                <p role="status">Il tentativo precedente non è stato salvato nell’account. La copia ospite è intatta e il server non contiene ancora i dati. Puoi confermare un nuovo trasferimento con questa sessione.</p>
+                <p role="status">Il primo trasferimento non è riuscito e nell’account non c’è ancora nulla. Il diario è intatto su questo dispositivo: puoi trasferirlo di nuovo.</p>
                 <button type="button" className="btn btn-primary" disabled={busy}
-                    onClick={() => run('restart')}>Conferma nuovo trasferimento</button>
+                    onClick={() => run('restart')}>Trasferisci di nuovo</button>
             </>}
             {(interrupted || failed || reconciliationRequired)
                 && (!restartOffer || restartOffer.generation !== view.generation) && (
@@ -346,7 +346,7 @@ export function KindeCandidateGuestImportProgressGate({
             )}
         </>}
         <details>
-            <summary className="disclosure-summary">Gestione account e recupero</summary>
+            <summary className="disclosure-summary">Gestione dell’account</summary>
             {management}
         </details>
     </section>;

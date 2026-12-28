@@ -44,8 +44,8 @@ export function KindeCandidateExercises({ realm }: { realm: ReturnType<typeof us
             setEditing({ draft, isCurrent: witness.isCurrent });
         } catch {
             if (witness.isCurrent()) await showAlert(id === undefined
-                ? 'Impossibile aprire la bozza dell’esercizio. Le copie sul dispositivo sono conservate.'
-                : 'Impossibile aprire l’esercizio. Usa «Crea» per verificare la bozza in corso.');
+                ? 'Non è stato possibile aprire la bozza dell’esercizio. È ancora su questo dispositivo: riprova.'
+                : 'Non è stato possibile aprire l’esercizio. Potresti avere già una bozza: premi «Crea» per ritrovarla.');
         } finally {
             openingRef.current = false;
             setOpening(false);
@@ -59,7 +59,7 @@ export function KindeCandidateExercises({ realm }: { realm: ReturnType<typeof us
         try {
             await realm.submit(buildExerciseDuplicateOperation(exercise, library, generateId('ex')));
         } catch {
-            if (witness.isCurrent()) await showAlert('Impossibile duplicare l’esercizio.');
+            if (witness.isCurrent()) await showAlert('Non è certo che l’esercizio sia stato duplicato. Controlla prima di riprovare.');
         }
     };
 
@@ -74,7 +74,7 @@ export function KindeCandidateExercises({ realm }: { realm: ReturnType<typeof us
                 : `Eliminare questo esercizio dall’archivio e dalle ${count} schede che lo usano?`;
         if (!(await showConfirm(message)) || !witness.isCurrent()) return;
         try { await realm.submit({ type: 'exercise.delete', id, expectedRoutineIds }); }
-        catch { if (witness.isCurrent()) await showAlert('Impossibile eliminare l’esercizio.'); }
+        catch { if (witness.isCurrent()) await showAlert('L’eliminazione dell’esercizio non è confermata. Controlla prima di riprovare.'); }
     };
 
     return (

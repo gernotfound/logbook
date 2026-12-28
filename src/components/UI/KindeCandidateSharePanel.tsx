@@ -91,7 +91,7 @@ export function KindeCandidateSharePanel({ realm, busy }: { realm: Realm; busy: 
         <section aria-label="Condividi con altri atleti">
             <h2><Share2 size={20} aria-hidden="true" /> Condividi con altri atleti</h2>
             <p className="settings-help">Scegli quali Esercizi, Schede e Pianificazioni includere nel file da condividere.
-                Le dipendenze necessarie sono incluse automaticamente; lo storico personale e i dati nutrizionali non vengono esportati.</p>
+                Gli esercizi e le schede collegati vengono aggiunti da soli; lo storico personale e i dati nutrizionali non vengono esportati.</p>
             <ExportSelector title="Esercizi (Libreria)" items={library} selection={librarySelection} onChange={select(setLibrarySelection)} />
             <ExportSelector title="Schede (Routines)" items={routines} selection={routineSelection} onChange={select(setRoutineSelection)} />
             <ExportSelector title="Pianificazioni (Cicli)" items={cycles} selection={cycleSelection} onChange={select(setCycleSelection)} />
@@ -109,7 +109,7 @@ export function KindeCandidateSharePanel({ realm, busy }: { realm: Realm; busy: 
                     <button type="button" className="btn" onClick={discard}>Scarta il file temporaneo</button>
                 </div>
             )}
-            {failed && <p role="alert">Esportazione non disponibile o sessione cambiata. Nessun dato è stato modificato.</p>}
+            {failed && <p role="alert">Il file non è stato creato. I tuoi dati non sono cambiati. Riprova.</p>}
         </section>
     );
 }

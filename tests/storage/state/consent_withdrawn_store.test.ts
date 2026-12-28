@@ -53,7 +53,7 @@ describe('ARCH-02: createSyncSlice', () => {
         expect(result.status).toBe('local-pending');
         
         const state = useAppStore.getState();
-        expect(state.saveError).toBe('Salvataggio in attesa: verifica il consenso ai dati sulla salute.');
+        expect(state.saveError).toBe('La modifica non è ancora confermata: non è stato possibile verificare il consenso ai dati sulla salute. Riapri TheLogBook.');
     });
     
 });

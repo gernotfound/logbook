@@ -160,7 +160,7 @@ export async function selectKindeAccountSubTab(page: Page, section: Exclude<Kind
 }
 
 export async function openKindeAccountArchive(page: Page, section: KindeAccountSection = 'training', subTab?: string) {
-    const manualOpen = page.getByRole('button', { name: 'Apri archivio account' });
+    const manualOpen = page.getByRole('button', { name: 'Apri il diario', exact: true });
     const navigation = page.getByRole('navigation', { name: 'Navigazione principale' });
     // Opening after a transfer now includes the full verified archive bootstrap.
     // Previously two separate clicks each had Playwright's action deadline.
@@ -175,7 +175,7 @@ export async function closeKindeAccountArchive(page: Page) {
     // No control closes an open diary: a returning connection does, and this
     // entry point waits for an explicit opening instead of reopening it.
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
-    await expect(page.getByRole('button', { name: 'Apri archivio account' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Apri il diario', exact: true })).toBeVisible();
 }
 
 export async function readKindeSealedArchive(page: Page, owner = 'user:k_' + 'T'.repeat(43)): Promise<unknown> {

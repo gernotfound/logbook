@@ -10,7 +10,7 @@ test('records a trusted candidate interaction once per session across identity r
         });
         await first.bringToFront();
         await mountKindePlanning(first);
-        const ready = first.getByRole('button', { name: 'Apri archivio account' });
+        const ready = first.getByRole('button', { name: 'Apri il diario', exact: true });
         const heading = first.getByRole('heading', { name: 'Il tuo account', level: 2 });
         await expect(ready).toBeVisible();
 

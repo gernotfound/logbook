@@ -99,7 +99,7 @@ describe('useTrainingHistory deleteWorkout', () => {
                 });
                 expect(useAppStore.getState().userData).toEqual(before);
                 expect(useAppStore.getState().localWorkout?.id).toBe('w-to-delete');
-                expect(showAlert).toHaveBeenCalledWith("Errore durante l'eliminazione dell'allenamento.");
+                expect(showAlert).toHaveBeenCalledWith('Allenamento non eliminato. Riprova.');
                 expect(consoleError).toHaveBeenCalledWith(
                     'Eliminazione storico non completata:',
                     expect.any(Error),

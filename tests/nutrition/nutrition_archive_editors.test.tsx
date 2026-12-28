@@ -78,8 +78,8 @@ describe('food archive', () => {
     });
 
     const actions = [
-        ["Errore durante il salvataggio dell'alimento.", 'handleSaveFood'], ['Errore durante la duplicazione.', 'handleDuplicateFood'],
-        ["Errore durante l'eliminazione dell'alimento.", 'handleDeleteFood'], ["Errore durante l'aggiunta dell'alimento.", 'handleQuickAddToMeal'],
+        ["Il salvataggio dell’alimento non è confermato. Controlla il dato prima di riprovare.", 'handleSaveFood'], ['Non è certo che l’alimento sia stato duplicato. Controlla prima di riprovare.', 'handleDuplicateFood'],
+        ["L’eliminazione dell’alimento non è confermata. Controlla prima di riprovare.", 'handleDeleteFood'], ["Il salvataggio dell’alimento non è confermato. Controlla il dato prima di riprovare.", 'handleQuickAddToMeal'],
     ] as const;
     it.each(actions)('"%s" is shown to the person who acted, not to the next one', async (message, action) => {
         const archive = mount();
@@ -162,11 +162,11 @@ describe('supplements', () => {
     });
 
     const actions = [
-        ["Errore durante il salvataggio dell'integratore.", (editor: ReturnType<typeof mount>) => editor.current.save()],
-        ['Errore durante la duplicazione.', (editor: ReturnType<typeof mount>) => editor.current.duplicate(creatine)],
-        ["Errore durante l'eliminazione dell'integratore.", (editor: ReturnType<typeof mount>) => editor.current.removeSupplement('cr')],
-        ["Errore durante l'aggiunta dell'assunzione.", (editor: ReturnType<typeof mount>) => editor.current.recordIntake(creatine)],
-        ["Errore durante la rimozione dell'assunzione.", (editor: ReturnType<typeof mount>) => editor.current.removeIntake('i')],
+        ["Il salvataggio dell’integratore non è confermato. Controlla il dato prima di riprovare.", (editor: ReturnType<typeof mount>) => editor.current.save()],
+        ['Non è certo che l’integratore sia stato duplicato. Controlla prima di riprovare.', (editor: ReturnType<typeof mount>) => editor.current.duplicate(creatine)],
+        ["L’eliminazione dell’integratore non è confermata. Controlla prima di riprovare.", (editor: ReturnType<typeof mount>) => editor.current.removeSupplement('cr')],
+        ["Il salvataggio dell’assunzione non è confermato. Controlla il dato prima di riprovare.", (editor: ReturnType<typeof mount>) => editor.current.recordIntake(creatine)],
+        ["L’eliminazione dell’assunzione non è confermata. Controlla prima di riprovare.", (editor: ReturnType<typeof mount>) => editor.current.removeIntake('i')],
     ] as const;
     it.each(actions)('"%s" is shown to the person who acted, not to the next one', async (message, action) => {
         const editor = mount();

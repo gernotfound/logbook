@@ -20,7 +20,7 @@ describe('storage diagnostics presentation', () => {
     }));
 
     expect(screen.queryByText('Caricamento...')).toBeNull();
-    expect(screen.getByText('Persistente (rischio ridotto)')).toBeDefined();
+    expect(screen.getByText('Protetta: il browser non cancella i dati per fare spazio')).toBeDefined();
     expect(screen.getByText('1.00 MB / 4.00 MB')).toBeDefined();
   });
 
@@ -29,10 +29,10 @@ describe('storage diagnostics presentation', () => {
     render(<StorageDiagnostics />);
 
     act(() => setStorageDiagnosticData({ supported: false, persistent: false }));
-    expect(screen.getByText(/Persistenza non supportata/)).toBeDefined();
+    expect(screen.getByText(/Questo browser non dice se/)).toBeDefined();
 
     act(() => setStorageDiagnosticData({ supported: true, persistent: false }));
-    expect(screen.queryByText(/Persistenza non supportata/)).toBeNull();
-    expect(screen.getByText('Best effort (dati rimovibili)')).toBeDefined();
+    expect(screen.queryByText(/Questo browser non dice se/)).toBeNull();
+    expect(screen.getByText('Non protetta: se manca spazio, il browser può cancellare i dati')).toBeDefined();
   });
 });

@@ -2,6 +2,7 @@ import { isReloadSessionCurrent, prepareForReload, prepareForRequiredUpdateReloa
 import { isCurrentSession } from './session';
 import { KindeCandidateReloadUnsettledError } from './kindeCandidateReloadFence';
 import { checkForWaitingServiceWorker } from '../pwaUpdate';
+import { UserMessageError, UPDATE_NEEDS_NETWORK } from '../userMessage';
 
 const REQUIRED_UPDATE_SW_TIMEOUT_MS = 3000;
 
@@ -96,7 +97,7 @@ export async function requiredUpdateHardReload(reload: () => void = () => window
         throw new Error('Sessione cambiata. Ripeti l’aggiornamento.');
     }
     if (typeof navigator !== 'undefined' && navigator.onLine === false && !replacementActivated) {
-        throw new Error('Aggiornamento non disponibile offline: nessun Service Worker sostitutivo attivo. Riprova online.');
+        throw new UserMessageError(UPDATE_NEEDS_NETWORK);
     }
     // An asynchronous SW update can outlive a failed local write or a newer
     // workout snapshot; repeat the synchronous safety barrier just before navigation.

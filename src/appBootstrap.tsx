@@ -22,7 +22,7 @@ import {
 import { markTabSnapshotClean } from './lib/sync/tabSnapshotCausality';
 import { isUpdateRequiredError } from './lib/schemaEvolution';
 
-const STORAGE_UNAVAILABLE_MESSAGE = 'Archivio del dispositivo non disponibile. TheLogBook non può determinare in sicurezza a chi appartengono i dati locali. Riapri l’app o riprova dopo aver riabilitato lo storage del browser.';
+const STORAGE_UNAVAILABLE_MESSAGE = 'TheLogBook non riesce a leggere i dati salvati su questo dispositivo. Non cancellare i dati del browser. Controlla che il browser permetta ai siti di salvare dati, poi riapri l’app.';
 
 export function renderStorageUnavailable(rootElement: HTMLElement | null): void {
   useAppStore.setState({
@@ -49,7 +49,7 @@ export function renderStorageUnavailable(rootElement: HTMLElement | null): void 
         }}
       >
         <div style={{ maxWidth: '480px', textAlign: 'center' }}>
-          <h1 style={{ marginBottom: '12px' }}>Archivio non disponibile</h1>
+          <h1 style={{ marginBottom: '12px' }}>I dati su questo dispositivo non si aprono</h1>
           <p style={{ lineHeight: 1.5 }}>{STORAGE_UNAVAILABLE_MESSAGE}</p>
           <button
             type="button"

@@ -36,7 +36,7 @@ describe('runtime update-required compatibility signal', () => {
 
             expect(useAppStore.getState().compatibilityStatus).toBe('ok');
             expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
-            expect(useAppStore.getState().saveError).toContain('ricaricamento è bloccato');
+            expect(useAppStore.getState().saveError).toContain('Aggiornamento fermato');
         } finally {
             unregister();
         }

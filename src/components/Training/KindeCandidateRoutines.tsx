@@ -40,8 +40,8 @@ export function KindeCandidateRoutines({ realm }: { realm: Realm }) {
             setEditing({ draft, isCurrent: witness.isCurrent });
         } catch {
             if (witness.isCurrent()) await showAlert(routineId === undefined
-                ? 'Impossibile aprire la bozza della scheda. Le copie sul dispositivo sono conservate.'
-                : 'Impossibile aprire la scheda. Usa «Crea» per verificare la bozza in corso.');
+                ? 'Non è stato possibile aprire la bozza della scheda. È ancora su questo dispositivo: riprova.'
+                : 'Non è stato possibile aprire la scheda. Potresti avere già una bozza: premi «Crea» per ritrovarla.');
         } finally {
             operationInFlight.current = false;
             setOpening(false);
@@ -64,7 +64,7 @@ export function KindeCandidateRoutines({ realm }: { realm: Realm }) {
             await realm.submit(operation);
             // Receipt/pending status belongs to the realm, never this callback.
         } catch {
-            if (witness.isCurrent()) await showAlert('Impossibile duplicare la scheda.');
+            if (witness.isCurrent()) await showAlert('Non è certo che la scheda sia stata duplicata. Controlla prima di riprovare.');
         } finally {
             operationInFlight.current = false;
         }
@@ -83,7 +83,7 @@ export function KindeCandidateRoutines({ realm }: { realm: Realm }) {
             if (!confirmed || !witness.isCurrent()) return;
             await realm.submit({ type: 'routine.delete', id });
         } catch {
-            if (witness.isCurrent()) await showAlert('Impossibile eliminare la scheda.');
+            if (witness.isCurrent()) await showAlert('L’eliminazione della scheda non è confermata. Controlla prima di riprovare.');
         } finally {
             operationInFlight.current = false;
         }

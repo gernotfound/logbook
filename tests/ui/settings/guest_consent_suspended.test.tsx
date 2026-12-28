@@ -37,12 +37,13 @@ describe('guest archive suspended after the consent was withdrawn', () => {
         await press('Esci dalla modalità locale');
         expect(logout).toHaveBeenCalledExactlyOnceWith({ mode: 'normal' });
         expect(showConfirm).not.toHaveBeenCalled();
-        expect(showAlert).toHaveBeenCalledExactlyOnceWith('Uscita bloccata.');
+        expect(showAlert).toHaveBeenCalledExactlyOnceWith(
+            'L’uscita non è riuscita e i dati non sono stati cancellati. Riapri TheLogBook e riprova.');
     });
 
     it('does not offer a deletion when the consent cannot be verified', () => {
         show('error');
-        expect(screen.getByRole('alert').textContent).toContain('non è verificabile');
+        expect(screen.getByRole('alert').textContent).toContain('Non è possibile leggere il consenso');
         expect(screen.queryByRole('button', { name: 'Elimina dati di questo dispositivo' })).toBeNull();
         expect(screen.getByRole('button', { name: 'Prepara backup JSON' })).toBeDefined();
     });
@@ -51,7 +52,7 @@ describe('guest archive suspended after the consent was withdrawn', () => {
         show('withdrawn');
         vi.mocked(reloadSuspendedConsent).mockRejectedValueOnce(new Error('Archivio occupato.'));
         await press('Ricarica pagina');
-        expect(screen.getByRole('alert').textContent).toBe('Archivio occupato.');
+        expect(screen.getByRole('alert').textContent).toMatch(/^La pagina non è stata ricaricata/);
         await press('Ricarica pagina');
         expect(screen.queryByRole('alert')).toBeNull();
         expect(reloadSuspendedConsent).toHaveBeenCalledTimes(2);

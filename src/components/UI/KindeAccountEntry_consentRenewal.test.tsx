@@ -37,13 +37,13 @@ describe('public fitness consent revocation page', () => {
         fireEvent.click(screen.getByRole('checkbox', { name: /Confermo di voler revocare il consenso/ }));
         fireEvent.click(screen.getByRole('button', { name: 'Revoca consenso e avvia cancellazione' }));
         await waitFor(() => expect(withdrawKindeCandidateHealthConsent).toHaveBeenCalledOnce());
-        await screen.findByText(/funzioni fitness sono sospese/);
-        expect(screen.getByText(/Il consenso sanitario è revocato/)).toBeDefined();
+        await screen.findByText(/Il diario è chiuso/);
+        expect(screen.getByText(/Il consenso è revocato/)).toBeDefined();
         expect(screen.queryByText(/Revoca in verifica/)).toBeNull();
         expect(screen.queryByText(/risposta può essere andata persa/)).toBeNull();
         expect(screen.queryAllByRole('alert')).toEqual([]);
         fireEvent.click(screen.getByRole('button', { name: 'Ridai il consenso sanitario' }));
-        expect(screen.getByText(/quando la cancellazione dei dati sanitari è completata/)).toBeDefined();
+        expect(screen.getByText(/quando l’eliminazione dei dati sanitari è completa/)).toBeDefined();
         expect(screen.queryByRole('region', { name: 'Nuovo consenso sanitario' })).toBeNull();
         expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
     });
@@ -59,9 +59,9 @@ describe('public fitness consent revocation page', () => {
             status: 'withdrawn',
         });
         render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled />);
-        await screen.findByText(/funzioni fitness sono sospese/);
+        await screen.findByText(/Il diario è chiuso/);
         expect(screen.queryByRole('region', { name: 'Nuovo consenso sanitario' })).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Verifica dati cloud ancora disponibili' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Cerca i dati online ancora disponibili' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Ridai il consenso sanitario' }));
         expect(screen.getByRole('region', { name: 'Nuovo consenso sanitario' })).toBeDefined();
         expect(screen.getByRole('button', { name: 'Conferma consenso' })).toBeDefined();

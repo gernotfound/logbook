@@ -125,7 +125,7 @@ export function useWorkoutSession() {
             if (!result.ok && result.status !== 'local-pending') throw result.error instanceof Error ? result.error : new Error('Nota non salvata');
             return true;
         } catch {
-            void showAlert("Errore durante il salvataggio della nota.");
+            void showAlert('Nota non salvata. Riprova prima di chiudere.');
             return false;
         }
     }, [dispatchDomainOperation, showAlert]);

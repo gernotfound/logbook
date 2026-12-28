@@ -27,9 +27,9 @@ export function validateWorkoutRatings(mood: unknown, pump?: unknown, fatigue?: 
         pump: p.val,
         fatigue: f.val,
         errors: {
-            mood: m.invalid ? `Voto umore deve essere un valore valido da 1 a 5` : null,
-            pump: p.invalid ? `Voto pump deve essere un valore valido da 1 a 5` : null,
-            fatigue: f.invalid ? `Voto stanchezza deve essere un valore valido da 1 a 5` : null
+            mood: m.invalid ? 'Il voto dell’umore deve andare da 1 a 5' : null,
+            pump: p.invalid ? 'Il voto del pump deve andare da 1 a 5' : null,
+            fatigue: f.invalid ? 'Il voto della stanchezza deve andare da 1 a 5' : null
         }
     };
 }

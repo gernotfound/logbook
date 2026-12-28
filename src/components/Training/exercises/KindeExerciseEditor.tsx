@@ -109,7 +109,7 @@ export function KindeExerciseEditor({ draft, library, isCurrent, onClose, onSave
                 onCancel={() => { void discard(); }}
                 onSave={save}
             />
-            {failed && <p role="alert">Salvataggio non riuscito. La bozza è conservata: chiudi e riapri l’esercizio.</p>}
+            {failed && <p role="alert">Il salvataggio online non è confermato. Quello che hai scritto è in una bozza su questo dispositivo: chiudi e riapri l’esercizio.</p>}
         </section>
     );
 }

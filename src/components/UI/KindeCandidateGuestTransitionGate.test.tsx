@@ -68,7 +68,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         await candidateDialog();
         expect(screen.queryByRole('button', { name: 'Crea un account' })).toBeNull();
         // Whoever already has an account learns that the code is not for them.
-        expect(screen.getByText(/Per accedere, senza codice invito/)).toBeTruthy();
+        expect(screen.getByText(/Qui puoi solo creare un account nuovo/)).toBeTruthy();
         fireEvent.change(screen.getByLabelText('Codice invito'), { target: { value: 'ABCD-EFGH-JKMN' } });
         fireEvent.click(screen.getByRole('button', { name: 'Continua' }));
         expect(await screen.findByRole('button', { name: 'Crea un account' })).toBeTruthy();
@@ -125,9 +125,9 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
             expect(selectKindeGuestAccountModeCandidate).toHaveBeenCalledTimes(1);
             expect(reload).toHaveBeenCalledTimes(1);
         });
-        expect(screen.getByText(/Le copie sono conservate/)).toBeTruthy();
-        expect(screen.queryByRole('button', { name: /Annulla in sicurezza/ })).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Torna alla modalità locale' })).toBeNull();
+        expect(screen.getByText(/Manca un passo/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Annulla la registrazione/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Torna al diario' })).toBeNull();
         await act(async () => { window.dispatchEvent(new Event('storage')); });
         expect(screen.getByRole('button', { name: 'Ricarica per continuare nell’account' })).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Ricarica per continuare nell’account' }));
@@ -155,8 +155,8 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         mount(ISSUER, vi.fn(), reload);
         await candidateDialog();
                                 fireEvent.click(await screen.findByRole('button', { name: 'Passa all’account e porta con te i tuoi dati' }));
-        expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'Torna alla modalità locale' })).toBeTruthy();
+        expect(await screen.findByText(/Operazione non riuscita/)).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Torna al diario' })).toBeTruthy();
         expect(reload).not.toHaveBeenCalled();
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
     });

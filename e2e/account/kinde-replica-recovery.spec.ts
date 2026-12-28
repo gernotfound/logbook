@@ -12,13 +12,13 @@ test('verifies first Kinde consent, interrupted encrypted journal, exact D1 rece
         await mountKindePlanning(first);
         const confirmConsent = first.getByRole('button', { name: 'Conferma consenso' });
         await expect(confirmConsent).toBeDisabled();
-        await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
+        await expect(first.getByRole('button', { name: 'Apri il diario', exact: true })).toHaveCount(0);
         await first.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
         await first.getByRole('checkbox', { name: /accetto i Termini e Condizioni/ }).check();
         await expect(confirmConsent).toBeDisabled();
         await first.getByRole('checkbox', { name: /Acconsento esplicitamente/ }).check();
         await confirmConsent.click();
-        await expect(first.getByRole('button', { name: 'Apri archivio account' })).toBeVisible();
+        await expect(first.getByRole('button', { name: 'Apri il diario', exact: true })).toBeVisible();
         expect(receipts()).toBe(0);
         await loadKindeReplica(first);
         await loadKindeReplica(second);
@@ -77,8 +77,8 @@ test('verifies first Kinde consent, interrupted encrypted journal, exact D1 rece
         expect(await response.json()).toEqual({
             status: 'withdrawn', revision: 1, fenceEpoch: 1, deletionStatus: 'pending',
         });
-        await expect(second.getByText(/Le funzioni fitness sono sospese/)).toBeVisible();
-        await expect(second.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
+        await expect(second.getByText(/Il diario è chiuso/)).toBeVisible();
+        await expect(second.getByRole('button', { name: 'Apri il diario', exact: true })).toHaveCount(0);
         expect(receipts()).toBe(1);
     }, { initialConsent: false, planningUi: true });
 });

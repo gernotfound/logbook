@@ -279,18 +279,18 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
     const appVisible = phase === 'ready' || showSettings;
     return (
         <section id={appVisible ? 'app-container' : undefined}
-            className={appVisible ? 'kinde-candidate-app' : undefined} aria-label="Archivio account cifrato">
+            className={appVisible ? 'kinde-candidate-app' : undefined} aria-label="Diario dell’account">
             {phase === 'closed' ? (
                 !showSettings && (startingAutomatically ? <KindeDiaryLoading /> : <div className="account-diary-entry">
                         {!failed && <p>Apri il diario per consultare i tuoi dati e registrare i progressi.</p>}
                         <button type="button" className="btn btn-primary" disabled={session.busy}
-                            onClick={failed ? retryDiary : openDiary}>{failed ? 'Riapri il diario' : 'Apri archivio account'}</button>
+                            onClick={failed ? retryDiary : openDiary}>{failed ? 'Riapri il diario' : 'Apri il diario'}</button>
                         <button type="button" className="btn" disabled={session.busy}
                             onClick={() => { setSettingsStartSection(null); setSettingsFromDiary(false); setSettingsOpen(true); }}>Apri impostazioni</button>
                 </div>)
             ) : (
                 <>
-                    {phase === 'opening' && !realm.state.saving && (autoOpenDiary ? <KindeDiaryLoading /> : <BrandLoadingScreen variant="content" label="Verifica dell’archivio in corso" />)}
+                    {phase === 'opening' && !realm.state.saving && (autoOpenDiary ? <KindeDiaryLoading /> : <BrandLoadingScreen variant="content" label="Apertura del diario" />)}
                     {phase === 'suspended' && (autoOpenDiary ? <KindeDiaryLoading /> : <button type="button" className="btn btn-primary"
                         disabled={session.busy} onClick={retryDiary}>Riapri il diario</button>)}
                     <KindeCandidateJournalStatus state={realm.state} onRetry={() => run(realm.recheck)} />
@@ -300,7 +300,7 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
                         <button type="button" className="btn" disabled={session.busy} onClick={() => {
                             setFailed(false);
                             closeDiary();
-                        }}>Torna alla gestione account</button>
+                        }}>Torna all’account</button>
                     )}
                     {phase === 'ready' && sectionMounted('home') && (
                         <div>
@@ -400,8 +400,8 @@ export function KindeCandidateFitnessPanel({ session, management, autoOpenDiary 
             {(failed || phase === 'unavailable') && (
                 <>
                     <p role="alert">{failed === 'rate-limited'
-                        ? 'Troppe richieste di verifica. Attendi prima di riprovare ad aprire il diario.'
-                        : 'Impossibile verificare l’archivio. Riprova dopo aver verificato la sessione.'}</p>
+                        ? 'Troppi tentativi ravvicinati. Attendi circa un minuto, poi premi «Riapri il diario».'
+                        : 'Non è stato possibile aprire il diario. Controlla la connessione e premi «Riapri il diario».'}</p>
                     <button type="button" className="btn" disabled={session.busy} onClick={() => {
                         closeDiary();
                         setSettingsStartSection('data');

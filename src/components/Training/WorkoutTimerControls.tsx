@@ -4,6 +4,7 @@ import { formatTimerMs, stoppedWorkoutTimer, type WorkoutTimerSnapshot } from '.
 import { ContextMenu } from '../UI/ContextMenu';
 import WorkoutMetronome from './WorkoutMetronome';
 import './metronome.css';
+import { TIMER_UNAVAILABLE } from '../../lib/userMessage';
 
 const TIMER_REPAINT_MS = 500;
 
@@ -111,7 +112,7 @@ export function WorkoutTimerControls({
                     </output>
                 </div>
                 {timerUnreadable && (
-                    <p role="alert" className="text-muted">Timer non disponibile finché lo storage del dispositivo non viene riletto correttamente.</p>
+                    <p role="alert" className="text-muted">{TIMER_UNAVAILABLE}</p>
                 )}
                 {timerConflict && !timerUnreadable && (
                     <p role="status" className="text-muted">Timer aggiornato da un'altra scheda. Ripeti l'azione per modificarlo.</p>

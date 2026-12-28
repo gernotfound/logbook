@@ -17,6 +17,7 @@ import { checkPublishedRelease, observePublishedRelease, PUBLISHED_RELEASE_OBSER
 import * as reloadBarrierModule from '../../../src/lib/sync/reloadBarrier';
 import { registerKindeCandidateReloadGuard } from '../../../src/lib/sync/kindeCandidateReloadFence';
 import { setupReloadPromptTest, teardownReloadPromptTest, mockSetNeedRefresh, mockUpdateServiceWorker } from './reloadPromptTestFixture';
+import { UPDATE_FAILED } from '../../../src/lib/userMessage';
 
 describe('PWA reload activation and data barriers', () => {
   beforeEach(setupReloadPromptTest);
@@ -88,7 +89,7 @@ describe('PWA reload activation and data barriers', () => {
       fireEvent.click(screen.getByRole('button', { name: /Aggiorna applicazione/i }));
     });
 
-    screen.getByText(/Archivio protetto non pronto.*dati locali sono conservati/i);
+    screen.getByText(UPDATE_FAILED);
     expect(pwaUpdateModule.applyPWAUpdate).not.toHaveBeenCalled();
     expect(mockUpdateServiceWorker).not.toHaveBeenCalled();
     expect(idbStore[storageKey]).toBe(preservedCiphertext);
@@ -104,7 +105,7 @@ describe('PWA reload activation and data barriers', () => {
     render(<ReloadPrompt />);
     act(() => { window.dispatchEvent(new Event('vite:preloadError', { cancelable: true })); });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
-    screen.getByText('Ultime modifiche non salvate');
+    screen.getByText(UPDATE_FAILED);
     screen.getByText('Aggiornamento richiesto per caricare questa schermata');
     expect(pwaUpdateModule.applyPWAUpdate).not.toHaveBeenCalled();
     expect(mockUpdateServiceWorker).not.toHaveBeenCalled();
@@ -259,7 +260,7 @@ describe('PWA reload activation and data barriers', () => {
     });
     expect(screen.getByRole('button', { name: 'Aggiorna applicazione' })).toHaveProperty('disabled', true);
     await act(async () => { fail(new Error('Release sostituita')); });
-    expect(screen.getByText('Release sostituita')).toBeTruthy();
+    expect(screen.getByText(UPDATE_FAILED)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Chiudi notifica' }));
     expect(screen.queryByText('Release sostituita')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Aggiorna applicazione' })).toBeNull();
@@ -282,7 +283,7 @@ describe('PWA reload activation and data barriers', () => {
         fireEvent.click(screen.getByRole('button', { name: /Aggiorna applicazione/i }));
       });
       expect(readback).toHaveBeenCalledOnce();
-      screen.getByText('Archivio Kinde non leggibile');
+      screen.getByText(UPDATE_FAILED);
       expect(pwaUpdateModule.applyPWAUpdate).not.toHaveBeenCalled();
     } finally { close(); }
   });
@@ -322,7 +323,7 @@ describe('PWA reload activation and data barriers', () => {
       expect(pwaUpdateModule.applyPWAUpdate).not.toHaveBeenCalled();
       await vi.waitFor(() => expect(pwaUpdateModule.applyPWAUpdate).toHaveBeenCalledOnce());
       expect(replacement).toHaveBeenCalledOnce();
-      expect(screen.queryByText(/in verifica|Realm chiuso|Sessione cambiata/i)).toBeNull();
+      expect(screen.queryByText(/sta controllando i tuoi dati|Realm chiuso|Sessione cambiata/i)).toBeNull();
     } finally {
       closeFirst();
       closeSecond();
@@ -341,9 +342,9 @@ describe('PWA reload activation and data barriers', () => {
       render(<ReloadPrompt />);
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
       await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
-      expect(screen.queryByText(/Archivio account in verifica/i)).toBeNull();
+      expect(screen.queryByText(/sta controllando i tuoi dati/i)).toBeNull();
       await act(async () => { await vi.advanceTimersByTimeAsync(6_000); });
-      screen.getByText(/Archivio account in verifica/i);
+      screen.getByText(/sta controllando i tuoi dati/i);
       expect(readback).not.toHaveBeenCalled();
       expect(pwaUpdateModule.applyPWAUpdate).not.toHaveBeenCalled();
     } finally { close(); }
@@ -383,7 +384,7 @@ describe('PWA reload activation and data barriers', () => {
     try {
       render(<ReloadPrompt reloadDocument={reloadDocument} />);
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
-      screen.getByText('Archivio Kinde non leggibile');
+      screen.getByText(UPDATE_FAILED);
       expect(reloadDocument).not.toHaveBeenCalled();
     } finally { close(); }
   });
@@ -407,7 +408,7 @@ describe('PWA reload activation and data barriers', () => {
     const calls = vi.mocked(pwaUpdateModule.applyPWAUpdate).mock.calls;
     expect(calls.map(call => call[3]?.expectedRelease)).toEqual([target, latest].slice(0, attempts));
     expect(reloadDocument).toHaveBeenCalledTimes(attempts - 1);
-    expect(screen.queryAllByText(/non è ancora installata/)).toHaveLength(2 - attempts);
+    expect(screen.queryAllByText(/non è ancora stata scaricata/)).toHaveLength(2 - attempts);
   });
 
   test('a diary opened during the network check is proved before the worker is activated', async () => {
@@ -422,7 +423,7 @@ describe('PWA reload activation and data barriers', () => {
     try {
       render(<ReloadPrompt />);
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
-      screen.getByText('Archivio Kinde non leggibile');
+      screen.getByText(UPDATE_FAILED);
       expect(pwaUpdateModule.applyPWAUpdate).not.toHaveBeenCalled();
     } finally { close(); }
   });
@@ -436,7 +437,7 @@ describe('PWA reload activation and data barriers', () => {
     });
     render(<ReloadPrompt />);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
-    screen.getByText('Bozza non salvata');
+    screen.getByText(UPDATE_FAILED);
     expect(pwaUpdateModule.applyPWAUpdate).not.toHaveBeenCalled();
   });
 
@@ -477,7 +478,7 @@ describe('PWA reload activation and data barriers', () => {
     });
     const progress = screen.getByRole('progressbar', { name: 'Avanzamento dell’aggiornamento' });
     expect(progress.hasAttribute('aria-valuenow')).toBe(false);
-    expect(progress.getAttribute('aria-valuetext')).toBe('Verifica installazione…');
+    expect(progress.getAttribute('aria-valuetext')).toBe('Controllo finale…');
     expect(screen.queryByText(/Il browser sta impiegando più tempo/i)).toBeNull();
     expect(screen.queryByText(/non confermata/i)).toBeNull();
     const close = screen.getByRole('button', { name: 'Annulla aggiornamento' }) as HTMLButtonElement;
@@ -506,7 +507,7 @@ describe('PWA reload activation and data barriers', () => {
       }));
     render(<ReloadPrompt />);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
-    for (const [phase, label] of [['downloading', 'Ricerca e download…'], ['installing', 'Installazione…'], ['activating', 'Attivazione…'], ['verifying', 'Verifica installazione…']] as const) {
+    for (const [phase, label] of [['downloading', 'Ricerca e download…'], ['installing', 'Installazione…'], ['activating', 'Installazione…'], ['verifying', 'Controllo finale…']] as const) {
       act(() => progress(phase));
       expect(screen.getByRole('button', { name: 'Aggiorna applicazione' }).textContent).toBe(label);
       expect(screen.getByRole('progressbar').hasAttribute('aria-valuenow')).toBe(false);
@@ -516,7 +517,7 @@ describe('PWA reload activation and data barriers', () => {
     await act(async () => fail(new Error('Il browser non ha completato l’aggiornamento.')));
     expect(screen.getByRole('button', { name: 'Riprova aggiornamento' }).textContent).toBe('Riprova');
     expect(screen.getByRole('button', { name: 'Riprova aggiornamento' })).toHaveProperty('disabled', false);
-    expect(screen.getByText('Il browser non ha completato l’aggiornamento.').classList.contains('ui-reload-prompt-2')).toBe(true);
+    expect(screen.getByText(UPDATE_FAILED).classList.contains('ui-reload-prompt-2')).toBe(true);
     expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
@@ -590,11 +591,11 @@ describe('PWA reload activation and data barriers', () => {
       .mockImplementationOnce(async (_container, navigate) => { await navigate(() => {}); });
     render(<ReloadPrompt reloadDocument={reloadDocument} />);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Aggiorna applicazione' })); });
-    expect(screen.getByText('Worker sostituito')).toBeDefined();
+    expect(screen.getByText(UPDATE_FAILED)).toBeDefined();
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(reloadDocument).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Riprova aggiornamento' })); });
-    expect(screen.getByText('Ricaricamento non riuscito')).toBeDefined();
+    expect(screen.getByText(UPDATE_FAILED)).toBeDefined();
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(reloadDocument).toHaveBeenCalledOnce();
   });
@@ -619,7 +620,7 @@ describe('PWA reload activation and data barriers', () => {
       fireEvent.click(screen.getByRole('button', { name: /Aggiorna applicazione/i }));
     });
     expect(barrier).toHaveBeenCalledTimes(2);
-    screen.getByText('Bozza modificata durante l’attivazione');
+    screen.getByText(UPDATE_FAILED);
   });
 
   test('R2: Clicking "Chiudi" button dismisses prompt via setNeedRefresh(false)', () => {

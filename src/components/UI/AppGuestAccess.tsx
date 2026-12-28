@@ -43,7 +43,7 @@ export function GuestKindeTransitionGate({
   candidateReload?: () => void;
 }) {
   if (candidateIssuerOrigin !== undefined) {
-    return <Suspense fallback={<p role="status">Caricamento verifica Kinde…</p>}>
+    return <Suspense fallback={<p role="status">Caricamento…</p>}>
       <CandidateGuestTransitionGate onClose={onClose} issuerOrigin={candidateIssuerOrigin}
         reloadDocument={candidateReload} />
     </Suspense>;

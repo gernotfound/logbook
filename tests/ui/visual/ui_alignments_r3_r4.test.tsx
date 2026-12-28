@@ -324,7 +324,7 @@ describe('UI Alignments - R3 & R4', () => {
                 }));
                 expect(useAppStore.getState().userData?.nutrition?.['2026-08-10']?.weight).toBe(80.5);
                 expect(result.current.weight).toBe('81');
-                expect(showAlertSpy).toHaveBeenCalledWith('Errore durante il salvataggio della misurazione.');
+                expect(showAlertSpy).toHaveBeenCalledWith('Misurazione non salvata. Riprova prima di chiudere.');
             } finally {
                 act(() => { useAppStore.setState({ dispatchDomainOperation: originalDispatch }); });
             }

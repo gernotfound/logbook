@@ -7,6 +7,7 @@ import { getLatestUserWeight } from '../lib/calc/workoutVolume';
 import { generateId } from '../lib/utils/date';
 import type { Food, LoggedMealItem, NutritionDay, UserData } from '../types';
 import { createLoggedMealItem } from '../lib/nutrition/createLoggedMealItem';
+import { saveUnconfirmed } from '../lib/userMessage';
 
 const EMPTY_FOODS: Food[] = [];
 const EMPTY_DAILY_TARGET = { kcal: 0, carbs: 0, pro: 0, fat: 0 };
@@ -49,7 +50,7 @@ export function useNutritionMealEditor(targetDateStr: string, source: {
         const session = capture();
         if (!session?.isCurrent()) return;
         try { await persistNutrition({ type: 'nutrition-day.patch', date: targetDateStr, patch: { isDayOn: isOn } }); }
-        catch { if (session.isCurrent()) await showAlert("Errore durante il salvataggio."); }
+        catch { if (session.isCurrent()) await showAlert(saveUnconfirmed('del pasto')); }
     };
 
     const meals: LoggedMealItem[] = todayNutrition.meals || [];
@@ -77,7 +78,7 @@ export function useNutritionMealEditor(targetDateStr: string, source: {
             // The form may survive Auth A→B→A while this device commit awaits an ACK.
             if (session.isCurrent()) setSearchQuery('');
         } catch {
-            if (session.isCurrent()) void showAlert("Errore durante il salvataggio dell'alimento.");
+            if (session.isCurrent()) void showAlert(saveUnconfirmed('dell’alimento'));
         }
     };
 
@@ -89,7 +90,7 @@ export function useNutritionMealEditor(targetDateStr: string, source: {
         if (!session?.isCurrent()) return false;
         const current = meals.find(meal => meal.id === updatedItem.id);
         if (!current) {
-            await showAlert("Alimento non trovato o privo di identificativo.");
+            await showAlert('Questo alimento non è più nei pasti del giorno.');
             return false;
         }
         try {
@@ -102,7 +103,7 @@ export function useNutritionMealEditor(targetDateStr: string, source: {
             });
             return session.isCurrent();
         } catch {
-            if (session.isCurrent()) await showAlert("Errore durante l'aggiornamento dell'alimento.");
+            if (session.isCurrent()) await showAlert(saveUnconfirmed('dell’alimento'));
             return false;
         }
     };
@@ -112,14 +113,14 @@ export function useNutritionMealEditor(targetDateStr: string, source: {
         if (!session?.isCurrent()) return false;
         const current = meals.find(meal => meal.id === mealId);
         if (!current) {
-            await showAlert("Alimento non trovato o privo di identificativo.");
+            await showAlert('Questo alimento non è più nei pasti del giorno.');
             return false;
         }
         try {
             await persistNutrition({ type: 'nutrition-meal.delete', date: targetDateStr, mealId: current.id });
             return session.isCurrent();
         } catch {
-            if (session.isCurrent()) await showAlert("Errore durante la rimozione dell'alimento.");
+            if (session.isCurrent()) await showAlert('L’eliminazione dell’alimento non è confermata. Controlla prima di riprovare.');
             return false;
         }
     };
@@ -147,7 +148,7 @@ export function useNutritionMealEditor(targetDateStr: string, source: {
                 setCfData(emptyCustomFoodDraft());
                 return true;
             } catch {
-                if (session.isCurrent()) await showAlert("Errore durante il salvataggio dell'alimento.");
+                if (session.isCurrent()) await showAlert(saveUnconfirmed('dell’alimento'));
             }
         }
         return false;

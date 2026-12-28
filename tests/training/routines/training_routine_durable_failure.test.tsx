@@ -159,7 +159,7 @@ describe('routine editor durable failures', () => {
         expect(saved).toBe(true);
         expect(mocks.dispatch).toHaveBeenCalledOnce();
         expect(mocks.blockStore).toHaveBeenCalledWith(expect.objectContaining({ localPersistenceBlocked: true }));
-        expect(mocks.showAlert).toHaveBeenCalledWith(expect.stringContaining('Scheda salvata, ma la bozza cifrata'));
+        expect(mocks.showAlert).toHaveBeenCalledWith(expect.stringContaining('Scheda salvata. È rimasta anche la vecchia bozza'));
     });
 
     it('keeps the form visible when deletion of its sealed draft is rejected', () => {
@@ -187,7 +187,7 @@ describe('routine editor durable failures', () => {
         expect(saved).toBe(false);
         expect(result.current.routineName).toBe('Scheda da salvare');
         expect(mocks.dispatch).toHaveBeenCalledOnce();
-        expect(mocks.showAlert).toHaveBeenCalledWith('Errore durante il salvataggio della scheda.');
+        expect(mocks.showAlert).toHaveBeenCalledWith('Scheda non salvata. Riprova prima di chiudere.');
         expect(mocks.blockStore).not.toHaveBeenCalled();
         expect(mocks.writeDraft).toHaveBeenCalledWith('draft_routine', 'guest', {
             name: 'Scheda da salvare',

@@ -36,8 +36,8 @@ describe('account steps editor', () => {
         await openSteps(realm);
         typeSteps('8200');
         submitSteps();
-        expect((await screen.findByRole('alert')).textContent).toContain('Chiudi e riapri il giorno per riprovare.');
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile salvare i passi. La bozza cifrata resta sul dispositivo.');
+        expect((await screen.findByRole('alert')).textContent).toContain('chiudi e riapri il giorno per riprovare.');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Il salvataggio online non è confermato. Quello che hai scritto resta in una bozza su questo dispositivo: riprova.');
         expect(draft.write).toHaveBeenLastCalledWith('8200');
         expect(draft.discard).not.toHaveBeenCalled();
         submitSteps();
@@ -107,7 +107,7 @@ describe('account steps editor', () => {
         openStepsDraft.mockRejectedValueOnce(new Error('locked'));
         render(<KindeCandidateActivity realm={realm} />);
         fireEvent.click(button(/^(Inserisci|Modifica) passi$/));
-        await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Impossibile aprire i passi. Riprova.'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Non è stato possibile aprire i passi. Riprova.'));
         fireEvent.click(button(/^(Inserisci|Modifica) passi$/));
         expect(await screen.findByRole('form', { name: 'Bozza passi account' })).toBeDefined();
     });
@@ -163,7 +163,7 @@ describe('account steps editor', () => {
         draft.discard.mockImplementation(() => { throw new Error('quota'); });
         await openSteps(realm);
         fireEvent.click(button('Elimina bozza'));
-        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile eliminare la bozza. Copia conservata.'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('La bozza non è stata eliminata: è ancora su questo dispositivo. Riprova.'));
         expect(screen.getByRole('form', { name: 'Bozza passi account' })).toBeDefined();
     });
 
@@ -172,7 +172,7 @@ describe('account steps editor', () => {
         submit.mockRejectedValueOnce(new Error('conflict'));
         render(<KindeCandidateActivity realm={realm} />);
         fireEvent.click(button('Rimuovi passi registrati'));
-        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile rimuovere i passi. Verifica il dato corrente.'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Non è certo che i passi siano stati rimossi. Controlla e riprova.'));
         await waitFor(() => expect(button(/^(Inserisci|Modifica) passi$/).disabled).toBe(false));
         fireEvent.click(button(/^(Inserisci|Modifica) passi$/));
         await screen.findByRole('form', { name: 'Bozza passi account' });
@@ -224,7 +224,7 @@ describe('account cardio editor', () => {
         await openCardio(realm);
         fireEvent.change(screen.getByLabelText('Durata (min)'), { target: { value: '45' } });
         fireEvent.click(button('Salva cardio'));
-        await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Impossibile salvare il cardio. La bozza cifrata resta sul dispositivo.'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Il salvataggio online non è confermato. Quello che hai scritto resta in una bozza su questo dispositivo: riprova.'));
         expect(screen.getByLabelText<HTMLInputElement>('Durata (min)').value).toBe('45');
         expect(draft.close).not.toHaveBeenCalled();
         await waitFor(() => expect(button('Salva cardio').disabled).toBe(false));
@@ -259,7 +259,7 @@ describe('account cardio editor', () => {
         draft.write.mockImplementation(() => { throw new Error('quota'); });
         await openCardio(realm);
         fireEvent.change(screen.getByLabelText('Durata (min)'), { target: { value: '45' } });
-        expect(screen.getByText(/Modifica non conservata sul dispositivo/)).toBeDefined();
+        expect(screen.getByText(/L’ultima modifica non è stata salvata/)).toBeDefined();
         expect(screen.getByLabelText<HTMLInputElement>('Durata (min)').value).toBe('30');
         expect(button('Salva cardio').disabled).toBe(true);
     });
@@ -273,7 +273,7 @@ describe('account cardio editor', () => {
         await waitFor(() => expect(submit).toHaveBeenCalledExactlyOnceWith({
             type: 'cardio-session.delete', date: today, sessionId: 'walk', expected: walk,
         }));
-        await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Impossibile rimuovere la sessione cardio. Verifica il dato corrente.'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith('Non è certo che la sessione cardio sia stata rimossa. Controlla e riprova.'));
     });
 
     it('explains a failed opening, except when the person chose to discard the draft', async () => {
@@ -285,7 +285,7 @@ describe('account cardio editor', () => {
         expect(dialog.alert).not.toHaveBeenCalled();
         openCardioDraft.mockRejectedValueOnce(new Error('locked'));
         fireEvent.click(button('Aggiungi cardio'));
-        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Impossibile aprire la sessione.')));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Non è stato possibile aprire la sessione.')));
         await waitFor(() => expect(button(/^(Inserisci|Modifica) passi$/).disabled).toBe(false));
     });
 
@@ -310,7 +310,7 @@ describe('account cardio editor', () => {
         expect(draft.discard).not.toHaveBeenCalled();
         draft.discard.mockImplementationOnce(() => { throw new Error('quota'); });
         fireEvent.click(button('Elimina bozza cardio'));
-        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile eliminare la bozza. Copia conservata.'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('La bozza non è stata eliminata: è ancora su questo dispositivo. Riprova.'));
         expect(button('Salva cardio')).toBeDefined();
         fireEvent.click(button('Elimina bozza cardio'));
         await waitFor(() => expect(screen.queryByRole('button', { name: 'Salva cardio' })).toBeNull());

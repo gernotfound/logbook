@@ -78,8 +78,8 @@ export function useGuestLogin({
         } catch (error) {
             if (!isOriginalAttemptCurrent() && (!activation.session || !isCurrentSession(activation.session))) return;
             setSaveError(error instanceof GuestKindeTransferFrozenError
-                ? 'Trasferimento ospite in sospeso: completa o annulla in sicurezza il tentativo originale prima di creare una nuova sessione locale.'
-                : 'Impossibile avviare la modalità locale: pulizia o coordinamento delle sessioni non disponibile. I dati esistenti restano protetti.');
+                ? 'Hai iniziato a creare un account e non hai finito. Concludi o annulla quella registrazione prima di aprire un nuovo diario.'
+                : 'Non è stato possibile aprire il diario senza account. Chiudi le altre schede di TheLogBook e riprova.');
             return;
         }
         // Guest activation and vault provisioning are separate awaits. A

@@ -8,6 +8,7 @@ import { useDialogStore } from '../../store/useDialogStore';
 import type { WorkoutSession } from '../../types';
 import { DurableWorkoutEditScope } from '../UI/bufferedWorkoutScope';
 import { WorkoutSessionEditor } from './WorkoutSessionEditor';
+import { DRAFT_CHANGE_FAILED, DRAFT_NOT_ONLINE, DRAFT_NOT_DELETED, saveUnconfirmed } from '../../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 
@@ -49,7 +50,7 @@ export function KindeHistoryWorkoutEditor({ draft, isCurrent, realm, onClose }: 
             setError(null);
         } catch {
             persistenceBlocked.current = true;
-            setError('Modifica non salvata sul dispositivo. La copia precedente è conservata.');
+            setError(DRAFT_CHANGE_FAILED);
         }
     }, [capture, draft]);
     const mutateWorkout = useCallback((update: (workout: WorkoutSession | null) => WorkoutSession | null) => {
@@ -80,7 +81,7 @@ export function KindeHistoryWorkoutEditor({ draft, isCurrent, realm, onClose }: 
             await realm.saveHistoryWorkoutDraft(draft);
             return true;
         } catch {
-            if (isCurrent()) setError('Salvataggio non confermato. La bozza sul dispositivo è conservata.');
+            if (isCurrent()) setError(DRAFT_NOT_ONLINE);
             return false;
         } finally {
             busy.current = false;
@@ -91,11 +92,11 @@ export function KindeHistoryWorkoutEditor({ draft, isCurrent, realm, onClose }: 
         if (busy.current || !isCurrent()) return false;
         busy.current = true;
         try {
-            if (!(await showConfirm('Scartare la bozza di modifica dello storico?')) || !mounted.current || !isCurrent()) return false;
+            if (!(await showConfirm('Eliminare la bozza? L’allenamento nello storico resta com’era.')) || !mounted.current || !isCurrent()) return false;
             draft.discard();
             return true;
         } catch {
-            if (isCurrent()) setError('Impossibile scartare la bozza. Copia conservata.');
+            if (isCurrent()) setError(DRAFT_NOT_DELETED);
             return false;
         } finally { busy.current = false; }
     };
@@ -125,7 +126,7 @@ export function KindeHistoryWorkoutEditor({ draft, isCurrent, realm, onClose }: 
                             : { type: 'exercise.edit', id, fields: { notes } });
                         onClose();
                     } catch {
-                        if (isCurrent()) setError('Impossibile salvare la nota. La bozza dello storico è conservata.');
+                        if (isCurrent()) setError(saveUnconfirmed('della nota'));
                     } finally { busy.current = false; }
                 },
             }} historyEditor={{

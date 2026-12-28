@@ -60,7 +60,7 @@ export function useSleepMeasurements() {
             if (cleared && isCurrentSession(session)) setEditingDate(null);
             return cleared;
         } catch {
-            if (isCurrentSession(session)) await showAlert("Errore durante il salvataggio dei dati del sonno.");
+            if (isCurrentSession(session)) await showAlert('Sonno non salvato. Riprova prima di chiudere.');
             return false;
         } finally { saving.current = false; }
     };

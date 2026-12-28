@@ -26,18 +26,18 @@ import {
 
 type Reservation = KindeGuestTransferReservationState | { kind: 'unreadable' };
 
-const ACCOUNT_CREATION_FAILED = 'Non è stato possibile creare l’account. Puoi riprovare';
+const ACCOUNT_CREATION_FAILED = 'Non è stato possibile creare l’account. Il diario su questo dispositivo non è cambiato. Riprova.';
 
 function guestTransferRecoveryHint(error: unknown): string | null {
     if (!(error instanceof Error)) return null;
     if (error.message.includes('Archivio ospite con dati o recuperi ancora da gestire')) {
-        return 'L’archivio contiene un allenamento, una bozza o una situazione di recupero ancora aperta. Completa o verifica queste operazioni nella modalità locale prima di registrarti; nessun dato è stato scartato.';
+        return 'Hai un allenamento o una bozza ancora aperti. Torna al diario, concludili o eliminali, poi riprova. Non è stato cancellato nulla.';
     }
     if (error.message.includes('Consenso salute ospite revocato')) {
-        return 'Il consenso salute della modalità locale è stato revocato. La registrazione non può trasferire quei dati: verifica il consenso prima di riprovare.';
+        return 'Il consenso ai dati sulla salute è stato revocato o non si può leggere, quindi il diario non può passare all’account.';
     }
     if (error.message.includes('tentativo Kinde') || error.message.includes('Prenotazione Kinde')) {
-        return 'Esiste già una registrazione iniziata: recupera o annulla esplicitamente quel tentativo, senza eliminarne l’archivio.';
+        return 'Hai già iniziato a creare un account. Riprendi quella registrazione oppure annullala: il diario resta su questo dispositivo.';
     }
     return null;
 }
@@ -55,8 +55,8 @@ function readReservation(): Reservation {
 
 function phaseLabel(phase: TransferPhase): string | null {
     if (phase === 'checking-access') return 'Verifica dell’accesso all’account…';
-    if (phase === 'preparing-copy') return 'Preparazione della copia protetta…';
-    if (phase === 'verifying-copies') return 'Verifica delle copie salvate…';
+    if (phase === 'preparing-copy') return 'Preparazione dei dati…';
+    if (phase === 'verifying-copies') return 'Verifica dei dati salvati…';
     if (phase === 'switching-account') return 'Passaggio all’account…';
     return null;
 }
@@ -351,13 +351,11 @@ export function KindeCandidateGuestTransitionGate({
             aria-labelledby="guest-kinde-candidate-title" className="auth-panel">
             <h2 id="guest-kinde-candidate-title">Crea il tuo account</h2>
             <p>Crea un account per trasferire i progressi salvati su questo dispositivo.
-                Il diario ospite resta sul dispositivo finché il trasferimento non è confermato.</p>
+                Il diario resta su questo dispositivo finché il trasferimento non è confermato.</p>
             {ready && !needsReload && (
-                <p>Da questa modalità puoi avviare soltanto una nuova registrazione.
-                    Se hai già un account, i progressi ospite non saranno importati automaticamente.
-                    Per accedere, senza codice invito, torna alla modalità locale e scegli Esci:
-                    i dati ospite saranno eliminati da questo dispositivo, quindi esporta prima
-                    quelli che vuoi conservare.</p>
+                <p>Qui puoi solo creare un account nuovo. Hai già un account? Torna al diario e
+                    premi Esci, poi accedi. Attenzione: uscendo, il diario di questo dispositivo
+                    viene eliminato e non passa all’account. Prima esporta ciò che vuoi tenere.</p>
             )}
             {!invited && !needsReload && !transferStep && (
                 <KindeInviteGate key={inviteRefusal} refusal={inviteRefusal} onAccepted={() => {
@@ -386,38 +384,33 @@ export function KindeCandidateGuestTransitionGate({
             )}
             {needsReload && (
                 <>
-                    <p role="status">Le copie sono conservate. Ricarica TheLogBook per entrare
-                        nell’account e completare il trasferimento. I dati non risultano ancora trasferiti.</p>
+                    <p role="status">Manca un passo: il diario non è ancora nell’account.
+                        Ricarica TheLogBook per completare il trasferimento.</p>
                     <button type="button" className="btn btn-primary" disabled={busy}
                         onClick={reloadDocument}>Ricarica per continuare nell’account</button>
                 </>
             )}
             {!needsReload && foreign && (
-                <p role="status">Esiste già un tentativo associato a un’altra scheda.
-                    Puoi riprenderlo soltanto con una verifica esplicita che Kinde
-                    associ la sessione corrente allo stesso tentativo originale.
-                    Annullandolo potresti interrompere il tentativo ancora aperto nell’altra scheda.</p>
+                <p role="status">Hai iniziato a creare l’account in un’altra scheda. Continua lì
+                    oppure riprendi da qui. Se annulli, potresti interromperla anche nell’altra
+                    scheda.</p>
             )}
             {!needsReload && expired && (
-                <p role="status">La prenotazione è scaduta. Puoi provare a recuperare
-                    espressamente la registrazione originale se la stessa sessione
-                    Kinde risulta ancora attiva; altrimenti annulla il tentativo
-                    senza cancellare i dati ospite.</p>
+                <p role="status">È passato troppo tempo dall’inizio della registrazione. Prova a
+                    riprenderla; se non funziona, annullala. Il diario resta su questo
+                    dispositivo.</p>
             )}
             {!needsReload && (foreign || expired) && (
                 <>
                     <button className="btn btn-primary" type="button" disabled={busy}
                         onClick={recoverOriginalAttempt}>
-                        Riprendi la registrazione verificando Kinde
+                        Riprendi la registrazione
                     </button>
-                    <p role="status">Se non esiste più una sessione Kinde valida,
-                        puoi ripetere l’accesso presso Kinde con il tentativo originale.
-                        Non viene creata una nuova prenotazione ospite. Il server
-                        accetterà soltanto l’identità associata alla prima registrazione;
-                        una sessione revocata o scaduta può impedire il recupero.</p>
+                    <p role="status">Se non funziona, ripeti l’accesso con le stesse credenziali
+                        usate all’inizio: con altre non può riuscire.</p>
                     <button className="btn" type="button" disabled={busy}
                         onClick={retryOriginalRegistration}>
-                        Riprova Kinde con la registrazione originale
+                        Ripeti l’accesso e riprendi
                     </button>
                 </>
             )}
@@ -427,42 +420,39 @@ export function KindeCandidateGuestTransitionGate({
                         onClick={verify}>Riprova la verifica dell’accesso</button>
                     <button className="btn" type="button" disabled={busy}
                         onClick={retryOriginalRegistration}>
-                        Riprova Kinde con la registrazione originale
+                        Ripeti l’accesso e riprendi
                     </button>
                 </>
             )}
             {!needsReload && (own || foreign) && (
                 <>
-                    <p role="status">Passaggio in sospeso. I salvataggi di questa versione
-                        dell’app sono bloccati per proteggere il guest, ma una vecchia
-                        scheda può ancora generare copie da riconciliare. L’annullamento
-                        ritira le copie temporanee senza cancellare i progressi ospite.</p>
+                    <p role="status">La creazione dell’account non è finita. Fino ad allora il
+                        diario non si può modificare: concludila o annullala. Annullando, i tuoi
+                        progressi restano qui. Chiudi le altre schede di TheLogBook.</p>
                     <button className="btn" type="button" disabled={busy}
-                        onClick={cancel}>{foreign
-                            ? 'Annulla in sicurezza il tentativo di un’altra scheda'
-                            : 'Annulla in sicurezza il tentativo corrente'}</button>
+                        onClick={cancel}>Annulla la registrazione</button>
                 </>
             )}
             {reservation.kind === 'unreadable' && (
-                <p role="alert">Non è possibile leggere in sicurezza la prenotazione.
-                    I progressi locali rimangono conservati: nessun accesso o annullamento è stato avviato.</p>
+                <p role="alert">Non è possibile sapere a che punto è la registrazione, quindi
+                    non è stato fatto nulla. Il diario resta su questo dispositivo. Chiudi e
+                    riapri TheLogBook.</p>
             )}
             {creationFailed && !needsReload && (
                 <p role="alert">{ACCOUNT_CREATION_FAILED}</p>
             )}
             {error && !needsReload && (
-                <p role="alert">Operazione non confermata. I dati locali restano intatti.
-                    {recoveryHint ?? ' Verifica la connessione o lo stato della prenotazione prima di riprovare.'}</p>
+                <p role="alert">Operazione non riuscita. Il diario su questo dispositivo non è
+                    cambiato. {recoveryHint ?? 'Controlla la connessione e riprova.'}</p>
             )}
             {error && needsReload && (
-                <p role="alert">Il ricaricamento non è riuscito. La modalità account
-                    è già stata selezionata: usa il pulsante Ricarica, senza
-                    annullare o ripetere il trasferimento.</p>
+                <p role="alert">La pagina non si è ricaricata. Premi di nuovo «Ricarica per
+                    continuare nell’account», senza ripetere la registrazione.</p>
             )}
-            {busy && <p role="status" aria-live="polite">{currentPhase ?? 'Verifica e conservazione dei dati in corso…'}</p>}
+            {busy && <p role="status" aria-live="polite">{currentPhase ?? 'Verifica dei dati in corso…'}</p>}
             {!needsReload && (
                 <button ref={closeRef} type="button" className="btn" onClick={close} disabled={busy}>
-                    Torna alla modalità locale
+                    Torna al diario
                 </button>
             )}
         </section>

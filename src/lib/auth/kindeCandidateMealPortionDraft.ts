@@ -7,6 +7,7 @@ import { sanitizeDocumentValues } from '../utils/object';
 import { matchesMealPortionBasis, mealPortionChanges, mealPortionQuantity, mealPortionValues, type MealPortionValues } from '../nutrition/mealPortionDraft';
 import type { DomainOperation } from '../sync/domainOperations';
 import { openKindeCatalogDraft, KindeDraftConflictError, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
+import { UserMessageError } from '../userMessage';
 
 const valuesSchema = z.strictObject({ quantity: z.union([z.number(), z.string()]), meal: z.string() });
 // The original item is a witness, not a new domain input: do not normalize
@@ -93,12 +94,12 @@ export async function openKindeCandidateMealPortionDraft(scope: KindeDraftScope,
                     const current = device.editable();
                     if (current.active && matches(current.active, data)) {
                         if (current.active.date !== date || current.active.basis.id !== id) {
-                            throw new Error('Riprendi la bozza in corso prima di modificare un altro pasto.');
+                            throw new UserMessageError('Hai già un pasto in modifica. Finiscilo o elimina la bozza prima di modificarne un altro.');
                         }
                         return structuredClone(current.active);
                     }
                     const original = findMeal(data, date, id);
-                    if (!original) throw new Error('Alimento non più presente nella giornata.');
+                    if (!original) throw new UserMessageError('Questo alimento non è più nei pasti del giorno.');
                     const active = activeSchema.parse({ date, basis: sanitizeDocumentValues(original), values: mealPortionValues(original) });
                     device.persist({ ...current, active });
                     return structuredClone(active);

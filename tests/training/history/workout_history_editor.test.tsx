@@ -85,7 +85,7 @@ describe('editing a past workout', () => {
         expect(local()).toEqual(live);
         expect(await open()).toBe(true);
         expect(await open()).toBe(false);
-        expect(showAlert).toHaveBeenLastCalledWith('Termina prima la modifica dello storico già aperta.');
+        expect(showAlert).toHaveBeenLastCalledWith('Stai già modificando un allenamento dello storico. Finisci prima quello.');
     });
 
     it('keeps the evidence of an earlier interrupted edit instead of replacing it', async () => {
@@ -94,7 +94,7 @@ describe('editing a past workout', () => {
         const earlier = JSON.stringify({ version: 1, editorId: 'other', suspended: null });
         writeDeviceValue(HISTORY_EDITOR_CONTEXT, earlier, owner);
         expect(await open()).toBe(false);
-        expect(showAlert).toHaveBeenLastCalledWith(expect.stringContaining('Impossibile aprire lo storico'));
+        expect(showAlert).toHaveBeenLastCalledWith(expect.stringContaining('Non è stato possibile aprire l’allenamento'));
         expect(readDeviceValueStrict(HISTORY_EDITOR_CONTEXT, owner)).toBe(earlier);
         expect(local()).toEqual(live);
         errors.mockRestore();
@@ -111,13 +111,13 @@ describe('editing a past workout', () => {
         const dispatch = useAppStore.getState().dispatchDomainOperation;
         act(() => useAppStore.setState({ dispatchDomainOperation: vi.fn().mockResolvedValue({ ok: false, status: 'failed' }) }));
         expect(await run('saveHistoryEdit')).toBe(false);
-        expect(showAlert).toHaveBeenLastCalledWith('Errore durante il salvataggio delle modifiche.');
+        expect(showAlert).toHaveBeenLastCalledWith('Modifiche non salvate. Riprova prima di chiudere.');
         act(() => useAppStore.setState({ dispatchDomainOperation: dispatch }));
         writeDeviceValue(HISTORY_EDITOR_CONTEXT, null, owner);
         expect(await run('saveHistoryEdit')).toBe(false);
-        expect(showAlert).toHaveBeenLastCalledWith(expect.stringContaining('La modifica resta disponibile'));
+        expect(showAlert).toHaveBeenLastCalledWith(expect.stringContaining('Sono ancora aperte'));
         expect(await run('cancelHistoryEdit')).toBe(false);
-        expect(showAlert).toHaveBeenLastCalledWith(expect.stringContaining('Impossibile recuperare la sessione sospesa'));
+        expect(showAlert).toHaveBeenLastCalledWith(expect.stringContaining('Non è stato possibile tornare all’allenamento in corso'));
         expect(local()).toMatchObject({ id: 'past', isEditingHistory: true, manualDurationStr: '00:50:00' });
         errors.mockRestore();
     });

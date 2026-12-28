@@ -1,14 +1,15 @@
 import { parseInstallProgress, type PWAInstallProgress } from './pwaInstallProgress';
+import { UserMessageError, UPDATE_NEEDS_NETWORK } from './userMessage';
 import { observePublishedRelease, workerMatchesRelease, type PWARelease } from './pwaRelease';
 
 const DEFAULT_UPDATE_SETTLE_TIMEOUT_MS = 5000;
 export const PWA_UPDATE_DEADLINE_MS = 60_000;
 const WORKER_STATE_RECHECK_MS = 500;
-const UPDATE_TIMEOUT_MESSAGE = 'Il browser non ha completato l’aggiornamento. Riprova; se il problema persiste, riapri TheLogBook senza cancellare i dati.';
+const UPDATE_TIMEOUT_MESSAGE = 'Il browser non ha completato l’aggiornamento. Riprova. Se succede ancora, chiudi e riapri TheLogBook, senza cancellare i dati.';
 /** The browser holds a different release from the expected one. */
-export class PWAReleaseNotInstalledError extends Error {
+export class PWAReleaseNotInstalledError extends UserMessageError {
   constructor() {
-    super('La versione pubblicata non è ancora installata sul dispositivo. Riprova tra poco.');
+    super('La nuova versione non è ancora stata scaricata su questo dispositivo. Riprova tra poco.');
     this.name = 'PWAReleaseNotInstalledError';
   }
 }
@@ -289,7 +290,7 @@ function activateWaitingWorker(
     const recheck = setInterval(onWorkerStateChange, WORKER_STATE_RECHECK_MS);
     const deadlineTimer = setTimeout(() => {
       onWorkerStateChange();
-      if (!settled) finish(new Error(UPDATE_TIMEOUT_MESSAGE));
+      if (!settled) finish(new UserMessageError(UPDATE_TIMEOUT_MESSAGE));
     }, PWA_UPDATE_DEADLINE_MS);
     worker.addEventListener('statechange', onWorkerStateChange);
     container.addEventListener('controllerchange', onControllerChange);
@@ -367,7 +368,7 @@ export async function applyPWAUpdate(
       await reload(assertInstalled);
     }, timeoutMs, { ...options, signal: attempt.signal });
   } catch (error) {
-    if (expired && !externalSignal.aborted) throw new Error(UPDATE_TIMEOUT_MESSAGE);
+    if (expired && !externalSignal.aborted) throw new UserMessageError(UPDATE_TIMEOUT_MESSAGE);
     throw error;
   } finally {
     container?.removeEventListener?.('message', onWorkerMessage);
@@ -503,7 +504,7 @@ async function applyPWAUpdateAttempt(
   // When the registration is missing or unsupported, the old shell may be
   // the only usable offline copy. A confirmed new worker can reload from cache.
   if (!activatedReplacement && typeof navigator !== 'undefined' && navigator.onLine === false) {
-    throw new Error('Sei offline e la nuova versione non è ancora installata. Riprova quando torni online.');
+    throw new UserMessageError(UPDATE_NEEDS_NETWORK);
   }
   throwIfCancelled(options.signal);
   await reload(assertStillInstalled);

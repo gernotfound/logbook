@@ -16,27 +16,30 @@ export function GuestHealthConsentSuspended({ status }: { status: GuestHealthCon
         if (exportingData) return;
         setError(null);
         try { await reloadSuspendedConsent(); }
-        catch (cause) { setError(cause instanceof Error ? cause.message : 'Impossibile ricaricare in sicurezza.'); }
+        catch (cause) {
+            console.error('Ricarica della pagina non riuscita:', cause);
+            setError('La pagina non è stata ricaricata: le ultime modifiche potrebbero non essere salvate. Riprova.');
+        }
     };
 
     return <main id="auth-overlay" role="main">
         <section className="auth-panel" aria-label="Accesso sospeso" style={{ maxWidth: 560, maxHeight: '90vh', overflowY: 'auto' }}>
-            <h1>{status === 'error' ? 'Verifica del consenso non riuscita' : 'Accesso a TheLogBook sospeso'}</h1>
-            <p>Modalità locale: i dati sono salvati solo su questo dispositivo. Non è necessario contattare il server per la revoca.</p>
+            <h1>{status === 'error' ? 'Verifica del consenso non riuscita' : 'Il diario è chiuso'}</h1>
+            <p>Stai usando TheLogBook senza account: i dati sono salvati solo su questo dispositivo.</p>
             {status === 'withdrawn' ? (
                 <section aria-label="Cancellazione dei dati locali dopo la revoca">
-                    <p>Allenamenti, nutrizione e diario sono sospesi. Puoi eliminare i dati ospite salvati su questo dispositivo. Non è necessaria una connessione.</p>
+                    <p>Hai revocato il consenso e il diario è chiuso. Puoi eliminare i dati salvati su questo dispositivo, anche senza rete.</p>
                     <button type="button" className="btn" disabled={exportingData}
                         onClick={() => { void handleDeleteAccount(); }}>Elimina dati di questo dispositivo</button>
                 </section>
-            ) : <p role="alert">Il consenso locale non è verificabile. L’accesso fitness resta sospeso e i dati non vengono riattivati.</p>}
+            ) : <p role="alert">Non è possibile leggere il consenso salvato su questo dispositivo, quindi il diario resta chiuso. I dati non sono stati cancellati.</p>}
             <h2>Gestisci i tuoi dati e i tuoi diritti</h2>
             <p>Puoi farlo anche senza prestare un nuovo consenso.</p>
-            <p>Il backup JSON esportato non è cifrato. Conservalo in un luogo protetto.</p>
+            <p>Chi apre il file del backup può leggere i tuoi dati: conservalo in un luogo protetto.</p>
             <div style={{ display: 'grid', gap: 12 }}>
                 <button type="button" className="btn" onClick={() => setPrivacy(true)}>Leggi l’informativa privacy</button>
                 <button type="button" className="btn" onClick={() => setTerms(true)}>Leggi i termini e condizioni</button>
-                <button type="button" className="btn" onClick={() => { void handlePrepareBackup().catch(cause => setError(cause instanceof Error ? cause.message : 'Backup non riuscito.')); }}
+                <button type="button" className="btn" onClick={() => { void handlePrepareBackup(); }}
                     disabled={exportingData}>{exportingData ? 'Preparazione…' : 'Prepara backup JSON'}</button>
                 {preparedBackupUrl && <>
                     <p role="status">Backup pronto. Tocca il collegamento qui sotto per scaricare il file sul dispositivo.</p>

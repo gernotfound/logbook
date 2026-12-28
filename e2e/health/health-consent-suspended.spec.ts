@@ -100,11 +100,11 @@ test('guest withdrawal offers optional export, deletes local data and revokes ot
   await page.getByRole('button', { name: /Revoca il consenso per i dati salute/ }).click();
   const withdrawal = page.getByRole('region', { name: 'Conferma revoca del consenso' });
   await expect(withdrawal.getByRole('button', { name: 'Esporta prima i miei dati' })).toBeVisible();
-  await expect(withdrawal.getByText(/esportazione è facoltativa/i)).toBeVisible();
-  await expect(withdrawal).toContainText('Non esiste un account cloud da eliminare.');
+  await expect(withdrawal.getByText(/Non è obbligatorio/i)).toBeVisible();
+  await expect(withdrawal).toContainText('Non esiste una copia online: non potrai recuperarlo.');
   await expect(withdrawal).not.toContainText('Il tuo account di accesso rimane esistente.');
   await expect(page.getByRole('button', { name: /Revoca il consenso per i dati salute/ }))
-    .toContainText('cancellazione dei dati ospite dal dispositivo');
+    .toContainText('Il diario viene eliminato da questo dispositivo');
   await expect(withdrawal.getByRole('button', { name: 'Revoca il consenso e cancella i dati' })).toBeEnabled();
   // Export is intentionally optional: the user can revoke without creating a file.
   await withdrawal.getByRole('button', { name: 'Revoca il consenso e cancella i dati' }).click();

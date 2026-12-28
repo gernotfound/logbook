@@ -33,7 +33,7 @@ export async function logoutActiveGuestSession({
     } catch (error) {
         if (error instanceof GuestKindeTransferFrozenError) {
             await useDialogStore.getState().showAlert(
-                'Trasferimento ospite in corso. Per preservare i dati, riprendi o annulla in sicurezza il trasferimento prima di uscire.',
+                'Stai creando un account. Concludi o annulla la registrazione prima di uscire. Non è stato cancellato nulla.',
             );
             return;
         }
@@ -42,7 +42,7 @@ export async function logoutActiveGuestSession({
     const requestedSession = captureSession();
     if (!skipConfirm) {
         const confirmed = await useDialogStore.getState().showConfirm(
-            "Sei in modalità locale. Se esci, i tuoi dati su questo dispositivo andranno persi definitivamente e non potranno essere recuperati.\n\nSei sicuro di voler continuare?"
+            "Stai usando TheLogBook senza account. Se esci, il diario di questo dispositivo viene eliminato e non potrai recuperarlo.\n\nVuoi uscire?"
         );
         if (!confirmed) return;
     }
@@ -75,14 +75,14 @@ export async function logoutActiveGuestSession({
     if (!purgeOutcome.ok) {
         await useDialogStore.getState().showAlert(
             purgeOutcome.error instanceof GuestKindeTransferFrozenError
-                ? 'Trasferimento ospite in corso. Riprendilo o annullalo in sicurezza prima di uscire; nessun dato è stato cancellato.'
-                : 'Impossibile coordinare la chiusura della modalità locale. Nessuna nuova cancellazione viene avviata senza la protezione tra schede.'
+                ? 'Stai creando un account. Concludi o annulla la registrazione prima di uscire. Non è stato cancellato nulla.'
+                : 'L’uscita non è riuscita e i dati non sono stati cancellati. Chiudi le altre schede di TheLogBook e riprova.'
         );
         return;
     }
     if (purgeOutcome.result.purgeError) {
         await useDialogStore.getState().showAlert(
-            'Uscita dalla modalità locale, ma pulizia del dispositivo incompleta. I dati rimasti non sono accessibili dalla vecchia sessione; riprova dopo aver riaperto LogBook.'
+            'Sei uscito, ma una parte dei dati è ancora su questo dispositivo. Riapri TheLogBook e riprova.'
         );
     }
 }

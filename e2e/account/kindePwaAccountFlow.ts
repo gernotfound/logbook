@@ -14,7 +14,7 @@ export async function signIn(page: Page, prepareRenewedDevice = false) {
         // successful sign-in lands here instead of on "Conferma consenso".
         || await page.getByRole('button', { name: 'Ridai il consenso sanitario' }).isVisible()
         || await page.getByRole('navigation', { name: 'Navigazione principale' }).isVisible()
-        || (prepareRenewedDevice && await page.getByRole('region', { name: 'Preparazione nuovo archivio' }).isVisible())
+        || (prepareRenewedDevice && await page.getByRole('region', { name: 'Preparazione del nuovo diario' }).isVisible())
     , { timeout: 30_000 }).toBe(true);
     const cookies = await page.context().cookies(page.url());
     expect(cookies.find(cookie => cookie.name === '__Host-logbook_session')).toMatchObject({

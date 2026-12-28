@@ -55,7 +55,7 @@ export function registerReloadConsentCases(ctx: ReloadSuiteContext): void {
         const reload = vi.fn();
     
         await expect(safeHardReload(reload, { discardUnverifiedInMemoryData: true }))
-            .rejects.toThrow('Persistenza locale bloccata');
+            .rejects.toThrow('Aggiornamento fermato');
         expect(reload).not.toHaveBeenCalled();
     });
     

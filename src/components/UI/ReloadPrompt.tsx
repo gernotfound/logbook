@@ -7,12 +7,13 @@ import { applyPWAUpdate, checkForWaitingReplacement, PWAReleaseNotInstalledError
 import { usePublishedReleaseNotice } from '../../hooks/usePublishedReleaseNotice';
 import type { PWAInstallProgress } from '../../lib/pwaInstallProgress';
 import { observePublishedRelease, samePWARelease, type PWARelease } from '../../lib/pwaRelease';
+import { userMessage, UPDATE_FAILED } from '../../lib/userMessage';
 
 type UpdatePhase = 'saving' | 'checking' | PWAUpdatePhase | 'reloading';
 const UPDATE_PHASE_LABEL: Record<UpdatePhase, string> = {
-  saving: 'Salvataggio…', checking: 'Verifica versione…',
+  saving: 'Salvataggio…', checking: 'Controllo della versione…',
   downloading: 'Ricerca e download…', installing: 'Installazione…',
-  activating: 'Attivazione…', verifying: 'Verifica installazione…',
+  activating: 'Installazione…', verifying: 'Controllo finale…',
   reloading: 'Controllo finale dei dati…',
 };
 
@@ -215,7 +216,7 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
       }
     } catch (err) {
       if (!activation.signal.aborted && !(err instanceof Error && err.name === 'AbortError')) {
-        setUpdateError(err instanceof Error ? err.message : 'Aggiornamento non riuscito. Riprova.');
+        setUpdateError(userMessage(err, UPDATE_FAILED));
       }
     } finally {
       if (activationAbortRef.current === activation) activationAbortRef.current = null;
@@ -256,7 +257,7 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
         {updating ? 'Aggiornamento in corso' : reloadReady ? 'Ricaricamento dell’applicazione' : chunkFailed ? 'Aggiornamento richiesto per caricare questa schermata' : 'Nuova versione disponibile'}
       </div>
       {published.release && !updating && !updateError && !reloadReady && <p style={{ margin: 0, color: 'var(--text-muted)' }}>
-        Versione {published.release.version} pubblicata. Premi Aggiorna per prepararla e applicarla in sicurezza.
+        Versione {published.release.version} pubblicata. Premi «Aggiorna» per installarla.
       </p>}
       {updateError && <p role="alert" className="ui-reload-prompt-2" style={{ margin: 0 }}>{updateError}</p>}
       {(updating || reloadReady) && <div className={`reload-prompt-progress${percent === null ? ' reload-prompt-progress--busy' : ''}`}

@@ -95,7 +95,7 @@ it('a cleanup that fails stops the entry and is explained', async () => {
     expect(deps.setIsGuest).not.toHaveBeenCalled();
     expect(localStorage.getItem(GUEST_SESSION_KEY)).toBeNull();
     expect(localStorage.getItem(GUEST_REVOCATION_KEY)).toBe('true');
-    expect(deps.setSaveError).toHaveBeenCalledWith(expect.stringContaining('Impossibile avviare la modalità locale'));
+    expect(deps.setSaveError).toHaveBeenCalledWith(expect.stringContaining('Non è stato possibile aprire il diario senza account'));
 });
 
 it('a session that ends while the catalog is read publishes nothing', async () => {

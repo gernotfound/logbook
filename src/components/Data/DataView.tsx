@@ -12,7 +12,7 @@ import './data.css';
 
 const DataActivity = lazy(() => import('./DataActivity'));
 const DataHistory = lazy(() => import('./DataHistory'));
-const SUBTAB_LOADING = <p role="status" className="text-muted">Caricamento sottosezione in corso…</p>;
+const SUBTAB_LOADING = <p role="status" className="text-muted">Caricamento…</p>;
 
 const DATA_TABS: ReadonlyArray<{ id: DataSubTab; label: string }> = [
     { id: 'measurements', label: 'Misurazioni' },

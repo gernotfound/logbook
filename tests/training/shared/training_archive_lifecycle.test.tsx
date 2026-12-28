@@ -81,9 +81,9 @@ describe('routines', () => {
         failSaving();
         const { result } = renderHook(() => useTrainingRoutines());
         await act(() => result.current.handleDuplicate(result.current.routines[0]));
-        expect(dialogs.showAlert).toHaveBeenLastCalledWith('Errore durante la duplicazione della scheda.');
+        expect(dialogs.showAlert).toHaveBeenLastCalledWith('Scheda non duplicata. Riprova.');
         await act(() => result.current.handleDelete('pull', click));
-        expect(dialogs.showAlert).toHaveBeenLastCalledWith("Errore durante l'eliminazione della scheda.");
+        expect(dialogs.showAlert).toHaveBeenLastCalledWith("Scheda non eliminata. Riprova.");
         expect(result.current.routines).toHaveLength(1);
     });
 });
@@ -103,7 +103,7 @@ describe('exercises', () => {
     it('warns that a deleted exercise also leaves the routines using it', async () => {
         const { result } = renderHook(() => useTrainingExercises());
         await act(async () => { expect(await result.current.handleDelete('row', click)).toBe(true); });
-        expect(dialogs.showConfirm).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('usato in 1 scheda/e'));
+        expect(dialogs.showConfirm).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('usato in una scheda'));
         const data = await saved();
         expect(data.library!.map(exercise => exercise.id)).toEqual(['curl']);
         expect(data.routines![0].exercises).toEqual([]);
@@ -115,9 +115,9 @@ describe('exercises', () => {
         act(() => result.current.handleEditClick(result.current.library[0]));
         act(() => result.current.setExName('Rematore basso'));
         await act(async () => { expect(await result.current.handleSaveExercise()).toBe(false); });
-        expect(dialogs.showAlert).toHaveBeenLastCalledWith("Errore durante il salvataggio dell'esercizio.");
+        expect(dialogs.showAlert).toHaveBeenLastCalledWith("Esercizio non salvato. Riprova prima di chiudere.");
         await act(async () => { expect(await result.current.handleDelete('row', click)).toBe(false); });
-        expect(dialogs.showAlert).toHaveBeenLastCalledWith("Errore durante l'eliminazione dell'esercizio.");
+        expect(dialogs.showAlert).toHaveBeenLastCalledWith("Esercizio non eliminato. Riprova.");
         expect(result.current).toMatchObject({ editingExId: 'row', exName: 'Rematore basso' });
     });
 
@@ -127,7 +127,7 @@ describe('exercises', () => {
         expect((await saved()).library!.find(exercise => exercise.id === 'row')).toMatchObject({ id: 'row', name: 'Rematore', notes: 'Panca a 30 gradi' });
         expect(dialogs.showAlert).not.toHaveBeenCalled();
         await act(() => result.current.updateSetupNote('mancante', 'x'));
-        expect(dialogs.showAlert).toHaveBeenCalledExactlyOnceWith('Errore durante il salvataggio della nota.');
+        expect(dialogs.showAlert).toHaveBeenCalledExactlyOnceWith('Nota non salvata. Riprova prima di chiudere.');
     });
 });
 

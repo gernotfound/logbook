@@ -192,7 +192,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
         expect(localStorage.getItem(key)).toBe(previous);
         expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
         expect(useAppStore.getState().syncHealth).toBe('failed');
-        expect(screen.getByRole('heading', { name: 'Persistenza dell’allenamento non confermata' })).toBeTruthy();
+        expect(screen.getByRole('heading', { name: 'L’allenamento non è salvato' })).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Umore: 5 su 5' })).toBeNull();
     });
     it('refuses to open a history editor after the live workout changes during confirmation', async () => {
@@ -428,7 +428,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
         await act(async () => { await result.current.deleteWorkout(historical.id); });
         expect((await readLocal(owner))?.data.history?.some(item => item.id === historical.id)).toBe(false);
         expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(
-            expect.stringContaining('Allenamento eliminato dallo storico, ma'),
+            expect.stringContaining('Allenamento eliminato dallo storico'),
         );
     });
     });

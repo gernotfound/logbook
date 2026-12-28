@@ -11,6 +11,7 @@ import { formatItalianDate, formatSleepTime } from '../../lib/utils/date';
 import type { SleepDraftValues } from '../../lib/sleepForm';
 import DataSleep from './DataSleep';
 import './data.css';
+import { DRAFT_NOT_ONLINE, DRAFT_NOT_DELETED } from '../../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type ActiveEditor = { draft: KindeSleepDraft; isCurrent: () => boolean };
@@ -62,7 +63,7 @@ function SleepDraftEditor({ editor, realm, onClose }: {
             draft.discard();
             onClose();
         } catch {
-            if (isCurrent()) await showAlert('Impossibile eliminare la bozza. Copia originale conservata.');
+            if (isCurrent()) await showAlert(DRAFT_NOT_DELETED);
         } finally {
             busy.current = false;
             setWorking(false);
@@ -78,7 +79,7 @@ function SleepDraftEditor({ editor, realm, onClose }: {
             onClose();
             return true;
         } catch {
-            if (isCurrent()) await showAlert('Impossibile salvare il sonno. La bozza cifrata resta sul dispositivo.');
+            if (isCurrent()) await showAlert(DRAFT_NOT_ONLINE);
             return false;
         } finally {
             busy.current = false;
@@ -88,7 +89,7 @@ function SleepDraftEditor({ editor, realm, onClose }: {
 
     return (
         <section aria-label="Bozza sonno account">
-            <p>Bozza del {formatItalianDate(date)}. I valori inseriti restano cifrati sul dispositivo.</p>
+            <p>Bozza del {formatItalianDate(date)}. Quello che hai scritto resta solo su questo dispositivo finché non lo salvi.</p>
             <div className="data-action-row">
                 <button type="button" className="btn" disabled={working} onClick={close}>Chiudi e conserva bozza</button>
                 <button type="button" className="btn btn-danger" disabled={working}
@@ -111,7 +112,7 @@ function SleepDraftEditor({ editor, realm, onClose }: {
                 />
             )}
             {blockedUi && (
-                <p role="alert">Modifica non conservata sul dispositivo. Chiudi e riapri il sonno.</p>
+                <p role="alert">L’ultima modifica non è stata salvata. È rimasta la bozza di prima: chiudi e riapri il sonno per riprovare.</p>
             )}
         </section>
     );
@@ -146,7 +147,7 @@ export function KindeCandidateSleep({ realm, chosenDate, onChooseDate }: {
             setEditor({ draft, isCurrent: witness.isCurrent });
         } catch {
             if (witness.isCurrent()) {
-                await showAlert('Impossibile aprire il sonno. Verifica la sessione o una bozza precedente.');
+                await showAlert('Non è stato possibile aprire il sonno. Potresti avere già una bozza aperta in un’altra scheda. Riapri TheLogBook e riprova.');
             }
         } finally {
             opening.current = false;

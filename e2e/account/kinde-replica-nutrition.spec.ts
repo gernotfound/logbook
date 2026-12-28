@@ -19,7 +19,7 @@ test('reconciles nutrition planning from the Kinde form and replicates it to a s
         await first.getByRole('button', { name: /Dati e backup/ }).click();
         await expect(shareImport).toBeVisible();
         await first.getByRole('button', { name: 'Torna alle impostazioni' }).click();
-        await first.getByRole('button', { name: 'Torna alla gestione account' }).click();
+        await first.getByRole('button', { name: 'Torna all’account' }).click();
         await openKindeAccountArchive(first, 'nutrition', 'Pianificazione');
         await first.getByLabel(/Giorni ON/).fill('3');
         await expect(shareImport).toHaveCount(0);
@@ -296,7 +296,7 @@ test('keeps the open food draft and the page when another control of the diary s
         const diary = first.getByRole('group', { name: 'Sezione nutrizione account' });
         await diary.getByRole('button', { name: 'Crea alimento' }).click();
         await diary.getByLabel(/^Nome alimento/).fill('Riso in bozza');
-        await expect(diary.getByText(/^Bozza alimento cifrata/)).toBeVisible();
+        await expect(diary.getByText(/^Non ancora salvato online/)).toBeVisible();
         const dayType = diary.getByRole('group', { name: 'Tipo di giornata' });
         // Twenty presses in one turn are still one save.
         await dayType.getByRole('button', { name: 'ON', exact: true }).evaluate((button: HTMLButtonElement) => {

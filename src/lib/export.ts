@@ -8,22 +8,13 @@ import type { Exercise, ExportShareOptions, NutritionDay, UserData, WorkoutSessi
 import { buildShareExportData, DEFAULT_SHARE_OPTIONS } from './shareExport';
 export { buildShareExportData } from './shareExport';
 import { buildCsvFiles } from './csvExport';
-import { z } from './zod';
+import {
+    IMPORT_CHANGED_MEANWHILE, IMPORT_UNCERTAIN, readingShareFile, SHARE_FILE_TOO_LARGE, UserMessageError, userMessage,
+} from './userMessage';
 
 const MAX_SHARE_FILE_BYTES = 64 * 1024 * 1024;
 
-/** Errors raised by the browser or by Zod carry technical English text, never meant for people. */
-const isTechnicalError = (error: unknown): boolean => error instanceof SyntaxError || error instanceof RangeError
-    || error instanceof TypeError || error instanceof DOMException || error instanceof z.ZodError;
-
-/** Runs a step that depends only on the chosen file. */
-function readingShareFile<T>(step: () => T): T {
-    try { return step(); }
-    catch (error) {
-        if (!isTechnicalError(error)) throw error;
-        throw new Error('Il file è rovinato o non è un file di condivisione di TheLogBook. I tuoi dati non sono cambiati.', { cause: error });
-    }
-}
+const STILL_SAVING = 'Il diario sta ancora salvando: nessun dato è stato importato. Attendi qualche secondo e riprova.';
 
 // A browser can consume the blob URL after the click handler has returned.
 function triggerAnchorDownload(blob: Blob, filename: string): void {
@@ -93,7 +84,7 @@ export const Exporter = {
                     console.warn("showSaveFilePicker bloccato, uso fallback nativo:", err);
                 } else {
                     console.error("Esportazione fallita:", err);
-                    void useDialogStore.getState().showAlert("Esportazione fallita, riprova.");
+                    void useDialogStore.getState().showAlert('Il file non è stato creato. I tuoi dati non sono cambiati. Riprova.');
                     return false;
                 }
             }
@@ -142,22 +133,22 @@ export const Exporter = {
             if (!isCurrentSession(session)) throw new Error('Sessione cambiata: importazione annullata.');
         };
         try {
-            if (file.size > MAX_SHARE_FILE_BYTES) throw new Error('File di condivisione troppo grande.');
+            if (file.size > MAX_SHARE_FILE_BYTES) throw new UserMessageError(SHARE_FILE_TOO_LARGE);
             const text = await new Promise<string>((resolve, reject) => {
                 const reader = new FileReader();
                 reader.onload = () => resolve(String(reader.result));
-                reader.onerror = () => reject(new Error('Impossibile leggere il file.'));
-                reader.onabort = () => reject(new Error('Lettura del file annullata.'));
+                reader.onerror = () => reject(new UserMessageError('Non è stato possibile leggere il file. I tuoi dati non sono cambiati. Sceglilo di nuovo.'));
+                reader.onabort = () => reject(new UserMessageError('La lettura del file è stata interrotta. I tuoi dati non sono cambiati. Sceglilo di nuovo.'));
                 reader.readAsText(file);
             });
             assertCurrent();
             const shared = readingShareFile(() => decodeShareImport(JSON.parse(text)));
             const durableEnvelope = await readLocal(session.owner);
             assertCurrent();
-            if (!durableEnvelope) throw new Error('Dati locali non ancora disponibili.');
+            if (!durableEnvelope) throw new UserMessageError(STILL_SAVING);
             const storeSnapshot = structuredClone(useAppStore.getState().userData);
             if (!storeSnapshot || !equal(storeSnapshot, durableEnvelope.data)) {
-                throw new Error('I dati locali stanno ancora cambiando. Attendi il salvataggio e ripeti l’importazione.');
+                throw new UserMessageError(STILL_SAVING);
             }
             const snapshot = structuredClone(durableEnvelope.data);
             const expectedRevision = durableEnvelope.revision;
@@ -170,11 +161,11 @@ export const Exporter = {
             const latestEnvelope = await readLocal(session.owner);
             assertCurrent();
             if (!latestEnvelope || latestEnvelope.revision !== expectedRevision) {
-                throw new Error('I dati sono cambiati durante l’anteprima. Ripeti l’importazione.');
+                throw new UserMessageError(IMPORT_CHANGED_MEANWHILE);
             }
             const saveResult = await saveUserData(previous => {
                 assertCurrent();
-                if (!equal(previous, snapshot)) throw new Error('I dati sono cambiati durante l’anteprima. Ripeti l’importazione.');
+                if (!equal(previous, snapshot)) throw new UserMessageError(IMPORT_CHANGED_MEANWHILE);
                 return prepared.data;
             }, { expectedRevision });
             assertCurrent();
@@ -185,11 +176,10 @@ export const Exporter = {
                 throw new Error('Importazione non confermata: il salvataggio è stato bloccato. Riprova dopo aver risolto il problema.', { cause: saveResult.error });
             }
             void useDialogStore.getState().showAlert(saveResult.status === 'local-pending'
-                ? 'Importazione salvata sul dispositivo. Sincronizzazione cloud in attesa.'
+                ? 'L’importazione non è ancora confermata, perché non è stato possibile verificare il consenso ai dati sulla salute. Riapri TheLogBook e controlla le schede prima di ripeterla.'
                 : 'Importazione completata.');
         } catch (error) {
-            if (isCurrentSession(session)) void useDialogStore.getState().showAlert(error instanceof Error && !isTechnicalError(error)
-                ? error.message : "Errore durante l'importazione.");
+            if (isCurrentSession(session)) void useDialogStore.getState().showAlert(userMessage(error, IMPORT_UNCERTAIN));
             throw error;
         }
     }

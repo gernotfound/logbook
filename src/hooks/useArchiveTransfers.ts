@@ -46,7 +46,7 @@ export function useArchiveTransfers({ collectSnapshot, enabled }: {
             await Exporter.exportToCSV(userData.history || [], userData.nutrition || {}, userData.library || []);
         } catch (error) {
             console.error('Errore esportazione CSV:', error);
-            if (isCurrentSession(session)) await showAlert('Esportazione CSV non riuscita. Riprova.');
+            if (isCurrentSession(session)) await showAlert('I file non sono stati creati. I tuoi dati non sono cambiati. Riprova.');
         }
     };
 
@@ -66,7 +66,7 @@ export function useArchiveTransfers({ collectSnapshot, enabled }: {
             }
         } catch (error) {
             console.error('Errore esportazione condivisione:', error);
-            if (isCurrentSession(session)) await showAlert('Esportazione JSON non riuscita. Riprova.');
+            if (isCurrentSession(session)) await showAlert('Il file non è stato creato. I tuoi dati non sono cambiati. Riprova.');
         }
     };
 
@@ -77,12 +77,12 @@ export function useArchiveTransfers({ collectSnapshot, enabled }: {
         if (!isCurrentSession(session)) return;
         const state = useAppStore.getState();
         if (state.userData !== null && state.dataOwner !== session.owner) {
-            await showAlert('Esportazione bloccata: i dati in memoria appartengono a una sessione diversa.');
+            await showAlert('Il file non è stato creato. Riapri TheLogBook e riprova.');
             return;
         }
         const stateData = state.userData;
         if (!stateData) {
-            await showAlert('I dati non sono ancora disponibili. Attendi il caricamento prima di esportare.');
+            await showAlert('I dati si stanno ancora caricando. Attendi qualche secondo e riprova.');
             return;
         }
         releasePreparedBackup();
@@ -109,10 +109,11 @@ export function useArchiveTransfers({ collectSnapshot, enabled }: {
                 setPreparedBackupUrl(url);
             } else {
                 const saved = await Exporter.exportBackupJson(snapshot.data, snapshot.coverage, snapshot.recovery);
-                if (!saved && isCurrentSession(session)) await showAlert('Download annullato o non avviato. Riprova.');
+                if (!saved && isCurrentSession(session)) await showAlert('Il file non è stato scaricato. Se non hai annullato tu, riprova.');
             }
         } catch (error) {
-            if (isCurrentSession(session)) void showAlert(error instanceof Error ? error.message : 'Backup non riuscito.');
+            console.error('Backup non riuscito:', error);
+            if (isCurrentSession(session)) void showAlert('Il backup non è stato creato. I tuoi dati non sono cambiati. Riapri TheLogBook e riprova.');
         } finally {
             exportBusy.current = false;
             setExportingData(false);

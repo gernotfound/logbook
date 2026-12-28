@@ -6,6 +6,7 @@ import { customFoodValidationInput, emptyCustomFoodDraft, type CustomFoodDraft }
 import { useDialogStore } from '../store/useDialogStore';
 import { useKindeOnlineEditor } from './useKindeOnlineEditor';
 import type { Food } from '../types';
+import { userMessage, DRAFT_CHANGE_FAILED, saveUnconfirmed } from '../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type Snapshot = Extract<Realm['state'], { phase: 'ready' }>['snapshot'];
@@ -24,7 +25,7 @@ export function useKindeCustomFoodEditor(realm: Realm, snapshot: Snapshot | null
     const current = () => !!lease.entry?.isCurrent() && !!realm.captureEditWitness()?.isCurrent();
     const start = (location: CustomFoodLocation, food?: Food) => {
         if (!handle || !current()) {
-            void showAlert('Editor alimento non ancora disponibile. Riprova.');
+            void showAlert('Il diario si sta ancora aprendo. Attendi qualche secondo e riprova.');
             return;
         }
         try {
@@ -32,7 +33,7 @@ export function useKindeCustomFoodEditor(realm: Realm, snapshot: Snapshot | null
             const next = handle.start(location, food?.id ?? undefined);
             setState({ handle, active: next, visible: true });
             select(next.location);
-        } catch (error) { if (current()) void showAlert(error instanceof Error ? error.message : 'Impossibile aprire la bozza.'); }
+        } catch (error) { if (current()) void showAlert(userMessage(error, 'Non è stato possibile aprire l’alimento. Riprova.')); }
     };
     const close = () => {
         if (!handle || !active || !current()) return;
@@ -42,14 +43,14 @@ export function useKindeCustomFoodEditor(realm: Realm, snapshot: Snapshot | null
             if (handle.discardPristine()) lease.reopen();
             else setState({ handle, active, visible: false });
             if (active.basis !== null && active.location === 'meals') select('archive');
-        } catch { if (current()) void showAlert('Impossibile chiudere la bozza. Copia conservata.'); }
+        } catch { if (current()) void showAlert('Non è stato possibile chiudere la bozza: è ancora su questo dispositivo. Riprova.'); }
     };
     const setValues = (value: SetStateAction<CustomFoodDraft>) => {
         if (!handle || !active || !current()) return;
         try {
             const next = handle.write(typeof value === 'function' ? value(active.values) : value);
             setState({ handle, active: next, visible: true });
-        } catch { if (current()) void showAlert('Impossibile conservare la modifica. La bozza precedente è conservata.'); }
+        } catch { if (current()) void showAlert(DRAFT_CHANGE_FAILED); }
     };
     const save = async (): Promise<boolean> => {
         const session = realm.captureEditWitness();
@@ -64,7 +65,7 @@ export function useKindeCustomFoodEditor(realm: Realm, snapshot: Snapshot | null
             if ((result.outcome.kind !== 'cloud-acknowledged' && result.outcome.kind !== 'local-only') || !result.draftCleared) return false;
             if (active.basis !== null && active.location === 'meals' && session.isCurrent()) select('archive');
             return true;
-        } catch { if (current()) await showAlert('Errore durante il salvataggio dell’alimento.'); return false; }
+        } catch { if (current()) await showAlert(saveUnconfirmed('dell’alimento')); return false; }
     };
     return {
         stale, active, ready: !!handle, failed: lease.failed, reopen: lease.reopen, discard: lease.discard,

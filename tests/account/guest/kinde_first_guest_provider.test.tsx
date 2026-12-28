@@ -123,7 +123,7 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         expect(localStorage.getItem(intentKey)).not.toBeNull();
         expect(confirm).not.toHaveBeenCalled();
         expect(purge).not.toHaveBeenCalled();
-        expect(alert).toHaveBeenCalledWith(expect.stringContaining('Trasferimento ospite in corso'));
+        expect(alert).toHaveBeenCalledWith(expect.stringContaining('Stai creando un account'));
     });
 
     it('rechecks the guest transfer reservation under the Web Lock after an old logout confirmation', async () => {
@@ -148,7 +148,7 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         expect(isActiveGuestSession()).toBe(true);
         expect(purge).not.toHaveBeenCalled();
         expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(
-            expect.stringContaining('Trasferimento ospite in corso'),
+            expect.stringContaining('Stai creando un account'),
         );
     });
 
@@ -166,7 +166,7 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         expect(localStorage.getItem(intentKey)).toBe('persisted-original-intent');
         expect(isActiveGuestSession()).toBe(true);
         expect(purgeGuestLocalData).not.toHaveBeenCalled();
-        expect(useAppStore.getState().saveError).toContain('Trasferimento ospite in sospeso');
+        expect(useAppStore.getState().saveError).toContain('Hai iniziato a creare un account');
     });
 
     it('preserves unrevoked orphan guest ciphertext instead of minting an unrelated generation', async () => {
@@ -179,7 +179,7 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
             expect(localStorage.getItem('logbook_is_guest')).toBeNull();
             expect(localStorage.getItem(GUEST_SESSION_KEY)).toBeNull();
             expect(await get(archiveKey)).toBe('tlb-sealed:v1:original-orphaned-guest');
-            expect(useAppStore.getState().saveError).toContain('Trasferimento ospite in sospeso');
+            expect(useAppStore.getState().saveError).toContain('Hai iniziato a creare un account');
             expect(purgeGuestLocalData).not.toHaveBeenCalled();
         } finally {
             await del(archiveKey);
@@ -230,7 +230,7 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         await act(async () => { await result.current.logout({ mode: 'normal', skipConfirm: true }); });
 
         expect(purge).toHaveBeenCalledOnce();
-        expect(showAlert).toHaveBeenCalledWith(expect.stringContaining('pulizia del dispositivo incompleta'));
+        expect(showAlert).toHaveBeenCalledWith(expect.stringContaining('una parte dei dati è ancora su questo dispositivo'));
         expect(result.current.isGuest).toBe(false);
         expect(isActiveGuestSession()).toBe(false);
         expect(localStorage.getItem(GUEST_REVOCATION_KEY)).not.toBeNull();
@@ -253,7 +253,7 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         }
 
         expect(purge).not.toHaveBeenCalled();
-        expect(showAlert).toHaveBeenCalledWith(expect.stringContaining('Impossibile coordinare'));
+        expect(showAlert).toHaveBeenCalledWith(expect.stringContaining('L’uscita non è riuscita'));
         expect(result.current.isGuest).toBe(true);
         expect(isActiveGuestSession()).toBe(true);
         expect(localStorage.getItem(GUEST_REVOCATION_KEY)).toBeNull();
@@ -289,7 +289,7 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
         let logout!: Promise<void>;
         act(() => { logout = result.current.logout({ mode: 'normal' }); });
         expect(showConfirm).toHaveBeenCalledTimes(1);
-        expect(showConfirm).toHaveBeenCalledWith(expect.stringContaining('modalità locale'));
+        expect(showConfirm).toHaveBeenCalledWith(expect.stringContaining('senza account'));
 
         localStorage.setItem(GUEST_SESSION_KEY, 'guest-activated-in-another-tab');
         act(() => { completeConfirmation(true); });

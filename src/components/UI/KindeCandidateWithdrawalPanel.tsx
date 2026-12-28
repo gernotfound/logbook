@@ -115,17 +115,17 @@ export function KindeCandidateWithdrawalPanel({
             <section aria-label="Revoca del consenso sanitario">
                 <h2>Revoca del consenso sanitario</h2>
                 {legalUpdateRequired && <p>Puoi revocare il consenso senza accettare le nuove versioni dei documenti legali.</p>}
-                <p>La revoca sospende le funzioni fitness e avvia la cancellazione
-                    dei dati sanitari.{beforeRevocation && !legalUpdateRequired && <> Puoi salvare
-                        facoltativamente una copia prima di confermare. Non è necessario
-                        scaricare un backup per revocare il consenso.</>}</p>
+                <p>Se revochi il consenso, il diario si chiude e i tuoi dati online vengono
+                    eliminati. Non potrai recuperarli. L’account resta.{beforeRevocation &&
+                    !legalUpdateRequired && <> Se vuoi, puoi salvare una copia prima di
+                    confermare, ma non è obbligatorio.</>}</p>
                 {canConfirm && phase !== 'confirmed' && (
                     <>
                         <label className="auth-registration-adult">
                             <input type="checkbox" checked={confirmedMarker === marker}
                                 disabled={inFlight}
                                 onChange={event => setConfirmedMarker(event.target.checked ? marker : null)} />
-                            Confermo di voler revocare il consenso e avviare la cancellazione dei dati sanitari cloud.
+                            Confermo di voler revocare il consenso ed eliminare i dati sanitari del diario salvati online.
                         </label>
                         <button type="button" className="btn btn-danger"
                             disabled={confirmedMarker !== marker || inFlight}
@@ -136,19 +136,19 @@ export function KindeCandidateWithdrawalPanel({
                     </>
                 )}
                 {marker === 'staged' && (
-                    <p role="status">La revoca è salvata su questo dispositivo e le funzioni
-                        fitness sono bloccate. Conferma di nuovo per inviarla quando
-                        la connessione è disponibile.</p>
+                    <p role="status">La revoca non è ancora stata inviata: per ora il diario è
+                        chiuso solo su questo dispositivo. Quando torna la rete, conferma di
+                        nuovo per inviarla.</p>
                 )}
                 {marker === 'invalid' && (
-                    <p role="alert">Stato locale della revoca non verificabile.
-                        Nessuna nuova richiesta viene autorizzata.</p>
+                    <p role="alert">Non è possibile leggere lo stato della revoca su questo
+                        dispositivo, quindi da qui non si può inviare. Ricarica la pagina.</p>
                 )}
                 {marker === 'pending' && phase !== 'confirmed' && (
                     <>
                         <p role="status">{terminalErasure
-                            ? 'La cancellazione sanitaria è attestata dal server. Verifica la revoca locale senza inviare altre richieste di cancellazione.'
-                            : 'La revoca è in corso di verifica. Puoi controllarne lo stato. Non viene inviata di nuovo da sola.'}</p>
+                            ? 'I tuoi dati online sono stati eliminati. Premi «Verifica stato della revoca» per completare anche su questo dispositivo.'
+                            : 'Non c’è ancora la conferma che la revoca sia arrivata. Controlla lo stato: non viene inviata di nuovo da sola.'}</p>
                         <button type="button" className="btn"
                             disabled={inFlight} onClick={reconcile}>
                             Verifica stato della revoca
@@ -158,8 +158,8 @@ export function KindeCandidateWithdrawalPanel({
                 {marker === 'withdrawn' && phase !== 'confirmed' && (
                     <>
                         <p role="status">{terminalErasure
-                            ? 'La cancellazione sanitaria è attestata dal server. Verifica la revoca locale senza inviare altre richieste di cancellazione.'
-                            : 'Il consenso sanitario è revocato. Le funzioni fitness restano sospese. La cancellazione dei dati è in corso.'}</p>
+                            ? 'I tuoi dati online sono stati eliminati. Premi «Verifica stato della revoca» per completare anche su questo dispositivo.'
+                            : 'Il consenso è revocato e il diario è chiuso. L’eliminazione dei dati online è in corso.'}</p>
                         {terminalErasure && (
                             <button type="button" className="btn"
                                 disabled={inFlight} onClick={reconcile}>
@@ -176,8 +176,8 @@ export function KindeCandidateWithdrawalPanel({
                 )}
                 {phase === 'confirmed' && (
                     <p role="status">{terminalErasure
-                        ? 'Cancellazione sanitaria completata e attestata dal server. Le funzioni fitness restano sospese.'
-                        : 'Il consenso sanitario è revocato. La cancellazione dei dati è in corso.'}</p>
+                        ? 'I tuoi dati online sono stati eliminati. Il diario resta chiuso.'
+                        : 'Il consenso è revocato. L’eliminazione dei dati online è in corso.'}</p>
                 )}
                 {terminalErasure && marker !== 'invalid' && localPurge !== 'complete' && (
                     <button type="button" className="btn btn-danger" disabled={inFlight} onClick={cleanDevice}>
@@ -185,15 +185,15 @@ export function KindeCandidateWithdrawalPanel({
                     </button>
                 )}
                 {localPurge === 'complete' && (
-                    <p role="status">I dati sanitari di questo account sono stati rimossi dal dispositivo.
-                        Il consenso resta revocato.</p>
+                    <p role="status">I dati del diario sono stati eliminati da questo
+                        dispositivo. Il consenso resta revocato.</p>
                 )}
                 {localPurge === 'error' && (
-                    <p role="alert">La rimozione locale non è confermata. Puoi riprovare con la stessa sessione.</p>
+                    <p role="alert">Non è certo che i dati siano stati tolti da questo dispositivo. Riprova.</p>
                 )}
                 {phase === 'error' && marker === 'none' && (
-                    <p role="alert">Non è stato possibile avviare la revoca.
-                        La richiesta non è stata confermata. Verifica la sessione.</p>
+                    <p role="alert">La revoca non è confermata. Controlla la connessione,
+                        ricarica la pagina e riprova.</p>
                 )}
             </section>
         </section>

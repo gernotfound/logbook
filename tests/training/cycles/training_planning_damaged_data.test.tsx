@@ -233,7 +233,7 @@ describe('training planning residual regressions', () => {
             document.dispatchEvent(new Event('visibilitychange'));
         });
         expect(errorSpy).toHaveBeenCalledTimes(1);
-        expect(screen.getByRole('alert').textContent).toContain('Orologio del dispositivo');
+        expect(screen.getByRole('alert').textContent).toContain('L’ora del dispositivo');
     });
 });
 

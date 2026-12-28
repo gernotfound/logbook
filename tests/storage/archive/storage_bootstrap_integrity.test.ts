@@ -63,7 +63,7 @@ describe('Storage bootstrap and owner integrity checks', () => {
     expect(useAppStore.getState().userData).toBeNull();
     expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
     expect(useAppStore.getState().syncHealth).toBe('failed');
-    expect(useAppStore.getState().saveError).toContain('Archivio del dispositivo non disponibile');
+    expect(useAppStore.getState().saveError).toContain('TheLogBook non riesce a leggere i dati');
     expect(createRoot).toHaveBeenCalledTimes(1);
     const rendered = vi.mocked(vi.mocked(createRoot).mock.results[0].value.render).mock.calls[0][0] as {
       props: { children: { props: { id: string; role: string } } };

@@ -11,6 +11,7 @@ import { captureSession, isCurrentSession } from '../../lib/sync/session';
 import { markTabSnapshotClean, markTabSnapshotDirty } from '../../lib/sync/tabSnapshotCausality';
 import { isUpdateRequiredError } from '../../lib/schemaEvolution';
 import { assertGuestTransferDeviceWriteAllowed } from '../../lib/sync/guestKindeTransferMutationFence';
+import { userMessage, DEVICE_SAVE_FAILED, SESSION_CLOSED_ELSEWHERE } from '../../lib/userMessage';
 
 export interface DataSlice {
     userData: UserData | null;
@@ -118,16 +119,16 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (set, 
             assertGuestTransferDeviceWriteAllowed(session.owner);
         } catch (error) {
             set({ localPersistenceBlocked: true, syncHealth: 'failed',
-                saveError: error instanceof Error ? error.message : 'Trasferimento ospite in corso.' });
+                saveError: userMessage(error, DEVICE_SAVE_FAILED) });
             return;
         }
         if (state.userData !== null && state.dataOwner !== session.owner) {
             set({ localPersistenceBlocked: true, syncHealth: 'failed',
-                saveError: 'Dati in memoria non attribuiti alla sessione corrente. Riapri TheLogBook.' });
+                saveError: SESSION_CLOSED_ELSEWHERE });
             return;
         }
         if (!isCurrentSession(session)) {
-            set({ localPersistenceBlocked: true, syncHealth: 'failed', saveError: 'Sessione locale non più attiva. Riapri TheLogBook per continuare.' });
+            set({ localPersistenceBlocked: true, syncHealth: 'failed', saveError: SESSION_CLOSED_ELSEWHERE });
             return;
         }
         const aligned = alignActiveWorkout(rawNextData.activeWorkout, state.localWorkout);
@@ -140,7 +141,7 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (set, 
                     localPersistenceBlocked: true,
                     syncHealth: 'failed',
                     syncPresentation: 'normal',
-                    saveError: 'Impossibile salvare l’allenamento sul dispositivo. I dati in memoria non vengono avanzati per evitare perdita o sovrascritture.',
+                    saveError: DEVICE_SAVE_FAILED,
                 });
                 return;
             }
@@ -177,7 +178,7 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (set, 
                     // recovery re-establishes a durable base, more edits or a
                     // destructive logout could silently discard its intent.
                     localPersistenceBlocked: true,
-                    saveError: 'Impossibile salvare i dati su questo dispositivo. Riapri TheLogBook prima di continuare.',
+                    saveError: DEVICE_SAVE_FAILED,
                     syncHealth: 'failed',
                     syncPresentation: 'normal',
                 });

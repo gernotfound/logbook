@@ -8,6 +8,7 @@ import type { AppState } from '../useAppStore';
 import { captureSession } from '../../lib/sync/session';
 import { assertWorkoutSessionIdentities } from '../../lib/sync/domainOperations/validation';
 import { persistWorkoutSnapshot } from '../../lib/sync/workoutDeviceSnapshot';
+import { DEVICE_SAVE_FAILED } from '../../lib/userMessage';
 
 export interface WorkoutSlice {
     localWorkout: WorkoutSession | null;
@@ -15,7 +16,7 @@ export interface WorkoutSlice {
     setSyncedLocalWorkout: (workout: WorkoutSession | null | ((prev: WorkoutSession | null) => WorkoutSession | null)) => Promise<SyncResult>;
 }
 
-const DEVICE_WORKOUT_PERSISTENCE_MESSAGE = 'Impossibile salvare l’allenamento sul dispositivo. Le modifiche sono bloccate per evitare perdita di dati; libera spazio o riabilita lo storage e riapri TheLogBook.';
+
 
 export class DeviceWorkoutCorruptError extends Error {
     readonly code = 'device-workout-corrupt';
@@ -32,7 +33,7 @@ function blockWorkoutPersistence(set: (partial: Partial<AppState>) => void, erro
         localPersistenceBlocked: true,
         syncHealth: 'failed',
         syncPresentation: 'normal',
-        saveError: DEVICE_WORKOUT_PERSISTENCE_MESSAGE,
+        saveError: DEVICE_SAVE_FAILED,
     });
 }
 
@@ -151,7 +152,7 @@ export const createWorkoutSlice: StateCreator<AppState, [], [], WorkoutSlice> = 
 
     setSyncedLocalWorkout: async (workoutOrUpdater) => {
         if (get().dataOwner !== captureSession().owner) throw new Error('Allenamento di un altro proprietario.');
-        if (get().localPersistenceBlocked) throw new Error(DEVICE_WORKOUT_PERSISTENCE_MESSAGE);
+        if (get().localPersistenceBlocked) throw new Error(DEVICE_SAVE_FAILED);
 
         const currentWorkout = get().localWorkout;
         const nextWorkout = typeof workoutOrUpdater === 'function'

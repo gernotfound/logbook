@@ -16,7 +16,7 @@ test('the real P4 App preserves an incomplete encrypted plan through navigation 
         const value = 'Bozza privata non inviata';
         await notes.fill(value);
         await days.fill('');
-        await expect(first.getByText(/Bozza cifrata conservata/)).toBeVisible();
+        await expect(first.getByText(/La bozza è solo su questo dispositivo/)).toBeVisible();
         const rawDraft = () => sealedSlotValues(first, ':sealed:draft_nutrition_planning');
         const sealed = await rawDraft();
         expect(sealed).toHaveLength(1);
@@ -69,7 +69,7 @@ test('the real P4 biometric editor keeps an encrypted draft through reload and c
         const dob = first.getByLabel('Data di nascita');
         await height.fill('184');
         await dob.fill('2000-01-01');
-        await expect(first.getByText(/Bozza cifrata conservata/)).toBeVisible();
+        await expect(first.getByText(/La bozza è solo su questo dispositivo/)).toBeVisible();
         const rawDraft = () => sealedSlotValues(first, ':sealed:draft_profile');
         const sealed = await rawDraft();
         expect(sealed).toHaveLength(1);
@@ -503,7 +503,7 @@ test('P4 food creation shares one encrypted draft between archive and meals, wit
         await first.getByRole('button', { name: 'Crea alimento', exact: true }).click();
         await first.getByLabel('Nome alimento *').fill('Alimento privato');
         await first.getByLabel('Pro (g)', { exact: true }).fill('5');
-        await expect(first.getByText('Bozza alimento cifrata conservata su questo dispositivo.')).toBeVisible();
+        await expect(first.getByText('Non ancora salvato online. La bozza è solo su questo dispositivo.')).toBeVisible();
         const rawDraft = () => sealedSlotValues(first, ':sealed:draft_custom_food');
         const sealed = await rawDraft();
         expect(sealed).toHaveLength(1);

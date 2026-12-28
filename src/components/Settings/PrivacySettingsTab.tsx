@@ -22,8 +22,8 @@ export function PrivacySettingsTab({ onOpenTerms, onOpenPrivacy, onWithdrawHealt
                     <ChevronRight size={20} aria-hidden="true" />
                 </button>
                 {onWithdrawHealthConsent && <button type="button" className="settings-simple-row" onClick={onWithdrawHealthConsent}><span className="settings-row-copy"><strong>Revoca il consenso per i dati salute</strong><small>{isGuest
-                    ? 'Esportazione facoltativa prima della revoca; poi cancellazione dei dati ospite dal dispositivo.'
-                    : 'Esportazione facoltativa prima della revoca; poi cancellazione automatica dei dati fitness senza eliminare l’account.'}</small></span><ChevronRight size={20} aria-hidden="true" /></button>}
+                    ? 'Il diario viene eliminato da questo dispositivo. Prima puoi salvarne una copia.'
+                    : 'Il diario e i tuoi dati online vengono eliminati. L’account resta. Prima puoi salvarne una copia.'}</small></span><ChevronRight size={20} aria-hidden="true" /></button>}
             </div>
         </section>
     );

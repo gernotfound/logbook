@@ -14,7 +14,7 @@ test('recovers Kinde steps after reload, then confirms save and removal on anoth
         const steps = first.getByRole('region', { name: 'Passi account' });
         const open = async () => {
             await mountKindePlanning(first);
-            await first.getByRole('button', { name: 'Apri archivio account' }).click();
+            await first.getByRole('button', { name: 'Apri il diario', exact: true }).click();
             await first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Dati e statistiche' }).click();
             await selectKindeAccountSubTab(first, 'data', 'Attività');
             await first.getByLabel('Giorno attività').fill(date);

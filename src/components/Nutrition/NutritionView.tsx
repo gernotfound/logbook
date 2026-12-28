@@ -12,7 +12,7 @@ import { NUTRITION_TABS } from './nutritionTabs';
 const NutritionPlanning = lazy(() => import('./NutritionPlanning'));
 const NutritionFoodArchive = lazy(() => import('./NutritionFoodArchive'));
 const NutritionSupplements = lazy(() => import('./NutritionSupplements'));
-const SUBTAB_LOADING = <p role="status" className="text-muted">Caricamento sottosezione in corso…</p>;
+const SUBTAB_LOADING = <p role="status" className="text-muted">Caricamento…</p>;
 
 
 

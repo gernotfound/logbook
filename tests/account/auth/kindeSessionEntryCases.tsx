@@ -167,7 +167,7 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
             .mockResolvedValue({ kind: 'signed-out' });
         render(<><Observer /><KindeAccountEntry identityOnly /></>, { wrapper: host });
         await screen.findByText(/Sessione Kinde verificata/);
-        fireEvent.click(screen.getByRole('button', { name: 'Termina sessione TheLogBook' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Esci' }));
         await screen.findByRole('button', { name: 'Accedi al tuo account' });
         expect(revokeKindeCandidateSession).toHaveBeenCalledTimes(1);
         expect(revokeKindeCandidateSession).toHaveBeenCalledWith(expect.objectContaining({
@@ -189,7 +189,7 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         });
         render(<><Observer /><KindeAccountEntry identityOnly /></>, { wrapper: host });
         await screen.findByText(/Sessione Kinde verificata/);
-        const button = screen.getByRole('button', { name: 'Termina sessione TheLogBook' });
+        const button = screen.getByRole('button', { name: 'Esci' });
         fireEvent.click(button);
         try {
             await waitFor(() => expect(revokeKindeCandidateSession).toHaveBeenCalledTimes(1));
@@ -213,7 +213,7 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValueOnce(verified);
         vi.mocked(revokeKindeCandidateSession).mockRejectedValueOnce(new Error('network'));
         render(<KindeAccountEntry identityOnly />, { wrapper: host });
-        const button = await screen.findByRole('button', { name: 'Termina sessione TheLogBook' });
+        const button = await screen.findByRole('button', { name: 'Esci' });
         expect(localStorage.getItem(key)).toBe('{}');
         fireEvent.click(button);
         await waitFor(() => expect(revokeKindeCandidateSession).toHaveBeenCalledTimes(1));
@@ -222,7 +222,7 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
     it('says that the copy has left the device after sign-out, not that the session expired', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValueOnce(verified).mockResolvedValue({ kind: 'signed-out' });
         render(<KindeAccountEntry identityOnly />, { wrapper: host });
-        fireEvent.click(await screen.findByRole('button', { name: 'Termina sessione TheLogBook' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Esci' }));
         await screen.findByText('Sei uscito. I dati dell’account sono stati eliminati da questo dispositivo.');
         expect(screen.queryByText(/^La sessione è terminata/)).toBeNull();
         expect(hasKindeSignOutRequest()).toBe(false);
@@ -232,7 +232,7 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValueOnce(verified).mockResolvedValue({ kind: 'signed-out' });
         vi.mocked(revokeKindeCandidateSession).mockRejectedValueOnce(new Error('network'));
         const opened = render(<KindeAccountEntry identityOnly />, { wrapper: host });
-        fireEvent.click(await screen.findByRole('button', { name: 'Termina sessione TheLogBook' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Esci' }));
         await screen.findByText(/L’uscita non è confermata/);
         localStorage.setItem(draft, 'sealed');
         opened.unmount();
@@ -246,7 +246,7 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         const confirm = vi.spyOn(useDialogStore.getState(), 'showConfirm').mockResolvedValue(false);
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue(verified);
         render(<><Observer /><KindeAccountEntry identityOnly /></>, { wrapper: host });
-        fireEvent.click(await screen.findByRole('button', { name: 'Termina sessione TheLogBook' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Esci' }));
         await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.stringContaining('modifiche non ancora salvate online')));
         expect(revokeKindeCandidateSession).not.toHaveBeenCalled();
         expect(localStorage.getItem(draft)).toBe('sealed');

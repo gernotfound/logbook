@@ -58,7 +58,7 @@ describe('account meal portion draft', () => {
         draft.write.mockImplementation(() => { throw new Error('quota'); });
         act(() => result.current.input!.write({ quantity: '150', meal: 'Pranzo' }));
         expect(result.current.input?.values.quantity).toBe('120');
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile conservare la modifica. La bozza precedente è conservata.');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('L’ultima modifica non è stata salvata. È rimasta la bozza di prima: riprova.');
     });
 
     it('does not send an unchanged or invalid portion', async () => {
@@ -96,7 +96,7 @@ describe('account meal portion draft', () => {
         await act(async () => { expect(await result.current.save()).toBe(false); });
         saveMealPortionDraft.mockRejectedValueOnce(new Error('offline'));
         await act(async () => { expect(await result.current.save()).toBe(false); });
-        expect(dialog.alert).toHaveBeenLastCalledWith('Errore durante il salvataggio del pasto.');
+        expect(dialog.alert).toHaveBeenLastCalledWith('Il salvataggio del pasto non è confermato. Controlla il dato prima di riprovare.');
     });
 
     it('removes a meal through its own writer', async () => {
@@ -143,7 +143,7 @@ describe('account meal portion draft', () => {
     it('closing keeps modified input but frees an untouched portion', async () => {
         const { result, draft, openMealPortionDraft } = setup({ active: activeOf('150') });
         act(() => result.current.start(item));
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Editor porzione non ancora disponibile. Riprova.');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Il diario si sta ancora aprendo. Attendi qualche secondo e riprova.');
         await waitFor(() => expect(result.current.ready).toBe(true));
         act(() => result.current.start(null));
         expect(result.current.input).toBeUndefined();
@@ -160,10 +160,10 @@ describe('account meal portion draft', () => {
         await waitFor(() => expect(result.current.ready).toBe(true));
         draft.start.mockImplementationOnce(() => { throw new Error('Bozza già aperta.'); });
         act(() => result.current.start(item));
-        expect(dialog.alert).toHaveBeenLastCalledWith('Bozza già aperta.');
+        expect(dialog.alert).toHaveBeenLastCalledWith('Non è stato possibile aprire l’alimento. Riprova.');
         draft.discardPristine.mockImplementationOnce(() => { throw new Error('quota'); });
         act(() => result.current.start(null));
-        expect(dialog.alert).toHaveBeenLastCalledWith('Impossibile chiudere la bozza. Copia conservata.');
+        expect(dialog.alert).toHaveBeenLastCalledWith('Non è stato possibile chiudere la bozza: è ancora su questo dispositivo. Riprova.');
         expect(result.current.input?.values.quantity).toBe('150');
     });
 
@@ -237,7 +237,7 @@ describe('account custom food draft', () => {
         await act(async () => { expect(await result.current.save()).toBe(false); });
         saveCustomFoodDraft.mockRejectedValueOnce(new Error('offline'));
         await act(async () => { expect(await result.current.save()).toBe(false); });
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Errore durante il salvataggio dell’alimento.');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Il salvataggio dell’alimento non è confermato. Controlla il dato prima di riprovare.');
         expect(select).not.toHaveBeenCalled();
     });
 
@@ -258,7 +258,7 @@ describe('account custom food draft', () => {
         await waitFor(() => expect(result.current.ready).toBe(true));
         act(() => result.current.start('meals', { name: 'Senza id', kcal: 1, carbs: 0, pro: 0, fat: 0 } as Parameters<typeof result.current.start>[1]));
         expect(draft.start).not.toHaveBeenCalled();
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Alimento senza identificativo valido.');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Non è stato possibile aprire l’alimento. Riprova.');
     });
 
     it('opens new and existing foods where the draft belongs', async () => {
@@ -266,7 +266,7 @@ describe('account custom food draft', () => {
         // A food already in the library cannot take the id of a new one.
         draft.start.mockImplementation((location, id) => ({ ...activeOf(location, id === undefined ? null : { id }), id: String(id ?? 'new') }));
         act(() => result.current.start('archive'));
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Editor alimento non ancora disponibile. Riprova.');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Il diario si sta ancora aprendo. Attendi qualche secondo e riprova.');
         await waitFor(() => expect(result.current.ready).toBe(true));
         expect(result.current.visibleIn('archive')).toBe(false);
         act(() => result.current.start('archive'));
@@ -289,7 +289,7 @@ describe('account custom food draft', () => {
         draft.write.mockImplementationOnce(() => { throw new Error('quota'); });
         act(() => result.current.setValues({ ...values, name: 'Perso' }));
         expect(result.current.values.name).toBe('Pane integrale');
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile conservare la modifica. La bozza precedente è conservata.');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('L’ultima modifica non è stata salvata. È rimasta la bozza di prima: riprova.');
     });
 
     it.each([
@@ -308,7 +308,7 @@ describe('account custom food draft', () => {
         await waitFor(() => expect(result.current.ready).toBe(true));
         draft.discardPristine.mockImplementationOnce(() => { throw new Error('quota'); });
         act(() => result.current.close());
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile chiudere la bozza. Copia conservata.');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Non è stato possibile chiudere la bozza: è ancora su questo dispositivo. Riprova.');
         expect(result.current.visibleIn('archive')).toBe(true);
     });
 
@@ -403,7 +403,7 @@ describe('account supplement drafts', () => {
         act(() => result.current.editor.changeForm('name', 'Creatina'));
         saveSupplementDraft.mockRejectedValueOnce(new Error('offline'));
         await act(async () => { await result.current.editor.save(); });
-        expect(dialog.alert).toHaveBeenLastCalledWith("Errore durante il salvataggio dell'integratore.");
+        expect(dialog.alert).toHaveBeenLastCalledWith("Il salvataggio dell’integratore non è confermato. Controlla il dato prima di riprovare.");
         expect(result.current.form?.values.name).toBe('Creatina');
         expect(draft.discardForm).not.toHaveBeenCalled();
     });
@@ -432,7 +432,7 @@ describe('account supplement drafts', () => {
     it('opens, hides and frees the form', async () => {
         const { result, draft } = setup();
         act(() => result.current.editor.openForm());
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Editor integratore non ancora disponibile. Riprova.');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Il diario si sta ancora aprendo. Attendi qualche secondo e riprova.');
         expect(result.current.editor.saving).toBe(true);
         expect(result.current.intakeInputDisabled).toBe(true);
         expect(result.current.intakeDisabled('s1')).toBe(true);
@@ -455,7 +455,7 @@ describe('account supplement drafts', () => {
         draft.writeIntake.mockImplementationOnce(() => { throw new Error('Spazio esaurito.'); });
         act(() => result.current.editor.changeQuickInput('s1', '4'));
         expect(result.current.editor.quickInputs.s1).toBe('3');
-        expect(dialog.alert).toHaveBeenLastCalledWith('Spazio esaurito.');
+        expect(dialog.alert).toHaveBeenLastCalledWith('L’ultima modifica non è stata salvata. È rimasta la bozza di prima: riprova.');
         draft.ensureIntake.mockImplementationOnce(() => { throw new Error('Spazio esaurito.'); });
         await act(async () => { await result.current.editor.recordIntake(creatine); });
         expect(saveSupplementIntakeDraft).not.toHaveBeenCalled();
@@ -468,7 +468,7 @@ describe('account supplement drafts', () => {
         saveSupplementIntakeDraft.mockRejectedValueOnce(new Error('offline'));
         await act(async () => { await result.current.editor.recordIntake(creatine); });
         expect(draft.ensureIntake).toHaveBeenCalledExactlyOnceWith(DATE, 's1');
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith("Errore durante l'aggiunta dell'assunzione.");
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith("Il salvataggio dell’assunzione non è confermato. Controlla il dato prima di riprovare.");
         await act(async () => { await result.current.editor.recordIntake({ ...creatine, portion: undefined }); });
         expect(dialog.alert).toHaveBeenLastCalledWith('Inserisci una quantità valida da assumere.');
         expect(saveSupplementIntakeDraft).toHaveBeenCalledOnce();

@@ -91,7 +91,7 @@ describe('Kinde account navigation', () => {
         open.mockRejectedValueOnce(new Error('Archivio non disponibile'));
         render(<KindeCandidateFitnessPanel session={session}
             management={{ account: null, privacy: null, data: null }} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Apri archivio account' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Apri il diario' }));
         await waitFor(() => expect(screen.getByRole('button', { name: 'Apri impostazioni' })).toBeDefined());
         expect(screen.queryByRole('region', { name: 'Registro repliche account' })).toBeNull();
         expect(screen.queryByText(/limite di cinque/)).toBeNull();
@@ -238,12 +238,12 @@ describe('Kinde account navigation', () => {
 
         setRealmState({ phase: 'recheck-required', view: trustedView, attempt: 0 } as typeof ready);
         rerender(<KindeCandidateFitnessPanel {...props} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Torna alla gestione account' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Torna all’account' }));
         setRealmState({ phase: 'closed' });
         rerender(<KindeCandidateFitnessPanel {...props} />);
         expect(screen.queryByText('Diario account')).toBeNull();
 
-        fireEvent.click(screen.getByRole('button', { name: 'Apri archivio account' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Apri il diario' }));
         setRealmState(ready);
         rerender(<KindeCandidateFitnessPanel {...props} />);
         expect(screen.getByText('Riepilogo verificato')).toBeDefined();
@@ -369,8 +369,8 @@ describe('Kinde account navigation', () => {
         expect(screen.getByRole('textbox', { name: 'Operazione account' })).toBe(operation);
         expect(operation).toHaveProperty('value', 'File in elaborazione');
         fireEvent.click(screen.getByRole('button', { name: 'Torna alle impostazioni' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Torna alla gestione account' }));
-        expect(screen.getByRole('button', { name: 'Apri archivio account' })).toBeDefined();
+        fireEvent.click(screen.getByRole('button', { name: 'Torna all’account' }));
+        expect(screen.getByRole('button', { name: 'Apri il diario' })).toBeDefined();
     });
 
     it('hides health, navigation and Settings during a required receipt recheck', () => {
@@ -465,7 +465,7 @@ describe('Kinde account navigation', () => {
         expect(screen.queryByLabelText('Bozza allenamento')).toBeNull();
         expect(screen.queryByRole('alert')).toBeNull();
         expect(screen.queryByRole('button', { name: 'Riprova' })).toBeNull();
-        fireEvent.click(screen.getByRole('button', { name: 'Torna alla gestione account' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Torna all’account' }));
         expect(suspend).toHaveBeenCalledOnce();
     });
 
@@ -530,7 +530,7 @@ describe('Kinde account navigation', () => {
         open.mockRejectedValueOnce(new Error('archive unavailable'))
             .mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
         render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }} autoOpenDiary />);
-        await screen.findByText(/Impossibile verificare l’archivio/);
+        await screen.findByText(/Non è stato possibile aprire il diario/);
         const retry = screen.getByRole('button', { name: 'Riapri il diario' });
         act(() => {
             retry.click();
@@ -547,7 +547,7 @@ describe('Kinde account navigation', () => {
         const pause = vi.fn();
         render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }}
             autoOpenDiary onPauseAutoOpen={pause} />);
-        await screen.findByText(/Impossibile verificare l’archivio/);
+        await screen.findByText(/Non è stato possibile aprire il diario/);
         expect(pause).toHaveBeenCalledWith('archive');
     });
 
@@ -561,7 +561,7 @@ describe('Kinde account navigation', () => {
         setRealmState({ phase: 'suspended', view: trustedView } as typeof ready);
         rerender(<KindeCandidateFitnessPanel {...props} />);
         expect(screen.getByRole('status', { name: 'Caricamento del diario' })).toBeDefined();
-        expect(screen.queryByText(/Impossibile verificare l’archivio/)).toBeNull();
+        expect(screen.queryByText(/Non è stato possibile aprire il diario/)).toBeNull();
         expect(screen.queryByRole('button', { name: 'Riapri il diario' })).toBeNull();
         expect(pause).not.toHaveBeenCalled();
         expect(open).toHaveBeenCalledOnce();
@@ -575,7 +575,7 @@ describe('Kinde account navigation', () => {
             await act(async () => {});
             expect(open).not.toHaveBeenCalled();
             expect(screen.getByText('In attesa della connessione…')).toBeDefined();
-            expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
+            expect(screen.queryByRole('button', { name: 'Apri il diario' })).toBeNull();
             online.mockReturnValue(true);
             await act(async () => { window.dispatchEvent(new Event('online')); });
             await waitFor(() => expect(open).toHaveBeenCalledOnce());
@@ -587,13 +587,13 @@ describe('Kinde account navigation', () => {
         const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true, onPauseAutoOpen: pause };
         setRealmState({ phase: 'refresh-required', view: trustedView } as typeof ready);
         const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Torna alla gestione account' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Torna all’account' }));
         expect(pause).toHaveBeenCalledOnce();
         setRealmState({ phase: 'closed' });
         rerender(<KindeCandidateFitnessPanel {...props} />);
         await act(async () => {});
         expect(open).not.toHaveBeenCalled();
-        expect(screen.getByRole('button', { name: 'Apri archivio account' })).toBeDefined();
+        expect(screen.getByRole('button', { name: 'Apri il diario' })).toBeDefined();
     });
 
     it('requires explicit opening in the isolated entry before exposing the account shell', () => {
@@ -609,8 +609,8 @@ describe('Kinde account navigation', () => {
         expect(screen.getByText('Gestione repliche').closest('.settings-detail-stack')).toHaveProperty('style.display', '');
         expect(screen.queryByRole('navigation')).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Torna alle impostazioni' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Torna alla gestione account' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Apri archivio account' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Torna all’account' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Apri il diario' }));
         expect(open).toHaveBeenCalledOnce();
     });
 

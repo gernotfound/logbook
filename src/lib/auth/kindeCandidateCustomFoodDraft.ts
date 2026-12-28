@@ -7,6 +7,7 @@ import { generateId } from '../utils/date';
 import { sanitizeDocumentValues } from '../utils/object';
 import type { Food, UserData } from '../../types';
 import { openKindeCatalogDraft, KindeDraftConflictError, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
+import { UserMessageError } from '../userMessage';
 
 const idSchema = z.union([z.string(), z.number()]).refine(id => normalizeBusinessId(id) !== null);
 const rawNumber = z.union([z.string(), z.number()]);
@@ -148,12 +149,12 @@ export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, 
                     if (current.active && customFoodMatches(current.active, data.customFoods)) {
                         if (editingId !== undefined && (current.active.basis === null
                             || normalizeBusinessId(current.active.id) !== normalizeBusinessId(editingId))) {
-                            throw new Error('Riprendi la bozza in corso prima di aprire un altro alimento.');
+                            throw new UserMessageError('Hai già un alimento in modifica. Finiscilo o elimina la bozza prima di aprirne un altro.');
                         }
                         return structuredClone(current.active);
                     }
                     const food = editingId === undefined ? undefined : findFood(data.customFoods, editingId);
-                    if (editingId !== undefined && !food) throw new Error('Alimento non più presente.');
+                    if (editingId !== undefined && !food) throw new UserMessageError('Questo alimento non è più nel diario.');
                     const active = activeSchema.parse({
                         id: editingId ?? generateId('food'), basis: basisFor(food), location,
                         values: food ? customFoodDraftFrom(food) : emptyCustomFoodDraft(),

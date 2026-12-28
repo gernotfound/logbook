@@ -28,7 +28,7 @@ export function useWorkoutHistoryEditor({
         const session = captureSession();
         if (isHistorySavePending(session.owner)) return false;
         if (currentLocal?.isEditingHistory) {
-            await showAlert('Termina prima la modifica dello storico già aperta.');
+            await showAlert('Stai già modificando un allenamento dello storico. Finisci prima quello.');
             return false;
         }
         const suspended = currentLocal ?? state.userData?.activeWorkout ?? null;
@@ -79,7 +79,7 @@ export function useWorkoutHistoryEditor({
             // The live timer belongs to the suspended session, not to the editor.
             return true;
         } catch (error) {
-            if (isCurrentSession(session)) await showAlert('Impossibile aprire lo storico: il dispositivo non ha salvato il contesto della sessione attiva.');
+            if (isCurrentSession(session)) await showAlert('Non è stato possibile aprire l’allenamento. Lo storico non è cambiato. Riapri TheLogBook e riprova.');
             console.error('Apertura editor storico non durevole:', error);
             return false;
         }
@@ -113,14 +113,14 @@ export function useWorkoutHistoryEditor({
             if (!isCurrentSession(session) || !useAppStore.getState().userData) return false;
             const result = await dispatchDomainOperation({ type: 'history.upsert', workout: updatedWorkout });
             if (!result.ok && result.status !== 'local-pending') {
-                if (isCurrentSession(session)) await showAlert('Errore durante il salvataggio delle modifiche.');
+                if (isCurrentSession(session)) await showAlert('Modifiche non salvate. Riprova prima di chiudere.');
                 return false;
             }
             if (!isCurrentSession(session)) return false;
             const latest = useAppStore.getState().localWorkout;
             if (!latest?.isEditingHistory || latest.id !== editor.id) return false;
             if (JSON.stringify(latest) !== snapshot) {
-                await showAlert('Una versione dello storico è stata salvata, ma ci sono altre modifiche da salvare.');
+                await showAlert('L’allenamento è stato salvato senza le ultime modifiche. Salva di nuovo per tenerle.');
                 return false;
             }
             await restoreSessionAfterHistoryEdit(String(editor.id));
@@ -128,7 +128,7 @@ export function useWorkoutHistoryEditor({
         } catch (error) {
             console.error('Salvataggio editor storico non completato:', error);
             if (isCurrentSession(session)) {
-                await showAlert('Impossibile completare il salvataggio dello storico. La modifica resta disponibile.');
+                await showAlert('Non è certo che le modifiche siano state salvate. Sono ancora aperte: riprova.');
             }
             return false;
         } finally {
@@ -150,7 +150,7 @@ export function useWorkoutHistoryEditor({
             return true;
         } catch (error) {
             console.error('Ripristino sessione sospesa fallito:', error);
-            if (isCurrentSession(session)) await showAlert('Impossibile recuperare la sessione sospesa. Le modifiche restano disponibili.');
+            if (isCurrentSession(session)) await showAlert('Non è stato possibile tornare all’allenamento in corso. Le modifiche sono ancora aperte. Riapri TheLogBook e riprova.');
             return false;
         }
     }, [showConfirm, showAlert]);

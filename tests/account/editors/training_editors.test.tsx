@@ -46,7 +46,7 @@ describe('account training cycles', () => {
         fireEvent.change(screen.getByLabelText(/^Nome/), { target: { value: 'Blocco B' } });
         expect(draft.write).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Blocco B' }));
         fireEvent.click(button('Salva modifiche'));
-        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile salvare il ciclo. La bozza cifrata resta sul dispositivo.'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Il salvataggio online non è confermato. Quello che hai scritto resta in una bozza su questo dispositivo: riprova.'));
         expect(screen.getByLabelText<HTMLInputElement>(/^Nome/).value).toBe('Blocco B');
         await waitFor(() => expect(button('Salva modifiche').disabled).toBe(false));
         fireEvent.click(button('Salva modifiche'));
@@ -84,7 +84,7 @@ describe('account training cycles', () => {
         expect(draft.discard).not.toHaveBeenCalled();
         draft.discard.mockImplementationOnce(() => { throw new Error('locked'); });
         await act(async () => { fireEvent.click(button('Elimina bozza ciclo')); });
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile eliminare la bozza. Copia conservata.');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('La bozza non è stata eliminata: è ancora su questo dispositivo. Riprova.');
         expect(screen.getByLabelText(/^Nome/)).toBeDefined();
         await act(async () => { fireEvent.click(button('Elimina bozza ciclo')); });
         expect(screen.queryByLabelText(/^Nome/)).toBeNull();
@@ -124,7 +124,7 @@ describe('account training cycles', () => {
         const operation = submit.mock.calls[0][0] as { type: string; source: unknown; id: string };
         expect(operation).toMatchObject({ type: 'training-cycle.duplicate', source: cycle });
         expect(operation.id).not.toBe('c1');
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile duplicare il ciclo. Verifica il ciclo e le schede collegate.');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Non è certo che il ciclo sia stato duplicato. Controlla prima di riprovare.');
     });
 
     it('opens the chosen cycle and keeps its draft when closed', async () => {
@@ -132,7 +132,7 @@ describe('account training cycles', () => {
         openCycleDraft.mockRejectedValueOnce(new Error('locked'));
         render(<KindeCandidateTrainingCycles realm={realm} />);
         await chooseCycleAction('Modifica');
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile aprire il ciclo. Usa “+ Crea” per verificare la bozza.');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Non è stato possibile aprire il ciclo. Potresti avere già una bozza: premi «+ Crea» per ritrovarla.');
         await chooseCycleAction('Modifica');
         expect(openCycleDraft).toHaveBeenLastCalledWith('c1');
         fireEvent.click(button('Chiudi e conserva bozza'));
@@ -177,7 +177,7 @@ describe('account routine draft editor', () => {
         const { draft, onSave } = setup();
         draft.write.mockImplementation(() => { throw new Error('quota'); });
         fireEvent.change(name(), { target: { value: 'Tirata' } });
-        expect(screen.getByRole('alert').textContent).toContain('La bozza è conservata');
+        expect(screen.getByRole('alert').textContent).toContain('Quello che hai scritto è in una bozza su questo dispositivo');
         expect(name().value).toBe('Spinta');
         await act(async () => { fireEvent.click(button('Salva modifiche')); });
         expect(onSave).not.toHaveBeenCalled();
@@ -304,7 +304,7 @@ describe('account routine draft editor', () => {
         const { draft, onClose } = setup();
         draft.discard.mockImplementation(() => { throw new Error('locked'); });
         await act(async () => { fireEvent.click(button('Annulla')); });
-        expect(screen.getByRole('alert').textContent).toContain('La bozza è conservata');
+        expect(screen.getByRole('alert').textContent).toContain('Quello che hai scritto è in una bozza su questo dispositivo');
         expect(onClose).not.toHaveBeenCalled();
     });
 
@@ -460,7 +460,7 @@ describe('account history workout editor', () => {
         const { saveHistoryWorkoutDraft, onClose, draft } = setup();
         saveHistoryWorkoutDraft.mockRejectedValueOnce(new Error('offline'));
         await save();
-        expect(screen.getByRole('alert').textContent).toContain('Salvataggio non confermato');
+        expect(screen.getByRole('alert').textContent).toContain('Il salvataggio online non è confermato');
         expect(onClose).not.toHaveBeenCalled();
         expect(draft.discard).not.toHaveBeenCalled();
         await save();
@@ -494,7 +494,7 @@ describe('account history workout editor', () => {
         const { draft, saveHistoryWorkoutDraft } = setup();
         draft.write.mockImplementation(() => { throw new Error('quota'); });
         fireEvent.change(duration(), { target: { value: '00:30:00' } });
-        expect(screen.getByRole('alert').textContent).toContain('Modifica non salvata sul dispositivo');
+        expect(screen.getByRole('alert').textContent).toContain('L’ultima modifica non è stata salvata');
         await save();
         expect(saveHistoryWorkoutDraft).not.toHaveBeenCalled();
     });
@@ -541,7 +541,7 @@ describe('account history workout editor', () => {
         fireEvent.click(button('Setup'));
         submit.mockRejectedValueOnce(new Error('offline'));
         await saveNote();
-        expect(screen.getByRole('alert').textContent).toContain('Impossibile salvare la nota');
+        expect(screen.getByRole('alert').textContent).toContain('Il salvataggio della nota non è confermato');
         expect(onClose).not.toHaveBeenCalled();
         expect(draft.discard).not.toHaveBeenCalled();
         fireEvent.change(screen.getByLabelText('Note esercizio'), { target: { value: '' } });
@@ -569,7 +569,7 @@ describe('account history workout editor', () => {
         const { draft, onClose } = setup();
         draft.discard.mockImplementation(() => { throw new Error('storage'); });
         await act(async () => { fireEvent.click(button('Annulla modifica')); });
-        expect(screen.getByRole('alert').textContent).toContain('Impossibile scartare la bozza');
+        expect(screen.getByRole('alert').textContent).toContain('La bozza non è stata eliminata');
         expect(onClose).not.toHaveBeenCalled();
     });
 });

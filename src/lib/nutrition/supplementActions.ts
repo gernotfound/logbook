@@ -30,7 +30,7 @@ export function createSupplementActions(date: string, {
             });
         },
         deleteSupplementFromLibrary(id: string) {
-            return remove({ type: 'supplement.delete', id }, "Errore durante l'eliminazione dell'integratore.");
+            return remove({ type: 'supplement.delete', id }, 'L’eliminazione dell’integratore non è confermata. Controlla prima di riprovare.');
         },
         addIntake(supplementId: string, amount: number) {
             return dispatch({
@@ -39,7 +39,7 @@ export function createSupplementActions(date: string, {
             });
         },
         removeIntake(intakeId: string) {
-            return remove({ type: 'supplement-intake.delete', date, intakeId }, "Errore durante la rimozione dell'assunzione.");
+            return remove({ type: 'supplement-intake.delete', date, intakeId }, 'L’eliminazione dell’assunzione non è confermata. Controlla prima di riprovare.');
         },
     };
 }

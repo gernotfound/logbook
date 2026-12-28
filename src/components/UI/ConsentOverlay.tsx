@@ -50,7 +50,7 @@ export const ConsentOverlay: React.FC = () => {
             savingRef.current = false;
             setIsSaving(false);
             void useDialogStore.getState().showAlert(
-                'Errore durante il salvataggio del consenso. Controlla la connessione e riprova.'
+                'La tua scelta non è stata salvata su questo dispositivo. Riprova. Se succede ancora, chiudi e riapri TheLogBook.'
             );
         }
     };
@@ -62,7 +62,7 @@ export const ConsentOverlay: React.FC = () => {
                     Aggiornamento Termini e Privacy
                 </h2>
                 <p className="ui-consent-overlay-4" style={{ margin: 0, lineHeight: "1.5" }}>
-                    Prima di continuare a utilizzare TheLogBook, leggi i documenti legali e indica separatamente le scelte richieste per i trattamenti basati sul consenso.
+                    Per continuare a usare TheLogBook, leggi i nuovi testi e conferma ciascuna di queste voci.
                 </p>
 
                 <div style={{ display: "flex", flexDirection: "column", gap: "0.9375rem" }}>
@@ -115,7 +115,7 @@ export const ConsentOverlay: React.FC = () => {
                     <p className="ui-consent-overlay-12" style={{ margin: "0 0 0.75rem 0" }}>
                         Se non desideri accettare, puoi comunque esercitare i tuoi diritti sui dati:
                     </p>
-                    <p className="ui-consent-overlay-12" style={{ margin: "0 0 0.75rem 0" }}>Il file JSON esportato non è cifrato e, se il cloud non è disponibile, può contenere soltanto i dati locali. Conservalo in un luogo protetto.</p>
+                    <p className="ui-consent-overlay-12" style={{ margin: "0 0 0.75rem 0" }}>Il file contiene i dati salvati su questo dispositivo e chi lo apre può leggerli. Conservalo in un luogo protetto.</p>
                     <div style={{ display: "flex", flexDirection: "column", gap: "0.625rem" }}>
                         <button
                             className="btn"

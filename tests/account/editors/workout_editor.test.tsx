@@ -212,7 +212,7 @@ describe('account workout session on the device', () => {
         await screen.findByRole('button', { name: /Termina allenamento/ });
         device.refusesWrites = true;
         fireEvent.click(button(/Termina allenamento/));
-        expect(screen.getByRole('alert').textContent).toContain('Impossibile salvare la bozza sul dispositivo');
+        expect(screen.getByRole('alert').textContent).toContain('L’ultima modifica non è stata salvata');
         expect(screen.queryByText('Com’è andato l’allenamento?')).toBeNull();
         expect(stored().closure).toBeNull();
     });
@@ -224,7 +224,7 @@ describe('account workout session on the device', () => {
         fireEvent.click(await screen.findByRole('button', { name: /Termina allenamento/ }));
         device.refusesWrites = true;
         await act(async () => { fireEvent.click(button('Salva e termina')); });
-        expect(screen.getByRole('alert').textContent).toContain('Impossibile terminare la seduta');
+        expect(screen.getByRole('alert').textContent).toContain('L’allenamento è ancora aperto');
         device.refusesWrites = false;
         await act(async () => { fireEvent.click(button('Salva e termina')); });
         expect(screen.getByRole('dialog')).toBeDefined();
@@ -374,7 +374,7 @@ describe('what the person reads and can still do', () => {
         const start = await screen.findByRole('button', { name: 'Inizia allenamento' });
         device.refusesWrites = true;
         fireEvent.click(button('Energia: 4 su 5'));
-        expect(screen.getByRole('alert').textContent).toContain('Impossibile salvare la bozza');
+        expect(screen.getByRole('alert').textContent).toContain('L’ultima modifica non è stata salvata');
         device.refusesWrites = false;
         await act(async () => { fireEvent.click(start); });
         expect(stored().workout.globalStartTime).toBeUndefined();

@@ -165,7 +165,7 @@ describe('biometric profile draft persistence', () => {
         expect(result.current.height).toBe('');
         await act(async () => { await result.current.handleSaveProfile(); });
         expect(state.dispatch).not.toHaveBeenCalled();
-        expect(state.showAlert).toHaveBeenCalledWith('Errore durante il salvataggio del profilo.');
+        expect(state.showAlert).toHaveBeenCalledWith('Il salvataggio del profilo non è confermato. Controlla il dato prima di riprovare.');
     });
 
     it('retains an unsaved biometric edit after a rejected durable result and allows retry', async () => {
@@ -184,7 +184,7 @@ describe('biometric profile draft persistence', () => {
             patch: { height: '185' },
         });
         expect(result.current.height).toBe('185');
-        expect(state.showAlert).toHaveBeenCalledExactlyOnceWith('Errore durante il salvataggio del profilo.');
+        expect(state.showAlert).toHaveBeenCalledExactlyOnceWith('Il salvataggio del profilo non è confermato. Controlla il dato prima di riprovare.');
 
         // An accepted commit updates the owner's profile projection. Keeping
         // the mock profile stale would make a successful retry look like an undo.

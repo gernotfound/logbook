@@ -8,6 +8,7 @@ import { EMPTY_CARDIO_DRAFT, prepareCardioSessionFields } from '../../lib/activi
 import type { KindeCardioDraft } from '../../lib/auth/kindeCandidateCardioDraft';
 import { useDialogStore } from '../../store/useDialogStore';
 import type { CardioSession } from '../../types';
+import { DRAFT_NOT_ONLINE, DRAFT_NOT_DELETED } from '../../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type Editor = { draft: KindeCardioDraft; isCurrent: () => boolean };
@@ -28,7 +29,7 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
     const displayed = [...(sessions ?? [])].sort((a, b) =>
         (a.startedAt ?? Number.MAX_SAFE_INTEGER) - (b.startedAt ?? Number.MAX_SAFE_INTEGER) || a.id.localeCompare(b.id));
 
-    const status = blocked ? 'Modifica non conservata sul dispositivo. Chiudi e riapri il giorno.' : null;
+    const status = blocked ? 'L’ultima modifica non è stata salvata. È rimasta la bozza di prima: chiudi e riapri il giorno per riprovare.' : null;
 
     const open = async (id: string | null) => {
         const witness = realm.captureEditWitness();
@@ -44,7 +45,7 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
             setBlocked(false);
             opened = true;
         } catch (reason) {
-            if (!(reason instanceof KindeDraftDiscarded) && witness.isCurrent()) await showAlert('Impossibile aprire la sessione. Usa “Aggiungi cardio” per verificare la bozza del giorno.');
+            if (!(reason instanceof KindeDraftDiscarded) && witness.isCurrent()) await showAlert('Non è stato possibile aprire la sessione. Potresti avere già una bozza per quel giorno: premi «Aggiungi cardio» per ritrovarla.');
         } finally {
             setOpening(false);
             if (!opened) access.release();
@@ -72,7 +73,7 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
             editor.draft.discard();
             close();
         } catch {
-            if (editor.isCurrent()) await showAlert('Impossibile eliminare la bozza. Copia conservata.');
+            if (editor.isCurrent()) await showAlert(DRAFT_NOT_DELETED);
         }
     };
     const save = async () => {
@@ -83,7 +84,7 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
             await realm.saveCardioDraft(editor.draft);
             return close();
         } catch {
-            if (editor.isCurrent()) await showAlert('Impossibile salvare il cardio. La bozza cifrata resta sul dispositivo.');
+            if (editor.isCurrent()) await showAlert(DRAFT_NOT_ONLINE);
             return false;
         }
     };
@@ -96,7 +97,7 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
             await realm.submit({ type: 'cardio-session.delete', date, sessionId: id, expected });
             return true;
         } catch {
-            if (witness.isCurrent()) await showAlert('Impossibile rimuovere la sessione cardio. Verifica il dato corrente.');
+            if (witness.isCurrent()) await showAlert('Non è certo che la sessione cardio sia stata rimossa. Controlla e riprova.');
             return false;
         } finally { access.release(); }
     };

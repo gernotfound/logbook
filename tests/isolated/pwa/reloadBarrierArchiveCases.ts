@@ -84,7 +84,7 @@ export function registerReloadArchiveCases(ctx: ReloadSuiteContext): void {
         const badDraft = () => { throw new Error('invalid draft'); };
         draftRegistry.register(badDraft);
         try {
-            await expect(prepareForReload()).rejects.toThrow('bozze');
+            await expect(prepareForReload()).rejects.toThrow('Aggiornamento fermato');
             expect(app.flush).not.toHaveBeenCalled();
         } finally { draftRegistry.unregister(badDraft); }
     });
@@ -92,7 +92,7 @@ export function registerReloadArchiveCases(ctx: ReloadSuiteContext): void {
     it('blocks reload with a readable envelope while an unsaved UI draft has blocked local persistence', async () => {
         app.flush.mockResolvedValue(undefined);
         (app.state as typeof app.state & { localPersistenceBlocked?: boolean }).localPersistenceBlocked = true;
-        await expect(prepareForReload()).rejects.toThrow('Persistenza locale bloccata');
+        await expect(prepareForReload()).rejects.toThrow('Aggiornamento fermato');
         expect(app.flush).not.toHaveBeenCalled();
         expect((await readLocal('guest'))?.data.profile?.height).toBe('170');
     });

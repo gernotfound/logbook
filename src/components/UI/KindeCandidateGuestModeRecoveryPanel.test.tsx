@@ -50,7 +50,7 @@ describe('candidate account-side recovery without an available Kinde session', (
         vi.mocked(readKindeGuestTransferIntentForModeRecovery).mockReturnValue(null);
         mount();
         expect(screen.getByRole('button', { name: 'Accesso account candidato' })).toBeTruthy();
-        expect(screen.queryByRole('button', { name: /Torna alla copia locale/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: /Riapri il diario senza account/ })).toBeNull();
         expect(reopenOriginalKindeGuestViewCandidate).not.toHaveBeenCalled();
     });
 
@@ -59,16 +59,16 @@ describe('candidate account-side recovery without an available Kinde session', (
         expect(screen.getByRole('button', { name: 'Accesso account candidato' })).toBeTruthy();
         expect(reopenOriginalKindeGuestViewCandidate).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', {
-            name: 'Torna alla copia locale conservata (sola lettura)',
+            name: 'Riapri il diario senza account (sola lettura)',
         }));
         await waitFor(() => {
             expect(reopenOriginalKindeGuestViewCandidate).toHaveBeenCalledTimes(1);
             expect(reload).toHaveBeenCalledOnce();
         });
         expect(screen.queryByRole('button', { name: 'Accesso account candidato' })).toBeNull();
-        expect(screen.getByRole('button', { name: 'Ricarica nella modalità locale' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Ricarica e apri il diario' })).toBeTruthy();
         await act(async () => { window.dispatchEvent(new Event('storage')); });
-        expect(screen.getByRole('button', { name: 'Ricarica nella modalità locale' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Ricarica e apri il diario' })).toBeTruthy();
         expect(reopenOriginalKindeGuestViewCandidate).toHaveBeenCalledTimes(1);
     });
 
@@ -77,9 +77,9 @@ describe('candidate account-side recovery without an available Kinde session', (
             .mockRejectedValueOnce(new Error('Encrypted marker does not match intent'));
         const reload = mount();
         fireEvent.click(screen.getByRole('button', {
-            name: 'Torna alla copia locale conservata (sola lettura)',
+            name: 'Riapri il diario senza account (sola lettura)',
         }));
-        expect(await screen.findByText(/Non è stato possibile verificare la copia originale/)).toBeTruthy();
+        expect(await screen.findByText(/Non è stato possibile riaprire il diario/)).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Accesso account candidato' })).toBeTruthy();
         expect(reload).not.toHaveBeenCalled();
         expect(reopenOriginalKindeGuestViewCandidate).toHaveBeenCalledTimes(1);
@@ -89,7 +89,7 @@ describe('candidate account-side recovery without an available Kinde session', (
         vi.mocked(readKindeGuestTransferIntentForModeRecovery)
             .mockImplementation(() => { throw new Error('Corrupt reservation'); });
         mount();
-        expect(screen.getByRole('alert', { name: 'Recupero ospite non verificabile' })).toBeTruthy();
+        expect(screen.getByRole('alert', { name: 'Registrazione non leggibile' })).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Accesso account candidato' })).toBeNull();
         expect(reopenOriginalKindeGuestViewCandidate).not.toHaveBeenCalled();
     });
@@ -108,7 +108,7 @@ describe('candidate account-side recovery without an available Kinde session', (
             });
             const reload = mount();
             fireEvent.click(screen.getByRole('button', {
-                name: 'Torna alla copia locale conservata (sola lettura)',
+                name: 'Riapri il diario senza account (sola lettura)',
             }));
             await waitFor(() => expect(capturedCurrent).toBeDefined());
             expect(capturedCurrent?.()).toBe(true);
@@ -119,9 +119,9 @@ describe('candidate account-side recovery without an available Kinde session', (
             // An invalidated in-flight recovery cannot re-expose account actions
             // until its original key/intent promise has settled safely.
             expect(screen.queryByRole('button', { name: 'Accesso account candidato' })).toBeNull();
-            expect(screen.getByText(/Verifica della prenotazione e della copia ospite cifrata/)).toBeTruthy();
+            expect(screen.getByText(/Verifica dei dati in corso/)).toBeTruthy();
             await act(async () => { release(); });
-            expect(await screen.findByText(/Non è stato possibile verificare la copia originale/)).toBeTruthy();
+            expect(await screen.findByText(/Non è stato possibile riaprire il diario/)).toBeTruthy();
             expect(reload).not.toHaveBeenCalled();
     });
 });

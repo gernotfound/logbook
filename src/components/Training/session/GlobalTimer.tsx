@@ -68,7 +68,7 @@ export const GlobalTimer = ({ workoutId, startTime, isActive = true, onClockAnom
             <output>{display}</output>
             {clockAnomaly && (
                 <p role="alert" className="text-muted">
-                    Orologio del dispositivo modificato: la chiusura della sessione resta bloccata finché l’ora non viene corretta e l’app riaperta.
+                    L’ora del dispositivo è cambiata. Per terminare l’allenamento correggi data e ora, poi riapri TheLogBook.
                 </p>
             )}
         </div>

@@ -37,7 +37,7 @@ describe('Kinde candidate entry: backup, revocation and rights', () => {
             stillCurrent: expect.any(Function),
         });
         expect(release).toHaveBeenCalledOnce();
-        expect(screen.getByText(/File preparato/)).toBeDefined();
+        expect(screen.getByText(/Il file è pronto/)).toBeDefined();
         expect(screen.queryByText(/Backup salvato/)).toBeNull();
 
         fireEvent.click(screen.getByRole('button', { name: 'Scarta il file temporaneo' }));
@@ -58,7 +58,7 @@ describe('Kinde candidate entry: backup, revocation and rights', () => {
         expect(screen.queryByRole('link', { name: 'Scarica backup JSON' })).toBeNull();
         expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:kinde-candidate-export');
         expect(await screen.findByRole('alert')).toHaveProperty('textContent',
-            expect.stringContaining('sessione cambiata'));
+            expect.stringContaining('Il backup non è stato creato'));
     });
 
     it('does not publish a file when a device vault is unavailable or consent is locally fenced', async () => {
@@ -129,7 +129,7 @@ describe('Kinde candidate entry: backup, revocation and rights', () => {
         render(<KindeAccountEntry candidateMode="preparation" candidateLifecycleEnabled />);
         const button = await screen.findByRole('button', { name: 'Conferma e invia la revoca salvata' });
         expect(button).toHaveProperty('disabled', true);
-        expect(screen.getByText(/Conferma di nuovo per inviarla/)).toBeDefined();
+        expect(screen.getByText(/conferma di nuovo per inviarla/)).toBeDefined();
         expect(screen.queryByRole('button', { name: 'Prepara backup JSON' })).toBeNull();
         expect(withdrawKindeCandidateHealthConsent).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Verifica se la revoca è già registrata' }));
@@ -193,7 +193,7 @@ describe('Kinde candidate entry: backup, revocation and rights', () => {
         render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled />);
         const resume = await screen.findByRole('button', { name: 'Conferma e completa la revoca' });
         expect(resume).toHaveProperty('disabled', true);
-        expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Apri il diario' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Prepara backup JSON' })).toBeNull();
         expect(withdrawKindeCandidateHealthConsent).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Verifica stato della revoca' }));
@@ -207,7 +207,7 @@ describe('Kinde candidate entry: backup, revocation and rights', () => {
             expected: { uid: A, fenceEpoch: 1, healthConsentRevision: 1 },
             stillCurrent: expect.any(Function),
         });
-        expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Apri il diario' })).toBeNull();
     });
 
     it('denies withdrawal on corrupted owner marker and in public identity-only mode', async () => {
@@ -221,7 +221,7 @@ describe('Kinde candidate entry: backup, revocation and rights', () => {
         publicEntry.unmount();
         localStorage.setItem('logbook:v2:user:' + A + ':health-consent-withdrawal', 'unexpected');
         render(<KindeAccountEntry candidateMode="preparation" candidateLifecycleEnabled />);
-        await screen.findByText(/Stato locale della revoca non verificabile/);
+        await screen.findByText(/Non è possibile leggere lo stato della revoca/);
         expect(screen.queryByRole('button', { name: 'Revoca consenso e avvia cancellazione' })).toBeNull();
         expect(withdrawKindeCandidateHealthConsent).not.toHaveBeenCalled();
     });
@@ -234,11 +234,11 @@ describe('Kinde candidate entry: backup, revocation and rights', () => {
             kind: 'consent-suspended', principal: confirmed.principal, status: 'withdrawn',
         });
         render(<KindeAccountEntry candidateMode="preparation" candidateLifecycleEnabled />);
-        const button = await screen.findByRole('button', { name: 'Verifica dati cloud ancora disponibili' });
+        const button = await screen.findByRole('button', { name: 'Cerca i dati online ancora disponibili' });
         expect(screen.queryByRole('button', { name: 'Prepara backup JSON' })).toBeNull();
         expect(unlockVaultForOwner).not.toHaveBeenCalled();
         fireEvent.click(button);
-        const download = await screen.findByRole('link', { name: 'Scarica documenti cloud disponibili' });
+        const download = await screen.findByRole('link', { name: 'Scarica i dati trovati' });
         expect(download.getAttribute('download')).toBe('thelogbook_diritti_cloud_2026-11-19.json');
         expect(prepareKindeCandidateRightsJson).toHaveBeenCalledWith({
             expected: { uid: A, fenceEpoch: 1, healthConsentRevision: 1 },
@@ -247,7 +247,7 @@ describe('Kinde candidate entry: backup, revocation and rights', () => {
         expect(unlockVaultForOwner).not.toHaveBeenCalled();
         browserWitness.csrf = REPLACEMENT_CSRF;
         fireEvent.click(download);
-        expect(screen.queryByRole('link', { name: 'Scarica documenti cloud disponibili' })).toBeNull();
+        expect(screen.queryByRole('link', { name: 'Scarica i dati trovati' })).toBeNull();
         expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:kinde-candidate-export');
     });
 
@@ -265,7 +265,7 @@ describe('Kinde candidate entry: backup, revocation and rights', () => {
         });
         render(<KindeAccountEntry candidateMode="preparation" candidateLifecycleEnabled />);
         const readback = await screen.findByRole('button', { name: 'Verifica stato della revoca' });
-        expect(screen.getByRole('button', { name: 'Verifica dati cloud ancora disponibili' })).toBeDefined();
+        expect(screen.getByRole('button', { name: 'Cerca i dati online ancora disponibili' })).toBeDefined();
         expect(screen.queryByRole('button', { name: 'Revoca consenso e avvia cancellazione' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Prepara backup JSON' })).toBeNull();
         fireEvent.click(readback);
@@ -293,9 +293,9 @@ describe('Kinde candidate entry: backup, revocation and rights', () => {
 
         render(<KindeAccountEntry candidateMode="preparation" candidateLifecycleEnabled />);
         const verify = await screen.findByRole('button', { name: 'Verifica stato della revoca' });
-        expect(screen.getByText(/La cancellazione sanitaria è attestata dal server/)).toBeDefined();
+        expect(screen.getByText(/I tuoi dati online sono stati eliminati/)).toBeDefined();
         expect(screen.queryByRole('button', { name: 'Revoca consenso e avvia cancellazione' })).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Verifica dati cloud ancora disponibili' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Cerca i dati online ancora disponibili' })).toBeNull();
         fireEvent.click(verify);
         await waitFor(() => expect(reconcileKindeCandidateWithdrawal).toHaveBeenCalledOnce());
         expect(reconcileKindeCandidateWithdrawal).toHaveBeenCalledWith({
@@ -307,7 +307,7 @@ describe('Kinde candidate entry: backup, revocation and rights', () => {
         expect(finalizeKindeCandidateHealthLocalErasure).not.toHaveBeenCalled();
         vi.mocked(finalizeKindeCandidateHealthLocalErasure).mockResolvedValueOnce(undefined);
         fireEvent.click(await screen.findByRole('button', { name: 'Rimuovi i dati sanitari da questo dispositivo' }));
-        expect(await screen.findByText(/I dati sanitari di questo account sono stati rimossi/)).toBeDefined();
+        expect(await screen.findByText(/I dati del diario sono stati eliminati da questo dispositivo/)).toBeDefined();
         expect(finalizeKindeCandidateHealthLocalErasure).toHaveBeenCalledWith({
             expected: { uid: A, fenceEpoch: 1, healthConsentRevision: 1 },
             stillCurrent: expect.any(Function),
@@ -344,8 +344,8 @@ describe('Kinde candidate entry: backup, revocation and rights', () => {
             kind: 'email-unverified', principal: { ...principal, healthConsentRevision: 1, emailVerified: false },
         });
         render(<KindeAccountEntry candidateMode="preparation" candidateLifecycleEnabled />);
-        fireEvent.click(await screen.findByRole('button', { name: 'Verifica dati cloud ancora disponibili' }));
-        await screen.findByRole('link', { name: 'Scarica documenti cloud disponibili' });
+        fireEvent.click(await screen.findByRole('button', { name: 'Cerca i dati online ancora disponibili' }));
+        await screen.findByRole('link', { name: 'Scarica i dati trovati' });
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
         expect(unlockVaultForOwner).not.toHaveBeenCalled();
         expect(withdrawKindeCandidateHealthConsent).not.toHaveBeenCalled();

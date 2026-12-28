@@ -68,10 +68,10 @@ describe('Kinde candidate guest import progress gate', () => {
         });
         const reload = vi.fn();
         mount(undefined, reload);
-        expect(screen.queryByRole('button', { name: 'Verifica la copia ospite in sola lettura' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Riapri il diario senza account (sola lettura)' })).toBeNull();
         expect(await screen.findByText(/È necessaria una riconciliazione/)).toBeTruthy();
-        fireEvent.click(await screen.findByRole('button', { name: 'Verifica la copia ospite in sola lettura' }));
-        expect(await screen.findByText('Ricarica la scheda per consultare la copia ospite in sola lettura.')).toBeTruthy();
+        fireEvent.click(await screen.findByRole('button', { name: 'Riapri il diario senza account (sola lettura)' }));
+        expect(await screen.findByText('Ricarica la pagina per rileggere il diario. Per ora non potrai modificarlo.')).toBeTruthy();
         expect(reload).toHaveBeenCalledOnce();
         expect(runKindeOnlineGuestImport).toHaveBeenCalledOnce();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
@@ -87,14 +87,14 @@ describe('Kinde candidate guest import progress gate', () => {
                 generation: 'c'.repeat(32), intentId: 'd'.repeat(32) });
         const reload = vi.fn();
         mount(undefined, reload);
-        const recover = await screen.findByRole('button', { name: 'Verifica la copia ospite in sola lettura' });
+        const recover = await screen.findByRole('button', { name: 'Riapri il diario senza account (sola lettura)' });
         expect(screen.queryByRole('button', { name: 'Riprendi il trasferimento' })).toBeNull();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
         fireEvent.click(recover);
-        expect(await screen.findByText(/Impossibile verificare la copia ospite/)).toBeTruthy();
+        expect(await screen.findByText(/Non è stato possibile riaprire il diario/)).toBeTruthy();
         expect(reload).not.toHaveBeenCalled();
         fireEvent.click(recover);
-        await screen.findByText('Ricarica la scheda per consultare la copia ospite in sola lettura.');
+        await screen.findByText('Ricarica la pagina per rileggere il diario. Per ora non potrai modificarlo.');
         expect(reload).toHaveBeenCalledOnce();
         expect(runKindeOnlineGuestImport).not.toHaveBeenCalled();
         expect(await get(GUEST_KEY)).toBe('tlb-sealed:v1:changed-guest');
@@ -109,7 +109,7 @@ describe('Kinde candidate guest import progress gate', () => {
         vi.mocked(runKindeOnlineGuestImport).mockResolvedValueOnce({ kind: 'replacement-confirmation-required', witness })
             .mockResolvedValueOnce({ kind: 'account-import-finalized-guest-preserved', documentCount: 2 });
         mount();
-        const confirm = await screen.findByRole('button', { name: 'Conferma nuovo trasferimento' });
+        const confirm = await screen.findByRole('button', { name: 'Trasferisci di nuovo' });
         expect(runKindeOnlineGuestImport).toHaveBeenCalledTimes(1);
         expect(screen.queryByText('Editor fitness account')).toBeNull();
         fireEvent.click(confirm);
@@ -151,7 +151,7 @@ describe('Kinde candidate guest import progress gate', () => {
         await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
         vi.mocked(runKindeOnlineGuestImport).mockRejectedValueOnce(new Error('Lost receipt'));
         mount();
-        expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
+        expect(await screen.findByText(/Il trasferimento non è confermato/)).toBeTruthy();
         expect(runKindeOnlineGuestImport).toHaveBeenCalledOnce();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
         expect(await get(GUEST_KEY)).toBe('tlb-sealed:v1:original-guest');
@@ -165,7 +165,7 @@ describe('Kinde candidate guest import progress gate', () => {
         await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
         vi.mocked(runKindeOnlineGuestImport).mockRejectedValueOnce(new LocalCiphertextError());
         mount();
-        expect(await screen.findByText(/Non posso verificare lo stato/)).toBeTruthy();
+        expect(await screen.findByText(/Non è possibile verificare se il diario/)).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Riprendi il trasferimento' })).toBeNull();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
         expect(await get(GUEST_KEY)).toBe('tlb-sealed:v1:guest-unreadable');
@@ -175,7 +175,7 @@ describe('Kinde candidate guest import progress gate', () => {
     it('fails closed on an invalid account escrow without contacting the server', async () => {
         await set(ESCROW_KEY, { plaintext: true });
         mount();
-        expect(await screen.findByText(/Non posso verificare lo stato/)).toBeTruthy();
+        expect(await screen.findByText(/Non è possibile verificare se il diario/)).toBeTruthy();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
         expect(runKindeOnlineGuestImport).not.toHaveBeenCalled();
     });
@@ -199,7 +199,7 @@ describe('Kinde candidate guest import progress gate', () => {
         await set(GUEST_KEY, 'tlb-sealed:v1:orphan-guest-no-intent');
         mount();
         await screen.findByText(/Sul dispositivo esiste ancora un archivio ospite/);
-        const recovery = screen.getByText('Gestione account e recupero').closest('details');
+        const recovery = screen.getByText('Gestione dell’account').closest('details');
         expect(recovery).not.toBeNull();
         expect(recovery?.open).toBe(false);
         expect(recovery?.contains(screen.getByText('Gestione diritti account'))).toBe(true);
@@ -211,11 +211,11 @@ describe('Kinde candidate guest import progress gate', () => {
         mount(undefined, undefined, true);
         expect(screen.getByRole('status', { name: 'Caricamento del diario' })).toBeTruthy();
         expect(screen.queryByText('Trasferisci i tuoi progressi')).toBeNull();
-        expect(screen.queryByText('Gestione account e recupero')).toBeNull();
+        expect(screen.queryByText('Gestione dell’account')).toBeNull();
         expect(screen.queryByText('Gestione diritti account')).toBeNull();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
         await screen.findByText(/Sul dispositivo esiste ancora un archivio ospite/);
-        expect(screen.getByText('Gestione account e recupero')).toBeTruthy();
+        expect(screen.getByText('Gestione dell’account')).toBeTruthy();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
     });
 
@@ -260,7 +260,7 @@ describe('Kinde candidate guest import progress gate', () => {
         await set('logbook:v2:' + OWNER, original);
         vi.mocked(inspectOnlineGuestLocalAdmission).mockRejectedValueOnce(new Error('Corrupt authenticated envelope'));
         mount();
-        expect(await screen.findByText(/Non posso verificare lo stato/)).toBeTruthy();
+        expect(await screen.findByText(/Non è possibile verificare se il diario/)).toBeTruthy();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
         expect(await get('logbook:v2:' + OWNER)).toBe(original);
         expect(unlockVaultForOwner).toHaveBeenCalledOnce();
@@ -303,7 +303,7 @@ describe('Kinde candidate guest import progress gate', () => {
         await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
         vi.mocked(runKindeOnlineGuestImport).mockRejectedValueOnce(new Error('Lost receipt'));
         mount();
-        await screen.findByText(/Operazione non confermata/);
+        await screen.findByText(/Il trasferimento non è confermato/);
         await returnWith(new Event('focus'));
         expect(runKindeOnlineGuestImport).toHaveBeenCalledOnce();
         fireEvent.click(screen.getByRole('button', { name: 'Riprendi il trasferimento' }));
@@ -318,7 +318,7 @@ describe('Kinde candidate guest import progress gate', () => {
         await set(ESCROW_KEY, 'tlb-sealed:v1:escrow');
         vi.mocked(readGuestKindeAccountEscrow).mockResolvedValue(escrow as Awaited<ReturnType<typeof readGuestKindeAccountEscrow>>);
         mount();
-        expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
+        expect(await screen.findByText(/Il trasferimento non è confermato/)).toBeTruthy();
         expect(retireTransferredGuestCopyAfterVerifiedImport).not.toHaveBeenCalled();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
     });
@@ -353,7 +353,7 @@ describe('Kinde candidate guest import progress gate', () => {
             await set(GUEST_KEY, 'tlb-sealed:v1:transferred-guest');
             vi.mocked(retireTransferredGuestCopyAfterVerifiedImport).mockRejectedValueOnce(new Error('Digest changed'));
             mount();
-            expect(await screen.findByText(/Non posso verificare lo stato/)).toBeTruthy();
+            expect(await screen.findByText(/Non è possibile verificare se il diario/)).toBeTruthy();
             expect(screen.queryByText('Editor fitness account')).toBeNull();
         });
 
@@ -365,7 +365,7 @@ describe('Kinde candidate guest import progress gate', () => {
                     return 'account-import-complete';
                 });
                 mount();
-                expect(await screen.findByText(/Non posso verificare lo stato/)).toBeTruthy();
+                expect(await screen.findByText(/Non è possibile verificare se il diario/)).toBeTruthy();
                 expect(screen.queryByText('Editor fitness account')).toBeNull();
             });
     });
@@ -373,7 +373,7 @@ describe('Kinde candidate guest import progress gate', () => {
     it('blocks account editors if a guest reservation survived without an account escrow', async () => {
         localStorage.setItem('logbook:v2:guest:kinde-transfer-intent', 'guest-attempt');
         mount();
-        expect(await screen.findByText(/La preparazione ospite è ancora in sospeso/)).toBeTruthy();
+        expect(await screen.findByText(/Il diario non è stato trasferito/)).toBeTruthy();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
     });
 

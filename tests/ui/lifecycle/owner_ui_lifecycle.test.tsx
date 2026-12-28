@@ -38,7 +38,7 @@ describe('owner-bound UI mount', () => {
     expect(await screen.findByRole('navigation')).toBeDefined();
     localStorage.setItem(key, 'withdrawn');
     act(() => { window.dispatchEvent(new StorageEvent('storage', { key, newValue: 'withdrawn' })); });
-    expect(await screen.findByRole('heading', { name: 'Accesso a TheLogBook sospeso' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Il diario è chiuso' })).toBeDefined();
     expect(screen.queryByRole('navigation')).toBeNull();
   });
 });

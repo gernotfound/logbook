@@ -50,7 +50,7 @@ export function calculateTDEE(nutritionHistoryList: { date?: string; weight?: st
         return { error: true, message: `Dati insufficienti: ${recentDistinctCount}/7 giornate valide negli ultimi 14 giorni.` };
     }
     if (recentDistinctCount !== recentCandidates.length) {
-        return { error: true, message: 'Campione non valido: registrazioni duplicate per la stessa giornata.' };
+        return { error: true, message: 'Dati non utilizzabili: lo stesso giorno risulta registrato due volte.' };
     }
     const recentDays = recentCandidates.slice(-14);
     const wFirst = recentDays[0].weight;
@@ -177,7 +177,7 @@ export function validateCustomFood(foodData: any) {
         const num = parseFiniteNumericInput(val);
         const rounded = num === null ? null : Math.round(num * 10) / 10;
         if (num === null || num < 0 || rounded === null || !Number.isFinite(rounded)) {
-            errors[fieldName] = `${label} obbligatorio e >= 0`;
+            errors[fieldName] = `${label}: inserisci un numero uguale o maggiore di zero`;
             return 0;
         }
         return rounded;
@@ -189,7 +189,7 @@ export function validateCustomFood(foodData: any) {
         if (num === null || num < 0 || rounded === null || !Number.isFinite(rounded)) {
             // A blank optional field may be omitted. A malformed supplied value
             // must not silently disappear from a durable custom-food write.
-            errors[field] = `${label} deve essere un numero finito >= 0`;
+            errors[field] = `${label}: inserisci un numero uguale o maggiore di zero`;
             return null;
         }
         return rounded;
@@ -200,7 +200,7 @@ export function validateCustomFood(foodData: any) {
     const fat = parseReq(foodData.fat, 'fat', 'Grassi');
     const baseQty = parseFiniteNumericInput(foodData.baseQty);
     if (baseQty === null || baseQty <= 0) {
-        errors.baseQty = "Porzione base deve essere > 0";
+        errors.baseQty = 'La porzione base deve essere maggiore di zero';
     }
     const unit = String(foodData.unit || 'g').trim();
     const servingWeight = parseOpt(foodData.servingWeight, 'servingWeight', 'Peso porzione');

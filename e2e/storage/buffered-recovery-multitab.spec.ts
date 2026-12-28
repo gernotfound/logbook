@@ -153,7 +153,7 @@ test('two guest tabs on one session keep the sets written in both and follow its
       document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
     });
     await expect(tab.getByRole('button', { name: 'Termina allenamento' })).toBeVisible();
-    await expect(tab.getByText('Persistenza dell’allenamento non confermata')).toHaveCount(0);
+    await expect(tab.getByText('L’allenamento non è salvato')).toHaveCount(0);
   }
 
   const viewer = await context.newPage();

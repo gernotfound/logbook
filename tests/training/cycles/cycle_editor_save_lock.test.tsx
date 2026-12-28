@@ -40,7 +40,7 @@ describe('CycleEditor durable save boundaries', () => {
         expect(start.value).toBe('05/11/2026');
         fireEvent.change(start, { target: { value: '07/11/2026' } });
         expect(start.value).toBe('05/11/2026');
-        expect(getByRole('alert').textContent).toContain('Modifica non conservata sul dispositivo');
+        expect(getByRole('alert').textContent).toContain('L’ultima modifica non è stata salvata');
         fireEvent.submit(form);
         expect(save).not.toHaveBeenCalled();
     });
@@ -108,7 +108,7 @@ describe('CycleEditor durable save boundaries', () => {
 
             await act(async () => { rejectSave(new Error('write not durable')); });
             expect(log).toHaveBeenCalledOnce();
-            expect(alert).toHaveBeenCalledWith(expect.stringContaining('Salvataggio del ciclo non riuscito'));
+            expect(alert).toHaveBeenCalledWith(expect.stringContaining('Ciclo non salvato'));
             expect(fields.hasAttribute('inert')).toBe(false);
             expect(nameInput.value).toBe('Modifiche da conservare');
 

@@ -43,7 +43,7 @@ describe('workout report routine persistence result', () => {
         const dispatch = openRoutineForm(result);
 
         await waitFor(() => expect(useDialogStore.getState().showAlert).toHaveBeenCalledExactlyOnceWith(
-            'Errore durante il salvataggio della scheda.',
+            'Il salvataggio della scheda non è confermato. Controlla il dato prima di riprovare.',
         ));
         expect(dispatch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
             type: 'routine.upsert',

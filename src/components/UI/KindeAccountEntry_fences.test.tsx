@@ -22,12 +22,12 @@ describe('Kinde candidate entry: owner, cookie and consent fences', () => {
         publicEntry.unmount();
         const publicFitness = render(<KindeAccountEntry identityOnly candidateMode="fitness" />);
         await screen.findByText(/Sessione Kinde verificata/);
-        expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Apri il diario' })).toBeNull();
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
         publicFitness.unmount();
         const candidate = render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled />);
         await screen.findByRole('button', { name: 'Conferma consenso' });
-        expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Apri il diario' })).toBeNull();
         candidate.unmount();
         render(<KindeAccountEntry guestArchivePresent candidateMode="preparation" />);
         await screen.findByText(/archivio ospite/);
@@ -146,7 +146,7 @@ describe('Kinde candidate entry: owner, cookie and consent fences', () => {
         expect(revoke).toHaveProperty('disabled', true);
         expect(screen.getByText(/Puoi revocare il consenso senza accettare/)).toBeDefined();
         expect(screen.getByRole('button', { name: 'Conferma consenso' })).toHaveProperty('disabled', true);
-        expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Apri il diario' })).toBeNull();
         expect(withdrawKindeCandidateHealthConsent).not.toHaveBeenCalled();
 
         fireEvent.click(screen.getByRole('checkbox', { name: /Confermo di voler revocare/ }));
@@ -240,7 +240,7 @@ describe('Kinde candidate entry: owner, cookie and consent fences', () => {
         ]) {
             vi.mocked(readKindeCandidateAccess).mockResolvedValue(access);
             const rendered = render(<KindeAccountEntry />);
-            await screen.findByRole('button', { name: 'Termina sessione TheLogBook' });
+            await screen.findByRole('button', { name: 'Esci' });
             expect(screen.queryByRole('button', { name: 'Conferma consenso' })).toBeNull();
             rendered.unmount();
         }

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
 import { useDialogStore } from '../../store/useDialogStore';
 import { OnlineDocumentCapacityError } from '../../lib/sync/cloudDocumentCipher';
+import { IMPORT_UNCERTAIN, readingShareFile, SHARE_FILE_TOO_LARGE, UserMessageError, userMessage } from '../../lib/userMessage';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 
 type Session = Pick<ReturnType<typeof useKindeAccountSession>, 'busy' | 'importCandidateShare'>;
@@ -18,6 +19,7 @@ export function KindeCandidateShareImportPanel({ session }: { session: Session }
     const inputId = useId();
     const [file, setFile] = useState<File | null>(null);
     const [phase, setPhase] = useState<Phase>('idle');
+    const [failure, setFailure] = useState(IMPORT_UNCERTAIN);
     const selected = useRef<File | null>(null);
     const running = useRef(false);
     const mounted = useRef(false);
@@ -53,8 +55,9 @@ export function KindeCandidateShareImportPanel({ session }: { session: Session }
         running.current = true;
         setPhase('working');
         void (async () => {
-            if (input.size === 0 || input.size > MAX_SHARE_FILE_BYTES) throw new Error('Dimensione del file non valida.');
-            const share = JSON.parse(await input.text()) as unknown;
+            if (input.size > MAX_SHARE_FILE_BYTES) throw new UserMessageError(SHARE_FILE_TOO_LARGE);
+            const contents = await input.text();
+            const share = readingShareFile(() => JSON.parse(contents) as unknown);
             assertCurrent();
             return session.importCandidateShare(share, async summary => {
                 assertCurrent();
@@ -63,7 +66,9 @@ export function KindeCandidateShareImportPanel({ session }: { session: Session }
         })().then(result => {
             if (current()) setPhase(result.kind);
         }).catch(error => {
-            if (current()) setPhase(error instanceof OnlineDocumentCapacityError ? 'document-too-large' : 'error');
+            if (!current()) return;
+            setFailure(userMessage(error, IMPORT_UNCERTAIN));
+            setPhase(error instanceof OnlineDocumentCapacityError ? 'document-too-large' : 'error');
         }).finally(() => { running.current = false; });
     };
 
@@ -85,11 +90,10 @@ export function KindeCandidateShareImportPanel({ session }: { session: Session }
             {phase === 'already-current' && <p role="status">Hai già tutti gli elementi del file: nessuna modifica necessaria.</p>}
             {phase === 'local-pending' && <p role="status">Non ancora salvato. L’importazione verrà completata quando la connessione è di nuovo disponibile: non serve ripeterla.</p>}
             {phase === 'document-too-large' && (
-                <p role="alert">I dati risultanti superano la dimensione consentita. I dati dell’account sono conservati.</p>
+                <p role="alert">Importazione non eseguita: con questo file il diario diventerebbe troppo grande. I tuoi dati non sono cambiati.</p>
             )}
             {phase === 'error' && (
-                <p role="alert">Importazione non confermata. Controlla che sia un file di condivisione valido
-                    e verifica i dati prima di riprovare.</p>
+                <p role="alert">{failure}</p>
             )}
         </section>
     );

@@ -49,6 +49,7 @@ export type KindeWorkoutStatus = {
 };
 
 const CLOCK_CHANGED = 'L’orologio del dispositivo è cambiato. Correggi l’ora e riapri TheLogBook prima di terminare.';
+const WORKOUT_NOT_STARTED = 'L’allenamento non è iniziato. Controlla se ne hai già uno aperto, poi riprova.';
 const DELIVERY_RETRY_MS = 250;
 const noData = {} as UserData;
 const ignore = () => {};
@@ -113,7 +114,7 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
     useEffect(() => {
         if (!accountWorkout || !grant || accountWorkout.id === deliveredId.current) return;
         void begin(grant, adoptAccountWorkout(accountWorkout)).catch(() => {
-            setError('Impossibile riaprire la seduta. La copia nell’account è conservata.');
+            setError('Non è stato possibile riaprire l’allenamento qui. È ancora salvato nel tuo account: riapri TheLogBook.');
         });
     }, [accountWorkout, grant, begin]);
 
@@ -184,7 +185,7 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
             return changed;
         } catch {
             persistenceBlocked.current = true;
-            setError('Impossibile salvare la bozza sul dispositivo. Le ultime modifiche confermate sono conservate.');
+            setError('L’ultima modifica non è stata salvata e potrebbe andare persa. Quelle precedenti sono salvate su questo dispositivo.');
             return false;
         }
     }, [write]);
@@ -198,7 +199,7 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
     const scope = useMemo(() => ({ read: () => read()?.workout ?? null, capture }), [read, capture]);
     const sets = useWorkoutSetMutations({ setLocalWorkout: mutateWorkout, showConfirm, scope });
     const reportClockAnomaly = useCallback(() => {
-        setError('Correggi l’ora del dispositivo e riapri TheLogBook prima di terminare.');
+        setError(CLOCK_CHANGED);
     }, []);
 
     const run = async (action: () => Promise<void>, message: string) => {
@@ -226,7 +227,7 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
             await finish(read()?.online ? (stored, { serverNow }) => ({ ...stored, closure: { kind: 'delete', writtenAt: serverNow() } }) : null);
             resetWorkoutClockGuard(id);
             deleted = true;
-        }, 'Impossibile eliminare la seduta. La copia sul dispositivo è conservata.');
+        }, 'L’allenamento non è stato eliminato: è ancora su questo dispositivo. Riprova.');
         return deleted;
     };
     const complete = (endedAt: number) => run(async () => {
@@ -234,13 +235,13 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
         const stored = await finish((current, { serverNow }) => finishKindeWorkout(current, endedAt, serverNow()));
         setReport(stored?.workout ?? null);
         resetWorkoutClockGuard(stored?.workout.id);
-    }, 'Impossibile terminare la seduta. Le modifiche restano disponibili sul dispositivo.');
+    }, 'L’allenamento è ancora aperto: non è stato possibile terminarlo. È salvato su questo dispositivo: riprova.');
     const giveUp = () => run(async () => {
         if (grant && await showConfirm('Eliminare dal dispositivo l’allenamento non salvato online? Non si potrà recuperare.')) {
             setDeliveryFailed(false);
             await drop(grant);
         }
-    }, 'Impossibile eliminare la copia dal dispositivo.');
+    }, 'L’allenamento è ancora su questo dispositivo: non è stato possibile eliminarlo. Riprova.');
     const retry = () => {
         setDeliveryFailed(false);
         if (host?.state.phase === 'recheck-required') void host.realm().recheck().catch(ignore);
@@ -290,10 +291,10 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
     const history = data?.history ?? [];
 
     const setup = local.kind === 'busy' ? <>
-        <p role="alert">La seduta è aperta in un’altra scheda del browser.</p>
+        <p role="alert">L’allenamento è aperto in un’altra scheda del browser. Chiudila, poi riprova.</p>
         <button type="button" className="btn" onClick={() => { void open(); }}>Riprova</button>
     </> : local.kind === 'unreadable' ? <>
-        <p role="alert">La copia della seduta su questo dispositivo non è leggibile.</p>
+        <p role="alert">L’allenamento salvato su questo dispositivo non si può leggere. Riapri TheLogBook.</p>
         <button type="button" className="btn btn-danger" onClick={() => { void giveUp(); }}>Elimina la copia</button>
     </> : local.kind === 'empty' ? data
         ? <TrainingSessionSetupView
@@ -301,10 +302,10 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
             routines={data.routines ?? []} history={history}
             onNavigateToPlanning={ready ? host?.toPlanning : undefined}
             startWorkout={(routineId, cycle) => prepare({ kind: 'routine', routineId, cycleId: cycle?.cycleId },
-                'Impossibile preparare la scheda. Verifica il ciclo o la bozza esistente.')}
-            startFreeWorkout={() => prepare({ kind: 'free' }, 'Impossibile preparare un allenamento. Verifica la bozza esistente.')} />
+                WORKOUT_NOT_STARTED)}
+            startFreeWorkout={() => prepare({ kind: 'free' }, WORKOUT_NOT_STARTED)} />
         : <p role="status">Schede non disponibili su questo dispositivo: apri il diario una volta con la rete.</p>
-        : finished ? pendingDelivery : <p role="status">Apertura della seduta in corso</p>;
+        : finished ? pendingDelivery : <p role="status">Apertura dell’allenamento in corso…</p>;
 
     const content = (ready || standalone) && <section className="training-sub-view active" aria-label="Allenamento account">
         {error && <p role="alert">{error}</p>}
@@ -357,7 +358,7 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
                 {standalone && <div className="workout-save-status">
                     {host?.state.phase === 'offline-pending' && <KindeCandidateJournalStatus state={host.state} onRetry={ignore} />}
                     {disconnected && !finished && <>
-                        <p role="status">{online ? 'Impossibile raggiungere il diario.' : 'Senza rete.'} L’allenamento funziona
+                        <p role="status">{online ? 'Il diario online non risponde.' : 'Senza rete.'} L’allenamento funziona
                             lo stesso e resta su questo dispositivo; il resto del diario torna con la connessione.</p>
                         {online && <button type="button" className="btn" disabled={busy} onClick={onRetry}>Riprova</button>}
                     </>}

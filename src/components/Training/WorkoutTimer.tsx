@@ -7,6 +7,7 @@ import {
     writeWorkoutTimerSnapshot,
     type WorkoutTimerSnapshot,
 } from '../../lib/workoutTimerStorage';
+import { TIMER_UNAVAILABLE } from '../../lib/userMessage';
 
 const sameTimerSnapshot = (a: WorkoutTimerSnapshot, b: WorkoutTimerSnapshot): boolean =>
     a.version === b.version && a.state === b.state
@@ -31,7 +32,7 @@ export default function WorkoutTimer({ isActive = true }: { isActive?: boolean }
             localPersistenceBlocked: true,
             syncHealth: 'failed',
             syncPresentation: 'normal',
-            saveError: 'Timer locale non leggibile. Riapri TheLogBook prima di usare o sovrascrivere il cronometro.',
+            saveError: TIMER_UNAVAILABLE,
         });
     }, [initialTimer]);
 
@@ -59,7 +60,7 @@ export default function WorkoutTimer({ isActive = true }: { isActive?: boolean }
                 localPersistenceBlocked: true,
                 syncHealth: 'failed',
                 syncPresentation: 'normal',
-                saveError: 'Impossibile salvare il timer su questo dispositivo. Riapri TheLogBook prima di continuare.',
+                saveError: TIMER_UNAVAILABLE,
             });
             return false;
         }

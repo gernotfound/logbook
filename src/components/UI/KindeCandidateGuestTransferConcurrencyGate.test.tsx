@@ -76,8 +76,8 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         await candidateDialog();
         confirmAdultForRegistration();
         fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
-        expect(await screen.findByText(/Non è stato possibile creare l’account. Puoi riprovare/)).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'Annulla in sicurezza il tentativo corrente' })).toBeTruthy();
+        expect(await screen.findByText(/Non è stato possibile creare l’account. Il diario su questo dispositivo non è cambiato. Riprova./)).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Annulla la registrazione' })).toBeTruthy();
         expect(beginKindeGuestTransferOAuth).toHaveBeenCalledTimes(1);
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
     });
@@ -87,8 +87,8 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         mount();
         await candidateDialog();
         expect(screen.queryByRole('region', { name: 'Consenso iniziale' })).toBeNull();
-        expect(screen.getByText(/tentativo associato a un’altra scheda/)).toBeTruthy();
-        fireEvent.click(screen.getByRole('button', { name: 'Annulla in sicurezza il tentativo di un’altra scheda' }));
+        expect(screen.getByText(/Hai iniziato a creare l’account in un’altra scheda/)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Annulla la registrazione' }));
         await waitFor(() => expect(cancelKindeGuestTransferSafely).toHaveBeenCalledTimes(1));
         expect(cancelKindeGuestTransferSafely).toHaveBeenCalledWith({
             intentId: intent.id, stillCurrent: expect.any(Function),
@@ -103,9 +103,9 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         mount();
         await candidateDialog();
         expect(screen.queryByRole('region', { name: 'Consenso iniziale' })).toBeNull();
-        expect(screen.getByText(/La prenotazione è scaduta/)).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'Riprendi la registrazione verificando Kinde' })).toBeTruthy();
-        fireEvent.click(screen.getByRole('button', { name: 'Annulla in sicurezza il tentativo corrente' }));
+        expect(screen.getByText(/È passato troppo tempo dall’inizio della registrazione/)).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Riprendi la registrazione' })).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Annulla la registrazione' }));
         await waitFor(() => expect(cancelKindeGuestTransferSafely).toHaveBeenCalledWith({
             intentId: intent.id, stillCurrent: expect.any(Function),
         }));
@@ -119,11 +119,11 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         });
         const { onClose } = mount();
         await candidateDialog();
-        expect(screen.getByRole('alert').textContent).toContain('I progressi locali rimangono conservati');
+        expect(screen.getByRole('alert').textContent).toContain('Non è possibile sapere a che punto è la registrazione');
         expect(screen.queryByRole('button', { name: 'Crea un account' })).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Annulla in sicurezza il tentativo corrente' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Annulla la registrazione' })).toBeNull();
         expect(inspectKindeGuestTransferSource).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole('button', { name: 'Torna alla modalità locale' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Torna al diario' }));
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 
@@ -206,7 +206,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
         await waitFor(() => expect(capturedCurrent).not.toBeNull());
         expect(capturedCurrent!()).toBe(true);
-        const close = screen.getByRole('button', { name: 'Torna alla modalità locale' });
+        const close = screen.getByRole('button', { name: 'Torna al diario' });
         expect(close).toHaveProperty('disabled', true);
         fireEvent.click(close);
         expect(onClose).not.toHaveBeenCalled();

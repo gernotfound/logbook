@@ -1,6 +1,7 @@
 import equal from 'fast-deep-equal';
 import { flushSync } from 'react-dom';
 import { useAppStore } from '../../store/useAppStore';
+import { UserMessageError, UPDATE_BLOCKED } from '../userMessage';
 import { draftRegistry } from '../utils/draftRegistry';
 import { commitLocal, readLocal } from './localRepository';
 import { captureSession, isActiveGuestSession, isCurrentSession } from './session';
@@ -43,16 +44,16 @@ export function prepareForRequiredUpdateReload() {
     const session = captureSession();
     const state = useAppStore.getState();
     if (state.localPersistenceBlocked) {
-        throw new Error('Persistenza locale bloccata: ricaricamento sospeso per proteggere le modifiche non salvate.');
+        throw new UserMessageError(UPDATE_BLOCKED);
     }
     persistOwnerBoundWorkoutSnapshot(session, state.dataOwner, state.localWorkout);
     if (!isCurrentSession(session)) throw new Error('Sessione cambiata. Ripeti l’aggiornamento.');
     return session;
 }
 
-export class UnverifiedTabSnapshotError extends Error {
+export class UnverifiedTabSnapshotError extends UserMessageError {
     constructor() {
-        super('Impossibile verificare in sicurezza la provenienza delle modifiche locali. Riapri TheLogBook e riprova.');
+        super(UPDATE_BLOCKED);
         this.name = 'UnverifiedTabSnapshotError';
     }
 }
@@ -64,13 +65,14 @@ const isConsentSuspended = (): boolean => getGuestHealthConsentStatus() === 'wit
 
 export async function prepareForReload(options: ReloadOptions = {}): Promise<ReturnType<typeof captureSession> & { kindeReloadEpoch?: number }> {
     const session = captureSession();
-    flushSync(() => draftRegistry.flushAll({ strict: true }));
+    try { flushSync(() => draftRegistry.flushAll({ strict: true })); }
+    catch (error) { throw new UserMessageError(UPDATE_BLOCKED, { cause: error }); }
     // Kinde fitness owns a separate encrypted journal and does not use
     // the guest session. Prove its vault before the unauthenticated fast path.
     const kindeReloadEpoch = await verifyKindeCandidateReload();
     const reloadSession = { ...session, kindeReloadEpoch };
     if (useAppStore.getState().localPersistenceBlocked) {
-        throw new Error('Persistenza locale bloccata: le ultime bozze non sono state salvate. Riapri TheLogBook senza eliminare i dati.');
+        throw new UserMessageError(UPDATE_BLOCKED);
     }
     if (isUnauthenticatedReloadSession(session)) {
         if (!isReloadSessionCurrent(reloadSession)) throw new Error('Sessione cambiata. Ripeti l’aggiornamento.');
@@ -79,7 +81,7 @@ export async function prepareForReload(options: ReloadOptions = {}): Promise<Ret
     try { await useAppStore.getState().flushPendingSyncs(); }
     catch { /* Remote rejection is compatible with reload only if the local copy is verified below. */ }
     if (!isCurrentSession(session)) throw new Error('Sessione cambiata. Ripeti l’aggiornamento.');
-    if (useAppStore.getState().localPersistenceBlocked) throw new Error('Persistenza locale bloccata: aggiornamento sospeso.');
+    if (useAppStore.getState().localPersistenceBlocked) throw new UserMessageError(UPDATE_BLOCKED);
     let envelope = await readLocal(session.owner);
     if (!isCurrentSession(session)) throw new Error('Sessione cambiata. Ripeti l’aggiornamento.');
     let state = useAppStore.getState();
@@ -100,7 +102,7 @@ export async function prepareForReload(options: ReloadOptions = {}): Promise<Ret
             await commitLocal(session.owner, state.userData, tabSnapshot.base, () => isCurrentSession(session));
             if (!isCurrentSession(session)) throw new Error('Sessione cambiata. Ripeti l’aggiornamento.');
             envelope = await readLocal(session.owner);
-            if (!envelope) throw new Error('Le ultime modifiche non sono ancora salvate sul dispositivo. Riprova tra poco.');
+            if (!envelope) throw new UserMessageError('Le ultime modifiche non sono ancora salvate su questo dispositivo. Riprova tra poco.');
         }
 
         // A clean tab that differs from IndexedDB is stale: it has no local intent to replay.
@@ -111,10 +113,10 @@ export async function prepareForReload(options: ReloadOptions = {}): Promise<Ret
         state = useAppStore.getState();
     }
     if (state.userData && (!envelope || !equal(UserDataSchema.parse(envelope.data), UserDataSchema.parse(state.userData)))) {
-        throw new Error('Le ultime modifiche non sono ancora salvate sul dispositivo. Riprova tra poco.');
+        throw new UserMessageError('Le ultime modifiche non sono ancora salvate su questo dispositivo. Riprova tra poco.');
     }
     if (state.userData && envelope) markTabSnapshotClean(session, state.userData);
-    if (useAppStore.getState().localPersistenceBlocked) throw new Error('Persistenza locale bloccata: aggiornamento sospeso.');
+    if (useAppStore.getState().localPersistenceBlocked) throw new UserMessageError(UPDATE_BLOCKED);
     if (isConsentSuspended()) {
         // A withdrawn consent does not authorize writing device-critical data.
         // Authenticate the existing copies, but NEVER replace them with the

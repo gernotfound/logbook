@@ -4,6 +4,7 @@ import { calculateMacrosFromKg, calculateTDEEAndMacros } from '../lib/calc/nutri
 import type { NutritionPlanning, UserData } from '../types';
 import { deriveMacroSplit, normalizeNutritionPlanningDraft, numericInput, planningEditorValues, type NutritionPlanningDraft, type PlanningDraftInput } from '../lib/nutrition/planningDraft';
 import type { DomainOperation } from '../lib/sync/domainOperations';
+import { DRAFT_CHANGE_FAILED, saveUnconfirmed } from '../lib/userMessage';
 
 type EditWitness = Readonly<{ owner: string; isCurrent: () => boolean }>;
 type Source = Readonly<{
@@ -76,7 +77,7 @@ export function useNutritionPlanningEditor(source: Source, showAlert: (message: 
                 setLocalPlanning({ witness, basis: undefined, values });
                 setSave({ witness, status: 'device-draft' });
             } catch {
-                void showAlert('Impossibile conservare la modifica sul dispositivo. La bozza precedente è conservata.');
+                void showAlert(DRAFT_CHANGE_FAILED);
             }
             return;
         }
@@ -119,7 +120,7 @@ export function useNutritionPlanningEditor(source: Source, showAlert: (message: 
 
         const witness = source.capture();
         if (!witness || !isCurrent(witness)) {
-            await showAlert('Pianificazione non disponibile per la sessione corrente.');
+            await showAlert('La pianificazione non è disponibile in questo momento. Riapri TheLogBook e riprova.');
             return;
         }
         const revisionAtSubmit = draftRevision.current;
@@ -141,7 +142,7 @@ export function useNutritionPlanningEditor(source: Source, showAlert: (message: 
             if (!isCurrent(witness)) return;
             setSave({ witness, status: source.draft ? 'device-draft' : 'unsaved' });
             // The draft remains editable, but must not be confused with a saved plan.
-            await showAlert("Errore durante il salvataggio della pianificazione.");
+            await showAlert(saveUnconfirmed('della pianificazione'));
         } finally {
             if (savingWitness.current === witness) savingWitness.current = null;
         }

@@ -5,6 +5,7 @@ import { EMPTY_SUPPLEMENT_FORM, validateSupplementForm, parseOptionalDose, type 
 import { useDialogStore } from '../store/useDialogStore';
 import { useKindeOnlineEditor } from './useKindeOnlineEditor';
 import type { Supplement } from '../types';
+import { userMessage, DRAFT_CHANGE_FAILED, saveUnconfirmed } from '../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type Snapshot = Extract<Realm['state'], { phase: 'ready' }>['snapshot'];
@@ -26,10 +27,10 @@ export function useKindeSupplementEditor(realm: Realm, snapshot: Snapshot | null
     const update = (operation: (draft: KindeSupplementDraft) => SupplementDraftRecord, visible = formVisible) => {
         if (!handle || !current()) return false;
         try { setState({ handle, record: operation(handle), formVisible: visible }); return true; }
-        catch (error) { if (current()) void showAlert(error instanceof Error ? error.message : 'Impossibile conservare la modifica.'); return false; }
+        catch (error) { if (current()) void showAlert(userMessage(error, DRAFT_CHANGE_FAILED)); return false; }
     };
     const openForm = (supplement?: Supplement) => {
-        if (!handle || !current()) { void showAlert('Editor integratore non ancora disponibile. Riprova.'); return; }
+        if (!handle || !current()) { void showAlert('Il diario si sta ancora aprendo. Attendi qualche secondo e riprova.'); return; }
         update(draft => draft.startForm(supplement?.id), true);
     };
     const closeForm = () => {
@@ -41,7 +42,7 @@ export function useKindeSupplementEditor(realm: Realm, snapshot: Snapshot | null
         const validation = validateSupplementForm(form.values);
         if (!validation.ok) { await showAlert(validation.message); return; }
         try { await lease.save(); }
-        catch { if (current()) await showAlert("Errore durante il salvataggio dell'integratore."); }
+        catch { if (current()) await showAlert(saveUnconfirmed('dell’integratore')); }
     };
     const changeQuickInput = (id: string, amount: string) => { update(draft => draft.writeIntake(date, id, amount)); };
     const recordIntake = async (supplement: Supplement) => {
@@ -54,7 +55,7 @@ export function useKindeSupplementEditor(realm: Realm, snapshot: Snapshot | null
         try { await lease.save((active, draft) => active.saveSupplementIntakeDraft(draft, {
             kind: 'supplement-intake', date, supplementId: supplement.id,
         })); }
-        catch { if (current()) await showAlert("Errore durante l'aggiunta dell'assunzione."); }
+        catch { if (current()) await showAlert(saveUnconfirmed('dell’assunzione')); }
     };
     const confirmDiscard = async (action: (draft: KindeSupplementDraft) => SupplementDraftRecord) => {
         if (!handle || !current()) return;
