@@ -83,7 +83,8 @@ describe('CycleRoutinesList combobox and sequence', () => {
         fireEvent.change(search, { target: { value: 'push' } });
         expect(onAdd).not.toHaveBeenCalled();
         expect(search.value).toBe('push');
-        expect(screen.getByText('Nessuna scheda contiene questa ricerca.')).toBeDefined();
+        expect(screen.getByRole('status').textContent).toBe('Nessuna scheda contiene questa ricerca.');
+        expect(screen.queryByRole('listbox')).toBeNull();
 
         rerender(
             <CycleRoutinesList cycleRoutines={[...selected, { routineId: 'pull', frequencyPerWeek: 1 }, { routineId: 'legs', frequencyPerWeek: 1 }]}

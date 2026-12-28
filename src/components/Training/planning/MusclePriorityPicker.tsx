@@ -89,8 +89,8 @@ export function MusclePriorityPicker({
                     role="combobox"
                     aria-label={`Cerca ${label.toLocaleLowerCase('it')}`}
                     aria-autocomplete="list"
-                    aria-expanded={open}
-                    aria-controls={open ? listId : undefined}
+                    aria-expanded={open && availableMuscles.length > 0}
+                    aria-controls={open && availableMuscles.length > 0 ? listId : undefined}
                     aria-activedescendant={open && activeIndex >= 0 ? `${listId}-option-${activeIndex}` : undefined}
                     autoComplete="off"
                     value={query}
@@ -124,7 +124,7 @@ export function MusclePriorityPicker({
                     className="muscle-priority-search"
                 />
                 {open && (
-                    <div id={listId} ref={resultsRef} role="listbox" aria-label={`Risultati ${label.toLocaleLowerCase('it')}`} className="muscle-priority-results">
+                    <div id={listId} ref={resultsRef} role={availableMuscles.length > 0 ? 'listbox' : 'status'} aria-label={`Risultati ${label.toLocaleLowerCase('it')}`} className="muscle-priority-results">
                         {availableMuscles.length > 0 ? availableMuscles.map((muscle, index) => (
                             <button
                                 key={muscle.id}

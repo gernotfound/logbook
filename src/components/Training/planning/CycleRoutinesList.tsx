@@ -79,8 +79,8 @@ export const CycleRoutinesList = memo(function CycleRoutinesList({
                         type="search"
                         role="combobox"
                         aria-label="Aggiungi scheda alla sequenza"
-                        aria-controls={isSearchOpen ? resultsId : undefined}
-                        aria-expanded={isSearchOpen}
+                        aria-controls={isSearchOpen && matches.length > 0 ? resultsId : undefined}
+                        aria-expanded={isSearchOpen && matches.length > 0}
                         aria-activedescendant={isSearchOpen && activeIndex >= 0 ? `${resultsId}-option-${activeIndex}` : undefined}
                         aria-autocomplete="list"
                         autoComplete="off"
@@ -121,7 +121,7 @@ export const CycleRoutinesList = memo(function CycleRoutinesList({
                 <span className="planning-helper">Puoi cercare anche il nome di un esercizio contenuto nella scheda.</span>
 
                 {isSearchOpen ? (
-                    <div id={resultsId} ref={resultsRef} className="planning-search-results" role="listbox" aria-label="Risultati schede">
+                    <div id={resultsId} ref={resultsRef} className="planning-search-results" role={matches.length > 0 ? 'listbox' : 'status'} aria-label="Risultati schede">
                         {matches.length === 0 ? (
                             <p className="planning-search-empty">
                                 {routines.length === 0
