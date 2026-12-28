@@ -58,6 +58,23 @@ describe('withBotChallenge', () => {
     window.removeEventListener('online', online);
   });
 
+  it('gives the repeated request its own time when the check used up the first one', async () => {
+    const limit = new AbortController();
+    const saved = new Response('{}', { status: 200 });
+    let answer: (response: Response) => void = () => {};
+    const send = vi.fn<typeof fetch>().mockResolvedValueOnce(challenge())
+      .mockImplementationOnce((_, init) => new Promise((resolve, reject) => {
+        answer = resolve;
+        init?.signal?.addEventListener('abort', () => { reject(new Error('aborted')); });
+      }));
+    const request = withBotChallenge(send, async () => {})('/v1/consent/status', { method: 'POST', signal: limit.signal });
+    await vi.waitFor(() => { expect(send).toHaveBeenCalledTimes(2); });
+    limit.abort();
+    answer(saved);
+    await expect(request).resolves.toBe(saved);
+    expect(send.mock.calls[1]?.[1]).toMatchObject({ method: 'POST', signal: expect.any(AbortSignal) });
+  });
+
   it('shares one widget between parallel requests and removes it', async () => {
     const remove = vi.fn();
     const options: Record<string, () => void>[] = [];

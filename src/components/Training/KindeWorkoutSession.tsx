@@ -36,6 +36,8 @@ export type KindeWorkoutHost = {
     visible: boolean;
     /** The diary did not open and waits for the person. */
     blocked: boolean;
+    /** It did not open because of too many requests in a short time. */
+    rateLimited: boolean;
     state: Realm['state'];
     realm: () => Realm;
     toPlanning: () => void;
@@ -51,6 +53,7 @@ export type KindeWorkoutStatus = {
 const CLOCK_CHANGED = 'L’orologio del dispositivo è cambiato. Correggi l’ora e riapri TheLogBook prima di terminare.';
 const WORKOUT_NOT_STARTED = 'L’allenamento non è iniziato. Controlla se ne hai già uno aperto, poi riprova.';
 const DELIVERY_RETRY_MS = 250;
+const REOPEN_DELAYS_MS = [DELIVERY_RETRY_MS, 5_000, 15_000, 30_000, 60_000];
 const noData = {} as UserData;
 const ignore = () => {};
 
@@ -59,11 +62,13 @@ const ignore = () => {};
  * device, so it survives a lost network and a closed app; the diary receives
  * the finished workout in one save, now or when the network returns.
  */
-export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy = false, onRetry, onStatus }: {
+export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy = false, rateLimited = false, onRetry, onStatus }: {
     phase: ReturnType<typeof useKindeAccountSession>['view']['phase'];
     host: KindeWorkoutHost | null;
     startOnWorkout?: boolean;
     busy?: boolean;
+    /** The access check was refused because of too many requests in a short time. */
+    rateLimited?: boolean;
     onRetry: () => void;
     onStatus: (status: KindeWorkoutStatus) => void;
 }) {
@@ -153,6 +158,27 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
     const available = !refused && grant !== null;
     const standalone = available && !ready && (disconnected || ((running !== null || report !== null) && wanted));
     const shown = standalone || (ready && host?.visible === true);
+
+    // The device says it is connected, but the diary did not answer and nothing
+    // else will ask again: without this the finished workout waits for the person.
+    const stalled = finished !== null && !deliveryFailed && standalone && online && (phase === 'unavailable' || host?.blocked === true);
+    const limited = rateLimited || host?.rateLimited === true;
+    const [reopenAttempt, setReopenAttempt] = useState(0);
+    if (reopenAttempt !== 0 && (ready || !finished)) setReopenAttempt(0);
+    const reopen = useRef(onRetry);
+    useEffect(() => { reopen.current = onRetry; });
+    useEffect(() => {
+        if (!stalled) return;
+        // Too many requests: wait out the whole minute before asking again.
+        const delay = limited ? REOPEN_DELAYS_MS.at(-1) : REOPEN_DELAYS_MS[Math.min(reopenAttempt, REOPEN_DELAYS_MS.length - 1)];
+        const timer = window.setTimeout(() => {
+            setReopenAttempt(value => value + 1);
+            // Coming back to the app already verifies the access again.
+            if (document.visibilityState !== 'hidden') reopen.current();
+        }, delay);
+        return () => window.clearTimeout(timer);
+    }, [stalled, limited, reopenAttempt]);
+
     const routineName = running?.workout.routineName;
     const exerciseCount = running?.workout.exercises.length ?? null;
     const summary = useMemo(() => exerciseCount === null ? null
@@ -258,7 +284,8 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
             ? 'Allenamento eliminato da questo dispositivo, non ancora dall’account. L’eliminazione parte da sola quando torna la rete.'
             : deliveryFailed
                 ? 'Allenamento non ancora salvato online: l’invio non è riuscito. È conservato su questo dispositivo.'
-                : ready || !disconnected ? 'Salvataggio dell’allenamento in corso…'
+                : ready || (online && (!stalled || (reopenAttempt === 0 && !limited))) ? 'Salvataggio dell’allenamento in corso…'
+                    : online ? 'Allenamento finito, non ancora salvato online: il diario online non risponde. È conservato su questo dispositivo: riproviamo da soli, oppure puoi riprovare ora.'
                     : 'Allenamento finito, non ancora salvato online. È conservato su questo dispositivo e parte da solo quando torna la rete.'}</p>
         {(deliveryFailed || !ready) && <button type="button" className="btn btn-primary" disabled={busy} onClick={retry}>Riprova</button>}
         {deliveryFailed && <button type="button" className="btn btn-danger" onClick={() => { void giveUp(); }}>Elimina</button>}

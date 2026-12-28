@@ -103,7 +103,7 @@ function show(account: Account | null, props: Partial<Props> = {}, visible = tru
     const toHome = vi.fn();
     const onRetry = vi.fn();
     let status!: KindeWorkoutStatus;
-    const ready: KindeWorkoutHost | null = account && { slot, visible, blocked: false, state: account.realm.state,
+    const ready: KindeWorkoutHost | null = account && { slot, visible, blocked: false, rateLimited: false, state: account.realm.state,
         realm: () => account.realm, toPlanning: vi.fn(), toHome };
     const element = (host: KindeWorkoutHost | null, next: Partial<Props>) => <KindeWorkoutSession phase="consent-confirmed" host={host}
         onRetry={onRetry} onStatus={value => { status = value; }} {...props} {...next} />;
@@ -317,6 +317,72 @@ describe('the one save at the end', () => {
         await waitFor(() => expect(account.saveWorkoutDraft).toHaveBeenCalledOnce());
         await waitFor(() => expect(screen.queryByText(/non ancora salvato online/)).toBeNull());
         expect(device.raw).toBeNull();
+    });
+
+    describe('when the device is connected but the diary does not answer', () => {
+        beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] }); });
+        afterEach(() => { vi.useRealTimers(); });
+        const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+        const saving = 'Salvataggio dell’allenamento in corso…';
+
+        it('asks again by itself, first at once and then less often, and only then says it is not saved', async () => {
+            keep();
+            const account = fixture();
+            const view = show(account);
+            await screen.findByRole('button', { name: /Termina allenamento/ });
+            view.update({ phase: 'unavailable' }, false);
+            await pass(120_000);
+            expect(view.onRetry).not.toHaveBeenCalled();
+            await endSession();
+            expect(screen.getByText(saving)).toBeDefined();
+            await pass(300);
+            expect(view.onRetry).toHaveBeenCalledOnce();
+            view.update({ phase: 'checking' }, false);
+            await pass(20_000);
+            expect(view.onRetry).toHaveBeenCalledOnce();
+            view.update({ phase: 'unavailable' }, false);
+            expect(screen.getByText(/non ancora salvato online/).textContent).toContain('riproviamo da soli');
+            await pass(4_000);
+            expect(view.onRetry).toHaveBeenCalledOnce();
+            await pass(1_500);
+            expect(view.onRetry).toHaveBeenCalledTimes(2);
+            view.update({}, true);
+            await waitFor(() => expect(account.saveWorkoutDraft).toHaveBeenCalledOnce());
+            await waitFor(() => expect(device.raw).toBeNull());
+            await pass(120_000);
+            expect(view.onRetry).toHaveBeenCalledTimes(2);
+        });
+
+        it('waits a minute after too many requests, and does not ask from the background', async () => {
+            keep();
+            const view = show(fixture());
+            await screen.findByRole('button', { name: /Termina allenamento/ });
+            view.update({ phase: 'unavailable', rateLimited: true }, false);
+            await endSession();
+            expect(screen.queryByText(saving)).toBeNull();
+            await pass(50_000);
+            expect(view.onRetry).not.toHaveBeenCalled();
+            await pass(11_000);
+            expect(view.onRetry).toHaveBeenCalledOnce();
+            vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+            await pass(180_000);
+            expect(view.onRetry).toHaveBeenCalledOnce();
+        });
+
+        it('opens again a diary that failed after the access was verified', async () => {
+            keep();
+            const account = fixture();
+            const slot = document.createElement('div');
+            const retry = vi.fn();
+            const element = (blocked: boolean) => <KindeWorkoutSession phase="consent-confirmed" onRetry={retry} onStatus={() => {}}
+                host={{ slot, visible: true, blocked, rateLimited: false, state: { phase: 'unavailable' }, realm: () => account.realm,
+                    toPlanning: vi.fn(), toHome: vi.fn() } as unknown as KindeWorkoutHost} />;
+            render(element(true));
+            await endSession();
+            await pass(300);
+            expect(retry).toHaveBeenCalledOnce();
+            expect(screen.getByText(/non ancora salvato online/).textContent).toContain('riproviamo da soli');
+        });
     });
 
     it('delivers after a restart a workout finished without the network, even with the diary on another page', async () => {

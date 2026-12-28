@@ -283,6 +283,7 @@ function KindeAccountEntryView({
             aria-labelledby={titleId}>
             {candidateEnabled && candidateMode === 'fitness' && !fitnessLifecycleMissing && <Suspense fallback={null}>
                 <KindeWorkoutSession phase={phase} host={workoutHost} busy={busy} onStatus={updateWorkout}
+                    rateLimited={view.phase === 'unavailable' && view.rateLimited === true}
                     startOnWorkout={autoOpenDiary && startupTab !== 'nutrition' && !reloadedElsewhere} onRetry={() => { resumeDiary(); void retry(); }} />
             </Suspense>}
             <h2 id={titleId} ref={title} tabIndex={-1}>{phase !== 'signed-out' ? 'Il tuo account'
