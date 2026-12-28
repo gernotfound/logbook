@@ -71,7 +71,7 @@ describe('Workout reorder UI, accordion and muscle summary', () => {
         });
 
 
-        it('Accordion omits unknown muscles and restores the real summary when the catalog definition arrives', () => {
+        it('Accordion restores the real name when the catalog definition arrives, without listing its muscles', () => {
             const cardProps = {
                 exItem: { id: 'se_deleted', exId: 'ex_deleted_id', sets: [], sessionNote: '' },
                 exIndex: 0,
@@ -105,9 +105,7 @@ describe('Workout reorder UI, accordion and muscle summary', () => {
             rerender(
                 <SessionExerciseAccordion {...cardProps} libDef={mockLibrary[0]} isCurrent={false} initiallyExpanded />,
             );
-            expect(container.querySelector('.session-exercise-meta')?.textContent).toBe(
-                '0 serie · Primari: Fascio clavicolare (petto alto) · Fascio addominale (petto basso)',
-            );
+            expect(container.querySelector('.session-exercise-meta')?.textContent).toBe('0 serie');
             expect(container.textContent).not.toContain('Esercizio rimosso');
         });
 

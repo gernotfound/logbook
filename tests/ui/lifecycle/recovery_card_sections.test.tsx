@@ -32,15 +32,17 @@ describe('recovery card extracted controls', () => {
         expect(onTogglePain).toHaveBeenCalledExactlyOnceWith(muscle.id);
     });
 
-    it('names the muscles it colors, without the parts of a painful group', () => {
+    it('names the muscles it colors to screen readers only, without the parts of a painful group', () => {
         const props = { painColors: {}, onTogglePain: vi.fn() };
         const view = render(<RecoveryBentoCard {...props} activePains={[]} />);
-        expect(screen.getByText('Nessun muscolo evidenziato.')).toBeDefined();
+        const legend = screen.getByText('Nessun muscolo evidenziato.');
+        expect(legend.className).toBe('sr-only');
+        expect(screen.getByRole('img').getAttribute('aria-describedby')).toBe(legend.id);
         view.rerender(<RecoveryBentoCard {...props} activePains={[]} muscleColors={{ biceps: 'var(--muscle-recent)' }} />);
         expect(screen.queryByText('Nessun muscolo evidenziato.')).toBeNull();
         expect(screen.getByText(`Evidenziati: ${getMuscleName('biceps')}.`)).toBeDefined();
         view.rerender(<RecoveryBentoCard {...props} activePains={['chest']} painColors={getPainMuscleColors(['chest'])} />);
-        expect(screen.getByText(`Evidenziati: ${getMuscleName('chest')}.`)).toBeDefined();
+        expect(screen.getByText(`Evidenziati: ${getMuscleName('chest')}.`).className).toBe('sr-only');
     });
 
     it('preserves search during same-state rerenders but clears it when all pains disappear', () => {

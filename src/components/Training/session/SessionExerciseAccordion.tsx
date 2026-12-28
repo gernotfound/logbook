@@ -1,6 +1,5 @@
 import React from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { getMuscleName } from '../../../lib/calc/muscleNames';
 import SessionExerciseCard from './SessionExerciseCard';
 
 type SessionExerciseAccordionProps = React.ComponentProps<typeof SessionExerciseCard> & {
@@ -24,17 +23,10 @@ const SessionExerciseAccordion = (props: SessionExerciseAccordionProps) => {
     const range = exItem?.minReps || exItem?.maxReps
         ? `${exItem?.minReps || '–'}–${exItem?.maxReps || '–'}`
         : '';
-    const primaryMuscles = Array.isArray(libDef?.muscles)
-        ? libDef.muscles
-            .map((muscleId: string) => getMuscleName(muscleId) || muscleId)
-            .filter(Boolean)
-            .slice(0, 2)
-        : [];
 
     const summaryParts = [
         `${setsCount} serie`,
         range,
-        primaryMuscles.length > 0 ? `Primari: ${primaryMuscles.join(' · ')}` : '',
     ].filter(Boolean);
 
     const toggleExpanded = () => {
