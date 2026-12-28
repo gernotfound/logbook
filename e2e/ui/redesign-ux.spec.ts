@@ -46,7 +46,7 @@ test('hosted sign-in and guest action retain safe responsive hierarchy', async (
     const guestAction = card.getByRole('button', { name: /Continua senza account/ });
     const primaryAction = card.getByRole('button', { name: 'Accedi al tuo account' });
     await expect(primaryAction).toBeVisible();
-    await expect(card.getByRole('group', { name: 'Tipo di accesso' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Crea un account', exact: true })).toBeVisible();
     await expect(guestAction).toBeVisible();
     const primaryBounds = await primaryAction.boundingBox();
     const guestBounds = await guestAction.boundingBox();
@@ -61,7 +61,7 @@ test('hosted sign-in and guest action retain safe responsive hierarchy', async (
     expect(cardBox).not.toBeNull();
     expect(brandBox!.y + brandBox!.height).toBeLessThan(cardBox!.y);
     const cardTop = cardBox!.y;
-    await card.getByRole('button', { name: 'Registrati', exact: true }).click();
+    await card.getByRole('button', { name: 'Crea un account', exact: true }).click();
     await expect(card.getByRole('button', { name: 'Crea account' })).toBeVisible();
     expect((await card.boundingBox())!.y).toBe(cardTop);
     await expect(guestAction).toBeVisible();
@@ -81,7 +81,7 @@ test('Kinde entry scrolls without leaking local registration inputs or overflowi
   const overlay = page.locator('#auth-overlay');
   await expect(card).toBeVisible();
   await expect(card.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
-  await card.getByRole('button', { name: 'Registrati', exact: true }).click();
+  await card.getByRole('button', { name: 'Crea un account', exact: true }).click();
   await expect(card.getByRole('button', { name: 'Crea account' })).toBeVisible();
   await expect(card.getByRole('button', { name: /Continua senza account/ })).toBeVisible();
   await expect(page.locator('#auth-login-box')).toHaveCount(0);
@@ -95,9 +95,9 @@ test('Kinde entry scrolls without leaking local registration inputs or overflowi
   await expect(registration).toBeEnabled();
   await adult.uncheck();
   await expect(registration).toBeDisabled();
-  await card.getByRole('button', { name: 'Accedi', exact: true }).click();
+  await card.getByRole('button', { name: 'Torna indietro', exact: true }).click();
   await expect(card.locator('input')).toHaveCount(0);
-  await card.getByRole('button', { name: 'Registrati', exact: true }).click();
+  await card.getByRole('button', { name: 'Crea un account', exact: true }).click();
   await expect(adult).not.toBeChecked();
   await expect(registration).toBeDisabled();
   expect(await card.evaluate(el => getComputedStyle(el).overflowY)).toBe('visible');
@@ -119,7 +119,7 @@ test('legal documents close inside the PWA without losing the registration choic
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
   const card = page.locator('#auth-kinde-entry');
-  await card.getByRole('button', { name: 'Registrati', exact: true }).click();
+  await card.getByRole('button', { name: 'Crea un account', exact: true }).click();
   const adult = card.getByRole('checkbox', { name: 'Dichiaro di avere almeno 18 anni.' });
   await adult.check();
   const original = page.url();
@@ -164,7 +164,7 @@ test('hosted Kinde password handling never appears inside the PWA', async ({ pag
   await page.goto('/');
   const card = page.locator('#auth-kinde-entry');
   await expect(card.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
-  await card.getByRole('button', { name: 'Registrati', exact: true }).click();
+  await card.getByRole('button', { name: 'Crea un account', exact: true }).click();
   await expect(card.getByRole('button', { name: 'Crea account' })).toBeVisible();
   await expect(card.getByRole('button', { name: /Continua senza account/ })).toBeVisible();
   await expect(card.locator('input[type="password"]')).toHaveCount(0);

@@ -19,7 +19,7 @@ test('a new device needs a valid invite code only to register', async ({ page, c
   await expect(page.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
   await expect(page.getByLabel('Codice invito')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Continua senza account' })).toBeVisible();
-  await page.getByRole('button', { name: 'Registrati' }).click();
+  await page.getByRole('button', { name: 'Crea un account' }).click();
   await expect(page.getByRole('button', { name: 'Crea account' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Informativa sulla privacy' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -35,7 +35,7 @@ test('a new device needs a valid invite code only to register', async ({ page, c
   expect(sent).toEqual(['ABCD-EFGH-JKMN', 'ABCD-EFGH-JKMN']);
 
   await page.reload();
-  await page.getByRole('button', { name: 'Registrati' }).click();
+  await page.getByRole('button', { name: 'Crea un account' }).click();
   await expect(page.getByRole('button', { name: 'Crea account' })).toBeVisible();
   expect(sent).toHaveLength(2);
 
