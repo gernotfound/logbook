@@ -10,6 +10,7 @@ import { useDialogStore } from '../../store/useDialogStore';
 import type { CardioSession } from '../../types';
 import { leaveAccountEditor } from '../UI/leaveAccountEditor';
 import { DRAFT_NOT_ONLINE, INPUT_NOT_STORED } from '../../lib/userMessage';
+import { removeUnreadableInput } from '../../hooks/removeUnreadableInput';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type Editor = { draft: KindeCardioDraft; isCurrent: () => boolean };
@@ -46,6 +47,7 @@ export function KindeCandidateCardio({ realm, date, sessions, access }: {
             setBlocked(false);
             opened = true;
         } catch (reason) {
+            if (await removeUnreadableInput(realm, reason, witness.isCurrent)) return;
             if (!(reason instanceof KindeDraftDiscarded) && witness.isCurrent()) await showAlert('Non è stato possibile aprire la sessione. Potresti averne già una lasciata a metà per quel giorno: premi «Aggiungi cardio» per ritrovarla.');
         } finally {
             setOpening(false);

@@ -1,6 +1,6 @@
 import { decodeDatedDraft, encodeDatedDraft } from './datedDraftRecord';
 import { requiredUpdateRecoveryRegistry } from './requiredUpdateRecovery';
-import { openScopedDeviceRecord } from './scopedDeviceRecord';
+import { decodeDeviceRecord, openScopedDeviceRecord } from './scopedDeviceRecord';
 import { draftRegistry } from '../utils/draftRegistry';
 
 type Values = Record<string, string>;
@@ -10,8 +10,10 @@ type Values = Record<string, string>;
  * step still checks that the stored copy is the one this editor last saw.
  */
 export async function openScopedDatedDraft({
-    name, owner, revision, permitted,
-}: { name: string; owner: string; revision: number; permitted: () => boolean }) {
+    name, owner, revision, permitted, check,
+}: { name: string; owner: string; revision: number; permitted: () => boolean;
+    /** Refuses values that no editor can use. */
+    check?: (values: Values) => void }) {
     if (!owner.startsWith('user:') || !Number.isSafeInteger(revision) || revision < 1) {
         throw new Error('Consenso della bozza non verificabile.');
     }
@@ -19,7 +21,12 @@ export async function openScopedDatedDraft({
     try {
         const stored = device.read();
         let observed = stored.raw;
-        let values = stored.plaintext === null ? null : decodeDatedDraft(stored.plaintext, owner, revision);
+        const { raw, plaintext } = stored;
+        let values = raw === null || plaintext === null ? null : decodeDeviceRecord({ name, raw }, () => {
+            const decoded = decodeDatedDraft(plaintext, owner, revision);
+            if (decoded) check?.(decoded);
+            return decoded;
+        });
         const verify = () => {
             if (device.read().raw !== observed) {
                 throw new Error('Bozza cambiata: copia più recente conservata.');

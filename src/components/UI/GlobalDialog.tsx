@@ -7,6 +7,7 @@ export const GlobalDialog: React.FC = () => {
   const type = useDialogStore(state => state.type);
   const title = useDialogStore(state => state.title);
   const message = useDialogStore(state => state.message);
+  const labels = useDialogStore(state => state.labels);
   const onConfirm = useDialogStore(state => state.onConfirm);
   const onCancel = useDialogStore(state => state.onCancel);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -78,7 +79,7 @@ export const GlobalDialog: React.FC = () => {
               onClick={onCancel}
               style={{ flex: 1, padding: "0.75rem" }}
             >
-              Annulla
+              {labels.cancel}
             </button>
           )}
           <button
@@ -86,7 +87,7 @@ export const GlobalDialog: React.FC = () => {
             onClick={onConfirm}
             style={{ flex: 1, padding: "0.75rem" }}
           >
-            {type === 'confirm' ? 'Conferma' : 'OK'}
+            {type === 'confirm' ? labels.confirm : 'OK'}
           </button>
         </div>
       </div>

@@ -1,14 +1,19 @@
 import { create } from 'zustand';
 
+type ConfirmLabels = { confirm: string; cancel: string };
+const DEFAULT_LABELS: ConfirmLabels = { confirm: 'Conferma', cancel: 'Annulla' };
+
 interface DialogState {
   isOpen: boolean;
   type: 'alert' | 'confirm';
   title: string;
   message: string;
+  /** Names of the two answers of a confirmation. */
+  labels: ConfirmLabels;
   onConfirm: () => void;
   onCancel: () => void;
   showAlert: (message: string, title?: string) => Promise<void>;
-  showConfirm: (message: string, title?: string) => Promise<boolean>;
+  showConfirm: (message: string, title?: string, labels?: ConfirmLabels) => Promise<boolean>;
   /** Cancel all owner-bound prompts, including queued requests, on identity changes. */
   cancelAll: () => void;
 }
@@ -71,6 +76,7 @@ export const useDialogStore = create<DialogState>((set) => {
     type: 'alert',
     title: '',
     message: '',
+    labels: DEFAULT_LABELS,
     onConfirm: noop,
     onCancel: noop,
 
@@ -82,14 +88,14 @@ export const useDialogStore = create<DialogState>((set) => {
         });
       }, undefined),
 
-    showConfirm: async (message, title = 'Conferma') => {
+    showConfirm: async (message, title = 'Conferma', labels = DEFAULT_LABELS) => {
       const question = JSON.stringify([title, message]);
       if (openConfirms.has(question)) return false;
       openConfirms.add(question);
       try {
         return await enqueue<boolean>((finish, cancel) => {
           set({
-            isOpen: true, type: 'confirm', title, message,
+            isOpen: true, type: 'confirm', title, message, labels,
             onConfirm: () => finish(true), onCancel: cancel,
           });
         }, false);

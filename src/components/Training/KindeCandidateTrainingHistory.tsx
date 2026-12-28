@@ -9,6 +9,7 @@ import { hasStoredCatalogDraft, KindeDraftDiscarded } from '../../lib/auth/kinde
 import type { KindeHistoryWorkoutDraft } from '../../lib/auth/kindeCandidateHistoryWorkoutDraft';
 import { KindeHistoryWorkoutEditor } from './KindeHistoryWorkoutEditor';
 import './training.css';
+import { removeUnreadableInput } from '../../hooks/removeUnreadableInput';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 
@@ -34,8 +35,8 @@ export function KindeCandidateTrainingHistory({ realm, isActive = true }: { real
             setEditor({ draft, isCurrent: witness.isCurrent });
         } catch (reason) {
             draft?.close();
-            // The workout is gone and so is its copy: the invitation to resume goes too.
-            if (reason instanceof KindeDraftDiscarded) repaint();
+            // With the copy gone, the invitation to resume goes too.
+            if (reason instanceof KindeDraftDiscarded || await removeUnreadableInput(realm, reason, witness.isCurrent)) repaint();
             else if (witness.isCurrent()) await showAlert('Non è stato possibile aprire l’allenamento. Potresti averne già uno in modifica: se vedi «Riprendi», premilo.');
         } finally { operationInFlight.current = false; }
     };
@@ -63,7 +64,7 @@ export function KindeCandidateTrainingHistory({ realm, isActive = true }: { real
         realm={realm} onClose={() => setEditor(null)} />;
 
     return (<>
-        {hasStoredCatalogDraft(realm.state.snapshot.owner, 'draft:history-workout')
+        {hasStoredCatalogDraft(realm.state.snapshot, 'draft:history-workout')
             && <UnfinishedInput onResume={() => { void openEditor(); }}>Hai lasciato a metà la modifica di un allenamento: non è ancora salvata.</UnfinishedInput>}
         <TrainingHistoryView
             history={history}

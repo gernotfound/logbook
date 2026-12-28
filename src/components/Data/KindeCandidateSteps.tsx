@@ -9,6 +9,7 @@ import { useDialogStore } from '../../store/useDialogStore';
 import type { ActivityEditorAccess } from './KindeCandidateActivity';
 import { leaveAccountEditor } from '../UI/leaveAccountEditor';
 import { DRAFT_NOT_ONLINE, INPUT_NOT_STORED } from '../../lib/userMessage';
+import { removeUnreadableInput } from '../../hooks/removeUnreadableInput';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type Editor = { draft: KindeStepsDraft; isCurrent: () => boolean };
@@ -45,7 +46,8 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
             setBlocked(false);
             setEditor({ draft, isCurrent: witness.isCurrent });
             opened = true;
-        } catch {
+        } catch (reason) {
+            if (await removeUnreadableInput(realm, reason, witness.isCurrent)) return;
             if (witness.isCurrent()) await showAlert('Non è stato possibile aprire i passi. Riprova.');
         } finally {
             if (!opened) access.release();

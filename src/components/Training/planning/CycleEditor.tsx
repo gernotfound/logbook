@@ -3,6 +3,7 @@ import { CalendarDays } from 'lucide-react';
 import { useDialogStore } from '../../../store/useDialogStore';
 import { calculateCycleVolume } from '../../../lib/calc/planning';
 import type { Exercise, TrainingCycle, WorkoutRoutine } from '../../../types';
+import { useConfirmedClose } from '../../../hooks/useConfirmedClose';
 import { useCycleForm, type CycleFormPersistence } from './useCycleForm';
 import { CycleSchedulePreview } from './CycleSchedulePreview';
 import { CycleRoutinesList } from './CycleRoutinesList';
@@ -61,7 +62,7 @@ export const CycleEditor: React.FC<CycleEditorProps> = ({
             tempWeeks,
             tempFreq
         },
-        computed: { timeline, schedule },
+        computed: { timeline, schedule, hasChanges },
         handlers: {
             handleDurationWeeksChange,
             handleStartDateTextChange,
@@ -81,6 +82,9 @@ export const CycleEditor: React.FC<CycleEditorProps> = ({
             handleSubmit
         }
     } = form;
+
+    // A save already under way keeps what was written.
+    const close = useConfirmedClose(() => onCancel(keepsInput), () => !keepsInput && !isSaving && hasChanges());
 
     const togglePreview = useCallback(() => {
         setShowSchedulePreview(!showSchedulePreview);
@@ -118,7 +122,7 @@ export const CycleEditor: React.FC<CycleEditorProps> = ({
                     {initialCycle ? 'Modifica ciclo' : 'Nuovo ciclo'}
                     {!initialCycle ? <span className="sr-only"> Crea ciclo di allenamento</span> : null}
                 </h2>
-                <button type="button" className="planning-close-button" onClick={() => onCancel(keepsInput)}
+                <button type="button" className="planning-close-button" onClick={() => { void close(); }}
                     disabled={Boolean(draft && isSaving)}>Chiudi</button>
             </header>
 

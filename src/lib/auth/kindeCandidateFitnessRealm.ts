@@ -21,7 +21,8 @@ import { openKindeCandidateHistoryWorkoutDraft, type KindeHistoryWorkoutDraft } 
 import { openKindeCandidateWorkoutDraft, type KindeWorkoutDraft } from './kindeCandidateWorkoutDraft';
 import { rememberKindeWorkoutGrant } from './kindeWorkoutGrant';
 import { hasStoredCatalogDraft, releaseSettledCatalogDraft,
-    type KindeCatalogDraftController, type KindeDraftScope, type KindeDraftWriteGuard, RESUMABLE_DRAFT_KEYS } from './kindeCandidateCatalogDraft';
+    type KindeCatalogDraftController, type KindeDraftScope, type KindeDraftWriteGuard, RESUMABLE_DRAFT_KEYS, type SettledCopies } from './kindeCandidateCatalogDraft';
+import { openScopedDeviceRecord, type UnreadableDeviceCopy } from '../sync/scopedDeviceRecord';
 import { isKindeAccountLocalFitnessClear } from '../sync/kindeOwnerLocalFitnessFence';
 import { assertNoLocalPurge } from '../sync/localPurgeFence';
 import { readVaultControl, unlockVaultForOwner, type PersistedVaultControl } from '../sync/secureArchiveSession';
@@ -43,6 +44,8 @@ export type KindeCandidateFitnessSnapshot = Readonly<{
     owner: string;
     principal: Readonly<Principal>;
     data: UserData;
+    /** Seen with this view: pages must not offer to resume them. */
+    settledCopies?: Readonly<SettledCopies>;
 }>;
 
 type MutationOutcome = { kind: 'cloud-acknowledged' } | { kind: 'local-only' } | { kind: 'local-pending'; pendingCount: number };
@@ -110,6 +113,8 @@ export type KindeCandidateFitnessRealm = {
     saveWorkoutDraft: (draft: KindeWorkoutDraft) => Promise<DraftSave>;
     openHistoryWorkoutDraft: (id?: string) => Promise<KindeHistoryWorkoutDraft>;
     saveHistoryWorkoutDraft: (draft: KindeHistoryWorkoutDraft) => Promise<DraftSave>;
+    /** Drops exactly the copy an editor could not read, at the request of its owner. */
+    discardUnreadableDraft: (copy: UnreadableDeviceCopy) => Promise<void>;
     close: () => void;
 };
 
@@ -346,10 +351,14 @@ export async function openKindeOnlineFitnessRealm({
     const scope: KindeDraftScope = { owner, revision: principal.healthConsentRevision,
         permitted: draftCurrent, verifyDraftView, resolveAttempt };
     /** A copy already saved online is not an entry left halfway: pages must not offer to resume it. */
+    let settledCopies: SettledCopies = {};
     const releaseSettledDrafts = async () => {
         for (const key of RESUMABLE_DRAFT_KEYS) {
-            if (!hasStoredCatalogDraft(owner, key)) continue;
-            try { await releaseSettledCatalogDraft(scope, key); }
+            if (!hasStoredCatalogDraft({ owner }, key)) continue;
+            try {
+                const kept = await releaseSettledCatalogDraft(scope, key);
+                if (kept !== null) settledCopies = { ...settledCopies, [key]: kept };
+            }
             catch { /* The copy stays, and opening its editor explains the problem. */ }
         }
     };
@@ -495,7 +504,7 @@ export async function openKindeOnlineFitnessRealm({
         const active = Object.values(drafts).find(draft => draft.handle === handle);
         if (busy || !visible || !viewPermitted() || !active) throw new KindeCandidateBoundaryError();
         const observed = visible.data;
-        const { operation, beforeCommit, clearAfterCommit, verifyConfirmed, shown = observed, writtenAt } =
+        const { operation, beforeCommit, clearAfterCommit, sentCopy, verifyConfirmed, shown = observed, writtenAt } =
             (prepare ?? active.prepare)(observed);
         let draftCleared = false;
         try {
@@ -507,6 +516,8 @@ export async function openKindeOnlineFitnessRealm({
                 }
                 catch { /* The business save is durable even if the exact draft cannot be cleared. */ }
             }, shown, writtenAt);
+            const kept = outcome.kind === 'cloud-acknowledged' && !draftCleared ? sentCopy?.() : undefined;
+            if (kept?.raw) settledCopies = { ...settledCopies, [kept.key]: kept.raw };
             return { outcome, draftCleared };
         } finally { closeDrafts(); }
     };
@@ -516,7 +527,7 @@ export async function openKindeOnlineFitnessRealm({
         isOfflinePendingCurrent,
         isConfirmedRefreshCurrent,
         snapshot: () => viewPermitted() && visible && !needsReconciliation
-            ? structuredClone(visible) : null,
+            ? { ...structuredClone(visible), settledCopies } : null,
         close: () => {
             closed = true;
             detachConnectivity();
@@ -629,5 +640,15 @@ export async function openKindeOnlineFitnessRealm({
             return openKindeCandidateHistoryWorkoutDraft({ ...scope, workoutId, history: data.history });
         }),
         saveHistoryWorkoutDraft: saveDraft,
+        discardUnreadableDraft: async ({ name, raw }) => {
+            if (foregroundCheck && !await foregroundCheck) throw new KindeCandidateBoundaryError();
+            if (busy || !draftCurrent()) throw new KindeCandidateBoundaryError();
+            busy = true;
+            try {
+                const device = await openScopedDeviceRecord(owner, name, draftCurrent);
+                try { device.remove(raw); }
+                finally { await device.close(); }
+            } finally { busy = false; }
+        },
     };
 }

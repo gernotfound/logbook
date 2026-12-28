@@ -23,6 +23,7 @@ import type { KindeCardioDraft } from '../../lib/auth/kindeCandidateCardioDraft'
 import type { KindeCycleDraft } from '../../lib/auth/kindeCandidateCycleDraft';
 import type { KindeWorkoutDraft } from '../../lib/auth/kindeCandidateWorkoutDraft';
 import type { KindeHistoryWorkoutDraft } from '../../lib/auth/kindeCandidateHistoryWorkoutDraft';
+import type { UnreadableDeviceCopy } from '../../lib/sync/scopedDeviceRecord';
 import type { useKindeAccountSession } from './useKindeAccountSession';
 import { requiresKindeStorageRecheck } from '../../lib/auth/kindeBrowserLifecycle';
 
@@ -395,6 +396,14 @@ export function useKindeCandidateFitnessLifecycle({
         } finally { busy.current = false; }
     };
 
+    const discardUnreadableDraft = async (copy: UnreadableDeviceCopy) => {
+        const active = realm.current;
+        if (!active || !captureEditWitness()) throw new KindeCandidateBoundaryError();
+        busy.current = true;
+        try { await active.discardUnreadableDraft(copy); }
+        finally { busy.current = false; }
+    };
+
     return {
         // The immutable view identity suppresses stale plaintext on the very
         // render that changes identity, before passive effects can dispose.
@@ -426,5 +435,6 @@ export function useKindeCandidateFitnessLifecycle({
         saveWorkoutDraft,
         openHistoryWorkoutDraft: (id?: string) => openDraft(active => active.openHistoryWorkoutDraft(id)),
         saveHistoryWorkoutDraft,
+        discardUnreadableDraft,
     };
 }
