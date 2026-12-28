@@ -119,7 +119,7 @@ if (existsSync('dist/index.html')) {
   } catch {
     failures.push('built HTML must use the canonical public origin and no unapproved absolute URLs');
   }
-  const expectedSocialCard = new URL('/social-share.png?v=20261228-large-mascot', socialOrigin).href;
+  const expectedSocialCard = new URL('/social-share.png?v=20261228-soft-edges', socialOrigin).href;
   for (const [label, tag] of [
     ['Open Graph image', /<meta\s+property="og:image"\s+content="([^"]+)"/i],
     ['Open Graph secure image', /<meta\s+property="og:image:secure_url"\s+content="([^"]+)"/i],
