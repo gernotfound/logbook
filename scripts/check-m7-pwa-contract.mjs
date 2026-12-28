@@ -83,13 +83,13 @@ if (existsSync('dist/index.html')) {
   const requiredBranding = [
     '<title>TheLogBook</title>',
     'name="apple-mobile-web-app-title" content="TheLogBook"',
-    'name="description" content="Allenamenti, pasti e misure in un unico diario. Gratis e senza pubblicità."',
+    'name="description" content="Il diario gratuito per registrare allenamenti, alimentazione e misure del corpo."',
     'property="og:title" content="TheLogBook"',
     'property="og:site_name" content="TheLogBook"',
-    'property="og:description" content="Allenamenti, pasti e misure in un unico diario. Gratis e senza pubblicità."',
+    'property="og:description" content="Il diario gratuito per registrare allenamenti, alimentazione e misure del corpo."',
     'property="og:image:alt" content="Icona TheLogBook con stickman chef su sfondo nero"',
     'name="twitter:title" content="TheLogBook"',
-    'name="twitter:description" content="Allenamenti, pasti e misure in un unico diario. Gratis e senza pubblicità."',
+    'name="twitter:description" content="Il diario gratuito per registrare allenamenti, alimentazione e misure del corpo."',
     'name="twitter:image:alt" content="Icona TheLogBook con stickman chef su sfondo nero"',
   ];
   for (const branding of requiredBranding) {
