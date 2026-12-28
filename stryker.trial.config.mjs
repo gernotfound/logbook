@@ -101,10 +101,6 @@ if (!Object.hasOwn(trialCases, area)) {
 }
 export default {
   testRunner: 'vitest',
-  // Stryker 10.1.1 rewrites tsconfig.json via an API removed from TypeScript 7.
-  // The non-existent optional path suppresses that rewrite in this trial only.
-  // Keep TypeScript checking in the normal M8 gate, not in this mutation sandbox.
-  tsconfigFile: 'coverage/stryker-no-tsconfig-rewrite.json',
   vitest: {
     configFile: 'vitest.mutation.config.mjs',
     related: false,
