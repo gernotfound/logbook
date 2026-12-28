@@ -42,6 +42,9 @@ type PrepareOnlineFitnessArchiveOptions = {
      * and receipts still match. Opening, import, export and unresolved intents
      * keep the complete scan. */
     reuseVerifiedArchive?: boolean;
+    /** Head already requested by `readOnlineHeadAhead` for this same operation.
+     * Without it the head is read under the save lock. */
+    head?: ReturnType<typeof readOnlineArchiveHead>;
 };
 
 /** Fetch and AEAD-open every page at one revision. No partial read, stale
@@ -207,13 +210,25 @@ function canReuseVerifiedArchive(archive: Archive, scope: Scope) {
         && archive.guestImport?.state !== 'staged';
 }
 
+/** Starts the head read while the same operation is still obtaining its key.
+ * It proves nothing alone: the local copy is opened again under the save lock
+ * and compared with it there, so a save made by another tab in between only
+ * costs a complete scan. An archive that cannot be reused asks nothing. */
+export function readOnlineHeadAhead(scope: Scope, archive: Archive, transport: OnlineArchivePrepareTransport) {
+    if (!canReuseVerifiedArchive(archive, scope)) return undefined;
+    const head = readOnlineArchiveHead(scope, transport);
+    // The operation can stop before it waits for this answer.
+    void head.catch(() => {});
+    return head;
+}
+
 /** Reuse already AEAD-verified local documents only when the live head still
  * names this session's revision. One head read is enough: the save lock keeps
  * the local copy stable, and a head moved afterwards is refused by the CAS.
  * Installing a newer remote state still requires a complete scan. */
 async function reuseVerifiedOnlineArchive(
     scope: Scope, legalConsent: LegalConsent, catalog: CachedGlobalCatalog,
-    transport: OnlineArchivePrepareTransport,
+    transport: OnlineArchivePrepareTransport, headAhead: PrepareOnlineFitnessArchiveOptions['head'],
 ) {
     return withOnlineSaveLock(scope, async () => {
         const observed = await observeOnlineLocalArchive(scope);
@@ -225,7 +240,8 @@ async function reuseVerifiedOnlineArchive(
         const { archive } = observed;
         requireRecoverableArchive(archive, scope);
         if (!canReuseVerifiedArchive(archive, scope)) return null;
-        const head = await readOnlineArchiveHead(scope, transport);
+        const head = await (headAhead ?? readOnlineArchiveHead(scope, transport));
+        checkCurrent(scope);
         if (!head || head.writeProtocol !== 4 || head.revision !== archive.serverRevision) return null;
         const data = onlineBusiness(archive, legalConsent, catalog);
         checkOnline(scope);
@@ -269,7 +285,7 @@ export async function prepareOnlineFitnessArchive(
             if (escrow.format === 2) await releaseCompletedGuestKindeEscrowData(scope.owner, escrow, scope.current);
         } else if (escrow) fail();
         if (options.reuseVerifiedArchive) {
-            const reused = await reuseVerifiedOnlineArchive(scope, legalConsent, catalog, transport);
+            const reused = await reuseVerifiedOnlineArchive(scope, legalConsent, catalog, transport, options.head);
             if (reused) return reused;
         }
         refreshed = await refreshOnlineLocalArchive(scope, accountKey, transport, validateSnapshot);

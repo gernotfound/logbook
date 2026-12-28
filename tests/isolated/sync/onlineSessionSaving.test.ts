@@ -16,7 +16,7 @@ import {
 } from '../../../src/lib/sync/onlineSessionLocal';
 import { inspectOnlineDraftAttempt } from '../../../src/lib/sync/onlineSessionRecovery';
 import {
-    prepareOnlineFitnessArchive, readCompleteOnlineSnapshot, readOnlineFitnessSnapshot,
+    prepareOnlineFitnessArchive, readCompleteOnlineSnapshot, readOnlineFitnessSnapshot, readOnlineHeadAhead,
 } from '../../../src/lib/sync/onlineSessionRefresh';
 import { stageOnlineLocalSave } from '../../../src/lib/sync/onlineSessionDelivery';
 import { submitOnlineDomainOperations, submitOnlinePortableSnapshot } from '../../../src/lib/sync/onlineSessionSave';
@@ -522,6 +522,30 @@ describe('ordinary save reuses a verified archive only while the head still matc
         cloud.transport.page.mockClear();
         expect(await reuse(cloud)).toMatchObject({ kind: 'ready', snapshot: { revision: 8, data: { profile: { height: '190' } } } });
         expect(cloud.transport.page).toHaveBeenCalled();
+    });
+
+    it('downloads the archive again when another tab saves after the head was requested', async () => {
+        const cloud = server({ profile: { height: '170' } });
+        await open(cloud);
+        const head = readOnlineHeadAhead(scope, await readOnlineLocalArchive(scope), cloud.transport);
+        expect(await head).toMatchObject({ revision: 7 });
+        expect(await submit(cloud, { type: 'profile.patch', patch: { height: '181' } })).toBe('acknowledged');
+        cloud.transport.page.mockClear();
+        cloud.transport.protocolStatus.mockClear();
+        expect(await prepareOnlineFitnessArchive(scope, legalConsent, catalog, key, cloud.transport, undefined,
+            { reuseVerifiedArchive: true, head })).toMatchObject({ kind: 'ready', snapshot: { revision: 8, data: { profile: { height: '181' } } } });
+        expect(cloud.transport.page).toHaveBeenCalled();
+        expect(cloud.transport.protocolStatus).not.toHaveBeenCalled();
+    });
+
+    it('does not request the head in advance for an archive with an unfinished save', async () => {
+        const cloud = server({ profile: { height: '170' } });
+        await open(cloud);
+        cloud.transport.commit.mockRejectedValueOnce(new OnlineDeliveryUnavailableError(503));
+        expect(await submit(cloud, { type: 'profile.patch', patch: { height: '181' } })).toBe('pending');
+        cloud.transport.protocolStatus.mockClear();
+        expect(readOnlineHeadAhead(scope, await readOnlineLocalArchive(scope), cloud.transport)).toBeUndefined();
+        expect(cloud.transport.protocolStatus).not.toHaveBeenCalled();
     });
 
     it('downloads the archive again when another writer advances the head during the reuse check', async () => {

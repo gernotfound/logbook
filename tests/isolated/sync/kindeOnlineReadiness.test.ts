@@ -379,7 +379,7 @@ describe('saving at the visible revision', () => {
                 expect(realm.snapshot()?.data.profile?.height).toBe('181');
                 // Access is checked before the save, before the commit and once more
                 // after it: the saved diary needs no other request to be shown.
-                expect(paths).toEqual(['/v1/consent/status', '/v1/cloud-key/sync', '/v1/sync/online/status',
+                expect(pairSorted(paths)).toEqual(['/v1/consent/status', '/v1/cloud-key/sync', '/v1/sync/online/status',
                     '/v1/consent/status', '/v1/sync/online/commit', '/v1/consent/status']);
             } finally { realm.close(); }
         } finally { f.close(); }
@@ -418,6 +418,56 @@ describe('saving at the visible revision', () => {
                 expect(paths).toContain('/v1/sync/online/page');
                 expect(realm.snapshot()?.data).toMatchObject({ profile: { height: '175', gender: 'F' } });
             } finally { realm.close(); }
+        } finally { f.close(); }
+    });
+
+    /** Key and head travel together: either answer may arrive first. */
+    const pairSorted = (paths: string[]) => [paths[0], ...paths.slice(1, 3).sort(), ...paths.slice(3)];
+
+    /** Withholds the key until the head has been answered. */
+    function keyAfterHead(client: { send: typeof fetch }) {
+        let answered = () => {};
+        const head = new Promise<void>(resolve => { answered = resolve; });
+        const send: typeof fetch = async (input, init) => {
+            const path = String(input);
+            const response = await client.send(input, init);
+            if (path === '/v1/sync/online/status') answered();
+            if (path === '/v1/cloud-key/sync') await head;
+            return response;
+        };
+        return send;
+    }
+
+    it('asks for the key and the head together, without waiting for the key', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switchedAccount(f);
+            const client = firstPartySession(f, (_path, _init, response) => response);
+            const options = { ...client, expected: principal };
+            await withKindeOnlineFitnessReadiness(options, async () => {});
+            expect(await submitKindeOnlineDomainIntent({ ...options, send: keyAfterHead(client), expectedBase: await editBase(f, 1),
+                operation: { type: 'profile.patch', patch: { height: '181' } } })).toEqual({ kind: 'acknowledged' });
+        } finally { f.close(); }
+    });
+
+    it('sends nothing and changes nothing when the key is refused after the head was read', async () => {
+        const f = await createCloudKeyHttpFixture([uid]);
+        try {
+            await switchedAccount(f);
+            const paths: string[] = [];
+            const client = firstPartySession(f, (path, _init, response) => {
+                paths.push(path);
+                return path === '/v1/cloud-key/sync' ? Response.json({ error: 'unauthorized' }, { status: 403 }) : response;
+            });
+            const other = { ...firstPartySession(f, (_path, _init, response) => response), expected: principal };
+            await withKindeOnlineFitnessReadiness(other, async () => {});
+            const before = await get('logbook:v2:' + owner);
+            await expect(submitKindeOnlineDomainIntent({ ...client, send: keyAfterHead(client), expected: principal,
+                expectedBase: await editBase(f, 1), operation: { type: 'profile.patch', patch: { height: '181' } } })).rejects.toThrow();
+            expect([...paths].sort()).toEqual(['/v1/cloud-key/sync', '/v1/consent/status', '/v1/sync/online/status']);
+            expect(await get('logbook:v2:' + owner)).toBe(before);
+            expect(f.count('online_sync_receipts', uid)).toBe(0);
+            expect(isVaultUnlocked(owner)).toBe(false);
         } finally { f.close(); }
     });
 
@@ -489,7 +539,7 @@ describe('saving at the visible revision', () => {
             try {
                 paths.length = 0;
                 expect(await realm.revalidateForeground()).toBe(true);
-                expect(paths).toEqual(['/v1/consent/status', '/v1/cloud-key/sync', '/v1/sync/online/status', '/v1/consent/status']);
+                expect(pairSorted(paths)).toEqual(['/v1/consent/status', '/v1/cloud-key/sync', '/v1/sync/online/status', '/v1/consent/status']);
                 expect(realm.isCurrent()).toBe(true);
 
                 await otherWriterAdvancesHead(f, realm.snapshot()?.data.legalConsent);

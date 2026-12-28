@@ -17,7 +17,7 @@ import {
     captureOnlineLocalSession, observeOnlineLocalArchive, OnlineDeliveryUnavailableError, requireRecoverableArchive,
     type OnlineSessionScope,
 } from '../sync/onlineSessionLocal';
-import { prepareOnlineFitnessArchive, readOnlineFitnessSnapshot } from '../sync/onlineSessionRefresh';
+import { prepareOnlineFitnessArchive, readOnlineFitnessSnapshot, readOnlineHeadAhead } from '../sync/onlineSessionRefresh';
 import {
     keepUnsentDomainOperations, submitOnlineDomainOperations, submitOnlinePortableSnapshot, type OnlineFitnessWriteGuard,
 } from '../sync/onlineSessionSave';
@@ -51,6 +51,8 @@ type EditorBase = Readonly<{ revision: number; recoveryGeneration: number; sessi
 type ScopedOnlineAccess = {
     owner: string; first: Access; scope: OnlineSessionScope; accountKey: Uint8Array;
     catalog: CachedGlobalCatalog; transport: ReturnType<typeof createOnlineSessionTransport>;
+    /** Requested together with the key, only to reuse the verified archive. */
+    head: ReturnType<typeof readOnlineHeadAhead>;
     recheckAccess: () => Promise<Access>;
     authorizeGuestAdmission: (intentId: string) => Promise<void>;
 };
@@ -59,6 +61,7 @@ async function withKindeOnlineScope<T>(
     { expected, stillCurrent, send = fetch, browserCookies = () => document.cookie }: Options,
     visit: (ready: ScopedOnlineAccess) => Promise<T>,
     editorBase?: EditorBase, mode: 'fitness' | 'guest-import' | 'guest-recovery' = 'fitness',
+    reuseVerifiedArchive = false,
 ): Promise<T> {
     const principal = { ...expected };
     const owner = userOwner(principal.uid);
@@ -128,17 +131,19 @@ async function withKindeOnlineScope<T>(
                 }
                 requireOnline(scope.current);
             }
-            const accountKey = await acquireCloudflareAccountKeyCandidate({
+            const transport = createOnlineSessionTransport(send);
+            const keyRequest = acquireCloudflareAccountKeyCandidate({
                 expected: { uid: principal.uid, fenceEpoch: principal.fenceEpoch,
                     consentRevision: principal.healthConsentRevision },
                 purpose: mode === 'guest-recovery' ? 'recovery-inspect' : 'sync', stillCurrent: () => scope.current() && online(),
                 csrfToken: () => scope.csrfToken, send,
             });
+            const head = reuseVerifiedArchive && existing ? readOnlineHeadAhead(scope, existing, transport) : undefined;
+            const accountKey = await keyRequest;
             try {
                 requireOnline(scope.current);
                 const catalog = await getCachedCatalog();
                 requireOnline(scope.current);
-                const transport = createOnlineSessionTransport(send);
                 const recheckAccess = async () => {
                     const access = await readPinnedKindeFitnessAccess({
                         expected: principal, send, browserCookies, stillCurrent: () => scope.current() && online(),
@@ -148,7 +153,7 @@ async function withKindeOnlineScope<T>(
                     requireOnline(scope.current);
                     return access;
                 };
-                const result = await visit({ owner, first, scope, accountKey, catalog, transport,
+                const result = await visit({ owner, first, scope, accountKey, catalog, transport, head,
                     recheckAccess, authorizeGuestAdmission });
                 if (!scope.current()) throw new KindeCandidateBoundaryError();
                 return result;
@@ -169,7 +174,7 @@ async function withKindeOnlineArchive<T>(
         recheckAccess: () => Promise<Access> }) => Promise<T>,
     editorBase?: EditorBase, initializeFresh = false, reuseVerifiedArchive = false,
 ): Promise<{ kind: 'ready'; value: T } | { kind: 'pending' }> {
-    return withKindeOnlineScope(options, async ({ owner, first, scope, accountKey, catalog, transport, recheckAccess }) => {
+    return withKindeOnlineScope(options, async ({ owner, first, scope, accountKey, catalog, transport, head, recheckAccess }) => {
         const activateEmpty = initializeFresh ? async (assertPristineDevice: () => Promise<void>) => {
             const status = await observeOnlineWriteProtocol(scope, transport);
             // A new device of a P4 owner uses the ordinary complete scan;
@@ -185,7 +190,7 @@ async function withKindeOnlineArchive<T>(
             await activateFreshOnlineAccount(scope, accountKey, createOnlineSessionTransport(guardedSend));
         } : undefined;
         const result = await prepareOnlineFitnessArchive(scope, first.legalConsent, catalog, accountKey, transport, activateEmpty,
-            { reuseVerifiedArchive });
+            { reuseVerifiedArchive, head });
         if (!scope.current() || !scope.online()) throw new KindeCandidateBoundaryError();
         if (result.kind === 'pending') return result;
         const access = await recheckAccess();
@@ -193,7 +198,7 @@ async function withKindeOnlineArchive<T>(
         const latest = await readOnlineFitnessSnapshot(scope, access.legalConsent, catalog);
         if (!equal(latest, result.snapshot) || !scope.current() || !scope.online()) throw new KindeCandidateBoundaryError();
         return { kind: 'ready', value: await visit({ owner, access, snapshot: latest, scope, accountKey, catalog, transport, recheckAccess }) };
-    }, editorBase);
+    }, editorBase, 'fitness', reuseVerifiedArchive);
 }
 
 /** Explicit guest registration transfer, not ordinary fitness readiness.
