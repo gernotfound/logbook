@@ -1,4 +1,5 @@
 import type { Exercise } from '../../types';
+import { techniqueLabel } from '../advancedSets';
 import type { NormalizedSet, NormalizedExposure, ExposureComparison, ProgressionQuality } from './progression';
 import type { OutputChange } from './progressionInternalTypes';
 
@@ -38,33 +39,33 @@ export function compareExposureCompatibility(
     if (current.routineId !== previous.routineId) {
         return {
             level: 'none',
-            reasons: ['Scheda diversa: la progressione viene confrontata nello stesso utilizzo dell’esercizio nella scheda.'],
+            reasons: ['Scheda diversa: si confrontano solo allenamenti della stessa scheda.'],
         };
     }
-    if (current.trackingType !== previous.trackingType) return { level: 'none', reasons: ['Tipo di tracciamento diverso.'] };
-    if (!current.referenceSet || !previous.referenceSet) return { level: 'none', reasons: ['Manca un set di riferimento osservabile.'] };
+    if (current.trackingType !== previous.trackingType) return { level: 'none', reasons: ['Tipo di esercizio diverso: è cambiato il modo di registrarlo.'] };
+    if (!current.referenceSet || !previous.referenceSet) return { level: 'none', reasons: ['Manca una serie registrata da confrontare.'] };
 
     const currentStandard = current.technicalStandard?.trim().replace(/\s+/g, ' ').toLocaleLowerCase('it');
     const previousStandard = previous.technicalStandard?.trim().replace(/\s+/g, ' ').toLocaleLowerCase('it');
     if (currentStandard && previousStandard && currentStandard !== previousStandard) {
         return { level: 'none', reasons: ['Esecuzione da mantenere diversa.'] };
     }
-    if (Boolean(currentStandard) !== Boolean(previousStandard)) reasons.push('Esecuzione da mantenere indicata solo in una delle esposizioni.');
+    if (Boolean(currentStandard) !== Boolean(previousStandard)) reasons.push('Esecuzione da mantenere indicata solo in uno dei due allenamenti.');
 
     const currentMetric = current.progressionContract?.metric;
     const previousMetric = previous.progressionContract?.metric;
-    if (currentMetric && previousMetric && currentMetric !== previousMetric) reasons.push('Metrica del contratto di progressione diversa.');
+    if (currentMetric && previousMetric && currentMetric !== previousMetric) reasons.push('È cambiato cosa vuoi migliorare in questo esercizio.');
 
     const currentRef = current.referenceSet;
     const previousRef = previous.referenceSet;
     if (currentRef.technique !== previousRef.technique) {
-        return { level: 'none', reasons: [`Tecnica diversa: ${previousRef.technique} → ${currentRef.technique}.`] };
+        return { level: 'none', reasons: [`Tecnica diversa: ${techniqueLabel(previousRef.technique)} → ${techniqueLabel(currentRef.technique)}.`] };
     }
     if (currentRef.executionMode !== previousRef.executionMode) {
-        return { level: 'none', reasons: [`Modalità di esecuzione diversa: ${previousRef.executionMode} → ${currentRef.executionMode}.`] };
+        return { level: 'none', reasons: ['Modalità di esecuzione diversa.'] };
     }
     if (currentRef.segments.length !== previousRef.segments.length) {
-        return { level: 'none', reasons: ['Struttura dei segmenti diversa.'] };
+        return { level: 'none', reasons: ['Numero di segmenti della serie diverso.'] };
     }
     for (let index = 0; index < currentRef.segments.length; index++) {
         const currentSegment = currentRef.segments[index];
@@ -77,32 +78,32 @@ export function compareExposureCompatibility(
         const currentRest = currentSegment?.restBeforeSeconds;
         const previousRest = previousSegment?.restBeforeSeconds;
         if (currentRest !== undefined && previousRest !== undefined && currentRest !== previousRest) {
-            return { level: 'none', reasons: ['Recuperi strutturati delle tecniche avanzate diversi.'] };
+            return { level: 'none', reasons: ['Recuperi diversi dentro le tecniche avanzate.'] };
         }
         if ((currentRest === undefined) !== (previousRest === undefined)) {
-            reasons.push('Manca parte dei recuperi strutturati delle tecniche avanzate.');
+            reasons.push('Mancano alcuni recuperi delle tecniche avanzate.');
         }
         if (currentSegment?.targetReps !== previousSegment?.targetReps) {
-            reasons.push('Target di una tecnica avanzata diverso o non disponibile in entrambe le esposizioni.');
+            reasons.push('Ripetizioni obiettivo di una tecnica avanzata diverse, o indicate solo in uno dei due allenamenti.');
         }
     }
-    if (currentRef.targetReps !== previousRef.targetReps) reasons.push('Target strutturato diverso o non disponibile in entrambe le esposizioni.');
+    if (currentRef.targetReps !== previousRef.targetReps) reasons.push('Ripetizioni obiettivo diverse, o indicate solo in uno dei due allenamenti.');
     const currentPalette = exposureStructurePalette(current);
     const previousPalette = exposureStructurePalette(previous);
     if (currentPalette.length !== previousPalette.length || currentPalette.some((shape, index) => shape !== previousPalette[index])) {
-        reasons.push('Il mix di tecniche o strutture delle serie è cambiato tra le esposizioni.');
+        reasons.push('Le tecniche o la struttura delle serie sono cambiate fra i due allenamenti.');
     }
     if (current.isBodyweight && (current.bodyweightKg === undefined || previous.bodyweightKg === undefined)) {
-        reasons.push('Peso corporeo storico mancante in almeno una esposizione.');
+        reasons.push('Manca il peso corporeo in almeno uno dei due allenamenti.');
     }
     if (
         current.trackingType === 'weight_reps'
         && ((currentRef.effectiveKg ?? currentRef.kg) === undefined || (previousRef.effectiveKg ?? previousRef.kg) === undefined)
     ) {
-        reasons.push('Carico osservato mancante in almeno una esposizione.');
+        reasons.push('Manca il carico in almeno uno dei due allenamenti.');
     }
     if (current.trackingType === 'weight_reps' && (currentRef.rir === undefined || previousRef.rir === undefined)) {
-        reasons.push(`RIR mancante in almeno una esposizione (${previous.date || 'precedente'} / ${current.date || 'corrente'}).`);
+        reasons.push('RIR non segnato in almeno uno dei due allenamenti.');
     }
     return { level: reasons.length ? 'medium' : 'high', reasons };
 }

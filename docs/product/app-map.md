@@ -47,7 +47,7 @@
   - ultimo peso, media settimanale e massa grassa;
   - sulla figura del corpo, i muscoli allenati di recente e quelli doloranti;
   - grafici di volume settimanale, volume rispetto alle calorie e peso;
-  - andamento di energia, stress, motivazione e recupero («Trend readiness»).
+  - andamento di energia, stress, motivazione e recupero («Andamento readiness»).
 - **Si può fare:** iniziare o riprendere l'allenamento, aprire lo storico se quello di oggi è concluso, aprire il diario dei pasti, segnare o togliere i dolori muscolari, cambiare il periodo dei grafici, aprire le Impostazioni.
 - **Non deve:** riunire energia, stress, motivazione e recupero in un punteggio unico; inventare il peso dei giorni non registrati.
 

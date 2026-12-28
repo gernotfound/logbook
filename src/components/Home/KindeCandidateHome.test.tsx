@@ -58,8 +58,8 @@ describe('owner-scoped Kinde Home projection', () => {
         expect(screen.getByText('1234')).toBeDefined();
         expect(screen.getByText('78')).toBeDefined();
         expect(screen.getByText('Dolori account:')).toBeDefined();
-        expect(screen.getByText('Trend readiness')).toBeDefined();
-        expect(screen.getByText('Trend peso corporeo')).toBeDefined();
+        expect(screen.getByText('Andamento readiness')).toBeDefined();
+        expect(screen.getByText('Andamento peso corporeo')).toBeDefined();
         await waitFor(() => expect(screen.getByText('Volume account')).toBeDefined());
         await waitFor(() => expect(screen.getByText('Correlazione account')).toBeDefined());
         fireEvent.click(screen.getByRole('button', { name: 'Nutrizione: apri il diario alimentare' }));

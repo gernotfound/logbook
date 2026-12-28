@@ -1,5 +1,6 @@
 import { BarChart2 } from 'lucide-react';
 import { formatProgressionReference, progressionQualityLabel, progressionTrendLabel } from '../../../lib/calc/progression';
+import { formatItalianDate } from '../../../lib/utils/date';
 import type { WorkoutReport } from '../../../lib/calc/workoutReport';
 
 interface WorkoutExerciseComparisonsProps {
@@ -30,7 +31,7 @@ export function WorkoutExerciseComparisons({ comparisons, formatKg }: WorkoutExe
                             </div>
                             {ex.isPR && (
                                 <span style={{ border: '1px solid var(--warning-color)', color: 'var(--warning-color)', fontSize: 'var(--font-size-micro)', padding: '3px 7px', borderRadius: 'var(--radius-control)', fontWeight: 700, flexShrink: 0 }}>
-                                    PR
+                                    Record
                                 </span>
                             )}
                         </div>
@@ -44,20 +45,20 @@ export function WorkoutExerciseComparisons({ comparisons, formatKg }: WorkoutExe
                             <span>Serie <strong>{progression.current.workSets}</strong></span>
                             <span>Ripetizioni <strong>{progression.current.totalReps}</strong></span>
                             <span>
-                                Tonnellaggio{' '}
+                                Peso totale sollevato{' '}
                                 <strong>{progression.current.tonnageComplete && progression.current.tonnageKg !== undefined ? formatKg(progression.current.tonnageKg) : '—'}</strong>
                             </span>
                         </div>
 
                         <div style={{ fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-                            Confrontabilità: <strong style={{ color: 'var(--text-main)' }}>
-                                {progression.comparisonStatus === 'comparable' ? 'confrontabile' : progression.comparisonStatus === 'limited' ? 'limitata' : 'non confrontabile'}
+                            Condizioni rispetto a prima: <strong style={{ color: 'var(--text-main)' }}>
+                                {progression.comparisonStatus === 'comparable' ? 'simili' : progression.comparisonStatus === 'limited' ? 'simili solo in parte' : 'non confrontabili'}
                             </strong>
                         </div>
 
                         {progression.previousComparable && (
                             <div style={{ fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-                                Ultima esposizione confrontabile · {progression.previousComparable.date || 'data non disponibile'} ·{' '}
+                                Ultimo allenamento confrontabile · {formatItalianDate(progression.previousComparable.date) || 'data non disponibile'} ·{' '}
                                 <strong style={{ color: 'var(--text-main)' }}>{formatProgressionReference(progression.previousComparable)}</strong>
                             </div>
                         )}
@@ -65,21 +66,21 @@ export function WorkoutExerciseComparisons({ comparisons, formatKg }: WorkoutExe
 
                         {progression.cycleBaseline && progression.cycleBaseline.sessionId !== progression.previousComparable?.sessionId && (
                             <div style={{ fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-                                Baseline del ciclo · {progression.cycleBaseline.date || 'data non disponibile'} ·{' '}
+                                Primo allenamento confrontabile del ciclo · {formatItalianDate(progression.cycleBaseline.date) || 'data non disponibile'} ·{' '}
                                 <strong style={{ color: 'var(--text-main)' }}>{formatProgressionReference(progression.cycleBaseline)}</strong>
                             </div>
                         )}
 
                         {progression.bestHistorical && (
                             <div style={{ fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)' }}>
-                                Miglior riferimento storico comparabile · {progression.bestHistorical.date || 'data non disponibile'} ·{' '}
+                                Miglior risultato nelle stesse condizioni · {formatItalianDate(progression.bestHistorical.date) || 'data non disponibile'} ·{' '}
                                 <strong style={{ color: 'var(--text-main)' }}>{formatProgressionReference(progression.bestHistorical)}</strong>
                             </div>
                         )}
 
                         {progression.recentComparable.length >= 2 && (
                             <div style={{ fontSize: 'var(--font-size-meta)', color: 'var(--text-muted)', overflowWrap: 'anywhere' }}>
-                                Ultime esposizioni confrontabili: <strong style={{ color: 'var(--text-main)' }}>{recentChain}</strong>
+                                Ultimi allenamenti confrontabili: <strong style={{ color: 'var(--text-main)' }}>{recentChain}</strong>
                             </div>
                         )}
 

@@ -84,7 +84,7 @@ describe('contextual progression engine: records, effort and dosage', () => {
         expect(analysis.quality).toBe('preliminary');
         expect(analysis.bestHistorical?.sessionId).toBe('w2');
         expect(analysis.isRecord).toBe(false);
-        expect(analysis.qualityReasons.join(' ')).toContain('RIR mancante');
+        expect(analysis.qualityReasons.join(' ')).toContain('RIR non segnato');
     });
 
     it('qualifies more reps when the athlete also reports more effort', () => {
@@ -95,7 +95,7 @@ describe('contextual progression engine: records, effort and dosage', () => {
 
         expect(analysis.classification).toBe('output_up_effort_up');
         expect(analysis.isRecord).toBe(false);
-        expect(analysis.headline).toContain('effort maggiore');
+        expect(analysis.headline).toContain('con più sforzo');
     });
 
     it('describes the same output with a higher RIR as lower declared effort, not a PR', () => {
@@ -138,7 +138,7 @@ describe('contextual progression engine: records, effort and dosage', () => {
         const analysis = computeProgressionEngine(current, [previous], library).exercises[0];
 
         expect(analysis.classification).toBe('maintenance_stable');
-        expect(analysis.detail).toContain('Dose osservata: 3 → 2 serie');
+        expect(analysis.detail).toContain('Lavoro svolto: 3 → 2 serie');
     });
 
     it('describes deload reductions without classifying them as regression', () => {

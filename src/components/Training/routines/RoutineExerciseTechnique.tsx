@@ -15,7 +15,7 @@ const TECHNIQUE_HELP = {
     },
     metric: {
         title: 'Cosa vuoi migliorare',
-        message: 'Indica quale tipo di progresso vuoi interpretare in questo esercizio: performance, volume, densità o qualità dell’esecuzione. Serve al Progression Engine per leggere correttamente i dati; non modifica da solo il programma.',
+        message: 'Indica quale tipo di progresso ti interessa in questo esercizio: performance, volume, densità o qualità dell’esecuzione. Serve a confrontare i tuoi allenamenti nel modo giusto; non modifica da solo il programma.',
     },
 } as const;
 
@@ -176,7 +176,7 @@ export function RoutineExerciseTechnique({ exercise, index, isCardio, fieldId, o
 
 
                 <p className="text-base text-muted" style={{ margin: 0 }}>
-                    Il Progression Engine usa esecuzione, ruolo, metrica e tecnica per interpretare i confronti, senza modificare automaticamente carichi, volume o recuperi.
+                    TheLogBook usa esecuzione, ruolo, tecnica e ciò che vuoi migliorare per confrontare i tuoi allenamenti. Carichi, serie e recuperi non cambiano da soli.
                 </p>
             </div>
         </details>

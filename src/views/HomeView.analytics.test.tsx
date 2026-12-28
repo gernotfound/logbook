@@ -171,6 +171,6 @@ describe('HomeView Analytics Dashboard Integration Suite (src/views/HomeView.ana
         expect(await screen.findByText('Massa grassa', {}, { timeout: 10000 })).toBeDefined();
         expect(await screen.findByText(/Streak/i, {}, { timeout: 10000 })).toBeDefined();
         expect(await screen.findByText(/Sessioni/i, {}, { timeout: 10000 })).toBeDefined();
-        expect(await screen.findByText('Trend peso corporeo', {}, { timeout: 10000 })).toBeDefined();
+        expect(await screen.findByText('Andamento peso corporeo', {}, { timeout: 10000 })).toBeDefined();
     });
 });
