@@ -106,9 +106,9 @@ void test('mutation tooling remains exactly pinned, dev-only and lockfile-matche
   const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
   const packages = JSON.parse(readFileSync('package-lock.json', 'utf8')).packages;
   for (const name of ['@stryker-mutator/core', '@stryker-mutator/vitest-runner']) {
-    assert.equal(manifest.devDependencies?.[name], '10.1.1');
-    assert.equal(packages['']?.devDependencies?.[name], '10.1.1');
-    assert.equal(packages['node_modules/' + name]?.version, '10.1.1');
+    assert.equal(manifest.devDependencies?.[name], '10.2.0');
+    assert.equal(packages['']?.devDependencies?.[name], '10.2.0');
+    assert.equal(packages['node_modules/' + name]?.version, '10.2.0');
     assert.equal(manifest.dependencies?.[name], undefined);
   }
 });
