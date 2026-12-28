@@ -4,7 +4,7 @@ import { openScopedDatedDraft } from '../sync/scopedDatedDraft';
 import { getLocalDateString, parseDateInput } from '../utils/date';
 import { z } from '../zod';
 import { onlineDraftAttemptSchema } from '../sync/onlineDraftAttempt';
-import { KindeDraftConflictError, discardOnlineDatedConflict, recoverOnlineDatedDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
+import { KindeDraftConflictError, datedDraftCheck, discardOnlineDatedConflict, recoverOnlineDatedDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
 const draftSchema = z.object({
     steps: z.string().max(32),
@@ -30,7 +30,7 @@ export async function openKindeCandidateStepsDraft({
     day?: NutritionDay;
 }): Promise<KindeCatalogDraftController<KindeStepsDraft>> {
     if (parseDateInput(date) !== date || date > getLocalDateString()) throw new Error('Data attività non valida.');
-    const draft = await openScopedDatedDraft({ name: 'draft:activity-steps:' + date, owner, revision, permitted });
+    const draft = await openScopedDatedDraft({ name: 'draft:activity-steps:' + date, owner, revision, permitted, check: datedDraftCheck(draftSchema) });
     try {
         const name = 'draft:activity-steps:' + date;
         const observed: StepsDraftRecord = {

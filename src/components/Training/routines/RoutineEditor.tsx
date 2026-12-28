@@ -3,13 +3,17 @@ import { Pencil, Save, Plus } from 'lucide-react';
 import MuscleModel from '../MuscleModel';
 import { RoutineExerciseItem } from './RoutineExerciseItem';
 import { ExerciseSearchDropdown } from '../ExerciseSearchDropdown';
-import type { ExerciseLibraryItem, ProgressionContract, RoutineExercise, SetTechnique } from '../../../types';
+import { useConfirmedClose } from '../../../hooks/useConfirmedClose';
+import { routineDraftChanged } from '../../../lib/routineSaveIntent';
+import type { ExerciseLibraryItem, ProgressionContract, RoutineExercise, SetTechnique, WorkoutRoutine } from '../../../types';
 
 interface RoutineEditorProps {
     routineName: string;
     setRoutineName: (name: string) => void;
     editingRoutineId: string | null;
     routineExercises: RoutineExercise[];
+    /** What is saved for the routine being edited: closing asks only if the form differs. */
+    savedRoutine?: WorkoutRoutine;
     library: ExerciseLibraryItem[];
     libraryById?: ReadonlyMap<string, ExerciseLibraryItem>;
     editMuscles: string[];
@@ -35,6 +39,7 @@ export const RoutineEditor: React.FC<RoutineEditorProps> = ({
     setRoutineName,
     editingRoutineId,
     routineExercises,
+    savedRoutine,
     library,
     libraryById,
     editMuscles,
@@ -54,6 +59,7 @@ export const RoutineEditor: React.FC<RoutineEditorProps> = ({
     isSaving
 }) => {
     const exerciseSearchId = React.useId();
+    const close = useConfirmedClose(onCancel, () => !keepsInput && routineDraftChanged(routineName, routineExercises, savedRoutine));
     const indexedLibrary = React.useMemo(
         () => libraryById ?? new Map(library.map(item => [item.id, item] as const)),
         [libraryById, library],
@@ -65,7 +71,7 @@ export const RoutineEditor: React.FC<RoutineEditorProps> = ({
                 <button
                     type="button"
                     className="btn routine-editor-close"
-                    onClick={onCancel}
+                    onClick={() => { void close(); }}
                     disabled={isSaving}
                 >
                     Chiudi

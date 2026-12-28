@@ -1,4 +1,4 @@
-import { openScopedDeviceRecord } from '../sync/scopedDeviceRecord';
+import { decodeDeviceRecord, openScopedDeviceRecord } from '../sync/scopedDeviceRecord';
 import { draftRegistry } from '../utils/draftRegistry';
 import { requiredUpdateRecoveryRegistry } from '../sync/requiredUpdateRecovery';
 import { protectedDeviceKey, type ACCOUNT_EDITOR_DRAFT_KEYS } from '../sync/deviceStorageKeys';
@@ -21,15 +21,23 @@ export type KindeDraftWriteGuard = (current: KindeDraftCommitBasis | undefined, 
 export type KindeDraftScope = { owner: string; revision: number; permitted: () => boolean;
     resolveAttempt: ResolveOnlineDraftAttempt; verifyDraftView: () => Promise<void> };
 
+/** What a dated copy must hold for its editor to open it at all. */
+export const datedDraftCheck = (schema: { parse: (value: unknown) => unknown }) => (values: Record<string, string>) => {
+    schema.parse(values);
+    if (Object.hasOwn(values, 'onlineAttempt')) datedAttempt(values);
+};
+function datedAttempt(values: Record<string, string>) {
+    if (values.submitted !== 'yes') throw new Error('Tentativo bozza non verificabile.');
+    return onlineDraftAttemptSchema.parse(JSON.parse(values.onlineAttempt));
+}
+
 /** The dated record stays under the same editor lock. */
 export async function recoverOnlineDatedDraft(name: string, draft: {
     current: () => Record<string, string> | null; replace: (values: Record<string, string>) => void; clear: () => void;
 }, resolveAttempt: ResolveOnlineDraftAttempt) {
     const values = draft.current();
     if (!values || !Object.hasOwn(values, 'onlineAttempt')) return;
-    if (values.submitted !== 'yes') throw new Error('Tentativo bozza non verificabile.');
-    const marker = onlineDraftAttemptSchema.parse(JSON.parse(values.onlineAttempt));
-    const status = await resolveAttempt(name, marker);
+    const status = await resolveAttempt(name, datedAttempt(values));
     if (status !== 'aborted') {
         draft.clear();
         return;
@@ -49,6 +57,8 @@ export type KindeCatalogDraftController<Handle> = {
         operation: DomainOperationBatch;
         beforeCommit: KindeDraftWriteGuard;
         clearAfterCommit?: () => void;
+        /** The copy sent with this commit, for when the device refuses to clear it. */
+        sentCopy?: () => ResumableCopy;
         verifyConfirmed?: () => Promise<boolean>;
         /** Only for input written before this view was read: what it was written on, and when. */
         shown?: UserData;
@@ -56,10 +66,19 @@ export type KindeCatalogDraftController<Handle> = {
     };
 };
 
-/** Presence only, without opening the record. A copy that cannot be read still
- * counts, because opening it is what explains the problem. */
-export function hasStoredCatalogDraft(owner: string, key: typeof ACCOUNT_EDITOR_DRAFT_KEYS[number]): boolean {
-    try { return readBrowserValueStrict(protectedDeviceKey(key, owner)) !== null; }
+type EditorDraftKey = typeof ACCOUNT_EDITOR_DRAFT_KEYS[number];
+type ResumableCopy = { key: EditorDraftKey; raw: string | null };
+/** Copies whose save is already in the diary, still here because the device refused to remove them. */
+export type SettledCopies = Partial<Record<EditorDraftKey, string>>;
+
+/** An entry left halfway, without opening the record. A copy that cannot be read
+ * still counts, because opening it is what explains the problem. */
+export function hasStoredCatalogDraft({ owner, settledCopies }: { owner: string; settledCopies?: Readonly<SettledCopies> },
+    key: EditorDraftKey): boolean {
+    try {
+        const raw = readBrowserValueStrict(protectedDeviceKey(key, owner));
+        return raw !== null && raw !== settledCopies?.[key];
+    }
     catch { return true; }
 }
 
@@ -70,25 +89,28 @@ export const RESUMABLE_DRAFT_KEYS = ['draft_routine', 'draft_exercise', 'draft_t
 /**
  * Right after a complete load, removes the copy of a save that is settled:
  * already in the diary, or overtaken by a later change from another device.
- * One never sent, or sent and not received, stays for its editor.
+ * One never sent, or sent and not received, stays for its editor. Returns the
+ * settled copy when the device refuses to remove it.
  */
 export async function releaseSettledCatalogDraft({ owner, revision, permitted, resolveAttempt }: KindeDraftScope,
-    key: typeof RESUMABLE_DRAFT_KEYS[number]) {
+    key: typeof RESUMABLE_DRAFT_KEYS[number]): Promise<string | null> {
     const device = await openScopedDeviceRecord(owner, key, permitted);
     try {
         const { raw, plaintext } = device.read();
-        if (plaintext === null) return;
+        if (raw === null || plaintext === null) return null;
         const stored = decodeWorkoutRecoveryDraft(plaintext, key, owner);
         if (stored.revision !== revision || !stored.onlineAttempt
-            || await resolveAttempt(key, stored.onlineAttempt, true) === 'aborted') return;
-        device.replace(raw, null);
+            || await resolveAttempt(key, stored.onlineAttempt, true) === 'aborted') return null;
+        try { device.replace(raw, null); }
+        catch { return raw; }
+        return null;
     } finally { await device.close(); }
 }
 
 export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
     owner, key, revision, permitted, parse, initialize, resolveAttempt, verifyDraftView, resetAfterAbort, afterResolution,
 }: KindeDraftScope & {
-    key: typeof ACCOUNT_EDITOR_DRAFT_KEYS[number];
+    key: EditorDraftKey;
     resetAfterAbort?: (submitted: T) => T;
     afterResolution?: (submitted: T) => T | null;
     parse: (value: unknown) => T;
@@ -99,18 +121,22 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
     }
     const device = await openScopedDeviceRecord(owner, key, permitted);
     try {
-        const initial = device.read();
-        let raw = initial.raw;
+        const { raw: storedRaw, plaintext } = device.read();
+        let raw = storedRaw;
         let draft: T;
         let marker: OnlineDraftAttempt | undefined;
-        if (initial.plaintext === null) draft = initialize();
+        if (storedRaw === null || plaintext === null) draft = initialize();
         else {
-            const decoded = decodeWorkoutRecoveryDraft(initial.plaintext, key, owner);
-            if (decoded.revision !== revision) throw new Error('Bozza di un consenso precedente. Copia conservata.');
-            draft = parse(decoded.value);
-            if (decoded.onlineAttempt) {
-                if (!draft.submitted) throw new Error('Tentativo bozza non verificabile.');
-                marker = decoded.onlineAttempt;
+            const stored = decodeDeviceRecord({ name: key, raw: storedRaw }, () => {
+                const decoded = decodeWorkoutRecoveryDraft(plaintext, key, owner);
+                if (decoded.revision !== revision) throw new Error('Bozza di un consenso precedente. Copia conservata.');
+                const value = parse(decoded.value);
+                if (decoded.onlineAttempt && !value.submitted) throw new Error('Tentativo bozza non verificabile.');
+                return { value, onlineAttempt: decoded.onlineAttempt };
+            });
+            draft = stored.value;
+            if (stored.onlineAttempt) {
+                marker = stored.onlineAttempt;
                 const attemptStatus = await resolveAttempt(key, marker);
                 if (attemptStatus !== 'aborted') {
                     const remaining = afterResolution?.(draft) ?? null;
@@ -198,6 +224,7 @@ export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
                     return true;
                 },
                 clearAfterCommit: clearConfirmed,
+                sentCopy: () => ({ key, raw }),
                 verifyConfirmed: async () => {
                     current();
                     return Boolean(marker && await resolveAttempt(key, marker, true) !== 'aborted');

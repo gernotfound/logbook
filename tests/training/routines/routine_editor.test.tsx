@@ -36,6 +36,25 @@ it('adds the exercise found in the archive, even with a typing mistake', () => {
     expect(onAddExercise).toHaveBeenCalledExactlyOnceWith('ex_squat');
 });
 
+it('asks before closing only when the form differs from the saved routine', async () => {
+    const onCancel = vi.fn();
+    const saved = { id: 'r1', name: 'Dorso', exercises: [{ exId: 'curl', setsCount: 3 }] };
+    const show = (props: Partial<Props>) => editor({ editingRoutineId: 'r1', savedRoutine: saved, onCancel, ...props });
+    const showConfirm = vi.mocked(useDialogStore.getState().showConfirm);
+    showConfirm.mockClear().mockResolvedValue(false);
+    const close = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Chiudi' })); });
+    // An editor may leave behind a field that a stored record does not have.
+    const same = show({ routineExercises: [{ exId: 'curl', setsCount: 3, technicalStandard: undefined }] });
+    await close();
+    expect(showConfirm).not.toHaveBeenCalled();
+    expect(onCancel).toHaveBeenCalledOnce();
+    same.unmount();
+    show({ routineExercises: [] });
+    await close();
+    expect(showConfirm).toHaveBeenCalledOnce();
+    expect(onCancel).toHaveBeenCalledOnce();
+});
+
 it('removes an exercise only after a confirmation', async () => {
     const onRemoveExercise = vi.fn();
     const routineExercises = [{ exId: 'curl', setsCount: 3 }];

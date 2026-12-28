@@ -13,6 +13,7 @@ import DataSleep from './DataSleep';
 import './data.css';
 import { leaveAccountEditor } from '../UI/leaveAccountEditor';
 import { DRAFT_NOT_ONLINE, INPUT_NOT_STORED } from '../../lib/userMessage';
+import { removeUnreadableInput } from '../../hooks/removeUnreadableInput';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type ActiveEditor = { draft: KindeSleepDraft; isCurrent: () => boolean };
@@ -113,7 +114,7 @@ export function KindeCandidateSleep({ realm, chosenDate, onChooseDate }: {
     const day = ready.snapshot.data.nutrition?.[date];
     const hasExisting = SLEEP_FIELDS.some(([field]) => day?.[field] !== undefined
         && day?.[field] !== null && day?.[field] !== '');
-    const hasDraft = !editor && hasStoredCatalogDraft(ready.snapshot.owner, 'draft_sleep');
+    const hasDraft = !editor && hasStoredCatalogDraft(ready.snapshot, 'draft_sleep');
     const open = async () => {
         if (opening.current || editor || !date || date > today) return;
         const witness = realm.captureEditWitness();
@@ -124,7 +125,8 @@ export function KindeCandidateSleep({ realm, chosenDate, onChooseDate }: {
             const draft = await realm.openSleepDraft(date);
             if (!witness.isCurrent()) { draft.close(); return; }
             setEditor({ draft, isCurrent: witness.isCurrent });
-        } catch {
+        } catch (reason) {
+            if (await removeUnreadableInput(realm, reason, witness.isCurrent)) return;
             if (witness.isCurrent()) {
                 await showAlert('Non è stato possibile aprire il sonno. Potrebbe essere già aperto in un’altra scheda. Riapri TheLogBook e riprova.');
             }

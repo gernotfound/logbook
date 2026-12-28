@@ -60,7 +60,7 @@ export function useKindeCustomFoodEditor(realm: Realm, snapshot: Snapshot | null
         } catch { if (current()) await showAlert(saveUnconfirmed('dell’alimento')); return false; }
     };
     return {
-        stale, active, ready: !!handle, failed: lease.failed, reopen: lease.reopen, start, close, save, setValues,
+        stale, active, ready: !!handle, failure: lease.failure, start, close, save, setValues,
         values: active?.values ?? emptyCustomFoodDraft(),
         editingId: active && active.basis !== null ? active.id : null,
         visibleIn: (location: CustomFoodLocation) => !stale && active?.location === location,

@@ -67,6 +67,23 @@ describe('audit interaction regressions', () => {
         expect(container.inert).not.toBe(true);
     });
 
+    it('names the two answers when asked to, for that question alone', async () => {
+        render(<GlobalDialog />);
+        const names = () => screen.getAllByRole('button').map(button => button.textContent);
+        const { showConfirm } = useDialogStore.getState();
+        let first!: Promise<boolean>, second!: Promise<boolean>;
+        act(() => {
+            first = showConfirm('Uscire?', 'Uscire', { confirm: 'Esci', cancel: 'Continua a scrivere' });
+            second = showConfirm('Procedere?');
+        });
+        expect(names()).toEqual(['Continua a scrivere', 'Esci']);
+        fireEvent.click(screen.getByRole('button', { name: 'Esci' }));
+        expect(await first).toBe(true);
+        expect(names()).toEqual(['Annulla', 'Conferma']);
+        fireEvent.click(screen.getByRole('button', { name: 'Annulla' }));
+        expect(await second).toBe(false);
+    });
+
     it('announces a message and closes it with its only button', async () => {
         render(<GlobalDialog />);
         expect(screen.queryByRole('alertdialog')).toBeNull();

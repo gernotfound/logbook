@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { useKindeCandidateFitnessLifecycle } from '../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { useDialogStore } from '../store/useDialogStore';
 import { INPUT_NOT_CANCELLED } from '../lib/userMessage';
+import { UnreadableDeviceRecordError } from '../lib/sync/scopedDeviceRecord';
+import { removeUnreadableInput } from './removeUnreadableInput';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type Snapshot = Extract<Realm['state'], { phase: 'ready' }>['snapshot'];
@@ -18,7 +20,7 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
     // A confirmed save ends its draft at once, before the page receives the next one.
     const saved = useRef<Draft | null>(null);
     const [opened, setOpened] = useState<{ id: number; snapshot: Snapshot; draft: Draft; isCurrent: () => boolean; abandoned: () => boolean } | null>(null);
-    const [error, setError] = useState<Snapshot | null>(null);
+    const [error, setError] = useState<{ snapshot: Snapshot; reason?: unknown } | null>(null);
     const [retry, setRetry] = useState(0);
     const showAlert = useDialogStore(state => state.showAlert);
     useEffect(() => { latest.current = { realm, open }; }, [realm, open]);
@@ -32,7 +34,7 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
             void (async () => {
                 const { realm: active, open: openCurrent } = latest.current;
                 const witness = active.captureEditWitness();
-                if (!witness?.isCurrent()) { setError(snapshot); return; }
+                if (!witness?.isCurrent()) { setError({ snapshot }); return; }
                 try {
                     handle = await openCurrent(active);
                     if (cancelled || !witness.isCurrent()) { handle.close(); return; }
@@ -42,8 +44,8 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
                     setOpened(previous => ({ id: (previous?.id ?? 0) + 1, snapshot, draft, abandoned: () => cancelled,
                         isCurrent: () => !cancelled && saved.current !== draft && witness.isCurrent() }));
                     setError(null);
-                } catch {
-                    if (!cancelled) setError(snapshot);
+                } catch (reason) {
+                    if (!cancelled) setError({ snapshot, reason });
                 }
             })();
         });
@@ -53,9 +55,10 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
             if (saving.current !== handle) handle?.close();
         };
     }, [snapshot, retry]);
-    const entry = snapshot && opened?.snapshot === snapshot && opened.isCurrent() && error !== snapshot ? opened : null;
+    const failed = !!snapshot && error?.snapshot === snapshot;
+    const entry = snapshot && opened?.snapshot === snapshot && opened.isCurrent() && !failed ? opened : null;
     // After a save the form just used may stay on screen, not editable, until its successor is open.
-    const closing = snapshot && !entry && error !== snapshot && opened && opened.snapshot !== snapshot ? opened : null;
+    const closing = snapshot && !entry && !failed && opened && opened.snapshot !== snapshot ? opened : null;
     const reopen = () => { setError(null); setOpened(null); setRetry(value => value + 1); };
     const save = async (commit = saveDraft) => {
         if (saving.current || !entry?.isCurrent()) throw new Error('Sessione cambiata.');
@@ -81,6 +84,14 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
             return true;
         } catch { if (entry.isCurrent()) void showAlert(INPUT_NOT_CANCELLED); return false; }
     };
-    return { entry, closing, failed: !!snapshot && error === snapshot, reopen, save, discard };
+    const removeCopy = async () => {
+        await removeUnreadableInput(realm, error?.reason, () => !!realm.captureEditWitness()?.isCurrent());
+        reopen();
+    };
+    /** Why nothing is open, with the only way out that can work. */
+    const failure = failed ? {
+        reopen, removeCopy: error?.reason instanceof UnreadableDeviceRecordError ? () => { void removeCopy(); } : undefined,
+    } : null;
+    return { entry, closing, failure, save, discard };
 }
 

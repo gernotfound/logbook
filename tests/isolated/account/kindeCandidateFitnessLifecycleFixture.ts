@@ -60,6 +60,7 @@ export function mockRealm() {
         saveWorkoutDraft: vi.fn<KindeCandidateFitnessRealm['saveWorkoutDraft']>(),
         openHistoryWorkoutDraft: vi.fn<KindeCandidateFitnessRealm['openHistoryWorkoutDraft']>(),
         saveHistoryWorkoutDraft: vi.fn<KindeCandidateFitnessRealm['saveHistoryWorkoutDraft']>(),
+        discardUnreadableDraft: vi.fn<KindeCandidateFitnessRealm['discardUnreadableDraft']>(),
         close: vi.fn(),
     };
     return mock;

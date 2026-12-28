@@ -5,7 +5,7 @@ import { openScopedDatedDraft } from '../sync/scopedDatedDraft';
 import { generateId, getLocalDateString, parseDateInput } from '../utils/date';
 import { z } from '../zod';
 import { onlineDraftAttemptSchema } from '../sync/onlineDraftAttempt';
-import { KindeDraftConflictError, KindeDraftDiscarded, discardOnlineDatedConflict, recoverOnlineDatedDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
+import { KindeDraftConflictError, KindeDraftDiscarded, datedDraftCheck, discardOnlineDatedConflict, recoverOnlineDatedDraft, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
 
 const fieldsSchema = z.strictObject({
     modality: z.string(),
@@ -50,7 +50,7 @@ export async function openKindeCandidateCardioDraft({
     // The target stays inside the encrypted daily record. Retention remains
     // device-only even when the editor starts working on a different session.
     const name = 'draft:activity-cardio:' + date;
-    const draft = await openScopedDatedDraft({ name, owner, revision, permitted });
+    const draft = await openScopedDatedDraft({ name, owner, revision, permitted, check: datedDraftCheck(draftSchema) });
     try {
         await recoverOnlineDatedDraft(name, draft, resolveAttempt);
         const requested = findInDay(sessionId, day);

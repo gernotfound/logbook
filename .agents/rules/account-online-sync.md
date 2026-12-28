@@ -29,7 +29,7 @@
   - **Prima di scartare**
     - Verificare di nuovo sessione, consenso, generazione Recovery, revisione e copia locale esatta prima di scartare.
     - Conservare input indipendenti compatibili e bozze senza verifica conclusiva.
-    - La prova che un nuovo accesso ha sostituito la sessione autorizza lo scarto silenzioso di una bozza mai inviata, tranne la sessione di allenamento; la sola caduta di rete no.
+    - La prova che un nuovo accesso ha sostituito la sessione autorizza lo scarto silenzioso di una bozza mai inviata, tranne la sessione di allenamento; la sola caduta di rete no. Una copia illeggibile resta al suo posto e non ferma il nuovo accesso; ogni altro errore lo ferma prima del nuovo testimone.
   - **Effetto dello scarto**
     - Lo scarto è locale e non avvia salvataggi, esportazioni, avvisi o scelte fra valori.
   - **Esito visibile**
@@ -89,7 +89,7 @@
     - Guard della base ripetuto nel commit; cleanup soltanto della selezione confermata.
   - **Ciclo di vita comune**
     - Gli editor riusano lo stesso lifecycle di apertura/chiusura device dopo readiness.
-    - Dopo ogni caricamento completo il realm toglie le copie il cui tentativo risulta concluso (già applicato, o superato da una modifica successiva di un altro dispositivo), prima di mostrare le pagine (`releaseSettledCatalogDraft`): un salvataggio riuscito non si presenta come inserimento a metà. Le copie mai inviate, non arrivate al server o illeggibili restano.
+    - Dopo ogni caricamento completo il realm toglie le copie il cui tentativo risulta concluso (già applicato, o superato da una modifica successiva di un altro dispositivo), prima di mostrare le pagine (`releaseSettledCatalogDraft`): un salvataggio riuscito non si presenta come inserimento a metà. Le copie mai inviate, non arrivate al server o illeggibili restano; [come si presentano](device-drafts.md).
     - Un editor P4 generico montato registra anche la verifica sincrona della propria copia cifrata esatta nelle barriere di reload/recovery, come gli editor datati: nessuna riscrittura al reload, nessuna attivazione se manca o diverge la copia osservata, deregistrazione alla chiusura o cleanup confermato.
     - La sola leggibilità dell'archivio IndexedDB non attesta le bozze device-only.
     - Il guest mantiene il proprio adapter.
