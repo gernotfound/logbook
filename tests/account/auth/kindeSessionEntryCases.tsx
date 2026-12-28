@@ -90,6 +90,27 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
             .toBe('signed-out|not-guest');
         expect(revokeKindeCandidateSession).not.toHaveBeenCalled();
     });
+    it('keeps the signed-out entry when the press that starts the sign-in also returns the focus', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
+        render(<><Observer /><KindeAccountEntry identityOnly /></>, { wrapper: host });
+        const button = await screen.findByRole('button', { name: 'Accedi al tuo account' });
+        // The browser reports the focus between the press and the click.
+        await act(async () => {
+            window.dispatchEvent(new Event('blur'));
+            window.dispatchEvent(new Event('focus'));
+            window.dispatchEvent(new Event('online'));
+        });
+        expect(button.isConnected).toBe(true);
+        expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
+        fireEvent.click(button);
+        expect(submitKindeHostedSignIn).toHaveBeenCalledTimes(1);
+
+        // A session opened elsewhere replaces the cookie: that is still observed.
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue(verified);
+        ctx.setCsrf('B'.repeat(42) + 'A');
+        await act(async () => { window.dispatchEvent(new Event('focus')); });
+        await screen.findByText(/Sessione Kinde verificata/);
+    });
     it('remembers only a confirmed logout witness, not a credential or a replacement session', async () => {
         vi.stubGlobal('crypto', webcrypto);
         localStorage.removeItem(KINDE_ENDED_SESSION_HINT);
