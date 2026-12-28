@@ -307,7 +307,7 @@ export const CycleEditor: React.FC<CycleEditorProps> = ({
             </fieldset>
 
             <div className="planning-editor-actions">
-                <button type="button" className="btn" onClick={() => onCancel(keepsInput)} disabled={Boolean(draft && isSaving)}>
+                <button type="button" className="btn" onClick={() => { void close(); }} disabled={Boolean(draft && isSaving)}>
                     {keepsInput ? 'Chiudi' : 'Annulla'}
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={isSaving || writeBlocked}>

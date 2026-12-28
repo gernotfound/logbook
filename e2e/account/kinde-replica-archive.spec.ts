@@ -177,6 +177,7 @@ test('recovers an encrypted Kinde routine draft after reload, then creates and e
         await library.getByRole('menuitem', { name: 'Modifica' }).click();
         await editor.getByRole('textbox', { name: 'Nome scheda' }).fill('Scheda aggiornata');
         await editor.getByRole('button', { name: 'Annulla' }).click();
+        await first.getByRole('alertdialog', { name: 'Uscire senza salvare' }).getByRole('button', { name: 'Esci' }).click();
         await library.getByRole('button', { name: 'Opzioni' }).click();
         await library.getByRole('menuitem', { name: 'Modifica' }).click();
         await expect(editor.getByRole('textbox', { name: 'Nome scheda' })).toHaveValue(title);

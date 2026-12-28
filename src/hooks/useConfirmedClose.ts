@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useDialogStore } from '../store/useDialogStore';
 
-/** «Chiudi» drops what was typed: it asks first, but only when something would be lost. */
+/** «Chiudi» and «Annulla» drop what was typed: they ask first, but only when something would be lost. */
 export function useConfirmedClose(close: () => void, losesInput: () => boolean) {
     const mounted = useRef(false);
     const showConfirm = useDialogStore(state => state.showConfirm);

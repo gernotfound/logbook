@@ -149,7 +149,7 @@ export const RoutineEditor: React.FC<RoutineEditorProps> = ({
                 <button
                     type="button"
                     className="btn btn-secondary"
-                    onClick={onCancel}
+                    onClick={() => { void close(); }}
                     disabled={isSaving}
                 >
                     {keepsInput ? 'Chiudi' : 'Annulla'}
