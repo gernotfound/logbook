@@ -60,6 +60,17 @@ describe('account measurement editor', () => {
         expect(saveMeasurementDraft).toHaveBeenCalledTimes(2);
     });
 
+    it('explains an impossible weight and sends nothing', async () => {
+        const { realm, saveMeasurementDraft } = fixture();
+        renderTabs(realm);
+        await openEditor();
+        fireEvent.change(weight(), { target: { value: '999999' } });
+        fireEvent.click(button(/^Salva/));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('da 20 a 500 kg')));
+        expect(saveMeasurementDraft).not.toHaveBeenCalled();
+        expect(weight().value).toBe('999999');
+    });
+
     it('stores each measure under its own field', async () => {
         const { realm, draft } = fixture({}, {}, { gender: 'F' });
         renderTabs(realm);

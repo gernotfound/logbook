@@ -63,6 +63,7 @@ Una copia JSON esplicita non è un'attività periodica obbligatoria e non può e
 - **MUST (CRITICAL, senza perdita):** verificare che i campi selezionati sopravvivano al gateway Zod prima che le collisioni nascondano i valori originali, e di nuovo sul risultato. In caso di perdita interrompere senza salvare.
 - L'anteprima/commit deve invalidarsi se cambia sessione o baseline rilevante durante l'operazione.
 - **MUST:** l'importazione controlla l'esito tipizzato `SyncResult` di `saveUserData`: il solo completamento della Promise non è prova di commit; ogni esito non riuscito arresta il flusso, `local-pending` si dichiara solo come salvato localmente. Usare l'esito della specifica importazione, non uno stato di sync globale.
+- **MUST:** un file illeggibile produce un messaggio comprensibile in italiano; i testi tecnici del browser o di Zod non arrivano all'utente (`readingShareFile` in `src/lib/export.ts`).
 - **Account P4:** `importKindeOnlineShare`; anteprima e conferma con grant rilasciati, poi nuova verifica di sessione, revisione, Recovery e business prima di un singolo intento. Il file resta nel browser.
 - Nel trasferimento ospite → account il consenso legale ospite non è trasferibile: `legalConsent` resta quello già associato all'account; per un account nuovo serve una nuova accettazione esplicita.
 

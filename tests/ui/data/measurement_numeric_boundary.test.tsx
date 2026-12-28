@@ -53,6 +53,20 @@ describe('measurement inputs and Navy provenance', () => {
         });
     });
 
+    it.each([
+        ['weight', '20', '500', ['19.9', '500.1', '999999']],
+        ['waist', '5', '300', ['4.9', '300.1', '999999']],
+    ] as const)('accepts only a plausible %s', (field, lowest, highest, refused) => {
+        for (const value of [lowest, highest]) {
+            expect(prepareBodyMeasurements({ ...metrics, [field]: value })).toMatchObject({ ok: true, values: { [field]: Number(value) } });
+        }
+        for (const value of refused) {
+            expect(prepareBodyMeasurements({ ...metrics, [field]: value })).toEqual({
+                ok: false, reason: field === 'weight' ? 'weight' : 'optional',
+            });
+        }
+    });
+
     describe('durable measurement save', () => {
         let owner: string;
         beforeEach(async () => {
@@ -140,6 +154,9 @@ describe('measurement inputs and Navy provenance', () => {
             ['a woman leaves out the hips', { waist: '70', neck: '32' }, { height: '165', gender: 'F' }, 'inserisci vita, collo e fianchi.'],
             ['the waist is not larger than the neck', { waist: '38', neck: '38' }, { height: '180', gender: 'M' }, 'Verifica che la vita sia maggiore del collo.'],
             ['the female measures give no result', { waist: '10', neck: '90', hip: '20' }, { height: '165', gender: 'F' }, 'Verifica vita, collo e fianchi.'],
+            ['the weight is impossible', { weight: '999999' }, { height: '180', gender: 'M' }, 'Valori ammessi: da 20 a 500 kg.'],
+            ['the waist is impossible', { waist: '999999', neck: '38' }, { height: '180', gender: 'M' }, 'Valori ammessi: da 5 a 300 cm.'],
+            ['the stored height is impossible', { waist: '85', neck: '38' }, { height: '-5', gender: 'M' }, 'Imposta la tua altezza'],
             ['the weight is missing', { weight: '0' }, { height: '180', gender: 'M' }, 'Inserisci un valore valido per il peso.'],
         ])('explains why body fat is not calculated when %s, and saves nothing', async (_case, values, profile, message) => {
             dialogs.showAlert.mockClear();

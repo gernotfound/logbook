@@ -62,3 +62,19 @@ it('a refused save can be tried again', async () => {
     await act(() => editor.current.handleSaveProfile());
     expect(dispatch).toHaveBeenCalledTimes(2);
 });
+
+it.each(['-5', '49.9', '250.1', '1e308'])('an impossible height (%s) is explained and never sent', async height => {
+    const editor = mount();
+    act(() => editor.current.setHeight(height));
+    await act(() => editor.current.handleSaveProfile());
+    expect(showAlert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('da 50 a 250 cm'));
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(editor.current.height).toBe(height);
+});
+
+it.each(['50', '180,5', '250', ''])('a plausible or cleared height (%s) is sent', async height => {
+    const editor = mount();
+    act(() => editor.current.setHeight(height));
+    await act(() => editor.current.handleSaveProfile());
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: 'profile.patch', patch: { height } });
+});

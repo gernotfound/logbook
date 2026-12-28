@@ -7,6 +7,7 @@ import { hasStoredCatalogDraft } from '../../lib/auth/kindeCandidateCatalogDraft
 import type { KindeMeasurementDraft, KindeMeasurementValues } from '../../lib/auth/kindeCandidateMeasurementDraft';
 import { useLocalToday } from '../../hooks/useLocalToday';
 import { hasMeasurementData } from '../../lib/nutrition/measurementPresence';
+import { bodyMeasurementMessage, prepareBodyMeasurements } from '../../lib/nutrition/measurementInput';
 import { useDialogStore } from '../../store/useDialogStore';
 import { formatItalianDate } from '../../lib/utils/date';
 import type { UserProfile } from '../../types';
@@ -78,6 +79,11 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
         if (busy.current || blocked.current || !isCurrent()) return false;
         // The controlled BF toggle is persisted with the other form fields.
         if (latest.current.calculateBf !== calculateBf) return false;
+        const prepared = prepareBodyMeasurements(latest.current);
+        if (!prepared.ok) {
+            await showAlert(bodyMeasurementMessage(prepared.reason));
+            return false;
+        }
         busy.current = true;
         setWorking(true);
         try {
