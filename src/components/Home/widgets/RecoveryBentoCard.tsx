@@ -66,6 +66,7 @@ const RecoveryBentoCardContent: React.FC<RecoveryBentoCardProps> = ({ activePain
                     <MuscleModel 
                         muscleColors={combinedColors} 
                         interactive={false} 
+                        hideLegendVisually
                     />
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'center', gap: '16px', marginTop: '12px', fontSize: 'var(--font-size-micro)' }}>

@@ -14,6 +14,8 @@ interface MuscleModelProps {
     interactive?: boolean;
     onToggleMuscle?: (muscleId: string) => void;
     showLegend?: boolean;
+    /** Toglie l'elenco dalla vista ma lo lascia ai lettori di schermo, che non vedono i colori. */
+    hideLegendVisually?: boolean;
     selectedMusclesLabel?: string;
     showTextSelection?: boolean;
 }
@@ -25,6 +27,7 @@ export default function MuscleModel({
     interactive = false,
     onToggleMuscle,
     showLegend = true,
+    hideLegendVisually = false,
     selectedMusclesLabel = 'Primari',
     showTextSelection = true,
 }: MuscleModelProps) {
@@ -99,7 +102,7 @@ export default function MuscleModel({
             </svg>
 
             {showLegend && (
-                <p id={descriptionId} className="muscle-legend">
+                <p id={descriptionId} className={hideLegendVisually ? 'sr-only' : 'muscle-legend'}>
                     {selectedMuscles.length === 0 && secondaryMuscles.length === 0
                         ? coloredMuscles.length > 0
                             ? `Evidenziati: ${coloredMuscles.map(getMuscleName).join(', ')}.`
