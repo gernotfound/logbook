@@ -623,7 +623,7 @@ describe('server answers that contradict the save or the archive', () => {
         cloud.transport.commit.mockImplementationOnce(async batch => ({ ...await commit(batch) as object, requestHash: 'b'.repeat(64) }));
         cloud.transport.inspect.mockClear();
         expect(await submit(cloud, steps)).toBe('acknowledged');
-        expect(cloud.transport.inspect).toHaveBeenCalledTimes(2);
+        expect(cloud.transport.inspect).toHaveBeenCalledTimes(1);
         expect(cloud.revision()).toBe(8);
     });
 

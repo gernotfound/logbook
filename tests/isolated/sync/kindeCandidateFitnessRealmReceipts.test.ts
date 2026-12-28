@@ -126,17 +126,17 @@ describe('Kinde fitness realm: lost receipts and session-expiry fences', () => {
         try {
             await fixture.consent(uid);
             const client = browser(fixture);
-            let receiptRead = false;
+            let committed = false;
             const send: typeof fetch = async (input, init) => {
-                if (receiptRead && String(input) === '/v1/consent/status') client.rotate();
+                if (committed && String(input) === '/v1/consent/status') client.rotate();
                 const response = await client.send(input, init);
-                if (String(input) === '/v1/sync/online/receipt' && response.ok) receiptRead = true;
+                if (String(input) === '/v1/sync/online/commit' && response.ok) committed = true;
                 return response;
             };
             const realm = await openKindeOnlineFitnessRealm({ ...client, send, expected });
             await expect(realm.submit({ type: 'profile.patch', patch: { height: '188' } }))
                 .rejects.toBeInstanceOf(KindeCandidateBoundaryError);
-            expect(receiptRead).toBe(true);
+            expect(committed).toBe(true);
             expect(realm.isConfirmedRefreshCurrent()).toBe(false);
             expect(realm.snapshot()).toBeNull();
             expect(fixture.count('online_sync_receipts', uid)).toBe(1);
