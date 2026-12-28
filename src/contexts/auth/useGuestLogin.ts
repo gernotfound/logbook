@@ -13,6 +13,7 @@ import { ensureLocalVaultReady } from '../../lib/sync/secureArchiveUnlockFlow';
 import { isVaultUnlocked } from '../../lib/sync/secureArchiveSession';
 import { assertNoPendingKindeGuestTransferForLifecycle, GuestKindeTransferFrozenError } from '../../lib/sync/guestKindeTransferMutationFence';
 import { GUEST_KEY } from '../../lib/sync/sessionKeys';
+import { hasUnlinkedGuestDiary, isGuestDiaryOpenedElsewhere, reopenUnlinkedGuestDiary } from '../../lib/auth/unlinkedGuestDiary';
 
 export { GUEST_KEY } from '../../lib/sync/sessionKeys';
 
@@ -24,6 +25,8 @@ export function isGuestVaultReadinessCurrent(
     return session.owner === 'guest' && isCurrentSession(session) && vaultReady('guest');
 }
 
+const reloadPage = () => { window.location.reload(); };
+
 type GuestLoginDependencies = {
     purgeGuest: () => Promise<unknown>;
     // Encrypted orphan inspection precedes every new guest generation.
@@ -32,13 +35,14 @@ type GuestLoginDependencies = {
     isGuestRef: RefObject<boolean>;
     setIsGuest: Dispatch<SetStateAction<boolean>>;
     setUserData: ReturnType<typeof useAppStore.getState>['setUserData'];
+    reloadDocument?: () => void;
 };
 
 // The provider owns Auth state. This hook preserves the guest generation lock,
 // archive cleanup and vault readiness before publishing guest data.
 export function useGuestLogin({
     authRunRef, isGuestRef, setIsGuest, setUserData,
-    purgeGuest, guardGuestActivation,
+    purgeGuest, guardGuestActivation, reloadDocument = reloadPage,
 }: GuestLoginDependencies) {
     const loginAsGuest = useCallback(async (stillCurrent: () => boolean = () => true) => {
         const authRun = authRunRef.current;
@@ -47,6 +51,26 @@ export function useGuestLogin({
         // any session generation change must.
         const isOriginalAttemptCurrent = () => stillCurrent() && authRunRef.current === authRun;
         const activation: { session: SessionSnapshot | null } = { session: null };
+        // «Continua senza account» over a diary already here means that diary,
+        // never a new one on top of it.
+        try {
+            if (!isGuestRef.current && await isGuestDiaryOpenedElsewhere()) {
+                if (isOriginalAttemptCurrent()) reloadDocument();
+                return;
+            }
+            if (await hasUnlinkedGuestDiary()) {
+                if (!isOriginalAttemptCurrent()) return;
+                try {
+                    await reopenUnlinkedGuestDiary(isOriginalAttemptCurrent);
+                } catch {
+                    if (isOriginalAttemptCurrent()) void useDialogStore.getState().showAlert(
+                        'Su questo dispositivo c’è già un diario senza account, ma non è stato possibile aprirlo. Non è stato cancellato nulla. Chiudi le altre schede di TheLogBook e riprova. Se succede ancora, chiedi assistenza e non cancellare i dati del browser.');
+                    return;
+                }
+                reloadDocument();
+                return;
+            }
+        } catch { /* An unfinished transfer or unreadable storage: the guarded path below explains it. */ }
         try {
             // Serialize the entire cleanup-to-activation transition across tabs.
             // An older logout must never delete a new guest generation.
@@ -130,7 +154,7 @@ export function useGuestLogin({
         isGuestRef.current = true;
         setIsGuest(true);
         if (nextData) setUserData(nextData);
-    }, [authRunRef, isGuestRef, setIsGuest, setUserData, purgeGuest, guardGuestActivation]);
+    }, [authRunRef, isGuestRef, setIsGuest, setUserData, purgeGuest, guardGuestActivation, reloadDocument]);
 
     return loginAsGuest;
 }

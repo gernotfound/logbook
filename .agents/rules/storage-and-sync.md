@@ -194,7 +194,11 @@ dopo il pivot; il recupero account propone il ritorno offline alla
 copia originale soltanto fuori dal flusso D1 attivo e impone reload.
 Il gate di import account tratta anche ciphertext guest orfani
 senza prenotazione come recupero irrisolto: nessun editor account
-può interpretarli come assenza di dati. Le schede PWA con una versione
+può interpretarli come assenza di dati. Se nessuna prenotazione li possiede e
+nessuna uscita ospite è stata chiesta, `reopenUnlinkedGuestDiary` li rende di
+nuovo il diario ospite in uso, modificabile, su scelta esplicita: verifica AEAD
+sotto lock, byte invariati, ripristino del modo precedente in caso di errore e
+reload. Un archivio con marker di trasferimento o con revoca ospite resta chiuso. Le schede PWA con una versione
 precedente non sono protette atomicamente; per i collaudi reali vedere i
 [lavori ancora aperti](../../docs/operations/current-guide.md#lavori-ancora-aperti).
 `inspectKindeGuestOwnerSwitchPreflight`

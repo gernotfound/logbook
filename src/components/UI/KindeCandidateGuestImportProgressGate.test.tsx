@@ -6,6 +6,7 @@ import { isVaultUnlocked, unlockVaultForOwner } from '../../lib/sync/secureArchi
 import { LocalCiphertextError } from '../../lib/sync/secureArchiveCipher';
 import { inspectOnlineGuestLocalAdmission } from '../../lib/sync/onlineGuestImport';
 import { runKindeOnlineGuestImport } from '../../lib/auth/kindeOnlineFitnessReadiness';
+import { reopenUnlinkedGuestDiary } from '../../lib/auth/unlinkedGuestDiary';
 import { reopenKindeOnlineGuestViewForReconciliation } from '../../lib/auth/kindeCandidateGuestModeRecovery';
 import { readGuestKindeAccountEscrow } from '../../lib/sync/guestKindeAccountEscrowRepository';
 import { retireTransferredGuestCopyAfterVerifiedImport } from '../../lib/auth/kindeCandidateGuestTransferredCopyRetirement';
@@ -21,6 +22,9 @@ vi.mock('../../lib/auth/kindeOnlineFitnessReadiness', () => ({ runKindeOnlineGue
 
 vi.mock('../../lib/auth/kindeCandidateGuestModeRecovery', () => ({
     reopenKindeOnlineGuestViewForReconciliation: vi.fn(),
+}));
+vi.mock('../../lib/auth/unlinkedGuestDiary', async original => ({
+    ...await original<typeof import('../../lib/auth/unlinkedGuestDiary')>(), reopenUnlinkedGuestDiary: vi.fn(),
 }));
 vi.mock('../../lib/sync/guestKindeAccountEscrowRepository', () => ({
     readGuestKindeAccountEscrow: vi.fn(),
@@ -198,7 +202,7 @@ describe('Kinde candidate guest import progress gate', () => {
     it('keeps recovery controls available but collapsed when transfer state cannot be verified', async () => {
         await set(GUEST_KEY, 'tlb-sealed:v1:orphan-guest-no-intent');
         mount();
-        await screen.findByText(/Sul dispositivo esiste ancora un archivio ospite/);
+        await screen.findByText(/È un diario usato senza account/);
         const recovery = screen.getByText('Gestione dell’account').closest('details');
         expect(recovery).not.toBeNull();
         expect(recovery?.open).toBe(false);
@@ -214,7 +218,7 @@ describe('Kinde candidate guest import progress gate', () => {
         expect(screen.queryByText('Gestione dell’account')).toBeNull();
         expect(screen.queryByText('Gestione diritti account')).toBeNull();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
-        await screen.findByText(/Sul dispositivo esiste ancora un archivio ospite/);
+        await screen.findByText(/È un diario usato senza account/);
         expect(screen.getByText('Gestione dell’account')).toBeTruthy();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
     });
@@ -251,7 +255,7 @@ describe('Kinde candidate guest import progress gate', () => {
         // The repeated check still closes the diary over a guest copy.
         await set(GUEST_KEY, 'tlb-sealed:v1:late-guest');
         act(() => { window.dispatchEvent(new Event('focus')); });
-        expect(await screen.findByText(/Sul dispositivo esiste ancora un archivio ospite/)).toBeTruthy();
+        expect(await screen.findByText(/È un diario usato senza account/)).toBeTruthy();
         expect(editor.isConnected).toBe(false);
     });
 
@@ -269,8 +273,32 @@ describe('Kinde candidate guest import progress gate', () => {
     it('does not open account editors over orphan guest ciphertext even if its reservation was lost', async () => {
         await set(GUEST_KEY, 'tlb-sealed:v1:orphan-guest-no-intent');
         mount();
-        expect(await screen.findByText(/Sul dispositivo esiste ancora un archivio ospite/)).toBeTruthy();
+        expect(await screen.findByText(/È un diario usato senza account/)).toBeTruthy();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
+        expect(await get(GUEST_KEY)).toBe('tlb-sealed:v1:orphan-guest-no-intent');
+    });
+
+    it('reopens the diary left on this device only when asked, and says when it could not', async () => {
+        await set(GUEST_KEY, 'tlb-sealed:v1:orphan-guest-no-intent');
+        vi.mocked(reopenUnlinkedGuestDiary).mockRejectedValueOnce(new LocalCiphertextError()).mockResolvedValueOnce();
+        const reload = vi.fn();
+        mount(undefined, reload);
+        const reopen = { name: 'Riapri il diario senza account' };
+        fireEvent.click(await screen.findByRole('button', reopen));
+        expect(await screen.findByText(/Non è stato possibile riaprire il diario/)).toBeTruthy();
+        expect(reload).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', reopen));
+        expect(await screen.findByText('Ricarica la pagina per aprire il diario.')).toBeTruthy();
+        expect(reload).toHaveBeenCalledOnce();
+        expect(runKindeOnlineGuestImport).not.toHaveBeenCalled();
+    });
+
+    it('does not offer to reopen a diary the person had chosen to delete', async () => {
+        await set(GUEST_KEY, 'tlb-sealed:v1:orphan-guest-no-intent');
+        localStorage.setItem('logbook_guest_revoked_v1', 'a'.repeat(32));
+        mount();
+        expect(await screen.findByText(/la sua eliminazione non è finita/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Riapri il diario/ })).toBeNull();
         expect(await get(GUEST_KEY)).toBe('tlb-sealed:v1:orphan-guest-no-intent');
     });
 
@@ -283,7 +311,7 @@ describe('Kinde candidate guest import progress gate', () => {
     ])('checks the copies again after a %s', async (_name, event, target) => {
         await set(GUEST_KEY, 'tlb-sealed:v1:orphan-guest-no-intent');
         mount();
-        await screen.findByText(/Sul dispositivo esiste ancora un archivio ospite/);
+        await screen.findByText(/È un diario usato senza account/);
         await clear();
         await returnWith(event(), target());
         expect(screen.getByText('Editor fitness account')).toBeTruthy();
@@ -292,7 +320,7 @@ describe('Kinde candidate guest import progress gate', () => {
     it('does not check again when another tab only rewrites the workout permission', async () => {
         await set(GUEST_KEY, 'tlb-sealed:v1:orphan-guest-no-intent');
         mount();
-        await screen.findByText(/Sul dispositivo esiste ancora un archivio ospite/);
+        await screen.findByText(/È un diario usato senza account/);
         await clear();
         await returnWith(new StorageEvent('storage', { key: deviceKey(WORKOUT_GRANT_NAME, 'user:k_' + 'A'.repeat(43)) }));
         expect(screen.queryByText('Editor fitness account')).toBeNull();

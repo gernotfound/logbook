@@ -179,7 +179,7 @@ describe('Kinde-first guest provider: no legacy account activation', () => {
             expect(localStorage.getItem('logbook_is_guest')).toBeNull();
             expect(localStorage.getItem(GUEST_SESSION_KEY)).toBeNull();
             expect(await get(archiveKey)).toBe('tlb-sealed:v1:original-orphaned-guest');
-            expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(expect.stringContaining('Hai iniziato a creare un account'));
+            expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(expect.stringContaining('c’è già un diario senza account, ma non è stato possibile aprirlo'));
             expect(purgeGuestLocalData).not.toHaveBeenCalled();
         } finally {
             await del(archiveKey);
