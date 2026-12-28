@@ -7,8 +7,12 @@ type AccountStatus = 'email-unverified' | 'identity-verified' | 'consent-require
 type Principal = Exclude<Awaited<ReturnType<typeof readKindeCandidateIdentity>>,
     { kind: 'signed-out' }>['principal'];
 export type KindeSessionView = { phase: Status; generation: number }
-    | { phase: 'signed-out'; generation: number; sessionEnded?: boolean }
-    | { phase: 'unavailable'; generation: number; allowLocalGuest: boolean; rateLimited?: boolean }
+    | { phase: 'signed-out'; generation: number; sessionEnded?: boolean;
+        /** After «Esci»: whether the account copy has left this device. */
+        accountCopy?: 'removed' | 'still-here' }
+    | { phase: 'unavailable'; generation: number; allowLocalGuest: boolean; rateLimited?: boolean;
+        /** «Esci» was pressed and its outcome is not known. */
+        signOutUnconfirmed?: boolean }
     | { phase: AccountStatus; generation: number; principal: Principal };
 
 export type KindeSessionActionContext = {

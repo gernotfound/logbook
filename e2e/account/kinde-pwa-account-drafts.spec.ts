@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '../fixtures';
 import { withKindeHostedPwa } from './kindeHostedFixture';
 import { openKindeAccountArchive } from './kindeReplicaFixture';
-import { acceptHealthConsent, sealedSlotValue, sealedSlotValues, signIn } from './kindePwaAccountFlow';
+import { acceptHealthConsent, sealedSlotValue, sealedSlotValues, signIn, signOutFromArchive } from './kindePwaAccountFlow';
 
 test('the real P4 App preserves an incomplete encrypted plan through navigation and reload, then discards it after a new login', async ({ browser }) => {
     test.setTimeout(120_000);
@@ -88,6 +88,15 @@ test('the real P4 biometric editor keeps an encrypted draft through reload and c
         await expect(dob).toHaveValue('2000-01-01');
         await expect.poll(rawDraft).toEqual([]);
         expect(onlineActivationReceipts()).toBe(1);
+
+        // A draft that never reached the server is lost only after a warning.
+        await height.fill('190');
+        await expect.poll(async () => (await rawDraft()).length).toBe(1);
+        await signOutFromArchive(first, true);
+        await signIn(first);
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        await expect(height).toHaveValue('184');
+        expect(receipts()).toBe(1);
     });
 });
 

@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { KINDE_ENDED_SESSION_HINT, matchesKindeEndedSession, rememberKindeEndedSession } from '../../../src/lib/auth/kindeEndedSessionHint';
+import { hasKindeSignOutRequest } from '../../../src/lib/auth/kindeSignOutRequest';
+import { useDialogStore } from '../../../src/store/useDialogStore';
 import { deviceKey, WORKOUT_GRANT_NAME } from '../../../src/lib/sync/deviceStorageKeys';
 import type { KindeSessionContext } from './kinde_session_runtime_boundary.test';
 
@@ -195,5 +197,46 @@ export function registerKindeSessionEntryCases(ctx: KindeSessionContext): void {
         fireEvent.click(button);
         await waitFor(() => expect(revokeKindeCandidateSession).toHaveBeenCalledTimes(1));
         expect(localStorage.getItem(key)).toBeNull();
+    });
+    it('says that the copy has left the device after sign-out, not that the session expired', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValueOnce(verified).mockResolvedValue({ kind: 'signed-out' });
+        render(<KindeAccountEntry identityOnly />, { wrapper: host });
+        fireEvent.click(await screen.findByRole('button', { name: 'Termina sessione TheLogBook' }));
+        await screen.findByText('Sei uscito. I dati dell’account sono stati eliminati da questo dispositivo.');
+        expect(screen.queryByText(/^La sessione è terminata/)).toBeNull();
+        expect(hasKindeSignOutRequest()).toBe(false);
+    });
+    it('keeps the copy while the outcome is unknown and removes it at the next opening', async () => {
+        const draft = 'logbook:v2:user:' + verified.principal.uid + ':sealed:draft:x';
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValueOnce(verified).mockResolvedValue({ kind: 'signed-out' });
+        vi.mocked(revokeKindeCandidateSession).mockRejectedValueOnce(new Error('network'));
+        const opened = render(<KindeAccountEntry identityOnly />, { wrapper: host });
+        fireEvent.click(await screen.findByRole('button', { name: 'Termina sessione TheLogBook' }));
+        await screen.findByText(/L’uscita non è confermata/);
+        localStorage.setItem(draft, 'sealed');
+        opened.unmount();
+        render(<KindeAccountEntry identityOnly />, { wrapper: host });
+        await screen.findByText(/^Sei uscito\. I dati dell’account sono stati eliminati/);
+        expect(localStorage.getItem(draft)).toBeNull();
+    });
+    it('stays signed in when leaving with unsaved changes is not confirmed', async () => {
+        const draft = 'logbook:v2:user:' + verified.principal.uid + ':sealed:draft:x';
+        localStorage.setItem(draft, 'sealed');
+        const confirm = vi.spyOn(useDialogStore.getState(), 'showConfirm').mockResolvedValue(false);
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue(verified);
+        render(<><Observer /><KindeAccountEntry identityOnly /></>, { wrapper: host });
+        fireEvent.click(await screen.findByRole('button', { name: 'Termina sessione TheLogBook' }));
+        await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.stringContaining('modifiche non ancora salvate online')));
+        expect(revokeKindeCandidateSession).not.toHaveBeenCalled();
+        expect(localStorage.getItem(draft)).toBe('sealed');
+        expect(screen.getByTestId('kinde-presence').textContent).toBe('identity-verified|not-guest');
+    });
+    it('removes nothing when a session simply ends', async () => {
+        const draft = 'logbook:v2:user:' + verified.principal.uid + ':sealed:draft:x';
+        localStorage.setItem(draft, 'sealed');
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
+        render(<KindeAccountEntry identityOnly />, { wrapper: host });
+        await screen.findByText(/^La sessione è terminata/);
+        expect(localStorage.getItem(draft)).toBe('sealed');
     });
 }

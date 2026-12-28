@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { disk } from './accountDeletionFixture';
 import { get } from 'idb-keyval';
 import { purgeCompletedAccountLocalData } from '../../../src/lib/db/completedAccountLocalPurge';
-import { resumeInterruptedLocalPurge } from '../../../src/lib/db/localPurgeRecovery';
+import { resumeInterruptedGuestPurge } from '../../../src/lib/db/localPurgeRecovery';
 import { beginLocalPurge, isLocalPurgePending } from '../../../src/lib/sync/localPurgeFence';
 
 describe('Deletion: cross-owner local fences and interrupted purge', () => {
@@ -44,19 +44,9 @@ it('refuses to resume an old guest purge over a newly active guest generation', 
     disk.set('logbook_guest_session_id_v1', 'new-guest-generation');
     disk.set('logbook:v2:guest:draft:measurement', 'new-guest-draft');
 
-    await expect(resumeInterruptedLocalPurge('guest')).rejects.toThrow('La pulizia locale resta sospesa');
+    await expect(resumeInterruptedGuestPurge()).rejects.toThrow('La pulizia locale resta sospesa');
 
     expect(disk.get('logbook:v2:guest:draft:measurement')).toBe('new-guest-draft');
     expect(isLocalPurgePending('guest')).toBe(true);
-});
-
-it('completes a fenced owner purge while no guest is active', async () => {
-    beginLocalPurge('user:a');
-
-    await resumeInterruptedLocalPurge('user:a');
-
-    expect(await get('logbook:v2:user:a')).toBeUndefined();
-    expect(await get('logbook:v2:user:b')).toEqual({ original: 'other owner' });
-    expect(isLocalPurgePending('user:a')).toBe(true);
 });
 });

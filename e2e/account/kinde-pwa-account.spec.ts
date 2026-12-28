@@ -168,7 +168,7 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await second.getByRole('button', { name: 'Salva profilo biometrico' }).click();
         await expect.poll(receipts).toBe(3);
 
-        // Returning to A must recover A's own ciphertext, not B's latest
+        // Returning to A must show A's own diary from the server, not B's latest
         // profile, even though A and B have used the same browser origin.
         await signOutFromArchive(second);
         setSubject('kp_synthetic_user_20261114');
@@ -576,6 +576,13 @@ test('P4 erases the prior health generation and saves again through a renewed co
         await expect.poll(receipts).toBe(1);
         await expect(height).toHaveValue('191');
         expect(await readKindeSealedArchive(first, owner)).toBe(beforeWithdrawal);
+
+        // Leaving keeps the consent generation: the next sign-in opens at once.
+        await signOutFromArchive(second);
+        await signIn(second);
+        await expect(prepare).toHaveCount(0);
+        await openKindeAccountArchive(second, 'data', 'Biometria');
+        await expect(height).toHaveValue('191');
     });
 });
 

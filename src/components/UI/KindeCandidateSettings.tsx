@@ -95,6 +95,7 @@ export function KindeCandidateSettings({ management, dataExports, shareExport, o
                             <LogOut size={18} aria-hidden="true" /> Esci
                         </button>
                     </div>
+                    <p className="settings-help">Quando esci, i dati dell’account vengono eliminati da questo dispositivo. Quelli salvati online restano nel tuo account.</p>
                 </section>
                 {management.account && <div className="settings-detail-card">{management.account}</div>}
                 {management.accountDeletion && <section className="settings-detail-card settings-danger-card" aria-label="Zona pericolosa">

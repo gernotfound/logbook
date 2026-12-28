@@ -322,8 +322,8 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
                 .toBe('account-import-finalized-guest-preserved');
             localStorage.setItem('logbook:local-purge-fence:v1:guest', 'purge-in-progress:v1');
             await del(guestKey);
-            const { resumeInterruptedLocalPurge } = await import('../../../src/lib/db/localPurgeRecovery');
-            await resumeInterruptedLocalPurge('guest');
+            const { resumeInterruptedGuestPurge } = await import('../../../src/lib/db/localPurgeRecovery');
+            await resumeInterruptedGuestPurge();
             expect(await get(guestKey)).toBeUndefined();
             expect(await get(escrowKey)).toBe(saved.escrowBytes);
             expect(localStorage.getItem('logbook_is_guest')).toBe('false');
@@ -338,8 +338,8 @@ describe('Protocol 4 guest transfer from real frozen escrow, before public activ
             expect((await runKindeOnlineGuestImport(options(f))).kind)
                 .toBe('account-import-finalized-guest-preserved');
             localStorage.setItem('logbook:local-purge-fence:v1:guest', 'purge-in-progress:v1');
-            const { resumeInterruptedLocalPurge } = await import('../../../src/lib/db/localPurgeRecovery');
-            await expect(resumeInterruptedLocalPurge('guest')).rejects.toThrow(/recupero necessario/);
+            const { resumeInterruptedGuestPurge } = await import('../../../src/lib/db/localPurgeRecovery');
+            await expect(resumeInterruptedGuestPurge()).rejects.toThrow(/recupero necessario/);
             expect(await get(guestKey)).toBe(saved.guestBytes);
             expect(await get(escrowKey)).toBe(saved.escrowBytes);
         } finally { f.close(); }

@@ -279,9 +279,11 @@ function KindeAccountEntryView({
             )}
             {phase === 'signed-out' && (
                 <>
-                    {view.phase === 'signed-out' && view.sessionEnded && (
-                        <p role="status">La sessione è terminata. Accedi nuovamente per continuare.</p>
-                    )}
+                    {view.phase === 'signed-out' && (view.accountCopy === 'removed'
+                        ? <p role="status">Sei uscito. I dati dell’account sono stati eliminati da questo dispositivo.</p>
+                        : view.accountCopy === 'still-here'
+                            ? <p role="alert">Sei uscito, ma i dati dell’account sono ancora su questo dispositivo. Ricarica l’app per completare l’eliminazione.</p>
+                            : view.sessionEnded && <p role="status">La sessione è terminata. Accedi nuovamente per continuare.</p>)}
                     <p className="auth-entry-intro">Allenamenti, alimentazione e progressi, in un unico posto.</p>
                     <div className="auth-mode-switch" role="group" aria-label="Tipo di accesso">
                         <button type="button" aria-pressed={authMode === 'login'} disabled={busy}
@@ -401,6 +403,7 @@ function KindeAccountEntryView({
                 )}
             {phase === 'unavailable' && (
                 <>
+                    {view.signOutUnconfirmed && <p role="alert">L’uscita non è confermata: i dati dell’account sono ancora su questo dispositivo. Riprova con la connessione attiva; se il diario si riapre, premi di nuovo «Esci».</p>}
                     <button type="button" className="btn" disabled={busy}
                         onClick={() => { void retry(); }}>Riprova la verifica</button>
                     {identityOnly && <button type="button" className="btn btn-primary" disabled={busy}

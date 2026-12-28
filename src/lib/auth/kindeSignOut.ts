@@ -1,0 +1,91 @@
+import { get } from 'idb-keyval';
+import { purgeOwnerLocalData } from '../db/ownerLocalPurge';
+import { assertPurgeIdentitySafe } from '../db/ownerPurgeIdentityFence';
+import { removeBrowserValue, writeBrowserValue } from '../sync/browserStorage';
+import { protectedDeviceKey } from '../sync/deviceStorageKeys';
+import { guestKindeAccountEscrowStorageKey } from '../sync/guestKindeAccountEscrowRecord';
+import { assertNoPendingKindeGuestTransferForLifecycle } from '../sync/guestKindeTransferMutationFence';
+import { isLocalPurgeIncomplete, isLocalPurgePending, readLocalPurgeScope } from '../sync/localPurgeFence';
+import { parseArchive } from '../sync/onlineSessionLocal';
+import { userOwner } from '../sync/owner';
+import { readArchiveRecordApart } from '../sync/secureArchiveRepository';
+import { KindeCandidateBoundaryError } from './kindeCandidateClient';
+import { WORKOUT_SLOT } from './kindeCandidateWorkoutDraft';
+import {
+    KINDE_SIGN_OUT_REQUEST, readKindeSignOutRequest, withKindeSignOutLock, type SignOutRequest,
+} from './kindeSignOutRequest';
+import { deviceKeys } from './kindeWorkoutGrant';
+
+/** The consent generation and a withdrawal still to be confirmed stay behind:
+ * they hold no diary data, and losing them would lose the person's decision. */
+async function removeAccountCopy(uid: string, stillCurrent: () => boolean): Promise<void> {
+    const owner = userOwner(uid);
+    const identitySafe = () => assertPurgeIdentitySafe(owner, true);
+    // The encrypted copies of an unfinished guest transfer are its only proof.
+    const mayBegin = async () => {
+        identitySafe();
+        assertNoPendingKindeGuestTransferForLifecycle();
+        if (!stillCurrent()) throw new KindeCandidateBoundaryError();
+    };
+    await purgeOwnerLocalData(owner, false, {
+        preflight: mayBegin, afterFence: mayBegin, assertStillSafe: identitySafe,
+        // An account deletion already running here keeps its wider scope.
+    }, readLocalPurgeScope(owner) ?? 'health');
+}
+
+/** Ends the session, then removes the copy. False when the session is over but
+ * the copy is still here: the request stays and the next check tries again. */
+export async function signOutAndRemoveAccountCopy({ uid, stillCurrent, revoke }: {
+    uid: string; stillCurrent: () => boolean; revoke: () => Promise<void>;
+}): Promise<boolean> {
+    return withKindeSignOutLock({ mode: 'exclusive' }, async () => {
+        if (!stillCurrent()) throw new KindeCandidateBoundaryError();
+        const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+        writeBrowserValue(KINDE_SIGN_OUT_REQUEST, `${uid}:${nonce}`);
+        await revoke();
+        try {
+            await removeAccountCopy(uid, stillCurrent);
+            removeBrowserValue(KINDE_SIGN_OUT_REQUEST);
+            return true;
+        } catch { return false; }
+    });
+}
+
+/** Closes a request with the verified answer about who is signed in. If that
+ * account is still in, the exit never happened and nothing is removed. */
+export async function settleKindeSignOut(request: SignOutRequest, signedInUid: string | null, stillCurrent: () => boolean): Promise<'removed' | 'kept'> {
+    return withKindeSignOutLock({ mode: 'exclusive' }, async () => {
+        if (!stillCurrent() || readKindeSignOutRequest()?.raw !== request.raw) return 'kept';
+        // A removal already begun is finished in any case: half a copy opens nothing.
+        const remove = signedInUid !== request.uid || isLocalPurgeIncomplete(userOwner(request.uid));
+        if (remove) await removeAccountCopy(request.uid, stillCurrent);
+        removeBrowserValue(KINDE_SIGN_OUT_REQUEST);
+        return remove ? 'removed' : 'kept';
+    });
+}
+
+type AccountCopyState = { transferring: boolean; workout: boolean; unsaved: boolean };
+
+/** What only this device holds. A copy that cannot be read counts as unsaved. */
+export async function inspectAccountCopy(uid: string, stillCurrent: () => boolean): Promise<AccountCopyState> {
+    const owner = userOwner(uid);
+    let intent = false;
+    try { assertNoPendingKindeGuestTransferForLifecycle(); } catch { intent = true; }
+    let transferring = intent;
+    if (isLocalPurgePending(owner)) return { transferring, workout: false, unsaved: false };
+    const drafts = deviceKeys().filter(key => key.startsWith(protectedDeviceKey('draft', owner)));
+    const workoutKey = protectedDeviceKey(WORKOUT_SLOT, owner);
+    let unsaved = drafts.some(key => key !== workoutKey);
+    try {
+        const stored = await get<unknown>('logbook:v2:' + owner) !== undefined;
+        const escrow = await get<unknown>(guestKindeAccountEscrowStorageKey(owner)) !== undefined;
+        // Until the archive says the import is over, the escrow is the guest diary.
+        transferring ||= escrow;
+        if (stored) {
+            const archive = parseArchive(await readArchiveRecordApart(owner, stillCurrent), owner);
+            unsaved ||= archive.pending !== undefined || archive.unsent !== undefined;
+            if (archive.guestImport) transferring = archive.guestImport.state === 'staged' || intent;
+        }
+    } catch { unsaved = true; }
+    return { transferring, workout: drafts.includes(workoutKey), unsaved };
+}
