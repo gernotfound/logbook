@@ -68,7 +68,7 @@ export function describe(
             return {
                 headline: 'Nuovo punto di partenza',
                 detail: previous
-                    ? 'Le condizioni sono troppo diverse da prima per un confronto diretto.'
+                    ? 'Nessun allenamento precedente è abbastanza simile per un confronto diretto.'
                     : `Primo allenamento registrato con questo esercizio: ${currentRef}.`,
             };
         case 'descriptive_change':
