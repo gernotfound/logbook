@@ -30,6 +30,7 @@
   - registrarsi con email o Google: serve un codice invito, solo alla creazione dell'account;
   - accedere a un account esistente, senza codice invito;
   - passare da ospite a un nuovo account portando con sé i dati;
+  - riaprire un diario ospite rimasto sul dispositivo e non più collegato, dalla schermata iniziale («Continua senza account») o dall'account («Riapri il diario senza account», PO 28/12/2026);
   - uscire dall'account o dalla modalità ospite;
   - leggere Privacy e Termini, dichiarare di avere almeno 18 anni e dare il consenso sui dati di salute; quando i testi cambiano in modo sostanziale la stessa schermata riappare con quelli nuovi: chi conferma continua con tutti i suoi dati, chi non conferma può revocare.
 - **Schermata iniziale:** «Accedi al tuo account» porta subito all'accesso; «Crea un account» apre il passo con codice invito e dichiarazione dei 18 anni, da cui si può tornare indietro. Non ci sono schede da scegliere prima (PO 28/12/2026).

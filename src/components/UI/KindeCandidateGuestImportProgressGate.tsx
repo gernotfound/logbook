@@ -14,11 +14,12 @@ import { isVaultUnlocked, unlockVaultForOwner } from '../../lib/sync/secureArchi
 import { readGuestKindeAccountEscrow } from '../../lib/sync/guestKindeAccountEscrowRepository';
 import { retireTransferredGuestCopyAfterVerifiedImport } from '../../lib/auth/kindeCandidateGuestTransferredCopyRetirement';
 import { isLocalPurgeIncomplete } from '../../lib/sync/localPurgeFence';
+import { isGuestDeletionRequested, reopenUnlinkedGuestDiary } from '../../lib/auth/unlinkedGuestDiary';
 
 type Session = ReturnType<typeof useKindeAccountSession>;
 type Presence = 'checking' | 'absent' | 'escrow-present' | 'account-import-complete'
     | 'account-no-import-required' | 'guest-source-changed' | 'guest-handoff-unresolved'
-    | 'guest-archive-unresolved' | 'unreadable';
+    | 'guest-archive-unresolved' | 'guest-deletion-unfinished' | 'unreadable';
 
 async function transferredGuestCopyStillPresent(): Promise<boolean> {
     return await get<unknown>('logbook:v2:guest') !== undefined
@@ -53,7 +54,7 @@ export function KindeCandidateGuestImportProgressGate({
     const [busy, setBusy] = useState(false);
     const [step, setStep] = useState<string | null>(null);
     const [failed, setFailed] = useState(false);
-    const [guestReloadRequired, setGuestReloadRequired] = useState(false);
+    const [guestReloadRequired, setGuestReloadRequired] = useState<'read-only' | 'editable' | null>(null);
     const guestReopened = useRef(false);
     const [reconciliationRequired, setReconciliationRequired] = useState(false);
     const [restartOffer, setRestartOffer] = useState<{ generation: number; witness: OnlineGuestRestartWitness } | null>(null);
@@ -95,7 +96,7 @@ export function KindeCandidateGuestImportProgressGate({
                         completed.current = false; settle('guest-handoff-unresolved'); return;
                     }
                     if (guest !== undefined) {
-                        completed.current = false; settle('guest-archive-unresolved'); return;
+                        completed.current = false; settle(isGuestDeletionRequested() ? 'guest-deletion-unfinished' : 'guest-archive-unresolved'); return;
                     }
                 } else if (typeof value !== 'string' || !value.startsWith('tlb-sealed:v1:')) {
                     throw new LocalCiphertextError();
@@ -190,9 +191,10 @@ export function KindeCandidateGuestImportProgressGate({
 
     const canInspectOnlineGuest = !restartOffer && (failed || reconciliationRequired);
 
-    const run = useCallback((action: 'resume' | 'guest-recovery' | 'restart') => {
+    const run = useCallback((action: 'resume' | 'guest-recovery' | 'guest-reopen' | 'restart') => {
         if (running.current || guestReopened.current || !principal || !owner
-            || (action !== 'guest-recovery' && presence !== 'escrow-present')
+            || ((action === 'resume' || action === 'restart') && presence !== 'escrow-present')
+            || (action === 'guest-reopen' && presence !== 'guest-archive-unresolved')
             || (action === 'guest-recovery' && !(canInspectOnlineGuest || presence === 'guest-source-changed'))
             || (action === 'restart' && restartOffer?.generation !== view.generation)) return;
         const pinned = {
@@ -221,10 +223,11 @@ export function KindeCandidateGuestImportProgressGate({
         setStep('Verifica dell’account e dei dati…');
         void (async () => {
             if (!current()) throw new Error('Sessione cambiata.');
-            if (action === 'guest-recovery') {
-                await reopenKindeOnlineGuestViewForReconciliation({ expected: pinned, stillCurrent: sameSession });
+            if (action === 'guest-recovery' || action === 'guest-reopen') {
+                if (action === 'guest-reopen') await reopenUnlinkedGuestDiary(sameSession);
+                else await reopenKindeOnlineGuestViewForReconciliation({ expected: pinned, stillCurrent: sameSession });
                 guestReopened.current = true;
-                if (active.current) setGuestReloadRequired(true);
+                if (active.current) setGuestReloadRequired(action === 'guest-reopen' ? 'editable' : 'read-only');
                 reloadDocument();
                 return;
             }
@@ -251,7 +254,7 @@ export function KindeCandidateGuestImportProgressGate({
             setPresence(result.kind === 'account-no-import-required' ? 'account-no-import-required' : 'account-import-complete');
         })().catch(error => {
             if (!current()) return;
-            if (error instanceof LocalCiphertextError) {
+            if (error instanceof LocalCiphertextError && action !== 'guest-reopen') {
                 // A missing/corrupt encrypted guest is not a retryable
                 // transport error and must not reopen an import action.
                 setReconciliationRequired(false);
@@ -279,7 +282,8 @@ export function KindeCandidateGuestImportProgressGate({
 
     if (guestReloadRequired) {
         return <section aria-label="Diario senza account">
-            <p role="status">Ricarica la pagina per rileggere il diario. Per ora non potrai modificarlo.</p>
+            <p role="status">{guestReloadRequired === 'editable' ? 'Ricarica la pagina per aprire il diario.'
+                : 'Ricarica la pagina per rileggere il diario. Per ora non potrai modificarlo.'}</p>
             <button type="button" className="btn btn-primary" onClick={reloadDocument}>
                 Ricarica e apri il diario
             </button>
@@ -296,8 +300,12 @@ export function KindeCandidateGuestImportProgressGate({
         || presence === 'account-no-import-required') return <>{children}</>;
     if (presence === 'checking' && ordinaryEntry) return <KindeDiaryLoading />;
     return <section aria-label="Trasferimento del diario" aria-busy={busy}>
-        <h3>Trasferisci i tuoi progressi</h3>
-        <p>Il diario resta su questo dispositivo finché il trasferimento non è confermato.</p>
+        {presence === 'guest-archive-unresolved' || presence === 'guest-deletion-unfinished'
+            ? <h3>C’è un altro diario su questo dispositivo</h3>
+            : <>
+                <h3>Trasferisci i tuoi progressi</h3>
+                <p>Il diario resta su questo dispositivo finché il trasferimento non è confermato.</p>
+            </>}
         {presence === 'checking' && <p role="status">Controllo dei dati…</p>}
         {presence === 'unreadable' && <p role="alert">Non è possibile verificare se il diario è
             stato trasferito, quindi quello dell’account resta chiuso. Ricarica la pagina e non
@@ -314,12 +322,24 @@ export function KindeCandidateGuestImportProgressGate({
             Il diario non è stato trasferito. Torna al diario senza account e riprendi o annulla
             la registrazione.
         </p>}
-        {presence === 'guest-archive-unresolved' && <p role="alert">
-            Sul dispositivo esiste ancora un archivio ospite, ma non è possibile
-            collegarlo a una preparazione account verificata. Non viene trattato
-            come vuoto né sostituito: recupera la copia originale prima di
-            usare gli editor dell’account.
-        </p>}
+        {presence === 'guest-archive-unresolved' && <>
+            <p role="alert">È un diario usato senza account. Non è stato cancellato, ma finché c’è
+                quello dell’account resta chiuso.</p>
+            <p>Puoi riaprirlo ed esportare ciò che vuoi tenere. Per tornare all’account premi Esci dal
+                diario e poi accedi. Attenzione: uscendo, il diario di questo dispositivo viene
+                eliminato e non passa all’account.</p>
+            {busy && <p role="status">{step}</p>}
+            {failed && <p role="alert">Non è stato possibile riaprire il diario. Non è stato
+                cancellato: chiudi le altre schede di TheLogBook e riprova. Se succede ancora, chiedi
+                assistenza e non cancellare i dati del browser.</p>}
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => run('guest-reopen')}>
+                Riapri il diario senza account
+            </button>
+        </>}
+        {presence === 'guest-deletion-unfinished' && <p role="alert">Avevi scelto di uscire dal diario
+            usato senza account, ma la sua eliminazione non è finita. Finché non lo è, il diario
+            dell’account resta chiuso. Per completarla esci dall’account e premi «Continua senza
+            account»: si aprirà un diario vuoto.</p>}
         {presence === 'escrow-present' && <>
             <p role="status">Il trasferimento non è ancora completo. Il diario è ancora su questo dispositivo.</p>
             {busy && <p role="status" aria-live="polite">{step}</p>}
