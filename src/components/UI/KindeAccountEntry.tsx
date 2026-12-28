@@ -37,7 +37,7 @@ const KindeCandidateGuestModeRecoveryPanel = lazy(async () =>
 
 type Phase = ReturnType<typeof useKindeAccountSession>['view']['phase'];
 
-/** A workout that kept the screen while the diary was verified stays on it. */
+/** A workout, or its report, that kept the screen while the diary was verified stays on it. */
 const WORKOUT_NAVIGATION: KindeDiaryNavigation = {
     section: 'training', trainingTab: 'session', nutritionTab: 'meals', lastDiaryTab: 'meals', dataTab: 'measurements', settings: null,
 };
@@ -369,7 +369,7 @@ function KindeAccountEntryView({
                                 <KindeCandidateFitnessPanel session={session} management={management}
                                     onWorkoutHost={setWorkoutHost} runningWorkout={workout.running}
                                     startupTab={startupDestination}
-                                    initialNavigation={workout.running && workout.standalone ? WORKOUT_NAVIGATION
+                                    initialNavigation={workout.standalone ? WORKOUT_NAVIGATION
                                         : diaryRoute?.scope === diaryScope ? diaryRoute?.navigation : undefined}
                                     autoOpenDiary={autoOpenDiary && diaryScope !== null && !entryBlock}
                                     initialEntryFailure={entryBlock === 'paused' ? undefined : entryBlock}

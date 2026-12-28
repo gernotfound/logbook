@@ -103,7 +103,7 @@ function show(account: Account | null, props: Partial<Props> = {}, visible = tru
     const toHome = vi.fn();
     const onRetry = vi.fn();
     let status!: KindeWorkoutStatus;
-    const ready: KindeWorkoutHost | null = account && { slot, visible, blocked: false, rateLimited: false, state: account.realm.state,
+    const ready: KindeWorkoutHost | null = account && { slot, visible, blocked: false, failure: false, state: account.realm.state,
         realm: () => account.realm, toPlanning: vi.fn(), toHome };
     const element = (host: KindeWorkoutHost | null, next: Partial<Props>) => <KindeWorkoutSession phase="consent-confirmed" host={host}
         onRetry={onRetry} onStatus={value => { status = value; }} {...props} {...next} />;
@@ -374,14 +374,36 @@ describe('the one save at the end', () => {
             const account = fixture();
             const slot = document.createElement('div');
             const retry = vi.fn();
-            const element = (blocked: boolean) => <KindeWorkoutSession phase="consent-confirmed" onRetry={retry} onStatus={() => {}}
-                host={{ slot, visible: true, blocked, rateLimited: false, state: { phase: 'unavailable' }, realm: () => account.realm,
+            const element = (failure: KindeWorkoutHost['failure']) => <KindeWorkoutSession phase="consent-confirmed" onRetry={retry} onStatus={() => {}}
+                host={{ slot, visible: true, blocked: true, failure, state: { phase: 'unavailable' }, realm: () => account.realm,
                     toPlanning: vi.fn(), toHome: vi.fn() } as unknown as KindeWorkoutHost} />;
-            render(element(true));
+            const first = render(element('archive'));
             await endSession();
             await pass(300);
             expect(retry).toHaveBeenCalledOnce();
             expect(screen.getByText(/non ancora salvato online/).textContent).toContain('riproviamo da soli');
+            await act(async () => { first.unmount(); });
+
+            // After a restart there is no report on the screen, only the finished workout.
+            retry.mockClear();
+            const again = render(element(false));
+            await pass(70_000);
+            expect(retry).not.toHaveBeenCalled();
+            again.rerender(element('archive'));
+            await pass(300);
+            expect(retry).toHaveBeenCalledOnce();
+        });
+
+        it('keeps the report on the screen while it asks again, whatever page was open before', async () => {
+            keep();
+            const view = show(fixture(), {}, false);
+            await waitFor(() => expect(view.status().running).not.toBeNull());
+            view.update({ phase: 'unavailable' }, false);
+            await endSession();
+            await pass(300);
+            view.update({ phase: 'checking' }, false);
+            expect(view.status().standalone).toBe(true);
+            expect(screen.getByRole('dialog')).toBeDefined();
         });
     });
 

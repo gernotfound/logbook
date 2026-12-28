@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { KindeCandidateFitnessInterruptedError, useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
+import { KindeCandidateBoundaryError } from '../../lib/auth/kindeCandidateClient';
 import type { KindeWorkoutHost } from '../Training/KindeWorkoutSession';
 import { KindeCandidateFitnessPanel } from './KindeCandidateFitnessPanel';
 
@@ -95,6 +96,20 @@ describe('Kinde account navigation', () => {
         await waitFor(() => expect(screen.getByRole('button', { name: 'Apri impostazioni' })).toBeDefined());
         expect(screen.queryByRole('region', { name: 'Registro repliche account' })).toBeNull();
         expect(screen.queryByText(/limite di cinque/)).toBeNull();
+    });
+
+    it('tells the workout why the diary did not open, except in the settings', async () => {
+        setRealmState({ phase: 'closed' });
+        open.mockRejectedValueOnce(new KindeCandidateBoundaryError(429));
+        const onWorkoutHost = vi.fn<(host: KindeWorkoutHost | null) => void>();
+        const failure = () => onWorkoutHost.mock.lastCall?.[0]?.failure;
+        render(<KindeCandidateFitnessPanel session={session} management={{ account: null, privacy: null, data: null }}
+            onWorkoutHost={onWorkoutHost} />);
+        expect(failure()).toBe(false);
+        fireEvent.click(screen.getByRole('button', { name: 'Apri il diario' }));
+        await waitFor(() => expect(failure()).toBe('rate-limited'));
+        fireEvent.click(screen.getAllByRole('button', { name: 'Apri impostazioni' })[0]!);
+        expect(failure()).toBe(false);
     });
 
     it('keeps the P4 planning instance mounted but hidden during same-realm receipt verification', () => {

@@ -36,8 +36,8 @@ export type KindeWorkoutHost = {
     visible: boolean;
     /** The diary did not open and waits for the person. */
     blocked: boolean;
-    /** It did not open because of too many requests in a short time. */
-    rateLimited: boolean;
+    /** Why it did not open, unless the person closed it or is using the settings. */
+    failure: false | 'rate-limited' | 'archive';
     state: Realm['state'];
     realm: () => Realm;
     toPlanning: () => void;
@@ -161,8 +161,9 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
 
     // The device says it is connected, but the diary did not answer and nothing
     // else will ask again: without this the finished workout waits for the person.
-    const stalled = finished !== null && !deliveryFailed && standalone && online && (phase === 'unavailable' || host?.blocked === true);
-    const limited = rateLimited || host?.rateLimited === true;
+    const stalled = finished !== null && !deliveryFailed && online
+        && (phase === 'unavailable' || (host?.blocked === true && (standalone || host.failure !== false)));
+    const limited = rateLimited || host?.failure === 'rate-limited';
     const [reopenAttempt, setReopenAttempt] = useState(0);
     if (reopenAttempt !== 0 && (ready || !finished)) setReopenAttempt(0);
     const reopen = useRef(onRetry);
@@ -260,6 +261,8 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
         if (persistenceBlocked.current) throw new Error('La bozza sul dispositivo deve essere verificata prima della fine.');
         const stored = await finish((current, { serverNow }) => finishKindeWorkout(current, endedAt, serverNow()));
         setReport(stored?.workout ?? null);
+        // The report keeps the screen while the diary is verified again.
+        setWanted(true);
         resetWorkoutClockGuard(stored?.workout.id);
     }, 'L’allenamento è ancora aperto: non è stato possibile terminarlo. È salvato su questo dispositivo: riprova.');
     const giveUp = () => run(async () => {
@@ -281,7 +284,7 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
 
     const pendingDelivery = finished && <div className="workout-save-status">
         <p role="status">{finished.closure?.kind === 'delete'
-            ? 'Allenamento eliminato da questo dispositivo, non ancora dall’account. L’eliminazione parte da sola quando torna la rete.'
+            ? `Allenamento eliminato da questo dispositivo, non ancora dall’account. L’eliminazione parte da sola ${online ? 'appena il diario online risponde' : 'quando torna la rete'}.`
             : deliveryFailed
                 ? 'Allenamento non ancora salvato online: l’invio non è riuscito. È conservato su questo dispositivo.'
                 : ready || (online && (!stalled || (reopenAttempt === 0 && !limited))) ? 'Salvataggio dell’allenamento in corso…'
