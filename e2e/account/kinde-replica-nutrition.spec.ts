@@ -284,3 +284,27 @@ test('edits and removes a Kinde archive food without removing its logged meal', 
         expect(firstCommitStatuses).toEqual([429, 200, 200, 200, 200]);
     }, { planningUi: true });
 });
+
+test('keeps the open food draft and the page when another control of the diary saves', async ({ browser }) => {
+    await withKindeReplicaDevices(browser, async ({ first, receipts, allowFirstCommit }) => {
+        allowFirstCommit();
+        const failures: string[] = [];
+        first.on('pageerror', error => failures.push(error.message));
+        await first.bringToFront();
+        await mountKindePlanning(first);
+        await openKindeAccountArchive(first, 'nutrition', 'Pasti');
+        const diary = first.getByRole('group', { name: 'Sezione nutrizione account' });
+        await diary.getByRole('button', { name: 'Crea alimento' }).click();
+        await diary.getByLabel(/^Nome alimento/).fill('Riso in bozza');
+        await expect(diary.getByText(/^Bozza alimento cifrata/)).toBeVisible();
+        const dayType = diary.getByRole('group', { name: 'Tipo di giornata' });
+        // Twenty presses in one turn are still one save.
+        await dayType.getByRole('button', { name: 'ON', exact: true }).evaluate((button: HTMLButtonElement) => {
+            for (let press = 0; press < 20; press++) button.click();
+        });
+        await expect(diary.getByRole('heading', { name: 'Giorno ON' })).toBeVisible();
+        await expect(diary.getByLabel(/^Nome alimento/)).toHaveValue('Riso in bozza');
+        expect(receipts()).toBe(1);
+        expect(failures).toEqual([]);
+    }, { planningUi: true });
+});

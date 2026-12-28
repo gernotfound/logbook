@@ -28,7 +28,6 @@ export type KindeCustomFoodDraft = {
     initial: RecordDraft;
     start: (location: CustomFoodLocation, editingId?: string | number) => ActiveCustomFoodDraft;
     write: (values: CustomFoodDraft) => ActiveCustomFoodDraft;
-    matchesBasis: (foods: Food[] | undefined) => boolean;
     close: () => void;
     discard: () => void;
     discardPristine: () => boolean;
@@ -37,7 +36,8 @@ export type KindeCustomFoodDraft = {
 const findFood = (foods: Food[] | undefined, id: string | number) =>
     foods?.find(food => normalizeBusinessId(food.id) === normalizeBusinessId(id));
 const basisFor = (food: Food | undefined) => food ? z.record(z.string(), z.json()).parse(JSON.parse(JSON.stringify(food))) : null;
-const matches = (active: ActiveCustomFoodDraft, foods: Food[] | undefined) =>
+/** Pure, so that a page may ask while a save has closed the device record. */
+export const customFoodMatches = (active: ActiveCustomFoodDraft, foods: Food[] | undefined) =>
     equal(active.basis, basisFor(findFood(foods, active.id)));
 type IdentifiedFood = Food & { id: string | number };
 const foodNutritionKeys = (original: Food, proposed: Food, current: Food) =>
@@ -55,7 +55,7 @@ const foodFormSignature = (values: CustomFoodDraft) => ({
 /** Keep only independently compatible groups. A hidden nutrient change is
  * not a reason to drop a still-compatible name, and the reverse is also true. */
 function compatibleCustomFood(active: ActiveCustomFoodDraft, foods: Food[] | undefined): ActiveCustomFoodDraft | null {
-    if (matches(active, foods)) return active;
+    if (customFoodMatches(active, foods)) return active;
     const currentFood = findFood(foods, active.id);
     if (active.basis === null) return currentFood ? null : active;
     if (!currentFood) return null;
@@ -131,7 +131,7 @@ export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, 
             const active = submitted.active;
             if (!active) throw new Error('Alimento cambiato: bozza conservata.');
             const verify = (data: UserData) => {
-                if (!matches(active, data.customFoods)) throw new KindeDraftConflictError('Alimento cambiato: bozza conservata.');
+                if (!customFoodMatches(active, data.customFoods)) throw new KindeDraftConflictError('Alimento cambiato: bozza conservata.');
             };
             verify(current);
             const food = proposedFood(active);
@@ -145,7 +145,7 @@ export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, 
                 initial: structuredClone(device.current()),
                 start: (location, editingId) => {
                     const current = device.editable();
-                    if (current.active && matches(current.active, data.customFoods)) {
+                    if (current.active && customFoodMatches(current.active, data.customFoods)) {
                         if (editingId !== undefined && (current.active.basis === null
                             || normalizeBusinessId(current.active.id) !== normalizeBusinessId(editingId))) {
                             throw new Error('Riprendi la bozza in corso prima di aprire un altro alimento.');
@@ -168,13 +168,9 @@ export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, 
                     device.persist({ ...current, active });
                     return structuredClone(active);
                 },
-                matchesBasis: foods => {
-                    const active = device.current().active;
-                    return !!active && matches(active, foods);
-                },
                 discardPristine: () => {
                     const current = device.editable();
-                    if (!current.active || !matches(current.active, data.customFoods)) return false;
+                    if (!current.active || !customFoodMatches(current.active, data.customFoods)) return false;
                     const { basis, values } = current.active;
                     const initial = basis === null ? emptyCustomFoodDraft() : customFoodDraftFrom(basis as unknown as Food);
                     if (!equal(values, initial)) return false;

@@ -1,6 +1,6 @@
 import { Ruler, UserRound } from 'lucide-react';
 import { calculateBodyFatByMethod } from '../../lib/calc/bodyFat';
-import { parseMeasurementNumber } from '../../lib/nutrition/measurementInput';
+import { parseHeightCm } from '../../lib/nutrition/measurementInput';
 import type { UserProfile } from '../../types';
 
 interface MeasurementFieldProps {
@@ -59,10 +59,10 @@ export function BodyFatMeasurements({
     waist, setWaist, neck, setNeck, hip, setHip, onOpenBiometry,
 }: BodyFatMeasurementsProps) {
     const isFemale = profile?.gender === 'F';
-    const profileHeight = parseMeasurementNumber(profile?.height);
+    const profileHeight = parseHeightCm(profile?.height);
     const profileComplete = Boolean(
         (profile?.gender === 'M' || profile?.gender === 'F')
-        && profileHeight !== null && profileHeight >= 50 && profileHeight <= 250
+        && profileHeight !== null
     );
     const estimate = (() => {
         if (!profileComplete) {
@@ -113,7 +113,7 @@ export function BodyFatMeasurements({
                             <strong>
                                 {profile?.gender === 'F' ? 'Donna' : profile?.gender === 'M' ? 'Uomo' : 'Sesso non specificato'}
                                 {' · '}
-                                {profileHeight !== null && profileHeight >= 50 && profileHeight <= 250 ? `${profile.height} cm` : 'altezza mancante'}
+                                {profileHeight !== null ? `${profile.height} cm` : 'altezza mancante'}
                             </strong>
                         </span>
                         {onOpenBiometry && (

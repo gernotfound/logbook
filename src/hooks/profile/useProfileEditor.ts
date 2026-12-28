@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { PROFILE_FIELDS, type ProfileField, type ProfileFieldEdits as FieldEdits, type ProfileDraftInput } from '../../lib/profileDraft';
+import { HEIGHT_CM, parseHeightCm } from '../../lib/nutrition/measurementInput';
 import type { UserProfile } from '../../types';
 import type { DomainOperationBatch } from '../../lib/sync/domainOperations';
 
@@ -63,14 +64,22 @@ export function useProfileEditor(
 
     const handleSaveProfile = async (event?: { preventDefault: () => void }) => {
         event?.preventDefault();
+        // The save in progress holds the session: a repeated press is not a failure.
+        if (saving.current) return;
         let witness: ProfileEditWitness | null = null;
         try {
             witness = source.capture();
             if (!witness || witness.owner !== source.owner || !witness.isCurrent()) {
                 throw new Error('Profilo non attribuito alla sessione corrente.');
             }
+            // Only an edited height is checked: clearing it, or saving another field, stays possible.
+            const height = (source.deviceDraft ? persistedRef.current : currentDraft?.edits)?.height?.value;
+            if (height && parseHeightCm(height) === null) {
+                await showAlert(`Inserisci un’altezza valida. Valori ammessi: da ${HEIGHT_CM.min} a ${HEIGHT_CM.max} cm.`);
+                return;
+            }
             if (source.deviceDraft) {
-                if (saving.current || !Object.keys(persistedRef.current).length) return;
+                if (!Object.keys(persistedRef.current).length) return;
                 saving.current = true;
                 try {
                     const patch: Partial<UserProfile> = {};

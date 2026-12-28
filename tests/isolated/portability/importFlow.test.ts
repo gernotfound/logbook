@@ -22,7 +22,7 @@ import { createBackup, createShareBackup } from '../../../src/lib/backup';
 import { UserDataSchema } from '../../../src/lib/schema';
 const payload = createShareBackup(UserDataSchema.parse({ library: [{ id: 'shared', name: 'Squat' }] }) as any);
 const names = () => ui.state.userData.library.map((item: { name: string }) => item.name);
-const file = { content: JSON.stringify(payload) } as unknown as File;
+const file = { content: JSON.stringify(payload) } as unknown as File & { content: string };
 beforeEach(() => {
     vi.resetAllMocks(); ui.current = true; ui.session = { owner: 'user:a', epoch: 0 };
     ui.state = { userData: UserDataSchema.parse({ profile: { height: '170' } }), dataOwner: 'user:a', syncHealth: 'synced' };
@@ -109,4 +109,23 @@ it.each([
     expect(ui.alert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(message));
     expect(ui.state.userData).toEqual(before);
     expect(ui.durable.data).toEqual(before);
+});
+
+const nested = '['.repeat(20_000) + ']'.repeat(20_000);
+it.each([
+    ['an empty file', ''],
+    ['a truncated file', file.content.slice(0, -10)],
+    ['a file that is not JSON', '<html></html>'],
+    ['a share nested beyond any limit', JSON.stringify(payload).replace('"library":[', `"library":[{"id":"x","name":"X","sets":${nested}},`)],
+])('explains %s in plain Italian, without the technical error', async (_label, content) => {
+    const save = vi.fn();
+    await expect(Exporter.importShareJson({ content } as unknown as File, save)).rejects.toThrow('Il file è rovinato');
+    expect(ui.alert).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^Il file è rovinato o non è un file di condivisione/));
+    expect(ui.confirm).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+});
+it('does not blame the file, nor show technical text, when the device refuses the save', async () => {
+    const save = vi.fn().mockRejectedValue(new DOMException('The quota has been exceeded.', 'QuotaExceededError'));
+    await expect(Exporter.importShareJson(file, save)).rejects.toThrow('quota');
+    expect(ui.alert).toHaveBeenCalledExactlyOnceWith("Errore durante l'importazione.");
 });

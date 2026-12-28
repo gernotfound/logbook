@@ -29,6 +29,9 @@ type ForegroundContinuity = { view: View; retain: () => boolean; verify: () => P
 // Read only the local CSRF-cookie witness. Network refresh is triggered only
 // on a change or a foreground event, including browsers without CookieStore.
 const COOKIE_CHECK_MS = 1000;
+// A hosted sign-in leaves this page. Until it does, every further press would
+// start another attempt on the server. It reopens if the navigation never happens.
+const SIGN_IN_REPEAT_MS = 5000;
 
 const isSessionDenial = (error: unknown) =>
     error instanceof KindeCandidateBoundaryError && error.status === 401;
@@ -49,6 +52,7 @@ export function useKindeAccountSession({
     const published = useRef(view);
     const mounted = useRef(false);
     const busyRef = useRef(false);
+    const signInStartedAt = useRef<number | null>(null);
     const generation = useRef(0);
     const observed = useRef<PresenceFence | null>(null);
     const foregroundContinuity = useRef<ForegroundContinuity | null>(null);
@@ -356,7 +360,9 @@ export function useKindeAccountSession({
             else flush();
         }, COOKIE_CHECK_MS);
         const onPageShow = (event: PageTransitionEvent) => {
-            if (event.persisted) enqueue(true);
+            if (!event.persisted) return;
+            signInStartedAt.current = null;
+            enqueue(true);
         };
         // Browsers need not deliver focus and visibilitychange in the same
         // task. Pair the two notifications of one observed hidden transition,
@@ -487,12 +493,14 @@ export function useKindeAccountSession({
 
     const signIn = (mode: 'login' | 'register' | 'other-account' = 'login', shortcut?: 'training' | 'nutrition') => {
         if (!canAct() || (view.phase !== 'signed-out' && !(identityOnly && view.phase === 'unavailable'))) return;
+        if (signInStartedAt.current !== null && performance.now() - signInStartedAt.current < SIGN_IN_REPEAT_MS) return;
         try {
             if (view.phase === 'signed-out' && !observed.current?.stillCurrent()) {
                 throw new KindeCandidateBoundaryError();
             }
             if (shortcut === undefined) submitKindeHostedSignIn(document, viewIsCurrent, mode);
             else submitKindeHostedSignIn(document, viewIsCurrent, mode, shortcut);
+            signInStartedAt.current = performance.now();
         } catch { failAction(); }
     };
 

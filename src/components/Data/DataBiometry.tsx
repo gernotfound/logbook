@@ -1,4 +1,5 @@
 import { Save, UserRound } from 'lucide-react';
+import { HEIGHT_CM } from '../../lib/nutrition/measurementInput';
 import type { useProfileEditor } from '../../hooks/profile/useProfileEditor';
 
 const DataBiometry = ({ editor }: { editor: Omit<ReturnType<typeof useProfileEditor>, 'hasDeviceDraft'> }) => {
@@ -38,7 +39,8 @@ const DataBiometry = ({ editor }: { editor: Omit<ReturnType<typeof useProfileEdi
                                 id="biometry-height"
                                 type="number"
                                 inputMode="decimal"
-                                min="1"
+                                min={HEIGHT_CM.min}
+                                max={HEIGHT_CM.max}
                                 step="0.1"
                                 placeholder="Es. 180"
                                 value={height}

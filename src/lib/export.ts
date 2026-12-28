@@ -8,8 +8,22 @@ import type { Exercise, ExportShareOptions, NutritionDay, UserData, WorkoutSessi
 import { buildShareExportData, DEFAULT_SHARE_OPTIONS } from './shareExport';
 export { buildShareExportData } from './shareExport';
 import { buildCsvFiles } from './csvExport';
+import { z } from './zod';
 
 const MAX_SHARE_FILE_BYTES = 64 * 1024 * 1024;
+
+/** Errors raised by the browser or by Zod carry technical English text, never meant for people. */
+const isTechnicalError = (error: unknown): boolean => error instanceof SyntaxError || error instanceof RangeError
+    || error instanceof TypeError || error instanceof DOMException || error instanceof z.ZodError;
+
+/** Runs a step that depends only on the chosen file. */
+function readingShareFile<T>(step: () => T): T {
+    try { return step(); }
+    catch (error) {
+        if (!isTechnicalError(error)) throw error;
+        throw new Error('Il file è rovinato o non è un file di condivisione di TheLogBook. I tuoi dati non sono cambiati.', { cause: error });
+    }
+}
 
 // A browser can consume the blob URL after the click handler has returned.
 function triggerAnchorDownload(blob: Blob, filename: string): void {
@@ -129,15 +143,15 @@ export const Exporter = {
         };
         try {
             if (file.size > MAX_SHARE_FILE_BYTES) throw new Error('File di condivisione troppo grande.');
-            const parsed: unknown = JSON.parse(await new Promise<string>((resolve, reject) => {
+            const text = await new Promise<string>((resolve, reject) => {
                 const reader = new FileReader();
                 reader.onload = () => resolve(String(reader.result));
                 reader.onerror = () => reject(new Error('Impossibile leggere il file.'));
                 reader.onabort = () => reject(new Error('Lettura del file annullata.'));
                 reader.readAsText(file);
-            }));
+            });
             assertCurrent();
-            const shared = decodeShareImport(parsed);
+            const shared = readingShareFile(() => decodeShareImport(JSON.parse(text)));
             const durableEnvelope = await readLocal(session.owner);
             assertCurrent();
             if (!durableEnvelope) throw new Error('Dati locali non ancora disponibili.');
@@ -147,7 +161,7 @@ export const Exporter = {
             }
             const snapshot = structuredClone(durableEnvelope.data);
             const expectedRevision = durableEnvelope.revision;
-            const prepared = prepareShareImport(snapshot, shared);
+            const prepared = readingShareFile(() => prepareShareImport(snapshot, shared));
             const summary = 'Dopo l’importazione avrai ' + (prepared.data.library?.length ?? 0) + ' esercizi, ' +
                 (prepared.data.routines?.length ?? 0) + ' schede e ' + (prepared.data.trainingCycles?.length ?? 0) + ' pianificazioni.\n' +
                 prepared.collisions + ' elementi già presenti con contenuto diverso: saranno conservati i tuoi.\nProcedere?';
@@ -174,7 +188,8 @@ export const Exporter = {
                 ? 'Importazione salvata sul dispositivo. Sincronizzazione cloud in attesa.'
                 : 'Importazione completata.');
         } catch (error) {
-            if (isCurrentSession(session)) void useDialogStore.getState().showAlert(error instanceof Error ? error.message : "Errore durante l'importazione.");
+            if (isCurrentSession(session)) void useDialogStore.getState().showAlert(error instanceof Error && !isTechnicalError(error)
+                ? error.message : "Errore durante l'importazione.");
             throw error;
         }
     }

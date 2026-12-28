@@ -9,7 +9,7 @@ import { formatItalianDate } from '../lib/utils/date';
 import { calculateBodyFatByMethod } from '../lib/calc/bodyFat';
 import { hasMeasurementData } from '../lib/nutrition/measurementPresence';
 import { MEASUREMENT_CLEAR_PATCH, selectMeasurementHistory } from '../lib/nutrition/measurementHistory';
-import { parseMeasurementNumber, prepareBodyMeasurements } from '../lib/nutrition/measurementInput';
+import { bodyMeasurementMessage, parseHeightCm, prepareBodyMeasurements } from '../lib/nutrition/measurementInput';
 import type { BodyFatProvenance, NutritionDay, UserProfile } from '../types';
 
 const EMPTY_NUTRITION: Record<string, NutritionDay> = {};
@@ -86,13 +86,11 @@ export function useNutritionMeasurements(selectedDate?: string, includeHistory =
         try {
             const prepared = prepareBodyMeasurements(submitted);
             if (!prepared.ok) {
-                await showAlert(prepared.reason === 'weight'
-                    ? 'Inserisci un valore valido per il peso.'
-                    : 'Inserisci misure numeriche valide.');
+                await showAlert(bodyMeasurementMessage(prepared.reason));
                 return false;
             }
             const measurements = prepared.values;
-            const height = parseMeasurementNumber(profile.height);
+            const height = parseHeightCm(profile.height);
             let bf: number | null = null;
             let bfProvenance: BodyFatProvenance | undefined;
 
@@ -108,7 +106,7 @@ export function useNutritionMeasurements(selectedDate?: string, includeHistory =
                         : 'Per il calcolo US Navy inserisci vita e collo.');
                     return false;
                 }
-                if (height === null || height <= 0) {
+                if (height === null) {
                     await showAlert('Imposta la tua altezza nella sezione Biometria per calcolare la massa grassa.');
                     return false;
                 }
