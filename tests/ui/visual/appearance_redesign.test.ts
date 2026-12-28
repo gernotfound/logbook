@@ -49,6 +49,27 @@ describe('single source of colours', () => {
     }
   });
 
+  // These pages open without the app, so they repeat its look by hand.
+  it('gives the standalone pages the same colours, font and square corners as the app', () => {
+    const tokens = new Set(Object.values(dark).map(value => value.toLowerCase()));
+    for (const path of ['public/legal-pages.css', 'cloudflare/auth/kinde-callback-failure.mjs']) {
+      const source = readFileSync(resolve(path), 'utf8');
+      const colours = [...source.matchAll(/#[\da-f]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)/gi)].map(([value]) =>
+        /^#[\da-f]{3}$/i.test(value) ? value.replace(/[\da-f]/gi, '$&$&').toLowerCase() : value.toLowerCase());
+      expect(colours.length, path).toBeGreaterThan(0);
+      expect(colours.filter(value => !tokens.has(value)), path).toEqual([]);
+      const fonts = [...source.matchAll(/font-family:\s*([^;}]+)/g)].map(match => match[1].replace(/,\s*/g, ', '));
+      expect(fonts, path).toEqual([dark['--font-family']]);
+      expect(source, path).not.toMatch(/border-radius|box-shadow|gradient\(/);
+    }
+  });
+
+  it('never gives a screen its own font', () => {
+    const own = sources.flatMap(({ path, source }) =>
+      [...source.matchAll(/font-?family['"]?\s*:\s*(?!\s*['"]?(?:var\(--font-family\)|inherit))[^;,}\n]+/gi)].map(match => `${path}: ${match[0]}`));
+    expect(own).toEqual([]);
+  });
+
   it('uses line icons or plain signs instead of colour emoji', () => {
     const pages = ['index.html', 'public/about.html', 'public/privacy.html', 'public/terms.html']
       .map(path => ({ path, source: readFileSync(resolve(path), 'utf8') }));

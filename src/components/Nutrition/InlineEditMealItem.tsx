@@ -165,8 +165,8 @@ export default function EditMealItemModal({ item, onClose, onSave, onDelete, dev
             <div className="flex gap-10">
                 <button 
                     type="button" 
-                    className="btn" 
-                    style={{ background: 'var(--danger-soft)', color: 'var(--danger-color)', border: '1px solid var(--danger-color)', flex: 1, marginBottom: 0 }}
+                    className="btn btn-danger" 
+                    style={{ flex: '1 0 max-content', marginBottom: 0 }}
                     onClick={() => { void handleDelete(); }}
                     disabled={locked}
                 >

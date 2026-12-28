@@ -244,7 +244,7 @@ function KindeAccountEntryView({
             <div className="settings-detail-card">{shareImportPanel}</div>
         </>,
     };
-    const managementPanels = <>{accountDeletion}{management.privacy}{shareImportPanel}</>;
+    const managementPanels = <>{management.privacy}{shareImportPanel}{accountDeletion}</>;
 
     const guestEntry = onLocalGuest && (
         <>
@@ -379,8 +379,7 @@ function KindeAccountEntryView({
                         </Suspense>
                     ) : requiresRenewedDevice && !fitnessLifecycleMissing && candidateLifecycleEnabled ? (
                         <><KindeCandidateRenewedDevicePanel session={session} />
-                            <Suspense fallback={null}><KindeCandidateWithdrawalPanel session={session} allowBackup={false} /></Suspense>
-                            {accountDeletion}</>
+                            <Suspense fallback={null}><KindeCandidateWithdrawalPanel session={session} allowBackup={false} /></Suspense></>
                     ) : fitnessLifecycleMissing ? (
                         <p role="alert">Archivio fitness candidato bloccato: gestione della revoca e dei diritti non abilitata.</p>
                     ) : managementPanels}
@@ -439,11 +438,12 @@ function KindeAccountEntryView({
                     )}
                 </>
             )}
-            {phase !== 'consent-confirmed' && phase !== 'checking' && phase !== 'guest-blocked' && accountDeletion}
             {'principal' in view && (
                 <button type="button" className="btn auth-logout-action" disabled={busy}
                     onClick={() => { consumeStartupDestination(); void logout(); }}>Esci</button>
             )}
+            {(phase === 'consent-confirmed' ? requiresRenewedDevice && !fitnessLifecycleMissing
+                : phase !== 'checking' && phase !== 'guest-blocked') && accountDeletion}
         </main>
     );
 }

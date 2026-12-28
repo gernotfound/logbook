@@ -3,6 +3,7 @@ import { AlertTriangle } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
 import { useDialogStore } from '../../store/useDialogStore';
+import BrandLoadingScreen from './BrandLoadingScreen';
 
 const CandidateGuestTransitionGate = lazy(async () => ({
   default: (await import('./KindeCandidateGuestTransitionGate')).KindeCandidateGuestTransitionGate,
@@ -43,7 +44,7 @@ export function GuestKindeTransitionGate({
   candidateReload?: () => void;
 }) {
   if (candidateIssuerOrigin !== undefined) {
-    return <Suspense fallback={<p role="status">Caricamento…</p>}>
+    return <Suspense fallback={<BrandLoadingScreen />}>
       <CandidateGuestTransitionGate onClose={onClose} issuerOrigin={candidateIssuerOrigin}
         reloadDocument={candidateReload} />
     </Suspense>;

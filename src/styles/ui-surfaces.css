@@ -47,6 +47,18 @@
 .auth-entry-intro,
 .auth-method-description { font-size: var(--font-size-body); }
 .auth-provider-note { font-size: var(--font-size-secondary); }
+.auth-details { margin-bottom: 0.75rem; }
+/* Fra i tasti dell'account le voci apribili hanno la stessa misura dei tasti. */
+.auth-details > .disclosure-summary {
+    min-height: 3.25rem;
+    padding: 0.75rem;
+    font-size: var(--font-size-body);
+}
+.auth-details[open] > .disclosure-summary { margin-bottom: 0.75rem; }
+/* Uscita ed eliminazione restano staccate dalle azioni della schermata. */
+.auth-login-card > .auth-logout-action { margin-top: 1.5rem; }
+.auth-guest-action + p { margin-top: 0.75rem; }
+.auth-login-card--signed-out > .auth-details,
 .auth-login-card--signed-out > .auth-registration-adult,
 .auth-login-card--signed-out > .btn {
     margin: 0;

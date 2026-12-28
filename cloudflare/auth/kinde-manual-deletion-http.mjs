@@ -82,14 +82,19 @@ export async function handleKindeManualDeletion(request, env, flow) {
     headers.append('Set-Cookie', '__Host-logbook_csrf=; Path=/; Secure; SameSite=Lax; Max-Age=0');
     headers.append('Set-Cookie', '__Host-logbook_delete_oauth=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
     const status = accepted ? 200 : 202;
-    const message = accepted
-      ? 'Richiesta ricevuta. L’eliminazione dell’account e dei dati è in corso: non serve ripeterla.'
-      : 'Richiesta registrata. L’eliminazione dell’account e dei dati partirà da sola: non serve ripeterla.';
+    // The deletion is only starting: the page never says that it is finished.
+    const title = accepted ? 'Stiamo eliminando il tuo account' : 'Richiesta di eliminazione ricevuta';
+    const paragraphs = [
+      accepted
+        ? 'L’eliminazione dell’account e dei dati del diario salvati online è iniziata. Continua da sola anche se chiudi questa pagina: non serve ripetere la richiesta.'
+        : 'L’eliminazione dell’account e dei dati del diario salvati online partirà da sola, anche se chiudi questa pagina: non serve ripetere la richiesta.',
+      'Più tardi riapri TheLogBook su questo dispositivo, tocca «Stato dell’eliminazione» e poi «Controlla lo stato dell’eliminazione»: quando l’account risulta eliminato, viene cancellata anche la copia del diario rimasta qui.',
+    ];
     if (request.headers.get('accept')?.split(',').some(value => value.split(';', 1)[0].trim() === 'text/html')) {
       headers.set('Content-Type', 'text/html; charset=utf-8');
       headers.set('Content-Security-Policy', AUTH_PAGE_CSP);
-      return new Response(authPage('Eliminazione dell’account', message), { status, headers });
+      return new Response(authPage(title, paragraphs), { status, headers });
     }
-    return new Response(message, { status, headers });
+    return new Response([title + '.', ...paragraphs].join(' '), { status, headers });
   } catch { return unavailable(); }
 }

@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { A, B, REPLACEMENT_CSRF, browserWitness, principal, verified, required, confirmed } from './KindeAccountEntryTestFixture';
 import { KindeAccountEntry } from './KindeAccountEntry';
 // Loaded up front: their first lazy import must not consume a wait.
+import './KindeCandidateAccountDeletionPanel';
 import './KindeCandidateFitnessPanel';
 import './KindeCandidateWithdrawalPanel';
 import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
@@ -31,6 +32,24 @@ describe('Kinde candidate entry: owner, cookie and consent fences', () => {
         candidate.unmount();
         render(<KindeAccountEntry guestArchivePresent candidateMode="preparation" />);
         await screen.findByText(/archivio ospite/);
+    });
+
+    it('shows the documents before the consents, then sign-out and, last, the account deletion', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue(verified);
+        render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled />);
+        await screen.findByRole('button', { name: 'Conferma consenso' });
+        const order = [
+            screen.getByText("Leggi l'informativa sulla privacy"),
+            screen.getByText('Leggi i Termini e Condizioni'),
+            ...screen.getAllByRole('checkbox', { name: /almeno 18|accetto i Termini|dati sanitari/ }),
+            screen.getByRole('button', { name: 'Conferma consenso' }),
+            screen.getByRole('button', { name: 'Esci' }),
+            await screen.findByText('Eliminazione dell’account'),
+        ];
+        expect(order).toHaveLength(8);
+        for (const [index, element] of order.slice(1).entries()) {
+            expect(order[index].compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        }
     });
 
     it('discards consent checked before a replacement cookie even for the same account', async () => {

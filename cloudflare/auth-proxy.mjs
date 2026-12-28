@@ -1,7 +1,7 @@
 import publicFitnessCutover from '../config/public-fitness-cutover.json' with { type: 'json' };
 import { routePublicFitnessFirstPartyApi } from './first-party-api-candidate.mjs';
 import { PUBLIC_D1_ROUTES } from './public-d1-route-list.mjs';
-import { presentDeletionCallbackFailure, presentLoginCallbackFailure } from './auth/kinde-callback-failure.mjs';
+import { presentDeletionCallbackFailure, presentLoginFailure } from './auth/kinde-callback-failure.mjs';
 
 // Only explicitly reviewed paths can reach the appropriate private Worker.
 // No wildcard, asset fallback or /__/auth/* proxy is allowed.
@@ -19,6 +19,13 @@ const KINDE_AUTH_ROUTES = new Set([
   '/api/auth/logout',
 ]);
 const FIRST_PARTY_ROUTES = new Set([...KINDE_AUTH_ROUTES, ...PUBLIC_D1_ROUTES]);
+
+// Opened by the browser itself, not by a fetch: their failure would be shown raw.
+const LOGIN_NAVIGATIONS = new Set([
+  '/api/auth/kinde/start',
+  '/api/auth/kinde/register',
+  '/api/auth/kinde/callback',
+]);
 
 // One mode, chosen by the reviewed source; no browser header or runtime
 // environment flag can select it.
@@ -43,7 +50,7 @@ export function createPublicAuthProxy({ fitnessEnabled = false } = {}) {
         D1_API: env?.D1_API,
         SESSION_RATE_LIMITER: env?.SESSION_RATE_LIMITER,
       }, { enforcePublicSessionLimit: true });
-      if (url.pathname === '/api/auth/kinde/callback') return presentLoginCallbackFailure(request, response);
+      if (LOGIN_NAVIGATIONS.has(url.pathname)) return presentLoginFailure(request, response);
       if (url.pathname === '/api/auth/kinde/deletion/callback') return presentDeletionCallbackFailure(request, response);
       return response;
     },

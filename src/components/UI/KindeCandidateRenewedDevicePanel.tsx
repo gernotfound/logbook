@@ -11,7 +11,7 @@ export function KindeCandidateRenewedDevicePanel({ session }: { session: Session
         <p>Su questo dispositivo possono esserci ancora dati e bozze di prima della revoca. Per aprire il nuovo diario devono essere eliminati e non si potranno recuperare. Il nuovo diario online non viene toccato.</p>
         <label className="auth-registration-adult"><input type="checkbox" checked={confirmed} disabled={session.busy}
             onChange={event => setConfirmed(event.target.checked)} /> Confermo di voler eliminare da questo dispositivo i dati di prima della revoca.</label>
-        <button type="button" className="btn btn-primary" disabled={!confirmed || session.busy}
+        <button type="button" className="btn btn-danger" disabled={!confirmed || session.busy}
             onClick={() => {
                 setFailed(false);
                 setConfirmed(false);

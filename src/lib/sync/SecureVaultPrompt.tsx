@@ -49,7 +49,7 @@ export function SecureVaultPrompt({ retry }: Props) {
         <div role="alertdialog" aria-modal="true" aria-labelledby="device-vault-error"
             aria-describedby="device-vault-guidance" style={{
                 position: 'fixed', inset: 0, zIndex: 2147483647,
-                background: 'var(--bg-color, #10151c)', color: 'var(--text-main, #f3f5f7)',
+                background: 'var(--bg-color)', color: 'var(--text-main)',
                 display: 'grid', placeItems: 'center', padding: 18,
             }}>
             <div className="auth-panel" style={{

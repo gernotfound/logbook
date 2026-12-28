@@ -29,7 +29,7 @@ export function GuestHealthConsentSuspended({ status }: { status: GuestHealthCon
             {status === 'withdrawn' ? (
                 <section aria-label="Cancellazione dei dati locali dopo la revoca">
                     <p>Hai revocato il consenso e il diario è chiuso. Puoi eliminare i dati salvati su questo dispositivo, anche senza rete.</p>
-                    <button type="button" className="btn" disabled={exportingData}
+                    <button type="button" className="btn btn-danger" disabled={exportingData}
                         onClick={() => { void handleDeleteAccount(); }}>Elimina dati di questo dispositivo</button>
                 </section>
             ) : <p role="alert">Non è possibile leggere il consenso salvato su questo dispositivo, quindi il diario resta chiuso. I dati non sono stati cancellati.</p>}

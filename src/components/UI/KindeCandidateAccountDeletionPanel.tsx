@@ -43,7 +43,7 @@ export function KindeCandidateAccountDeletionPanel({ sessionBusy, onStart, onVer
     if (!onStart && !requestedHere) return null;
 
     return (
-        <details>
+        <details className="auth-details">
             <summary className="disclosure-summary">{onStart ? 'Eliminazione dell’account' : 'Stato dell’eliminazione'}</summary>
             {onStart && <>
                 <p>L’account e i dati del diario vengono eliminati e non potrai recuperarli. Prima ti chiederemo di accedere di nuovo.</p>

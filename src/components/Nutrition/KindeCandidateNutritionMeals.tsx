@@ -88,7 +88,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
         {portion.active && !portion.stale && <div>
             <p role="status">{DRAFT_ONLY_HERE}</p>
             {!portion.item && <button type="button" className="btn" onClick={portion.resume}>Riprendi bozza porzione</button>}
-            <button type="button" className="btn" onClick={() => { void portion.discard(); }}>Elimina bozza porzione</button>
+            <button type="button" className="btn btn-danger" onClick={() => { void portion.discard(); }}>Elimina bozza porzione</button>
         </div>}
     </>;
     const foodStatus = (tab === 'meals' || tab === 'archive') && <>
@@ -96,7 +96,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
         {customFood.active && !customFood.stale && <div>
             <p role="status">{DRAFT_ONLY_HERE}</p>
             {!customFood.visibleIn(tab) && <button type="button" className="btn" onClick={() => customFood.start(tab)}>Riprendi bozza alimento</button>}
-            <button type="button" className="btn" onClick={() => { void customFood.discard(); }}>Elimina bozza locale</button>
+            <button type="button" className="btn btn-danger" onClick={() => { void customFood.discard(); }}>Elimina bozza locale</button>
         </div>}
     </>;
     return (
@@ -125,13 +125,13 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
                     {supplementDraft.form && !supplementDraft.staleForm && <div>
                         <p role="status">{DRAFT_ONLY_HERE}</p>
                         {!supplementDraft.formVisible && <button type="button" className="btn" onClick={() => supplementDraft.editor.openForm()}>Riprendi bozza integratore</button>}
-                        <button type="button" className="btn" onClick={() => { void supplementDraft.discardForm(); }}>Elimina bozza integratore</button>
+                        <button type="button" className="btn btn-danger" onClick={() => { void supplementDraft.discardForm(); }}>Elimina bozza integratore</button>
                     </div>}
                     {supplementDraft.entries.filter(entry => !entry.stale).map(entry => (
                         <div key={entry.id}>
                             <p role="status">{entry.basis.name} · {entry.date}: {entry.amount || 'quantità incompleta'} {entry.basis.unit} — quantità non registrata</p>
                             {entry.date !== date && <button type="button" className="btn" onClick={() => selectDate(entry.date)}>Apri giornata</button>}
-                            <button type="button" className="btn" onClick={() => { void supplementDraft.discardIntake(entry.id); }}>Elimina bozza quantità</button>
+                            <button type="button" className="btn btn-danger" onClick={() => { void supplementDraft.discardIntake(entry.id); }}>Elimina bozza quantità</button>
                         </div>
                     ))}
                     <NutritionSupplementsForm editor={{ ...supplementEditor, ...supplementDraft.editor }}

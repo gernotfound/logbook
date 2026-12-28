@@ -74,6 +74,7 @@ select,
 }
 
 a { color: var(--primary-color); }
+code { font: inherit; }
 svg { flex-shrink: 0; }
 
 h1,
