@@ -69,7 +69,7 @@ test('ordinary login and registration use native same-origin Kinde POST navigati
       body: 'Synthetic form target: no provider request',
     }));
     if (mode === 'register') {
-      await page.getByRole('button', { name: 'Registrati', exact: true }).click();
+      await page.getByRole('button', { name: 'Crea un account', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Crea account' })).toBeDisabled();
       await page.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
     }

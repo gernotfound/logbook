@@ -25,7 +25,7 @@ describe('public Kinde identity-only entry boundary', () => {
         const login = await screen.findByRole('button', { name: 'Accedi al tuo account' });
         expect(login.hasAttribute('disabled')).toBe(false);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Registrati', pressed: false }));
+        fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
         const checkbox = screen.getByRole('checkbox', { name: 'Dichiaro di avere almeno 18 anni.' });
         const register = screen.getByRole('button', { name: 'Crea account' });
         expect(screen.getByRole('main').textContent).not.toMatch(/Kinde/i);
@@ -36,8 +36,8 @@ describe('public Kinde identity-only entry boundary', () => {
 
         fireEvent.click(checkbox);
         expect(register.hasAttribute('disabled')).toBe(false);
-        fireEvent.click(screen.getByRole('button', { name: 'Accedi', pressed: false }));
-        fireEvent.click(screen.getByRole('button', { name: 'Registrati', pressed: false }));
+        fireEvent.click(screen.getByRole('button', { name: 'Torna indietro' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Crea un account' }));
         expect(screen.getByRole('checkbox', { name: 'Dichiaro di avere almeno 18 anni.' })).toHaveProperty('checked', false);
         expect(screen.getByRole('button', { name: 'Crea account' }).hasAttribute('disabled')).toBe(true);
         expect(submitKindeHostedSignIn).not.toHaveBeenCalled();

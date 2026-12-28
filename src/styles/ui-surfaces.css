@@ -47,7 +47,6 @@
 .auth-entry-intro,
 .auth-method-description { font-size: var(--font-size-body); }
 .auth-provider-note { font-size: var(--font-size-secondary); }
-.auth-login-card--signed-out > .auth-mode-switch,
 .auth-login-card--signed-out > .auth-registration-adult,
 .auth-login-card--signed-out > .btn {
     margin: 0;
