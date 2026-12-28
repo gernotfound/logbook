@@ -77,7 +77,7 @@ export function KindeCandidateHome({ realm, onNavigate, onOpenSettings, isActive
             await realm.submit({ type: 'active-pains.set', pains });
             // The realm owns receipts and recovery; never repeat a pending intent here.
         } catch {
-            if (witness.isCurrent()) await showAlert('Impossibile salvare i dolori. Verifica l’archivio account.');
+            if (witness.isCurrent()) await showAlert('Il salvataggio dei dolori non è confermato. Controlla i valori e riprova.');
         } finally { submittingPain.current = false; }
     };
 

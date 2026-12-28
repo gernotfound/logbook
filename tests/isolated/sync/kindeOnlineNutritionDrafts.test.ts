@@ -89,7 +89,7 @@ describe('online account: supplements, meals and foods', () => {
             const next = await openKindeOnlineFitnessRealm(options);
             try {
                 const restored = await next.openSupplementDraft();
-                await expect(next.saveSupplementDraft(restored)).rejects.toThrow('Integratore cambiato');
+                await expect(next.saveSupplementDraft(restored)).rejects.toThrow('L’integratore è cambiato');
                 expect(restored.initial).toMatchObject({ form: null, intakes: [] });
                 expect(localStorage.getItem(key)).toBeNull();
                 expect(f.count('online_sync_receipts', uid)).toBe(2);
@@ -98,7 +98,7 @@ describe('online account: supplements, meals and foods', () => {
                 expect(await next.saveSupplementDraft(restored)).toMatchObject({ outcome: { kind: 'cloud-acknowledged' } });
                 const dose = await next.openSupplementDraft();
                 await expect(next.saveSupplementIntakeDraft(dose, { kind: 'supplement-intake', date, supplementId: supplement.id }))
-                    .rejects.toThrow('Integratore cambiato');
+                    .rejects.toThrow('L’integratore è cambiato');
                 const latest = dose.writeIntake(date, supplement.id, '9').intakes[0];
                 expect(latest.id).not.toBe(prior.id);
                 expect(latest.basis.unit).toBe('mg');
@@ -221,7 +221,7 @@ describe('online account: supplements, meals and foods', () => {
             const records = draft.writeIntake(otherDate, supplement.id, '');
             const slot = protectedDeviceKey('draft_supplements', owner);
             const bytes = localStorage.getItem(slot);
-            expect(() => draft.discardIntake(original)).toThrow('Bozza cambiata');
+            expect(() => draft.discardIntake(original)).toThrow('La bozza è cambiata nel frattempo');
             expect(localStorage.getItem(slot)).toBe(bytes);
             interrupt = true;
             expect(await realm.saveSupplementIntakeDraft(draft, { kind: 'supplement-intake', date, supplementId: supplement.id }))
@@ -283,7 +283,7 @@ describe('online account: supplements, meals and foods', () => {
             const raw = localStorage.getItem(slot);
             expect(raw).toMatch(/^tlb-sealed:v1:/);
             expect(raw).not.toContain('Pasto sintetico');
-            expect(() => draft.start(date, other.id)).toThrow('Riprendi la bozza');
+            expect(() => draft.start(date, other.id)).toThrow('Hai già un pasto in modifica');
             expect(localStorage.getItem(slot)).toBe(raw);
             first.close();
             expect(() => draft.write({ quantity: 300, meal: 'Cena' })).toThrow();
@@ -543,7 +543,7 @@ describe('online account: supplements, meals and foods', () => {
             draft.write({ ...started.values, name: 'Bozza locale' });
             const slot = protectedDeviceKey('draft_custom_food', owner);
             const raw = localStorage.getItem(slot);
-            expect(() => draft.start('archive', other.id)).toThrow('Riprendi la bozza');
+            expect(() => draft.start('archive', other.id)).toThrow('Hai già un alimento in modifica');
             expect(localStorage.getItem(slot)).toBe(raw);
             first.close();
             expect(await submitKindeOnlineDomainIntent({ ...options, expectedBase: await editBase(f, 2),

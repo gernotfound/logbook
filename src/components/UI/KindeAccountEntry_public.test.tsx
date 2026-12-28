@@ -95,7 +95,7 @@ describe('public Kinde identity-only entry boundary', () => {
     it('does not let an old logout button revoke a replacement session', async () => {
         vi.mocked(readKindeCandidateIdentity).mockResolvedValue(verified);
         render(<KindeAccountEntry identityOnly />);
-        const logout = await screen.findByRole('button', { name: 'Termina sessione TheLogBook' });
+        const logout = await screen.findByRole('button', { name: 'Esci' });
         browserWitness.csrf = REPLACEMENT_CSRF;
         fireEvent.click(logout);
         await screen.findByRole('button', { name: 'Riprova la verifica' });
@@ -114,7 +114,7 @@ describe('public Kinde identity-only entry boundary', () => {
         });
         render(<KindeAccountEntry identityOnly />);
         await screen.findByText(/Sessione Kinde verificata/);
-        fireEvent.click(screen.getByRole('button', { name: 'Termina sessione TheLogBook' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Esci' }));
         await waitFor(() => expect(revokeKindeCandidateSession).toHaveBeenCalledTimes(1));
         await act(async () => { await Promise.resolve(); });
         expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1);
@@ -255,7 +255,7 @@ describe('public Kinde identity-only entry boundary', () => {
         render(<KindeAccountEntry identityOnly />);
         await screen.findByText(/Sessione Kinde verificata/);
         await act(async () => { window.dispatchEvent(new Event('online')); });
-        await screen.findByRole('button', { name: 'Avvia un nuovo accesso con Kinde' });
+        await screen.findByRole('button', { name: 'Accedi di nuovo' });
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
         expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
     });
@@ -268,7 +268,7 @@ describe('public Kinde identity-only entry boundary', () => {
         expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
         expect(screen.queryByRole('button', { name: 'Conferma consenso' })).toBeNull();
         expect(screen.queryByRole('checkbox')).toBeNull();
-        expect(screen.getByRole('button', { name: 'Termina sessione TheLogBook' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Esci' })).toBeTruthy();
     });
 
     it('allows explicit local guest only when the identity read proves signed-out', async () => {
@@ -303,7 +303,7 @@ describe('public Kinde identity-only entry boundary', () => {
         fireEvent.click(guest);
         await waitFor(() => expect(onLocalGuest).toHaveBeenCalledTimes(1));
         expect(submitKindeHostedSignIn).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole('button', { name: 'Avvia un nuovo accesso con Kinde' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Accedi di nuovo' }));
         expect(submitKindeHostedSignIn).toHaveBeenCalledTimes(1);
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
         expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
@@ -332,9 +332,9 @@ describe('public Kinde identity-only entry boundary', () => {
         });
         const onLocalGuest = vi.fn(async () => {});
         render(<KindeAccountEntry identityOnly onLocalGuest={onLocalGuest} />);
-        await screen.findByText(/Verifica il tuo indirizzo email/);
+        await screen.findByText(/Il tuo indirizzo email non è ancora verificato/);
         expect(screen.queryByRole('button', { name: /Continua senza account/ })).toBeNull();
         expect(onLocalGuest).not.toHaveBeenCalled();
-        expect(screen.queryByRole('button', { name: 'Avvia un nuovo accesso con Kinde' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Accedi di nuovo' })).toBeNull();
     });
 });

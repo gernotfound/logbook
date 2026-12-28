@@ -67,7 +67,7 @@ describe('Kinde account CSV portability', () => {
         }
         expect(await created[0].text()).toContain('"\'=unsafe"');
         expect(screen.getByText(/non sono cifrati/)).toBeDefined();
-        expect(screen.getByText(/non può confermare che sia stato salvato/)).toBeDefined();
+        expect(screen.getByText(/non ancora scaricati/)).toBeDefined();
     });
 
     it('rejects downloads after the session fence changes and disposes every URL', () => {

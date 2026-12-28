@@ -10,6 +10,7 @@ import { LocalCiphertextError } from '../lib/sync/secureArchiveCipher';
 import { LocalPurgePendingError } from '../lib/sync/localPurgeFence';
 import { LocalVaultLockedError, readVaultControl } from '../lib/sync/secureArchiveSession';
 import { requireHealthConsentWritable } from '../lib/healthConsent';
+import { DEVICE_DRAFT_FAILED, DEVICE_DRAFT_VOLATILE } from '../lib/userMessage';
 
 const EMPTY_IMAGE: DatedDraftImage = { values: null, raw: null };
 
@@ -36,11 +37,12 @@ function mergeDraft<T extends Record<string, string>>(source: T, stored: Record<
 }
 
 function blockPersistence(error: Error) {
+    console.error('Bozza sul dispositivo non leggibile o non salvata:', error);
     useAppStore.setState({
         localPersistenceBlocked: true,
         syncHealth: 'failed',
         syncPresentation: 'normal',
-        saveError: error.message,
+        saveError: DEVICE_DRAFT_FAILED,
     });
 }
 
@@ -115,7 +117,7 @@ export function useDatedDraft<T extends Record<string, string>>(kind: string, da
             draft.observedRaw = writeDatedDraft(draft.name, draft.session.owner, draft.values);
             draft.dirty = false;
         } catch (error) {
-            useAppStore.getState().setSaveError('Bozza conservata solo in memoria: archivio del dispositivo non disponibile.');
+            useAppStore.getState().setSaveError(DEVICE_DRAFT_VOLATILE);
             throw error;
         }
     };
@@ -151,7 +153,7 @@ export function useDatedDraft<T extends Record<string, string>>(kind: string, da
                 writeDatedDraft(name, session!.owner, null);
             }
         } catch (error) {
-            useAppStore.getState().setSaveError('Dati salvati; impossibile pulire la copia locale di recupero.');
+            useAppStore.getState().setSaveError('Dati salvati. È rimasta anche la vecchia bozza: se la ritrovi aperta, controlla i valori prima di salvare di nuovo.');
             throw error;
         }
         current.current = { ...draft, values: source, dirty: false, observedRaw: null };

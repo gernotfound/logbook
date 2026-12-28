@@ -274,7 +274,7 @@ describe('JSON Export/Import Logic', () => {
             queueMicrotask(() => this.dispatchEvent(new Event('abort')));
         });
         try {
-            await expect(Exporter.importShareJson(file, save)).rejects.toThrow('Lettura del file annullata.');
+            await expect(Exporter.importShareJson(file, save)).rejects.toThrow('La lettura del file è stata interrotta. I tuoi dati non sono cambiati. Sceglilo di nuovo.');
             expect(save).not.toHaveBeenCalled();
         } finally {
             reader.mockRestore();

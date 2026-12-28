@@ -7,6 +7,7 @@ import { createDefaultNutritionPlanning } from '../../../src/lib/nutritionDefaul
 import { readLocal } from '../../../src/lib/sync/localRepository';
 import { evaluateGuestJournal } from '../../../src/lib/sync/guestJournalStatus';
 import { idbStore } from '../../setup';
+import { UNEXPECTED_FAILURE } from '../../../src/lib/userMessage';
 
 describe('Zustand saveUserData Error Rejection & Debouncing Suite', () => {
     const mockUserData1: UserData = {
@@ -80,7 +81,7 @@ describe('Zustand saveUserData Error Rejection & Debouncing Suite', () => {
 
             expect(saveSpy).toHaveBeenCalledTimes(1);
             expect(useAppStore.getState().syncHealth).toBe('failed');
-            expect(useAppStore.getState().saveError).toBe(networkError.message);
+            expect(useAppStore.getState().saveError).toBe(UNEXPECTED_FAILURE);
             expect(useAppStore.getState().syncing).toBe(false);
             // A failed outcome must not be mistaken for a failed local commit.
             expect((await readLocal('guest'))?.data.profile?.height).toBe('175');
@@ -101,7 +102,7 @@ describe('Zustand saveUserData Error Rejection & Debouncing Suite', () => {
 
             expect(saveSpy).toHaveBeenCalledTimes(1);
             expect(useAppStore.getState().syncHealth).toBe('failed');
-            expect(useAppStore.getState().saveError).toBe(unexpectedError.message);
+            expect(useAppStore.getState().saveError).toBe(UNEXPECTED_FAILURE);
             expect(useAppStore.getState().syncing).toBe(false);
             expect((await readLocal('guest'))?.data.profile?.height).toBe('175');
         });
@@ -181,7 +182,7 @@ describe('Zustand saveUserData Error Rejection & Debouncing Suite', () => {
             const a1 = expect(p1).rejects.toThrow('First fail');
             await vi.advanceTimersByTimeAsync(1100);
             await a1;
-            expect(useAppStore.getState().saveError).toBe('First fail');
+            expect(useAppStore.getState().saveError).toBe(UNEXPECTED_FAILURE);
 
             // Second save succeeds
             saveSpy.mockResolvedValueOnce({ ok: true, status: 'synced' });
@@ -211,7 +212,7 @@ describe('Zustand saveUserData Error Rejection & Debouncing Suite', () => {
                 const calls = Promise.allSettled([mockUserData2, mockUserData3].map(data => useAppStore.getState().saveUserData(data)));
                 await vi.advanceTimersByTimeAsync(1100);
                 expect(await calls).toEqual([{ status: 'rejected', reason: refused }, { status: 'rejected', reason: refused }]);
-                expect(useAppStore.getState()).toMatchObject({ saveError: refused.message, syncHealth: 'failed', syncing: false });
+                expect(useAppStore.getState()).toMatchObject({ saveError: UNEXPECTED_FAILURE, syncHealth: 'failed', syncing: false });
             } finally {
                 delete idbStore[key];
                 idbStore[key] = previous;

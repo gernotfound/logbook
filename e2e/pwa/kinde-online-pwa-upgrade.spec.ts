@@ -79,7 +79,7 @@ test('real P4 PWA update preserves unsaved editor ciphertext and blocks an unver
             if (!foodKey || !sealed[foodKey]) throw new Error('Missing food draft witness');
             await first.evaluate(key => localStorage.removeItem(key), foodKey);
             await first.getByRole('button', { name: 'Aggiorna applicazione', exact: true }).click();
-            await expect(first.locator('.reload-prompt-toast p[role="alert"]')).toContainText('Impossibile salvare tutte le bozze');
+            await expect(first.locator('.reload-prompt-toast p[role="alert"]')).toContainText('le ultime modifiche non sono salvate');
             expect(await release(first)).toContain(pwa.previousVersion + ' ');
             expect(await first.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.waiting?.state)).toBe('installed');
             expect(await first.evaluate(key => localStorage.getItem(key), foodKey)).toBeNull();
@@ -104,7 +104,7 @@ test('real P4 PWA update preserves unsaved editor ciphertext and blocks an unver
                 };
             }, ownerKey);
             await first.getByRole('button', { name: 'Riprova aggiornamento', exact: true }).click();
-            await expect(first.locator('.reload-prompt-toast p[role="alert"]')).toContainText('Synthetic P4 IndexedDB read failure');
+            await expect(first.locator('.reload-prompt-toast p[role="alert"]')).toContainText('L’aggiornamento non è riuscito');
             expect(await first.evaluate(() => (window as Window & { p4ArchiveReadFailures?: number }).p4ArchiveReadFailures)).toBeGreaterThan(0);
             expect(await release(first)).toContain(pwa.previousVersion + ' ');
             expect(await drafts(first)).toEqual(sealed);

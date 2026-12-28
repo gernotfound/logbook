@@ -626,7 +626,7 @@ describe('guest→Kinde escrow: local preparation, cutover and recovery (candida
         await stageGuestMarker();
         const originalGuest = await get(guestKey);
         localStorage.removeItem('logbook:v2:guest:kinde-transfer-intent');
-        await expect(assertNoOrphanedGuestKindeHandoff()).rejects.toThrow('Trasferimento ospite in corso');
+        await expect(assertNoOrphanedGuestKindeHandoff()).rejects.toThrow('stai creando un account');
         expect(await get(guestKey)).toBe(originalGuest);
         expect((await readLocal('guest'))?.guestKindeHandoff?.sourceDigest).toMatch(/^[a-f0-9]{64}$/);
         expect(localStorage.getItem('logbook_is_guest')).toBe('true');
@@ -639,7 +639,7 @@ describe('guest→Kinde escrow: local preparation, cutover and recovery (candida
         lockAllVaults();
         localStorage.setItem('logbook_is_guest', 'false');
         invalidateSession();
-        await expect(assertNoOrphanedGuestKindeHandoff()).rejects.toThrow('Trasferimento ospite in corso');
+        await expect(assertNoOrphanedGuestKindeHandoff()).rejects.toThrow('stai creando un account');
         expect(await get(guestKey)).toBe(originalGuest);
         expect(localStorage.getItem(GUEST_SESSION_KEY)).toBe(generation);
     });

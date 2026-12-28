@@ -83,7 +83,7 @@ export function useActivityTracking() {
             if (!isCurrentSession(session)) return false;
             return stepsDraft.clear(submitted);
         } catch {
-            if (isCurrentSession(session)) await showAlert('Errore durante il salvataggio dei passi.');
+            if (isCurrentSession(session)) await showAlert('Passi non salvati. Riprova prima di chiudere.');
             return false;
         } finally {
             savingSteps.current = false;
@@ -99,7 +99,7 @@ export function useActivityTracking() {
             try { stepsDraft.clear(); } catch { /* Il dato business è già stato salvato. */ }
             return true;
         } catch {
-            if (isCurrentSession(session)) await showAlert('Errore durante la rimozione dei passi.');
+            if (isCurrentSession(session)) await showAlert('Passi non eliminati. Riprova.');
             return false;
         }
     };
@@ -126,7 +126,7 @@ export function useActivityTracking() {
         }
         const existing = editingCardio;
         if (editingCardioId && !isCreatingCardio && !existing) {
-            await showAlert('La sessione cardio da modificare non è più disponibile per questo giorno.');
+            await showAlert('Questa sessione cardio non c’è più: potrebbe essere stata eliminata da un’altra scheda.');
             return false;
         }
         // Identity belongs to the operation boundary, never to validation.
@@ -147,7 +147,7 @@ export function useActivityTracking() {
             if (cleared) setEditingCardioId(null);
             return cleared;
         } catch {
-            if (isCurrentSession(session)) await showAlert('Errore durante il salvataggio della sessione cardio.');
+            if (isCurrentSession(session)) await showAlert('Cardio non salvato. Riprova prima di chiudere.');
             return false;
         } finally {
             savingCardio.current = false;
@@ -163,7 +163,7 @@ export function useActivityTracking() {
             if (editingCardioId === id) setEditingCardioId(null);
             return true;
         } catch {
-            if (isCurrentSession(session)) await showAlert('Errore durante l’eliminazione della sessione cardio.');
+            if (isCurrentSession(session)) await showAlert('Cardio non eliminato. Riprova.');
             return false;
         }
     };

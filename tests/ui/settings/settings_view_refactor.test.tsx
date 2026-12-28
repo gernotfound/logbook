@@ -54,10 +54,10 @@ describe('SettingsView hierarchical navigation', () => {
         fireEvent.click(screen.getByRole('button', { name: /^Privacy/i }));
         fireEvent.click(screen.getByRole('button', { name: /Revoca il consenso per i dati salute/ }));
         const section = screen.getByRole('region', { name: 'Conferma revoca del consenso' });
-        expect(section.textContent).toMatch(/cancellazione dei dati e delle chiavi dell’ospite/i);
-        expect(section.textContent).toMatch(/Non esiste un account cloud da eliminare/i);
-        expect(section.textContent).toMatch(/esportazione è facoltativa/i);
-        expect(section.textContent).toMatch(/informazioni sulla salute in chiaro/i);
+        expect(section.textContent).toMatch(/viene eliminato da questo dispositivo/i);
+        expect(section.textContent).toMatch(/Non esiste una copia online: non potrai recuperarlo/i);
+        expect(section.textContent).toMatch(/Non è obbligatorio/i);
+        expect(section.textContent).toMatch(/può leggere i tuoi dati sulla salute/i);
         expect(screen.getByRole('button', { name: 'Esporta prima i miei dati' })).toBeDefined();
         expect(screen.getByRole('button', { name: 'Revoca il consenso e cancella i dati' })).toBeDefined();
         fireEvent.click(screen.getByRole('button', { name: 'Annulla' }));
@@ -90,7 +90,7 @@ describe('SettingsView hierarchical navigation', () => {
         expect(screen.getByRole('heading', { name: 'Applicazione' })).toBeDefined();
         expect(screen.queryByRole('radio')).toBeNull();
         expect(screen.getByRole('button', { name: /Cerca aggiornamenti/i })).toBeDefined();
-        expect(screen.getByText(/Diagnostica archiviazione/i)).toBeDefined();
+        expect(screen.getByText(/Memoria del dispositivo/i)).toBeDefined();
         expect(screen.getByText(/Versione .* build/i)).toBeDefined();
     });
 

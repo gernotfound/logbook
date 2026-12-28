@@ -29,7 +29,7 @@ export function KindeInitialConsentForm({
             {legalUpdate ? <>
                 <h2>Privacy e Termini sono cambiati</h2>
                 <p>Leggi i nuovi testi e conferma per continuare. Il diario e tutti i tuoi dati restano come sono.</p>
-            </> : <p>Prima di utilizzare le funzioni fitness, conferma separatamente i seguenti requisiti.</p>}
+            </> : <p>Per aprire il diario, leggi e conferma ciascuna di queste voci.</p>}
             <label className="auth-registration-adult"><input type="checkbox" checked={over18} disabled={busy}
                 onChange={event => setOver18(event.target.checked)} /> Confermo di avere almeno 18 anni.</label>
             <label className="auth-registration-adult"><input type="checkbox" checked={terms} disabled={busy}

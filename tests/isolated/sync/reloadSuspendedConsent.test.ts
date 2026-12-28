@@ -28,7 +28,7 @@ describe('suspended guest consent reload preserves unverified RAM', () => {
         await expect(reloadSuspendedConsent()).resolves.toBeUndefined();
         expect(boundary.reload).toHaveBeenCalledTimes(1);
         expect(boundary.confirm).toHaveBeenCalledOnce();
-        expect(boundary.confirm.mock.calls[0]?.[0]).toContain('potrebbero andare persi');
+        expect(boundary.confirm.mock.calls[0]?.[0]).toContain('potrebbero andare perse');
     });
 
     it('passes the unsafe-memory override only after explicit positive confirmation', async () => {

@@ -202,7 +202,7 @@ describe('PWA update activation and navigation', () => {
     const witness = vi.spyOn(pwaRelease, 'workerMatchesRelease');
     try {
       witness.mockResolvedValue(false);
-      await expect(applyPWAUpdate(container, reload, 1000, { expectedRelease })).rejects.toThrow('non è ancora installata');
+      await expect(applyPWAUpdate(container, reload, 1000, { expectedRelease })).rejects.toThrow('non è ancora stata scaricata');
       expect(reload).not.toHaveBeenCalled();
       witness.mockResolvedValueOnce(true);
       await applyPWAUpdate(container, reload, 1000, { expectedRelease });
@@ -347,7 +347,7 @@ describe('PWA update activation and navigation', () => {
       const reload = vi.fn();
       await expect(applyPWAUpdate(fakeContainer(registration as unknown as ServiceWorkerRegistration), reload, 1000, {
         expectedRelease: { version: '9.99.0', sha: 'b'.repeat(40) },
-      })).rejects.toThrow('non è ancora installata');
+      })).rejects.toThrow('non è ancora stata scaricata');
       expect(stale.postMessage).not.toHaveBeenCalled();
       expect(reload).not.toHaveBeenCalled();
       expect(registration.update).toHaveBeenCalledOnce();
@@ -375,7 +375,7 @@ describe('PWA update activation and navigation', () => {
         expect(assertInstalled).toBeTypeOf('function');
         assertInstalled?.();
         reload();
-      }, 1000, { expectedRelease })).rejects.toThrow('non è ancora installata');
+      }, 1000, { expectedRelease })).rejects.toThrow('non è ancora stata scaricata');
       expect(reload).toHaveBeenCalledOnce();
     } finally {
       witness.mockRestore();
@@ -438,7 +438,7 @@ describe('PWA update activation and navigation', () => {
     const online = Object.getOwnPropertyDescriptor(navigator, 'onLine');
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
     try {
-      await expect(applyPWAUpdate(container, reload)).rejects.toThrow('Sei offline');
+      await expect(applyPWAUpdate(container, reload)).rejects.toThrow('serve la connessione');
       expect(reload).not.toHaveBeenCalled();
     } finally {
       if (online) Object.defineProperty(navigator, 'onLine', online);
@@ -456,13 +456,13 @@ describe('PWA update activation and navigation', () => {
 
       const missingReload = vi.fn();
       await expect(applyPWAUpdate(container, missingReload))
-        .rejects.toThrow('Sei offline');
+        .rejects.toThrow('serve la connessione');
       expect(getRegistration).toHaveBeenCalledOnce();
       expect(missingReload).not.toHaveBeenCalled();
 
       const unsupportedReload = vi.fn();
       await expect(applyPWAUpdate(undefined, unsupportedReload))
-        .rejects.toThrow('Sei offline');
+        .rejects.toThrow('serve la connessione');
       expect(unsupportedReload).not.toHaveBeenCalled();
     } finally {
       if (online) Object.defineProperty(navigator, 'onLine', online);

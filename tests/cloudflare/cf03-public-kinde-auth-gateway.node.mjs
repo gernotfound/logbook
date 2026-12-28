@@ -306,7 +306,7 @@ void test('browser callback failures are standalone non-cacheable HTML and never
   }
   const html = await response.text();
   assert.match(html, /Accesso non completato/);
-  assert.match(html, /Codice diagnostico: token-timeout/);
+  assert.match(html, /Codice da comunicare se chiedi assistenza: token-timeout/);
   assert.match(html, /href="\/"[^>]*>Torna a TheLogBook/);
   assert.doesNotMatch(html, /private-code|private-state|private-provider-message|<script|<form/);
   assert.equal(requests.length, 1);
@@ -319,7 +319,7 @@ void test('browser callback handles a binding failure and excludes invalid diagn
   const request = get(paths[2], { 'Sec-Fetch-Mode': 'navigate' });
   const invalidPhase = await frontend.fetch(request, env);
   assert.equal(invalidPhase.status, 503);
-  assert.doesNotMatch(await invalidPhase.text(), /private|Codice diagnostico/);
+  assert.doesNotMatch(await invalidPhase.text(), /private|Codice da comunicare/);
   const missing = await frontend.fetch(request, { ...env, KINDE_HTTP: undefined });
   assert.equal(missing.status, 503);
   assert.match(await missing.text(), /Torna a TheLogBook/);
@@ -327,7 +327,7 @@ void test('browser callback handles a binding failure and excludes invalid diagn
     status: 429, headers: { 'Cache-Control': 'no-store' },
   })).env);
   assert.equal(limited.status, 429);
-  assert.match(await limited.text(), /troppi tentativi/);
+  assert.match(await limited.text(), /Troppi tentativi/);
 });
 
 void test('OAuth publication is gated by complete private Worker readback before edge deployment', () => {

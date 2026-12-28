@@ -9,6 +9,7 @@ import { readWorkoutRecoveryDraftImage, writeWorkoutRecoveryDraft } from '../lib
 import { captureSession, isCurrentSession } from '../lib/sync/session';
 import type { Exercise, WorkoutRoutine } from '../types';
 import { useRoutineExerciseEditor } from './trainingRoutines/useRoutineExerciseEditor';
+import { DEVICE_DRAFT_FAILED } from '../lib/userMessage';
 
 const EMPTY_ROUTINES: WorkoutRoutine[] = [];
 const EMPTY_LIBRARY: Exercise[] = [];
@@ -21,7 +22,7 @@ function blockRoutineDraft(error: unknown, session: ReturnType<typeof captureSes
         localPersistenceBlocked: true,
         syncHealth: 'failed',
         syncPresentation: 'normal',
-        saveError: 'Bozza scheda non verificabile o non salvata: originale conservato. Riapri TheLogBook per verificare il recupero.',
+        saveError: DEVICE_DRAFT_FAILED,
     });
 }
 
@@ -100,7 +101,7 @@ export function useTrainingRoutines() {
             await dispatchDurableOperation(dispatchDomainOperation, operation);
         } catch (err) {
             console.error(err);
-            if (isCurrentSession(draftSession)) await showAlert('Errore durante la duplicazione della scheda.');
+            if (isCurrentSession(draftSession)) await showAlert('Scheda non duplicata. Riprova.');
         }
     };
 
@@ -129,7 +130,7 @@ export function useTrainingRoutines() {
         try {
             assertCurrentDraft();
         } catch {
-            await showAlert("Errore durante il salvataggio della scheda.");
+            await showAlert('Scheda non salvata. Riprova prima di chiudere.');
             return false;
         }
 
@@ -148,7 +149,7 @@ export function useTrainingRoutines() {
 
             if (!isCurrentSession(draftSession)) return false;
             if (draftRaw.current !== submittedDraftRaw) {
-                await showAlert('Una versione della scheda è stata salvata, ma ci sono modifiche successive ancora da salvare.');
+                await showAlert('La scheda è stata salvata senza le ultime modifiche. Salva di nuovo per tenerle.');
                 return false;
             }
             const cleared = clearRoutineDraft();
@@ -157,13 +158,13 @@ export function useTrainingRoutines() {
             setRoutineExercises([]);
             setEditingRoutineId(null);
             if (!cleared) {
-                await showAlert('Scheda salvata, ma la bozza cifrata non è stata ripulita. Verifica il recupero locale.');
+                await showAlert('Scheda salvata. È rimasta anche la vecchia bozza: se la ritrovi aperta, controlla i valori prima di salvare di nuovo.');
             }
             return true;
         } catch {
             // A rejected business commit does not mean the encrypted recovery draft failed.
             // Preserve it for retry without fencing unrelated local persistence.
-            if (isCurrentSession(draftSession)) await showAlert("Errore durante il salvataggio della scheda.");
+            if (isCurrentSession(draftSession)) await showAlert('Scheda non salvata. Riprova prima di chiudere.');
             return false;
         }
     };
@@ -179,7 +180,7 @@ export function useTrainingRoutines() {
             if (!isCurrentSession(draftSession)) return;
             if (editingRoutineId === id) handleCancelEdit();
         } catch {
-            if (isCurrentSession(draftSession)) await showAlert("Errore durante l'eliminazione della scheda.");
+            if (isCurrentSession(draftSession)) await showAlert('Scheda non eliminata. Riprova.');
         }
     };
 

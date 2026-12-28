@@ -92,7 +92,7 @@ describe('shared Kinde session → candidate account entry', () => {
         await waitFor(() => expect(readKindeCandidateIdentity).toHaveBeenCalledTimes(1));
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
         expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
-        expect(screen.queryByText('Cancellazione account')).toBeNull();
+        expect(screen.queryByText('Eliminazione dell’account')).toBeNull();
         expect(screen.queryByTestId('verified-fitness-realm-entry')).toBeNull();
     });
 
@@ -126,11 +126,11 @@ describe('shared Kinde session → candidate account entry', () => {
                 uid: 'k_' + 'A'.repeat(43), receiptBinding: 'ab12'.repeat(16),
             }));
             renderAccount();
-            fireEvent.click(await screen.findByText('Stato della cancellazione', { exact: true }));
+            fireEvent.click(await screen.findByText('Stato dell’eliminazione', { exact: true }));
             expect(send).not.toHaveBeenCalled();
-            expect(screen.queryByRole('button', { name: /Conferma la tua identità per cancellare/ })).toBeNull();
-            fireEvent.click(screen.getByRole('button', { name: 'Verifica la ricevuta di cancellazione' }));
-            await screen.findByText(/La cancellazione dell’account è in corso/);
+            expect(screen.queryByRole('button', { name: /Accedi di nuovo ed elimina/ })).toBeNull();
+            fireEvent.click(screen.getByRole('button', { name: 'Controlla lo stato dell’eliminazione' }));
+            await screen.findByText(/L’eliminazione dell’account è in corso/);
             expect(send).toHaveBeenCalledOnce();
             expect(send).toHaveBeenCalledWith('/api/auth/kinde/deletion/status', expect.objectContaining({ method: 'GET' }));
         } finally {

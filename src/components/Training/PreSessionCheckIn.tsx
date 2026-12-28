@@ -7,6 +7,7 @@ import { readWorkoutRecoveryDraftImage, writeWorkoutRecoveryDraft } from '../../
 import { requiredUpdateRecoveryRegistry } from '../../lib/sync/requiredUpdateRecovery';
 import { draftRegistry } from '../../lib/utils/draftRegistry';
 import type { WorkoutReadiness } from '../../types';
+import { DEVICE_DRAFT_FAILED } from '../../lib/userMessage';
 
 interface PreSessionCheckInProps {
     workoutId: string;
@@ -68,7 +69,7 @@ function blockReadinessPersistence(error: unknown, original?: ReturnType<typeof 
         localPersistenceBlocked: true,
         syncHealth: 'failed',
         syncPresentation: 'normal',
-        saveError: 'Bozza del check-in non salvata sul dispositivo. Le modifiche sono bloccate finché lo storage non torna disponibile.',
+        saveError: DEVICE_DRAFT_FAILED,
     });
 }
 
@@ -188,7 +189,7 @@ export default function PreSessionCheckIn({ workoutId, routineName, date, onStar
                     // must not turn a successful start into an unhandled rejection.
                     if (session.current && isCurrentSession(session.current)) {
                         console.warn('Check-in avviato, impossibile pulire la vecchia bozza:', error);
-                        useAppStore.getState().setSaveError('Allenamento avviato; impossibile rimuovere una vecchia bozza locale.');
+                        useAppStore.getState().setSaveError('Allenamento iniziato. Su questo dispositivo è rimasta una vecchia copia dei dati iniziali.');
                     }
                 }
             }

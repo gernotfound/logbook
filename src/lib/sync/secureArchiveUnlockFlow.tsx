@@ -41,8 +41,8 @@ export function ensureLocalVaultReady(requestedOwner: string): Promise<void> {
             document.body.appendChild(container);
             root = createRoot(container);
         }
-        const message = cause instanceof Error ? cause.message : 'Errore sconosciuto dello storage.';
-        root.render(<SecureVaultPrompt error={message} retry={() => { void attempt(); }} />);
+        console.error('Archivio del dispositivo non apribile:', cause);
+        root.render(<SecureVaultPrompt  retry={() => { void attempt(); }} />);
     };
     let busy = false;
     const attempt = async () => {

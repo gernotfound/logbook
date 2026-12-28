@@ -8,6 +8,7 @@ import { equivalentWorkoutSnapshot } from '../lib/sync/workoutSnapshotEquality';
 import { protectedDeviceKey } from '../lib/sync/deviceStorage';
 import { draftRegistry } from '../lib/utils/draftRegistry';
 import { UPDATE_REQUIRED_EVENT } from '../lib/schemaEvolution';
+import { DEVICE_SAVE_FAILED } from '../lib/userMessage';
 
 export interface AppState extends DataSlice, WorkoutSlice, SyncSlice {}
 
@@ -85,7 +86,7 @@ if (typeof document !== 'undefined') {
                     localPersistenceBlocked: true,
                     syncHealth: 'failed',
                     syncPresentation: 'normal',
-                    saveError: 'Impossibile mettere al sicuro le ultime modifiche sul dispositivo. Riapri TheLogBook prima di continuare.',
+                    saveError: DEVICE_SAVE_FAILED,
                 });
             }
         }

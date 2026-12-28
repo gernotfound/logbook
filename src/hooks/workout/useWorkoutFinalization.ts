@@ -17,6 +17,8 @@ type FinalizationDependencies = {
     showConfirm: ReturnType<typeof useDialogStore.getState>['showConfirm'];
 };
 
+const STILL_OPEN = 'L’allenamento è ancora aperto: le ultime modifiche non sono salvate sul dispositivo. Libera spazio e riprova.';
+
 // Durable workout closure must precede cleanup of device snapshots, timers and drafts.
 // Preserve the existing session identity guards and fail-closed recovery paths.
 export function useWorkoutFinalization({
@@ -40,7 +42,7 @@ export function useWorkoutFinalization({
         } catch {
             useAppStore.setState({
                 localPersistenceBlocked: true, syncHealth: 'failed', syncPresentation: 'normal',
-                saveError: 'Impossibile verificare la sessione prima di terminare l’allenamento.',
+                saveError: 'L’allenamento è ancora aperto: non è stato possibile terminarlo. Riapri TheLogBook e riprova.',
             });
             return null;
         }
@@ -55,10 +57,10 @@ export function useWorkoutFinalization({
                 localPersistenceBlocked: true,
                 syncHealth: 'failed',
                 syncPresentation: 'normal',
-                saveError: 'Impossibile mettere al sicuro le ultime modifiche del workout. La sessione non verrà terminata.',
+                saveError: STILL_OPEN,
             });
             if (isCurrentSession(session)) {
-                await showAlert('Le ultime modifiche non sono ancora al sicuro sul dispositivo. Riprova dopo aver risolto il problema di storage.');
+                await showAlert(STILL_OPEN);
             }
             return null;
         }
@@ -96,12 +98,12 @@ export function useWorkoutFinalization({
                 // The authoritative closure is durable in IndexedDB. Keep the
                 // failure barrier and retire only the in-memory obsolete workout.
                 useAppStore.setState({ localWorkout: null });
-                await showAlert('Allenamento salvato nello storico, ma non è stato possibile rimuovere la copia temporanea. Riapri TheLogBook per recuperare lo stato aggiornato.');
+                await showAlert('L’allenamento è salvato nello storico. Se risulta ancora in corso, riapri TheLogBook.');
                 return finishedWorkout;
             }
             if (!resetGlobalWorkoutTimer()) {
                 useAppStore.setState({ localPersistenceBlocked: true, syncHealth: 'failed',
-                    saveError: 'Allenamento completato; impossibile azzerare il timer locale.' });
+                    saveError: 'Allenamento salvato. Il timer potrebbe segnare un tempo sbagliato: riapri TheLogBook.' });
             }
             resetWorkoutClockGuard(expectedId);
             return useAppStore.getState().userData?.history?.find(item => item.id === expectedId) ?? finishedWorkout;
@@ -110,7 +112,7 @@ export function useWorkoutFinalization({
                 await showAlert(
                     isWorkoutClockAnomalyError(error)
                         ? 'L’orologio del dispositivo è cambiato durante l’allenamento. Correggi data e ora, riapri TheLogBook e poi termina la sessione.'
-                        : 'Errore durante il salvataggio della sessione.',
+                        : 'Non è certo che l’allenamento sia stato salvato. Guarda se è nello storico prima di riprovare.',
                 );
             }
             return null;
@@ -138,7 +140,7 @@ export function useWorkoutFinalization({
             } catch (error) {
                 console.error('Workout eliminato ma cleanup device-local non riuscito:', error);
                 useAppStore.setState({ localWorkout: null });
-                await showAlert('Sessione eliminata dall’archivio locale, ma la copia temporanea non è stata rimossa. Riapri TheLogBook per completare il recupero.');
+                await showAlert('L’allenamento è stato eliminato. Se risulta ancora in corso, riapri TheLogBook.');
                 return true;
             }
             // This draft belongs exclusively to the deleted session, not a new
@@ -147,18 +149,18 @@ export function useWorkoutFinalization({
                 writeWorkoutRecoveryDraft(finalDraftName, expectedSession.owner, null, observedFinalDraft);
             } catch (error) {
                 console.warn('Impossibile pulire la bozza finale di una sessione eliminata:', error);
-                useAppStore.getState().setSaveError('Sessione eliminata, ma una copia locale della valutazione finale non è stata rimossa.');
+                useAppStore.getState().setSaveError('Allenamento eliminato. Su questo dispositivo è rimasta una copia della valutazione finale.');
             }
             if (!resetGlobalWorkoutTimer()) {
                 useAppStore.setState({ localPersistenceBlocked: true, syncHealth: 'failed',
-                    saveError: 'Sessione eliminata; impossibile azzerare il timer locale.' });
+                    saveError: 'Allenamento eliminato. Il timer potrebbe segnare un tempo sbagliato: riapri TheLogBook.' });
             }
             if (deletedWorkoutId) resetWorkoutClockGuard(String(deletedWorkoutId));
             return true;
         } catch (error) {
             console.error('Eliminazione sessione non completata:', error);
             if (!expectedSession || isCurrentSession(expectedSession)) {
-                await showAlert('Errore durante l’eliminazione della sessione.');
+                await showAlert('Non è certo che l’allenamento sia stato eliminato. Riapri TheLogBook e controlla.');
             }
             return false;
         }

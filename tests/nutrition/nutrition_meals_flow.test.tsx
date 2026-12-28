@@ -185,7 +185,7 @@ describe('NutritionMeals navigation, day type and archive editing', () => {
             screen.getByRole('heading', { name: 'Modifica alimento' });
             // The shared UI harness supplies an already-resolved dialog stub;
             // assert the actual alert callback and wait for the form to unlock.
-            expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith("Errore durante il salvataggio dell'alimento.");
+            expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith("Il salvataggio dell’alimento non è confermato. Controlla il dato prima di riprovare.");
             await waitFor(() => expect((screen.getByRole('button', { name: 'Salva modifiche' }) as HTMLButtonElement).disabled).toBe(false));
             fireEvent.click(screen.getByRole('button', { name: 'Salva modifiche' }));
             await waitFor(() => expect(screen.getByTestId('nutrition-tab').textContent).toBe('archive'));

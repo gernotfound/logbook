@@ -69,7 +69,7 @@ describe('optimistic Zustand state vs local IndexedDB durability', () => {
         expect(useAppStore.getState().userData?.profile?.height).toBe('175');
         expect(useAppStore.getState().localPersistenceBlocked).toBe(false);
         expect(useAppStore.getState().syncHealth).toBe('failed');
-        expect(useAppStore.getState().saveError).toBe(localError.message);
+        expect(useAppStore.getState().saveError).toContain('Operazione non riuscita. Riapri TheLogBook');
 
         const durable = await readLocal(owner);
         expect(durable?.data.profile?.height).toBe('175');
@@ -92,7 +92,7 @@ describe('optimistic Zustand state vs local IndexedDB durability', () => {
         expect(useAppStore.getState().userData).toBe(volatileAfterFailure);
         await expect(useAppStore.getState().dispatchDomainOperation({
             type: 'profile.patch', patch: { height: '195' },
-        })).rejects.toThrow('Archivio locale non leggibile');
+        })).rejects.toThrow('Il salvataggio su questo dispositivo non è riuscito');
     });
 
     it('fails closed and blocks later mutations when the durable envelope cannot be read after a local commit failure', async () => {
@@ -116,13 +116,13 @@ describe('optimistic Zustand state vs local IndexedDB durability', () => {
         expect(cloudSpy).not.toHaveBeenCalled();
         expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
         expect(useAppStore.getState().syncHealth).toBe('failed');
-        expect(useAppStore.getState().saveError).toContain('Archivio locale non leggibile');
+        expect(useAppStore.getState().saveError).toContain('Il salvataggio su questo dispositivo non è riuscito');
 
         const volatileBeforeRetry = useAppStore.getState().userData;
         await expect(useAppStore.getState().dispatchDomainOperation({
             type: 'profile.patch',
             patch: { height: '195' },
-        })).rejects.toThrow('Archivio locale non leggibile');
+        })).rejects.toThrow('Il salvataggio su questo dispositivo non è riuscito');
         expect(useAppStore.getState().userData).toBe(volatileBeforeRetry);
     });
 });

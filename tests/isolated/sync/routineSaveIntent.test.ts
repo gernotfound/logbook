@@ -15,7 +15,7 @@ describe('routine editor domain intents shared by guest and Kinde', () => {
     it('rejects malformed names, identities, sets and segments before mutation', () => {
         expect(routineDraftValidationError('   ', [])).toBe('Inserisci il nome della scheda');
         expect(routineDraftValidationError('Scheda', [{ exId: '/', setsCount: 3 }]))
-            .toContain('identificativo non valido');
+            .toContain('Toglilo e aggiungilo di nuovo');
         expect(routineDraftValidationError('Scheda', [
             { exId: 'a', setsCount: 3 }, { exId: ' a ', setsCount: 3 },
         ])).toContain('due volte');

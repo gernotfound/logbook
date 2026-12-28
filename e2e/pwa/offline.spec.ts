@@ -12,7 +12,7 @@ test.describe('Offline scenarios & Background suspension', () => {
     });
     await page.goto('/');
     await expect(page.locator('#storage-unavailable')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Archivio non disponibile' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'I dati su questo dispositivo non si aprono' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Riprova' })).toBeVisible();
     await expect(page.locator('#view-training')).toHaveCount(0);
   });

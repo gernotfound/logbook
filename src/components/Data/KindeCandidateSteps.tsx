@@ -7,6 +7,7 @@ import type { ActivitySteps } from '../../lib/activity';
 import type { KindeStepsDraft } from '../../lib/auth/kindeCandidateStepsDraft';
 import { useDialogStore } from '../../store/useDialogStore';
 import type { ActivityEditorAccess } from './KindeCandidateActivity';
+import { DRAFT_NOT_ONLINE, DRAFT_NOT_DELETED } from '../../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type Editor = { draft: KindeStepsDraft; isCurrent: () => boolean };
@@ -44,7 +45,7 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
             setEditor({ draft, isCurrent: witness.isCurrent });
             opened = true;
         } catch {
-            if (witness.isCurrent()) await showAlert('Impossibile aprire i passi. Riprova.');
+            if (witness.isCurrent()) await showAlert('Non è stato possibile aprire i passi. Riprova.');
         } finally {
             if (!opened) access.release();
         }
@@ -68,7 +69,7 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
             setEditor(null);
             access.release();
         } catch {
-            if (editor.isCurrent()) await showAlert('Impossibile eliminare la bozza. Copia conservata.');
+            if (editor.isCurrent()) await showAlert(DRAFT_NOT_DELETED);
         }
     });
     const save = (event: FormEvent) => {
@@ -86,7 +87,7 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
                 access.release();
             } catch {
                 setBlocked(true);
-                if (editor.isCurrent()) await showAlert('Impossibile salvare i passi. La bozza cifrata resta sul dispositivo.');
+                if (editor.isCurrent()) await showAlert(DRAFT_NOT_ONLINE);
             }
         });
     };
@@ -97,7 +98,7 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
             if (!(await showConfirm('Rimuovere i passi registrati per questo giorno?')) || !witness.isCurrent()) return;
             await realm.submit({ type: 'activity-steps.clear', date, expected: saved });
         } catch {
-            if (witness.isCurrent()) await showAlert('Impossibile rimuovere i passi. Verifica il dato corrente.');
+            if (witness.isCurrent()) await showAlert('Non è certo che i passi siano stati rimossi. Controlla e riprova.');
         } finally {
             access.release();
         }
@@ -114,7 +115,7 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
                             placeholder="Es. 9842" required value={steps} disabled={working || blocked} onChange={event => edit(event.target.value)} />
                         <button type="submit" className="btn btn-primary activity-action" disabled={working || blocked}><Save size={18} aria-hidden="true" /> Salva passi</button>
                     </div>
-                    {blocked && <p role="alert">Chiudi e riapri il giorno per riprovare. L’ultima bozza salvata sul dispositivo è conservata.</p>}
+                    {blocked && <p role="alert">L’ultima modifica non è stata salvata. È rimasta la bozza di prima: chiudi e riapri il giorno per riprovare.</p>}
                     <div className="data-action-row">
                         <button type="button" className="btn" disabled={working} onClick={close}>Chiudi e conserva bozza</button>
                         <button type="button" className="btn btn-danger" disabled={working}

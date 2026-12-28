@@ -15,6 +15,7 @@ import DataMeasurements from './DataMeasurements';
 import { MeasurementValues } from './MeasurementValues';
 import { KindeCandidateMeasurementHistory } from './KindeCandidateMeasurementHistory';
 import './data.css';
+import { DRAFT_NOT_ONLINE } from '../../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type ActiveEditor = { draft: KindeMeasurementDraft; isCurrent: () => boolean; fromHistory: boolean };
@@ -91,7 +92,7 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
             onClose();
             return true;
         } catch {
-            if (isCurrent()) await showAlert('Impossibile salvare la misurazione. La bozza cifrata è conservata.');
+            if (isCurrent()) await showAlert(DRAFT_NOT_ONLINE);
             return false;
         } finally {
             busy.current = false;
@@ -101,7 +102,7 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
 
     return (
         <section aria-label="Bozza misurazione account">
-            <p>Bozza del {formatItalianDate(date)}. Chiudendo l’editor, i dati già inseriti restano cifrati sul dispositivo.</p>
+            <p>Bozza del {formatItalianDate(date)}. Se chiudi, quello che hai scritto resta solo su questo dispositivo finché non lo salvi.</p>
             <div className="data-action-row">
                 <button type="button" className="btn" disabled={working} onClick={close}>Chiudi e conserva bozza</button>
                 <button type="button" className="btn btn-danger" disabled={working}
@@ -130,7 +131,7 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
                     onOpenBiometry={onOpenBiometry}
                 />
             )}
-            {failed && <p role="alert">Modifica non conservata sul dispositivo. Chiudi e riapri la misurazione.</p>}
+            {failed && <p role="alert">L’ultima modifica non è stata salvata. È rimasta la bozza di prima: chiudi e riapri la misurazione per riprovare.</p>}
         </section>
     );
 }
@@ -170,7 +171,7 @@ export function KindeCandidateMeasurementTabs({ realm, dataId, activeTab, isActi
             if (!witness.isCurrent()) { draft.close(); return; }
             setEditor({ draft, isCurrent: witness.isCurrent, fromHistory: fromHistory && draft.initial.date === requestedDate });
         } catch {
-            if (witness.isCurrent()) await showAlert('Impossibile aprire la misurazione. Una bozza precedente o il suo archivio potrebbe richiedere verifica.');
+            if (witness.isCurrent()) await showAlert('Non è stato possibile aprire la misurazione. Potresti avere già una bozza aperta in un’altra scheda. Riapri TheLogBook e riprova.');
         } finally {
             opening.current = false;
             setIsOpening(false);

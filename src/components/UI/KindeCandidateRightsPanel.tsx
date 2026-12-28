@@ -9,15 +9,15 @@ type Session = ReturnType<typeof useKindeAccountSession>;
  */
 export function KindeCandidateRightsPanel({ session }: { session: Session }) {
     return (
-        <KindeCandidateJsonPanel label="Accesso ai dati cloud dopo la revoca"
-            prepareLabel="Verifica dati cloud ancora disponibili"
-            downloadLabel="Scarica documenti cloud disponibili"
-            errorMessage="Dati cloud non disponibili o sessione cambiata. La cancellazione può essere già avanzata o completata; non è stato creato un file incompleto."
+        <KindeCandidateJsonPanel label="Accesso ai dati online dopo la revoca"
+            prepareLabel="Cerca i dati online ancora disponibili"
+            downloadLabel="Scarica i dati trovati"
+            errorMessage="Il file non è stato creato. I dati online possono essere già stati eliminati, del tutto o in parte."
             sessionBusy={session.busy}
             prepareFile={session.prepareCandidateRightsJson}>
-            <p>Dopo la revoca puoi scaricare i dati cloud ancora disponibili.
-                Il file non ripristina il diario e contiene dati sanitari in chiaro:
-                conservalo in modo riservato.</p>
+            <p>Dopo la revoca puoi scaricare i dati online non ancora eliminati. Il file non si
+                può ricaricare nel diario e chi lo apre può leggere i tuoi dati sanitari:
+                conservalo in un luogo protetto.</p>
         </KindeCandidateJsonPanel>
     );
 }

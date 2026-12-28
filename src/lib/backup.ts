@@ -13,6 +13,7 @@ import {
     CURRENT_SYNC_PROTOCOL,
     normalizeBackupRecord,
 } from './schemaEvolution';
+import { UserMessageError } from './userMessage';
 
 export interface BackupCoverage {
     scope: 'device' | 'cloud-and-device';
@@ -193,7 +194,7 @@ export function decodeShareImport(payload: unknown): Record<string, unknown> {
     const normalized = normalizeBackupRecord(payload);
     if (normalized.format !== 'logbook-backup') throw new Error('Formato file non valido o non supportato.');
     if (normalized.type === 'backup') {
-        throw new Error('Questo file è una copia del diario e non può essere importato. Puoi importare solo file di condivisione con esercizi, schede e pianificazioni.');
+        throw new UserMessageError('Questo file è una copia del diario e non può essere importato. Puoi importare solo file di condivisione con esercizi, schede e pianificazioni.');
     }
     if (normalized.type !== 'share') throw new Error('Tipo file non valido o non supportato.');
 

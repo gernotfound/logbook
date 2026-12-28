@@ -203,7 +203,7 @@ test('two guest tabs cannot start Account signup or create a migration intent wi
       await tab.getByRole('button', { name: 'Passa a un account' }).click();
       const dialog = tab.getByRole('dialog', { name: 'Crea il tuo account' });
       await expect(dialog.getByRole('button', { name: 'Crea un account' })).toBeDisabled();
-      await dialog.getByRole('button', { name: 'Torna alla modalità locale' }).click();
+      await dialog.getByRole('button', { name: 'Torna al diario' }).click();
       await expect(dialog).toHaveCount(0);
     } else {
       await expect(tab.getByText(/Il passaggio a un account/)).toBeVisible();
@@ -224,7 +224,7 @@ test('two guest tabs cannot start Account signup or create a migration intent wi
     await expect(dialog).toBeVisible();
     if (fitnessEnabled) await expect(dialog.getByRole('button', { name: 'Crea un account' })).toBeDisabled();
     else await expect(dialog).toContainText('progressi rimangono sul dispositivo');
-    await dialog.getByRole('button', { name: 'Torna alla modalità locale' }).click();
+    await dialog.getByRole('button', { name: 'Torna al diario' }).click();
     await expect(dialog).toHaveCount(0);
     await expect(tab.locator('.guest-banner')).toBeVisible();
     expect(await observer.evaluate(key => localStorage.getItem(key), intentKey)).toBeNull();

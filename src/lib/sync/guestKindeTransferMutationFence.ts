@@ -1,5 +1,6 @@
 import { readBrowserValueStrict } from './browserStorage';
 import { stableStorageKeyInventory } from './stableStorageKeyInventory';
+import { UserMessageError } from '../userMessage';
 
 // Shared, deny-only reservation: localStorage is not an atomic cross-tab lock
 // and cannot authorize completion, the owner switch or deleting the guest.
@@ -15,9 +16,9 @@ export function assertNoPendingKindeGuestTransferForLifecycle(): void {
     }
 }
 
-export class GuestKindeTransferFrozenError extends Error {
+export class GuestKindeTransferFrozenError extends UserMessageError {
     constructor() {
-        super('Trasferimento ospite in corso: modifica non salvata. Annulla il passaggio prima di modificare i dati.');
+        super('Modifica non salvata: stai creando un account. Concludi o annulla la registrazione, poi riprova.');
         this.name = 'GuestKindeTransferFrozenError';
     }
 }

@@ -64,7 +64,7 @@ describe('account nutrition view', () => {
 
     it('keeps the diary visible when a draft cannot be opened, and lets the person retry', async () => {
         const { openCustomFoodDraft } = setup('meals', { foodFailures: 1 });
-        expect((await screen.findByRole('alert')).textContent).toContain('Impossibile aprire la bozza alimento.');
+        expect((await screen.findByRole('alert')).textContent).toContain('Non è stato possibile aprire la bozza dell’alimento. È ancora su questo dispositivo.');
         expect(await screen.findByRole('region', { name: 'Riepilogo alimentazione' })).toBeDefined();
         await act(async () => { fireEvent.click(button('Riprova')); });
         expect(screen.queryByRole('alert')).toBeNull();
@@ -76,7 +76,7 @@ describe('account nutrition view', () => {
             portion: { date: '2026-01-10', basis: rice, values: { quantity: '150', meal: 'Pranzo' } },
             data: { nutrition: { '2026-01-10': dayOf('2026-01-10', { meals: [rice] }) } },
         });
-        expect(await screen.findByText('Bozza porzione cifrata conservata su questo dispositivo.')).toBeDefined();
+        expect(await screen.findByText('Non ancora salvato online. La bozza è solo su questo dispositivo.')).toBeDefined();
         await act(async () => { fireEvent.click(button('Riprendi bozza porzione')); });
         expect(screen.queryByRole('button', { name: 'Riprendi bozza porzione' })).toBeNull();
         dialog.confirm.mockResolvedValueOnce(false);
@@ -90,7 +90,7 @@ describe('account nutrition view', () => {
         const { foodDraft } = setup('archive', {
             food: { location: 'meals', basis: null, id: 'f1', values: { ...emptyCustomFoodDraft(), name: 'Pane' } },
         });
-        expect(await screen.findByText('Bozza alimento cifrata conservata su questo dispositivo.')).toBeDefined();
+        expect(await screen.findByText('Non ancora salvato online. La bozza è solo su questo dispositivo.')).toBeDefined();
         await act(async () => { fireEvent.click(button('Riprendi bozza alimento')); });
         expect(foodDraft.start).toHaveBeenCalledOnce();
         await act(async () => { fireEvent.click(button('Elimina bozza locale')); });
@@ -119,7 +119,7 @@ describe('account nutrition view', () => {
     it('keeps a supplement form that was closed, and offers it again', async () => {
         const form = { basis: null, values: { name: 'Magnesio', unit: 'mg', targetDosage: '', defaultPortion: '' } };
         const { supplementDraft } = setup('supplements', { supplements: { form } });
-        expect(await screen.findByText('Bozza integratore cifrata conservata su questo dispositivo.')).toBeDefined();
+        expect(await screen.findByText('Non ancora salvato online. La bozza è solo su questo dispositivo.')).toBeDefined();
         expect(screen.queryByRole('button', { name: 'Riprendi bozza integratore' })).toBeNull();
         await act(async () => { fireEvent.click(button('Annulla')); });
         expect(screen.queryByLabelText('Nome integratore')).toBeNull();

@@ -52,7 +52,7 @@ describe('estimated daily expenditure', () => {
         const repeated = { ...days(1)[0], weight: 100, kcal: 9000 };
         expect(calculateTDEE([...days(6), repeated])).toEqual(collecting(6));
         expect(calculateTDEE([...days(7), repeated])).toEqual({
-            error: true, message: 'Campione non valido: registrazioni duplicate per la stessa giornata.',
+            error: true, message: 'Dati non utilizzabili: lo stesso giorno risulta registrato due volte.',
         });
         const longAgo = { ...repeated, date: '2026-01-01' };
         expect(calculateTDEE([...days(7), longAgo, longAgo])).toMatchObject({ error: false, tdee: 2500 });
@@ -153,8 +153,8 @@ describe('custom foods', () => {
     it('list every missing or unreadable required value', () => {
         expect(validateCustomFood({ name: ' ', kcal: '', carbs: '15abc', pro: '1e309', fat: -0.01, baseQty: 0 })).toEqual({
             isValid: false, cleanData: null, errors: {
-                name: 'Nome alimento obbligatorio', kcal: 'Calorie obbligatorio e >= 0', carbs: 'Carboidrati obbligatorio e >= 0',
-                pro: 'Proteine obbligatorio e >= 0', fat: 'Grassi obbligatorio e >= 0', baseQty: 'Porzione base deve essere > 0',
+                name: 'Nome alimento obbligatorio', kcal: 'Calorie: inserisci un numero uguale o maggiore di zero', carbs: 'Carboidrati: inserisci un numero uguale o maggiore di zero',
+                pro: 'Proteine: inserisci un numero uguale o maggiore di zero', fat: 'Grassi: inserisci un numero uguale o maggiore di zero', baseQty: 'La porzione base deve essere maggiore di zero',
             },
         });
         expect(validateCustomFood({ ...food, kcal: 0, carbs: 0, pro: 0, fat: 0 }).isValid).toBe(true);
@@ -168,7 +168,7 @@ describe('custom foods', () => {
     ])('refuse an unreadable %s instead of dropping it', (field, label) => {
         for (const value of ['1g', '-0.01', '1e309', '1,2,3']) {
             expect(validateCustomFood({ ...food, [field]: value })).toEqual({
-                isValid: false, cleanData: null, errors: { [field]: `${label} deve essere un numero finito >= 0` },
+                isValid: false, cleanData: null, errors: { [field]: `${label}: inserisci un numero uguale o maggiore di zero` },
             });
         }
     });

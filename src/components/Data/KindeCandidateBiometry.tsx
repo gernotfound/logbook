@@ -4,6 +4,7 @@ import type { KindeProfileDraft } from '../../lib/auth/kindeCandidateProfileDraf
 import { useDialogStore } from '../../store/useDialogStore';
 import { KindeOnlineEditor } from '../UI/KindeOnlineEditor';
 import DataBiometry from './DataBiometry';
+import { DRAFT_ONLY_HERE } from '../../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type Snapshot = Extract<Realm['state'], { phase: 'ready' }>['snapshot'];
@@ -21,7 +22,7 @@ function PersistedBiometry({ realm, snapshot, draft, save, discard }: {
     return <>
         <DataBiometry editor={editor} />
         {editor.hasDeviceDraft && <>
-            <p role="status">Bozza cifrata conservata su questo dispositivo. Non ancora salvata online.</p>
+            <p role="status">{DRAFT_ONLY_HERE}</p>
             <button type="button" className="btn" onClick={discard}>Elimina bozza locale</button>
         </>}
     </>;

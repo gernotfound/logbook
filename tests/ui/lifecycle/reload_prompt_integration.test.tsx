@@ -10,6 +10,7 @@ import { useAppStore } from '../../../src/store/useAppStore';
 import { BufferedInput } from '../../../src/components/UI/BufferedInput';
 import * as pwaUpdateModule from '../../../src/lib/pwaUpdate';
 import { setupReloadPromptTest, teardownReloadPromptTest, mockSetNeedRefresh, mockUpdateServiceWorker } from './reloadPromptTestFixture';
+import { UPDATE_FAILED } from '../../../src/lib/userMessage';
 
 describe('PWA reload integration, accessibility and failures', () => {
   beforeEach(setupReloadPromptTest);
@@ -88,7 +89,7 @@ describe('PWA reload integration, accessibility and failures', () => {
     });
 
     expect(rejectingUpdate).toHaveBeenCalledOnce();
-    screen.getByText('Failed to postMessage to SW');
+    screen.getByText(UPDATE_FAILED);
     consoleSpy.mockRestore();
   });
 
@@ -284,7 +285,7 @@ describe('PWA reload integration, accessibility and failures', () => {
     });
 
     expect(throwingUpdate).toHaveBeenCalledOnce();
-    screen.getByText('Immediate sync throw');
+    screen.getByText(UPDATE_FAILED);
     consoleSpy.mockRestore();
   });
 });

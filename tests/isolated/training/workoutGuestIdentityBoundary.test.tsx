@@ -88,7 +88,7 @@ describe('Allenamento guest indipendente da Account', () => {
             try {
                 const { result } = renderHook(() => useWorkoutSession());
                 await act(async () => { expect(await result.current.endWorkout(false)).toBeNull(); });
-                expect(showAlert).toHaveBeenCalledWith(expect.stringContaining('non sono ancora al sicuro'));
+                expect(showAlert).toHaveBeenCalledWith(expect.stringContaining('non sono salvate sul dispositivo'));
                 expect(dispatch).not.toHaveBeenCalled();
                 expect(useAppStore.getState()).toMatchObject({ localPersistenceBlocked: true, localWorkout: { id: 'in-corso' } });
             } finally { draftRegistry.unregister(unsaved); }

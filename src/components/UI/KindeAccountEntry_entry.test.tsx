@@ -51,10 +51,10 @@ describe('Kinde candidate entry: identity and verified consent', () => {
             .mockResolvedValueOnce({ kind: 'email-unverified', principal: { ...principal, emailVerified: false } })
             .mockResolvedValueOnce({ kind: 'signed-out' });
         render(<KindeAccountEntry />);
-        await screen.findByText(/Verifica il tuo indirizzo email/);
+        await screen.findByText(/Il tuo indirizzo email non è ancora verificato/);
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
         expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByRole('button', { name: 'Termina sessione TheLogBook' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Esci' }));
         await waitFor(() => expect(revokeKindeCandidateSession).toHaveBeenCalledTimes(1));
         await screen.findByRole('button', { name: 'Accedi al tuo account' });
     });
@@ -96,6 +96,6 @@ describe('Kinde candidate entry: identity and verified consent', () => {
         await screen.findByText(/Identità e consenso verificati/);
         expect(screen.queryByRole('region', { name: 'Preparazione account cifrato' })).toBeNull();
         expect(screen.queryByRole('button', { name: /^Continua$/ })).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Apri archivio account' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Apri il diario' })).toBeNull();
     });
 });

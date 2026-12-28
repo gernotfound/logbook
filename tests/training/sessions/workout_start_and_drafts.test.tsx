@@ -38,7 +38,7 @@ describe('Workout lifecycle durable recovery regressions', () => {
         expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
         expect((await readLocal(owner))?.data.activeWorkout?.globalStartTime).toBeUndefined();
         expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(
-            expect.stringContaining('Impossibile confermare il salvataggio dell’avvio'),
+            expect.stringContaining('Non è certo che l’allenamento sia stato salvato'),
         );
     });
 

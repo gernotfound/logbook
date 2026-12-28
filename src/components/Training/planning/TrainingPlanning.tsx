@@ -117,7 +117,7 @@ export default function TrainingPlanning({ onOpenSession }: TrainingPlanningProp
         } catch (error) {
             console.error('Errore salvataggio ciclo:', error);
             if (editorGenerationRef.current === editorGeneration) {
-                await showAlert('Salvataggio del ciclo non riuscito. Le modifiche sono ancora nel form: riprova.');
+                await showAlert('Ciclo non salvato. Riprova prima di chiudere.');
             }
         }
     };

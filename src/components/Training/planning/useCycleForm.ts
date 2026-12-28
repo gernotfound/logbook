@@ -6,6 +6,7 @@ import {
     computeEndDate, computeWeeksFromDates, initialCycleForm, prepareCycleSubmission, type CycleEditorDraft,
 } from '../../../lib/trainingCycleForm';
 import type { TrainingCycle, TrainingCycleIntent, WorkoutRoutine } from '../../../types';
+import { DRAFT_NOT_ONLINE } from '../../../lib/userMessage';
 
 export type CycleFormPersistence =
     | { onSave: (cycleData: TrainingCycle) => void | Promise<void>; draft?: undefined }
@@ -178,8 +179,8 @@ export function useCycleForm({ initialCycle, routines, onSave, showAlert, draft 
         } catch (error) {
             if (!draft) console.error('Errore salvataggio ciclo:', error);
             await showAlert(draft
-                ? 'Impossibile salvare il ciclo. La bozza cifrata resta sul dispositivo.'
-                : 'Salvataggio del ciclo non riuscito. Le modifiche sono ancora nel form: riprova.');
+                ? DRAFT_NOT_ONLINE
+                : 'Ciclo non salvato. Riprova prima di chiudere.');
         } finally {
             saving.current = false;
             setIsSaving(false);

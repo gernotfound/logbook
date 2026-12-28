@@ -234,7 +234,7 @@ it('keeps the in-memory draft and blocks strict reload when storage writes fail'
     try {
         act(() => hook.result.current.setWeight('75'));
         expect(hook.result.current.weight).toBe('75');
-        expect(useAppStore.getState().saveError).toContain('solo in memoria');
+        expect(useAppStore.getState().saveError).toContain('se chiudi l’app lo perdi');
         expect(() => draftRegistry.flushAll({ strict: true })).toThrow('bozze');
     } finally { localStorageMock.setItem.mockImplementation(write); }
 });

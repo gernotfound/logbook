@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { useKindeAccountSession } from '../../../src/contexts/auth/useKindeAccountSession';
 import { KindeCandidateShareImportPanel } from '../../../src/components/UI/KindeCandidateShareImportPanel';
+import { UserMessageError } from '../../../src/lib/userMessage';
 
 type Session = Pick<ReturnType<typeof useKindeAccountSession>, 'busy' | 'importCandidateShare'>;
 const selected = (contents: string) => {
@@ -44,6 +45,16 @@ describe('account share import entry', () => {
         expect(screen.queryByText(/completata e salvata online/)).toBeNull();
     });
 
+    it.each([
+        [new Error('connection lost'), /^Non è certo che l’importazione sia riuscita/],
+        [new UserMessageError('Questo file è una copia del diario.'), /^Questo file è una copia del diario\.$/],
+    ])('explains %s without inventing certainty', async (error, message) => {
+        const ui = mount(vi.fn<Session['importCandidateShare']>().mockRejectedValue(error));
+        fireEvent.change(ui.file, { target: { files: [selected('{}')] } });
+        fireEvent.click(ui.start);
+        expect((await screen.findByRole('alert')).textContent).toMatch(message);
+    });
+
     it('clears an earlier outcome when another file is selected', async () => {
         const ui = mount(vi.fn<Session['importCandidateShare']>().mockResolvedValue({ kind: 'already-current' }));
         fireEvent.change(ui.file, { target: { files: [selected('{}')] } });
@@ -58,7 +69,7 @@ describe('account share import entry', () => {
         const ui = mount(run);
         fireEvent.change(ui.file, { target: { files: [selected('{not-json')] } });
         fireEvent.click(ui.start);
-        await screen.findByRole('alert');
+        expect((await screen.findByRole('alert')).textContent).toContain('Il file è rovinato');
         ui.unmount();
 
         let release!: (contents: string) => void;

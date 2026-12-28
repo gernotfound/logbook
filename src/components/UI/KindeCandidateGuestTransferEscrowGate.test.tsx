@@ -158,7 +158,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         fireEvent.click(await screen.findByRole('button', {
             name: 'Passa all’account e porta con te i tuoi dati',
         }));
-        expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
+        expect(await screen.findByText(/Operazione non riuscita/)).toBeTruthy();
         expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
         expect(screen.getByRole('button', { name: 'Passa all’account e porta con te i tuoi dati' })).toBeTruthy();
     });
@@ -173,7 +173,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         });
         mount();
         await candidateDialog();
-        expect(await screen.findByText(/Non è stato possibile creare l’account. Puoi riprovare/)).toBeTruthy();
+        expect(await screen.findByText(/Non è stato possibile creare l’account. Il diario su questo dispositivo non è cambiato. Riprova./)).toBeTruthy();
         expect(acceptKindeCandidateInitialConsent).not.toHaveBeenCalled();
         expect(prepareKindeGuestAccountEscrowCandidate).not.toHaveBeenCalled();
     });
@@ -224,7 +224,7 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         fireEvent.click(await screen.findByRole('button', {
             name: 'Passa all’account e porta con te i tuoi dati',
         }));
-        expect(await screen.findByText(/Operazione non confermata/)).toBeTruthy();
+        expect(await screen.findByText(/Operazione non riuscita/)).toBeTruthy();
         expect(selectKindeGuestAccountModeCandidate).not.toHaveBeenCalled();
         expect(screen.getByRole('button', { name: 'Passa all’account e porta con te i tuoi dati' })).toBeTruthy();
     });

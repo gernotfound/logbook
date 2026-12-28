@@ -59,12 +59,12 @@ export function KindeCandidateSettings({ management, dataExports, shareExport, o
         try {
             const status = await checkForAvailablePWAUpdate();
             await showAlert(status === 'available'
-                ? 'Aggiornamento disponibile. Segui il banner per installarlo in sicurezza.'
+                ? 'C’è una nuova versione. Per installarla usa l’avviso in basso.'
                 : status === 'current'
                     ? 'TheLogBook è aggiornato.'
-                    : 'Non è stato possibile verificare la versione pubblicata. Riprova online.');
+                    : 'Non è stato possibile controllare gli aggiornamenti. Riprova quando c’è la rete.');
         } catch {
-            await showAlert('Non è stato possibile controllare gli aggiornamenti.');
+            await showAlert('Non è stato possibile controllare gli aggiornamenti. Riprova.');
         } finally { setUpdating(false); }
     };
 
@@ -89,7 +89,7 @@ export function KindeCandidateSettings({ management, dataExports, shareExport, o
             {activeSection === 'account' && <section className="settings-detail-stack" aria-label="Account e accesso">
                 <section className="settings-detail-card" aria-label="Sessione account">
                     <h2><CircleUserRound size={20} aria-hidden="true" /> Il tuo account</h2>
-                    <p className="settings-help">Hai effettuato l’accesso a TheLogBook. Le credenziali sono gestite nella pagina di autenticazione.</p>
+                    <p className="settings-help">Hai effettuato l’accesso a TheLogBook. La password è gestita dal servizio di accesso: TheLogBook non la vede.</p>
                     <div className="settings-actions">
                         <button type="button" className="btn" disabled={busy} onClick={() => { void onLogout(); }}>
                             <LogOut size={18} aria-hidden="true" /> Esci

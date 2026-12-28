@@ -54,12 +54,12 @@ const SettingsView = ({ onClose, onGuestAccount, initialSection = null, onSectio
         try {
             const status = await checkForAvailablePWAUpdate();
             await useDialogStore.getState().showAlert(status === 'available'
-                ? "Nuova versione trovata. Usa il banner in basso per aggiornare TheLogBook in sicurezza."
+                ? "C’è una nuova versione. Per installarla usa l’avviso in basso."
                 : status === 'current'
                     ? "Controllo completato. TheLogBook è aggiornato."
-                    : "Non è stato possibile verificare la versione pubblicata. Riprova online.");
+                    : "Non è stato possibile controllare gli aggiornamenti. Riprova quando c’è la rete.");
         } catch {
-            await useDialogStore.getState().showAlert("Errore durante il controllo degli aggiornamenti.");
+            await useDialogStore.getState().showAlert("Non è stato possibile controllare gli aggiornamenti. Riprova.");
         } finally {
             setCheckingForUpdate(false);
         }
@@ -94,8 +94,8 @@ const SettingsView = ({ onClose, onGuestAccount, initialSection = null, onSectio
         } catch {
             await useDialogStore.getState().showAlert(
                 revoked
-                    ? 'Il consenso è stato revocato localmente, ma la pulizia del dispositivo non è stata completata. Riprova la cancellazione dal pannello sospeso.'
-                    : 'Non è stato possibile verificare o registrare la revoca locale. Riprova senza modificare i dati.',
+                    ? 'Il consenso è revocato, ma una parte dei dati è ancora su questo dispositivo. Premi «Elimina dati di questo dispositivo» nella schermata che si apre.'
+                    : 'La revoca non è riuscita. Riapri TheLogBook e riprova.',
             );
         } finally {
             withdrawingRef.current = false;
@@ -129,8 +129,8 @@ const SettingsView = ({ onClose, onGuestAccount, initialSection = null, onSectio
                     {showWithdrawalOptions && (
                         <section className="settings-detail-card" aria-label="Conferma revoca del consenso">
                             <h2>Revoca del consenso e cancellazione dati</h2>
-                            <p>La revoca blocca subito le funzioni fitness e avvia la cancellazione dei dati e delle chiavi dell’ospite su questo dispositivo. Non esiste un account cloud da eliminare. Se la pulizia si interrompe, i dati restano bloccati e puoi completare la cancellazione dalla schermata di recupero.</p>
-                            <p>Puoi esportare una copia prima di revocare il consenso. L’esportazione è facoltativa, può contenere informazioni sulla salute in chiaro e non impedisce la revoca anche se non riesce.</p>
+                            <p>Se revochi il consenso, il diario si chiude subito e viene eliminato da questo dispositivo. Non esiste una copia online: non potrai recuperarlo. Se l’eliminazione si interrompe, potrai completarla dalla schermata che si apre.</p>
+                            <p>Se vuoi, puoi salvare una copia prima di revocare. Non è obbligatorio. Chi apre il file può leggere i tuoi dati sulla salute.</p>
                             <div className="settings-actions">
                                 <button type="button" className="btn" disabled={withdrawing || exportingData} onClick={() => { if (!withdrawingRef.current) void handleExportBackup(); }}>
                                     {exportingData ? 'Preparazione backup…' : 'Esporta prima i miei dati'}

@@ -4,10 +4,10 @@ import { ChevronLeft, ChevronRight, CircleUserRound, DatabaseBackup, ShieldCheck
 export type SettingsSection = 'account' | 'privacy' | 'data' | 'application';
 
 const SECTIONS = [
-    { id: 'account', title: 'Account e accesso', description: 'Accesso, sincronizzazione e sicurezza', icon: CircleUserRound },
+    { id: 'account', title: 'Account e accesso', description: 'Accesso, uscita ed eliminazione dei dati', icon: CircleUserRound },
     { id: 'privacy', title: 'Privacy', description: 'Consensi e informative', icon: ShieldCheck },
     { id: 'data', title: 'Dati e backup', description: 'Esporta, importa e condividi i dati', icon: DatabaseBackup },
-    { id: 'application', title: 'Applicazione', description: 'Installazione, aggiornamenti e diagnostica', icon: SlidersHorizontal },
+    { id: 'application', title: 'Applicazione', description: 'Installazione, aggiornamenti e memoria', icon: SlidersHorizontal },
 ] as const;
 
 export function SettingsNavigation({ activeSection, onSelect, onBack, diaryOpen = true, disabled = false }: {
@@ -35,7 +35,7 @@ export function SettingsNavigation({ activeSection, onSelect, onBack, diaryOpen 
     return <>
         <header className="settings-header">
             <button type="button" className="settings-back-button" disabled={disabled} onClick={onBack}
-                aria-label={activeSection ? 'Torna alle impostazioni' : diaryOpen ? 'Torna alla Home' : 'Torna alla gestione account'}>
+                aria-label={activeSection ? 'Torna alle impostazioni' : diaryOpen ? 'Torna alla Home' : 'Torna all’account'}>
                 <ChevronLeft size={24} aria-hidden="true" />
             </button>
             <div className="settings-header-copy">

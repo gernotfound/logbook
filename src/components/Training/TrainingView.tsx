@@ -12,7 +12,7 @@ const TrainingRoutines = lazy(() => import('./TrainingRoutines'));
 const TrainingExercises = lazy(() => import('./TrainingExercises'));
 const TrainingHistory = lazy(() => import('./TrainingHistory'));
 
-const SUBTAB_LOADING = <p role="status" className="text-muted">Caricamento sottosezione in corso…</p>;
+const SUBTAB_LOADING = <p role="status" className="text-muted">Caricamento…</p>;
 
 const TRAINING_TABS: ReadonlyArray<{ id: TrainingSubTab; label: string }> = [
     { id: 'session', label: 'Sessione' },

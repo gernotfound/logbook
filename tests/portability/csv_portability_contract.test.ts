@@ -61,7 +61,7 @@ describe('CSV portability contract', () => {
         expect(writable.close).not.toHaveBeenCalled();
         expect(fallback).not.toHaveBeenCalled();
         expect(error).toHaveBeenCalledWith('Esportazione fallita:', expect.any(Error));
-        expect(alert).toHaveBeenCalledWith('Esportazione fallita, riprova.');
+        expect(alert).toHaveBeenCalledWith('Il file non è stato creato. I tuoi dati non sono cambiati. Riprova.');
     });
 
     it.each(['createWritable', 'write', 'close'] as const)(
@@ -97,7 +97,7 @@ describe('CSV portability contract', () => {
             expect(fallback).not.toHaveBeenCalled();
             expect(warning).not.toHaveBeenCalled();
             expect(error).toHaveBeenCalledWith('Esportazione fallita:', nativeError);
-            expect(alert).toHaveBeenCalledWith('Esportazione fallita, riprova.');
+            expect(alert).toHaveBeenCalledWith('Il file non è stato creato. I tuoi dati non sono cambiati. Riprova.');
         },
     );
 

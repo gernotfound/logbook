@@ -10,7 +10,7 @@ export function routineDraftValidationError(name: string, exercises: readonly Ro
     const ids = new Set<string>();
     for (const exercise of exercises) {
         const id = normalizeBusinessId(exercise.exId);
-        if (!id) return 'La scheda contiene un esercizio con identificativo non valido.';
+        if (!id) return 'Un esercizio della scheda non è valido. Toglilo e aggiungilo di nuovo.';
         if (ids.has(id)) {
             // Each routine exercise is keyed by exId in Domain Operations.
             return 'Lo stesso esercizio è presente due volte nella scheda. Rimuovi una voce prima di salvare.';

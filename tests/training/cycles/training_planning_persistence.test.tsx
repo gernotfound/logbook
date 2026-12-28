@@ -69,7 +69,7 @@ describe('audit regression: TrainingPlanning persistence failures', () => {
 
         await waitFor(() => expect(dispatchDomainOperation).toHaveBeenCalledTimes(1));
         await waitFor(() => expect(showAlert).toHaveBeenCalledWith(
-            'Salvataggio del ciclo non riuscito. Le modifiche sono ancora nel form: riprova.'
+            'Ciclo non salvato. Riprova prima di chiudere.'
         ));
 
         expect(screen.getByText(/Modifica ciclo/i)).toBeDefined();
@@ -89,7 +89,7 @@ describe('audit regression: TrainingPlanning persistence failures', () => {
         fireEvent.click(screen.getByRole('button', { name: /Salva modifiche/i }));
 
         await waitFor(() => expect(showAlert).toHaveBeenCalledWith(
-            'Salvataggio del ciclo non riuscito. Le modifiche sono ancora nel form: riprova.'
+            'Ciclo non salvato. Riprova prima di chiudere.'
         ));
         expect(screen.getByDisplayValue('Modifica non salvata')).toBeDefined();
         expect(useAppStore.getState().userData?.trainingCycles?.[0]?.name).toBe('Ciclo persistente');
@@ -115,7 +115,7 @@ describe('audit regression: TrainingPlanning persistence failures', () => {
         });
 
         await waitFor(() => expect(showAlert).toHaveBeenCalledWith(
-            'Salvataggio del ciclo non riuscito. Le modifiche sono ancora nel form: riprova.'
+            'Ciclo non salvato. Riprova prima di chiudere.'
         ));
         expect(update).toHaveBeenCalled();
         expect(evaluateGuestJournal).not.toHaveBeenCalled();
@@ -124,7 +124,7 @@ describe('audit regression: TrainingPlanning persistence failures', () => {
         await expect(useAppStore.getState().dispatchDomainOperation({
             type: 'training-cycle.upsert',
             cycle: userData.trainingCycles![0],
-        })).rejects.toThrow('Archivio locale non leggibile');
+        })).rejects.toThrow('Il salvataggio su questo dispositivo non è riuscito');
     });
 
     it.each(['synced', 'rejected'] as const)(
@@ -178,7 +178,7 @@ describe('audit regression: TrainingPlanning persistence failures', () => {
         fireEvent.click(screen.getByRole('button', { name: /Salva modifiche/i }));
 
         await waitFor(() => expect(showAlert).toHaveBeenCalledWith(
-            'Salvataggio del ciclo non riuscito. Le modifiche sono ancora nel form: riprova.'
+            'Ciclo non salvato. Riprova prima di chiudere.'
         ));
         expect(screen.getByDisplayValue('Mai persistito')).toBeDefined();
         expect(useAppStore.getState().userData).toEqual(original);

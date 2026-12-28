@@ -16,6 +16,7 @@ import {
     readExerciseDraftImage,
     type ExerciseTrackingType
 } from './trainingExercises/exerciseDraft';
+import { DEVICE_DRAFT_FAILED } from '../lib/userMessage';
 
 const EMPTY_LIBRARY: Exercise[] = [];
 const EMPTY_ROUTINES: WorkoutRoutine[] = [];
@@ -27,7 +28,7 @@ function blockExerciseDraft(error: unknown, session: ReturnType<typeof captureSe
         localPersistenceBlocked: true,
         syncHealth: 'failed',
         syncPresentation: 'normal',
-        saveError: 'Bozza esercizio non verificabile o non salvata: originale conservato. Riapri TheLogBook per verificare il recupero.',
+        saveError: DEVICE_DRAFT_FAILED,
     });
 }
 
@@ -124,7 +125,7 @@ export function useTrainingExercises() {
         } catch (err) {
             if (!isCurrentSession(draftSession)) return;
             console.error(err);
-            void showAlert("Errore durante la duplicazione dell'esercizio.");
+            void showAlert('Esercizio non duplicato. Riprova.');
         }
     };
 
@@ -210,7 +211,7 @@ export function useTrainingExercises() {
             assertCurrentDraft();
         } catch (error) {
             blockExerciseDraft(error, draftSession);
-            if (isCurrentSession(draftSession)) void showAlert("Errore durante il salvataggio dell\x27esercizio.");
+            if (isCurrentSession(draftSession)) void showAlert('Esercizio non salvato. Riprova prima di chiudere.');
             return false;
         }
 
@@ -222,17 +223,17 @@ export function useTrainingExercises() {
             await persistExercise({ type: 'exercise.upsert', exercise: savedExercise });
             if (!isCurrentSession(draftSession)) return false;
             if (draftRaw.current !== submittedDraftRaw) {
-                await showAlert('Una versione dell’esercizio è stata salvata, ma ci sono modifiche successive ancora da salvare.');
+                await showAlert('L’esercizio è stato salvato senza le ultime modifiche. Salva di nuovo per tenerle.');
                 return false;
             }
             const cleared = handleCancelEdit();
             if (!isCurrentSession(draftSession)) return false;
             if (!cleared) {
-                await showAlert('Esercizio salvato, ma la bozza cifrata non è stata ripulita. Verifica il recupero locale.');
+                await showAlert('Esercizio salvato. È rimasta anche la vecchia bozza: se la ritrovi aperta, controlla i valori prima di salvare di nuovo.');
             }
             return true;
         } catch {
-            if (isCurrentSession(draftSession)) void showAlert("Errore durante il salvataggio dell'esercizio.");
+            if (isCurrentSession(draftSession)) void showAlert('Esercizio non salvato. Riprova prima di chiudere.');
             return false;
         }
     };
@@ -253,7 +254,7 @@ export function useTrainingExercises() {
 
         let confirmMsg = "Sei sicuro di voler eliminare questo esercizio dall'archivio?";
         if (usedInRoutines.length > 0) {
-            confirmMsg = `Attenzione: questo esercizio è usato in ${usedInRoutines.length} scheda/e. Se lo elimini scomparirà da quelle schede. Procedere comunque?`;
+            confirmMsg = `Attenzione: questo esercizio è usato in ${usedInRoutines.length === 1 ? 'una scheda' : `${usedInRoutines.length} schede`}. Se lo elimini, viene tolto anche da lì. Vuoi eliminarlo?`;
         }
 
         if (!(await showConfirm(confirmMsg))) return false;
@@ -266,7 +267,7 @@ export function useTrainingExercises() {
             if (editingExId === id) handleCancelEdit();
             return true;
         } catch {
-            if (isCurrentSession(draftSession)) await showAlert("Errore durante l'eliminazione dell'esercizio.");
+            if (isCurrentSession(draftSession)) await showAlert('Esercizio non eliminato. Riprova.');
             return false;
         }
     };
@@ -277,7 +278,7 @@ export function useTrainingExercises() {
         if (!isCurrentSession(draftSession)) return;
         const originalEx = catalog.exercises.find(e => e.id === id);
         if (!originalEx) {
-            void showAlert("Errore: esercizio originale non trovato.");
+            void showAlert('L’esercizio originale non è più nel catalogo, quindi non si può ripristinare.');
             return;
         }
 
@@ -296,7 +297,7 @@ export function useTrainingExercises() {
                     handleEditClick(restoredExercise);
                 }
             } catch {
-                if (isCurrentSession(draftSession)) void showAlert("Errore durante il ripristino dell'esercizio.");
+                if (isCurrentSession(draftSession)) void showAlert('Esercizio non ripristinato. Riprova.');
             }
         }
     };

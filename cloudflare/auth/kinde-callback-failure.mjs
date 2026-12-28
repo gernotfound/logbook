@@ -28,10 +28,10 @@ export function presentLoginCallbackFailure(request, response) {
     || response.status < 400 || response.status > 599) return response;
   const phase = response.status === 503 ? response.headers.get(CALLBACK_FAILURE_PHASE_HEADER) : null;
   const diagnostic = isCallbackFailurePhase(phase)
-    ? '<p class="diagnostic">Codice diagnostico: ' + phase + '</p>' : '';
+    ? '<p class="diagnostic">Codice da comunicare se chiedi assistenza: ' + phase + '</p>' : '';
   const message = response.status === 429
-    ? 'Sono stati effettuati troppi tentativi. Attendi prima di riprovare.'
-    : 'Non è stato possibile completare l’accesso. Torna a TheLogBook e avvia un nuovo tentativo.';
+    ? 'Troppi tentativi ravvicinati. Attendi qualche minuto, poi torna a TheLogBook e riprova.'
+    : 'Non è stato possibile completare l’accesso. I dati del diario non sono stati modificati. Torna a TheLogBook e riprova.';
   // A failed private response cannot carry browser session effects into this page.
   if (response.body) void response.body.cancel().catch(() => {});
   return new Response(`<!doctype html>

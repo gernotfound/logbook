@@ -32,7 +32,7 @@ export function KindeCandidateTrainingHistory({ realm, isActive = true }: { real
             setEditor({ draft, isCurrent: witness.isCurrent });
         } catch (reason) {
             draft?.close();
-            if (!(reason instanceof KindeDraftDiscarded) && witness.isCurrent()) await showAlert('Impossibile aprire la seduta. Verifica se esiste già una bozza dello storico.');
+            if (!(reason instanceof KindeDraftDiscarded) && witness.isCurrent()) await showAlert('Non è stato possibile aprire l’allenamento. Potresti averne già uno in modifica: se vedi «Riprendi bozza dello storico», premilo.');
         } finally { operationInFlight.current = false; }
     };
 
@@ -48,7 +48,7 @@ export function KindeCandidateTrainingHistory({ realm, isActive = true }: { real
             await realm.submit({ type: 'history.delete', id });
             // Pending D1 receipts are owned by the realm; do not replay or claim cloud success here.
         } catch {
-            if (witness.isCurrent()) await showAlert("Errore durante l'eliminazione dell'allenamento.");
+            if (witness.isCurrent()) await showAlert('L’eliminazione dell’allenamento non è confermata. Controlla prima di riprovare.');
         } finally {
             operationInFlight.current = false;
         }

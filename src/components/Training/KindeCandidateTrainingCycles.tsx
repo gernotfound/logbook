@@ -11,6 +11,7 @@ import { TrainingPlanningOverview } from './planning/TrainingPlanningOverview';
 import type { ContextMenuItem } from '../UI/ContextMenu';
 import { CycleEditor } from './planning/CycleEditor';
 import './planning/planning-redesign.css';
+import { DRAFT_NOT_DELETED } from '../../lib/userMessage';
 
 export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: ReturnType<typeof useKindeCandidateFitnessLifecycle>; onOpenSession?: () => void }) {
     const pending = useRef(false);
@@ -35,7 +36,7 @@ export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: 
             setEditor({ draft, isCurrent: witness.isCurrent });
             window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch {
-            if (witness.isCurrent()) await showAlert('Impossibile aprire il ciclo. Usa “+ Crea” per verificare la bozza.');
+            if (witness.isCurrent()) await showAlert('Non è stato possibile aprire il ciclo. Potresti avere già una bozza: premi «+ Crea» per ritrovarla.');
         } finally {
             pending.current = false;
             setOpening(false);
@@ -54,7 +55,7 @@ export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: 
             editor.draft.discard();
             setEditor(null);
         } catch {
-            if (editor.isCurrent()) await showAlert('Impossibile eliminare la bozza. Copia conservata.');
+            if (editor.isCurrent()) await showAlert(DRAFT_NOT_DELETED);
         } finally { pending.current = false; }
     };
 
@@ -80,16 +81,16 @@ export function KindeCandidateTrainingCycles({ realm, onOpenSession }: { realm: 
         if (deactivate && cycleId !== activeCycleId) return;
         return run(() => ({ type: 'active-cycle.switch', id: deactivate ? null : cycleId,
             expectedActiveId: activeCycleId }),
-        'Impossibile cambiare il ciclo attivo. Verifica l’archivio.',
+        'Non è certo che il ciclo attivo sia cambiato. Controlla prima di riprovare.',
         deactivate ? 'Disattivare il ciclo corrente?' : undefined);
     };
     const duplicate = (source: TrainingCycle) => run(
         () => ({ type: 'training-cycle.duplicate', source, id: generateId('cycle'), createdAt: Date.now() }),
-        'Impossibile duplicare il ciclo. Verifica il ciclo e le schede collegate.',
+        'Non è certo che il ciclo sia stato duplicato. Controlla prima di riprovare.',
     );
     const remove = (expected: TrainingCycle) => run(
         () => ({ type: 'training-cycle.remove', expected, expectedActiveId: activeCycleId }),
-        'Impossibile eliminare il ciclo. Verifica l’archivio.',
+        'L’eliminazione del ciclo non è confermata. Controlla prima di riprovare.',
         `Eliminare il ciclo “${expected.name}”?`,
     );
 

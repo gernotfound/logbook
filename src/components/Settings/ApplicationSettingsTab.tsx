@@ -34,8 +34,8 @@ export function ApplicationSettingsTab({
                 <div className="settings-detail-card settings-offline-card" role="status">
                     <h2><WifiOff size={20} aria-hidden="true" /> Connessione assente</h2>
                     <p className="settings-help settings-help-last">{isGuest
-                        ? 'Puoi continuare a usare TheLogBook: i dati restano sul dispositivo e non vengono sincronizzati con il cloud.'
-                        : 'Le modifiche già salvate sul dispositivo restano protette. Alcune funzioni possono richiedere una connessione e una nuova verifica dell’account.'}</p>
+                        ? 'Puoi continuare a usare TheLogBook: il diario è salvato solo su questo dispositivo e non ha bisogno della rete.'
+                        : 'Senza rete puoi usare soltanto l’allenamento. Il resto del diario si riapre quando torna la connessione.'}</p>
                 </div>
             )}
 

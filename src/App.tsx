@@ -17,6 +17,7 @@ import { getGuestHealthConsentStatus, refreshHealthConsentFromStorage, subscribe
 import { needsLegalUpdate } from './lib/legalVersions';
 import { KindeAccountEntry } from './components/UI/KindeAccountEntry';
 import type { SettingsSection } from './components/Settings/SettingsNavigation';
+import { userMessage, UPDATE_FAILED } from './lib/userMessage';
 import { AlertTriangle, X } from 'lucide-react';
 
 const loadHomeView = () => import('./components/Home/HomeView');
@@ -119,7 +120,6 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
   const localPersistenceBlocked = useAppStore(state => state.localPersistenceBlocked);
   const setSaveError = useAppStore(state => state.setSaveError);
   const compatibilityStatus = useAppStore(state => state.compatibilityStatus);
-  const compatibilityError = useAppStore(state => state.compatibilityError);
   // Navigation preferences cannot cross an owner/session boundary.
   const navigationOwner = isGuest ? 'guest' : 'unbound';
   const {
@@ -218,18 +218,14 @@ function OwnerBoundApp({ startupTab, onStartupTabConsumed }: { startupTab: strin
     try {
       await requiredUpdateHardReload();
     } catch (error) {
-      setRequiredUpdateReloadError(
-        error instanceof Error
-          ? error.message
-          : 'Impossibile preparare il dispositivo al ricaricamento. Riprova.',
-      );
+      setRequiredUpdateReloadError(userMessage(error, UPDATE_FAILED));
       requiredUpdateReloadInFlight.current = false;
       setRequiredUpdateReloading(false);
     }
   };
 
   if (compatibilityStatus === 'update-required') {
-    return <RequiredUpdateGate compatibilityError={compatibilityError} requiredUpdateReloadError={requiredUpdateReloadError}
+    return <RequiredUpdateGate requiredUpdateReloadError={requiredUpdateReloadError}
       requiredUpdateReloading={requiredUpdateReloading} onReload={() => { void handleRequiredUpdateReload(); }} />;
   }
 

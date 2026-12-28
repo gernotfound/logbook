@@ -42,7 +42,7 @@ class ErrorBoundary extends Component<Props, State> {
     } catch (error) {
       console.error('Ricaricamento sicuro non completato:', error);
       await useDialogStore.getState().showAlert(
-        'Impossibile ricaricare in sicurezza: alcune modifiche locali potrebbero non essere ancora state salvate. Riprova tra qualche secondo.'
+        'La pagina non è stata ricaricata: le ultime modifiche potrebbero non essere ancora salvate. Riprova tra qualche secondo.'
       );
     } finally {
       this.recoveryInProgress = false;
@@ -68,11 +68,11 @@ class ErrorBoundary extends Component<Props, State> {
     let session: ReturnType<typeof captureSession>;
     try { session = captureSession(); }
     catch {
-      await dialogs.showAlert('Archivio del dispositivo non leggibile: impossibile azzerare i dati in sicurezza.');
+      await dialogs.showAlert('TheLogBook non riesce a leggere i dati salvati su questo dispositivo, quindi non ha eliminato nulla. Ricarica la pagina e riprova.');
       return;
     }
     const confirmed = await dialogs.showConfirm(
-      'Questa operazione elimina i dati locali della sessione corrente, inclusi quelli non ancora sincronizzati. I dati già presenti nel cloud non vengono cancellati. Procedere?',
+      'Vuoi eliminare tutto il diario da questo dispositivo? Senza account non esiste una copia online: non potrai recuperarlo.',
       'Azzera dati locali'
     );
     if (!confirmed) return;
@@ -104,7 +104,7 @@ class ErrorBoundary extends Component<Props, State> {
         }
       }
       await useDialogStore.getState().showAlert(
-        'Pulizia locale non completata. I dati rimasti sul dispositivo non sono stati dichiarati eliminati. Riprova o ricarica la pagina.'
+        'L’eliminazione non è completa: una parte dei dati può essere ancora su questo dispositivo. Ricarica la pagina e riprova.'
       );
     }
   };
@@ -117,12 +117,12 @@ class ErrorBoundary extends Component<Props, State> {
         <div className="ui-error-boundary-1" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100vh", padding: "1.25rem", textAlign: "center" }}>
           <GlobalDialog />
           <h1 className="ui-error-boundary-2" style={{ marginBottom: "0.625rem" }}>
-            {isNetworkError ? 'Sei offline' : 'Ops, qualcosa è andato storto!'}
+            {isNetworkError ? 'Questa sezione non si è caricata' : 'Qualcosa non ha funzionato'}
           </h1>
           <p className="ui-error-boundary-3" style={{ marginBottom: "1.25rem", maxWidth: "18.75rem" }}>
             {isNetworkError
-              ? 'Connettiti a internet per accedere a questa sezione. Se sei già connesso, la versione dell\'app potrebbe essere stata aggiornata.'
-              : 'Si è verificato un errore imprevisto. Prova a ricaricare la pagina.'}
+              ? 'Controlla la connessione, poi ricarica la pagina.'
+              : 'Ricarica la pagina. L’ultima modifica potrebbe non essere stata salvata: controllala.'}
           </p>
 
           <div style={{ display: "flex", flexDirection: "column", gap: "0.9375rem", alignItems: "center" }}>

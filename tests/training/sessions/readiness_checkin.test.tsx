@@ -298,7 +298,7 @@ describe('pre-session readiness contract', () => {
         await waitFor(() => expect(useAppStore.getState().localWorkout?.globalStartTime).toBeTypeOf('number'));
         await act(async () => { await useAppStore.getState().flushPendingSyncs(); });
 
-        await waitFor(() => expect(screen.getByRole('heading', { name: 'Persistenza dell’allenamento non confermata' })).toBeTruthy());
+        await waitFor(() => expect(screen.getByRole('heading', { name: 'L’allenamento non è salvato' })).toBeTruthy());
         expect(screen.queryByRole('button', { name: 'Termina allenamento' })).toBeNull();
         expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
         const durable = await readLocal(owner);

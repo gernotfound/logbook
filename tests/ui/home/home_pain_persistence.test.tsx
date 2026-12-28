@@ -10,6 +10,7 @@ import { useHomeView } from '../../../src/hooks/useHomeView';
 import { useAppStore } from '../../../src/store/useAppStore';
 import { emptyUserData, renderWithProviders, renderWithReadyGuest } from '../../setup';
 import HomeView from '../../../src/components/Home/HomeView';
+import { UNEXPECTED_FAILURE } from '../../../src/lib/userMessage';
 
 const originalDispatch = useAppStore.getState().dispatchDomainOperation;
 afterEach(() => {
@@ -78,6 +79,6 @@ describe('home pain persistence', () => {
         const durable = await readLocal(owner);
         expect(durable?.data.activePains).toEqual([]);
         expect(durable?.pending).toEqual([]);
-        expect(useAppStore.getState().saveError).toContain('IndexedDB pain write failure');
+        expect(useAppStore.getState().saveError).toBe(UNEXPECTED_FAILURE);
     });
 });

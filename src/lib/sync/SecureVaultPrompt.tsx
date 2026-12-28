@@ -1,14 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { useScrollLock } from '../../hooks/useScrollLock';
 
-type Props = { error: string; retry: () => void };
+type Props = { retry: () => void };
 
 /**
  * Displayed ONLY if automatic local device-key recovery fails. No password,
  * recovery phrase or PIN is ever requested as part of ordinary access.
  * Never offer a silent reset: offline-only pending journal may be irreplaceable.
  */
-export function SecureVaultPrompt({ error, retry }: Props) {
+export function SecureVaultPrompt({ retry }: Props) {
     useScrollLock();
     const retryRef = useRef<HTMLButtonElement>(null);
 
@@ -56,10 +56,9 @@ export function SecureVaultPrompt({ error, retry }: Props) {
                 width: 'min(100%, 440px)', maxHeight: 'calc(100dvh - 36px)',
                 overflowY: 'auto', boxSizing: 'border-box', padding: 24, margin: 'auto',
             }}>
-                <h1 id="device-vault-error">Archivio locale temporaneamente non disponibile</h1>
-                <p>Non è possibile leggere in modo sicuro i dati protetti di questo dispositivo. Nessun dato è stato cancellato.</p>
-                <p id="device-vault-guidance">Le modifiche non ancora sincronizzate potrebbero esistere soltanto qui. Non cancellare i dati del browser né reinstallare la PWA prima di aver verificato il recupero.</p>
-                <p role="alert">{error}</p>
+                <h1 id="device-vault-error">I dati su questo dispositivo non si aprono</h1>
+                <p>TheLogBook non riesce a leggere i dati salvati qui. Non ha cancellato nulla.</p>
+                <p id="device-vault-guidance">Se usi TheLogBook senza account, tutto il diario è soltanto qui. Non cancellare i dati del browser e non disinstallare l’app: li perderesti. Chiudi e riapri TheLogBook.</p>
                 <button ref={retryRef} type="button" className="btn btn-primary" onClick={retry}>Riprova</button>
             </div>
         </div>

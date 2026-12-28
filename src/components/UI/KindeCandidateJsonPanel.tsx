@@ -81,8 +81,8 @@ export function KindeCandidateJsonPanel({
             </button>
             {phase === 'ready' && prepared && (
                 <div>
-                    <p role="status">File preparato. Il salvataggio sul dispositivo deve
-                        essere avviato dal pulsante seguente.</p>
+                    <p role="status">Il file è pronto, ma non è ancora stato scaricato. Premi il
+                        pulsante qui sotto.</p>
                     <a className="btn btn-primary" href={prepared.url}
                         download={prepared.filename} onClick={download}>{downloadLabel}</a>
                     <button type="button" className="btn"

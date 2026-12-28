@@ -17,6 +17,7 @@ import NutritionHistory, { NUTRITION_HISTORY_PAGE_SIZE } from './NutritionHistor
 import { NutritionMealsForm } from './NutritionMealsForm';
 import { NutritionSupplementsForm } from './NutritionSupplementsForm';
 import './TrackingViews.css';
+import { DRAFT_ONLY_HERE } from '../../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 
@@ -83,17 +84,17 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
     if (!snapshot) return null;
     if (opening && shownTab !== tab) return <p role="status">Apertura in corso…</p>;
     const portionStatus = tab === 'meals' && <>
-        {portion.failed && <p role="alert">Impossibile aprire la bozza porzione. <button type="button" className="btn" onClick={portion.reopen}>Riprova</button></p>}
+        {portion.failed && <p role="alert">Non è stato possibile aprire la bozza del pasto. È ancora su questo dispositivo. <button type="button" className="btn" onClick={portion.reopen}>Riprova</button></p>}
         {portion.active && !portion.stale && <div>
-            <p role="status">Bozza porzione cifrata conservata su questo dispositivo.</p>
+            <p role="status">{DRAFT_ONLY_HERE}</p>
             {!portion.item && <button type="button" className="btn" onClick={portion.resume}>Riprendi bozza porzione</button>}
             <button type="button" className="btn" onClick={() => { void portion.discard(); }}>Elimina bozza porzione</button>
         </div>}
     </>;
     const foodStatus = (tab === 'meals' || tab === 'archive') && <>
-        {customFood.failed && <p role="alert">Impossibile aprire la bozza alimento. <button type="button" className="btn" onClick={customFood.reopen}>Riprova</button></p>}
+        {customFood.failed && <p role="alert">Non è stato possibile aprire la bozza dell’alimento. È ancora su questo dispositivo. <button type="button" className="btn" onClick={customFood.reopen}>Riprova</button></p>}
         {customFood.active && !customFood.stale && <div>
-            <p role="status">Bozza alimento cifrata conservata su questo dispositivo.</p>
+            <p role="status">{DRAFT_ONLY_HERE}</p>
             {!customFood.visibleIn(tab) && <button type="button" className="btn" onClick={() => customFood.start(tab)}>Riprendi bozza alimento</button>}
             <button type="button" className="btn" onClick={() => { void customFood.discard(); }}>Elimina bozza locale</button>
         </div>}
@@ -120,9 +121,9 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
                             document.getElementById(`${diaryId}-tab-meals`)?.focus();
                         }} />}
                 {tab === 'supplements' && <>
-                    {supplementDraft.failed && <p role="alert">Impossibile aprire le bozze integratori. <button type="button" className="btn" onClick={supplementDraft.reopen}>Riprova</button></p>}
+                    {supplementDraft.failed && <p role="alert">Non è stato possibile aprire le bozze degli integratori. Sono ancora su questo dispositivo. <button type="button" className="btn" onClick={supplementDraft.reopen}>Riprova</button></p>}
                     {supplementDraft.form && !supplementDraft.staleForm && <div>
-                        <p role="status">Bozza integratore cifrata conservata su questo dispositivo.</p>
+                        <p role="status">{DRAFT_ONLY_HERE}</p>
                         {!supplementDraft.formVisible && <button type="button" className="btn" onClick={() => supplementDraft.editor.openForm()}>Riprendi bozza integratore</button>}
                         <button type="button" className="btn" onClick={() => { void supplementDraft.discardForm(); }}>Elimina bozza integratore</button>
                     </div>}

@@ -177,7 +177,7 @@ describe.each(['input', 'textarea'] as const)('owner-scoped buffered %s recovery
         fireEvent.change(editor(), { target: { value: 'late edit' } });
         expect(localStorage.getItem(sealedGuestKey)).toBe(sealedOriginal);
         expect(onChange).not.toHaveBeenCalled();
-        expect(useAppStore.getState().saveError).toMatch(/bozza non ancora protetta/i);
+        expect(useAppStore.getState().saveError).toMatch(/non è ancora salvato/i);
         view.unmount();
         expect(onChange).not.toHaveBeenCalled();
     });

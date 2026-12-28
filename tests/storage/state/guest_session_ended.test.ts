@@ -41,7 +41,7 @@ describe('workout that the device cannot store', () => {
         store().setUserData({ ...height('190'), activeWorkout });
         setItem.mockRestore();
         expect(store()).toMatchObject({ localPersistenceBlocked: true, syncHealth: 'failed', localWorkout: null });
-        expect(store().saveError).toContain('Impossibile salvare l’allenamento sul dispositivo');
+        expect(store().saveError).toContain('Il salvataggio su questo dispositivo non è riuscito');
         expect(store().userData?.profile?.height).toBe('175');
         expect((await readLocal('guest'))?.data.profile?.height).toBe('175');
         expect(localStorage.getItem(protectedDeviceKey('workout', 'guest'))).toBeNull();

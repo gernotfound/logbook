@@ -33,7 +33,7 @@ export function KindeCandidateMeasurementHistory({ realm, onSelectEdit, isActive
                 || !witness.isCurrent()) return;
             await realm.submit({ type: 'measurement.delete', date, expected });
         } catch {
-            if (witness.isCurrent()) await showAlert('Impossibile eliminare la misurazione.');
+            if (witness.isCurrent()) await showAlert('L’eliminazione della misurazione non è confermata. Controlla prima di riprovare.');
         } finally {
             pending.current = false;
         }

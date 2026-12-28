@@ -122,7 +122,7 @@ it('stays on screen, refuses save and reload, and recovers when space returns', 
     });
     act(() => hook.result.current.setWeight('76'));
     expect(hook.result.current.weight).toBe('76');
-    expect(useAppStore.getState().saveError).toContain('solo in memoria');
+    expect(useAppStore.getState().saveError).toContain('se chiudi l’app lo perdi');
     await save(hook);
     expect(dispatch).not.toHaveBeenCalled();
     expect(() => draftRegistry.flushAll({ strict: true })).toThrow('bozze');

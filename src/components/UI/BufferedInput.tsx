@@ -5,6 +5,7 @@ import { readDeviceValueStrict, writeDeviceValue } from '../../lib/sync/deviceSt
 import { requiredUpdateRecoveryRegistry } from '../../lib/sync/requiredUpdateRecovery';
 import { useAppStore } from '../../store/useAppStore';
 import { BufferedWorkoutScope, DurableWorkoutEditScope } from './bufferedWorkoutScope';
+import { DEVICE_DRAFT_FAILED, DEVICE_DRAFT_VOLATILE } from '../../lib/userMessage';
 
 interface BufferedInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> {
     /** Business recovery identity, distinct from the label/DOM ID when editors share a target. */
@@ -38,7 +39,7 @@ function blockBufferedPersistence(error: unknown): void {
         localPersistenceBlocked: true,
         syncHealth: 'failed',
         syncPresentation: 'normal',
-        saveError: 'Una bozza del workout non è accessibile sul dispositivo. Riapri TheLogBook prima di continuare.',
+        saveError: DEVICE_DRAFT_FAILED,
     });
 }
 
@@ -240,7 +241,7 @@ function useBufferedEditorDraft(
                 // parent on blur/unmount, but cannot guarantee PWA reload.
                 // Preserve that UI contract; the required-update capture
                 // still rejects an unsaved device draft with no key.
-                useAppStore.getState().setSaveError('Bozza non ancora protetta nello storage del dispositivo.');
+                useAppStore.getState().setSaveError(DEVICE_DRAFT_VOLATILE);
             } else {
                 blockBufferedPersistence(error);
             }

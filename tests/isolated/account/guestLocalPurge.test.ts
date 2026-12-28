@@ -57,11 +57,11 @@ describe('Guest-only purge without account identity SDK', () => {
     it('protects guest ciphertext during a malformed or incomplete Kinde transfer', async () => {
         localStorage.setItem('logbook_is_guest', 'true');
         localStorage.setItem('logbook:v2:guest:kinde-transfer-intent', 'unreadable-original-intent');
-        await expect(purgeGuestLocalData()).rejects.toThrow('Trasferimento ospite in corso');
+        await expect(purgeGuestLocalData()).rejects.toThrow('stai creando un account');
         const guards = vi.mocked(purgeOwnerLocalData).mock.calls[0]?.[2];
         expect(guards).toBeDefined();
-        await expect(guards?.afterFence()).rejects.toThrow('Trasferimento ospite in corso');
-        expect(() => guards?.assertStillSafe?.()).toThrow('Trasferimento ospite in corso');
+        await expect(guards?.afterFence()).rejects.toThrow('stai creando un account');
+        expect(() => guards?.assertStillSafe?.()).toThrow('stai creando un account');
     });
 
     it('rejects a transfer that arrives between purge preflight and the guarded phase', async () => {
@@ -73,7 +73,7 @@ describe('Guest-only purge without account identity SDK', () => {
             localStorage.setItem('logbook:v2:guest:kinde-transfer-intent', 'arrived-during-purge');
             await guard?.afterFence();
         });
-        await expect(purgeGuestLocalData()).rejects.toThrow('Trasferimento ospite in corso');
+        await expect(purgeGuestLocalData()).rejects.toThrow('stai creando un account');
         expect(preflightPassed).toBe(true);
         expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent'))
             .toBe('arrived-during-purge');
@@ -82,7 +82,7 @@ describe('Guest-only purge without account identity SDK', () => {
     it('does not resume a pending guest purge over a later transfer reservation', async () => {
         localStorage.setItem(GUEST_FENCE, 'purge-in-progress:v1');
         localStorage.setItem('logbook:v2:guest:kinde-transfer-intent', 'preserve-escrow');
-        await expect(purgeGuestLocalData()).rejects.toThrow('Trasferimento ospite in corso');
+        await expect(purgeGuestLocalData()).rejects.toThrow('stai creando un account');
         expect(purgeOwnerLocalData).toHaveBeenCalledWith('guest', true, expect.any(Object));
     });
 

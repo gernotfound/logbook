@@ -39,12 +39,12 @@ it('commits only after confirmation and reports local-pending without claiming c
     await Exporter.importShareJson(file, save);
     expect(names()).toEqual(['Squat']);
     expect(ui.state.userData.profile.height).toBe('170');
-    expect(ui.alert).toHaveBeenCalledWith(expect.stringContaining('cloud in attesa'));
+    expect(ui.alert).toHaveBeenCalledWith(expect.stringContaining('non è ancora confermata'));
 });
 it('does not overwrite an edit made while the preview was open', async () => {
     ui.confirm.mockImplementation(async () => { ui.state.userData.profile.height = '175'; return true; });
     const save = vi.fn(async update => { ui.state.userData = update(ui.state.userData); return { ok: true, status: 'synced' } as const; });
-    await expect(Exporter.importShareJson(file, save)).rejects.toThrow('dati sono cambiati');
+    await expect(Exporter.importShareJson(file, save)).rejects.toThrow('diario è cambiato');
     expect(ui.state.userData.profile.height).toBe('175');
 });
 it('cancels after an account change during confirmation', async () => {
@@ -68,13 +68,13 @@ it('rejects an A-to-B-to-A session replacement during confirmation, even with th
 it('propagates storage rejection and never announces success', async () => {
     const save = vi.fn().mockRejectedValue(new Error('quota exceeded'));
     await expect(Exporter.importShareJson(file, save)).rejects.toThrow('quota');
-    expect(ui.alert).toHaveBeenCalledExactlyOnceWith('quota exceeded');
+    expect(ui.alert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Non è certo che l’importazione sia riuscita'));
 });
 it('does not report success on a resolved failed result', async () => {
     const save = vi.fn(async () => ({ ok: false, status: 'failed', error: new Error('Salvataggio bloccato') } as const));
     await expect(Exporter.importShareJson(file, save)).rejects.toThrow('Importazione non confermata');
     expect(save).toHaveBeenCalledOnce();
-    expect(ui.alert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Importazione non confermata'));
+    expect(ui.alert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Non è certo che l’importazione sia riuscita'));
     expect(ui.alert).not.toHaveBeenCalledWith(expect.stringContaining('Importazione completata'));
     expect(ui.state.userData.profile.height).toBe('170');
 });
@@ -86,7 +86,7 @@ it('uses the durable local-pending result even if a later store status changes',
         return { ok: false, status: 'local-pending', error: new Error('offline') } as const;
     });
     await Exporter.importShareJson(file, save);
-    expect(ui.alert).toHaveBeenCalledWith(expect.stringContaining('cloud in attesa'));
+    expect(ui.alert).toHaveBeenCalledWith(expect.stringContaining('non è ancora confermata'));
     expect(ui.alert).not.toHaveBeenCalledWith(expect.stringContaining('Importazione completata'));
 });
 it('handles FileReader errors and cancellation before save', async () => {
@@ -97,7 +97,7 @@ it('handles FileReader errors and cancellation before save', async () => {
 });
 
 it.each([
-    ['a lossy share', { ...payload, userData: { library: [{ id: 'shared', name: { lost: 'value' } }] } }, 'dati non conservabili senza perdita'],
+    ['a lossy share', { ...payload, userData: { library: [{ id: 'shared', name: { lost: 'value' } }] } }, 'Il file è rovinato'],
     ['an own diary backup', createBackup(UserDataSchema.parse({ library: [{ id: 'shared', name: 'Squat' }] }) as any, 'user:a'), 'non può essere importato'],
 ] as const)('rejects %s before confirmation or save', async (_label, content, message) => {
     const before = structuredClone(ui.state.userData);
@@ -127,5 +127,5 @@ it.each([
 it('does not blame the file, nor show technical text, when the device refuses the save', async () => {
     const save = vi.fn().mockRejectedValue(new DOMException('The quota has been exceeded.', 'QuotaExceededError'));
     await expect(Exporter.importShareJson(file, save)).rejects.toThrow('quota');
-    expect(ui.alert).toHaveBeenCalledExactlyOnceWith("Errore durante l'importazione.");
+    expect(ui.alert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Non è certo che l’importazione sia riuscita'));
 });

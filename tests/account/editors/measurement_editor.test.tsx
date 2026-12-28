@@ -51,7 +51,7 @@ describe('account measurement editor', () => {
         fireEvent.change(weight(), { target: { value: '80.5' } });
         expect(draft.write).toHaveBeenLastCalledWith(expect.objectContaining({ weight: '80.5' }));
         fireEvent.click(button(/^Salva/));
-        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile salvare la misurazione. La bozza cifrata è conservata.'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Il salvataggio online non è confermato. Quello che hai scritto resta in una bozza su questo dispositivo: riprova.'));
         expect(weight().value).toBe('80.5');
         expect(draft.discard).not.toHaveBeenCalled();
         await waitFor(() => expect(button('Elimina bozza').disabled).toBe(false));
@@ -87,7 +87,7 @@ describe('account measurement editor', () => {
         renderTabs(realm);
         await openEditor();
         fireEvent.change(weight(), { target: { value: '80.5' } });
-        expect((await screen.findByRole('alert')).textContent).toContain('Modifica non conservata sul dispositivo');
+        expect((await screen.findByRole('alert')).textContent).toContain('L’ultima modifica non è stata salvata');
         expect(screen.queryByLabelText(/^Peso/)).toBeNull();
         expect(saveMeasurementDraft).not.toHaveBeenCalled();
     });
@@ -153,7 +153,7 @@ describe('account measurement editor', () => {
         openMeasurementDraft.mockRejectedValueOnce(new Error('locked'));
         renderTabs(realm);
         fireEvent.click(button('Inserisci misurazione'));
-        await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith(expect.stringContaining('Impossibile aprire la misurazione')));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledWith(expect.stringContaining('Non è stato possibile aprire la misurazione')));
     });
 });
 
@@ -223,7 +223,7 @@ describe('account measurement history', () => {
         submit.mockRejectedValueOnce(new Error('conflict'));
         renderTabs(realm, 'history');
         choose('Elimina misurazione');
-        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile eliminare la misurazione.'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('L’eliminazione della misurazione non è confermata. Controlla prima di riprovare.'));
     });
 
     it('opens the chosen day and returns to the history after saving', async () => {

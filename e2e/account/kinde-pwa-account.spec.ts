@@ -25,7 +25,7 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
 
         const confirm = first.getByRole('button', { name: 'Conferma consenso' });
         await expect(confirm).toBeDisabled();
-        await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
+        await expect(first.getByRole('button', { name: 'Apri il diario', exact: true })).toHaveCount(0);
         // Programmatic focus/scroll and synthetic input do not attest a visit.
         const adult = first.getByRole('checkbox', { name: /almeno 18 anni/ });
         await adult.focus();
@@ -62,7 +62,7 @@ test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitn
         await expect(first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Allenamento' })).toHaveAttribute('aria-current', 'page');
         await expect(first.getByRole('tab', { name: 'Sessione', selected: true })).toBeVisible();
         await expect.poll(() => new URL(first.url()).searchParams.has('tab')).toBe(false);
-        await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
+        await expect(first.getByRole('button', { name: 'Apri il diario', exact: true })).toHaveCount(0);
         await openKindeAccountArchive(first, 'data', 'Biometria');
         await first.getByLabel(/^Altezza/).fill('184');
         await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
@@ -458,7 +458,7 @@ test('downloads a readable Kinde account backup that Settings refuses to load ba
             name: download.suggestedFilename(), mimeType: 'application/json', buffer: backup,
         });
         await first.getByRole('button', { name: 'Avvia importazione' }).click();
-        await expect(first.getByText(/Importazione non confermata/)).toBeVisible();
+        await expect(first.getByText(/Questo file è una copia del diario/)).toBeVisible();
         await expect(first.getByRole('alertdialog')).toHaveCount(0);
         expect(receipts()).toBe(1);
     });
@@ -504,7 +504,7 @@ test('P4 erases the prior health generation and saves again through a renewed co
         expect(beforeWithdrawal).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
         await first.getByRole('checkbox', { name: /Confermo di voler revocare il consenso/ }).check();
         await first.getByRole('button', { name: 'Revoca consenso e avvia cancellazione' }).click();
-        await expect(first.getByText('Le funzioni fitness sono sospese.', { exact: false })).toBeVisible();
+        await expect(first.getByText(/Il consenso è revocato e il diario è chiuso/)).toBeVisible();
 
         const cleanup = (page: Page) => page.getByRole('button', {
             name: 'Rimuovi i dati sanitari da questo dispositivo', exact: true,
@@ -512,9 +512,9 @@ test('P4 erases the prior health generation and saves again through a renewed co
         await expect(cleanup(first)).toHaveCount(0);
         expect(await readKindeSealedArchive(first, owner)).toBe(beforeWithdrawal);
 
-        const rights = first.getByRole('region', { name: 'Accesso ai dati cloud dopo la revoca' });
-        await rights.getByRole('button', { name: 'Verifica dati cloud ancora disponibili' }).click();
-        const link = rights.getByRole('link', { name: 'Scarica documenti cloud disponibili' });
+        const rights = first.getByRole('region', { name: 'Accesso ai dati online dopo la revoca' });
+        await rights.getByRole('button', { name: 'Cerca i dati online ancora disponibili' }).click();
+        const link = rights.getByRole('link', { name: 'Scarica i dati trovati' });
         await expect(link).toBeVisible();
         const [download] = await Promise.all([first.waitForEvent('download'), link.click()]);
         const exported = JSON.parse(await readFile(await download.path(), 'utf8'));
@@ -551,13 +551,13 @@ test('P4 erases the prior health generation and saves again through a renewed co
 
         await cleanup(second).click();
         await expect(second.getByRole('status').filter({
-            hasText: 'I dati sanitari di questo account sono stati rimossi dal dispositivo.',
+            hasText: 'I dati del diario sono stati eliminati da questo dispositivo.',
         })).toBeVisible();
         expect(await readKindeSealedArchive(second, owner)).toBeUndefined();
         expect(await readKindeSealedArchive(first, owner)).toBe(beforeWithdrawal);
         const marker = `logbook:v2:${owner}:health-consent-withdrawal`;
         expect(await second.evaluate(key => localStorage.getItem(key), marker)).toBe('withdrawn');
-        await expect(second.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
+        await expect(second.getByRole('button', { name: 'Apri il diario', exact: true })).toHaveCount(0);
 
         expect(receipts()).toBe(0);
         await second.getByRole('button', { name: 'Ridai il consenso sanitario' }).click();
@@ -565,9 +565,9 @@ test('P4 erases the prior health generation and saves again through a renewed co
         await acceptHealthConsent(renewed);
         await expect(second.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
         await signIn(second, true);
-        const prepare = second.getByRole('region', { name: 'Preparazione nuovo archivio' });
-        await prepare.getByRole('checkbox', { name: /Confermo la rimozione dei dati sanitari locali precedenti/ }).check();
-        await prepare.getByRole('button', { name: 'Prepara nuovo archivio' }).click();
+        const prepare = second.getByRole('region', { name: 'Preparazione del nuovo diario' });
+        await prepare.getByRole('checkbox', { name: /Confermo di voler eliminare da questo dispositivo i dati di prima della revoca/ }).check();
+        await prepare.getByRole('button', { name: 'Elimina i dati di prima e continua' }).click();
         await openKindeAccountArchive(second, 'data', 'Biometria');
         const height = second.getByLabel(/^Altezza/);
         await expect(height).toHaveValue('');
@@ -628,7 +628,7 @@ test('P4 transfers the encrypted guest archive once and retires only the transfe
             await guest.getByRole('button', { name: 'Accedi', exact: true }).click();
             const transition = first.getByRole('dialog', { name: 'Crea il tuo account' });
             await expect(transition.getByRole('button', { name: 'Crea un account' })).toBeDisabled();
-            await transition.getByRole('button', { name: 'Torna alla modalità locale' }).click();
+            await transition.getByRole('button', { name: 'Torna al diario' }).click();
             await first.getByRole('button', { name: 'Home', exact: true }).click();
             await first.getByRole('button', { name: 'Apri impostazioni' }).click();
             await first.locator('.settings-menu').getByRole('button', { name: /Account e accesso/ }).click();
@@ -655,14 +655,14 @@ test('P4 transfers the encrypted guest archive once and retires only the transfe
         });
 
         await test.step('Confirm D1 transfer and verify both profiles', async () => {
-            await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
+            await expect(first.getByRole('button', { name: 'Apri il diario', exact: true })).toHaveCount(0);
             expect(sessions()).toBe(1);
             // The import's receipt and its finalization precede the ordinary
             // automatic archive readiness. Do not retry the transfer or click
             // a manual recovery button to hide an automatic-entry failure.
             await expect(first.getByText('Trasferimento completato')).toBeVisible({ timeout: 30_000 });
             await expect(first.getByRole('navigation', { name: 'Navigazione principale' })).toBeVisible({ timeout: 30_000 });
-            await expect(first.getByRole('button', { name: 'Apri archivio account' })).toHaveCount(0);
+            await expect(first.getByRole('button', { name: 'Apri il diario', exact: true })).toHaveCount(0);
             await openKindeAccountArchive(first, 'data', 'Biometria');
             await expect(first.getByLabel(/^Altezza/)).toHaveValue('181');
             expect(await readKindeSealedArchive(first, 'guest')).toBeUndefined();
@@ -922,34 +922,34 @@ test('P4 confirms account deletion on the requesting device only after terminal 
         await openKindeAccountArchive(first, 'home');
         await first.getByRole('button', { name: 'Apri impostazioni' }).click();
         await first.getByRole('button', { name: /Account e accesso/ }).click();
-        await first.getByText('Cancellazione account', { exact: true }).click();
-        await first.getByRole('checkbox', { name: 'Confermo di voler cancellare l’account TheLogBook.' }).check();
+        await first.getByText('Eliminazione dell’account', { exact: true }).click();
+        await first.getByRole('checkbox', { name: 'Confermo di voler eliminare definitivamente l’account e i dati del diario.' }).check();
         const retained = await readKindeSealedArchive(first, owner);
         const otherRetained = await readKindeSealedArchive(second, owner);
         expect(retained).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
         expect(otherRetained).toEqual(expect.stringMatching(/^tlb-sealed:v1:/));
         const authorization = first.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/kinde/deletion/start');
         const confirmation = first.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/kinde/deletion/callback');
-        await first.getByRole('button', { name: 'Conferma la tua identità per cancellare l’account' }).click();
+        await first.getByRole('button', { name: 'Accedi di nuovo ed elimina l’account' }).click();
         const started = await authorization;
         if (started.status() !== 200) {
             const error = (await started.json()).error;
             throw new Error('Deletion authorization failed (' + started.status() + ', ' + error + ')');
         }
         expect((await confirmation).status()).toBe(200);
-        await first.getByRole('link', { name: 'Torna a TheLogBook per verificare la ricevuta' }).click();
+        await first.getByRole('link', { name: 'Torna a TheLogBook' }).click();
 
-        const verify = first.getByRole('button', { name: 'Verifica la ricevuta di cancellazione' });
-        await first.getByText('Stato della cancellazione', { exact: true }).click();
+        const verify = first.getByRole('button', { name: 'Controlla lo stato dell’eliminazione' });
+        await first.getByText('Stato dell’eliminazione', { exact: true }).click();
         await verify.click();
-        await expect(first.getByRole('status').filter({ hasText: /cancellazione dell.account è in corso/ })).toBeVisible();
+        await expect(first.getByRole('status').filter({ hasText: /eliminazione dell.account è in corso/ })).toBeVisible();
         expect(await readKindeSealedArchive(first, owner)).toBe(retained);
         expect(receipts()).toBe(1);
 
         await finishAccountErasure();
         expect(receipts()).toBe(0);
         await verify.click();
-        await expect(first.getByRole('status').filter({ hasText: 'La copia locale di questo account è stata rimossa.' })).toBeVisible();
+        await expect(first.getByRole('status').filter({ hasText: 'I dati sono stati eliminati anche da questo dispositivo.' })).toBeVisible();
         expect(await readKindeSealedArchive(first, owner)).toBeUndefined();
         expect(await readKindeSealedArchive(second, owner)).toBe(otherRetained);
         await second.reload();

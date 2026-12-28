@@ -11,6 +11,7 @@ import { useAppStore } from '../../src/store/useAppStore';
 import type { UserData } from '../../src/types';
 import { prepareUnlockedTestArchive } from '../secureVaultFixture';
 import { defaultMockUserData, renderWithProviders } from '../setup';
+import { UNEXPECTED_FAILURE, UPDATE_FAILED } from '../../src/lib/userMessage';
 
 const reload = vi.hoisted(() => ({ requiredUpdateHardReload: vi.fn(), safeHardReload: vi.fn() }));
 vi.mock('../../src/lib/sync/safeReload', () => reload);
@@ -159,7 +160,7 @@ it('a failed reload for a required update is explained and can be tried again', 
   fireEvent.click(button);
   await pass(0);
   expect(reload.requiredUpdateHardReload).toHaveBeenCalledOnce();
-  expect(screen.getByText(/quota update snapshot/i)).toBeDefined();
+  expect(screen.getByText(UPDATE_FAILED)).toBeDefined();
   expect(button.disabled).toBe(false);
 });
 
@@ -182,8 +183,8 @@ describe('real saves', () => {
       expect(await outcome).toBeInstanceOf(Error);
       expect(indicator()).toBeNull();
       await pass(5100);
-      expect(store()).toMatchObject({ syncing: false, syncHealth: 'failed', saveError: message });
-      expect(screen.getByText(message)).toBeDefined();
+      expect(store()).toMatchObject({ syncing: false, syncHealth: 'failed', saveError: UNEXPECTED_FAILURE });
+      expect(screen.getByText(UNEXPECTED_FAILURE)).toBeDefined();
     }
     const outcome = save(workout('Gambe'));
     await pass(1100);

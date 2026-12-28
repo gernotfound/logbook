@@ -110,7 +110,7 @@ describe('catalogo esercizi Kinde', () => {
         expect(realm.submit).toHaveBeenCalledExactlyOnceWith({
             type: 'exercise.delete', id: 'Personale', expectedRoutineIds: routines.map(routine => routine.id),
         });
-        expect(showAlert).toHaveBeenCalledExactlyOnceWith('Impossibile eliminare l’esercizio.');
+        expect(showAlert).toHaveBeenCalledExactlyOnceWith('L’eliminazione dell’esercizio non è confermata. Controlla prima di riprovare.');
     });
 
     it('explains a draft that cannot be opened and closes one that opens too late', async () => {
@@ -125,10 +125,10 @@ describe('catalogo esercizi Kinde', () => {
         })} />);
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Modifica Personale' })); });
         expect(openExerciseDraft).toHaveBeenLastCalledWith('Personale');
-        expect(showAlert).toHaveBeenLastCalledWith(expect.stringContaining('Usa «Crea» per verificare la bozza in corso'));
+        expect(showAlert).toHaveBeenLastCalledWith(expect.stringContaining('premi «Crea» per ritrovarla'));
         const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Crea esercizio' });
         await act(async () => { fireEvent.click(create); });
-        expect(showAlert).toHaveBeenLastCalledWith(expect.stringContaining('Le copie sul dispositivo sono conservate'));
+        expect(showAlert).toHaveBeenLastCalledWith(expect.stringContaining('È ancora su questo dispositivo'));
         fireEvent.click(create);
         expect(create.disabled).toBe(true);
         current = false;

@@ -75,9 +75,9 @@ describe('device snapshots, legacy writers and backup', () => {
         const original = localStorage.getItem(key);
         localStorage.setItem('logbook:v2:guest:kinde-transfer-intent', 'corrupted-json');
         expect(() => writeDeviceValue(name, 'changed', 'guest'))
-            .toThrow(/Trasferimento ospite in corso/);
+            .toThrow(/stai creando un account/);
         expect(() => writeDeviceValue(name, null, 'guest'))
-            .toThrow(/Trasferimento ospite in corso/);
+            .toThrow(/stai creando un account/);
         expect(readDeviceValueStrict(name, 'guest')).toBe('original');
         expect(localStorage.getItem(key)).toBe(original);
         localStorage.removeItem('logbook:v2:guest:kinde-transfer-intent');

@@ -69,6 +69,6 @@ it('shows no diary when the guest session ends while it is being opened', async 
     await initializeLocal('guest', saved);
     vi.mocked(getCachedCatalog).mockImplementation(async () => { invalidateSession(); return catalogCache(); });
     await start();
-    expect(page()).toContain('Archivio non disponibile');
+    expect(page()).toContain('I dati su questo dispositivo non si aprono');
     expect(useAppStore.getState()).toMatchObject({ userData: null, localPersistenceBlocked: true });
 });

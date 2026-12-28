@@ -129,7 +129,7 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
         const before = await get('logbook:v2:guest');
         const reload = vi.fn();
 
-        await expect(requiredUpdateHardReload(reload)).rejects.toThrow('offline');
+        await expect(requiredUpdateHardReload(reload)).rejects.toThrow('serve la connessione');
 
         expect(reload).not.toHaveBeenCalled();
         expect(await get('logbook:v2:guest')).toEqual(before);
@@ -213,7 +213,7 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
         });
         const reload = vi.fn();
 
-        await expect(requiredUpdateHardReload(reload)).rejects.toThrow('offline');
+        await expect(requiredUpdateHardReload(reload)).rejects.toThrow('serve la connessione');
 
         expect(waiting.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
         expect(reload).not.toHaveBeenCalled();
@@ -241,7 +241,7 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
         (app.state as typeof app.state & { localPersistenceBlocked?: boolean }).localPersistenceBlocked = true;
         const reload = vi.fn();
 
-        await expect(requiredUpdateHardReload(reload)).rejects.toThrow('Persistenza locale bloccata');
+        await expect(requiredUpdateHardReload(reload)).rejects.toThrow('Aggiornamento fermato');
         expect(reload).not.toHaveBeenCalled();
     });
 
@@ -256,7 +256,7 @@ export function registerReloadUpdateCases(ctx: ReloadSuiteContext): void {
         });
         const reload = vi.fn();
 
-        await expect(requiredUpdateHardReload(reload)).rejects.toThrow('Persistenza locale bloccata');
+        await expect(requiredUpdateHardReload(reload)).rejects.toThrow('Aggiornamento fermato');
         expect(reload).not.toHaveBeenCalled();
     });
 

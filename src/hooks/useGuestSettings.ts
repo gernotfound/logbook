@@ -4,6 +4,7 @@ import { useArchiveTransfers } from './useArchiveTransfers';
 import { useDialogStore } from '../store/useDialogStore';
 import { captureSession, isCurrentSession } from '../lib/sync/session';
 import { collectDeviceBackupSnapshot } from '../lib/db/deviceBackupSnapshot';
+import { userMessage } from '../lib/userMessage';
 
 export function useGuestAccountActions() {
     const { isGuest, logout } = useAuth();
@@ -17,7 +18,7 @@ export function useGuestAccountActions() {
             session = captureSession();
             if (session.owner === 'guest' && isCurrentSession(session)) await logout({ mode: 'normal' });
         } catch (error) {
-            if (!session || isCurrentSession(session)) await showAlert(error instanceof Error ? error.message : 'Uscita non riuscita.');
+            if (!session || isCurrentSession(session)) await showAlert(userMessage(error, 'L’uscita non è riuscita e i dati non sono stati cancellati. Riapri TheLogBook e riprova.'));
         }
     };
     const handleDeleteAccount = async () => {
@@ -27,10 +28,10 @@ export function useGuestAccountActions() {
         try {
             session = captureSession();
             if (session.owner !== 'guest' || !isCurrentSession(session)) return;
-            if (!(await showConfirm('Eliminare permanentemente i dati ospite di questo dispositivo?'))) return;
+            if (!(await showConfirm('Eliminare il diario da questo dispositivo? Non esiste una copia online: non potrai recuperarlo.'))) return;
             if (isCurrentSession(session)) await logout({ mode: 'force' });
         } catch (error) {
-            if (!session || isCurrentSession(session)) await showAlert(error instanceof Error ? error.message : 'Cancellazione non riuscita.');
+            if (!session || isCurrentSession(session)) await showAlert(userMessage(error, 'L’eliminazione non è riuscita: i dati sono ancora su questo dispositivo. Riapri TheLogBook e riprova.'));
         } finally {
             deleting.current = false;
         }

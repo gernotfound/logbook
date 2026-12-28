@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { hasRememberedKindeDeletion, type KindeDeletionReceipt } from '../../lib/auth/kindeCandidateAccountDeletion';
 
 const receiptMessage: Record<KindeDeletionReceipt['state'], string> = {
-    'not-found': 'Ricevuta non disponibile in questo browser. Lo stato della richiesta non è confermato.',
-    recorded: 'Richiesta registrata. La presa in carico deve ancora essere confermata.',
-    processing: 'La cancellazione dell’account è in corso.',
-    complete: 'La cancellazione dell’account è stata confermata dal server.',
+    'not-found': 'In questo browser non risulta nessuna richiesta. Se l’hai inviata da un altro dispositivo, controlla da lì.',
+    recorded: 'Richiesta registrata. Non c’è ancora la conferma che l’eliminazione sia iniziata.',
+    processing: 'L’eliminazione dell’account è in corso.',
+    complete: 'L’account è stato eliminato.',
 };
 
 export function KindeCandidateAccountDeletionPanel({ sessionBusy, onStart, onVerify }: {
@@ -44,17 +44,17 @@ export function KindeCandidateAccountDeletionPanel({ sessionBusy, onStart, onVer
 
     return (
         <details>
-            <summary className="disclosure-summary">{onStart ? 'Cancellazione account' : 'Stato della cancellazione'}</summary>
+            <summary className="disclosure-summary">{onStart ? 'Eliminazione dell’account' : 'Stato dell’eliminazione'}</summary>
             {onStart && <>
-                <p>La cancellazione riguarda i dati e l’accesso al tuo account. Per inviare la richiesta dovrai confermare nuovamente la tua identità.</p>
+                <p>L’account e i dati del diario vengono eliminati e non potrai recuperarli. Prima ti chiederemo di accedere di nuovo.</p>
                 <label className="auth-registration-adult">
                     <input type="checkbox" checked={confirmed} disabled={pending || sessionBusy}
                         onChange={event => setConfirmed(event.target.checked)} />
-                    Confermo di voler cancellare l’account TheLogBook.
+                    Confermo di voler eliminare definitivamente l’account e i dati del diario.
                 </label>
                 <button type="button" className="btn btn-danger" disabled={!confirmed || pending || sessionBusy}
                     onClick={() => { if (confirmed) void run(() => onStart(true)); }}>
-                    Conferma la tua identità per cancellare l’account
+                    Accedi di nuovo ed elimina l’account
                 </button>
             </>}
             <button type="button" className="btn" disabled={pending || sessionBusy}
@@ -62,13 +62,13 @@ export function KindeCandidateAccountDeletionPanel({ sessionBusy, onStart, onVer
                     const value = await onVerify();
                     if (active.current) setStatus(value);
                 }); }}>
-                Verifica la ricevuta di cancellazione
+                Controlla lo stato dell’eliminazione
             </button>
             {status && <p role="status">{receiptMessage[status.receipt.state]}
                 {'receipt' in status.receipt && <> Riferimento: <code>{status.receipt.receipt}</code>.</>}
-                {status.localPurgePerformed && <> La copia locale di questo account è stata rimossa.</>}
+                {status.localPurgePerformed && <> I dati sono stati eliminati anche da questo dispositivo.</>}
             </p>}
-            {failed && <p role="alert">Non è stato possibile verificare l’operazione. Puoi controllare la ricevuta prima di riprovare.</p>}
+            {failed && <p role="alert">Non è certo che la richiesta sia partita. Premi «Controlla lo stato dell’eliminazione» prima di riprovare.</p>}
         </details>
     );
 }

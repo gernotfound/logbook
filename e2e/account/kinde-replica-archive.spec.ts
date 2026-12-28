@@ -422,7 +422,7 @@ test('joins a biometric edit with newer online data and keeps its save pending u
         await first.getByRole('button', { name: /Dati e backup/ }).click();
         await expect(shareImport).toBeVisible();
         await first.getByRole('button', { name: 'Torna alle impostazioni' }).click();
-        await first.getByRole('button', { name: 'Torna alla gestione account' }).click();
+        await first.getByRole('button', { name: 'Torna all’account' }).click();
         await openKindeAccountArchive(first, 'data', 'Biometria');
         await height.fill('184');
         await expect(shareImport).toHaveCount(0);

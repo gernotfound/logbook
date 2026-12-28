@@ -135,7 +135,7 @@ describe('nutrition planning edits and session ownership', () => {
         expect(result.current.saveStatus).toBe('unsaved');
         expect(result.current.planning.weight).toBe('92');
         expect(useAppStore.getState().userData?.nutritionPlanning?.weight).toBe(75);
-        expect(showAlert).toHaveBeenCalledWith('Errore durante il salvataggio della pianificazione.');
+        expect(showAlert).toHaveBeenCalledWith('Il salvataggio della pianificazione non è confermato. Controlla il dato prima di riprovare.');
         showAlert.mockRestore();
     });
 

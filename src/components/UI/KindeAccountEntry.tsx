@@ -43,13 +43,13 @@ const WORKOUT_NAVIGATION: KindeDiaryNavigation = {
 };
 
 const copy: Record<Exclude<Phase, 'checking' | 'signed-out' | 'consent-required' | 'guest-blocked'>, string> = {
-    'email-unverified': 'Verifica il tuo indirizzo email tramite Kinde prima di accedere ai dati.',
+    'email-unverified': 'Il tuo indirizzo email non è ancora verificato. Verificalo, poi premi «Riprova la verifica» per aprire il diario.',
     'identity-verified': 'Sessione Kinde verificata. L’accesso ai dati, il consenso e la sincronizzazione restano disabilitati fino al collaudo completo.',
     'consent-confirmed': 'Identità e consenso verificati. Il diario non è disponibile in questa modalità.',
     'legal-update-required': 'Il diario si riapre dopo la conferma dei nuovi testi.',
-    'consent-suspended': 'Il consenso è revocato o la cancellazione è in corso. Le funzioni fitness sono sospese.',
-    'withdrawal-pending': 'La revoca è salvata sul dispositivo, ma lo stato cloud non è ancora verificabile. Le funzioni fitness restano sospese.',
-    unavailable: 'Impossibile verificare la sessione in modo sicuro. Nessun dato è stato sbloccato.',
+    'consent-suspended': 'Il consenso è stato revocato oppure i dati sono in fase di eliminazione. Il diario è chiuso.',
+    'withdrawal-pending': 'La revoca è salvata su questo dispositivo, ma non è ancora confermata online. Il diario resta chiuso.',
+    unavailable: 'Al momento non è possibile verificare il tuo accesso, quindi il diario resta chiuso. Premi «Riprova la verifica».',
 };
 
 
@@ -235,7 +235,7 @@ function KindeAccountEntryView({
         account: null,
         accountDeletion,
         privacy: candidateLifecycleEnabled
-            ? <Suspense fallback={<p role="status">Caricamento dei diritti account…</p>}>
+            ? <Suspense fallback={<p role="status">Caricamento…</p>}>
                 <KindeCandidateWithdrawalPanel session={session} />
             </Suspense>
             : <KindeCandidateBackupPanel session={session} />,
@@ -336,7 +336,7 @@ function KindeAccountEntryView({
                         </button>
                         {authMode === 'login' && <button type="button" className="btn" disabled={busy}
                             onClick={() => openStep('register')}>Crea un account</button>}
-                        <p className="auth-provider-note">Le credenziali vengono gestite dal fornitore di autenticazione, non da TheLogBook.</p>
+                        <p className="auth-provider-note">La password è gestita dal servizio di accesso: TheLogBook non la vede.</p>
                     </>}
                     {authMode === 'register' && <button type="button" className="btn" disabled={busy}
                         onClick={() => openStep('login')}>Torna indietro</button>}
@@ -352,18 +352,18 @@ function KindeAccountEntryView({
                 <p role="alert">Consenso fitness candidato bloccato: revoca e diritti non abilitati.</p>
             )}
             {phase !== 'checking' && phase !== 'signed-out' && phase !== 'consent-required'
-                && phase !== 'guest-blocked' && (
+                && phase !== 'guest-blocked' && !showFitnessEntry && (
                     <p role="status">{phase === 'unavailable' && view.rateLimited
                         ? 'Troppe verifiche della sessione in poco tempo. Attendi circa un minuto, poi riprova.'
                         : phase === 'unavailable' && !online
                             ? 'Manca la connessione: l’account non è raggiungibile. Riprova quando torna la rete.'
-                            : showFitnessEntry ? 'Identità e consenso verificati.' : copy[phase]}</p>
+                            : copy[phase]}</p>
                 )}
             {candidateEnabled && phase === 'consent-confirmed' && 'principal' in view && (
                 <div key={String(view.generation) + ':' + view.principal.uid + ':'
                     + String(view.principal.fenceEpoch) + ':' + String(view.principal.healthConsentRevision)}>
                     {showFitnessEntry ? (
-                        <Suspense fallback={ordinaryDiaryEntry ? <KindeDiaryLoading /> : <p role="status">Controllo trasferimento ospite…</p>}>
+                        <Suspense fallback={ordinaryDiaryEntry ? <KindeDiaryLoading /> : <p role="status">Controllo dei dati…</p>}>
                             <KindeCandidateGuestImportProgressGate session={session} management={managementPanels} ordinaryEntry={ordinaryDiaryEntry}>
                                 <KindeCandidateFitnessPanel session={session} management={management}
                                     onWorkoutHost={setWorkoutHost} runningWorkout={workout.running}
@@ -426,7 +426,7 @@ function KindeAccountEntryView({
                     <button type="button" className="btn" disabled={busy}
                         onClick={() => { void retry(); }}>Riprova la verifica</button>
                     {identityOnly && <button type="button" className="btn btn-primary" disabled={busy}
-                        onClick={() => signIn('login')}>Avvia un nuovo accesso con Kinde</button>}
+                        onClick={() => signIn('login')}>Accedi di nuovo</button>}
                     {onLocalGuest && view.allowLocalGuest && (
                         <>
                             <button type="button" className="btn auth-guest-action" disabled={busy}
@@ -442,7 +442,7 @@ function KindeAccountEntryView({
             {phase !== 'consent-confirmed' && phase !== 'checking' && phase !== 'guest-blocked' && accountDeletion}
             {'principal' in view && (
                 <button type="button" className="btn auth-logout-action" disabled={busy}
-                    onClick={() => { consumeStartupDestination(); void logout(); }}>Termina sessione TheLogBook</button>
+                    onClick={() => { consumeStartupDestination(); void logout(); }}>Esci</button>
             )}
         </main>
     );
@@ -465,12 +465,12 @@ function KindeRenewedConsentOffer({ busy, terminal, generation, onAccept }: {
                 </button>
             )}
             {requested && !terminal && (
-                <p role="status">Puoi ridare il consenso quando la cancellazione dei dati sanitari è completata. I dati precedenti non saranno ripristinati.</p>
+                <p role="status">Puoi ridare il consenso quando l’eliminazione dei dati sanitari è completa. I dati di prima non torneranno.</p>
             )}
             {requested && terminal && (
                 <section aria-label="Nuovo consenso sanitario">
-                    <h2>Riattiva le funzioni fitness</h2>
-                    <p>I dati della precedente generazione sono stati cancellati. Un nuovo consenso richiede un nuovo accesso e la preparazione dell’archivio. I dati precedenti non saranno reimportati.</p>
+                    <h2>Ricomincia con un diario vuoto</h2>
+                    <p>I dati di prima sono stati eliminati e non torneranno. Per ricominciare devi accedere di nuovo.</p>
                     <KindeInitialConsentForm key={generation} busy={busy} onAccept={onAccept} />
                 </section>
             )}
@@ -501,7 +501,7 @@ function CandidateGuestModeRecoveryBoundary({
             && readBrowserValueStrict('logbook:v2:guest:kinde-transfer-intent') !== null;
     } catch { pending = true; }
     if (!pending) return <>{children}</>;
-    return <Suspense fallback={<p role="status">Controllo recupero copia ospite…</p>}>
+    return <Suspense fallback={<p role="status">Controllo dei dati…</p>}>
         <KindeCandidateGuestModeRecoveryPanel>{children}</KindeCandidateGuestModeRecoveryPanel>
     </Suspense>;
 }

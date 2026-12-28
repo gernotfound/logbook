@@ -57,7 +57,7 @@ describe('nutrition food archive owner isolation', () => {
             });
             expect(showConfirm).not.toHaveBeenCalled();
             expect(dispatch).not.toHaveBeenCalled();
-            expect(showAlert).toHaveBeenCalledWith('Impossibile eliminare un alimento senza identificativo valido.');
+            expect(showAlert).toHaveBeenCalledWith('Questo alimento non si può eliminare. Riapri TheLogBook e riprova.');
         } finally {
             act(() => { useAppStore.setState({ dispatchDomainOperation: previousDispatch }); });
         }

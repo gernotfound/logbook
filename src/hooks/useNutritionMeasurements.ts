@@ -68,7 +68,7 @@ export function useNutritionMeasurements(selectedDate?: string, includeHistory =
                 patch: MEASUREMENT_CLEAR_PATCH,
             });
         } catch {
-            if (isCurrentSession(session)) await showAlert("Errore durante l'eliminazione.");
+            if (isCurrentSession(session)) await showAlert('Misurazione non eliminata. Riprova.');
             return;
         }
         if (submittedDraft && isCurrentSession(session)) {
@@ -170,7 +170,7 @@ export function useNutritionMeasurements(selectedDate?: string, includeHistory =
                 if (cleared && isCurrentSession(session)) setEditingDate(null);
                 return cleared;
             } catch {
-                if (isCurrentSession(session)) await showAlert("Errore durante il salvataggio della misurazione.");
+                if (isCurrentSession(session)) await showAlert('Misurazione non salvata. Riprova prima di chiudere.');
                 return false;
             }
         } finally { saving.current = false; }

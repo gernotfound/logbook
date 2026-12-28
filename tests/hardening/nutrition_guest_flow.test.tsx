@@ -12,6 +12,7 @@ import { useDialogStore } from '../../src/store/useDialogStore';
 import { useAppStore } from '../../src/store/useAppStore';
 import type { UserData } from '../../src/types';
 import { evaluateGuestJournal } from '../../src/lib/sync/guestJournalStatus';
+import { UNEXPECTED_FAILURE } from '../../src/lib/userMessage';
 
 const DATE = '2026-09-14';
 const parse = (value: unknown) => UserDataSchema.parse(value) as unknown as UserData;
@@ -209,7 +210,7 @@ describe('M5 nutrition guest flow through useNutritionMeals', () => {
             await act(async () => {
                 await result.current.addFood(requiredFixtureFood(fixture(), 'food-chicken'), 'Pranzo');
             });
-            expect(showAlert).toHaveBeenCalledWith("Errore durante il salvataggio dell'alimento.");
+            expect(showAlert).toHaveBeenCalledWith("Il salvataggio dell’alimento non è confermato. Controlla il dato prima di riprovare.");
             expect(dispatchDomainOperation).toHaveBeenCalledTimes(1);
         } finally {
             useAppStore.setState({ dispatchDomainOperation: originalDispatch });
@@ -223,9 +224,9 @@ describe('M5 nutrition guest flow through useNutritionMeals', () => {
 
         await runMutation(() => result.current.addFood(requiredFixtureFood(fixture(), 'food-chicken'), 'Pranzo'));
 
-        expect(showAlert).toHaveBeenCalledWith("Errore durante il salvataggio dell'alimento.");
+        expect(showAlert).toHaveBeenCalledWith("Il salvataggio dell’alimento non è confermato. Controlla il dato prima di riprovare.");
         expect(useAppStore.getState().syncHealth).toBe('failed');
-        expect(useAppStore.getState().saveError).toBe('persist failure');
+        expect(useAppStore.getState().saveError).toBe(UNEXPECTED_FAILURE);
     });
     it('reflects a newer durable day-type value after an earlier user selection', async () => {
         const { result } = renderHook(() => useNutritionMeals(DATE));

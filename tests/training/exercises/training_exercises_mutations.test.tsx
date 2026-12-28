@@ -141,7 +141,7 @@ describe('Exercise library mutation and owner-scoped persistence', () => {
             const { result } = renderHook(() => useTrainingExercises());
             await act(async () => { await result.current.handleDuplicate(original); });
             expect(failedDispatch).toHaveBeenCalledOnce();
-            expect(alert).toHaveBeenCalledWith("Errore durante la duplicazione dell'esercizio.");
+            expect(alert).toHaveBeenCalledWith("Esercizio non duplicato. Riprova.");
             expect(useAppStore.getState().userData?.library).toHaveLength(1);
         } finally {
             act(() => { useAppStore.setState({ dispatchDomainOperation: originalDispatch }); });
@@ -336,16 +336,16 @@ describe('Exercise library mutation and owner-scoped persistence', () => {
             const restore = () => act(async () => { await result.current.handleRestoreExercise(exercise.id); });
             act(() => result.current.handleEditClick(exercise));
             await restore();
-            expect(showAlert).toHaveBeenLastCalledWith('Errore: esercizio originale non trovato.');
+            expect(showAlert).toHaveBeenLastCalledWith('L’esercizio originale non è più nel catalogo, quindi non si può ripristinare.');
             await saveCatalogToCache({
                 manifest: { version: 'failure', updatedAt: '2026-10-20T00:00:00.000Z', schemaVersion: 1,
                     docRefs: { exercises: 'ex', foods: 'food' }, itemCounts: { exercises: 1, foods: 0 } },
                 exercises: [{ ...exercise, name: 'Panca piana', isDefault: true }] as never, foods: [], cachedAt: Date.now(),
             });
             await restore();
-            expect(showAlert).toHaveBeenLastCalledWith("Errore durante il ripristino dell'esercizio.");
+            expect(showAlert).toHaveBeenLastCalledWith("Esercizio non ripristinato. Riprova.");
             await remove();
-            expect(showAlert).toHaveBeenLastCalledWith("Errore durante l'eliminazione dell'esercizio.");
+            expect(showAlert).toHaveBeenLastCalledWith("Esercizio non eliminato. Riprova.");
             expect(result.current.editingExId).toBe(exercise.id);
             showConfirm.mockResolvedValue(false);
             await restore();

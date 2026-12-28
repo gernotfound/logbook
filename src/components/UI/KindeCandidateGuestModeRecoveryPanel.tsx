@@ -98,42 +98,37 @@ export function KindeCandidateGuestModeRecoveryPanel({
 
     if (presence === 'absent') return <>{children}</>;
     if (presence === 'unreadable') {
-        return <section role="alert" aria-label="Recupero ospite non verificabile">
-            La prenotazione ospite non è leggibile. Nessun recupero automatico
-            o creazione di una nuova sessione può essere considerato sicuro.
-            I dati originali restano conservati.
+        return <section role="alert" aria-label="Registrazione non leggibile">
+            Non è possibile leggere lo stato della registrazione iniziata su questo dispositivo.
+            I dati non sono stati cancellati. Chiudi e riapri TheLogBook.
         </section>;
     }
 
     return <>
-        <section aria-label="Recupero della copia ospite" aria-busy={phase === 'working'}>
-            <h3>Trasferimento ospite in sospeso</h3>
+        <section aria-label="Creazione dell’account non finita" aria-busy={phase === 'working'}>
+            <h3>Creazione dell’account non finita</h3>
             {phase === 'reload-required' ? (
                 <>
-                    <p role="status">La copia ospite originale è stata autenticata e la
-                        modalità locale ripristinata. I dati restano bloccati per le
-                        modifiche: ricarica questa scheda per visualizzarli in sicurezza.
-                        Il trasferimento nell’account non è stato confermato.</p>
-                    {reloadError && <p role="alert">Il ricaricamento automatico è fallito.
-                        I dati locali sono conservati: ricarica manualmente.</p>}
+                    <p role="status">Puoi rileggere il diario, ma non modificarlo. Ricarica la
+                        pagina per aprirlo. Il trasferimento all’account non è confermato.</p>
+                    {reloadError && <p role="alert">La pagina non si è ricaricata. I dati non
+                        sono stati cancellati: ricaricala tu.</p>}
                     <button className="btn btn-primary" type="button" onClick={reloadDocument}>
-                        Ricarica nella modalità locale
+                        Ricarica e apri il diario
                     </button>
                 </>
             ) : (
                 <>
-                    <p>La copia originale è ancora sul dispositivo. Se l’account non è
-                        raggiungibile, puoi tornare a consultare i dati ospite senza
-                        cancellare il trasferimento. Finché resta in sospeso non
-                        potrai modificarli.</p>
-                    {phase === 'error' && <p role="alert">Non è stato possibile
-                        verificare la copia originale. Nessun dato è stato eliminato
-                        né considerato trasferito. Puoi ritentare.</p>}
+                    <p>Il diario è ancora su questo dispositivo. Se non riesci a entrare
+                        nell’account, puoi riaprirlo per leggerlo, ma non per modificarlo,
+                        finché la registrazione non è conclusa o annullata.</p>
+                    {phase === 'error' && <p role="alert">Non è stato possibile riaprire il
+                        diario. Non è stato cancellato né trasferito: riprova.</p>}
                     {phase === 'working' && <p role="status" aria-live="polite">
-                        Verifica della prenotazione e della copia ospite cifrata…</p>}
+                        Verifica dei dati in corso…</p>}
                     <button className="btn btn-primary" type="button"
                         disabled={phase === 'working'} onClick={recover}>
-                        Torna alla copia locale conservata (sola lettura)
+                        Riapri il diario senza account (sola lettura)
                     </button>
                 </>
             )}

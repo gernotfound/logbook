@@ -92,18 +92,18 @@ export function KindeCandidateCsvPanel({ realm, busy }: { realm: Realm; busy: bo
     return (
         <section aria-label="Esportazione CSV account">
             <h2>Esportazione CSV</h2>
-            <p>I file tabellari contengono soltanto i dati dello snapshot account verificato
-                e attualmente aperto su questo dispositivo. Non sostituiscono il backup JSON
-                completo, né includono necessariamente bozze o modifiche non riconciliate.</p>
+            <p>I file contengono i dati del diario aperto in questo momento. Bozze e modifiche
+                non ancora salvate online possono mancare. Per una copia completa usa il Backup
+                personale.</p>
             <p>I file non sono cifrati e possono contenere dati sanitari: conservali in modo protetto.</p>
             <button type="button" className="btn" disabled={busy || !snapshot} onClick={prepare}>
                 Prepara file CSV
             </button>
             {status === 'empty' && <p role="status">Non ci sono allenamenti o misurazioni da esportare in CSV.</p>}
-            {status === 'error' && <p role="alert">Esportazione non disponibile o sessione cambiata. Nessun dato è stato modificato.</p>}
+            {status === 'error' && <p role="alert">Il file non è stato creato. I tuoi dati non sono cambiati. Riprova.</p>}
             {available && !busy && <div>
-                <p role="status">File pronti. Scarica ciascun CSV tramite il suo collegamento;
-                    il browser non può confermare che sia stato salvato.</p>
+                <p role="status">File pronti, ma non ancora scaricati. Scarica ciascun CSV dal
+                    suo collegamento.</p>
                 <ul>
                     {available.files.map(file => <li key={file.filename}>
                         <a className="btn" href={file.url} download={file.filename} onClick={download}>

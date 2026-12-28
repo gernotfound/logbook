@@ -3,6 +3,7 @@ import { PROFILE_FIELDS, type ProfileField, type ProfileFieldEdits as FieldEdits
 import { HEIGHT_CM, parseHeightCm } from '../../lib/nutrition/measurementInput';
 import type { UserProfile } from '../../types';
 import type { DomainOperationBatch } from '../../lib/sync/domainOperations';
+import { DRAFT_CHANGE_FAILED, saveUnconfirmed } from '../../lib/userMessage';
 
 /** A session witness captured for one edit, not a reusable owner credential. */
 export type ProfileEditWitness = {
@@ -48,7 +49,7 @@ export function useProfileEditor(
                 persistedRef.current = { ...persistedRef.current, [field]: { value } };
                 setPersisted(persistedRef.current);
             } catch {
-                void showAlert('Impossibile conservare la modifica sul dispositivo. La bozza precedente è conservata.');
+                void showAlert(DRAFT_CHANGE_FAILED);
             }
             return;
         }
@@ -115,7 +116,7 @@ export function useProfileEditor(
             });
         } catch {
             if (!witness || witness.isCurrent()) {
-                await showAlert('Errore durante il salvataggio del profilo.');
+                await showAlert(saveUnconfirmed('del profilo'));
             }
         }
     };

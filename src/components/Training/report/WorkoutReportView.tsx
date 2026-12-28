@@ -7,6 +7,7 @@ import { WorkoutReportContent } from './WorkoutReportContent';
 import type { WorkoutSession, Exercise, UserData } from '../../../types';
 import { useDialogStore } from '../../../store/useDialogStore';
 import { countLabel } from '../../../lib/utils/displayText';
+import { saveUnconfirmed } from '../../../lib/userMessage';
 
 interface WorkoutReportViewProps {
     workout: WorkoutSession;
@@ -101,7 +102,7 @@ export const WorkoutReportView: React.FC<WorkoutReportViewProps> = ({
         } catch {
             // The durable boundary already accepts verified local-pending results.
             // An error message cannot turn a rejected/unsafe save into confirmation.
-            void showAlert("Errore durante il salvataggio della scheda.");
+            void showAlert(saveUnconfirmed('della scheda'));
         } finally {
             routineSaveInFlightRef.current = false;
             setIsSavingRoutineLoading(false);

@@ -9,6 +9,10 @@ import type { WorkoutSession, WorkoutReadiness } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useDialogStore } from '../../store/useDialogStore';
 
+const NOT_STARTED = 'L’allenamento non è iniziato: il dispositivo non è riuscito a salvarlo. Riapri TheLogBook e riprova.';
+const START_UNCERTAIN = 'Non è certo che l’allenamento sia stato salvato. Riapri TheLogBook e controlla se è in corso prima di iniziarne un altro.';
+const TIMER_NOT_RESET = 'Allenamento salvato. Il timer potrebbe segnare un tempo sbagliato: riapri TheLogBook.';
+
 // Starting the same owner's session must be serialized across mounted hook instances.
 const pendingStartsByOwner = new Set<string>();
 
@@ -85,9 +89,9 @@ export function useWorkoutStart({
             if (!isCurrentSession(session)) return false;
             useAppStore.setState({
                 localPersistenceBlocked: true, syncHealth: 'failed', syncPresentation: 'normal',
-                saveError: 'Avvio workout visibile ma non confermato nell’archivio locale. Riapri TheLogBook per il recupero.',
+                saveError: START_UNCERTAIN,
             });
-            await showAlert('Impossibile confermare il salvataggio dell’avvio. Riapri TheLogBook per il recupero.');
+            await showAlert(START_UNCERTAIN);
             return false;
         }
         pendingStartsByOwner.add(session.owner);
@@ -104,13 +108,13 @@ export function useWorkoutStart({
                 const durableWorkout = prepared?.data.activeWorkout;
                 if (!isCurrentSession(session) || !durableWorkout || durableWorkout.id !== currentWorkout.id
                     || durableWorkout.globalStartTime) {
-                    await showAlert('Impossibile confermare la preparazione locale della sessione. Riapri TheLogBook e riprova.');
+                    await showAlert(NOT_STARTED);
                     return false;
                 }
             } catch (error) {
                 console.error('Preparazione locale del workout non confermata:', error);
                 if (isCurrentSession(session)) {
-                    await showAlert('Impossibile confermare il salvataggio locale. La sessione non verrà avviata.');
+                    await showAlert(NOT_STARTED);
                 }
                 return false;
             }
@@ -135,9 +139,9 @@ export function useWorkoutStart({
                     localPersistenceBlocked: true,
                     syncHealth: 'failed',
                     syncPresentation: 'normal',
-                    saveError: 'Impossibile inizializzare il timer sul dispositivo. La sessione non verrà avviata.',
+                    saveError: NOT_STARTED,
                 });
-                await showAlert('Impossibile iniziare la sessione: il timer locale non può essere salvato sul dispositivo.');
+                await showAlert(NOT_STARTED);
                 return false;
             }
 
@@ -156,10 +160,10 @@ export function useWorkoutStart({
                     && useAppStore.getState().localWorkout?.globalStartTime === startedAt) {
                     useAppStore.setState({
                         localPersistenceBlocked: true, syncHealth: 'failed', syncPresentation: 'normal',
-                        saveError: 'Avvio non confermato nell’archivio locale. Riapri TheLogBook per recuperare la sessione.',
+                        saveError: START_UNCERTAIN,
                     });
                 }
-                await showAlert('Impossibile iniziare la sessione: il salvataggio non è stato confermato. Riapri TheLogBook per verificare i dati.');
+                await showAlert(START_UNCERTAIN);
                 return false;
             }
             try {
@@ -175,24 +179,24 @@ export function useWorkoutStart({
                     // must fence further edits until recovery resolves the durable state.
                     useAppStore.setState({
                         localPersistenceBlocked: true, syncHealth: 'failed', syncPresentation: 'normal',
-                        saveError: 'Avvio workout non allineato con l’archivio locale. Riapri TheLogBook per il recupero.',
+                        saveError: START_UNCERTAIN,
                     });
-                    await showAlert('Impossibile confermare il salvataggio locale dell’avvio. Riapri TheLogBook per il recupero.');
+                    await showAlert(START_UNCERTAIN);
                     return false;
                 }
                 if (!resetGlobalWorkoutTimer(session.owner)) {
                     useAppStore.setState({
                         localPersistenceBlocked: true, syncHealth: 'failed',
-                        saveError: 'Allenamento salvato, ma il timer locale non è stato azzerato. Riapri TheLogBook.',
+                        saveError: TIMER_NOT_RESET,
                     });
-                    await showAlert('Allenamento salvato, ma il timer locale non è stato aggiornato. Riapri TheLogBook.');
+                    await showAlert(TIMER_NOT_RESET);
                     return false;
                 }
             } catch (error) {
                 console.error('Verifica avvio workout duraturo non riuscita:', error);
                 useAppStore.setState({ localPersistenceBlocked: true, syncHealth: 'failed',
-                    saveError: 'Impossibile verificare il salvataggio dell’avvio. Riapri TheLogBook.' });
-                await showAlert('Impossibile verificare il salvataggio dell’allenamento. Riapri TheLogBook.');
+                    saveError: START_UNCERTAIN });
+                await showAlert(START_UNCERTAIN);
                 return false;
             }
             return true;

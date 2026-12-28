@@ -128,14 +128,14 @@ it('a session deleted meanwhile is not created again by its open form', async ()
     dispatch.mockClear();
     expect(await run(activity.current.saveCardio)).toBe(false);
     expect(dispatch).not.toHaveBeenCalled();
-    expect(dialogs.showAlert).toHaveBeenLastCalledWith(expect.stringContaining('non è più disponibile'));
+    expect(dialogs.showAlert).toHaveBeenLastCalledWith(expect.stringContaining('non c’è più'));
 });
 
 const actions = {
-    saveSteps: ['Errore durante il salvataggio dei passi.', (activity: Activity) => activity.current.saveSteps()],
-    clearSteps: ['Errore durante la rimozione dei passi.', (activity: Activity) => activity.current.clearSteps()],
-    saveCardio: ['Errore durante il salvataggio della sessione cardio.', (activity: Activity) => activity.current.saveCardio()],
-    deleteCardio: ['Errore durante l’eliminazione della sessione cardio.', (activity: Activity) => activity.current.deleteCardio('x')],
+    saveSteps: ['Passi non salvati. Riprova prima di chiudere.', (activity: Activity) => activity.current.saveSteps()],
+    clearSteps: ['Passi non eliminati. Riprova.', (activity: Activity) => activity.current.clearSteps()],
+    saveCardio: ['Cardio non salvato. Riprova prima di chiudere.', (activity: Activity) => activity.current.saveCardio()],
+    deleteCardio: ['Cardio non eliminato. Riprova.', (activity: Activity) => activity.current.deleteCardio('x')],
 } as const;
 
 it.each(Object.entries(actions))('%s keeps what was typed and warns when the device refuses it', async (_name, [message, action]) => {

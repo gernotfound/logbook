@@ -93,7 +93,7 @@ it('exports the diary as CSV and says when it fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     fixture.exportCsv.mockRejectedValueOnce(new Error('x'));
     await act(async () => { await result.current.handleExportCSV(); });
-    expect(alert()).toHaveBeenCalledExactlyOnceWith('Esportazione CSV non riuscita. Riprova.');
+    expect(alert()).toHaveBeenCalledExactlyOnceWith('I file non sono stati creati. I tuoi dati non sono cambiati. Riprova.');
 });
 
 describe('importing a shared file', () => {
@@ -148,7 +148,7 @@ describe('share export feedback', () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
         fixture.exportShare.mockRejectedValueOnce(new Error('x'));
         await act(async () => { await result.current.handleExportShare(); });
-        expect(alert()).toHaveBeenLastCalledWith('Esportazione JSON non riuscita. Riprova.');
+        expect(alert()).toHaveBeenLastCalledWith('Il file non è stato creato. I tuoi dati non sono cambiati. Riprova.');
     });
 
     it.each(['success', 'failure'] as const)(
@@ -176,7 +176,7 @@ describe('guest JSON backup', () => {
         fixture.state.dataOwner = null;
         const { result } = renderHook(() => useTransfersUnderTest());
         await act(async () => { await result.current.handleExportBackup(); });
-        expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(expect.stringContaining('non sono ancora disponibili'));
+        expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(expect.stringContaining('si stanno ancora caricando'));
         expect(fixture.collectSnapshot).not.toHaveBeenCalled();
     });
 
@@ -184,7 +184,7 @@ describe('guest JSON backup', () => {
         fixture.state.dataOwner = 'user:other';
         const { result } = renderHook(() => useTransfersUnderTest());
         await act(async () => { await result.current.handleExportBackup(); });
-        expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(expect.stringContaining('sessione diversa'));
+        expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(expect.stringContaining('Il file non è stato creato'));
         expect(fixture.collectSnapshot).not.toHaveBeenCalled();
     });
 
@@ -202,7 +202,7 @@ describe('guest JSON backup', () => {
         const { result } = renderHook(() => useTransfersUnderTest());
         await act(async () => { await result.current.handleExportBackup(); });
         expect(fixture.exportBackup).not.toHaveBeenCalled();
-        expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith('Ciphertext non leggibile');
+        expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith('Il backup non è stato creato. I tuoi dati non sono cambiati. Riapri TheLogBook e riprova.');
     });
 
     it('does not download a snapshot collected for a session that has ended', async () => {
@@ -222,7 +222,7 @@ describe('guest JSON backup', () => {
         await act(async () => { await Promise.all([result.current.handleExportBackup(), result.current.handlePrepareBackup()]); });
         expect(fixture.exportBackup).toHaveBeenCalledOnce();
         expect(fixture.prepareUrl).not.toHaveBeenCalled();
-        expect(alert()).toHaveBeenCalledExactlyOnceWith('Download annullato o non avviato. Riprova.');
+        expect(alert()).toHaveBeenCalledExactlyOnceWith('Il file non è stato scaricato. Se non hai annullato tu, riprova.');
         expect(result.current.exportingData).toBe(false);
     });
 

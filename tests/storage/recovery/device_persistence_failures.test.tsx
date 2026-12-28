@@ -80,7 +80,7 @@ describe('Audit 18 device-critical persistence', () => {
         expect(useAppStore.getState().localWorkout?.exercises[0].sets[0].reps).toBe('8');
         expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
         expect(useAppStore.getState().syncHealth).toBe('failed');
-        expect(useAppStore.getState().saveError).toContain('Impossibile salvare l’allenamento');
+        expect(useAppStore.getState().saveError).toContain('Il salvataggio su questo dispositivo non è riuscito');
         expect(localStorage.getItem(protectedDeviceKey('workout', owner))).toBeNull();
         expect(localStorage.getItem(deviceKey('workout', owner))).toBeNull();
     });
@@ -160,7 +160,7 @@ describe('Audit 18 device-critical persistence', () => {
         expect(started).toBe(false);
         expect(useAppStore.getState().localWorkout?.globalStartTime).toBeUndefined();
         expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
-        expect(useAppStore.getState().saveError).toContain('timer');
+        expect(useAppStore.getState().saveError).toContain('L’allenamento non è iniziato');
         expect(localStorage.getItem(timerKey)).toBe(originalCiphertext);
         expect(localStorage.getItem(deviceKey('timer', owner))).toBeNull();
     });
@@ -180,7 +180,7 @@ describe('Audit 18 device-critical persistence', () => {
 
         expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
         expect(useAppStore.getState().syncHealth).toBe('failed');
-        expect(useAppStore.getState().saveError).toContain('check-in non salvata');
+        expect(useAppStore.getState().saveError).toContain('non si può leggere o salvare');
         consoleSpy.mockRestore();
     });
 
@@ -239,7 +239,7 @@ describe('Audit 18 device-critical persistence', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Stress: 3 su 5' }));
 
         expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
-        expect(useAppStore.getState().saveError).toContain('Bozza del check-in non salvata');
+        expect(useAppStore.getState().saveError).toContain('Una bozza su questo dispositivo non si può leggere o salvare');
         expect(localStorage.getItem(key)).toBeNull();
         expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
     });
@@ -256,7 +256,7 @@ describe('Audit 18 device-critical persistence', () => {
 
             expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
             expect(useAppStore.getState().syncHealth).toBe('failed');
-            expect(useAppStore.getState().saveError).toContain('mettere al sicuro');
+            expect(useAppStore.getState().saveError).toContain('Il salvataggio su questo dispositivo non è riuscito');
         } finally {
             draftRegistry.unregister(fail);
         }
@@ -292,7 +292,7 @@ describe('Audit 18 device-critical persistence', () => {
             Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
             document.dispatchEvent(new Event('visibilitychange'));
             expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
-            expect(useAppStore.getState().saveError).toContain('mettere al sicuro');
+            expect(useAppStore.getState().saveError).toContain('Il salvataggio su questo dispositivo non è riuscito');
         } finally {
             draftRegistry.unregister(failingDraft);
         }
@@ -310,7 +310,7 @@ describe('Audit 18 device-critical persistence', () => {
         Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
         document.dispatchEvent(new Event('visibilitychange'));
         expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
-        expect(useAppStore.getState().saveError).toContain('mettere al sicuro');
+        expect(useAppStore.getState().saveError).toContain('Il salvataggio su questo dispositivo non è riuscito');
     });
 
 

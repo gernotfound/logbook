@@ -25,6 +25,7 @@ import {
     runOnlineGuestImport, inspectOnlineGuestTransferReadback, type OnlineGuestImportOutcome, type OnlineGuestRestartWitness,
 } from '../sync/onlineGuestImport';
 import { inspectOnlineDraftAttempt } from '../sync/onlineSessionRecovery';
+import { IMPORT_CHANGED_MEANWHILE, readingShareFile, UserMessageError } from '../userMessage';
 import type { DomainOperationBatch } from '../sync/domainOperations';
 import type { OnlineDraftAttempt, OnlineDraftOutcome } from '../sync/onlineDraftAttempt';
 import type { CachedGlobalCatalog, LegalConsent, UserData } from '../../types';
@@ -356,9 +357,9 @@ export function importKindeOnlineShare(options: ShareImportOptions): Promise<Sha
         const fence = captureKindeCandidateSessionFence(options);
         const request = { expected, send: options.send, browserCookies: options.browserCookies,
             stillCurrent: fence.stillCurrent };
-        const shared = decodeShareImport(options.file);
+        const shared = readingShareFile(() => decodeShareImport(options.file));
         const preview = await withKindeOnlineFitnessReadiness(request, async ready => {
-            const { data: desired, collisions } = prepareShareImport(ready.snapshot.data, shared);
+            const { data: desired, collisions } = readingShareFile(() => prepareShareImport(ready.snapshot.data, shared));
             const summary = 'Dopo l’importazione avrai ' + (desired.library?.length ?? 0) + ' esercizi, '
                 + (desired.routines?.length ?? 0) + ' schede e ' + (desired.trainingCycles?.length ?? 0) + ' pianificazioni.\n'
                 + collisions + ' elementi già presenti con contenuto diverso: saranno conservati i tuoi.\nProcedere?';
@@ -375,7 +376,7 @@ export function importKindeOnlineShare(options: ShareImportOptions): Promise<Sha
         const { base, data, desired } = preview.value;
         const result = await withKindeOnlineArchive(request, async ({ scope, snapshot, access, catalog, accountKey, transport }) => {
             if (!connected() || snapshot.revision !== base.revision || !equal(snapshot.data, data)) {
-                throw new Error('Archivio cambiato durante l’anteprima. Ripeti l’operazione.');
+                throw new UserMessageError(IMPORT_CHANGED_MEANWHILE);
             }
             return submitOnlinePortableSnapshot(scope, base.revision, data, desired, access.legalConsent,
                 catalog, accountKey, transport);

@@ -130,7 +130,7 @@ describe('durable guest-only Kinde handoff observation (no account cutover)', ()
         });
         expect(useAppStore.getState().userData).toEqual(snapshot);
         expect(useAppStore.getState().localPersistenceBlocked).toBe(true);
-        expect(useAppStore.getState().saveError).toMatch(/Trasferimento ospite in corso/);
+        expect(useAppStore.getState().saveError).toMatch(/stai creando un account/);
         expect(await get(guestKey)).toBe(sealed);
     });
 

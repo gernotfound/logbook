@@ -123,7 +123,7 @@ export const CycleEditor: React.FC<CycleEditorProps> = ({
                     disabled={Boolean(draft && isSaving)}>Chiudi</button>
             </header>
 
-            {writeBlocked && <p role="alert">Modifica non conservata sul dispositivo. Chiudi e riapri il ciclo.</p>}
+            {writeBlocked && <p role="alert">L’ultima modifica non è stata salvata. È rimasta la bozza di prima: chiudi e riapri il ciclo per riprovare.</p>}
             <fieldset className="planning-editor-fields" disabled={writeBlocked} inert={isSaving}>
             <legend className="sr-only">Dati del ciclo</legend>
             <label className="planning-field" htmlFor="cycle-name">

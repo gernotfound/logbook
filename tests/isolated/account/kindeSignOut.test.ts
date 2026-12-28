@@ -124,7 +124,7 @@ describe('an unfinished guest transfer', () => {
         localStorage.setItem('logbook:v2:guest:kinde-transfer-intent', 'pending');
         const confirm = vi.spyOn(useDialogStore.getState(), 'showConfirm').mockResolvedValue(true);
         await expect(confirmKindeSignOut(uid, yes)).resolves.toBe('keep');
-        expect(confirm).toHaveBeenCalledWith(expect.stringContaining('trasferimento del diario ospite'));
+        expect(confirm).toHaveBeenCalledWith(expect.stringContaining('trasferimento del diario nell’account'));
         await expect(leave()).resolves.toBe(false);
         expect(await get('logbook:v2:' + owner)).toBeDefined();
     }));

@@ -90,7 +90,7 @@ describe('import of shared routines and exercises', () => {
 
         await expect(
             Exporter.importShareJson(file, saveUserDataMock),
-        ).rejects.toThrow('dati sono cambiati durante l’anteprima');
+        ).rejects.toThrow('diario è cambiato durante l’anteprima');
 
         expect(saveUserDataMock).not.toHaveBeenCalled();
     });

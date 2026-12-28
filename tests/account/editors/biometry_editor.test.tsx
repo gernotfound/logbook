@@ -23,7 +23,7 @@ describe('account biometric profile', () => {
     it('stores each change on the device and saves the draft once', async () => {
         const { draft, saveProfileDraft } = await setup();
         expect(height().value).toBe('180');
-        expect(screen.queryByText(/Non ancora salvata online/)).toBeNull();
+        expect(screen.queryByText(/Non ancora salvato online/)).toBeNull();
         await save();
         expect(saveProfileDraft).not.toHaveBeenCalled();
 
@@ -31,7 +31,7 @@ describe('account biometric profile', () => {
         fireEvent.change(screen.getByLabelText('Sesso'), { target: { value: 'F' } });
         fireEvent.change(screen.getByLabelText('Data di nascita'), { target: { value: '1991-06-02' } });
         expect(draft.write.mock.calls).toEqual([['height', '181'], ['gender', 'F'], ['dob', '1991-06-02']]);
-        expect(screen.getByText(/Non ancora salvata online/)).toBeDefined();
+        expect(screen.getByText(/Non ancora salvato online/)).toBeDefined();
         await save();
         expect(saveProfileDraft).toHaveBeenCalledExactlyOnceWith(draft);
     });
@@ -48,7 +48,7 @@ describe('account biometric profile', () => {
         saveProfileDraft.mockRejectedValueOnce(new Error('offline'));
         fireEvent.change(height(), { target: { value: '181' } });
         await save();
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Errore durante il salvataggio del profilo.');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Il salvataggio del profilo non è confermato. Controlla il dato prima di riprovare.');
         expect(height().value).toBe('181');
         expect(draft.discard).not.toHaveBeenCalled();
         await save();
@@ -60,7 +60,7 @@ describe('account biometric profile', () => {
         draft.write.mockImplementation(() => { throw new Error('quota'); });
         fireEvent.change(height(), { target: { value: '181' } });
         expect(height().value).toBe('180');
-        expect(dialog.alert).toHaveBeenCalledWith(expect.stringContaining('Impossibile conservare la modifica'));
+        expect(dialog.alert).toHaveBeenCalledWith(expect.stringContaining('L’ultima modifica non è stata salvata'));
         await save();
         expect(saveProfileDraft).not.toHaveBeenCalled();
     });
@@ -95,7 +95,7 @@ describe('account biometric profile', () => {
             openProfileDraft: vi.fn().mockRejectedValueOnce(new Error('locked')).mockResolvedValue(deviceDraft({ edits: {} })),
         });
         await act(async () => { render(<KindeCandidateBiometry realm={realm} />); });
-        expect(screen.getByRole('alert').textContent).toContain('Impossibile aprire il profilo biometrico');
+        expect(screen.getByRole('alert').textContent).toContain('Non è stato possibile aprire il profilo biometrico');
         await act(async () => { fireEvent.click(button('Riprova')); });
         expect(height()).toBeDefined();
     });
@@ -130,7 +130,7 @@ describe('account biometric profile', () => {
         const { draft, openProfileDraft } = await setup({ height: { value: '175' } });
         draft.discard.mockImplementationOnce(() => { throw new Error('locked'); });
         await act(async () => { fireEvent.click(button('Elimina bozza locale')); });
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Impossibile eliminare la bozza.');
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('La bozza non è stata eliminata: è ancora su questo dispositivo. Riprova.');
         expect(height().value).toBe('175');
         expect(openProfileDraft).toHaveBeenCalledOnce();
     });

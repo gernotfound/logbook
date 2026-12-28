@@ -9,6 +9,7 @@ import { generateId } from '../utils/date';
 import { supplementFormFrom, validateSupplementForm, parseOptionalDose, type SupplementEditorFormValues } from '../nutrition/supplementDraft';
 import type { DomainOperation } from '../sync/domainOperations';
 import { openKindeCatalogDraft, KindeDraftConflictError, type KindeCatalogDraftController, type KindeDraftScope } from './kindeCandidateCatalogDraft';
+import { UserMessageError } from '../userMessage';
 
 const idSchema = z.string().refine(id => normalizeBusinessId(id) === id);
 const dateSchema = z.string().refine(date => { try { return requireDate(date) === date; } catch { return false; } });
@@ -145,7 +146,7 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
             if (existing && amount === undefined) return structuredClone(current);
             const remainsCurrent = existing && supplementIntakeMatches(existing, data);
             const basis = remainsCurrent ? existing.basis : basisFor(data, supplementId);
-            if (!basis) throw new Error('Integratore non più presente.');
+            if (!basis) throw new UserMessageError('Questo integratore non è più nel diario.');
             const entry = intakeSchema.parse(remainsCurrent ? { ...existing, amount } : {
                 id: generateId('intake'), date, basis, amount: amount ?? basis.portion?.toString() ?? '',
             });
@@ -154,7 +155,7 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
         const prepareForm = (current: UserData) => {
             const submitted = device.editable();
             const form = submitted.form;
-            if (!form) throw new Error('Integratore cambiato: scheda conservata.');
+            if (!form) throw new UserMessageError('L’integratore è cambiato nel frattempo. Quello che hai scritto è rimasto nella bozza: controllalo.');
             const verify = (data: UserData) => {
                 if (!supplementFormMatches(form, data)) throw new KindeDraftConflictError('Integratore cambiato: scheda conservata.');
             };
@@ -171,7 +172,7 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
         const prepareIntake = (current: UserData, selection: SupplementIntakeSelection) => {
             const submitted = device.editable();
             const entry = submitted.intakes.find(item => item.date === selection.date && item.basis.id === selection.supplementId);
-            if (!entry) throw new Error('Integratore cambiato: quantità conservata.');
+            if (!entry) throw new UserMessageError('L’integratore è cambiato nel frattempo. La quantità che hai scritto è rimasta nella bozza: controllala.');
             const verify = (data: UserData) => {
                 if (!supplementIntakeMatches(entry, data)) throw new KindeDraftConflictError('Integratore cambiato: quantità conservata.');
             };
@@ -190,18 +191,18 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
                     const current = device.editable();
                     if (current.form && supplementFormMatches(current.form, data)) {
                         if (id !== undefined && (current.form.basis === null || current.form.id !== id)) {
-                            throw new Error('Riprendi la scheda in corso prima di aprirne un’altra.');
+                            throw new UserMessageError('Hai già un integratore in modifica. Finiscilo o elimina la bozza prima di aprirne un altro.');
                         }
                         return structuredClone(current);
                     }
                     const basis = id === undefined ? null : basisFor(data, id);
-                    if (id !== undefined && !basis) throw new Error('Integratore non più presente.');
+                    if (id !== undefined && !basis) throw new UserMessageError('Questo integratore non è più nel diario.');
                     return store({ ...current, form: formSchema.parse({ id: id ?? generateId('supp'), basis, values: supplementFormFrom(basis) }) });
                 },
                 writeForm: (field, value) => {
                     const current = device.editable();
                     if (!current.form) throw new Error('Scheda integratore non aperta.');
-                    if (!supplementFormMatches(current.form, data)) throw new Error('Integratore cambiato: scheda conservata.');
+                    if (!supplementFormMatches(current.form, data)) throw new UserMessageError('L’integratore è cambiato nel frattempo. Quello che hai scritto è rimasto nella bozza: controllalo.');
                     return store({ ...current, form: { ...current.form, values: { ...current.form.values, [field]: value } } });
                 },
                 closePristineForm: () => {
@@ -213,13 +214,13 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
                 ensureIntake: (date, id) => changeIntake(date, id),
                 discardForm: expected => {
                     const current = device.editable();
-                    if (!equal(current.form, expected)) throw new Error('Bozza cambiata dopo la conferma: copia conservata.');
+                    if (!equal(current.form, expected)) throw new UserMessageError('La bozza è cambiata nel frattempo e non è stata eliminata. Controllala e riprova.');
                     return store({ ...current, form: null });
                 },
                 discardIntake: expected => {
                     const current = device.editable();
                     const observed = current.intakes.find(item => item.id === expected.id);
-                    if (!equal(observed, expected)) throw new Error('Bozza cambiata dopo la conferma: copia conservata.');
+                    if (!equal(observed, expected)) throw new UserMessageError('La bozza è cambiata nel frattempo e non è stata eliminata. Controllala e riprova.');
                     return store({ ...current, intakes: current.intakes.filter(item => item.id !== expected.id) });
                 },
                 close: device.close, discard: device.discard,

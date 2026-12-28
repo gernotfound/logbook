@@ -13,6 +13,7 @@ import { requiredUpdateRecoveryRegistry } from '../../lib/sync/requiredUpdateRec
 import type { WorkoutCompletionDraft } from '../../lib/workoutSessionPreparation';
 import { createPostSessionDraft, parsePostSessionRecovery, type PostSessionDraft } from './session/postSessionDraft';
 import { useAppStore } from '../../store/useAppStore';
+import { DEVICE_SAVE_FAILED, DEVICE_DRAFT_FAILED } from '../../lib/userMessage';
 
 interface TrainingSessionProps {
     onNavigateToHistory?: () => void;
@@ -26,7 +27,7 @@ function blockPostSessionPersistence(error: unknown): void {
         localPersistenceBlocked: true,
         syncHealth: 'failed',
         syncPresentation: 'normal',
-        saveError: 'Valutazione finale non salvata sul dispositivo. Riapri TheLogBook prima di terminare la sessione.',
+        saveError: DEVICE_DRAFT_FAILED,
     });
 }
 
@@ -86,7 +87,7 @@ const TrainingSession = ({ onNavigateToHistory, onNavigateToPlanning, isActive =
             if (postSessionRawRef.current === savedRaw) postSessionRawRef.current = null;
         } catch (error) {
             console.warn('Workout salvato, ma la copia di recupero finale non è stata rimossa:', error);
-            useAppStore.getState().setSaveError('Workout salvato; impossibile rimuovere una copia di recupero locale obsoleta.');
+            useAppStore.getState().setSaveError('Allenamento salvato. Su questo dispositivo è rimasta una vecchia copia della valutazione finale.');
         }
     }, [postSessionRecoveryName]);
 
@@ -196,8 +197,8 @@ const TrainingSession = ({ onNavigateToHistory, onNavigateToPlanning, isActive =
     // started. Keep all workout controls inaccessible until cold-boot recovery.
     if (localPersistenceBlocked && activeWorkout && !activeWorkout.isEditingHistory && !startPending) {
         return <section role="alert" className="pre-session-checkin">
-            <h2>Persistenza dell’allenamento non confermata</h2>
-            <p>Le modifiche sono bloccate per proteggere i dati. Riapri TheLogBook per verificare la sessione.</p>
+            <h2>L’allenamento non è salvato</h2>
+            <p>{DEVICE_SAVE_FAILED}</p>
         </section>;
     }
 

@@ -2,6 +2,7 @@ import type { useNutritionPlanningEditor } from '../../hooks/useNutritionPlannin
 import { Save } from 'lucide-react';
 import { NutritionPlanningFields } from './NutritionPlanningFields';
 import { NutritionMacroDaySummary } from './NutritionMacroDaySummary';
+import { DRAFT_ONLY_HERE } from '../../lib/userMessage';
 
 export function NutritionPlanningForm({ editor }: { editor: ReturnType<typeof useNutritionPlanningEditor> }) {
     const {
@@ -79,7 +80,7 @@ export function NutritionPlanningForm({ editor }: { editor: ReturnType<typeof us
                 <p role="status" style={{ color: 'var(--text-muted)', marginTop: '10px' }}>
                     {saveStatus === 'saving' && 'Salvataggio della pianificazione in corso...'}
                     {saveStatus === 'unsaved' && 'Modifiche non ancora salvate sul dispositivo.'}
-                    {saveStatus === 'device-draft' && 'Bozza cifrata conservata su questo dispositivo. Salvataggio online non ancora confermato.'}
+                    {saveStatus === 'device-draft' && DRAFT_ONLY_HERE}
                     {saveStatus === 'local-pending' && 'Non ancora salvato online'}
                 </p>
             )}

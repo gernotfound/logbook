@@ -28,14 +28,14 @@ describe('automatic-first backup experience', () => {
 
     it('does not promise a cloud copy for unauthenticated guest data', () => {
         renderBackupTab(true);
-        screen.getByText(/Non esiste una copia cloud associata a un account/i);
-        screen.getByText(/Il Backup JSON è facoltativo/i);
+        screen.getByText(/Non esiste una copia online/i);
+        screen.getByText(/Il backup è una copia personale, facoltativa/i);
     });
 
     it.each([true, false])('offers no way to restore the diary from a file (guest: %s)', isGuest => {
         const { container } = renderBackupTab(isGuest);
         expect(screen.queryByText('Ripristina')).toBeNull();
         expect(container.querySelectorAll('input[type="file"]')).toHaveLength(1);
-        screen.getByText(/non può essere ricaricato per ripristinare il diario/i);
+        screen.getByText(/non può essere ricaricato nel diario/i);
     });
 });

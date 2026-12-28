@@ -60,7 +60,7 @@ describe('ErrorBoundary & Dialog Hardening Suite', () => {
             </ErrorBoundary>
         );
 
-        expect(screen.getByText('Ops, qualcosa è andato storto!')).toBeDefined();
+        expect(screen.getByText('Qualcosa non ha funzionato')).toBeDefined();
         expect(screen.getByText(/Ricarica pagina/i)).toBeDefined();
         expect(screen.getByText(/Azzera dati locali/i)).toBeDefined();
 
@@ -93,9 +93,9 @@ describe('ErrorBoundary & Dialog Hardening Suite', () => {
         await act(async () => { fireEvent.click(screen.getByText(/Ricarica pagina/i)); });
 
         expect(window.location.reload).not.toHaveBeenCalled();
-        expect(screen.getByText('Ops, qualcosa è andato storto!')).toBeDefined();
+        expect(screen.getByText('Qualcosa non ha funzionato')).toBeDefined();
         expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(
-            'Impossibile ricaricare in sicurezza: alcune modifiche locali potrebbero non essere ancora state salvate. Riprova tra qualche secondo.'
+            'La pagina non è stata ricaricata: le ultime modifiche potrebbero non essere ancora salvate. Riprova tra qualche secondo.'
         );
         log.mockRestore();
     });
@@ -108,8 +108,8 @@ describe('ErrorBoundary & Dialog Hardening Suite', () => {
     ])('shows the offline recovery fallback for a failed section download: %s', message => {
         const log = vi.spyOn(console, 'error').mockImplementation(() => {});
         render(<ErrorBoundary><ProblemChild shouldThrow={true} message={message} /></ErrorBoundary>);
-        expect(screen.getByRole('heading', { name: 'Sei offline' })).toBeDefined();
-        expect(screen.getByText(/Connettiti a internet/i)).toBeDefined();
+        expect(screen.getByRole('heading', { name: 'Questa sezione non si è caricata' })).toBeDefined();
+        expect(screen.getByText(/Controlla la connessione/i)).toBeDefined();
         expect(screen.getByRole('button', { name: /Ricarica pagina/i })).toBeDefined();
         log.mockRestore();
     });
@@ -129,7 +129,7 @@ describe('ErrorBoundary & Dialog Hardening Suite', () => {
         });
 
         expect(useDialogStore.getState().showConfirm).toHaveBeenCalledWith(
-            'Questa operazione elimina i dati locali della sessione corrente, inclusi quelli non ancora sincronizzati. I dati già presenti nel cloud non vengono cancellati. Procedere?',
+            'Vuoi eliminare tutto il diario da questo dispositivo? Senza account non esiste una copia online: non potrai recuperarlo.',
             'Azzera dati locali'
         );
         expect(guestPurge.purgeGuestLocalData).not.toHaveBeenCalled();
@@ -187,7 +187,7 @@ describe('ErrorBoundary & Dialog Hardening Suite', () => {
         expect(guestPurge.purgeGuestLocalData).toHaveBeenCalledTimes(1);
         expect(window.location.reload).not.toHaveBeenCalled();
         expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(
-            'Pulizia locale non completata. I dati rimasti sul dispositivo non sono stati dichiarati eliminati. Riprova o ricarica la pagina.'
+            'L’eliminazione non è completa: una parte dei dati può essere ancora su questo dispositivo. Ricarica la pagina e riprova.'
         );
 
         consoleErrorSpy.mockRestore();
