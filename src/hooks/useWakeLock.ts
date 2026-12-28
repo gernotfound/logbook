@@ -90,8 +90,13 @@ export function useWakeLock(enabled: boolean): void {
             }
         };
 
+        // Safari grants the first request of a page only after a touch: when the
+        // app reopens on a running workout, the next touch asks again.
+        const handleClick = () => { void acquire(); };
+
         if (enabled) {
             void acquire();
+            document.addEventListener('click', handleClick, true);
         } else {
             release();
         }
@@ -103,6 +108,7 @@ export function useWakeLock(enabled: boolean): void {
             lifecycle.isCancelled = true;
             clearRetry();
             document.removeEventListener('visibilitychange', handleVisibilityChange);
+            document.removeEventListener('click', handleClick, true);
             release();
         };
     }, [enabled]);
