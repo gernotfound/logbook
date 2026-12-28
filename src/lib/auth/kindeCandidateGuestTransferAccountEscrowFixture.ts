@@ -107,8 +107,8 @@ export function registerKindeGuestEscrowFixture() {
         await clear();
         vi.stubGlobal('navigator', {
             onLine: true,
-            locks: { request: async (_name: string, _opts: unknown,
-                run: () => Promise<unknown>) => run() },
+            // As in a browser, a holder that requests the same lock waits forever.
+            locks: navigator.locks,
         });
         localStorage.setItem('logbook_is_guest', 'true');
         localStorage.setItem(GUEST_SESSION_KEY, generation);

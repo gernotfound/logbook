@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '../fixtures';
 import { withKindeHostedPwa } from './kindeHostedFixture';
 import { openKindeAccountArchive, readKindeSealedArchive } from './kindeReplicaFixture';
+import { continueAsGuestWithLegalConsent } from '../guest-onboarding';
 import { acceptHealthConsent, signIn, signOutFromArchive } from './kindePwaAccountFlow';
 
 test('the PWA account uses Kinde OAuth, requires consent and syncs verified fitness data to a second browser', async ({ browser, browserName }) => {
@@ -676,6 +677,45 @@ test('P4 transfers the encrypted guest archive once and retires only the transfe
             expect(receipts()).toBe(1);
         });
 
+    }, { guestTransfer: true });
+});
+
+test('P4 leaves an unconfirmed guest transfer without losing the guest diary and reopens it read-only', async ({ browser }) => {
+    test.setTimeout(90_000);
+    await withKindeHostedPwa(browser, async ({ first, loseOnlineCommitReply }) => {
+        await first.bringToFront();
+        await continueAsGuestWithLegalConsent(first);
+        await first.getByRole('button', { name: 'Dati e statistiche', exact: true }).click();
+        await first.getByRole('tab', { name: 'Biometria', exact: true }).click();
+        const guestBefore = await readKindeSealedArchive(first, 'guest');
+        await first.locator('#biometry-height').fill('181');
+        await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
+        await expect.poll(() => readKindeSealedArchive(first, 'guest')).not.toBe(guestBefore);
+
+        await first.locator('.guest-banner').getByRole('button', { name: 'Accedi', exact: true }).click();
+        const transition = first.getByRole('dialog', { name: 'Crea il tuo account' });
+        await transition.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await transition.getByRole('button', { name: 'Crea un account', exact: true }).click();
+        await expect(transition.getByRole('button', { name: 'Conferma consenso' })).toBeVisible({ timeout: 30_000 });
+        await acceptHealthConsent(transition);
+        loseOnlineCommitReply();
+        await transition.getByRole('button', { name: 'Passa all’account e porta con te i tuoi dati' }).click();
+        await expect(first.getByText(/Non sappiamo ancora se i dati sono arrivati nell’account/)).toBeVisible({ timeout: 30_000 });
+        const frozen = await readKindeSealedArchive(first, 'guest');
+        expect(frozen).toBeDefined();
+
+        await first.getByText('Gestione dell’account', { exact: true }).click();
+        await first.getByRole('button', { name: 'Esci', exact: true }).click();
+        const question = first.locator('.dialog-overlay');
+        await expect(question).toContainText('potresti non riuscire più a completarlo');
+        await question.getByRole('button', { name: 'Conferma' }).click();
+        await expect(first.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
+        expect(await readKindeSealedArchive(first, 'guest')).toBe(frozen);
+
+        // The native lock is not reentrant: this once waited for itself forever.
+        await first.getByRole('button', { name: /Riapri il diario senza account/ }).click();
+        await expect(first.locator('#biometry-height')).toHaveValue('181', { timeout: 20_000 });
+        expect(await readKindeSealedArchive(first, 'guest')).toBe(frozen);
     }, { guestTransfer: true });
 });
 
