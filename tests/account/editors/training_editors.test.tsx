@@ -60,7 +60,7 @@ describe('an exercise, routine or past workout left halfway', () => {
     });
 });
 
-describe('leaving a form with «Chiudi»', () => {
+describe.each(['Chiudi', 'Annulla'])('leaving a form with «%s»', leave => {
     const LEAVE = ['Vuoi uscire senza salvare? Quello che hai scritto andrà perso.', 'Uscire senza salvare',
         { confirm: 'Esci', cancel: 'Continua a scrivere' }] as const;
     const emptyExercise = { name: '', notes: '', trackingType: 'weight_reps', isBodyweight: false, equipmentWeight: '',
@@ -89,7 +89,7 @@ describe('leaving a form with «Chiudi»', () => {
         await act(async () => { fireEvent.click(button(create)); });
         return { ...account, draft, field: () => screen.queryByLabelText<HTMLInputElement>(name) };
     }
-    const close = () => act(async () => { fireEvent.click(button('Chiudi')); });
+    const close = () => act(async () => { fireEvent.click(button(leave)); });
 
     describe.each(['esercizio', 'scheda', 'ciclo'] as const)('%s', kind => {
         it.each(['fresh', 'edited'] as const)('closes at once when nothing was written (%s)', async state => {
@@ -543,14 +543,14 @@ describe('account exercise draft editor', () => {
         expect(onSave).not.toHaveBeenCalled();
     });
 
-    it('drops the input at once, and says so when the device refuses', () => {
+    it('drops the input, and says so when the device refuses', async () => {
         const { draft, onClose } = setup();
-        fireEvent.click(button('Annulla'));
+        const cancel = () => act(async () => { fireEvent.click(button('Annulla')); });
+        await cancel();
         expect(draft.discard).toHaveBeenCalledOnce();
         expect(onClose).toHaveBeenCalledOnce();
-        expect(dialog.confirm).not.toHaveBeenCalled();
         draft.discard.mockImplementationOnce(() => { throw new Error('locked'); });
-        fireEvent.click(button('Annulla'));
+        await cancel();
         expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('L’annullamento non è riuscito: quello che hai scritto è ancora su questo dispositivo. Riprova.');
         expect(onClose).toHaveBeenCalledTimes(2);
     });

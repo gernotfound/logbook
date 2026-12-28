@@ -222,7 +222,7 @@ export function ExerciseEditorForm({
                 <button
                     type="button"
                     className="btn"
-                    onClick={onCancel}
+                    onClick={() => { void close(); }}
                     disabled={isSaving}
                 >
                     {keepsInput ? 'Chiudi' : 'Annulla'}

@@ -15,7 +15,7 @@
 
 - **Serve a:** tenere un diario personale di allenamento, alimentazione e misure del corpo.
 - **Quattro pagine principali:** Home, Allenamento, Nutrizione, Dati. Le Impostazioni si aprono dalla Home.
-- **Inserimenti e modifiche:** con l'account ogni modulo si abbandona con «Annulla»; se l'app si chiude a metà, si può riprendere da dove si era (PO 28/12/2026). Se quella copia non si legge più, l'app lo dice e propone di eliminarla. In esercizi, schede e cicli «Chiudi» chiede conferma se si è scritto qualcosa, anche da ospite.
+- **Inserimenti e modifiche:** con l'account ogni modulo si abbandona con «Annulla»; se l'app si chiude a metà, si può riprendere da dove si era (PO 28/12/2026). Se quella copia non si legge più, l'app lo dice e propone di eliminarla. In esercizi, schede e cicli «Annulla» e «Chiudi» chiedono conferma se si è scritto qualcosa, anche da ospite.
 - **Due modi d'uso, con le stesse pagine:** ospite (funziona anche senza rete, dati solo sul dispositivo) e account (dati cifrati online; senza rete funziona solo la sessione di allenamento).
 - **Funziona da sé:** ricaricando si resta nella pagina e nella scheda in cui si era.
 - **Non deve:**

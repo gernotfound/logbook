@@ -46,6 +46,7 @@ test('recovers a Kinde cycle draft after reload and edits the same active cycle 
         await original.getByRole('menuitem', { name: 'Modifica' }).click();
         await name.fill('Ciclo riveduto');
         await cycles.getByRole('button', { name: 'Annulla', exact: true }).click();
+        await first.getByRole('alertdialog', { name: 'Uscire senza salvare' }).getByRole('button', { name: 'Esci' }).click();
         await original.getByRole('button', { name: 'Opzioni' }).click();
         await original.getByRole('menuitem', { name: 'Modifica' }).click();
         await expect(name).toHaveValue('Ciclo in bozza');
