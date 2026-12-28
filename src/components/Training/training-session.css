@@ -730,9 +730,9 @@
   max-width: none;
 }
 
-@media (max-width: 22.5rem) {
-  /* I decimi devono stare accanto ai quattro comandi anche oltre i 100 minuti. */
-  .workout-timer .timer-display { font-size: var(--font-size-display-sm); }
+@media (max-width: 22rem) {
+  /* I centesimi devono stare accanto ai quattro comandi anche oltre i 100 minuti. */
+  .workout-timer .timer-display { font-size: var(--font-size-section); }
 }
 
 @media (max-width: 24.375rem) {

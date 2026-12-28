@@ -9,6 +9,13 @@ import { useHomeView } from '../../../src/hooks/useHomeView';
 import { emptyUserData, renderWithProviders, renderWithReadyGuest } from '../../setup';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 
+/** The readout may lag the clock by one frame (up to 32 ms in the fake clock), never lead it. */
+const expectReadoutAt = (ms: number) => {
+    const shown = screen.getByLabelText('Tempo di recupero').textContent ?? '';
+    const possible = Array.from({ length: 33 }, (_, lag) => formatTimerMs(ms - lag));
+    expect(possible).toContain(shown);
+};
+
 describe('Audit regression: React time boundaries', () => {
     beforeEach(async () => {
         await prepareUnlockedTestArchive();
@@ -22,8 +29,8 @@ describe('Audit regression: React time boundaries', () => {
     });
 
     test.each([
-        [-50, '00:00,0'], [99, '00:00,0'], [100, '00:00,1'], [59_999, '00:59,9'],
-        [60_000, '01:00,0'], [3_600_000, '60:00,0'], [6_000_000, '100:00,0'],
+        [-50, '00:00:00'], [9, '00:00:00'], [10, '00:00:01'], [59_999, '00:59:99'],
+        [60_000, '01:00:00'], [3_600_000, '60:00:00'], [6_000_000, '100:00:00'],
     ])('shows %i ms of rest as %s', (ms, display) => {
         expect(formatTimerMs(ms)).toBe(display);
     });
@@ -41,34 +48,31 @@ describe('Audit regression: React time boundaries', () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-09-18T12:00:00'));
 
-        expect(screen.getByText('00:00,0')).toBeDefined();
+        expect(screen.getByText('00:00:00')).toBeDefined();
         fireEvent.click(screen.getByRole('button', { name: 'Avvia recupero' }));
 
         act(() => {
-            vi.advanceTimersByTime(1550);
+            vi.advanceTimersByTime(1554);
         });
-        expect(screen.getByText('00:01,5')).toBeDefined();
+        expectReadoutAt(1554);
 
         fireEvent.click(screen.getByRole('button', { name: 'Pausa recupero' }));
-        expect(readWorkoutTimerSnapshot().accumulated).toBe(1550);
-        const pausedDisplay = screen.getByText('00:01,5').textContent;
+        expect(readWorkoutTimerSnapshot().accumulated).toBe(1554);
+        const pausedDisplay = screen.getByText('00:01:55').textContent;
 
         act(() => {
             vi.advanceTimersByTime(5000);
         });
-        expect(screen.getByText('00:01,5').textContent).toBe(pausedDisplay);
+        expect(screen.getByText('00:01:55').textContent).toBe(pausedDisplay);
 
-        // Resuming continues from the paused tenth, never from an earlier one.
+        // Resuming continues from the paused time, never from an earlier one.
         fireEvent.click(screen.getByRole('button', { name: 'Avvia recupero' }));
-        expect(screen.getByText('00:01,5')).toBeDefined();
-        // Each repaint lands on the next tenth, also after a pause between two of them.
-        act(() => { vi.advanceTimersByTime(50); });
-        expect(screen.getByText('00:01,6')).toBeDefined();
-        act(() => { vi.advanceTimersByTime(100); });
-        expect(screen.getByText('00:01,7')).toBeDefined();
+        expect(screen.getByText('00:01:55')).toBeDefined();
+        act(() => { vi.advanceTimersByTime(160); });
+        expectReadoutAt(1714);
 
         fireEvent.click(screen.getByRole('button', { name: 'Riavvia recupero' }));
-        expect(screen.getByText('00:00,0')).toBeDefined();
+        expect(screen.getByText('00:00:00')).toBeDefined();
     });
 
     test('WorkoutTimer pauses display repaint on an inactive section and refreshes on return', async () => {
@@ -86,14 +90,14 @@ describe('Audit regression: React time boundaries', () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-09-18T12:00:00'));
         fireEvent.click(screen.getByRole('button', { name: 'Avvia recupero' }));
-        act(() => { vi.advanceTimersByTime(1550); });
-        expect(screen.getByText('00:01,5')).toBeDefined();
+        act(() => { vi.advanceTimersByTime(1554); });
+        expectReadoutAt(1554);
         fireEvent.click(screen.getByRole('button', { name: 'Cambia sezione' }));
         act(() => { vi.advanceTimersByTime(3000); });
-        expect(screen.getByText('00:01,5')).toBeDefined();
+        expectReadoutAt(1554);
         fireEvent.click(screen.getByRole('button', { name: 'Cambia sezione' }));
-        act(() => { vi.advanceTimersByTime(0); });
-        expect(screen.getByText('00:04,5')).toBeDefined();
+        act(() => { vi.advanceTimersByTime(32); });
+        expectReadoutAt(4586);
     });
 
     test('useHomeView updates the recovery window without rescanning historical workout sets', () => {

@@ -64,8 +64,8 @@
   - indicare le ripetizioni rimaste (RIR) e usare dropset, rest-pause, cluster, rep-match, diminishing set e isometria; per toglierli serve una conferma;
   - aggiungere, togliere e spostare esercizi;
   - vedere le ultime due volte dello stesso esercizio e la nota lasciata la volta precedente;
-  - scrivere note sull'attrezzo, standard tecnico e promemoria per la prossima volta;
-  - usare il cronometro di recupero, con i decimi di secondo, vedere la durata totale e usare il metronomo;
+  - scrivere note sull'attrezzo (restano sull'esercizio), standard tecnico (solo per quella sessione) e promemoria per la prossima volta;
+  - usare il cronometro di recupero, con i centesimi di secondo, vedere la durata totale e usare il metronomo;
   - eliminare la sessione in corso.
 - **Alla fine, si può:** valutare umore, pump, stanchezza, acqua e dolori; vedere il report con record e confronti; salvare come scheda un allenamento libero.
 - **Funziona da sé:** lo schermo resta acceso durante la sessione, dove il dispositivo lo permette; una sessione in corso si ritrova alla riapertura, con i dati già inseriti; tutta la sessione, dall'inizio alla fine, funziona senza rete anche con l'account. Con l'account si salva online una volta sola, alla fine: se manca la rete l'allenamento resta sul dispositivo, è indicato come «non ancora salvato online» e parte da solo quando la rete torna.

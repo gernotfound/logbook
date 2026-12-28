@@ -80,9 +80,13 @@ export function SessionExerciseSetup({ exItem, exIndex, exNotes, exerciseInstanc
                 type="text"
                 value={exItem.technicalStandard || ''}
                 placeholder="Es. stesso macchinario, ROM completo, fermo 1 s"
+                aria-describedby={`technical-standard-hint-${exerciseInstanceId}`}
                 onChange={value => onUpdateTechnicalStandard(exIndex, value)}
-                style={{ margin: '4px 0 10px', width: '100%', fontSize: '16px' }}
+                style={{ margin: '4px 0', width: '100%', fontSize: '16px' }}
             />
+            <p id={`technical-standard-hint-${exerciseInstanceId}`} className="text-muted" style={{ margin: '0 0 14px', fontSize: 'var(--font-size-meta)' }}>
+                Vale solo per questa sessione. Per ritrovarlo ogni volta, scrivilo nella scheda.
+            </p>
             <label className="text-muted" style={{ fontSize: 'var(--font-size-meta)', fontWeight: 400 }} htmlFor={`setup-${exerciseInstanceId}`}>Note esercizio</label>
             <BufferedInput
                 id={`setup-${exerciseInstanceId}`}
@@ -90,9 +94,13 @@ export function SessionExerciseSetup({ exItem, exIndex, exNotes, exerciseInstanc
                 type="text"
                 value={exNotes}
                 placeholder="Es. altezza sedile abituale"
+                aria-describedby={`setup-hint-${exerciseInstanceId}`}
                 onChange={value => onUpdateSetupNote(exItem.exId, value)}
-                style={{ margin: '4px 0 0', width: '100%', fontSize: '16px' }}
+                style={{ margin: '4px 0', width: '100%', fontSize: '16px' }}
             />
+            <p id={`setup-hint-${exerciseInstanceId}`} className="text-muted" style={{ margin: 0, fontSize: 'var(--font-size-meta)' }}>
+                Resta sull’esercizio: la ritrovi in tutte le prossime sessioni.
+            </p>
         </div>
     );
 }

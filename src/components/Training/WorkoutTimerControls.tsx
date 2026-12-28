@@ -6,46 +6,26 @@ import WorkoutMetronome from './WorkoutMetronome';
 import './metronome.css';
 import { TIMER_UNAVAILABLE } from '../../lib/userMessage';
 
-const TIMER_REPAINT_MS = 100;
-
 const elapsedRestMs = (timer: WorkoutTimerSnapshot, now: number): number => (
     timer.accumulated + (timer.state === 'running' ? Math.max(0, now - timer.startTime) : 0)
 );
 
-/** Il tempo cambia dieci volte al secondo: resta qui dentro, così tasti, menu e metronomo non si ridisegnano. */
+/** Il tempo si ridisegna a ogni fotogramma: resta qui dentro, così tasti, menu e metronomo non si ridisegnano. */
 function RestTimeReadout({ snapshot: restTimer, isActive }: { snapshot: WorkoutTimerSnapshot; isActive: boolean }) {
     const [displayNow, setDisplayNow] = useState(() => Date.now());
 
-    // The timeout chain is only a repaint trigger. Elapsed time always derives
-    // from absolute timestamps, so mobile background throttling cannot make the
-    // timer drift and no interval cadence becomes a second source of truth.
+    // The frame loop is only a repaint trigger, and the browser suspends it while
+    // the page is hidden. Elapsed time always derives from absolute timestamps,
+    // so it cannot drift and is right again on the first frame after a return.
     useEffect(() => {
         if (restTimer.state !== 'running' || !isActive) return;
-
-        let timeoutId: ReturnType<typeof setTimeout> | null = null;
-
         const repaint = () => {
-            timeoutId = null;
-            if (document.visibilityState !== 'visible') return;
-            const now = Date.now();
-            setDisplayNow(now);
-            // Aim at the next tenth: a fixed delay would drift and skip digits.
-            timeoutId = setTimeout(repaint, TIMER_REPAINT_MS - elapsedRestMs(restTimer, now) % TIMER_REPAINT_MS);
+            setDisplayNow(Date.now());
+            frame = requestAnimationFrame(repaint);
         };
-
-        const handleVisibilityChange = () => {
-            if (timeoutId) clearTimeout(timeoutId);
-            repaint();
-        };
-
-        timeoutId = setTimeout(repaint, 0);
-        document.addEventListener('visibilitychange', handleVisibilityChange);
-
-        return () => {
-            if (timeoutId) clearTimeout(timeoutId);
-            document.removeEventListener('visibilitychange', handleVisibilityChange);
-        };
-    }, [restTimer, isActive]);
+        let frame = requestAnimationFrame(repaint);
+        return () => cancelAnimationFrame(frame);
+    }, [restTimer.state, isActive]);
 
     return (
         <output className="timer-display" aria-live="off" aria-label="Tempo di recupero">

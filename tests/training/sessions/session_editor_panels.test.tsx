@@ -66,6 +66,10 @@ describe('panels of a live session', () => {
 
     it('store notes and techniques in the right exercise only', async () => {
         await press('Squat', 'Setup');
+        // Each field says how long its text lasts, also to a screen reader.
+        const hint = (label: string) => document.getElementById(card('Squat').getByLabelText(label).getAttribute('aria-describedby')!)?.textContent;
+        expect(hint('Standard tecnico di questa sessione')).toContain('solo per questa sessione');
+        expect(hint('Note esercizio')).toContain('in tutte le prossime sessioni');
         await edit(card('Squat').getByLabelText('Standard tecnico di questa sessione'), 'Fermo 1 s');
         await edit(card('Squat').getByLabelText('Note esercizio'), 'Sedile 4');
         await press('Squat', 'Opzioni serie 1');
