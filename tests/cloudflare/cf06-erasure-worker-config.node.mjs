@@ -360,6 +360,26 @@ void test('bootstrap workflow is manual exact-main, verifies sealed schema and n
   }
 });
 
+void test('every job that reads a Cloudflare credential runs in a dedicated GitHub environment', () => {
+  const workflows = new URL('../../.github/workflows/', import.meta.url);
+  const environments = [];
+  for (const file of readdirSync(workflows).filter(name => /\.ya?ml$/.test(name))) {
+    const [head, ...jobs] = readFileSync(new URL(file, workflows), 'utf8').split(/^(?= {2}[\w-]+:\n {4}\S)/m);
+    assert.doesNotMatch(head, /secrets\s*[.[]/, file + ': credentials belong to one job');
+    for (const job of jobs.filter(source => /secrets\s*[.[]/.test(source))) {
+      const environment = /^ {4}environment: (\S+)$/m.exec(job)?.[1];
+      environments.push([file, environment]);
+    }
+  }
+  assert.deepEqual(environments.sort(), [
+    ['cloudflare-api-isolated.yml', 'cloudflare-production'],
+    ['cloudflare-candidate.yml', 'cloudflare-production'],
+    ['cloudflare-d1-production-migrations.yml', 'cloudflare-production'],
+    ['cloudflare-erasure-bootstrap.yml', 'cloudflare-worker-provisioning'],
+    ['cloudflare-kinde-private.yml', 'cloudflare-production'],
+  ]);
+});
+
 void test('dormant provider readback rejects any active binding or schedule', async () => {
   const account = 'a'.repeat(32);
   const version = 'c0d0e0f0-1000-4000-8000-0123456789ab';
