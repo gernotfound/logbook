@@ -44,7 +44,6 @@ export type KindeSupplementDraft = {
     initial: SupplementDraftRecord;
     startForm: (id?: string) => SupplementDraftRecord;
     writeForm: (field: keyof SupplementEditorFormValues, value: string) => SupplementDraftRecord;
-    closePristineForm: () => SupplementDraftRecord;
     writeIntake: (date: string, supplementId: string, amount: string) => SupplementDraftRecord;
     ensureIntake: (date: string, supplementId: string) => SupplementDraftRecord;
     discardForm: (expected: NonNullable<SupplementDraftRecord['form']>) => SupplementDraftRecord;
@@ -155,7 +154,7 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
         const prepareForm = (current: UserData) => {
             const submitted = device.editable();
             const form = submitted.form;
-            if (!form) throw new UserMessageError('L’integratore è cambiato nel frattempo. Quello che hai scritto è rimasto nella bozza: controllalo.');
+            if (!form) throw new UserMessageError('L’integratore è cambiato nel frattempo. Quello che hai scritto è ancora su questo dispositivo: controllalo.');
             const verify = (data: UserData) => {
                 if (!supplementFormMatches(form, data)) throw new KindeDraftConflictError('Integratore cambiato: scheda conservata.');
             };
@@ -172,7 +171,7 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
         const prepareIntake = (current: UserData, selection: SupplementIntakeSelection) => {
             const submitted = device.editable();
             const entry = submitted.intakes.find(item => item.date === selection.date && item.basis.id === selection.supplementId);
-            if (!entry) throw new UserMessageError('L’integratore è cambiato nel frattempo. La quantità che hai scritto è rimasta nella bozza: controllala.');
+            if (!entry) throw new UserMessageError('L’integratore è cambiato nel frattempo. La quantità che hai scritto è ancora su questo dispositivo: controllala.');
             const verify = (data: UserData) => {
                 if (!supplementIntakeMatches(entry, data)) throw new KindeDraftConflictError('Integratore cambiato: quantità conservata.');
             };
@@ -191,7 +190,7 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
                     const current = device.editable();
                     if (current.form && supplementFormMatches(current.form, data)) {
                         if (id !== undefined && (current.form.basis === null || current.form.id !== id)) {
-                            throw new UserMessageError('Hai già un integratore in modifica. Finiscilo o elimina la bozza prima di aprirne un altro.');
+                            throw new UserMessageError('Hai già un integratore in modifica. Salvalo o annullalo prima di aprirne un altro.');
                         }
                         return structuredClone(current);
                     }
@@ -202,25 +201,20 @@ export async function openKindeCandidateSupplementDraft(scope: KindeDraftScope, 
                 writeForm: (field, value) => {
                     const current = device.editable();
                     if (!current.form) throw new Error('Scheda integratore non aperta.');
-                    if (!supplementFormMatches(current.form, data)) throw new UserMessageError('L’integratore è cambiato nel frattempo. Quello che hai scritto è rimasto nella bozza: controllalo.');
+                    if (!supplementFormMatches(current.form, data)) throw new UserMessageError('L’integratore è cambiato nel frattempo. Quello che hai scritto è ancora su questo dispositivo: controllalo.');
                     return store({ ...current, form: { ...current.form, values: { ...current.form.values, [field]: value } } });
-                },
-                closePristineForm: () => {
-                    const current = device.editable();
-                    return current.form && supplementFormMatches(current.form, data) && equal(current.form.values, supplementFormFrom(current.form.basis))
-                        ? store({ ...current, form: null }) : structuredClone(current);
                 },
                 writeIntake: (date, id, amount) => changeIntake(date, id, amount),
                 ensureIntake: (date, id) => changeIntake(date, id),
                 discardForm: expected => {
                     const current = device.editable();
-                    if (!equal(current.form, expected)) throw new UserMessageError('La bozza è cambiata nel frattempo e non è stata eliminata. Controllala e riprova.');
+                    if (!equal(current.form, expected)) throw new UserMessageError('Quello che hai scritto è cambiato nel frattempo e non è stato annullato. Controllalo e riprova.');
                     return store({ ...current, form: null });
                 },
                 discardIntake: expected => {
                     const current = device.editable();
                     const observed = current.intakes.find(item => item.id === expected.id);
-                    if (!equal(observed, expected)) throw new UserMessageError('La bozza è cambiata nel frattempo e non è stata eliminata. Controllala e riprova.');
+                    if (!equal(observed, expected)) throw new UserMessageError('Quello che hai scritto è cambiato nel frattempo e non è stato annullato. Controllalo e riprova.');
                     return store({ ...current, intakes: current.intakes.filter(item => item.id !== expected.id) });
                 },
                 close: device.close, discard: device.discard,

@@ -7,8 +7,9 @@ import { parseManualDuration } from '../../lib/utils/duration';
 import { useDialogStore } from '../../store/useDialogStore';
 import type { WorkoutSession } from '../../types';
 import { DurableWorkoutEditScope } from '../UI/bufferedWorkoutScope';
+import { leaveAccountEditor } from '../UI/leaveAccountEditor';
 import { WorkoutSessionEditor } from './WorkoutSessionEditor';
-import { DRAFT_CHANGE_FAILED, DRAFT_NOT_ONLINE, DRAFT_NOT_DELETED, saveUnconfirmed } from '../../lib/userMessage';
+import { DRAFT_CHANGE_FAILED, DRAFT_NOT_ONLINE, saveUnconfirmed } from '../../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 
@@ -92,12 +93,9 @@ export function KindeHistoryWorkoutEditor({ draft, isCurrent, realm, onClose }: 
         if (busy.current || !isCurrent()) return false;
         busy.current = true;
         try {
-            if (!(await showConfirm('Eliminare la bozza? L’allenamento nello storico resta com’era.')) || !mounted.current || !isCurrent()) return false;
-            draft.discard();
+            if (!(await showConfirm('Annullare le modifiche a questo allenamento?')) || !mounted.current || !isCurrent()) return false;
+            leaveAccountEditor({ draft, isCurrent });
             return true;
-        } catch {
-            if (isCurrent()) setError(DRAFT_NOT_DELETED);
-            return false;
         } finally { busy.current = false; }
     };
     const setRating = (field: keyof KindeHistoryWorkoutEdit['ratings'], value: string) =>
@@ -106,12 +104,12 @@ export function KindeHistoryWorkoutEditor({ draft, isCurrent, realm, onClose }: 
         mutateWorkout(workout => workout && { ...workout, pains: update(workout.pains ?? []) });
 
     return <section aria-label="Editor dello storico allenamenti">
-        <button type="button" className="btn" disabled={saving} onClick={() => {
-            if (busy.current) return;
-            draft.close();
-            onClose();
-        }}>Chiudi e conserva bozza</button>
         {error && <p role="alert">{error}</p>}
+        {(error === DRAFT_CHANGE_FAILED || error === DRAFT_NOT_ONLINE) && <button type="button" className="btn" disabled={saving} onClick={() => {
+            if (busy.current) return;
+            leaveAccountEditor({ draft, isCurrent }, true);
+            onClose();
+        }}>Chiudi</button>}
         <DurableWorkoutEditScope.Provider value={capture}>
             <WorkoutSessionEditor session={{
                 ...sets, activeWorkout: edit.workout, library, history,

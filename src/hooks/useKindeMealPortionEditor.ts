@@ -16,40 +16,33 @@ export function useKindeMealPortionEditor(realm: Realm, snapshot: Snapshot | nul
         realm, snapshot, open: active => active.openMealPortionDraft(), saveDraft: (active, draft) => active.saveMealPortionDraft(draft),
     });
     const handle = lease.entry?.draft;
-    const [state, setState] = useState<{ handle: KindeMealPortionDraft; active: ActiveMealPortionDraft; visible: boolean } | null>(null);
-    const local = state?.handle === handle ? state : null;
-    const active = handle ? local?.active ?? handle.initial.active : null;
+    const [state, setState] = useState<{ handle: KindeMealPortionDraft; active: ActiveMealPortionDraft } | null>(null);
+    const active = handle ? (state?.handle === handle ? state.active : handle.initial.active) : null;
     const stale = !!active && !!snapshot && !matchesMealPortionBasis(snapshot.data, active.date, active.basis);
     const current = () => !!lease.entry?.isCurrent() && !!realm.captureEditWitness()?.isCurrent();
-    const visible = !!active && active.date === date && (local?.visible ?? true);
+    const visible = !!active && active.date === date;
     const start = (item: LoggedMealItem | null) => {
         if (!handle || !current()) {
             if (item) void showAlert('Il diario si sta ancora aprendo. Attendi qualche secondo e riprova.');
             return;
         }
         if (!item) {
-            if (!active) return;
-            try {
-                if (handle.discardPristine()) { lease.reopen(); return; }
-                setState({ handle, active, visible: false });
-            } catch { if (current()) void showAlert('Non è stato possibile chiudere la bozza: è ancora su questo dispositivo. Riprova.'); }
+            if (active) lease.discard();
             return;
         }
         try {
             const next = handle.start(date, item.id);
-            setState({ handle, active: next, visible: true });
+            setState({ handle, active: next });
         } catch (error) { if (current()) void showAlert(userMessage(error, 'Non è stato possibile aprire l’alimento. Riprova.')); }
     };
     const resume = () => {
-        if (!handle || !active || !current()) return;
-        setState({ handle, active, visible: true });
-        selectDate(active.date);
+        if (active && current()) selectDate(active.date);
     };
     const write = (values: MealPortionValues) => {
         if (!handle || !active || !current() || active.date !== date) return;
         try {
             const next = handle.write(values);
-            setState({ handle, active: next, visible: true });
+            setState({ handle, active: next });
         } catch { if (current()) void showAlert(DRAFT_CHANGE_FAILED); }
     };
     const save = async (removing = false) => {
@@ -61,7 +54,7 @@ export function useKindeMealPortionEditor(realm: Realm, snapshot: Snapshot | nul
         } catch { if (current()) await showAlert(saveUnconfirmed('del pasto')); return false; }
     };
     return {
-        active, stale, ready: !!handle, failed: lease.failed, reopen: lease.reopen, discard: lease.discard,
+        active, stale, ready: !!handle, failed: lease.failed, reopen: lease.reopen,
         resume, start, save,
         item: visible ? active.basis : null,
         input: visible ? { values: active.values, readOnly: stale, write } : undefined,

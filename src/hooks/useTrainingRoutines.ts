@@ -158,7 +158,7 @@ export function useTrainingRoutines() {
             setRoutineExercises([]);
             setEditingRoutineId(null);
             if (!cleared) {
-                await showAlert('Scheda salvata. È rimasta anche la vecchia bozza: se la ritrovi aperta, controlla i valori prima di salvare di nuovo.');
+                await showAlert('Scheda salvata. È rimasta anche la copia di quello che stavi scrivendo: se la ritrovi aperta, controlla i valori prima di salvare di nuovo.');
             }
             return true;
         } catch {

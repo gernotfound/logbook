@@ -18,13 +18,13 @@ type Tab = Parameters<typeof KindeCandidateNutritionMeals>[0]['tab'];
 function setup(tab: Tab, { food = null, portion = null, supplements = {}, submitted = false, foodFailures = 0, data = {} }: {
     food?: unknown; portion?: unknown; supplements?: Record<string, unknown>; submitted?: boolean; foodFailures?: number; data?: Partial<UserData>;
 } = {}) {
-    const foodDraft = { ...deviceDraft({ active: food, submitted }), start: vi.fn(() => food), discardPristine: () => false };
-    const portionDraft = { ...deviceDraft({ active: portion, submitted }), start: vi.fn(), discardPristine: () => false };
+    const foodDraft = { ...deviceDraft({ active: food, submitted }), start: vi.fn(() => food) };
+    const portionDraft = { ...deviceDraft({ active: portion, submitted }), start: vi.fn() };
     const record = { form: null, intakes: [], submitted, ...supplements };
     const supplementDraft = {
         ...deviceDraft(record),
         discardIntake: vi.fn(() => ({ ...record, intakes: [] })), discardForm: vi.fn(() => ({ ...record, form: null })),
-        startForm: vi.fn(() => record), closePristineForm: vi.fn(() => record),
+        startForm: vi.fn(() => record),
     };
     const open = {
         openCustomFoodDraft: vi.fn(async () => {
@@ -64,7 +64,7 @@ describe('account nutrition view', () => {
 
     it('keeps the diary visible when a draft cannot be opened, and lets the person retry', async () => {
         const { openCustomFoodDraft } = setup('meals', { foodFailures: 1 });
-        expect((await screen.findByRole('alert')).textContent).toContain('Non è stato possibile aprire la bozza dell’alimento. È ancora su questo dispositivo.');
+        expect((await screen.findByRole('alert')).textContent).toContain('Non è stato possibile aprire la modifica degli alimenti. Se avevi scritto qualcosa, è ancora su questo dispositivo.');
         expect(await screen.findByRole('region', { name: 'Riepilogo alimentazione' })).toBeDefined();
         await act(async () => { fireEvent.click(button('Riprova')); });
         expect(screen.queryByRole('alert')).toBeNull();
@@ -76,24 +76,27 @@ describe('account nutrition view', () => {
             portion: { date: '2026-01-10', basis: rice, values: { quantity: '150', meal: 'Pranzo' } },
             data: { nutrition: { '2026-01-10': dayOf('2026-01-10', { meals: [rice] }) } },
         });
-        expect(await screen.findByText('Non ancora salvato online. La bozza è solo su questo dispositivo.')).toBeDefined();
-        await act(async () => { fireEvent.click(button('Riprendi bozza porzione')); });
-        expect(screen.queryByRole('button', { name: 'Riprendi bozza porzione' })).toBeNull();
-        dialog.confirm.mockResolvedValueOnce(false);
-        await act(async () => { fireEvent.click(button('Elimina bozza porzione')); });
-        expect(portionDraft.discard).not.toHaveBeenCalled();
-        await act(async () => { fireEvent.click(button('Elimina bozza porzione')); });
+        expect(await screen.findByText('Hai lasciato a metà la modifica di un pasto: non è ancora salvata.')).toBeDefined();
+        await act(async () => { fireEvent.click(button('Riprendi')); });
+        expect(screen.queryByRole('button', { name: 'Riprendi' })).toBeNull();
+        expect(screen.getByLabelText<HTMLInputElement>(/^Quantità \(/).value).toBe('150');
+        await act(async () => { fireEvent.click(button('Chiudi modifica porzione')); });
         expect(portionDraft.discard).toHaveBeenCalledOnce();
+        expect(dialog.confirm).not.toHaveBeenCalled();
     });
 
     it('finds a food draft again from the other tab', async () => {
-        const { foodDraft } = setup('archive', {
+        const { foodDraft, onSelectMeals, go } = setup('archive', {
             food: { location: 'meals', basis: null, id: 'f1', values: { ...emptyCustomFoodDraft(), name: 'Pane' } },
         });
-        expect(await screen.findByText('Non ancora salvato online. La bozza è solo su questo dispositivo.')).toBeDefined();
-        await act(async () => { fireEvent.click(button('Riprendi bozza alimento')); });
+        expect(await screen.findByText('Hai lasciato a metà un alimento: non è ancora salvato.')).toBeDefined();
+        await act(async () => { fireEvent.click(button('Riprendi')); });
         expect(foodDraft.start).toHaveBeenCalledOnce();
-        await act(async () => { fireEvent.click(button('Elimina bozza locale')); });
+        expect(onSelectMeals).toHaveBeenCalledOnce();
+        go('meals');
+        const cancel = await screen.findByRole('button', { name: 'Annulla' });
+        expect(screen.queryByRole('button', { name: 'Riprendi' })).toBeNull();
+        await act(async () => { fireEvent.click(cancel); });
         expect(foodDraft.discard).toHaveBeenCalledOnce();
     });
 
@@ -103,7 +106,7 @@ describe('account nutrition view', () => {
         expect(await screen.findByText(`Creatina · ${TODAY}: 5 g — quantità non registrata`)).toBeDefined();
         expect(screen.getByText('Creatina · 2026-01-10: quantità incompleta g — quantità non registrata')).toBeDefined();
         await act(async () => { fireEvent.click(button('Apri giornata')); });
-        const discard = screen.getAllByRole('button', { name: 'Elimina bozza quantità' });
+        const discard = screen.getAllByRole('button', { name: 'Annulla' });
         await act(async () => { fireEvent.click(discard[1]!); });
         expect(supplementDraft.discardIntake).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'b' }));
     });
@@ -116,17 +119,14 @@ describe('account nutrition view', () => {
         expect((await screen.findAllByText('Riso')).length).toBeGreaterThan(0);
     });
 
-    it('keeps a supplement form that was closed, and offers it again', async () => {
+    it('shows a supplement form left open again, until it is cancelled', async () => {
         const form = { basis: null, values: { name: 'Magnesio', unit: 'mg', targetDosage: '', defaultPortion: '' } };
         const { supplementDraft } = setup('supplements', { supplements: { form } });
-        expect(await screen.findByText('Non ancora salvato online. La bozza è solo su questo dispositivo.')).toBeDefined();
-        expect(screen.queryByRole('button', { name: 'Riprendi bozza integratore' })).toBeNull();
+        expect((await screen.findByLabelText<HTMLInputElement>('Nome integratore')).value).toBe('Magnesio');
         await act(async () => { fireEvent.click(button('Annulla')); });
+        expect(supplementDraft.discardForm).toHaveBeenCalledExactlyOnceWith(form);
         expect(screen.queryByLabelText('Nome integratore')).toBeNull();
-        await act(async () => { fireEvent.click(button('Riprendi bozza integratore')); });
-        expect(screen.getByLabelText<HTMLInputElement>('Nome integratore').value).toBe('Magnesio');
-        await act(async () => { fireEvent.click(button('Elimina bozza integratore')); });
-        expect(supplementDraft.discardForm).toHaveBeenCalledOnce();
+        expect(dialog.confirm).not.toHaveBeenCalled();
     });
 
     it('starts a new food from the archive, and sends an archived food to the diary form', async () => {

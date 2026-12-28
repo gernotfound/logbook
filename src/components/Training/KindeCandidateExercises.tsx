@@ -8,6 +8,8 @@ import type { KindeExerciseDraft } from '../../lib/auth/kindeCandidateExerciseDr
 import { generateId } from '../../lib/utils/date';
 import { useDialogStore } from '../../store/useDialogStore';
 import type { Exercise, WorkoutRoutine } from '../../types';
+import { hasStoredCatalogDraft } from '../../lib/auth/kindeCandidateCatalogDraft';
+import { UnfinishedInput } from '../UI/UnfinishedInput';
 import { ExerciseArchive } from './exercises/ExerciseArchive';
 import { KindeExerciseEditor } from './exercises/KindeExerciseEditor';
 import './training.css';
@@ -23,11 +25,12 @@ export function KindeCandidateExercises({ realm }: { realm: ReturnType<typeof us
     const openingRef = useRef(false);
     const showAlert = useDialogStore(state => state.showAlert);
     const showConfirm = useDialogStore(state => state.showConfirm);
-    const data = realm.state.phase === 'ready' ? realm.state.snapshot.data : null;
+    const snapshot = realm.state.phase === 'ready' ? realm.state.snapshot : null;
+    const data = snapshot?.data;
     const library = data?.library ?? EMPTY_LIBRARY;
     const personalExercises = useMemo(() => library.filter(exercise => !exercise.isDefault), [library]);
     const catalogExercises = useMemo(() => library.filter(exercise => exercise.isDefault), [library]);
-    if (!data) return null;
+    if (!snapshot || !data) return null;
     const routines = data.routines ?? EMPTY_ROUTINES;
     const hasCatalog = catalogExercises.length > 0;
     const showCatalog = hasCatalog && source === 'catalog';
@@ -44,8 +47,8 @@ export function KindeCandidateExercises({ realm }: { realm: ReturnType<typeof us
             setEditing({ draft, isCurrent: witness.isCurrent });
         } catch {
             if (witness.isCurrent()) await showAlert(id === undefined
-                ? 'Non è stato possibile aprire la bozza dell’esercizio. È ancora su questo dispositivo: riprova.'
-                : 'Non è stato possibile aprire l’esercizio. Potresti avere già una bozza: premi «Crea» per ritrovarla.');
+                ? 'Non è stato possibile aprire l’esercizio. Se avevi scritto qualcosa, è ancora su questo dispositivo: riprova.'
+                : 'Non è stato possibile aprire l’esercizio. Potresti averne già uno lasciato a metà: premi «Riprendi» o «Crea» per ritrovarlo.');
         } finally {
             openingRef.current = false;
             setOpening(false);
@@ -93,6 +96,8 @@ export function KindeCandidateExercises({ realm }: { realm: ReturnType<typeof us
                 <button type="button" aria-pressed={showCatalog}
                     onClick={() => { setSource('catalog'); setSelectedExId(null); }}>Catalogo ({catalogExercises.length})</button>
             </div>}
+            {!editing && hasStoredCatalogDraft(snapshot.owner, 'draft_exercise')
+                && <UnfinishedInput disabled={opening} onResume={() => { void openEditor(); }}>Hai lasciato a metà un esercizio: non è ancora salvato.</UnfinishedInput>}
             {editing ? <KindeExerciseEditor
                 draft={editing.draft}
                 library={library}

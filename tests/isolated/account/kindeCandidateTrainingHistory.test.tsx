@@ -200,11 +200,11 @@ describe('Kinde training history: owner-scoped presentation and deletion', () =>
             expect(openHistoryWorkoutDraft).toHaveBeenCalledExactlyOnceWith('account-workout');
             expect(history()).toBeNull();
             cleanup();
-            expect(editable() && screen.queryByRole('button', { name: 'Riprendi bozza dello storico' })).toBeNull();
+            expect(editable() && screen.queryByRole('button', { name: 'Riprendi' })).toBeNull();
             cleanup();
             localStorage.setItem(`logbook:v2:${account.owner}:sealed:draft:history-workout`, 'sealed');
             const resumed = editable();
-            await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Riprendi bozza dello storico' })); });
+            await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Riprendi' })); });
             expect(resumed.openHistoryWorkoutDraft).toHaveBeenCalledExactlyOnceWith(undefined);
             expect(history()).toBeNull();
         });

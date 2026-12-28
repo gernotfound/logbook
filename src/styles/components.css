@@ -435,3 +435,17 @@ details[open] > .disclosure-summary::after { transform: rotate(180deg); }
 }
 
 .bot-challenge > p { margin: 0; text-align: center; }
+
+/* Inserimento lasciato a metà: testo e tasto sulla stessa riga, a capo se non ci stanno */
+.unfinished-input {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    margin-bottom: 1rem;
+}
+.unfinished-input > p {
+    flex: 1 1 12rem;
+    margin: 0;
+}

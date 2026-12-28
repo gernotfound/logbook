@@ -16,7 +16,7 @@ test('the real P4 App preserves an incomplete encrypted plan through navigation 
         const value = 'Bozza privata non inviata';
         await notes.fill(value);
         await days.fill('');
-        await expect(first.getByText(/La bozza è solo su questo dispositivo/)).toBeVisible();
+        await expect(first.getByText(/per ora è solo su questo dispositivo/)).toBeVisible();
         const rawDraft = () => sealedSlotValues(first, ':sealed:draft_nutrition_planning');
         const sealed = await rawDraft();
         expect(sealed).toHaveLength(1);
@@ -248,7 +248,7 @@ test('P4 reopens the verified exercise and preserves a divergent local copy', as
         await signIn(first);
         await acceptHealthConsent(first);
         await openKindeAccountArchive(first, 'training', 'Esercizi');
-        const editor = first.getByRole('region', { name: 'Bozza esercizio account' });
+        const editor = first.getByRole('region', { name: 'Modulo esercizio account' });
         const name = editor.getByRole('textbox', { name: 'Nome esercizio' });
         const save = editor.getByRole('button', { name: 'Salva', exact: true });
         const edit = async (page: Page, exercise: string) => {
@@ -268,7 +268,7 @@ test('P4 reopens the verified exercise and preserves a divergent local copy', as
         await openKindeAccountArchive(second, 'training', 'Esercizi');
         await edit(second, 'Rematore sintetico');
         await second.getByRole('textbox', { name: 'Nome esercizio' }).fill('Rematore aggiornato');
-        await second.getByRole('region', { name: 'Bozza esercizio account' }).getByRole('button', { name: 'Salva', exact: true }).click();
+        await second.getByRole('region', { name: 'Modulo esercizio account' }).getByRole('button', { name: 'Salva', exact: true }).click();
         await expect.poll(receipts).toBe(2);
 
         await first.bringToFront();
@@ -297,7 +297,7 @@ test('P4 reopens the verified routine when its local draft diverges', async ({ b
             return page.getByRole('region', { name: 'Schede allenamento account' });
         };
         const routines = await openRoutines(first);
-        const editor = routines.getByRole('region', { name: 'Bozza scheda account' });
+        const editor = routines.getByRole('region', { name: 'Modulo scheda account' });
         const name = editor.getByRole('textbox', { name: 'Nome scheda' });
         const save = editor.getByRole('button', { name: /^Salva(?: modifiche)?$/ });
         const edit = async (list: typeof routines) => {
@@ -317,7 +317,7 @@ test('P4 reopens the verified routine when its local draft diverges', async ({ b
         const other = await openRoutines(second);
         await edit(other);
         await other.getByRole('textbox', { name: 'Nome scheda' }).fill('Scheda aggiornata');
-        await other.getByRole('region', { name: 'Bozza scheda account' }).getByRole('button', { name: /^Salva(?: modifiche)?$/ }).click();
+        await other.getByRole('region', { name: 'Modulo scheda account' }).getByRole('button', { name: /^Salva(?: modifiche)?$/ }).click();
         await expect.poll(receipts).toBe(2);
 
         await first.bringToFront();
@@ -343,7 +343,7 @@ test('P4 reopens the verified training cycle and keeps its routine', async ({ br
         await acceptHealthConsent(first);
         await openKindeAccountArchive(first, 'training', 'Schede');
         await first.getByRole('button', { name: 'Crea scheda' }).click();
-        const routine = first.getByRole('region', { name: 'Bozza scheda account' });
+        const routine = first.getByRole('region', { name: 'Modulo scheda account' });
         await routine.getByRole('textbox', { name: 'Nome scheda' }).fill('Scheda del ciclo');
         await routine.getByRole('button', { name: 'Salva', exact: true }).click();
         await expect.poll(receipts).toBe(1);
@@ -503,17 +503,15 @@ test('P4 food creation shares one encrypted draft between archive and meals, wit
         await first.getByRole('button', { name: 'Crea alimento', exact: true }).click();
         await first.getByLabel('Nome alimento *').fill('Alimento privato');
         await first.getByLabel('Pro (g)', { exact: true }).fill('5');
-        await expect(first.getByText('Non ancora salvato online. La bozza è solo su questo dispositivo.')).toBeVisible();
         const rawDraft = () => sealedSlotValues(first, ':sealed:draft_custom_food');
         const sealed = await rawDraft();
         expect(sealed).toHaveLength(1);
         expect(sealed[0]).toMatch(/^tlb-sealed:v1:/);
         expect(sealed[0]).not.toContain('Alimento privato');
         expect(receipts()).toBe(0);
-        await first.getByRole('button', { name: 'Annulla', exact: true }).click();
-        await expect(first.getByLabel('Nome alimento *')).toHaveCount(0);
         await first.getByRole('tab', { name: 'Pasti' }).click();
-        await first.getByRole('button', { name: 'Riprendi bozza alimento' }).click();
+        await expect(first.getByLabel('Nome alimento *')).toHaveCount(0);
+        await first.getByRole('button', { name: 'Riprendi', exact: true }).click();
         await expect(first.getByRole('tab', { name: 'Alimenti', selected: true })).toBeVisible();
         await expect(first.getByLabel('Nome alimento *')).toHaveValue('Alimento privato');
         await expect(first.getByLabel('Pro (g)', { exact: true })).toHaveValue('5');
@@ -605,7 +603,7 @@ test('P4 resumes a compatible portion draft and discards a divergent copy', asyn
         await openKindeAccountArchive(first, 'nutrition', 'Pasti');
         await first.getByRole('button', { name: 'Modifica porzione di Pasto sintetico' }).click();
         await first.getByRole('button', { name: 'Chiudi modifica porzione' }).click();
-        await expect(first.getByRole('button', { name: 'Riprendi bozza porzione' })).toHaveCount(0);
+        await expect(first.getByRole('button', { name: 'Riprendi', exact: true })).toHaveCount(0);
         await first.getByRole('button', { name: 'Modifica porzione di Pasto sintetico' }).click();
         const quantity = first.getByLabel(/^Quantità \(/);
         await quantity.fill('');
@@ -615,10 +613,6 @@ test('P4 resumes a compatible portion draft and discards a divergent copy', asyn
         expect(sealed).toHaveLength(1);
         expect(sealed[0]).toMatch(/^tlb-sealed:v1:/);
         expect(receipts()).toBe(2);
-        await first.getByRole('button', { name: 'Chiudi modifica porzione' }).click();
-        await expect(quantity).toHaveCount(0);
-        await first.getByRole('button', { name: 'Riprendi bozza porzione' }).click();
-        await expect(quantity).toHaveValue('');
         await first.getByRole('tab', { name: 'Storico', exact: true }).click();
         await first.reload();
         await openKindeAccountArchive(first, 'nutrition', 'Pasti');
@@ -651,10 +645,16 @@ test('P4 resumes a compatible portion draft and discards a divergent copy', asyn
         await openKindeAccountArchive(first, 'nutrition', 'Pasti');
         await expect(editPortion(first)).toContainText('190');
         await expect(first.getByRole('region', { name: 'Bozza locale divergente' })).toHaveCount(0);
-        await expect(first.getByRole('button', { name: 'Riprendi bozza porzione' })).toHaveCount(0);
+        await expect(first.getByRole('button', { name: 'Riprendi', exact: true })).toHaveCount(0);
         await expect(quantity).toHaveCount(0);
         expect(await rawDraft()).toEqual([]);
         expect(receipts()).toBe(4);
+        await editPortion(first).click();
+        await expect(quantity).toHaveValue('190');
+        await quantity.fill('210');
+        await first.getByRole('button', { name: 'Chiudi modifica porzione' }).click();
+        await expect(quantity).toHaveCount(0);
+        await expect.poll(rawDraft).toEqual([]);
         await editPortion(first).click();
         await expect(quantity).toHaveValue('190');
         await quantity.fill('200');
@@ -675,7 +675,6 @@ test('P4 supplement form and separate dated amounts survive navigation, reload a
         await first.getByRole('button', { name: /Nuovo integratore/ }).click();
         await first.getByLabel('Nome integratore').fill('Integratore sintetico');
         await first.getByLabel('Dose singola (opzionale)').fill('2');
-        await first.getByRole('button', { name: 'Annulla', exact: true }).click();
         await first.reload();
         await openKindeAccountArchive(first, 'nutrition', 'Integratori');
         await expect(first.getByLabel('Nome integratore')).toHaveValue('Integratore sintetico');

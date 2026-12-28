@@ -40,7 +40,7 @@ test('recovers changes to Kinde history without replacing the current workout', 
         await duration.fill('00:45:00');
         await first.reload();
         await open();
-        await first.getByRole('button', { name: 'Riprendi bozza dello storico' }).click();
+        await first.getByRole('button', { name: 'Riprendi', exact: true }).click();
         await expect(duration).toHaveValue('00:45:00');
         await expect(editor.getByLabel('Acqua bevuta (litri)')).toHaveValue('1.25');
         await editor.getByRole('button', { name: 'Salva modifiche' }).click();

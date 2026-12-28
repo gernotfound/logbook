@@ -63,6 +63,28 @@ export function hasStoredCatalogDraft(owner: string, key: typeof ACCOUNT_EDITOR_
     catch { return true; }
 }
 
+/** The editors a page offers to resume, seen by presence alone. */
+export const RESUMABLE_DRAFT_KEYS = ['draft_routine', 'draft_exercise', 'draft_training_cycle',
+    'draft:history-workout', 'draft_measurement', 'draft_sleep'] as const satisfies readonly (typeof ACCOUNT_EDITOR_DRAFT_KEYS[number])[];
+
+/**
+ * Right after a complete load, removes the copy of a save that is settled:
+ * already in the diary, or overtaken by a later change from another device.
+ * One never sent, or sent and not received, stays for its editor.
+ */
+export async function releaseSettledCatalogDraft({ owner, revision, permitted, resolveAttempt }: KindeDraftScope,
+    key: typeof RESUMABLE_DRAFT_KEYS[number]) {
+    const device = await openScopedDeviceRecord(owner, key, permitted);
+    try {
+        const { raw, plaintext } = device.read();
+        if (plaintext === null) return;
+        const stored = decodeWorkoutRecoveryDraft(plaintext, key, owner);
+        if (stored.revision !== revision || !stored.onlineAttempt
+            || await resolveAttempt(key, stored.onlineAttempt, true) === 'aborted') return;
+        device.replace(raw, null);
+    } finally { await device.close(); }
+}
+
 export async function openKindeCatalogDraft<T extends { submitted: boolean }>({
     owner, key, revision, permitted, parse, initialize, resolveAttempt, verifyDraftView, resetAfterAbort, afterResolution,
 }: KindeDraftScope & {

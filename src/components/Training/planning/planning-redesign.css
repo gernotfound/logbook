@@ -290,8 +290,6 @@
   gap: .5rem;
 }
 .planning-editor-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
-/* Con una bozza dell'account i tasti sono tre: quello che resta solo prende la riga. */
-.planning-editor-actions > .btn:last-child:nth-child(odd),
 .planning-cycle-actions > .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .planning-active-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .planning-active-actions .btn { padding-inline: .25rem; }

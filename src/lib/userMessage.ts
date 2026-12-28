@@ -25,7 +25,7 @@ export function readingShareFile<T>(step: () => T): T {
 
 /** The device refused a write or can no longer be read: the last edit is not safe. */
 export const DEVICE_SAVE_FAILED = 'Il salvataggio su questo dispositivo non è riuscito. L’ultima modifica potrebbe andare persa: annotala, libera spazio e riapri TheLogBook. Non cancellare i dati del browser.';
-export const DEVICE_DRAFT_FAILED = 'Una bozza su questo dispositivo non si può leggere o salvare. Quella precedente non è stata cancellata. Riapri TheLogBook prima di continuare.';
+export const DEVICE_DRAFT_FAILED = 'Quello che stavi scrivendo non si può leggere o salvare su questo dispositivo. I valori di prima non sono stati cancellati. Riapri TheLogBook prima di continuare.';
 export const UNEXPECTED_FAILURE = 'Operazione non riuscita. Riapri TheLogBook e controlla i dati prima di riprovare.';
 export const UPDATE_REQUIRED = 'Questa versione di TheLogBook è troppo vecchia per aprire i tuoi dati. Non sono stati cancellati: aggiorna l’app.';
 export const UPDATE_FAILED = 'L’aggiornamento non è riuscito. Riprova. Non serve cancellare i dati.';
@@ -36,9 +36,8 @@ export const SESSION_CLOSED_ELSEWHERE = 'Sei uscito da un’altra scheda: da qui
 export const TIMER_UNAVAILABLE = 'Il timer non è disponibile su questo dispositivo in questo momento. Riapri TheLogBook.';
 
 /** Account drafts: written on the device, not yet proven online. */
-export const DRAFT_ONLY_HERE = 'Non ancora salvato online. La bozza è solo su questo dispositivo.';
+export const DRAFT_ONLY_HERE = 'Non ancora salvato online: per ora è solo su questo dispositivo.';
 export const DRAFT_NOT_ONLINE = 'Il salvataggio online non è confermato. Quello che hai scritto resta su questo dispositivo: riprova.';
-export const DRAFT_NOT_DELETED = 'La bozza non è stata eliminata: è ancora su questo dispositivo. Riprova.';
 export const DRAFT_CHANGE_FAILED = 'L’ultima modifica non è stata salvata. Restano i valori di prima: riprova.';
 /** The same record seen by the person: something typed, left open and not saved. */
 export const INPUT_NOT_STORED = 'L’ultima modifica non è stata salvata. Chiudi e riapri: ritrovi i valori scritti prima.';

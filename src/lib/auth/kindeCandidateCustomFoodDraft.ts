@@ -31,7 +31,6 @@ export type KindeCustomFoodDraft = {
     write: (values: CustomFoodDraft) => ActiveCustomFoodDraft;
     close: () => void;
     discard: () => void;
-    discardPristine: () => boolean;
 };
 
 const findFood = (foods: Food[] | undefined, id: string | number) =>
@@ -149,7 +148,7 @@ export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, 
                     if (current.active && customFoodMatches(current.active, data.customFoods)) {
                         if (editingId !== undefined && (current.active.basis === null
                             || normalizeBusinessId(current.active.id) !== normalizeBusinessId(editingId))) {
-                            throw new UserMessageError('Hai già un alimento in modifica. Finiscilo o elimina la bozza prima di aprirne un altro.');
+                            throw new UserMessageError('Hai già un alimento in modifica. Salvalo o annullalo prima di aprirne un altro.');
                         }
                         return structuredClone(current.active);
                     }
@@ -168,15 +167,6 @@ export async function openKindeCandidateCustomFoodDraft(scope: KindeDraftScope, 
                     const active = activeSchema.parse({ ...current.active, values });
                     device.persist({ ...current, active });
                     return structuredClone(active);
-                },
-                discardPristine: () => {
-                    const current = device.editable();
-                    if (!current.active || !customFoodMatches(current.active, data.customFoods)) return false;
-                    const { basis, values } = current.active;
-                    const initial = basis === null ? emptyCustomFoodDraft() : customFoodDraftFrom(basis as unknown as Food);
-                    if (!equal(values, initial)) return false;
-                    device.discard();
-                    return true;
                 },
                 close: device.close, discard: device.discard,
             },

@@ -24,7 +24,8 @@ interface RoutineEditorProps {
     onUpdateExerciseMetadata: (exerciseIndex: number, field: 'technicalStandard' | keyof ProgressionContract, value: string) => void;
     onSave: () => void;
     onCancel: () => void;
-    onClose?: () => void;
+    /** Leaving keeps what was typed, so the button must not promise to cancel it. */
+    keepsInput?: boolean;
     includeExerciseNameInRemovalConfirmation?: boolean;
     isSaving?: boolean;
 }
@@ -48,7 +49,7 @@ export const RoutineEditor: React.FC<RoutineEditorProps> = ({
     onUpdateExerciseMetadata,
     onSave,
     onCancel,
-    onClose,
+    keepsInput = false,
     includeExerciseNameInRemovalConfirmation,
     isSaving
 }) => {
@@ -64,7 +65,7 @@ export const RoutineEditor: React.FC<RoutineEditorProps> = ({
                 <button
                     type="button"
                     className="btn routine-editor-close"
-                    onClick={onClose ?? onCancel}
+                    onClick={onCancel}
                     disabled={isSaving}
                 >
                     Chiudi
@@ -145,7 +146,7 @@ export const RoutineEditor: React.FC<RoutineEditorProps> = ({
                     onClick={onCancel}
                     disabled={isSaving}
                 >
-                    Annulla
+                    {keepsInput ? 'Chiudi' : 'Annulla'}
                 </button>
                 <button
                     type="button"

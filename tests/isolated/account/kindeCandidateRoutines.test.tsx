@@ -196,7 +196,7 @@ describe('Kinde routine library: verified owner boundary', () => {
         render(<KindeCandidateRoutines realm={realm} />);
         const create = screen.getByRole('button', { name: 'Crea scheda' });
         await act(async () => { fireEvent.click(create); });
-        expect(showAlert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Non è stato possibile aprire la bozza della scheda'));
+        expect(showAlert).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Non è stato possibile aprire la scheda'));
         await act(async () => { fireEvent.click(create); });
         expect(close).toHaveBeenCalledOnce();
         expect(screen.getByRole('button', { name: 'Crea scheda' })).toBeDefined();

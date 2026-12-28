@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { useKindeCandidateFitnessLifecycle } from '../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { useDialogStore } from '../store/useDialogStore';
-import { DRAFT_NOT_DELETED, INPUT_NOT_CANCELLED } from '../lib/userMessage';
+import { INPUT_NOT_CANCELLED } from '../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type Snapshot = Extract<Realm['state'], { phase: 'ready' }>['snapshot'];
@@ -20,7 +20,6 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
     const [opened, setOpened] = useState<{ id: number; snapshot: Snapshot; draft: Draft; isCurrent: () => boolean; abandoned: () => boolean } | null>(null);
     const [error, setError] = useState<Snapshot | null>(null);
     const [retry, setRetry] = useState(0);
-    const showConfirm = useDialogStore(state => state.showConfirm);
     const showAlert = useDialogStore(state => state.showAlert);
     useEffect(() => { latest.current = { realm, open }; }, [realm, open]);
     useEffect(() => {
@@ -73,15 +72,14 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
             if (entry.abandoned()) entry.draft.close();
         }
     };
-    /** A form with its own «Annulla» drops the input at once, without asking. */
-    const discard = async (ask = true) => {
+    /** «Annulla» drops the input at once, without asking. */
+    const discard = () => {
         if (saving.current || !entry?.isCurrent()) return false;
-        if ((ask && !await showConfirm('Eliminare la bozza da questo dispositivo?')) || !entry.isCurrent() || saving.current) return false;
         try {
             entry.draft.discard();
             reopen();
             return true;
-        } catch { if (entry.isCurrent()) await showAlert(ask ? DRAFT_NOT_DELETED : INPUT_NOT_CANCELLED); return false; }
+        } catch { if (entry.isCurrent()) void showAlert(INPUT_NOT_CANCELLED); return false; }
     };
     return { entry, closing, failed: !!snapshot && error === snapshot, reopen, save, discard };
 }

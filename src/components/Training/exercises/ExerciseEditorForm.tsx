@@ -35,7 +35,8 @@ interface ExerciseEditorFormProps {
     isSaving: boolean;
     editingExercise?: Exercise;
     onCancel: () => void;
-    onClose?: () => void;
+    /** Leaving keeps what was typed, so the button must not promise to cancel it. */
+    keepsInput?: boolean;
     onSave: () => void | Promise<void>;
     onRestore?: () => void | Promise<void>;
 }
@@ -45,7 +46,7 @@ export function ExerciseEditorForm({
     isSaving,
     editingExercise,
     onCancel,
-    onClose,
+    keepsInput = false,
     onSave,
     onRestore,
 }: ExerciseEditorFormProps) {
@@ -85,7 +86,7 @@ export function ExerciseEditorForm({
                 <button
                     type="button"
                     className="btn exercise-editor-close"
-                    onClick={onClose ?? onCancel}
+                    onClick={onCancel}
                     disabled={isSaving}
                 >
                     Chiudi
@@ -219,7 +220,7 @@ export function ExerciseEditorForm({
                     onClick={onCancel}
                     disabled={isSaving}
                 >
-                    Annulla
+                    {keepsInput ? 'Chiudi' : 'Annulla'}
                 </button>
                 <button
                     type="button"

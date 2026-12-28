@@ -16,7 +16,7 @@ import DataMeasurements from './DataMeasurements';
 import { MeasurementValues } from './MeasurementValues';
 import { KindeCandidateMeasurementHistory } from './KindeCandidateMeasurementHistory';
 import './data.css';
-import { leaveAccountEditor } from './leaveAccountEditor';
+import { leaveAccountEditor } from '../UI/leaveAccountEditor';
 import { DRAFT_NOT_ONLINE, INPUT_NOT_STORED } from '../../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;

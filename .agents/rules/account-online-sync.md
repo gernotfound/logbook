@@ -65,7 +65,7 @@
     - La riapertura, da sola, non crea una nuova modifica.
   - **Alimenti personalizzati**
     - Alimenti personalizzati P4: Pasti e Alimenti condividono `draft_custom_food`, con ID stabile, posizione del form, input grezzi e preimmagine dell'alimento (o assenza esplicita per creazione).
-    - Chiudere conserva la copia; eliminazione locale esplicita separata.
+    - «Annulla», X e «Chiudi» eliminano la copia; cambiare scheda la conserva ([regola](device-drafts.md)).
     - Il writer controlla la base e il ledger riconcilia soltanto l'entità esatta.
     - La modifica alimento preserva i campi non esposti (incluse quantità di riferimento e micronutrienti), applica soltanto gli input variati; alla riapertura si confrontano identità nome/marca e gruppo nutrizionale dipendente (macro, unità, riferimento e nutrienti), si preservano i metadati estranei correnti e non si ricreano ID rimossi.
     - Il riferimento del form corrisponde alla quantità business già memorizzata.
@@ -73,8 +73,8 @@
   - **Porzione di un pasto**
     - La porzione di un pasto P4 usa `draft_meal_portion`: data e ID business originali, preimmagine completa dell'elemento e input quantità/gruppo anche incompleti.
     - Il salvataggio modifica soltanto quantità/gruppo; rimozione dall'editor è un'azione esplicita separata con guard sulla stessa preimmagine e prova dell'assenza del singolo ID.
-    - Chiudere o cambiare giorno conserva la bozza modificata, senza ripubblicarla.
-    - Una chiusura esplicita di editor alimenti/porzioni mai modificati può liberare lo slot esatto sotto lease; nessun tentativo inviato o input divergente viene pulito in questo modo.
+    - Cambiare giorno o scheda conserva la bozza, senza ripubblicarla; «Annulla» e X la eliminano.
+    - L’annullamento libera soltanto lo slot esatto sotto lease; un tentativo inviato non viene pulito in questo modo.
     - Una porzione in conflitto confermato viene scartata, fuori dall’editor e senza cambiare i totali.
     - Le modifiche del pasto partono dalla porzione verificata.
     - Alla riapertura si ribasa soltanto la modifica originaria di quantità/gruppo non conflittuale con identico contesto alimento/porzione, mai attraversando il confine quick.
@@ -89,6 +89,7 @@
     - Guard della base ripetuto nel commit; cleanup soltanto della selezione confermata.
   - **Ciclo di vita comune**
     - Gli editor riusano lo stesso lifecycle di apertura/chiusura device dopo readiness.
+    - Dopo ogni caricamento completo il realm toglie le copie il cui tentativo risulta concluso (già applicato, o superato da una modifica successiva di un altro dispositivo), prima di mostrare le pagine (`releaseSettledCatalogDraft`): un salvataggio riuscito non si presenta come inserimento a metà. Le copie mai inviate, non arrivate al server o illeggibili restano.
     - Un editor P4 generico montato registra anche la verifica sincrona della propria copia cifrata esatta nelle barriere di reload/recovery, come gli editor datati: nessuna riscrittura al reload, nessuna attivazione se manca o diverge la copia osservata, deregistrazione alla chiusura o cleanup confermato.
     - La sola leggibilità dell'archivio IndexedDB non attesta le bozze device-only.
     - Il guest mantiene il proprio adapter.

@@ -7,6 +7,7 @@ import type { ExerciseDraft } from '../../../lib/exerciseEditorDraft';
 import { exerciseDraftProblem, hasDuplicateExerciseName } from '../../../lib/exerciseEditorModel';
 import { useDialogStore } from '../../../store/useDialogStore';
 import type { Exercise } from '../../../types';
+import { leaveAccountEditor } from '../../UI/leaveAccountEditor';
 import { ExerciseEditorForm } from './ExerciseEditorForm';
 
 const musclesById = new Map(MUSCLES.map(muscle => [muscle.id, muscle]));
@@ -30,7 +31,6 @@ export function KindeExerciseEditor({ draft, library, isCurrent, onClose, onSave
     const [selectionMode, setSelectionMode] = useState<MuscleSelectionMode>('primary');
     const filteredMuscles = useMemo(() => searchMuscles(muscleSearch), [muscleSearch]);
     const showAlert = useDialogStore(state => state.showAlert);
-    const showConfirm = useDialogStore(state => state.showConfirm);
     const { editingId } = draft.initial;
     const isDuplicateName = hasDuplicateExerciseName(library, editingId, values.name);
 
@@ -73,14 +73,11 @@ export function KindeExerciseEditor({ draft, library, isCurrent, onClose, onSave
         catch { if (isCurrent()) setFailed(true); }
         finally { busy.current = false; setWaiting(false); }
     };
-    const close = () => {
-        if (!busy.current) onClose();
-    };
-    const discard = () => run(async () => {
-        if (!(await showConfirm('Eliminare la bozza da questo dispositivo?')) || !isCurrent()) return;
-        draft.discard();
+    const leave = () => {
+        if (busy.current) return;
+        leaveAccountEditor({ draft, isCurrent }, failed);
         onClose();
-    });
+    };
     const save = () => run(async () => {
         if (blocked.current) return;
         const problem = exerciseDraftProblem(library, editingId, current.current);
@@ -89,7 +86,7 @@ export function KindeExerciseEditor({ draft, library, isCurrent, onClose, onSave
     });
 
     return (
-        <section aria-label="Bozza esercizio account">
+        <section aria-label="Modulo esercizio account">
             <ExerciseEditorForm
                 hook={{
                     editingExId: editingId,
@@ -105,11 +102,11 @@ export function KindeExerciseEditor({ draft, library, isCurrent, onClose, onSave
                     removeMuscleById: removeById,
                 }}
                 isSaving={waiting}
-                onClose={close}
-                onCancel={() => { void discard(); }}
+                keepsInput={failed}
+                onCancel={leave}
                 onSave={save}
             />
-            {failed && <p role="alert">Il salvataggio online non è confermato. Quello che hai scritto è in una bozza su questo dispositivo: chiudi e riapri l’esercizio.</p>}
+            {failed && <p role="alert">Il salvataggio online non è confermato. Quello che hai scritto è su questo dispositivo: chiudi e riapri l’esercizio.</p>}
         </section>
     );
 }

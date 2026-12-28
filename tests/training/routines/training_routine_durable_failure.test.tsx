@@ -159,7 +159,7 @@ describe('routine editor durable failures', () => {
         expect(saved).toBe(true);
         expect(mocks.dispatch).toHaveBeenCalledOnce();
         expect(mocks.blockStore).toHaveBeenCalledWith(expect.objectContaining({ localPersistenceBlocked: true }));
-        expect(mocks.showAlert).toHaveBeenCalledWith(expect.stringContaining('Scheda salvata. È rimasta anche la vecchia bozza'));
+        expect(mocks.showAlert).toHaveBeenCalledWith(expect.stringContaining('Scheda salvata. È rimasta anche la copia di quello che stavi scrivendo'));
     });
 
     it('keeps the form visible when deletion of its sealed draft is rejected', () => {

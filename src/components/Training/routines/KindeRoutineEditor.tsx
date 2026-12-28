@@ -4,6 +4,7 @@ import { routineExerciseEditorActions } from '../../../hooks/trainingRoutines/ro
 import { routineDraftValidationError } from '../../../lib/routineSaveIntent';
 import { useDialogStore } from '../../../store/useDialogStore';
 import type { Exercise } from '../../../types';
+import { leaveAccountEditor } from '../../UI/leaveAccountEditor';
 import { RoutineEditor } from './RoutineEditor';
 
 export function KindeRoutineEditor({ draft, library, isCurrent, onClose, onSave }: {
@@ -19,7 +20,6 @@ export function KindeRoutineEditor({ draft, library, isCurrent, onClose, onSave 
     const blocked = useRef(false);
     const [waiting, setWaiting] = useState(false);
     const [failed, setFailed] = useState(false);
-    const showConfirm = useDialogStore(state => state.showConfirm);
     const showAlert = useDialogStore(state => state.showAlert);
     const libraryById = useMemo(() => new Map(library.map(exercise => [exercise.id, exercise])), [library]);
     const definitions = values.exercises.map(exercise => libraryById.get(exercise.exId));
@@ -44,22 +44,6 @@ export function KindeRoutineEditor({ draft, library, isCurrent, onClose, onSave 
         if (exercises !== previous.exercises) update({ ...previous, exercises });
     });
 
-    const discard = async () => {
-        if (busy.current || !isCurrent()) return;
-        busy.current = true;
-        setWaiting(true);
-        try {
-            if (!(await showConfirm('Eliminare la bozza da questo dispositivo?')) || !isCurrent()) return;
-            draft.discard();
-            onClose();
-        } catch {
-            if (isCurrent()) setFailed(true);
-        } finally {
-            busy.current = false;
-            setWaiting(false);
-        }
-    };
-
     const save = async () => {
         if (busy.current || blocked.current || !isCurrent()) return;
         busy.current = true;
@@ -76,12 +60,14 @@ export function KindeRoutineEditor({ draft, library, isCurrent, onClose, onSave 
             setWaiting(false);
         }
     };
-    const close = () => {
-        if (!busy.current) onClose();
+    const leave = () => {
+        if (busy.current) return;
+        leaveAccountEditor({ draft, isCurrent }, failed);
+        onClose();
     };
 
     return (
-        <section aria-label="Bozza scheda account" className="routine-editor-shell">
+        <section aria-label="Modulo scheda account" className="routine-editor-shell">
             <RoutineEditor
                 routineName={values.name}
                 setRoutineName={name => update({ ...current.current, name })}
@@ -100,12 +86,12 @@ export function KindeRoutineEditor({ draft, library, isCurrent, onClose, onSave 
                 onUpdateSetPlanField={(...args) => exerciseActions().handleUpdateSetPlanField(...args)}
                 onUpdateExerciseMetadata={(...args) => exerciseActions().handleUpdateExerciseMetadata(...args)}
                 isSaving={waiting}
-                onClose={close}
                 includeExerciseNameInRemovalConfirmation={false}
-                onCancel={() => { void discard(); }}
+                keepsInput={failed}
+                onCancel={leave}
                 onSave={() => { void save(); }}
             />
-            {failed && <p role="alert">Il salvataggio online non è confermato. Quello che hai scritto è in una bozza su questo dispositivo: chiudi e riapri la scheda.</p>}
+            {failed && <p role="alert">Il salvataggio online non è confermato. Quello che hai scritto è su questo dispositivo: chiudi e riapri la scheda.</p>}
         </section>
     );
 }

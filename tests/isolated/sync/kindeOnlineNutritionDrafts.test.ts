@@ -221,7 +221,7 @@ describe('online account: supplements, meals and foods', () => {
             const records = draft.writeIntake(otherDate, supplement.id, '');
             const slot = protectedDeviceKey('draft_supplements', owner);
             const bytes = localStorage.getItem(slot);
-            expect(() => draft.discardIntake(original)).toThrow('La bozza è cambiata nel frattempo');
+            expect(() => draft.discardIntake(original)).toThrow('Quello che hai scritto è cambiato nel frattempo');
             expect(localStorage.getItem(slot)).toBe(bytes);
             interrupt = true;
             expect(await realm.saveSupplementIntakeDraft(draft, { kind: 'supplement-intake', date, supplementId: supplement.id }))
@@ -274,12 +274,11 @@ describe('online account: supplements, meals and foods', () => {
             const slot = protectedDeviceKey('draft_meal_portion', owner);
             const pristine = await first.openMealPortionDraft();
             pristine.start(date, other.id);
-            expect(pristine.discardPristine()).toBe(true);
+            pristine.discard();
             expect(localStorage.getItem(slot)).toBeNull();
             const draft = await first.openMealPortionDraft();
             const opened = draft.start(date, meal.id);
             draft.write({ ...opened.values, quantity: '', meal: 'Cena' });
-            expect(draft.discardPristine()).toBe(false);
             const raw = localStorage.getItem(slot);
             expect(raw).toMatch(/^tlb-sealed:v1:/);
             expect(raw).not.toContain('Pasto sintetico');
@@ -406,12 +405,11 @@ describe('online account: supplements, meals and foods', () => {
             const slot = protectedDeviceKey('draft_custom_food', owner);
             const pristine = await first.openCustomFoodDraft();
             pristine.start('meals');
-            expect(pristine.discardPristine()).toBe(true);
+            pristine.discard();
             expect(localStorage.getItem(slot)).toBeNull();
             const original = await first.openCustomFoodDraft();
             const created = original.start('archive');
             original.write({ ...created.values, name: 'Alimento privato', kcal: '100', pro: '5', carbs: '', fat: '0' });
-            expect(original.discardPristine()).toBe(false);
             const raw = localStorage.getItem(slot);
             expect(raw).toMatch(/^tlb-sealed:v1:/);
             expect(raw).not.toContain('Alimento privato');

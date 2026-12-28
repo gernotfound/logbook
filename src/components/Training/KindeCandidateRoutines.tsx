@@ -7,6 +7,8 @@ import { generateId } from '../../lib/utils/date';
 import { buildRoutineDuplicateOperation } from '../../lib/routineSaveIntent';
 import { useDialogStore } from '../../store/useDialogStore';
 import type { WorkoutRoutine } from '../../types';
+import { hasStoredCatalogDraft } from '../../lib/auth/kindeCandidateCatalogDraft';
+import { UnfinishedInput } from '../UI/UnfinishedInput';
 import { RoutineLibraryList } from './routines/RoutineLibraryList';
 import { KindeRoutineEditor } from './routines/KindeRoutineEditor';
 import './routines/routines.css';
@@ -40,8 +42,8 @@ export function KindeCandidateRoutines({ realm }: { realm: Realm }) {
             setEditing({ draft, isCurrent: witness.isCurrent });
         } catch {
             if (witness.isCurrent()) await showAlert(routineId === undefined
-                ? 'Non è stato possibile aprire la bozza della scheda. È ancora su questo dispositivo: riprova.'
-                : 'Non è stato possibile aprire la scheda. Potresti avere già una bozza: premi «Crea» per ritrovarla.');
+                ? 'Non è stato possibile aprire la scheda. Se avevi scritto qualcosa, è ancora su questo dispositivo: riprova.'
+                : 'Non è stato possibile aprire la scheda. Potresti averne già una lasciata a metà: premi «Riprendi» o «Crea» per ritrovarla.');
         } finally {
             operationInFlight.current = false;
             setOpening(false);
@@ -98,6 +100,8 @@ export function KindeCandidateRoutines({ realm }: { realm: Realm }) {
                     <Plus size={18} aria-hidden="true" /> Crea
                 </button>}
             </header>
+            {!editing && hasStoredCatalogDraft(realm.state.snapshot.owner, 'draft_routine')
+                && <UnfinishedInput disabled={opening} onResume={() => { void openEditor(); }}>Hai lasciato a metà una scheda: non è ancora salvata.</UnfinishedInput>}
             {editing ? <KindeRoutineEditor
                 draft={editing.draft}
                 library={library}
