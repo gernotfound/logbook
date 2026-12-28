@@ -33,6 +33,13 @@ const COOKIE_CHECK_MS = 1000;
 // start another attempt on the server. It reopens if the navigation never happens.
 const SIGN_IN_REPEAT_MS = 5000;
 
+type ConsentDecisionView = Extract<View, { principal: unknown }> & { phase: 'consent-required' | 'legal-update-required' | 'consent-suspended' };
+
+/** The screens that wait for the person's own choice about the consent. */
+const isConsentDecision = (view: View): view is ConsentDecisionView =>
+    view.phase === 'consent-required' || view.phase === 'legal-update-required'
+    || (view.phase === 'consent-suspended' && isTerminalConsentRevision(view.principal.healthConsentRevision));
+
 const isSessionDenial = (error: unknown) =>
     error instanceof KindeCandidateBoundaryError && error.status === 401;
 
@@ -296,6 +303,23 @@ export function useKindeAccountSession({
             }
             return true;
         };
+        // Choices already made on this screen belong to the person and to this
+        // session: check it again without replacing the screen. Any other answer
+        // goes through the ordinary observer, which discards them.
+        const verifyConsentDecision = async (prior: ConsentDecisionView, fence: PresenceFence) => {
+            try {
+                const { kind, ...answer } = await readKindeCandidateAccess({ stillCurrent: fence.stillCurrent });
+                return published.current !== prior || (kind === prior.phase && 'principal' in answer
+                    && answer.principal.uid === prior.principal.uid
+                    && answer.principal.fenceEpoch === prior.principal.fenceEpoch
+                    && answer.principal.healthConsentRevision === prior.principal.healthConsentRevision);
+            } catch (error) {
+                // An acceptance in progress settles this screen by itself.
+                if (published.current !== prior || busyRef.current) return true;
+                if (error instanceof KindeCandidateBoundaryError && error.status === 429) throw error;
+                return false;
+            }
+        };
         const flush = () => {
             if (queued || !eligible()) return;
             queued = true;
@@ -307,8 +331,12 @@ export function useKindeAccountSession({
                 const observer = foregroundContinuity.current;
                 const prior = published.current;
                 const fence = observed.current;
-                if (hard || hasKindeSignOutRequest() || prior.phase !== 'consent-confirmed' || !fence?.stillCurrent()
-                    || observer?.view !== prior || !observer.retain()) {
+                // Retaining comes last: it must not run for a view that is discarded anyway.
+                const verify = hard || hasKindeSignOutRequest() || !fence?.stillCurrent() ? null
+                    : isConsentDecision(prior) ? () => verifyConsentDecision(prior, fence)
+                        : prior.phase === 'consent-confirmed' && observer?.view === prior && observer.retain()
+                            ? () => observer.verify() : null;
+                if (!fence || !verify) {
                     void refresh(true);
                     return;
                 }
@@ -323,7 +351,7 @@ export function useKindeAccountSession({
                     if (canRefresh()) void refresh(true);
                     else pending = { generation: generation.current, hard: true, foreground };
                 };
-                void observer.verify().then(retained => {
+                void verify().then(retained => {
                     if (!current() || (retained && fence.stillCurrent())) return;
                     reopen();
                 }, error => {

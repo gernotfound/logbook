@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { A, B, REPLACEMENT_CSRF, browserWitness, principal, verified, required, confirmed } from './KindeAccountEntryTestFixture';
 import { KindeAccountEntry } from './KindeAccountEntry';
 // Loaded up front: their first lazy import must not consume a wait.
@@ -47,6 +47,42 @@ describe('Kinde candidate entry: owner, cookie and consent fences', () => {
         fireEvent.click(retry);
         expect(await screen.findByRole('button', { name: 'Conferma consenso' })).toHaveProperty('disabled', true);
         for (const checkbox of screen.getAllByRole('checkbox')) expect(checkbox).toHaveProperty('checked', false);
+    });
+
+    it.each([
+        ['consent-required', 0, 'Consenso iniziale'],
+        ['legal-update-required', 1, 'Nuovi testi legali'],
+        ['consent-suspended', 2, 'Nuovo consenso sanitario'],
+    ] as const)('keeps the choices already made on the open screen while the same session is checked again: %s', async (kind, revision, region) => {
+        const owner = { ...principal, healthConsentRevision: revision };
+        const access = { kind, principal: owner, ...(kind === 'consent-suspended' && { status: 'withdrawn' }) } as Awaited<ReturnType<typeof readKindeCandidateAccess>>;
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'email-verified', principal: owner });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue(access);
+        render(<KindeAccountEntry candidateMode="fitness" candidateLifecycleEnabled />);
+        if (kind === 'consent-suspended') fireEvent.click(await screen.findByRole('button', { name: 'Ridai il consenso sanitario' }));
+        const boxes = within(await screen.findByRole('region', { name: region })).getAllByRole('checkbox').slice(0, 3);
+        fireEvent.click(boxes[0]);
+        const reads = vi.mocked(readKindeCandidateAccess).mock.calls.length;
+        const back = () => act(async () => { window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus')); });
+        await back();
+        expect(readKindeCandidateAccess).toHaveBeenCalledTimes(reads + 1);
+        expect(boxes.map(box => [box.isConnected, (box as HTMLInputElement).checked]))
+            .toEqual([[true, true], [true, false], [true, false]]);
+
+        // Another session of the same account starts from an untouched screen.
+        browserWitness.csrf = REPLACEMENT_CSRF;
+        await back();
+        await waitFor(() => expect(boxes[0].isConnected).toBe(false));
+        if (kind === 'consent-suspended') fireEvent.click(await screen.findByRole('button', { name: 'Ridai il consenso sanitario' }));
+        const fresh = within(await screen.findByRole('region', { name: region })).getAllByRole('checkbox').slice(0, 3);
+        for (const box of fresh) expect(box).toHaveProperty('checked', false);
+
+        // So does the same session once the server no longer says the same.
+        fireEvent.click(fresh[0]);
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
+        vi.mocked(readKindeCandidateAccess).mockResolvedValue({ kind: 'signed-out' });
+        await back();
+        await screen.findByRole('button', { name: 'Accedi al tuo account' });
     });
 
     it('rejects a cookie change between the identity and consent readbacks', async () => {
