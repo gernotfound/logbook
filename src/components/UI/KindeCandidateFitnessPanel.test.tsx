@@ -236,10 +236,9 @@ describe('Kinde account navigation', () => {
         rerender(<KindeCandidateFitnessPanel {...props} />);
         expect(screen.getByText('Diario account')).toBe(diary);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Home' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Apri impostazioni' }));
-        fireEvent.click(screen.getByRole('button', { name: /Account e accesso/ }));
-        fireEvent.click(screen.getByRole('button', { name: 'Chiudi archivio account' }));
+        setRealmState({ phase: 'recheck-required', view: trustedView, attempt: 0 } as typeof ready);
+        rerender(<KindeCandidateFitnessPanel {...props} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Torna alla gestione account' }));
         setRealmState({ phase: 'closed' });
         rerender(<KindeCandidateFitnessPanel {...props} />);
         expect(screen.queryByText('Diario account')).toBeNull();
@@ -365,7 +364,6 @@ describe('Kinde account navigation', () => {
         expect(screen.getByRole('textbox', { name: 'Operazione account' })).toBe(operation);
         expect(screen.queryByRole('navigation', { name: 'Navigazione principale' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Prepara file CSV' })).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Chiudi archivio account' })).toBeNull();
 
         view.rerender(<KindeCandidateFitnessPanel session={session} management={management} />);
         expect(screen.getByRole('textbox', { name: 'Operazione account' })).toBe(operation);
@@ -584,13 +582,12 @@ describe('Kinde account navigation', () => {
         } finally { online.mockRestore(); }
     });
 
-    it('does not reopen automatically after the user deliberately closes the archive', async () => {
+    it('does not reopen automatically after the user returns to account management', async () => {
         const pause = vi.fn();
         const props = { session, management: { account: null, privacy: null, data: null }, autoOpenDiary: true, onPauseAutoOpen: pause };
+        setRealmState({ phase: 'refresh-required', view: trustedView } as typeof ready);
         const { rerender } = render(<KindeCandidateFitnessPanel {...props} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Apri impostazioni' }));
-        fireEvent.click(screen.getByRole('button', { name: /Account e accesso/ }));
-        fireEvent.click(screen.getByRole('button', { name: 'Chiudi archivio account' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Torna alla gestione account' }));
         expect(pause).toHaveBeenCalledOnce();
         setRealmState({ phase: 'closed' });
         rerender(<KindeCandidateFitnessPanel {...props} />);
