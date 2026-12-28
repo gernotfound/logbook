@@ -66,6 +66,9 @@ describe('panels of a live session', () => {
 
     it('store notes and techniques in the right exercise only', async () => {
         await press('Squat', 'Setup');
+        // An empty field says how long its text lasts.
+        expect(card('Squat').getByLabelText('Standard tecnico di questa sessione').getAttribute('placeholder')).toBe('Solo per questa sessione');
+        expect(card('Squat').getByLabelText('Note esercizio').getAttribute('placeholder')).toBe('Permanente per l’esercizio');
         await edit(card('Squat').getByLabelText('Standard tecnico di questa sessione'), 'Fermo 1 s');
         await edit(card('Squat').getByLabelText('Note esercizio'), 'Sedile 4');
         await press('Squat', 'Opzioni serie 1');
@@ -73,6 +76,9 @@ describe('panels of a live session', () => {
         expect(card('Squat').queryByRole('button', { name: 'Dropset' })).toBeNull();
         expect(live()[1]).toMatchObject({ technicalStandard: 'Fermo 1 s', sets: [{ segments: [{ technique: 'dropset' }] }] });
         expect(useAppStore.getState().userData?.library?.map(item => item.notes)).toEqual([undefined, 'Sedile 4', undefined, undefined]);
+        showConfirm.mockResolvedValueOnce(false);
+        await press('Squat', 'Rimuovi Dropset 1');
+        expect(live()[1].sets[0].segments).toHaveLength(1);
         await press('Squat', 'Rimuovi Dropset 1');
         expect(live()[1].sets[0].segments ?? []).toEqual([]);
         expect([0, 2, 3].map(index => live()[index].sets)).toEqual(['Panca', 'Stacco', 'Trazioni'].map(name => [{ id: `set-${name}`, kg: '10', reps: '5' }]));

@@ -36,9 +36,9 @@ export function normalizeTimerSnapshot(value: unknown): WorkoutTimerSnapshot | n
     };
 }
 
+/** Minuti, secondi e centesimi, troncati: una cifra cambia solo a tempo trascorso per intero. */
 export function formatTimerMs(ms: number): string {
-    const elapsed = Math.max(0, Math.floor(ms / 1000));
-    const minutes = Math.floor(elapsed / 60);
-    const seconds = elapsed % 60;
-    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+    const elapsed = Math.max(0, Math.floor(ms / 10));
+    return [Math.floor(elapsed / 6000), Math.floor(elapsed / 100) % 60, elapsed % 100]
+        .map(part => part.toString().padStart(2, '0')).join(':');
 }

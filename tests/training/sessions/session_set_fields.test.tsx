@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import SessionCardioFields from '../../../src/components/Training/session/SessionCardioFields';
 import { SessionSetAdvancedSegments } from '../../../src/components/Training/session/SessionSetAdvancedSegments';
 import { SessionSetPrimaryFields } from '../../../src/components/Training/session/SessionSetPrimaryFields';
+import { useDialogStore } from '../../../src/store/useDialogStore';
 import type { SessionExerciseSet } from '../../../src/types';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { emptyUserData, renderWithReadyGuest } from '../../setup';
@@ -85,7 +86,8 @@ describe('advanced technique fields of a live session', () => {
             [1, 's1', 'segments', 'b', 'restBeforeSeconds', 15], [1, 's1', 'segments', 'b', 'kg', '42.5'],
             [1, 's1', 'segments', 'b', 'reps', '6'], [1, 's1', 'segments', 'b', 'target', { type: 'reps', reps: 20 }],
         ]);
-        fireEvent.click(screen.getByRole('button', { name: 'Rimuovi Rep-match 2' }));
+        vi.mocked(useDialogStore.getState().showConfirm).mockResolvedValueOnce(true);
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Rimuovi Rep-match 2' })); });
         expect(removeSegment).toHaveBeenCalledExactlyOnceWith(1, 's1', 'segments', 'b');
     });
 

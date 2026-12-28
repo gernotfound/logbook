@@ -1,9 +1,11 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import SessionSetRow from '../../../src/components/Training/session/SessionSetRow';
 import SessionExerciseCard from '../../../src/components/Training/session/SessionExerciseCard';
+import { DurableWorkoutEditScope } from '../../../src/components/UI/bufferedWorkoutScope';
+import { useDialogStore } from '../../../src/store/useDialogStore';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { renderWithReadyGuest } from '../../setup';
 
@@ -46,8 +48,27 @@ describe('set row', () => {
         edit(screen.getByDisplayValue('60'), '55');
         edit(screen.getByDisplayValue('30'), '25');
         expect(onUpdateSpecialSet.mock.calls).toEqual([[0, 's1', 'segments', 'd2', 'kg', '55'], [0, 's1', 'segments', 'i1', 'time', '25']]);
-        fireEvent.click(screen.getByRole('button', { name: 'Rimuovi Dropset 2' }));
+        const showConfirm = vi.mocked(useDialogStore.getState().showConfirm).mockReset();
+        const remove = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Rimuovi Dropset 2' })); });
+        showConfirm.mockResolvedValueOnce(false);
+        await remove();
+        expect(showConfirm).toHaveBeenCalledExactlyOnceWith('Vuoi davvero rimuovere Dropset 2 da questa serie?');
+        expect(onRemoveSpecialSet).not.toHaveBeenCalled();
+        showConfirm.mockResolvedValue(true);
+        await remove();
         expect(onRemoveSpecialSet).toHaveBeenCalledExactlyOnceWith(0, 's1', 'segments', 'd2');
+    });
+
+    it('removes no technique if the diary changed while the question was open', async () => {
+        const onRemoveSpecialSet = vi.fn();
+        const isCurrent = vi.fn(() => false);
+        vi.mocked(useDialogStore.getState().showConfirm).mockReset().mockResolvedValue(true);
+        render(<DurableWorkoutEditScope.Provider value={() => isCurrent}>
+            {row({ onRemoveSpecialSet, set: { id: 's1', kg: '', reps: '', segments: [{ technique: 'dropset', id: 'd1', kg: '', reps: '' }] } })}
+        </DurableWorkoutEditScope.Provider>);
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Rimuovi Dropset 1' })); });
+        expect(isCurrent).toHaveBeenCalled();
+        expect(onRemoveSpecialSet).not.toHaveBeenCalled();
     });
 
     it('asks a time for exercises measured in time', () => {

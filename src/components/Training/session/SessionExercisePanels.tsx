@@ -79,7 +79,7 @@ export function SessionExerciseSetup({ exItem, exIndex, exNotes, exerciseInstanc
                 id={`technical-standard-${exerciseInstanceId}`}
                 type="text"
                 value={exItem.technicalStandard || ''}
-                placeholder="Es. stesso macchinario, ROM completo, fermo 1 s"
+                placeholder="Solo per questa sessione"
                 onChange={value => onUpdateTechnicalStandard(exIndex, value)}
                 style={{ margin: '4px 0 10px', width: '100%', fontSize: '16px' }}
             />
@@ -89,7 +89,7 @@ export function SessionExerciseSetup({ exItem, exIndex, exNotes, exerciseInstanc
                 recoveryId={`setup-${exItem.exId}`}
                 type="text"
                 value={exNotes}
-                placeholder="Es. altezza sedile abituale"
+                placeholder="Permanente per l’esercizio"
                 onChange={value => onUpdateSetupNote(exItem.exId, value)}
                 style={{ margin: '4px 0 0', width: '100%', fontSize: '16px' }}
             />
