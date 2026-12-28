@@ -24,8 +24,8 @@ const inputSchema = z.strictObject({
   documents: z.array(z.strictObject({ path: z.string().max(32).regex(PATH), document: envelope })).min(1).max(8),
 });
 
-export function parseOnlineBatch(raw) {
-  const batch = inputSchema.parse(raw);
+// Cross-field rules only: the caller has already validated the shape.
+function requireOnlineBatchRules(batch) {
   if (batch.consentRevision % 2 !== 1 || new Set(batch.documents.map(d => d.path)).size !== batch.documents.length
     || batch.documents.some(({ document }) =>
       document._sync.revision !== batch.expectedRevision + 1
@@ -33,6 +33,11 @@ export function parseOnlineBatch(raw) {
       || new TextEncoder().encode(JSON.stringify(document)).byteLength > MAX_CANDIDATE_DOCUMENT_BYTES)) {
     throw new TypeError('invalid-online-batch');
   }
+}
+
+export function parseOnlineBatch(raw) {
+  const batch = inputSchema.parse(raw);
+  requireOnlineBatchRules(batch);
   return batch;
 }
 
@@ -108,8 +113,7 @@ export function parseOnlineBulk(raw) {
   const value=z.discriminatedUnion('phase',[bulkStage,bulkFinish]).parse(raw);
   if (value.consentRevision%2!==1) throw new TypeError('invalid-online-bulk');
   if (value.phase==='stage') {
-    const {phase:_phase,requestHash:_hash,documentCount:_count,start:_start,...batch}=value;
-    parseOnlineBatch(batch);
+    requireOnlineBatchRules(value);
   } else if (value.manifest.some((entry,index)=>index>0 && entry.path<=value.manifest[index-1].path)) {
     throw new TypeError('invalid-online-bulk-manifest');
   }

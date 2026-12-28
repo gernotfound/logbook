@@ -11,7 +11,7 @@ import consentWorker from './consent-worker.mjs';
 import logoutWorker from './logout-worker.mjs';
 import cloudKeyWorker from './cloud-key-worker.mjs';
 import { OnlineCommitConflict, commitOnlineSessionBatch, inspectOnlineSessionBatch, readOnlineSessionPage, writeOnlineBulk } from './online-session-store.mjs';
-import { parseOnlineBatch, parseOnlinePage, parseOnlineReceiptQuery, parseOnlineProtocolQuery, parseOnlineConversionFinish, parseOnlineBulk } from './online-session-contract.mjs';
+import { parseOnlinePage, parseOnlineReceiptQuery, parseOnlineProtocolQuery, parseOnlineConversionFinish } from './online-session-contract.mjs';
 import { readOnlineProtocolState, finishOnlineConversion } from './online-conversion-store.mjs';
 import { readRightsAccessState, readRightsDocumentPage } from './d1-document-store.mjs';
 import { requireIndependentOwnerFence, readOpenRecoveryGeneration } from '../recovery/independent-owner-fence.mjs';
@@ -221,10 +221,7 @@ async function handler(request, env, handleRetiredSync) {
     return handleRetiredSync({ route, env, claims, raw, recoveryGeneration, recheckMutation, guardedReply });
   }
   if (route === '/v1/sync/online/bulk') {
-    let input;
-    try { input=parseOnlineBulk(raw); } catch { throw new BadInput('invalid-input',400); }
-    if (input.expectedRecoveryGeneration!==recoveryGeneration) throw new BadInput('revision-changed',409);
-    return guardedReply(await writeOnlineBulk(env,claims,input,recoveryGeneration,recheckMutation));
+    return guardedReply(await writeOnlineBulk(env,claims,raw,recoveryGeneration,recheckMutation));
   }
   if (route === '/v1/sync/online/status' || route === '/v1/sync/online/convert/finish') {
     let input;
@@ -237,23 +234,24 @@ async function handler(request, env, handleRetiredSync) {
       : await finishOnlineConversion(env, claims, input, recheckMutation);
     return guardedReply(result);
   }
-  if (route === '/v1/sync/online/page' || route === '/v1/sync/online/receipt' || route === '/v1/sync/online/commit') {
-    // All three operations pass the existing bounded body, authenticated
+  // Writes are validated once, by the store that hashes and persists them.
+  if (route === '/v1/sync/online/commit') {
+    return guardedReply(await commitOnlineSessionBatch(env, claims, raw, recoveryGeneration, recheckMutation));
+  }
+  if (route === '/v1/sync/online/page' || route === '/v1/sync/online/receipt') {
+    // Both reads, like the writes above, pass the existing bounded body, authenticated
     // session, CSRF, admission and independent Recovery boundary. The
     // generation first attested by AuthGate cannot be renewed in-flight.
     let input;
     try {
-      input = route === '/v1/sync/online/page' ? parseOnlinePage(raw)
-        : route === '/v1/sync/online/receipt' ? parseOnlineReceiptQuery(raw) : parseOnlineBatch(raw);
+      input = route === '/v1/sync/online/page' ? parseOnlinePage(raw) : parseOnlineReceiptQuery(raw);
     } catch { throw new BadInput('invalid-input', 400); }
     let result;
     if (route === '/v1/sync/online/page') {
       if (input.expectedRecoveryGeneration !== recoveryGeneration) throw new BadInput('revision-changed', 409);
       result = await readOnlineSessionPage(env, claims, input);
-    } else if (route === '/v1/sync/online/receipt') {
-      result = await inspectOnlineSessionBatch(env, claims, input, recoveryGeneration);
     } else {
-      result = await commitOnlineSessionBatch(env, claims, input, recoveryGeneration, recheckMutation);
+      result = await inspectOnlineSessionBatch(env, claims, input, recoveryGeneration);
     }
     return guardedReply(result);
   }
@@ -321,6 +319,7 @@ export function createDocumentApi(handleRetiredSync) {
         if (error instanceof PilotAdmissionRateLimitedError) return reply({ error: 'rate-limited' }, 429);
         if (error instanceof RuntimeSyncAccessRevokedError) return reply({ error: 'access-revoked' }, 403);
         if (error instanceof OnlineCommitConflict) {
+          if (error.code === 'invalid-input') return reply({ error: 'invalid-input' }, 400);
           if (error.code === 'access-revoked' || error.code === 'session-replaced') return reply({ error: 'access-revoked' }, 403);
           if (['revision-changed', 'batch-id-conflict', 'recovery-generation-changed'].includes(error.code)) return reply({ error: 'revision-changed' }, 409);
           if (error.code === 'account-capacity') return reply({ error: 'account-capacity' }, 413);
