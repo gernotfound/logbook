@@ -2,9 +2,10 @@ import { useState, type SetStateAction } from 'react';
 import type { useKindeCandidateFitnessLifecycle } from '../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { customFoodMatches, type ActiveCustomFoodDraft, type CustomFoodLocation, type KindeCustomFoodDraft } from '../lib/auth/kindeCandidateCustomFoodDraft';
 import { validateCustomFood } from '../lib/calc/nutrition';
-import { customFoodValidationInput, emptyCustomFoodDraft, type CustomFoodDraft } from '../lib/nutrition/customFoodDraft';
+import { customFoodDraftChanged, customFoodValidationInput, emptyCustomFoodDraft, type CustomFoodDraft } from '../lib/nutrition/customFoodDraft';
 import { useDialogStore } from '../store/useDialogStore';
 import { useKindeOnlineEditor } from './useKindeOnlineEditor';
+import { confirmLeaving } from './useConfirmedClose';
 import type { Food } from '../types';
 import { userMessage, DRAFT_CHANGE_FAILED, saveUnconfirmed } from '../lib/userMessage';
 
@@ -33,9 +34,13 @@ export function useKindeCustomFoodEditor(realm: Realm, snapshot: Snapshot | null
             select(next.location);
         } catch (error) { if (current()) void showAlert(userMessage(error, 'Non è stato possibile aprire l’alimento. Riprova.')); }
     };
-    const close = () => {
-        if (!handle || !active || !current()) return;
-        if (lease.discard() && active.basis !== null && active.location === 'meals') select('archive');
+    const close = async () => {
+        if (!handle || !active || !current()) return false;
+        const original = active.basis === null ? undefined : active.basis as unknown as Food;
+        if (customFoodDraftChanged(active.values, original) && !(await confirmLeaving())) return false;
+        if (!current() || !lease.discard()) return false;
+        if (active.basis !== null && active.location === 'meals') select('archive');
+        return true;
     };
     const setValues = (value: SetStateAction<CustomFoodDraft>) => {
         if (!handle || !active || !current()) return;

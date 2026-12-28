@@ -19,7 +19,7 @@ export function NutritionSupplementsForm({
             {setSelectedDate && <NutritionDateNavigator targetDateStr={date} setSelectedDate={setSelectedDate} />}
             {editor.showForm
                 ? <SupplementEditorForm editing={editor.editing} form={editor.form} disabled={editor.saving} closeDisabled={closeDisabled}
-                    onChange={editor.changeForm} onCancel={editor.closeForm} onSave={() => { void editor.save(); }} />
+                    onChange={editor.changeForm} onCancel={() => { void editor.cancelForm(); }} onSave={() => { void editor.save(); }} />
                 : <button type="button" className="btn btn-primary" style={{ width: '100%', marginBottom: '15px' }}
                     onClick={() => editor.openForm()}><Plus size={16} aria-hidden="true" /> Nuovo integratore</button>}
 

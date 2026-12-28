@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { KindeCandidateFitnessSnapshot } from '../../lib/auth/kindeCandidateFitnessRealm';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import { getLocalDateString, shiftDateString } from '../../lib/utils/date';
+import { useDialogStore } from '../../store/useDialogStore';
 import { KindeCandidateHome } from './KindeCandidateHome';
 
 vi.mock('../../store/useAppStore', () => ({
@@ -83,6 +84,33 @@ describe('owner-scoped Kinde Home projection', () => {
         render(<KindeCandidateHome realm={realm} onNavigate={vi.fn()} onOpenSettings={vi.fn()} />);
         fireEvent.click(screen.getByRole('button', { name: 'Modifica dolore' }));
         await waitFor(() => expect(realm.submit).toHaveBeenCalledExactlyOnceWith({ type: 'active-pains.set', pains: [] }));
+    });
+
+    it('keeps a pain when the person changes their mind or the account changes while they decide', async () => {
+        const confirm = vi.mocked(useDialogStore.getState().showConfirm);
+        let current = true;
+        const realm = createRealm(snapshotWith({ activePains: ['muscle-1'] }), () => current);
+        render(<KindeCandidateHome realm={realm} onNavigate={vi.fn()} onOpenSettings={vi.fn()} />);
+        const press = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Modifica dolore' })); });
+        confirm.mockResolvedValueOnce(false);
+        await press();
+        confirm.mockImplementationOnce(async () => { current = false; return true; });
+        await press();
+        expect(realm.submit).not.toHaveBeenCalled();
+    });
+
+    it('removes only the chosen pain from the list refreshed while the question was open', async () => {
+        const confirm = vi.mocked(useDialogStore.getState().showConfirm);
+        let answer!: (confirmed: boolean) => void;
+        confirm.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+        const realm = createRealm(snapshotWith({ activePains: ['muscle-1'] }));
+        const home = (pains: string[]) => <KindeCandidateHome onNavigate={vi.fn()} onOpenSettings={vi.fn()}
+            realm={{ ...realm, state: { phase: 'ready', snapshot: snapshotWith({ activePains: pains }) } } as typeof realm} />;
+        const { rerender } = render(home(['muscle-1']));
+        fireEvent.click(screen.getByRole('button', { name: 'Modifica dolore' }));
+        rerender(home(['muscle-1', 'muscle-2']));
+        await act(async () => { answer(true); });
+        expect(realm.submit).toHaveBeenCalledExactlyOnceWith({ type: 'active-pains.set', pains: ['muscle-2'] });
     });
 
     it('refuses a pain toggle if the owner witness was revoked', () => {

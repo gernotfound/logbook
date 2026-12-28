@@ -1,5 +1,8 @@
 import { useId, useRef, useState } from 'react';
+import equal from 'fast-deep-equal';
 import { Pencil, Plus, Save, Trash2, X } from 'lucide-react';
+import { useConfirmedClose } from '../../../hooks/useConfirmedClose';
+import { cardioDraftFromSession, EMPTY_CARDIO_DRAFT } from '../../../lib/activityCardioForm';
 import type { useActivityTracking } from '../../../hooks/useActivityTracking';
 import {
     CARDIO_INTENSITIES, CARDIO_MODALITIES, CARDIO_STRUCTURES,
@@ -41,9 +44,10 @@ export function ActivityCardioSection({ activity, disabled = false, accountDraft
             setMutationPending(false);
         }
     };
-    const cancelEditor = () => {
+    const edited = activity.cardioSessions.find(session => session.id === activity.editingCardioId);
+    const cancelEditor = useConfirmedClose(() => {
         if (!mutationInFlight.current) activity.cancelCardio();
-    };
+    }, () => !accountDraft?.status && !equal(form, edited ? cardioDraftFromSession(edited) : EMPTY_CARDIO_DRAFT));
     return (
         <section className="section-divider" aria-labelledby={title}>
             <div className="activity-heading-row activity-cardio-header">
@@ -87,7 +91,7 @@ export function ActivityCardioSection({ activity, disabled = false, accountDraft
                 <form className="activity-cardio-editor" onSubmit={event => { event.preventDefault(); if (!fieldsDisabled) void runMutation(activity.saveCardio); }} aria-busy={mutationPending}>
                     <div className="activity-editor-title">
                         <h3>{activity.isCreatingCardio ? 'Nuova sessione cardio' : 'Modifica sessione cardio'}</h3>
-                        <button type="button" className="activity-icon-btn" aria-label="Chiudi modulo cardio" onClick={cancelEditor} disabled={mutationPending}><X size={20} /></button>
+                        <button type="button" className="activity-icon-btn" aria-label="Chiudi modulo cardio" onClick={() => { void cancelEditor(); }} disabled={mutationPending}><X size={20} /></button>
                     </div>
                     {accountDraft?.status && <p role="status">{accountDraft.status}</p>}
                     <div className="activity-primary-fields">
@@ -131,7 +135,7 @@ export function ActivityCardioSection({ activity, disabled = false, accountDraft
                         </div>
                     </details>
                     <div className="activity-editor-actions">
-                        <button type="button" className="btn activity-action" onClick={cancelEditor} disabled={controlsDisabled}>
+                        <button type="button" className="btn activity-action" onClick={() => { void cancelEditor(); }} disabled={controlsDisabled}>
                             {accountDraft?.status ? 'Chiudi' : 'Annulla'}
                         </button>
                         <button type="submit" className="btn btn-primary activity-action" disabled={fieldsDisabled}><Save size={18} aria-hidden="true" /> Salva cardio</button>

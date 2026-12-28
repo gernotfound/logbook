@@ -9,7 +9,7 @@ import { emptyCustomFoodDraft } from '../../src/lib/nutrition/customFoodDraft';
 const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 describe('custom food form', () => {
-    function show(onCancel?: () => void) {
+    function show(onCancel?: () => Promise<boolean>) {
         let current = emptyCustomFoodDraft();
         const setShowCustomModal = vi.fn();
         function Form() {
@@ -36,7 +36,7 @@ describe('custom food form', () => {
         const plain = show();
         fireEvent.click(screen.getByRole('button', { name: 'Annulla' }));
         expect(plain.setShowCustomModal).toHaveBeenCalledExactlyOnceWith(false);
-        const onCancel = vi.fn();
+        const onCancel = vi.fn(async () => true);
         const owned = show(onCancel);
         fireEvent.click(screen.getAllByRole('button', { name: 'Annulla' })[1]);
         expect(onCancel).toHaveBeenCalledOnce();

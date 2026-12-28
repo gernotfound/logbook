@@ -102,7 +102,7 @@ describe('supplements', () => {
     const creatine: Supplement = { id: 'cr', name: 'Creatina', unit: 'g', portion: 5 };
     const zinc: Supplement = { id: 'zn', name: 'Zinco', unit: 'mg' };
     const mount = (intakes: SupplementIntake[] = []) => renderHook(() => useNutritionSupplementEditor({
-        library: [zinc, creatine], intakes, capture, actions: createSupplementActions('2026-08-20', { capture, dispatch, showAlert }),
+        library: [zinc, creatine], intakes, capture, actions: createSupplementActions('2026-08-20', { capture, dispatch, showAlert, showConfirm }),
     })).result;
 
     it('lists them by name with their intakes of the day', () => {
@@ -151,6 +151,32 @@ describe('supplements', () => {
         await act(() => editor.current.recordIntake(zinc));
         expect(dispatch.mock.lastCall![0]).toMatchObject({ intake: { supplementId: 'zn', amount: 7.5 } });
         expect(editor.current.quickInputs).toEqual({});
+    });
+
+    it('removes an intake only after confirmation, and only for the person who asked', async () => {
+        const editor = mount();
+        showConfirm.mockClear();
+        showConfirm.mockResolvedValueOnce(false);
+        await act(() => editor.current.removeIntake('i'));
+        expect(showConfirm).toHaveBeenCalledExactlyOnceWith('Rimuovere questa assunzione?');
+        expect(dispatch).not.toHaveBeenCalled();
+        await act(() => editor.current.removeIntake('i'));
+        expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: 'supplement-intake.delete', date: '2026-08-20', intakeId: 'i' });
+    });
+
+    it('leaves the form without asking only when nothing was typed', async () => {
+        const editor = mount();
+        showConfirm.mockClear();
+        act(() => editor.current.openForm(creatine));
+        await act(() => editor.current.cancelForm());
+        expect(showConfirm).not.toHaveBeenCalled();
+        act(() => editor.current.openForm(creatine));
+        act(() => editor.current.changeForm('portion', '6'));
+        showConfirm.mockResolvedValueOnce(false);
+        await act(() => editor.current.cancelForm());
+        expect(editor.current).toMatchObject({ showForm: true, form: { portion: '6' } });
+        await act(() => editor.current.cancelForm());
+        expect(editor.current.showForm).toBe(false);
     });
 
     it('an amount typed while the previous one is being saved stays', async () => {

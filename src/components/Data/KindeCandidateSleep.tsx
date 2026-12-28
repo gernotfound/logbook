@@ -1,3 +1,4 @@
+import equal from 'fast-deep-equal';
 import { useRef, useState } from 'react';
 import { Moon, Pencil } from 'lucide-react';
 import { AccountDataDateNavigation } from './AccountDataDateNavigation';
@@ -78,6 +79,7 @@ function SleepDraftEditor({ editor, realm, onClose }: {
                     sleepHook={{
                         editingDate: hasExisting ? date : null,
                         setEditingDate: () => {},
+                        hasChanges: !equal(values, draft.initial.saved),
                         cancelEdit: () => { leave(); return true; },
                         saveSleep: save,
                         sleepHours: values.sleepHours, setSleepHours: value => update('sleepHours', value),

@@ -653,6 +653,7 @@ test('P4 resumes a compatible portion draft and discards a divergent copy', asyn
         await expect(quantity).toHaveValue('190');
         await quantity.fill('210');
         await first.getByRole('button', { name: 'Chiudi modifica porzione' }).click();
+        await first.getByRole('alertdialog', { name: 'Uscire senza salvare' }).getByRole('button', { name: 'Esci' }).click();
         await expect(quantity).toHaveCount(0);
         await expect.poll(rawDraft).toEqual([]);
         await editPortion(first).click();
@@ -724,6 +725,7 @@ test('a saved measurement shows at once on its day and a reload stays on the ope
         await measurements.getByLabel(/^Peso/).fill('79');
         await expect(measurements.getByText(/bozza/i)).toHaveCount(0);
         await measurements.getByRole('button', { name: 'Annulla', exact: true }).click();
+        await first.getByRole('alertdialog', { name: 'Uscire senza salvare' }).getByRole('button', { name: 'Esci' }).click();
         await expect(open).toBeVisible();
         expect(await sealedSlotValues(first, ':sealed:draft_measurement')).toEqual([]);
         expect(receipts()).toBe(0);

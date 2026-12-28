@@ -1,13 +1,14 @@
 import { Moon, Pencil, Save, X } from 'lucide-react';
 
 import { getLocalDateString, shiftDateString } from '../../lib/utils/date';
+import { useConfirmedClose } from '../../hooks/useConfirmedClose';
 import DataDateNavigator from './DataDateNavigator';
 import type { useSleepMeasurements } from '../../hooks/useSleepMeasurements';
 
 interface DataSleepProps {
     // The view consumes only this subset; navigation belongs to DataView.
     sleepHook: Pick<ReturnType<typeof useSleepMeasurements>,
-        | 'editingDate' | 'setEditingDate' | 'cancelEdit' | 'saveSleep'
+        | 'editingDate' | 'setEditingDate' | 'hasChanges' | 'cancelEdit' | 'saveSleep'
         | 'sleepHours' | 'setSleepHours'
         | 'sleepDeep' | 'setSleepDeep'
         | 'sleepLight' | 'setSleepLight'
@@ -56,6 +57,8 @@ const DataSleep: React.FC<DataSleepProps> = ({ sleepHook, selectedDate, setSelec
     const today = todayDateStr || getLocalDateString();
     const isEditing = Boolean(sleepHook.editingDate);
     const activeDateStr = selectedDate || sleepHook.editingDate || today;
+
+    const cancelEdit = useConfirmedClose(() => { sleepHook.cancelEdit(); }, () => sleepHook.hasChanges);
 
     return (
         <div className="data-page-grid">
@@ -128,7 +131,7 @@ const DataSleep: React.FC<DataSleepProps> = ({ sleepHook, selectedDate, setSelec
 
                 <div className="data-action-row">
                     {(isEditing || cancellable) && (
-                        <button type="button" className="btn" onClick={() => { sleepHook.cancelEdit(); }}>
+                        <button type="button" className="btn" onClick={() => { void cancelEdit(); }}>
                             Annulla
                         </button>
                     )}

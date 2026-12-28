@@ -1,5 +1,4 @@
-import { X } from 'lucide-react';
-import { getMuscleName } from '../../../lib/calc/workoutMuscleSearch';
+import { PainBadge } from '../../UI/PainBadge';
 
 interface RecoveryPainBadgesProps {
     activePains: string[];
@@ -26,42 +25,7 @@ export function RecoveryPainBadges({ activePains, expanded, id, onTogglePain }: 
             {activePains.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                     {activePains.map(mId => (
-                        <span 
-                            key={mId} 
-                            style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '6px',
-                                background: 'var(--danger-soft)',
-                                border: '1px solid var(--danger-color)',
-                                color: 'var(--danger-color)',
-                                padding: '4px 10px',
-                                borderRadius: 'var(--radius-control)',
-                                fontSize: 'var(--font-size-meta)',
-                                fontWeight: 600
-                            }}
-                        >
-                            {getMuscleName(mId)}
-                            <button
-                                type="button"
-                                onClick={() => onTogglePain(mId)}
-                                style={{
-                                    background: 'transparent',
-                                    border: 'none',
-                                    color: 'var(--danger-color)',
-                                    cursor: 'pointer',
-                                    padding: '0 2px',
-                                    minWidth: '44px',
-                                    minHeight: '44px',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    lineHeight: 1
-                                }}
-                                aria-label={`Rimuovi dolore ${getMuscleName(mId)}`}
-                            >
-                                <X size={14} aria-hidden="true" />
-                            </button>
-                        </span>
+                        <PainBadge key={mId} muscleId={mId} onRemove={() => onTogglePain(mId)} />
                     ))}
                 </div>
             )}

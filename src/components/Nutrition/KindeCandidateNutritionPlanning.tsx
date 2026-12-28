@@ -2,6 +2,7 @@ import { KindeOnlineEditor } from '../UI/KindeOnlineEditor';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import type { KindePlanningDraft } from '../../lib/auth/kindeCandidatePlanningDraft';
 import { useNutritionPlanningEditor } from '../../hooks/useNutritionPlanningEditor';
+import { useConfirmedClose } from '../../hooks/useConfirmedClose';
 import { useDialogStore } from '../../store/useDialogStore';
 import { NutritionPlanningForm } from './NutritionPlanningForm';
 
@@ -17,10 +18,11 @@ function PersistedPlanningForm({ realm, snapshot, draft, save, discard }: {
         owner: snapshot.owner, data: snapshot.data, capture: realm.captureEditWitness, draft,
         dispatch: async () => (await save()).outcome.kind === 'local-pending' ? 'local-pending' : 'durable',
     }, showAlert);
+    const cancel = useConfirmedClose(discard, () => true);
     return <>
         <NutritionPlanningForm editor={editor} />
         {editor.saveStatus === 'device-draft'
-            && <button type="button" className="btn" onClick={discard}>Annulla</button>}
+            && <button type="button" className="btn" onClick={() => { void cancel(); }}>Annulla</button>}
     </>;
 }
 

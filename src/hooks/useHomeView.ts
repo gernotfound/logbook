@@ -2,6 +2,8 @@ import { useState, useMemo, useCallback } from 'react';
 import type { Exercise, NutritionDay, WorkoutSession } from '../types';
 import { buildHomeWeightChart, calculateHomeWeightSeries, selectLatestHomeMeasurements, summarizeHomeNutrition, type HomeWeightPeriod, type HomeWeightStats } from '../lib/calc/homeHealthMetrics';
 import { useAppStore } from '../store/useAppStore';
+import { captureCurrentSessionCheck } from '../lib/sync/session';
+import { confirmPainRemoval } from './confirmPainRemoval';
 import { getPainMuscleColors } from '../lib/calc/muscleMapPresentation';
 import { useLocalToday } from './useLocalToday';
 import { useHomeClock } from './useHomeClock';
@@ -57,12 +59,19 @@ export function useHomeView(isActive = true): HomeViewState {
 
     const toggleActivePain = useCallback((muscleId: string) => {
         if (!muscleId || typeof muscleId !== 'string') return;
-        const nextPains = activePains.includes(muscleId)
-            ? activePains.filter(p => p !== muscleId)
-            : [...activePains, muscleId];
-        void dispatchDomainOperation({ type: 'active-pains.set', pains: nextPains }).catch(() => {
-            // The sync slice reconciles the optimistic state and exposes saveError/syncHealth.
-            // Attach a rejection handler here so a failed local commit never becomes unhandled.
+        const save = (pains: string[]) => {
+            void dispatchDomainOperation({ type: 'active-pains.set', pains }).catch(() => {
+                // The sync slice reconciles the optimistic state and exposes saveError/syncHealth.
+                // Attach a rejection handler here so a failed local commit never becomes unhandled.
+            });
+        };
+        if (!activePains.includes(muscleId)) { save([...activePains, muscleId]); return; }
+        const isCurrent = captureCurrentSessionCheck();
+        void confirmPainRemoval(muscleId).then(confirmed => {
+            if (!confirmed || !isCurrent()) return;
+            // Another tab may have changed the list while the question was open.
+            const latest = useAppStore.getState().userData?.activePains ?? EMPTY_PAINS;
+            if (latest.includes(muscleId)) save(latest.filter(id => id !== muscleId));
         });
     }, [activePains, dispatchDomainOperation]);
 

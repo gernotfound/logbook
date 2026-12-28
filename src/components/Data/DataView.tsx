@@ -72,6 +72,7 @@ const DataView: React.FC<DataViewProps> = ({
                         targetDateStr={measurementsHook.targetDateStr}
                         editingDate={measurementsHook.editingDate}
                         hasExistingData={measurementsHook.hasExistingData}
+                        hasChanges={measurementsHook.hasChanges}
                         bfProvenance={measurementsHook.bfProvenance}
                         measureTime={measurementsHook.measureTime}
                         setMeasureTime={measurementsHook.setMeasureTime}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pencil, Plus, Ruler, Save, Trash2, X } from 'lucide-react';
 import { getLocalDateString, shiftDateString } from '../../lib/utils/date';
 import type { BodyFatProvenance, UserProfile } from '../../types';
+import { useConfirmedClose } from '../../hooks/useConfirmedClose';
 import DataDateNavigator from './DataDateNavigator';
 import { AdditionalMeasurements, BodyFatMeasurements, MeasurementField } from './DataMeasurementFields';
 
@@ -39,6 +40,8 @@ interface DataMeasurementsProps {
     setCalves: (val: string) => void;
     /** The form was opened on request and can always be left without saving. */
     cancellable?: boolean;
+    /** Something was typed that is not saved yet. */
+    hasChanges: boolean;
     handleCancelEdit: () => void;
     onDeleteMeasurement?: (date: string) => void | Promise<void>;
     calculateAndSave: (e?: { preventDefault(): void }, calculateBf?: boolean) => Promise<unknown>;
@@ -66,6 +69,7 @@ const DataMeasurements: React.FC<DataMeasurementsProps> = ({
     thighs, setThighs,
     calves, setCalves,
     cancellable = false,
+    hasChanges,
     handleCancelEdit,
     onDeleteMeasurement,
     calculateAndSave,
@@ -82,6 +86,9 @@ const DataMeasurements: React.FC<DataMeasurementsProps> = ({
     const calculateBf = onCalculateBfChoiceChange
         ? (calculateBfChoice ?? savedCalculation)
         : selection.key === selectionKey ? selection.enabled : savedCalculation;
+
+    const cancelEdit = useConfirmedClose(handleCancelEdit, () => hasChanges
+        || (!onCalculateBfChoiceChange && calculateBf !== savedCalculation));
 
     const handlePrevDay = () => setSelectedDate?.(shiftDateString(activeDateStr, -1));
     const handleNextDay = () => {
@@ -175,7 +182,7 @@ const DataMeasurements: React.FC<DataMeasurementsProps> = ({
 
                 <div className="data-action-row">
                     {editingDate || cancellable ? (
-                        <button type="button" className="btn" onClick={handleCancelEdit}>
+                        <button type="button" className="btn" onClick={() => { void cancelEdit(); }}>
                             Annulla
                         </button>
                     ) : hasExistingData && onDeleteMeasurement ? (

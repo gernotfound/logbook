@@ -493,7 +493,7 @@ describe('account exercise draft editor', () => {
         expect(draft.write.mock.lastCall![0]).toEqual({ ...values, notes: 'Sedile 4', isBodyweight: true, equipmentWeight: '20', trackingType: 'time' });
     });
 
-    it('adds and removes muscles without touching one this version does not know', () => {
+    it('adds and removes muscles without touching one this version does not know', async () => {
         const unknown = { id: 'futuro', name: 'Futuro' };
         const { draft } = setup({ values: { ...values, selectedMuscles: [unknown] } });
         const ids = () => {
@@ -510,9 +510,12 @@ describe('account exercise draft editor', () => {
         const [added] = ids()[0].filter((id: string) => id !== 'futuro');
         expect(added).toEqual(expect.any(String));
         expect(ids()).toEqual([[added, 'futuro'], []]);
-        fireEvent.click(button(/^Rimuovi gran dorsale/i));
+        dialog.confirm.mockResolvedValueOnce(false);
+        await act(async () => { fireEvent.click(button(/^Rimuovi gran dorsale/i)); });
+        expect(ids()).toEqual([[added, 'futuro'], []]);
+        await act(async () => { fireEvent.click(button(/^Rimuovi gran dorsale/i)); });
         expect(ids()).toEqual([['futuro'], []]);
-        fireEvent.click(button('Rimuovi Futuro dai muscoli primari'));
+        await act(async () => { fireEvent.click(button('Rimuovi Futuro dai muscoli primari')); });
         expect(ids()).toEqual([[], []]);
     });
 
@@ -675,7 +678,10 @@ describe('account history workout editor', () => {
         fireEvent.change(screen.getByPlaceholderText(/Cerca muscolo dolorante/), { target: { value: 'petto destro' } });
         fireEvent.click(await screen.findByRole('button', { name: /^Petto destro.*Aggiungi$/ }));
         expect(pains()).toEqual(['chest_right']);
-        fireEvent.click(button(/^Rimuovi dolore/));
+        dialog.confirm.mockResolvedValueOnce(false);
+        await act(async () => { fireEvent.click(button(/^Rimuovi dolore/)); });
+        expect(pains()).toEqual(['chest_right']);
+        await act(async () => { fireEvent.click(button(/^Rimuovi dolore/)); });
         expect(pains()).toEqual([]);
     });
 

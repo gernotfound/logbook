@@ -10,6 +10,11 @@ export function supplementFormFrom(supplement?: Supplement | null): SupplementEd
     } : { ...EMPTY_SUPPLEMENT_FORM };
 }
 
+export const supplementFormChanged = (form: SupplementEditorFormValues, supplement?: Supplement | null) => {
+    const original = supplementFormFrom(supplement);
+    return (['name', 'unit', 'target', 'portion'] as const).some(field => form[field] !== original[field]);
+};
+
 export function parseOptionalDose(raw: string): number | null | undefined {
     if (!raw.trim()) return undefined;
     const value = Number(raw.trim().replace(',', '.'));

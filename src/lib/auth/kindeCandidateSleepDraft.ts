@@ -25,7 +25,8 @@ const draftSchema = z.strictObject({
 type StoredSleepDraft = z.infer<typeof draftSchema>;
 
 export type KindeSleepDraft = {
-    initial: { date: string; hasExisting: boolean; values: SleepDraftValues; submitted: boolean };
+    /** `saved` is what the diary holds: `values` may already contain input left unfinished. */
+    initial: { date: string; hasExisting: boolean; values: SleepDraftValues; saved: SleepDraftValues; submitted: boolean };
     write: (values: SleepDraftValues) => void;
     discard: () => void;
     close: () => void;
@@ -76,7 +77,8 @@ export async function openKindeCandidateSleepDraft({
             handle: {
                 initial: {
                     date: visible.date, hasExisting: visible.hasExisting,
-                    values: structuredClone(visible.values), submitted: stored.submitted,
+                    values: structuredClone(visible.values), saved: structuredClone(observed.values),
+                    submitted: stored.submitted,
                 },
                 write: values => {
                     device.editable();

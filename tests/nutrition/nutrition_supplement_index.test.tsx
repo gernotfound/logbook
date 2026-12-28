@@ -116,7 +116,7 @@ describe('supplement intake catalogue lookups', () => {
                         ? result.current.deleteSupplementFromLibrary('shared')
                         : result.current.removeIntake('intake-shared');
                 });
-                expect(dispatch).toHaveBeenCalledOnce();
+                await waitFor(() => expect(dispatch).toHaveBeenCalledOnce());
                 act(() => { invalidateSession(); invalidateSession(); });
                 await act(async () => { reject(new Error('failed old write')); await removing; });
                 expect(dialogAlert).not.toHaveBeenCalled();

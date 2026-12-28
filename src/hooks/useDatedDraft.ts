@@ -1,3 +1,4 @@
+import equal from 'fast-deep-equal';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { captureSessionForOwner, isCurrentSession, type SessionSnapshot } from '../lib/sync/session';
 import { deviceKey } from '../lib/sync/deviceStorage';
@@ -174,5 +175,5 @@ export function useDatedDraft<T extends Record<string, string>>(kind: string, da
         };
     }, []);
 
-    return { values, setField, clear, verifyCurrentDraft };
+    return { values, changed: !equal(values, source), setField, clear, verifyCurrentDraft };
 }

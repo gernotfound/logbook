@@ -65,10 +65,11 @@ const NutritionView = ({ subTab = 'meals', setSubTab }: NutritionViewProps) => {
                                 if (wasEditing && saved && setSubTab) setSubTab('archive');
                                 return saved;
                             },
-                            cancelCustomFood: () => {
+                            cancelCustomFood: async () => {
                                 const wasEditing = mealsHook.editingFoodId !== null;
-                                mealsHook.cancelCustomFood();
-                                if (wasEditing && setSubTab) setSubTab('archive');
+                                const left = await mealsHook.cancelCustomFood();
+                                if (left && wasEditing && setSubTab) setSubTab('archive');
+                                return left;
                             }
                         }}
                         selectedDate={selectedDate}

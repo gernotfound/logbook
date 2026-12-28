@@ -1,13 +1,15 @@
 import React from 'react';
 import { act, renderHook, waitFor, cleanup } from '@testing-library/react';
 import { update } from 'idb-keyval';
-import { captureSession } from '../../../src/lib/sync/session';
+import { captureSession, invalidateSession } from '../../../src/lib/sync/session';
 import { initializeLocal, readLocal } from '../../../src/lib/sync/localRepository';
 import { prepareUnlockedTestArchive } from '../../secureVaultFixture';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useHomeView } from '../../../src/hooks/useHomeView';
 import { useAppStore } from '../../../src/store/useAppStore';
+import { useDialogStore } from '../../../src/store/useDialogStore';
+import type { UserData } from '../../../src/types';
 import { emptyUserData, renderWithProviders, renderWithReadyGuest } from '../../setup';
 import HomeView from '../../../src/components/Home/HomeView';
 import { UNEXPECTED_FAILURE } from '../../../src/lib/userMessage';
@@ -52,6 +54,27 @@ describe('home pain persistence', () => {
             type: 'active-pains.set',
             pains: ['chest_upper'],
         });
+    });
+
+    it('removes a pain only after confirmation, from the latest list and for the same person', async () => {
+        const dispatchDomainOperation = vi.fn().mockResolvedValue({ ok: true, status: 'synced' });
+        const confirm = vi.mocked(useDialogStore.getState().showConfirm);
+        const pains = (activePains: string[]) => useAppStore.setState({ userData: { ...emptyUserData, activePains } as UserData });
+        useAppStore.setState({ dispatchDomainOperation });
+        pains(['chest']);
+        const { result } = renderHook(() => useHomeView());
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        const remove = () => act(async () => { if (!result.current.loading) result.current.toggleActivePain('chest'); });
+
+        confirm.mockResolvedValueOnce(false);
+        await remove();
+        expect(confirm).toHaveBeenLastCalledWith('Rimuovere “Petto” dai muscoli doloranti?');
+        confirm.mockImplementationOnce(async () => { invalidateSession(); return true; });
+        await remove();
+        expect(dispatchDomainOperation).not.toHaveBeenCalled();
+        confirm.mockImplementationOnce(async () => { pains(['chest', 'back_lats']); return true; });
+        await remove();
+        expect(dispatchDomainOperation).toHaveBeenCalledExactlyOnceWith({ type: 'active-pains.set', pains: ['back_lats'] });
     });
 
     it('rolls back optimistic pains when the encrypted IndexedDB commit fails', async () => {

@@ -68,8 +68,11 @@ describe('account biometric profile', () => {
     it('goes back to the saved profile with «Annulla», offered only while there are changes', async () => {
         const { draft, openProfileDraft } = await setup({ height: { value: '175' } });
         expect(document.body.textContent).not.toMatch(/bozza/i);
+        dialog.confirm.mockResolvedValueOnce(false);
         await act(async () => { fireEvent.click(button('Annulla')); });
-        expect(dialog.confirm).not.toHaveBeenCalled();
+        expect(draft.discard).not.toHaveBeenCalled();
+        await act(async () => { fireEvent.click(button('Annulla')); });
+        expect(dialog.confirm).toHaveBeenCalledTimes(2);
         expect(draft.discard).toHaveBeenCalledOnce();
         expect(openProfileDraft).toHaveBeenCalledTimes(2);
         expect(height().value).toBe('180');

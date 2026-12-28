@@ -75,7 +75,7 @@ export function useKindeOnlineEditor<Draft extends { close: () => void; discard:
             if (entry.abandoned()) entry.draft.close();
         }
     };
-    /** «Annulla» drops the input at once, without asking. */
+    /** Drops the input at once: «Annulla» asks before calling it. */
     const discard = () => {
         if (saving.current || !entry?.isCurrent()) return false;
         try {

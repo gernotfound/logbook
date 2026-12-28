@@ -52,7 +52,7 @@ describe('Measurement and sleep date navigation', () => {
                     profile={{ gender: 'M' }}
                     selectedDate={selectedDate}
                     setSelectedDate={setSelectedDate}
-                    measureTime=""
+                    hasChanges={false} measureTime=""
                     setMeasureTime={vi.fn()}
                     weight=""
                     setWeight={vi.fn()}
@@ -89,7 +89,7 @@ describe('Measurement and sleep date navigation', () => {
                     profile={{ gender: 'M' }}
                     selectedDate="2026-07-31"
                     setSelectedDate={setSelectedDate}
-                    measureTime=""
+                    hasChanges={false} measureTime=""
                     setMeasureTime={vi.fn()}
                     weight=""
                     setWeight={vi.fn()}
@@ -128,7 +128,7 @@ describe('Measurement and sleep date navigation', () => {
                 <DataMeasurements
                     profile={{ gender: 'M' }} selectedDate="2026-08-01"
                     editingDate="2026-08-01" setSelectedDate={setSelectedDate}
-                    measureTime="" setMeasureTime={setValue}
+                    hasChanges={false} measureTime="" setMeasureTime={setValue}
                     weight="75" setWeight={setValue} bf="" setBf={setValue}
                     waist="" setWaist={setValue} neck="" setNeck={setValue}
                     hip="" setHip={setValue}
@@ -154,7 +154,7 @@ describe('Measurement and sleep date navigation', () => {
             const setSelectedDate = vi.fn();
             const setField = vi.fn();
             const sleepHook = {
-                editingDate: '2026-09-01', setEditingDate: vi.fn(), cancelEdit: vi.fn(() => true),
+                editingDate: '2026-09-01', setEditingDate: vi.fn(), hasChanges: false, cancelEdit: vi.fn(() => true),
                 saveSleep: vi.fn(), sleepHours: '07:30', setSleepHours: setField,
                 sleepDeep: '', setSleepDeep: setField,
                 sleepLight: '', setSleepLight: setField,
@@ -194,7 +194,7 @@ describe('Measurement and sleep date navigation', () => {
                 setSleepAwake: vi.fn(),
                 saveSleep: vi.fn(),
                 setEditingDate: vi.fn(),
-                    cancelEdit: vi.fn(() => true),
+                    hasChanges: false, cancelEdit: vi.fn(() => true),
             };
 
             const { rerender } = render(

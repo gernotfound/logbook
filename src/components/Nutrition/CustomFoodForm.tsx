@@ -10,7 +10,8 @@ interface CustomFoodFormProps {
     showCustomModal: boolean;
     setShowCustomModal: (show: boolean) => void;
     isEditing?: boolean;
-    onCancel?: () => void;
+    /** Resolves to `false` when the person chose to keep writing. */
+    onCancel?: () => Promise<boolean>;
 }
 
 function macroKcal({ carbs, pro, fat }: CustomFoodDraft): number | '' {
@@ -48,13 +49,10 @@ export default function CustomFoodForm({
         }
     };
 
-    const handleCancel = () => {
+    const handleCancel = async () => {
+        if (!onCancel) setShowCustomModal(false);
+        else if (!(await onCancel())) return;
         typedKcal.current = null;
-        if (onCancel) {
-            onCancel();
-        } else {
-            setShowCustomModal(false);
-        }
     };
 
     // Calories follow the macros until they are written by hand; emptying the field brings the calculation back.

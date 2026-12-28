@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import type { Exercise, NutritionDay, WorkoutSession } from '../../types';
 import { buildHomeWeightChart, selectLatestHomeMeasurements, calculateHomeWeightSeries, summarizeHomeNutrition, type HomeWeightPeriod } from '../../lib/calc/homeHealthMetrics';
@@ -7,6 +7,7 @@ import { getPainMuscleColors } from '../../lib/calc/muscleMapPresentation';
 import { useLocalToday } from '../../hooks/useLocalToday';
 import { useHomeClock } from '../../hooks/useHomeClock';
 import { useDialogStore } from '../../store/useDialogStore';
+import { confirmPainRemoval } from '../../hooks/confirmPainRemoval';
 import { HomeDashboard } from './HomeDashboard';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
@@ -38,6 +39,9 @@ export function KindeCandidateHome({ realm, onNavigate, onOpenSettings, isActive
     const library = data?.library ?? EMPTY_LIBRARY;
     const activePains = data?.activePains ?? EMPTY_PAINS;
     const nutritionPlanning = data?.nutritionPlanning;
+    // The diary may refresh while the question about a removal is open.
+    const latestPains = useRef(activePains);
+    useEffect(() => { latestPains.current = activePains; }, [activePains]);
 
     const painColors = useMemo(() => getPainMuscleColors(activePains), [activePains]);
     const streak = useMemo(
@@ -71,8 +75,9 @@ export function KindeCandidateHome({ realm, onNavigate, onOpenSettings, isActive
         if (!witness?.isCurrent()) return;
         submittingPain.current = true;
         try {
-            const pains = activePains.includes(muscleId)
-                ? activePains.filter(id => id !== muscleId) : [...activePains, muscleId];
+            const removing = activePains.includes(muscleId);
+            if (removing && !(await confirmPainRemoval(muscleId))) return;
+            const pains = removing ? latestPains.current.filter(id => id !== muscleId) : [...activePains, muscleId];
             if (!witness.isCurrent()) return;
             await realm.submit({ type: 'active-pains.set', pains });
             // The realm owns receipts and recovery; never repeat a pending intent here.

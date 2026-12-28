@@ -1,7 +1,6 @@
 import Fuse from 'fuse.js/basic';
 import { MUSCLES } from '../constants/muscles';
 import { normalizeStem } from './searchNormalization';
-export { getMuscleName } from './muscleNames';
 
 const PREPARED_MUSCLES = (Array.isArray(MUSCLES) ? MUSCLES : []).map(m => ({
     ...m,

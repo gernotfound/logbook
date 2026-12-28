@@ -82,7 +82,7 @@ describe('account nutrition view', () => {
         expect(screen.getByLabelText<HTMLInputElement>(/^Quantità \(/).value).toBe('150');
         await act(async () => { fireEvent.click(button('Chiudi modifica porzione')); });
         expect(portionDraft.discard).toHaveBeenCalledOnce();
-        expect(dialog.confirm).not.toHaveBeenCalled();
+        expect(dialog.confirm).toHaveBeenCalledOnce();
     });
 
     it('finds a food draft again from the other tab', async () => {
@@ -120,13 +120,13 @@ describe('account nutrition view', () => {
     });
 
     it('shows a supplement form left open again, until it is cancelled', async () => {
-        const form = { basis: null, values: { name: 'Magnesio', unit: 'mg', targetDosage: '', defaultPortion: '' } };
+        const form = { basis: null, values: { name: 'Magnesio', unit: 'mg', target: '', portion: '' } };
         const { supplementDraft } = setup('supplements', { supplements: { form } });
         expect((await screen.findByLabelText<HTMLInputElement>('Nome integratore')).value).toBe('Magnesio');
         await act(async () => { fireEvent.click(button('Annulla')); });
         expect(supplementDraft.discardForm).toHaveBeenCalledExactlyOnceWith(form);
         expect(screen.queryByLabelText('Nome integratore')).toBeNull();
-        expect(dialog.confirm).not.toHaveBeenCalled();
+        expect(dialog.confirm).toHaveBeenCalledOnce();
     });
 
     it('starts a new food from the archive, and sends an archived food to the diary form', async () => {

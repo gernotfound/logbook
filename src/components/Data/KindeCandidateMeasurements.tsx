@@ -1,3 +1,4 @@
+import equal from 'fast-deep-equal';
 import { useRef, useState } from 'react';
 import { Plus, Pencil, Ruler } from 'lucide-react';
 import { AccountDataDateNavigation } from './AccountDataDateNavigation';
@@ -107,6 +108,7 @@ function MeasurementDraftEditor({ editor, profile, realm, onClose, onOpenBiometr
                     calves={values.calves} setCalves={calves => update({ calves })}
                     calculateBfChoice={values.calculateBf}
                     onCalculateBfChoiceChange={calculateBf => update({ calculateBf })}
+                    hasChanges={!equal(values, draft.initial.saved)}
                     cancellable handleCancelEdit={() => leave()}
                     calculateAndSave={save}
                     onOpenBiometry={onOpenBiometry}

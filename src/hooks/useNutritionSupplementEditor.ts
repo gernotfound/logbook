@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
-import { EMPTY_SUPPLEMENT_FORM, supplementFormFrom, parseOptionalDose, validateSupplementForm, type SupplementEditorFormValues } from '../lib/nutrition/supplementDraft';
+import { EMPTY_SUPPLEMENT_FORM, supplementFormChanged, supplementFormFrom, parseOptionalDose, validateSupplementForm, type SupplementEditorFormValues } from '../lib/nutrition/supplementDraft';
 import type { createSupplementActions } from '../lib/nutrition/supplementActions';
 import { generateUniqueName } from '../lib/utils/string';
 import { useDialogStore } from '../store/useDialogStore';
 import type { Supplement, SupplementIntake } from '../types';
 import type { CaptureNutritionSession } from './useNutritionMealEditor';
+import { confirmLeaving } from './useConfirmedClose';
 import { saveUnconfirmed } from '../lib/userMessage';
 
 export function useNutritionSupplementEditor({
@@ -48,6 +49,10 @@ export function useNutritionSupplementEditor({
     const closeForm = () => {
         setShowForm(false);
         setEditingId(null);
+    };
+    const cancelForm = async () => {
+        if (supplementFormChanged(form, library.find(item => item.id === editingId)) && !(await confirmLeaving())) return;
+        closeForm();
     };
     const save = async () => {
         if (savingRef.current) return;
@@ -115,7 +120,7 @@ export function useNutritionSupplementEditor({
     };
     return {
         showForm, editing: editingId !== null, form, saving, sortedSupplements, intakesBySupplement, quickInputs,
-        openForm, closeForm, save, duplicate, removeSupplement, recordIntake, removeIntake,
+        openForm, cancelForm, save, duplicate, removeSupplement, recordIntake, removeIntake,
         changeForm: (field: keyof SupplementEditorFormValues, value: string) =>
             setForm(previous => ({ ...previous, [field]: value })),
         changeQuickInput: (id: string, value: string) => setQuickInputs(previous => ({ ...previous, [id]: value })),

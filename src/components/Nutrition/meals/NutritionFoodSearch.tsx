@@ -111,7 +111,7 @@ export function NutritionFoodSearch({
                 className="btn btn-primary tracking-full-button"
                 onClick={() => {
                     if (showCustomModal) {
-                        cancelCustomFood();
+                        void cancelCustomFood();
                     } else {
                         setShowCustomModal(true);
                     }

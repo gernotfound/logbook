@@ -113,6 +113,7 @@ test('edits a Kinde measurement from history without replacing a draft for anoth
         await expect(weight).toHaveValue('79');
         await weight.fill('80');
         await measurements.getByRole('button', { name: 'Annulla', exact: true }).click();
+        await first.getByRole('alertdialog', { name: 'Uscire senza salvare' }).getByRole('button', { name: 'Esci' }).click();
         await expect(tabs.getByRole('tab', { name: 'Storico' })).toHaveAttribute('aria-selected', 'true');
         expect(receipts()).toBe(before + 1);
         await history.getByRole('button', { name: 'Apri dettaglio del 18/10/2026' }).click();

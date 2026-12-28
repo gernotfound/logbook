@@ -104,6 +104,9 @@ describe('M5 nutrition guest flow through useNutritionMeals', () => {
         const edited = useAppStore.getState().userData?.nutrition?.[DATE]?.meals ?? [];
         expect(edited.find(meal => meal.id === 'meal-a')?.quantity).toBe(100);
         expect(edited.find(meal => meal.id === 'meal-b')?.quantity).toBe(50);
+        vi.mocked(useDialogStore.getState().showConfirm).mockResolvedValueOnce(false);
+        await act(async () => { expect(await result.current.removeFood('meal-b')).toBe(false); });
+        expect(useAppStore.getState().userData?.nutrition?.[DATE]?.meals).toHaveLength(2);
         await runMutation(() => result.current.removeFood('meal-b'));
         const after = useAppStore.getState().userData?.nutrition?.[DATE]?.meals ?? [];
         expect(after.map(meal => meal.id)).toEqual(['meal-a']);

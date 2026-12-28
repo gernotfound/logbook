@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { useDialogStore } from '../../../src/store/useDialogStore';
 import { SessionPainPicker } from '../../../src/components/Training/session/SessionPainPicker';
 
 function open(initial: string[] = []) {
@@ -28,14 +29,20 @@ describe('sore muscles after the workout', () => {
         expect(screen.queryByPlaceholderText(/Cerca muscolo/)).toBeNull();
     });
 
-    it('adds a searched muscle, then removes it from the list', () => {
+    it('adds a searched muscle, then removes it from the list after confirmation', async () => {
         const { pains, search } = open(['back_lats']);
         search('petto');
         fireEvent.click(screen.getByRole('button', { name: 'Petto Aggiungi' }));
         expect(pains()).toEqual(['back_lats', 'chest']);
         expect(screen.getByRole('button', { name: 'Petto Dolorante' })).toBeTruthy();
         expect(within(screen.getByRole('button', { name: /Dolori muscolari/ })).getByText('2 selezionati')).toBeTruthy();
-        fireEvent.click(screen.getByRole('button', { name: 'Rimuovi dolore Petto' }));
+        // The search result removes as well: it asks like the X.
+        for (const name of ['Petto Dolorante', 'Rimuovi dolore Petto']) {
+            vi.mocked(useDialogStore.getState().showConfirm).mockResolvedValueOnce(false);
+            await act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
+            expect(pains()).toEqual(['back_lats', 'chest']);
+        }
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Rimuovi dolore Petto' })); });
         expect(pains()).toEqual(['back_lats']);
     });
 

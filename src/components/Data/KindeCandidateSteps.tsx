@@ -2,6 +2,7 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { Save } from 'lucide-react';
 import { ActivityStepsSection } from './activity/ActivityStepsSection';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
+import { useConfirmedClose } from '../../hooks/useConfirmedClose';
 import { useKindeSnapshotEditor } from '../../hooks/useKindeSnapshotEditor';
 import type { ActivitySteps } from '../../lib/activity';
 import type { KindeStepsDraft } from '../../lib/auth/kindeCandidateStepsDraft';
@@ -58,12 +59,12 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
         try { editor.draft.write(value); setSteps(value); }
         catch { setBlocked(true); }
     };
-    const leave = () => {
+    const leave = useConfirmedClose(() => {
         if (busy.current || !editor) return;
         leaveAccountEditor(editor, blocked);
         setEditor(null);
         access.release();
-    };
+    }, () => !blocked && steps !== (saved.steps?.toString() ?? ''));
     const save = (event: FormEvent) => {
         event.preventDefault();
         void run(async () => {
@@ -109,7 +110,7 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
                     </div>
                     {blocked && <p role="alert">{INPUT_NOT_STORED}</p>}
                     <div className="data-action-row">
-                        <button type="button" className="btn" disabled={working} onClick={leave}>{blocked ? 'Chiudi' : 'Annulla'}</button>
+                        <button type="button" className="btn" disabled={working} onClick={() => { void leave(); }}>{blocked ? 'Chiudi' : 'Annulla'}</button>
                     </div>
                 </form>
             ) : (

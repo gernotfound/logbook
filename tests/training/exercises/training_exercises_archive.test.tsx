@@ -1,6 +1,6 @@
 import React from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import TrainingExercises from '../../../src/components/Training/TrainingExercises';
 import { renderWithProviders, emptyUserData } from '../../setup';
 import type { Exercise } from '../../../src/types';
@@ -51,7 +51,7 @@ describe('TrainingExercises proposal 5', () => {
     expect(screen.getByRole('button', { name: 'Apri dettaglio di Squat' })).toBeDefined();
   });
 
-  it('keeps the exercise muscle selector ordered, searchable, exclusive and interactive', () => {
+  it('keeps the exercise muscle selector ordered, searchable, exclusive and interactive', async () => {
     const { container } = renderWithProviders(<TrainingExercises />, {
       userData: emptyUserData,
     });
@@ -86,7 +86,7 @@ describe('TrainingExercises proposal 5', () => {
     expect(container.querySelectorAll('.exercise-muscle-tag.secondary').length).toBeGreaterThan(0);
 
     const secondaryTag = container.querySelector('.exercise-muscle-tag.secondary') as HTMLButtonElement;
-    fireEvent.click(secondaryTag);
+    await act(async () => { fireEvent.click(secondaryTag); });
     expect(container.querySelectorAll('.exercise-muscle-tag.primary').length).toBe(0);
     expect(container.querySelectorAll('.exercise-muscle-tag.secondary').length).toBe(0);
     expect(screen.getByText('Nessun muscolo selezionato')).toBeDefined();

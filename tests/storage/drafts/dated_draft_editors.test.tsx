@@ -171,7 +171,7 @@ it('leaves the sleep historical editor accessible but closes it after measuremen
     expect(screen.getByRole('button', { name: 'Giorno precedente' })).toHaveProperty('disabled', true);
 
     fireEvent.click(screen.getByRole('tab', { name: 'Misurazioni' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Annulla' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Annulla' })); });
     expect(view.container.querySelector('#data-panel-history')).not.toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Sonno' }));
     expect(screen.getByRole('heading', { name: 'Dati sonno' })).toBeDefined();
@@ -212,14 +212,14 @@ it('stays in the measurement editor when draft cancellation fails and navigates 
         if (key === protectedDeviceKey(name, owner)) throw new Error('storage unavailable');
         originalRemoveItem(key);
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Annulla' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Annulla' })); });
     expect(view.container.querySelector('#data-panel-measurements')).not.toBeNull();
     expect(view.container.querySelector('#data-panel-history')).toBeNull();
     expect(readDatedDraft(name, owner).values?.weight).toBe('79');
     expect(localStorage.getItem(protectedDeviceKey(name, owner))).toBe(before);
 
     vi.mocked(localStorage.removeItem).mockImplementation(originalRemoveItem);
-    fireEvent.click(screen.getByRole('button', { name: 'Annulla' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Annulla' })); });
     expect(view.container.querySelector('#data-panel-history')).not.toBeNull();
     expect(localStorage.getItem(protectedDeviceKey(name, owner))).toBeNull();
     expect(localStorage.getItem(deviceKey(name, owner))).toBeNull();
