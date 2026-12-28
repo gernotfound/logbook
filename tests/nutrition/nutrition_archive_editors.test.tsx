@@ -25,6 +25,24 @@ describe('food archive', () => {
     const rice: Food = { id: 'rice', name: 'Riso', kcal: 350, carbs: 78, pro: 7, fat: 1, baseQty: 100, unit: 'g', isCustom: true };
     const mount = (foods: Food[] | undefined = [rice]) => renderHook(() => useNutritionFoodArchive({ foods, capture, dispatch })).result;
 
+    it('asks before editing another food replaces the one being written, not after the form is closed', async () => {
+        const onEditFood = vi.fn();
+        const archive = renderHook(() => useNutritionFoodArchive({ foods: [rice], capture, dispatch, onEditFood })).result;
+        act(() => archive.current.openCreateModal());
+        act(() => archive.current.setCfData(data => ({ ...data, name: 'Pane' })));
+        showConfirm.mockResolvedValueOnce(false);
+        await act(() => archive.current.openEditModal(rice));
+        showConfirm.mockImplementationOnce(async () => { current = false; return true; });
+        await act(() => archive.current.openEditModal(rice));
+        expect(onEditFood).not.toHaveBeenCalled();
+        expect(archive.current).toMatchObject({ showModal: true, cfData: { name: 'Pane' } });
+        current = true;
+        await act(async () => { await archive.current.cancelModal(); });
+        await act(() => archive.current.openEditModal(rice));
+        expect(onEditFood).toHaveBeenCalledExactlyOnceWith(rice);
+        expect(showConfirm).toHaveBeenCalledTimes(3);
+    });
+
     it('creates a food, then an edit keeps its id', async () => {
         const archive = mount();
         act(() => archive.current.openCreateModal());
@@ -38,7 +56,7 @@ describe('food archive', () => {
         expect(dispatch.mock.lastCall![0]).toMatchObject({ type: 'food.upsert', food: { id: expect.any(String), name: 'Pane', kcal: 265 } });
         expect(archive.current.showModal).toBe(false);
 
-        act(() => archive.current.openEditModal(rice));
+        await act(() => archive.current.openEditModal(rice));
         expect(archive.current.cfData).toMatchObject({ name: 'Riso', kcal: '350' });
         act(() => archive.current.setCfData(data => ({ ...data, name: 'Riso basmati' })));
         await act(() => archive.current.handleSaveFood());
@@ -70,7 +88,7 @@ describe('food archive', () => {
     it.each([NaN, '  ', null])('a food whose id is %j is neither opened nor deleted', async id => {
         const damaged = { ...rice, id } as unknown as Food;
         const archive = mount(undefined);
-        act(() => archive.current.openEditModal(damaged));
+        await act(() => archive.current.openEditModal(damaged));
         await act(() => archive.current.handleDeleteFood(damaged));
         expect(archive.current.showModal).toBe(false);
         expect(showAlert).toHaveBeenCalledTimes(2);
@@ -83,7 +101,7 @@ describe('food archive', () => {
     ] as const;
     it.each(actions)('"%s" is shown to the person who acted, not to the next one', async (message, action) => {
         const archive = mount();
-        act(() => archive.current.openEditModal(rice));
+        await act(() => archive.current.openEditModal(rice));
         const perform = () => act(() => archive.current[action](rice, 'Cena'));
         dispatch.mockImplementationOnce(refused);
         await perform();

@@ -46,12 +46,17 @@ export function useNutritionFoodArchive({
         setCfData(emptyCustomFoodDraft());
         setShowModal(true);
     };
-    const openEditModal = (food: Food) => {
+    // A closed form keeps its last values: only an open one has something to lose.
+    const losesInput = () => showModal && customFoodDraftChanged(cfData,
+        editingFoodId === null ? undefined : customFoods.find(food => food.id === editingFoodId));
+    const openEditModal = async (food: Food) => {
         const id = editableFoodId(food.id);
         if (id === null) {
             void showAlert('Questo alimento non si può modificare. Riapri TheLogBook e riprova.');
             return;
         }
+        const session = capture();
+        if (losesInput() && (!(await confirmLeaving()) || !session?.isCurrent())) return;
         if (onEditFood) {
             onEditFood(food);
             return;
@@ -65,8 +70,7 @@ export function useNutritionFoodArchive({
         setEditingFoodId(null);
     };
     const cancelModal = async () => {
-        const original = editingFoodId === null ? undefined : customFoods.find(food => food.id === editingFoodId);
-        if (customFoodDraftChanged(cfData, original) && !(await confirmLeaving())) return false;
+        if (losesInput() && !(await confirmLeaving())) return false;
         closeModal();
         return true;
     };

@@ -83,7 +83,7 @@ export function NutritionFoodArchiveForm({ editor }: { editor: ReturnType<typeof
                             food={f}
                             isLast={idx === visibleFoods.length - 1}
                             mealTypes={MEAL_TYPES}
-                            onEdit={openEditModal}
+                            onEdit={food => { void openEditModal(food); }}
                             onDelete={handleDeleteFood}
                                 onDuplicate={handleDuplicateFood}
                             onQuickAddToMeal={handleQuickAddToMeal}

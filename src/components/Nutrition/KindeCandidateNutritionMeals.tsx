@@ -136,7 +136,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
                     cfData: customFood.values, setCfData: customFood.setValues,
                     setShowModal: show => { if (show) customFood.start('archive'); else void customFood.close(); },
                     openCreateModal: () => customFood.start('archive'),
-                    openEditModal: food => customFood.start('meals', food), cancelModal: customFood.close,
+                    openEditModal: async food => { customFood.start('meals', food); }, cancelModal: customFood.close,
                     handleSaveFood: async () => { await customFood.save(); },
                 }} />}
         </div>
