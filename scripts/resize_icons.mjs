@@ -21,6 +21,10 @@ const socialHeight = 630;
 // Some chat apps (WhatsApp's compact card) crop the card to its central square and
 // shrink it to a tiny thumbnail: the mascot fills the height, so its strokes survive.
 const socialArtworkHeight = 560;
+// WhatsApp shrinks the card to about 170x89 pixels sampling single points, without
+// smoothing (measured on real screenshots, 28/12/2026): razor-sharp edges come out jagged
+// and a larger card makes it worse. This slight blur spreads each edge across a sample.
+const socialSoftening = 2;
 
 async function validateRaster(output, width, height, format, { opaque = false } = {}) {
   const image = sharp(output);
@@ -162,7 +166,7 @@ export async function generateIcons() {
     .resize({ height: socialArtworkHeight, kernel: sharp.kernel.lanczos3 })
     .png()
     .toBuffer();
-  await sharp({
+  const socialCard = await sharp({
     create: {
       width: socialWidth,
       height: socialHeight,
@@ -171,6 +175,11 @@ export async function generateIcons() {
     },
   })
     .composite([{ input: socialIcon, gravity: 'centre' }])
+    .png()
+    .toBuffer();
+  // Separate pass: sharp runs blur before composite, so chaining it would do nothing.
+  await sharp(socialCard)
+    .blur(socialSoftening)
     .removeAlpha()
     .png({ compressionLevel: 9 })
     .toFile(socialOutput);
