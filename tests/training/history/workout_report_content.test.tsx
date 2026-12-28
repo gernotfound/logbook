@@ -76,7 +76,7 @@ describe('workout report presentation', () => {
     });
     it('explains a first workout and a later record in plain words with Italian dates', () => {
         const session = (id: string, date: string, reps: string): WorkoutSession => ({
-            id, date, routineId: 'a', exercises: [{ exId: 'bench', sets: [{ kg: '100', reps, rir: 2 }] }],
+            id, date, routineId: 'a', exercises: [{ exId: 'bench', sessionNote: '', sets: [{ id: `${id}-1`, kg: '100', reps, rir: 2 }] }],
         });
         const library = new Map([['bench', { id: 'bench', name: 'Panca piana', trackingType: 'weight_reps' as const }]]);
         const first = session('w1', '2026-12-21', '8');
