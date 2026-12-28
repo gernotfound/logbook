@@ -1,5 +1,6 @@
 import { expect, test } from '../fixtures';
 import { mountKindePlanning, openKindeAccountArchive, withKindeReplicaDevices } from './kindeReplicaFixture';
+import { expectScreenLocks, observeScreenLock } from '../screen-lock';
 
 test('starts a Kinde cycle routine, restores the timer and device edits, and saves once at the end', async ({ browser }) => {
     // Two reloads each re-establish the encrypted archive before the next commit.
@@ -147,5 +148,53 @@ test('saves a completed free Kinde workout as a personal routine from the final 
         expect(receipts()).toBe(before + 2);
         await report.getByRole('button', { name: 'Chiudi e torna alla Home' }).click();
         await expect(first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
+    }, { planningUi: true });
+});
+
+test('creates an exercise during a Kinde workout: session and screen stay on until its end', async ({ browser }) => {
+    test.setTimeout(60_000);
+    await withKindeReplicaDevices(browser, async ({ first, second, receipts, allowFirstCommit }) => {
+        expect(await second.evaluate(() => window.kindeReplicaFixture!.submit({
+            type: 'exercise.upsert', exercise: { id: 'running-bench', name: 'Panca in corso', setsCount: 1, sets: [] },
+        }))).toMatchObject({ kind: 'cloud-acknowledged' });
+        const before = receipts();
+        allowFirstCommit();
+        await first.bringToFront();
+        await observeScreenLock(first);
+        await first.reload();
+        await mountKindePlanning(first);
+        await openKindeAccountArchive(first, 'training', 'Sessione');
+        const workout = first.getByRole('region', { name: 'Allenamento account', exact: true });
+        await workout.getByRole('button', { name: 'Allenamento libero', exact: true }).click();
+        await workout.getByRole('button', { name: 'Inizia allenamento', exact: true }).click();
+        await expectScreenLocks(first, 1);
+        const search = workout.getByPlaceholder('Cerca esercizio per nome...');
+        await search.fill('Panca in corso');
+        await workout.getByRole('option', { name: /Panca in corso/ }).click();
+        await workout.getByRole('button', { name: /Panca in corso/ }).click();
+        await workout.getByPlaceholder('Kg', { exact: true }).fill('55');
+        await workout.getByRole('button', { name: 'Avvia recupero', exact: true }).click();
+
+        await first.getByRole('tab', { name: 'Esercizi', exact: true }).click();
+        const library = first.getByRole('region', { name: 'Esercizi personali account' });
+        await library.getByRole('button', { name: 'Crea esercizio', exact: true }).click();
+        await library.getByLabel(/Nome/).first().fill('Rematore nuovo');
+        await library.getByRole('button', { name: /Salva|Crea/ }).last().click();
+        await expect.poll(receipts).toBe(before + 1);
+        await first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Nutrizione', exact: true }).click();
+        await expect(workout).toBeHidden();
+        await expectScreenLocks(first, 1);
+
+        await first.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('button', { name: 'Allenamento', exact: true }).click();
+        await first.getByRole('tab', { name: 'Sessione', exact: true }).click();
+        await expect(workout.getByRole('button', { name: 'Pausa recupero' })).toBeVisible();
+        await expect(workout.getByPlaceholder('Kg', { exact: true })).toHaveValue('55');
+        await search.fill('Rematore nuovo');
+        await workout.getByRole('option', { name: /Rematore nuovo/ }).click();
+        await expect(workout.getByRole('button', { name: /^Rematore nuovo/ })).toBeVisible();
+        await workout.getByRole('button', { name: 'Termina allenamento', exact: true }).click();
+        await workout.getByRole('button', { name: 'Salva e termina', exact: true }).click();
+        await expect.poll(receipts).toBe(before + 2);
+        await expectScreenLocks(first, 0);
     }, { planningUi: true });
 });

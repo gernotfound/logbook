@@ -280,6 +280,51 @@ describe('account workout session on the device', () => {
     });
 });
 
+describe('the screen of the device', () => {
+    const held = { now: 0, asked: 0 };
+    beforeEach(() => {
+        Object.assign(held, { now: 0, asked: 0 });
+        Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => {
+            held.now += 1;
+            held.asked += 1;
+            return { addEventListener: () => {}, release: async () => { held.now -= 1; } };
+        } } });
+    });
+    afterEach(() => { Reflect.deleteProperty(navigator, 'wakeLock'); });
+
+    it('stays on from the start to the save, also while another page is shown', async () => {
+        keep(false);
+        const view = show(fixture(), {}, false);
+        await waitFor(() => expect(view.status().running).not.toBeNull());
+        expect(held.asked).toBe(0);
+        await act(async () => { view.unmount(); });
+
+        keep();
+        const running = show(fixture(), {}, false);
+        await waitFor(() => expect(held.now).toBe(1));
+        running.update({ phase: 'checking' }, false);
+        running.update({}, true);
+        await act(async () => {});
+        expect(held).toEqual({ now: 1, asked: 1 });
+        await act(async () => { running.unmount(); });
+        expect(held.now).toBe(0);
+
+        show(fixture());
+        await waitFor(() => expect(held.now).toBe(1));
+        await endSession();
+        expect(held.now).toBe(0);
+    });
+
+    it('may turn off again once the workout is deleted', async () => {
+        keep();
+        show(fixture());
+        await waitFor(() => expect(held.now).toBe(1));
+        dialog.confirm.mockResolvedValue(true);
+        await act(async () => { fireEvent.click(button(/Elimina/)); });
+        expect(held.now).toBe(0);
+    });
+});
+
 describe('the one save at the end', () => {
     it('delivers the finished workout once and shows its report', async () => {
         keep(true, { workout: { ...workout(true), routineName: 'Allenamento libero' } });

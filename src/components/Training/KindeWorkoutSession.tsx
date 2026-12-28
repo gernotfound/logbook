@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { useKindeCandidateFitnessLifecycle } from '../../contexts/auth/useKindeCandidateFitnessLifecycle';
 import type { useKindeAccountSession } from '../../contexts/auth/useKindeAccountSession';
 import { useOnline } from '../../hooks/useOnline';
+import { useWakeLock } from '../../hooks/useWakeLock';
 import { useKindeLocalWorkout } from '../../hooks/workout/useKindeLocalWorkout';
 import { useWorkoutSetMutations } from '../../hooks/workout/useWorkoutSetMutations';
 import { KindeDraftDiscarded } from '../../lib/auth/kindeCandidateCatalogDraft';
@@ -150,6 +151,8 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
     }, [finished, ready, host, deliveryFailed, deliveryRetry, inTurn, open]);
 
     const running = local.kind === 'open' && grant!.isCurrent() ? local.stored : null;
+    // From the start to the save or the deletion, whichever page is on screen.
+    useWakeLock(Boolean(running?.workout.globalStartTime));
     // Follow the diary while it is open; keep its last answer while it is verified again.
     const [wanted, setWanted] = useState(startOnWorkout);
     if (ready && host && wanted !== host.visible) setWanted(host.visible);

@@ -90,6 +90,20 @@ describe('useWakeLock', () => {
         expect(mockRequest).toHaveBeenCalledTimes(1);
     });
 
+    it('richiede di nuovo il lock al primo tocco dopo un rifiuto, una volta sola', async () => {
+        mockRequest.mockRejectedValueOnce(new DOMException('Not allowed', 'NotAllowedError'));
+        const { rerender } = renderHook(({ e }) => useWakeLock(e), { initialProps: { e: true } });
+        await act(async () => {});
+        expect(mockRequest).toHaveBeenCalledTimes(1);
+        await act(async () => { document.body.click(); });
+        await act(async () => { document.body.click(); });
+        expect(mockRequest).toHaveBeenCalledTimes(2);
+        rerender({ e: false });
+        expect(sentinel.release).toHaveBeenCalledOnce();
+        await act(async () => { document.body.click(); });
+        expect(mockRequest).toHaveBeenCalledTimes(2);
+    });
+
     it('rilascia il sentinel quando enabled diventa false', async () => {
         const { rerender } = renderHook(({ e }) => useWakeLock(e), { initialProps: { e: true } });
         await vi.waitFor(() => expect(mockRequest).toHaveBeenCalled());

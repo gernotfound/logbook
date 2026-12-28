@@ -1,7 +1,6 @@
 import { useState, useMemo, useCallback, type ReactNode } from 'react';
 import { CheckCircle2, Trash2, Save, Search } from 'lucide-react';
 import type { useWorkoutSession } from '../../hooks/useWorkoutSession';
-import { useWakeLock } from '../../hooks/useWakeLock';
 import { parseManualDuration } from '../../lib/utils/duration';
 import SessionHeader from './SessionHeader';
 import SessionExerciseAccordion from './session/SessionExerciseAccordion';
@@ -54,8 +53,6 @@ export function WorkoutSessionEditor({
         updateSetupNote, updateSessionNote
     } = session;
     const editing = activeWorkout?.isEditingHistory ? historyEditor : undefined;
-
-    useWakeLock(isActive && !activeWorkout?.isEditingHistory);
 
     const [openHistoryExIndex, setOpenHistoryExIndex] = useState<number | null>(null);
     const [openSetupExIndex, setOpenSetupExIndex] = useState<number | null>(null);
