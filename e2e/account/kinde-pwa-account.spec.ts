@@ -408,8 +408,13 @@ test('keeps an account workout usable while the network is off and saves it once
         await workout.getByRole('button', { name: 'Inizia allenamento', exact: true }).click();
         await workout.getByRole('button', { name: 'Avvia recupero', exact: true }).click();
         await first.context().setOffline(true);
-        await expect(first.getByText(/^Senza rete\. L’allenamento funziona/)).toBeVisible();
-        await expect(nav).toHaveCount(0);
+        // The workout goes on as before: only another page needs the network.
+        await nav.getByRole('button', { name: 'Nutrizione' }).click();
+        const notice = first.getByText(/^Senza rete puoi usare soltanto l’allenamento/);
+        await expect(notice).toBeVisible();
+        await first.getByRole('button', { name: 'OK', exact: true }).click();
+        await expect(notice).toHaveCount(0);
+        await expect(first.getByText(/Senza rete/)).toHaveCount(0);
         await expect(workout.getByRole('button', { name: 'Pausa recupero' })).toBeVisible();
         expect(await first.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         await workout.getByRole('button', { name: 'Termina allenamento', exact: true }).click();
@@ -960,7 +965,9 @@ test('a change from another tab rechecks the diary; trusted re-entry restores na
                         window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
                     });
                     await expect.poll(held.observed).toBe(true);
-                    await expect(nav).toHaveCount(0);
+                    // Only the bar stays around the workout: the diary itself is closed.
+                    await expect(first.getByRole('tab', { name: 'Sessione' })).toHaveCount(0);
+                    await expect(nav).toHaveCount(1);
                     await expect(workout).toBeVisible();
                 } finally { held.release(); }
                 await expect(nav.getByRole('button', { name: 'Allenamento', exact: true })).toHaveAttribute('aria-current', 'page');

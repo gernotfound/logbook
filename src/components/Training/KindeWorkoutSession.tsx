@@ -17,6 +17,7 @@ import { generateId } from '../../lib/utils/date';
 import { isWorkoutClockAnomalyError, resetWorkoutClockGuard } from '../../lib/workoutClockGuard';
 import { useDialogStore } from '../../store/useDialogStore';
 import type { UserData, WorkoutSession } from '../../types';
+import BottomNav from '../UI/BottomNav';
 import { DurableWorkoutEditScope } from '../UI/bufferedWorkoutScope';
 import { KindeCandidateJournalStatus } from '../UI/KindeCandidateJournalStatus';
 import { WorkoutReadinessForm } from './PreSessionCheckIn';
@@ -53,6 +54,7 @@ export type KindeWorkoutStatus = {
 const CLOCK_CHANGED = 'L’orologio del dispositivo è cambiato. Correggi l’ora e riapri TheLogBook prima di terminare.';
 const WORKOUT_NOT_STARTED = 'L’allenamento non è iniziato. Controlla se ne hai già uno aperto, poi riprova.';
 const DELIVERY_RETRY_MS = 250;
+const LIMITED_WAIT_MS = 60_000;
 const REOPEN_DELAYS_MS = [DELIVERY_RETRY_MS, 5_000, 15_000, 30_000, 60_000];
 const noData = {} as UserData;
 const ignore = () => {};
@@ -75,6 +77,7 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
     const { state: local, inTurn, open, close, begin, read, write, finish, drop } = useKindeLocalWorkout();
     const online = useOnline();
     const showConfirm = useDialogStore(store => store.showConfirm);
+    const showAlert = useDialogStore(store => store.showAlert);
     const [error, setError] = useState<string | null>(null);
     const [report, setReport] = useState<WorkoutSession | null>(null);
     const [deliveryFailed, setDeliveryFailed] = useState(false);
@@ -171,7 +174,7 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
     useEffect(() => {
         if (!stalled) return;
         // Too many requests: wait out the whole minute before asking again.
-        const delay = limited ? REOPEN_DELAYS_MS.at(-1) : REOPEN_DELAYS_MS[Math.min(reopenAttempt, REOPEN_DELAYS_MS.length - 1)];
+        const delay = limited ? LIMITED_WAIT_MS : REOPEN_DELAYS_MS[Math.min(reopenAttempt, REOPEN_DELAYS_MS.length - 1)];
         const timer = window.setTimeout(() => {
             setReopenAttempt(value => value + 1);
             // Coming back to the app already verifies the access again.
@@ -275,6 +278,23 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
         setDeliveryFailed(false);
         if (host?.state.phase === 'recheck-required') void host.realm().recheck().catch(ignore);
         else if (!ready) onRetry();
+    };
+    // A workout under way does not need the network until its end: the bar stays
+    // in place and the missing diary is mentioned only to who asks for it. Who
+    // was on another page still reads why the workout took the screen.
+    const undisturbed = running !== null && wanted;
+    const limitedAt = useRef(0);
+    useEffect(() => { if (limited) limitedAt.current = performance.now(); }, [limited]);
+    const leaveWorkout = (tab: string) => {
+        if (tab === 'training') { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+        if (!disconnected && host?.blocked) { setWanted(false); return; }
+        // Nothing else asks again after too many requests: once the minute has passed, this does.
+        const waiting = limited && performance.now() - limitedAt.current < LIMITED_WAIT_MS;
+        if (online && phase === 'unavailable' && !waiting && !busy) onRetry();
+        void showAlert((!online ? 'Senza rete puoi usare soltanto l’allenamento. Le altre pagine tornano con la connessione.'
+            : waiting ? 'Troppe verifiche in poco tempo: attendi circa un minuto, poi riprova ad aprire le altre pagine.'
+                : 'Il diario online non è ancora collegato: riprova tra qualche secondo.')
+            + ' L’allenamento resta su questo dispositivo.');
     };
     const saveReportAsRoutine = async (name: string) => {
         const realm = host?.realm();
@@ -387,18 +407,19 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
             <div className="view-section active">
                 {standalone && <div className="workout-save-status">
                     {host?.state.phase === 'offline-pending' && <KindeCandidateJournalStatus state={host.state} onRetry={ignore} />}
-                    {disconnected && !finished && <>
+                    {disconnected && !finished && !undisturbed && <>
                         <p role="status">{online ? 'Il diario online non risponde.' : 'Senza rete.'} L’allenamento funziona
                             lo stesso e resta su questo dispositivo; il resto del diario torna con la connessione.</p>
                         {online && <button type="button" className="btn" disabled={busy} onClick={onRetry}>Riprova</button>}
                     </>}
-                    {!disconnected && host?.blocked && <>
+                    {!disconnected && host?.blocked && !undisturbed && <>
                         <p role="status">Il diario non si è riaperto. L’allenamento resta su questo dispositivo.</p>
                         <button type="button" className="btn" onClick={() => setWanted(false)}>Vai al diario</button>
                     </>}
                 </div>}
                 <div ref={setPage} />
             </div>
+            {standalone && undisturbed && <BottomNav activeTab="training" setActiveTab={leaveWorkout} />}
         </section>
         {createPortal(content, surface)}
     </>;
