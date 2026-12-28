@@ -145,6 +145,15 @@ describe('Data UI redesign', () => {
         expect(screen.getByLabelText<HTMLInputElement>(/^Percentuale di massa grassa/).value).toBe('17');
     });
 
+    it('stays on the typed value when its text is emptied to be written again', () => {
+        const estimated = { bfProvenance: { method: 'us_navy' as const }, selectedDate: '2026-10-04', targetDateStr: '2026-10-04' };
+        const { rerender } = render(<DataMeasurements {...measurementProps()} />);
+        rerender(<DataMeasurements {...measurementProps({ ...estimated, bf: '17' })} />);
+        fireEvent.change(screen.getByLabelText(/^Percentuale di massa grassa/), { target: { value: '' } });
+        rerender(<DataMeasurements {...measurementProps({ ...estimated, bf: '' })} />);
+        expect(screen.getByLabelText<HTMLInputElement>(/^Percentuale di massa grassa/).value).toBe('');
+    });
+
     it('passes the opt-in flag to the actual save control', () => {
         const calculateAndSave = vi.fn().mockResolvedValue(true);
         render(<DataMeasurements {...measurementProps({ calculateAndSave })} />);

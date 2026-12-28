@@ -153,7 +153,12 @@ const DataMeasurements: React.FC<DataMeasurementsProps> = ({
                         if (onCalculateBfChoiceChange) onCalculateBfChoiceChange(enabled);
                         else setSelection({ key: selectionKey, enabled });
                     }}
-                    bf={bf} setBf={setBf}
+                    bf={bf}
+                    setBf={value => {
+                        // Typing here is a choice: emptying the field must not bring the estimate back.
+                        if (!onCalculateBfChoiceChange) setSelection({ key: selectionKey, enabled: false });
+                        setBf(value);
+                    }}
                     waist={waist} setWaist={setWaist}
                     neck={neck} setNeck={setNeck}
                     hip={hip} setHip={setHip}

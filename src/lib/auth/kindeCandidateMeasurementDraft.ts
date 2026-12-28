@@ -106,7 +106,10 @@ export async function openKindeCandidateMeasurementDraft({
         const observed = observe(stored.date);
         const diverges = (record: RecordDraft) => (record.basis !== observed.basis || record.profileBasis !== observed.profileBasis);
         if (!stored.submitted && diverges(stored)) {
-            await device.discardConflict(observed);
+            // A new height or sex does not contradict what was typed: the form itself
+            // sends people to Biometria. The estimate is recomputed when saving.
+            const onlyProfile = stored.basis === observed.basis;
+            await device.discardConflict(onlyProfile ? { ...observed, values: stored.values } : observed, onlyProfile);
             stored = device.current();
         }
         const showCurrent = !stored.submitted && diverges(stored);
