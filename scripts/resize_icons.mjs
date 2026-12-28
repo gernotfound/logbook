@@ -16,6 +16,11 @@ const maskableOutput = 'public/icon-maskable-512.png';
 const maskableSize = 512;
 const maskableArtworkScale = 0.72;
 const socialOutput = 'public/social-share.png';
+const socialWidth = 1200;
+const socialHeight = 630;
+// Some chat apps (WhatsApp's compact card) crop the card to its central square and
+// shrink it to a tiny thumbnail: the mascot fills the height, so its strokes survive.
+const socialArtworkHeight = 560;
 
 async function validateRaster(output, width, height, format, { opaque = false } = {}) {
   const image = sharp(output);
@@ -151,19 +156,25 @@ export async function generateIcons() {
   await writeFile(maskableOutput, maskableIcon);
   await validateRaster(maskableOutput, maskableSize, maskableSize, 'png', { opaque: true });
 
-  const socialIcon = await sharp(image).resize(430, 430, { fit: 'contain', kernel: sharp.kernel.lanczos3 }).png().toBuffer();
+  // Trim the master's own margins first, so the mascot itself is sized and centred.
+  const socialArtwork = await sharp(image).flatten({ background: appBackground }).trim({ background: appBackground }).png().toBuffer();
+  const socialIcon = await sharp(socialArtwork)
+    .resize({ height: socialArtworkHeight, kernel: sharp.kernel.lanczos3 })
+    .png()
+    .toBuffer();
   await sharp({
     create: {
-      width: 1200,
-      height: 630,
-      channels: 4,
+      width: socialWidth,
+      height: socialHeight,
+      channels: 3,
       background: appBackground,
     },
   })
     .composite([{ input: socialIcon, gravity: 'centre' }])
+    .removeAlpha()
     .png({ compressionLevel: 9 })
     .toFile(socialOutput);
-  await validateRaster(socialOutput, 1200, 630, 'png', { opaque: true });
+  await validateRaster(socialOutput, socialWidth, socialHeight, 'png', { opaque: true });
 
   console.log(`Generated and validated ${pngTargets.length + 4} branded assets from vector master ${source}.`);
 }
