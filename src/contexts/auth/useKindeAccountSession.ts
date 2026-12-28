@@ -281,6 +281,13 @@ export function useKindeAccountSession({
                 if (pending.foreground === quiet.foreground) pending = null;
                 return false;
             }
+            // A sign-in always issues a new cookie, so under this one the answer
+            // stays signed out. Checking again would replace the entry while the
+            // press that returned the focus is still in progress, and lose it.
+            if (published.current.phase === 'signed-out' && currentFence && !pending.hard && !hasKindeSignOutRequest()) {
+                pending = null;
+                return false;
+            }
             if (published.current.phase === 'checking' && currentFence) {
                 // Storage may have changed after the current read began.
                 // Foreground notifications alone are covered by that read.

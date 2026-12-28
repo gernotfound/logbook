@@ -231,8 +231,9 @@ describe('public Kinde identity-only entry boundary', () => {
     });
 
     it('coalesces focus and visibility events, and never probes a blocked guest archive', async () => {
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue(verified);
         const view = render(<KindeAccountEntry identityOnly />);
-        await screen.findByRole('button', { name: 'Accedi al tuo account' });
+        await screen.findByText(/Sessione Kinde verificata/);
         await act(async () => {
             window.dispatchEvent(new Event('focus'));
             document.dispatchEvent(new Event('visibilitychange'));
