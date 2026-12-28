@@ -599,7 +599,8 @@ describe('what the person reads and can still do', () => {
         fireEvent.click(button('Home'));
         expect(dialog.alert).toHaveBeenLastCalledWith(expect.stringContaining('attendi circa un minuto'));
         expect(view.onRetry).not.toHaveBeenCalled();
-        view.update({ phase: 'unavailable' }, false);
+        const now = performance.now();
+        vi.spyOn(performance, 'now').mockReturnValue(now + 61_000);
         fireEvent.click(button('Home'));
         expect(dialog.alert).toHaveBeenLastCalledWith(expect.stringContaining('non è ancora collegato'));
         expect(view.onRetry).toHaveBeenCalledOnce();

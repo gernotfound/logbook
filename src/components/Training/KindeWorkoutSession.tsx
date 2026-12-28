@@ -54,6 +54,7 @@ export type KindeWorkoutStatus = {
 const CLOCK_CHANGED = 'L’orologio del dispositivo è cambiato. Correggi l’ora e riapri TheLogBook prima di terminare.';
 const WORKOUT_NOT_STARTED = 'L’allenamento non è iniziato. Controlla se ne hai già uno aperto, poi riprova.';
 const DELIVERY_RETRY_MS = 250;
+const LIMITED_WAIT_MS = 60_000;
 const REOPEN_DELAYS_MS = [DELIVERY_RETRY_MS, 5_000, 15_000, 30_000, 60_000];
 const noData = {} as UserData;
 const ignore = () => {};
@@ -173,7 +174,7 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
     useEffect(() => {
         if (!stalled) return;
         // Too many requests: wait out the whole minute before asking again.
-        const delay = limited ? REOPEN_DELAYS_MS.at(-1) : REOPEN_DELAYS_MS[Math.min(reopenAttempt, REOPEN_DELAYS_MS.length - 1)];
+        const delay = limited ? LIMITED_WAIT_MS : REOPEN_DELAYS_MS[Math.min(reopenAttempt, REOPEN_DELAYS_MS.length - 1)];
         const timer = window.setTimeout(() => {
             setReopenAttempt(value => value + 1);
             // Coming back to the app already verifies the access again.
@@ -282,12 +283,16 @@ export function KindeWorkoutSession({ phase, host, startOnWorkout = true, busy =
     // in place and the missing diary is mentioned only to who asks for it. Who
     // was on another page still reads why the workout took the screen.
     const undisturbed = running !== null && wanted;
+    const limitedAt = useRef(0);
+    useEffect(() => { if (limited) limitedAt.current = performance.now(); }, [limited]);
     const leaveWorkout = (tab: string) => {
         if (tab === 'training') { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
         if (!disconnected && host?.blocked) { setWanted(false); return; }
-        if (online && phase === 'unavailable' && !limited && !busy) onRetry();
+        // Nothing else asks again after too many requests: once the minute has passed, this does.
+        const waiting = limited && performance.now() - limitedAt.current < LIMITED_WAIT_MS;
+        if (online && phase === 'unavailable' && !waiting && !busy) onRetry();
         void showAlert((!online ? 'Senza rete puoi usare soltanto l’allenamento. Le altre pagine tornano con la connessione.'
-            : limited ? 'Troppe verifiche in poco tempo: attendi circa un minuto, poi riprova ad aprire le altre pagine.'
+            : waiting ? 'Troppe verifiche in poco tempo: attendi circa un minuto, poi riprova ad aprire le altre pagine.'
                 : 'Il diario online non è ancora collegato: riprova tra qualche secondo.')
             + ' L’allenamento resta su questo dispositivo.');
     };
