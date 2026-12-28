@@ -604,6 +604,9 @@ describe('what the person reads and can still do', () => {
         fireEvent.click(button('Home'));
         expect(dialog.alert).toHaveBeenLastCalledWith(expect.stringContaining('non è ancora collegato'));
         expect(view.onRetry).toHaveBeenCalledOnce();
+        view.update({ phase: 'unavailable', rateLimited: false }, false);
+        fireEvent.click(button('Home'));
+        expect(view.onRetry).toHaveBeenCalledTimes(2);
     });
 
     it('still says why the workout took the place of another page', async () => {
