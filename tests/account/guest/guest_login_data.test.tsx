@@ -4,6 +4,7 @@ import { useGuestLogin } from '../../../src/contexts/auth/useGuestLogin';
 import { getCachedCatalog } from '../../../src/lib/catalog/catalogService';
 import { UserDataSchema } from '../../../src/lib/schema';
 import { captureSession, GUEST_REVOCATION_KEY, GUEST_SESSION_KEY, invalidateSession } from '../../../src/lib/sync/session';
+import { useDialogStore } from '../../../src/store/useDialogStore';
 import { useAppStore } from '../../../src/store/useAppStore';
 import type { CachedGlobalCatalog, UserData } from '../../../src/types';
 
@@ -24,7 +25,7 @@ function login() {
     const deps = {
         authRunRef: { current: 1 }, isGuestRef: { current: false }, setIsGuest: vi.fn(),
         purgeGuest: vi.fn(async () => {}), guardGuestActivation: vi.fn(async () => {}),
-        setUserData: vi.fn(store().setUserData), setSaveError: vi.fn(),
+        setUserData: vi.fn(store().setUserData),
     };
     const { result } = renderHook(() => useGuestLogin(deps));
     return { deps, enter: () => act(async () => { await result.current(); }) };
@@ -95,7 +96,7 @@ it('a cleanup that fails stops the entry and is explained', async () => {
     expect(deps.setIsGuest).not.toHaveBeenCalled();
     expect(localStorage.getItem(GUEST_SESSION_KEY)).toBeNull();
     expect(localStorage.getItem(GUEST_REVOCATION_KEY)).toBe('true');
-    expect(deps.setSaveError).toHaveBeenCalledWith(expect.stringContaining('Non è stato possibile aprire il diario senza account'));
+    expect(useDialogStore.getState().showAlert).toHaveBeenCalledWith(expect.stringContaining('Non è stato possibile aprire il diario senza account'));
 });
 
 it('a session that ends while the catalog is read publishes nothing', async () => {

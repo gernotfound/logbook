@@ -67,6 +67,16 @@ describe('ErrorBoundary & Dialog Hardening Suite', () => {
         consoleErrorSpy.mockRestore();
     });
 
+    it('offers no guest deletion when the guest diary is not the one in use', () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+        window.localStorage.clear();
+        invalidateSession();
+        render(<ErrorBoundary><ProblemChild shouldThrow={true} /></ErrorBoundary>);
+        expect(screen.getByRole('button', { name: /Ricarica pagina/i })).toBeDefined();
+        expect(screen.queryByRole('button', { name: /Azzera dati locali/i })).toBeNull();
+        log.mockRestore();
+    });
+
     it('reloads page safely when "Ricarica pagina" button is clicked', async () => {
         await prepareUnlockedTestArchive(storageOwner());
         const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});

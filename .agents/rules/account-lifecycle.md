@@ -96,3 +96,5 @@ I test devono attraversare questi boundary secondo [Verification hardening](veri
 
 
 **Errore callback di accesso/registrazione:** lo scambio del code e la lettura del body token condividono una scadenza limitata. Un timeout è distinto dal fallimento di trasporto; i soli codici diagnostici a vocabolario fisso vengono esposti dopo il consumo dello state browser-bound. Mai ripetere lo stesso code, emettere una sessione su errore o inserire parametri OAuth nei contenuti, link, log o risorse della pagina di errore. Un nuovo tentativo riparte dall’ingresso dell’app senza cancellare dati locali. La riautenticazione per cancellazione conserva il contratto distinto.
+
+**Ritorno fallito della richiesta di eliminazione:** anche `/api/auth/kinde/deletion/callback` mostra al browser una pagina leggibile. La richiesta può essere già registrata quando la risposta fallisce: la pagina non dice mai che non è partita e rimanda allo stato dell’eliminazione.

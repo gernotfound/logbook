@@ -1,7 +1,7 @@
 import publicFitnessCutover from '../config/public-fitness-cutover.json' with { type: 'json' };
 import { routePublicFitnessFirstPartyApi } from './first-party-api-candidate.mjs';
 import { PUBLIC_D1_ROUTES } from './public-d1-route-list.mjs';
-import { presentLoginCallbackFailure } from './auth/kinde-callback-failure.mjs';
+import { presentDeletionCallbackFailure, presentLoginCallbackFailure } from './auth/kinde-callback-failure.mjs';
 
 // Only explicitly reviewed paths can reach the appropriate private Worker.
 // No wildcard, asset fallback or /__/auth/* proxy is allowed.
@@ -43,8 +43,9 @@ export function createPublicAuthProxy({ fitnessEnabled = false } = {}) {
         D1_API: env?.D1_API,
         SESSION_RATE_LIMITER: env?.SESSION_RATE_LIMITER,
       }, { enforcePublicSessionLimit: true });
-      return url.pathname === '/api/auth/kinde/callback'
-        ? presentLoginCallbackFailure(request, response) : response;
+      if (url.pathname === '/api/auth/kinde/callback') return presentLoginCallbackFailure(request, response);
+      if (url.pathname === '/api/auth/kinde/deletion/callback') return presentDeletionCallbackFailure(request, response);
+      return response;
     },
   };
 }

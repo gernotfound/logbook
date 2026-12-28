@@ -6,6 +6,7 @@ import { inspectKindeGuestTransferSource } from '../../lib/auth/kindeCandidateGu
 import { inspectKindeGuestTransferOAuthReturn } from '../../lib/auth/kindeCandidateGuestTransferPreflight';
 import { inspectKindeGuestTransferReservation } from '../../lib/auth/kindeCandidateGuestTransferIntent';
 import { cancelKindeGuestTransferSafely } from '../../lib/auth/kindeCandidateGuestTransferCancellation';
+import { assertNoGuestDeviceRecoveryCopies } from '../../lib/sync/guestKindeTransferMutationFence';
 import { recoverKindeGuestTransferTabExplicitly, retryOriginalKindeGuestRegistrationOAuth } from '../../lib/auth/kindeCandidateGuestTransferRecovery';
 import { registerGuestTransitionGateFixture, mount, candidateDialog, confirmAdultForRegistration, ISSUER, intent, source } from './KindeCandidateGuestTransitionGateFixture';
 
@@ -62,9 +63,12 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
     );
 
     it('explains unresolved guest drafts without starting OAuth or discarding the archive', async () => {
-        vi.mocked(inspectKindeGuestTransferSource).mockRejectedValueOnce(
-            new Error('Archivio ospite con dati o recuperi ancora da gestire: nessun trasferimento.'),
-        );
+        // The real guard raises the error, so its wording can never drift from what the screen expects.
+        localStorage.setItem('logbook:v2:guest:draft_exercise', 'open-draft');
+        vi.mocked(inspectKindeGuestTransferSource).mockImplementationOnce(async () => {
+            assertNoGuestDeviceRecoveryCopies();
+            throw new Error('Expected an open draft');
+        });
         mount();
         await candidateDialog();
         confirmAdultForRegistration();
@@ -72,6 +76,8 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         expect(await screen.findByText(/Hai un allenamento o una bozza ancora aperti/)).toBeTruthy();
         expect(beginKindeGuestTransferOAuth).not.toHaveBeenCalled();
         expect(cancelKindeGuestTransferSafely).not.toHaveBeenCalled();
+        expect(localStorage.getItem('logbook:v2:guest:draft_exercise')).toBe('open-draft');
+        localStorage.removeItem('logbook:v2:guest:draft_exercise');
     });
 
     it('recovers a lost-tab reservation only after an explicit server-bound action', async () => {

@@ -32,13 +32,12 @@ type GuestLoginDependencies = {
     isGuestRef: RefObject<boolean>;
     setIsGuest: Dispatch<SetStateAction<boolean>>;
     setUserData: ReturnType<typeof useAppStore.getState>['setUserData'];
-    setSaveError: ReturnType<typeof useAppStore.getState>['setSaveError'];
 };
 
 // The provider owns Auth state. This hook preserves the guest generation lock,
 // archive cleanup and vault readiness before publishing guest data.
 export function useGuestLogin({
-    authRunRef, isGuestRef, setIsGuest, setUserData, setSaveError,
+    authRunRef, isGuestRef, setIsGuest, setUserData,
     purgeGuest, guardGuestActivation,
 }: GuestLoginDependencies) {
     const loginAsGuest = useCallback(async (stillCurrent: () => boolean = () => true) => {
@@ -77,7 +76,8 @@ export function useGuestLogin({
             });
         } catch (error) {
             if (!isOriginalAttemptCurrent() && (!activation.session || !isCurrentSession(activation.session))) return;
-            setSaveError(error instanceof GuestKindeTransferFrozenError
+            // The sign-in screen has no save banner: only a dialog is seen there.
+            void useDialogStore.getState().showAlert(error instanceof GuestKindeTransferFrozenError
                 ? 'Hai iniziato a creare un account e non hai finito. Concludi o annulla quella registrazione prima di aprire un nuovo diario.'
                 : 'Non è stato possibile aprire il diario senza account. Chiudi le altre schede di TheLogBook e riprova.');
             return;
@@ -130,7 +130,7 @@ export function useGuestLogin({
         isGuestRef.current = true;
         setIsGuest(true);
         if (nextData) setUserData(nextData);
-    }, [authRunRef, isGuestRef, setIsGuest, setSaveError, setUserData, purgeGuest, guardGuestActivation]);
+    }, [authRunRef, isGuestRef, setIsGuest, setUserData, purgeGuest, guardGuestActivation]);
 
     return loginAsGuest;
 }

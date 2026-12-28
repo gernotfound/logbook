@@ -330,6 +330,26 @@ void test('browser callback handles a binding failure and excludes invalid diagn
   assert.match(await limited.text(), /Troppi tentativi/);
 });
 
+void test('a failed deletion return is a readable page that never denies a recorded request', async () => {
+  const failure = async () => Response.json({ error: 'account-deletion-unavailable', secret: 'private-detail' }, {
+    status: 503, headers: { 'Cache-Control': 'no-store' },
+  });
+  const path = '/api/auth/kinde/deletion/callback?code=private-code&state=private-state';
+  const page = await frontend.fetch(get(path, { 'Sec-Fetch-Mode': 'navigate' }), harness(failure).env);
+  assert.equal(page.status, 503);
+  assert.match(page.headers.get('content-type'), /^text\/html/);
+  assert.equal(page.headers.get('cache-control'), 'no-store');
+  assert.match(page.headers.get('content-security-policy'), /default-src 'none'/);
+  for (const header of ['set-cookie', 'location']) assert.equal(page.headers.has(header), false);
+  const html = await page.text();
+  assert.match(html, /Eliminazione non confermata/);
+  assert.match(html, /Non è certo che la richiesta/);
+  assert.match(html, /href="\/"[^>]*>Torna a TheLogBook/);
+  assert.doesNotMatch(html, /private-|account-deletion-unavailable|<script|<form/);
+  const machine = await frontend.fetch(get(path, { Accept: 'application/json' }), harness(failure).env);
+  assert.equal((await machine.json()).error, 'account-deletion-unavailable');
+});
+
 void test('OAuth publication is gated by complete private Worker readback before edge deployment', () => {
   const workflow = readFileSync(
     new URL('../../.github/workflows/cloudflare-candidate.yml', import.meta.url),

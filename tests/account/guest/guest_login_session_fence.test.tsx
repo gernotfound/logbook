@@ -115,7 +115,6 @@ describe('guest login does not depend on Account when a provider supplies opaque
             guardGuestActivation: vi.fn(async () => {}),
             setIsGuest: vi.fn(),
             setUserData: vi.fn(),
-            setSaveError: vi.fn(),
         };
         const { result } = renderHook(() => useGuestLogin(deps));
         try {
@@ -150,7 +149,6 @@ describe('guest login does not depend on Account when a provider supplies opaque
             guardGuestActivation: vi.fn(async () => {}),
             setIsGuest: vi.fn(),
             setUserData: vi.fn(),
-            setSaveError: vi.fn(),
         };
         const { result } = renderHook(() => useGuestLogin(deps));
         try {

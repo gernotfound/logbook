@@ -1,6 +1,7 @@
 import { readOpenRecoveryGeneration } from '../recovery/independent-owner-fence.mjs';
 import { requireIndependentAccountAccess } from '../recovery/account-erasure-denials.mjs';
 import { confirmKindeManualErasure } from '../jobs/kinde-manual-erasure-confirmation.mjs';
+import { AUTH_PAGE_CSP, authPage } from './kinde-callback-failure.mjs';
 import { fetchPrivateAuthGate } from './private-auth-gate-response.mjs';
 
 export const DELETION_START_PATH = '/api/auth/kinde/deletion/start';
@@ -86,9 +87,8 @@ export async function handleKindeManualDeletion(request, env, flow) {
       : 'Richiesta registrata. L’eliminazione dell’account e dei dati partirà da sola: non serve ripeterla.';
     if (request.headers.get('accept')?.split(',').some(value => value.split(';', 1)[0].trim() === 'text/html')) {
       headers.set('Content-Type', 'text/html; charset=utf-8');
-      headers.set('Content-Security-Policy', "default-src 'none'; base-uri 'none'; frame-ancestors 'none'");
-      return new Response(`<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Eliminazione dell’account – TheLogBook</title><main><h1>Eliminazione dell’account</h1><p>${message}</p><a href="/">Torna a TheLogBook</a></main></html>`,
-        { status, headers });
+      headers.set('Content-Security-Policy', AUTH_PAGE_CSP);
+      return new Response(authPage('Eliminazione dell’account', message), { status, headers });
     }
     return new Response(message, { status, headers });
   } catch { return unavailable(); }

@@ -18,6 +18,7 @@ import {
     inspectKindeGuestTransferReservation,
     type KindeGuestTransferReservationState,
 } from '../../lib/auth/kindeCandidateGuestTransferIntent';
+import { GuestTransferUnfinishedError } from '../../lib/sync/guestKindeTransferMutationFence';
 import { cancelKindeGuestTransferSafely } from '../../lib/auth/kindeCandidateGuestTransferCancellation';
 import {
     recoverKindeGuestTransferTabExplicitly,
@@ -30,9 +31,7 @@ const ACCOUNT_CREATION_FAILED = 'Non è stato possibile creare l’account. Il d
 
 function guestTransferRecoveryHint(error: unknown): string | null {
     if (!(error instanceof Error)) return null;
-    if (error.message.includes('Archivio ospite con dati o recuperi ancora da gestire')) {
-        return 'Hai un allenamento o una bozza ancora aperti. Torna al diario, concludili o eliminali, poi riprova. Non è stato cancellato nulla.';
-    }
+    if (error instanceof GuestTransferUnfinishedError) return error.message;
     if (error.message.includes('Consenso salute ospite revocato')) {
         return 'Il consenso ai dati sulla salute è stato revocato o non si può leggere, quindi il diario non può passare all’account.';
     }
