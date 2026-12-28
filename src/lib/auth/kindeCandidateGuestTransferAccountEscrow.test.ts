@@ -33,44 +33,27 @@ describe('original guest→Kinde OAuth attempt: explicit lost-tab recovery', () 
         });
     }
 
-    it('retries the same original registration after a staged handoff and a lost tab, without touching either archive', async () => {
-        const original = await stageGuestMarker();
+    it('signs in to the account of a staged handoff after a lost tab, without registering again or touching either archive', async () => {
+        await stageGuestMarker();
         const guestBytes = await get(guestKey);
         const guestRecord = await readLocal('guest');
         const reservation = localStorage.getItem('logbook:v2:guest:kinde-transfer-intent');
         sessionStorage.removeItem('logbook:kinde-guest-transfer-tab-intent');
         const issuerOrigin = 'https://issuer.example';
-        const appOrigin = 'https://thelogbook.me';
-        const authorize = new URL(issuerOrigin + '/oauth2/auth');
-        for (const [field, value] of Object.entries({
-            response_type: 'code', client_id: 'candidate-client',
-            redirect_uri: appOrigin + '/api/auth/kinde/callback',
-            scope: 'openid email profile', audience: 'https://api.example',
-            state: 'A'.repeat(43), nonce: 'B'.repeat(43),
-            code_challenge: 'C'.repeat(43),
-            code_challenge_method: 'S256', prompt: 'create',
-        })) authorize.searchParams.set(field, value);
-        const send = vi.fn<typeof fetch>().mockImplementation(async (route, init) => {
-            if (route === '/api/auth/session') {
-                return new Response(JSON.stringify({ error: 'unauthorized' }), {
-                    status: 401, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
-                });
-            }
-            expect(route).toBe('/api/auth/kinde/register');
-            expect(init).toMatchObject({
-                method: 'POST', credentials: 'same-origin',
-                redirect: 'error', cache: 'no-store',
+        const send = vi.fn<typeof fetch>().mockImplementation(async route => {
+            // The account exists: no invite code, no second registration.
+            expect(route).toBe('/api/auth/session');
+            return new Response(JSON.stringify({ error: 'unauthorized' }), {
+                status: 401, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
             });
-            expect(new Headers(init?.headers).get('x-logbook-guest-transfer-intent')).toBe(original.id);
-            return reply({ authorizationUrl: authorize.href });
         });
         const navigate = vi.fn<(url: string) => void>();
+        const signIn = vi.fn<(current: () => boolean) => void>();
         await expect(retryOriginalKindeGuestRegistrationOAuth({
-            issuerOrigin, appOrigin, send, navigate, stillCurrent: () => true,
+            issuerOrigin, appOrigin: 'https://thelogbook.me', send, navigate, signIn, stillCurrent: () => true,
         })).resolves.toBeUndefined();
-        expect(send.mock.calls.some(call => call[0] === '/api/auth/session')).toBe(true);
-        expect(send.mock.calls.at(-1)?.[0]).toBe('/api/auth/kinde/register');
-        expect(navigate).toHaveBeenCalledWith(authorize.href);
+        expect(signIn).toHaveBeenCalledOnce();
+        expect(navigate).not.toHaveBeenCalled();
         expect(await get(guestKey)).toBe(guestBytes);
         expect((await readLocal('guest'))).toEqual(guestRecord);
         expect(localStorage.getItem('logbook:v2:guest:kinde-transfer-intent')).toBe(reservation);

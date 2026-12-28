@@ -15,6 +15,7 @@ import { userOwner } from '../sync/owner';
 import { getArchiveRecord } from '../sync/secureArchiveRepository';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { captureSession, isActiveGuestSession, isCurrentSession } from '../sync/session';
+import { GuestTransferStartedError } from '../sync/guestKindeTransferMutationFence';
 import {
     captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
     readKindeCandidateAccess, type KindeCandidateAccess,
@@ -223,7 +224,7 @@ export async function retireKindeGuestAccountEscrowExplicitly({
             // An account archive exists only once the transfer has started, and
             // it depends on this immutable escrow. It is never an uncommitted attempt.
             if (account !== undefined) {
-                throw new Error('Archivio account già presente: annullamento escrow vietato.');
+                throw new GuestTransferStartedError();
             }
             if (escrow && (escrow.uid !== marker.targetUid
                 || !equal(escrow.handoff, marker))) {

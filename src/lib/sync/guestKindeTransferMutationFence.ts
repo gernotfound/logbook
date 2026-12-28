@@ -38,6 +38,22 @@ export class GuestTransferUnfinishedError extends UserMessageError {
     }
 }
 
+/** The account may already hold the data, so going back is no longer possible. */
+export class GuestTransferStartedError extends UserMessageError {
+    constructor() {
+        super('Il trasferimento era già partito, quindi non si può più annullare: riprendilo per completarlo.');
+        this.name = 'GuestTransferStartedError';
+    }
+}
+
+/** The encrypted account copy can only be withdrawn from that same account. */
+export class GuestTransferSignInRequiredError extends UserMessageError {
+    constructor() {
+        super('Per annullare la registrazione devi prima accedere all’account creato con questo diario. Se il trasferimento era già partito, potrai solo completarlo.');
+        this.name = 'GuestTransferSignInRequiredError';
+    }
+}
+
 /**
  * Device-only drafts, timer and workout witnesses are outside the UserData
  * snapshot. Reject unknown or unmerged copies rather than silently dropping

@@ -680,9 +680,9 @@ test('P4 transfers the encrypted guest archive once and retires only the transfe
     }, { guestTransfer: true });
 });
 
-test('P4 leaves an unconfirmed guest transfer without losing the guest diary and reopens it read-only', async ({ browser }) => {
+test('P4 leaves an unconfirmed guest transfer, reads the guest diary and completes it after a new login', async ({ browser }) => {
     test.setTimeout(90_000);
-    await withKindeHostedPwa(browser, async ({ first, loseOnlineCommitReply }) => {
+    await withKindeHostedPwa(browser, async ({ first, loseOnlineCommitReply, restoreOnlineReceiptReadback, receipts, setSubject }) => {
         await first.bringToFront();
         await continueAsGuestWithLegalConsent(first);
         await first.getByRole('button', { name: 'Dati e statistiche', exact: true }).click();
@@ -707,7 +707,7 @@ test('P4 leaves an unconfirmed guest transfer without losing the guest diary and
         await first.getByText('Gestione dell’account', { exact: true }).click();
         await first.getByRole('button', { name: 'Esci', exact: true }).click();
         const question = first.locator('.dialog-overlay');
-        await expect(question).toContainText('potresti non riuscire più a completarlo');
+        await expect(question).toContainText('dovrai accedere di nuovo da questo dispositivo');
         await question.getByRole('button', { name: 'Conferma' }).click();
         await expect(first.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
         expect(await readKindeSealedArchive(first, 'guest')).toBe(frozen);
@@ -716,6 +716,66 @@ test('P4 leaves an unconfirmed guest transfer without losing the guest diary and
         await first.getByRole('button', { name: /Riapri il diario senza account/ }).click();
         await expect(first.locator('#biometry-height')).toHaveValue('181', { timeout: 20_000 });
         expect(await readKindeSealedArchive(first, 'guest')).toBe(frozen);
+
+        // The server had received the diary: a new login proves it, with no second copy.
+        restoreOnlineReceiptReadback();
+        const signInAgain = transition.getByRole('button', { name: 'Accedi e riprendi il trasferimento' });
+        await expect(transition.getByText(/L’account esiste già/)).toBeVisible();
+        setSubject('kp_synthetic_transfer_other_owner');
+        await signInAgain.click();
+        await expect(transition.getByText(/Hai fatto l’accesso con un altro account/)).toBeVisible({ timeout: 30_000 });
+        expect(await readKindeSealedArchive(first, 'guest')).toBe(frozen);
+        setSubject('kp_synthetic_user_20261114');
+        await signInAgain.click();
+        await transition.getByRole('button', { name: 'Passa all’account e porta con te i tuoi dati' }).click({ timeout: 30_000 });
+        await expect(first.getByText('Trasferimento completato')).toBeVisible({ timeout: 30_000 });
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        await expect(first.getByLabel(/^Altezza/)).toHaveValue('181');
+        expect(await readKindeSealedArchive(first, 'guest')).toBeUndefined();
+        expect(receipts()).toBe(1);
+    }, { guestTransfer: true });
+});
+
+test('P4 transfers the guest diary again after a new login when nothing had reached the account', async ({ browser }) => {
+    test.setTimeout(90_000);
+    await withKindeHostedPwa(browser, async ({ first, receipts }) => {
+        await first.bringToFront();
+        await continueAsGuestWithLegalConsent(first);
+        await first.getByRole('button', { name: 'Dati e statistiche', exact: true }).click();
+        await first.getByRole('tab', { name: 'Biometria', exact: true }).click();
+        const guestBefore = await readKindeSealedArchive(first, 'guest');
+        await first.locator('#biometry-height').fill('181');
+        await first.getByRole('button', { name: 'Salva profilo biometrico' }).click();
+        await expect.poll(() => readKindeSealedArchive(first, 'guest')).not.toBe(guestBefore);
+
+        await first.locator('.guest-banner').getByRole('button', { name: 'Accedi', exact: true }).click();
+        const transition = first.getByRole('dialog', { name: 'Crea il tuo account' });
+        await transition.getByRole('checkbox', { name: /almeno 18 anni/ }).check();
+        await transition.getByRole('button', { name: 'Crea un account', exact: true }).click();
+        await expect(transition.getByRole('button', { name: 'Conferma consenso' })).toBeVisible({ timeout: 30_000 });
+        await acceptHealthConsent(transition);
+        await first.route('**/v1/sync/online/commit', route => route.abort());
+        await transition.getByRole('button', { name: 'Passa all’account e porta con te i tuoi dati' }).click();
+        await expect(first.getByText(/Non sappiamo ancora se i dati sono arrivati nell’account/)).toBeVisible({ timeout: 30_000 });
+        const frozen = await readKindeSealedArchive(first, 'guest');
+        expect(frozen).toBeDefined();
+
+        await first.getByText('Gestione dell’account', { exact: true }).click();
+        await first.getByRole('button', { name: 'Esci', exact: true }).click();
+        await first.unroute('**/v1/sync/online/commit');
+        const question = first.locator('.dialog-overlay');
+        await expect(question).toContainText('dovrai accedere di nuovo da questo dispositivo');
+        await question.getByRole('button', { name: 'Conferma' }).click();
+        await expect(first.getByRole('button', { name: 'Accedi al tuo account' })).toBeVisible();
+        expect(await readKindeSealedArchive(first, 'guest')).toBe(frozen);
+
+        await first.getByRole('button', { name: 'Accedi al tuo account' }).click();
+        await first.getByRole('button', { name: 'Trasferisci di nuovo' }).click({ timeout: 30_000 });
+        await expect(first.getByText('Trasferimento completato')).toBeVisible({ timeout: 30_000 });
+        await openKindeAccountArchive(first, 'data', 'Biometria');
+        await expect(first.getByLabel(/^Altezza/)).toHaveValue('181');
+        expect(await readKindeSealedArchive(first, 'guest')).toBeUndefined();
+        expect(receipts()).toBe(1);
     }, { guestTransfer: true });
 });
 

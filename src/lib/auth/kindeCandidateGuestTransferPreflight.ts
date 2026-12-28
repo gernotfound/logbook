@@ -35,8 +35,8 @@ export type KindeGuestOAuthReturnObservation = {
 };
 
 /**
- * The status Worker binds the opaque reservation hash to the consumed OAuth
- * state and the *current* D1 session. This read is not an account consent,
+ * The status Worker matches the opaque reservation hash with the account that
+ * its registration created, under the *current* D1 session of that account. This read is not an account consent,
  * vault ownership, D1 business receipt, or permission to delete the guest.
  */
 export async function assertGuestTransferSessionWitness(
@@ -127,7 +127,7 @@ export async function inspectKindeGuestTransferOAuthReturn({
 
 /**
  * Read-only prerequisite for an explicit guest→Kinde import. The Kinde Worker
- * ties the reservation to a consumed OAuth state and the issued browser session;
+ * ties the reservation to the account it created and the current browser session;
  * neither observation is a transfer grant, D1 ACK or permission to purge guest. The account's independently accepted
  * health consent cannot be inherited from the guest. The import must
  * recheck the same signed OAuth return and all owner/guest witnesses

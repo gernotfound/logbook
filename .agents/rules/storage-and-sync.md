@@ -181,7 +181,8 @@ integrale e consenso Kinde indipendente
 seguito dalla preparazione esplicita guest→escrow. Il trasferimento pubblico in modalità fitness usa
 `selectKindeGuestAccountModeCandidate`: attesta
 di nuovo sessione, consenso, intent, envelope guest, escrow owner e RAM
-sotto Web Lock, blocca account locali già presenti, preserva ciphertext
+sotto Web Lock, blocca gli archivi account già presenti salvo quello
+lasciato dallo stesso trasferimento interrotto, preserva ciphertext
 e generazione originali e scrive unicamente `logbook_is_guest=false`.
 Il risultato esige reload; non monta UI account e non compie invio D1.
 `reopenOriginalKindeGuestViewCandidate` riattiva solo il vecchio

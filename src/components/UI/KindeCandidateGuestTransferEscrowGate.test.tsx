@@ -8,6 +8,9 @@ import { acceptKindeCandidateInitialConsent } from '../../lib/auth/kindeCandidat
 import { inspectStagedKindeGuestHandoff } from '../../lib/auth/kindeCandidateGuestTransferHandoff';
 import { prepareKindeGuestAccountEscrowCandidate } from '../../lib/auth/kindeCandidateGuestTransferEscrowPreparation';
 import { inspectKindeGuestOwnerSwitchPreflight } from '../../lib/auth/kindeCandidateGuestOwnerSwitchPreflight';
+import { readKindeCandidateIdentity } from '../../lib/auth/kindeCandidateIdentity';
+import { retryOriginalKindeGuestRegistrationOAuth } from '../../lib/auth/kindeCandidateGuestTransferRecovery';
+import { cancelKindeGuestTransferSafely } from '../../lib/auth/kindeCandidateGuestTransferCancellation';
 import { selectKindeGuestAccountModeCandidate } from '../../lib/auth/kindeCandidateGuestOwnerModeHandoff';
 import { beginKindeGuestTransferOAuth } from '../../lib/auth/kindeCandidateGuestTransferStart';
 import { registerGuestTransitionGateFixture, mount, candidateDialog, intent } from './KindeCandidateGuestTransitionGateFixture';
@@ -194,6 +197,8 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
                 capturedAt: new Date().toISOString(),
             },
         });
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'email-verified',
+            principal: { uid: 'k_' + 'A'.repeat(43), fenceEpoch: 1, healthConsentRevision: 1, emailVerified: true } });
         mount();
         await candidateDialog();
         expect(await screen.findByRole('button', {
@@ -202,6 +207,59 @@ describe('isolated candidate guest OAuth dialog (public gate unchanged)', () => 
         expect(readKindeCandidateAccess).not.toHaveBeenCalled();
         expect(inspectKindeGuestTransferOAuthReturn).not.toHaveBeenCalled();
         expect(prepareKindeGuestAccountEscrowCandidate).not.toHaveBeenCalled();
+    });
+
+    it('asks to sign in again, not to register, when the account of a staged transfer was left', async () => {
+        reservation = { kind: 'own-tab', intent, expired: false };
+        vi.mocked(inspectStagedKindeGuestHandoff).mockResolvedValue({
+            kind: 'staged', source: 'intact',
+            record: {
+                format: 1, intentId: intent.id,
+                guestGeneration: intent.source.guestGeneration,
+                sourceRevision: intent.source.sourceRevision,
+                vaultEpoch: intent.source.vaultEpoch,
+                guestConsentMarker: intent.source.guestConsentMarker,
+                stagedRevision: intent.source.sourceRevision + 1,
+                sourceDigest: 'f'.repeat(64), targetUid: 'k_' + 'A'.repeat(43),
+                fenceEpoch: 1, consentRevision: 1,
+                capturedAt: new Date().toISOString(),
+            },
+        });
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'signed-out' });
+        vi.mocked(cancelKindeGuestTransferSafely).mockRejectedValueOnce(new Error('signed out'));
+        mount();
+        await candidateDialog();
+        fireEvent.click(await screen.findByRole('button', { name: 'Annulla la registrazione' }));
+        expect(await screen.findByText(/Per annullare la registrazione devi prima accedere/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Passa all’account/ })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Accedi e riprendi il trasferimento' }));
+        await waitFor(() => expect(retryOriginalKindeGuestRegistrationOAuth).toHaveBeenCalledOnce());
+    });
+
+    it('names a wrong account and offers a new sign-in instead of a dead end', async () => {
+        reservation = { kind: 'own-tab', intent, expired: false };
+        vi.mocked(inspectStagedKindeGuestHandoff).mockResolvedValue({
+            kind: 'staged', source: 'intact',
+            record: {
+                format: 1, intentId: intent.id,
+                guestGeneration: intent.source.guestGeneration,
+                sourceRevision: intent.source.sourceRevision,
+                vaultEpoch: intent.source.vaultEpoch,
+                guestConsentMarker: intent.source.guestConsentMarker,
+                stagedRevision: intent.source.sourceRevision + 1,
+                sourceDigest: 'f'.repeat(64), targetUid: 'k_' + 'A'.repeat(43),
+                fenceEpoch: 1, consentRevision: 1,
+                capturedAt: new Date().toISOString(),
+            },
+        });
+        vi.mocked(readKindeCandidateIdentity).mockResolvedValue({ kind: 'email-verified',
+            principal: { uid: 'k_' + 'B'.repeat(43), fenceEpoch: 1, healthConsentRevision: 1, emailVerified: true } });
+        mount();
+        await candidateDialog();
+        expect(await screen.findByText(/Hai fatto l’accesso con un altro account/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Passa all’account/ })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Accedi e riprendi il trasferimento' }));
+        await waitFor(() => expect(retryOriginalKindeGuestRegistrationOAuth).toHaveBeenCalledOnce());
     });
 
     it('keeps an interrupted escrow preparation recoverable without claiming success', async () => {

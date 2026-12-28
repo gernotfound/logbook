@@ -475,7 +475,7 @@ describe('guest→Kinde escrow: local preparation, cutover and recovery (candida
         expect(await get(ESCROW_KEY)).toBe(escrowBytes);
     });
 
-    it('rejects a guest owner switch over any existing account envelope without deleting either copy', async () => {
+    it('rejects a guest owner switch over an account envelope of unproven origin without deleting either copy', async () => {
         await stageGuestMarker();
         await stageKindeGuestAccountEscrow(escrowRequest());
         markTabSnapshotClean(captureSession(), useAppStore.getState().userData!);

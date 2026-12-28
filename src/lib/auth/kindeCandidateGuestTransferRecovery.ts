@@ -9,7 +9,7 @@ import {
 import { captureSession, isActiveGuestSession, isCurrentSession } from '../sync/session';
 import { readVaultControl, requireUnlockedLocalKey } from '../sync/secureArchiveSession';
 import {
-    captureKindeCandidateSessionFence, KindeCandidateBoundaryError,
+    captureKindeCandidateSessionFence, KindeCandidateBoundaryError, submitKindeHostedSignIn,
 } from './kindeCandidateClient';
 import { readKindeCandidateIdentity } from './kindeCandidateIdentity';
 import {
@@ -37,8 +37,8 @@ type Input = {
 
 /**
  * Explicit recovery of the ORIGINAL guest→new-account attempt after a browser
- * restart lost its tab-scoped hint. The private Worker must match the consumed
- * OAuth intent to the CURRENT authenticated session; a guest record or Kinde
+ * restart lost its tab-scoped hint. The private Worker must match the original
+ * intent to the account of the CURRENT authenticated session; a guest record or Kinde
  * cookie alone is never sufficient. No new OAuth is started, no existing
  * account is adopted, and no business or ciphertext is transferred here.
  *
@@ -169,7 +169,8 @@ export async function recoverKindeGuestTransferTabExplicitly({
 
 /**
  * Start a FRESH hosted OAuth callback for the SAME persisted registration.
- * The existing Worker proves the immutable guest-registration binding again
+ * Once the handoff is staged the account exists, so an ordinary sign-in is
+ * started instead. The existing Worker proves the immutable guest-registration binding again
  * before issuing a session. No new local guest intent, session claim, guest
  * import, D1 fitness write, or data cleanup is performed here. If Kinde
  * cannot reissue an account session, the original guest remains frozen.
@@ -178,10 +179,12 @@ export async function retryOriginalKindeGuestRegistrationOAuth({
     stillCurrent, issuerOrigin, send = fetch,
     appOrigin = window.location.origin,
     navigate = url => window.location.assign(url),
+    signIn = current => submitKindeHostedSignIn(document, current),
 }: Input & {
     issuerOrigin: string;
     appOrigin?: string;
     navigate?: (url: string) => void;
+    signIn?: (stillCurrent: () => boolean) => void;
 }): Promise<void> {
     const guest = captureSession();
     const current = () => stillCurrent() && guest.owner === 'guest'
@@ -223,13 +226,21 @@ export async function retryOriginalKindeGuestRegistrationOAuth({
     const identity = await readKindeCandidateIdentity({
         stillCurrent: current, send, browserCookies: () => document.cookie,
     });
-    if (!current() || identity.kind !== 'signed-out') {
+    // Another account signed in by mistake cannot finish the staged transfer:
+    // a new sign-in replaces it, or the person would have no way out.
+    const otherAccount = staged.kind === 'staged' && identity.kind === 'email-verified'
+        && identity.principal.uid !== staged.record.targetUid;
+    if (!current() || (identity.kind !== 'signed-out' && !otherAccount)) {
         throw new KindeCandidateBoundaryError();
     }
-    const authorizationUrl = await requestOriginalKindeGuestRegistrationOAuth({
-        intent: original, issuerOrigin, stillCurrent: current,
-        send, appOrigin,
-    });
+    // A staged handoff proves that the account exists: an ordinary sign-in
+    // reaches it, while a registration would need a new invite code and the
+    // server never revives a session the person has closed.
+    const authorizationUrl = staged.kind === 'staged' ? null
+        : await requestOriginalKindeGuestRegistrationOAuth({
+            intent: original, issuerOrigin, stillCurrent: current,
+            send, appOrigin,
+        });
 
     await withGuestLifecycleLock(async () => {
         if (!current()) throw new KindeCandidateBoundaryError();
@@ -246,5 +257,6 @@ export async function retryOriginalKindeGuestRegistrationOAuth({
         }
     });
     if (!current()) throw new KindeCandidateBoundaryError();
-    navigate(authorizationUrl);
+    if (authorizationUrl === null) signIn(current);
+    else navigate(authorizationUrl);
 }

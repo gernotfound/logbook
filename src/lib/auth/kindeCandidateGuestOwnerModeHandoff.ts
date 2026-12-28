@@ -10,6 +10,7 @@ import { withGuestLifecycleLock } from '../sync/guestLifecycleLock';
 import { readLocal } from '../sync/localArchiveBootstrap';
 import { userOwner } from '../sync/owner';
 import { createAndMigrateVault } from '../sync/secureArchiveMigration';
+import { getArchiveRecord } from '../sync/secureArchiveRepository';
 import { lockVault } from '../sync/secureArchiveSession';
 import {
     captureSession, invalidateSession, isActiveGuestSession, isCurrentSession,
@@ -104,10 +105,22 @@ export async function selectKindeGuestAccountModeCandidate({
                 })) {
                 throw new KindeCandidateBoundaryError();
             }
-            // An account envelope, even one whose business looks empty, must
-            // take its own recovery/collision path. Do not silently adopt it.
-            if ((await get<unknown>('logbook:v2:' + owner)) !== undefined) {
-                throw new KindeCandidateBoundaryError();
+            // An account envelope, even one whose business looks empty, is never
+            // adopted here. The only one allowed is what this same transfer left
+            // when it was interrupted: the import resumes and proves it.
+            const accountArchive = await get<unknown>('logbook:v2:' + owner);
+            if (accountArchive !== undefined) {
+                const [{ inspectOnlineGuestLocalAdmission }, { parseArchive }] = await Promise.all([
+                    import('../sync/onlineGuestImport'), import('../sync/onlineSessionLocal'),
+                ]);
+                if (await inspectOnlineGuestLocalAdmission({
+                    owner, current: scoped, fenceEpoch: first.principal.fenceEpoch,
+                    consentRevision: first.principal.healthConsentRevision,
+                }) !== 'escrow-present') throw new KindeCandidateBoundaryError();
+                // The import marks its archive in a second write: before that it is still empty.
+                const opened = parseArchive(await getArchiveRecord<unknown>(owner), owner);
+                if (!opened.guestImport && (opened.pending || opened.documents.length > 0
+                    || opened.serverRevision !== 1)) throw new KindeCandidateBoundaryError();
             }
             const escrow = await readGuestKindeAccountEscrow(owner);
             const guestData = structuredClone(source.data);
@@ -129,7 +142,7 @@ export async function selectKindeGuestAccountModeCandidate({
             if (!scoped() || last.kind !== 'consent-confirmed'
                 || !equal(last.principal, first.principal)
                 || !equal(last.legalConsent, first.legalConsent)
-                || (await get<unknown>('logbook:v2:' + owner)) !== undefined) {
+                || (await get<unknown>('logbook:v2:' + owner)) !== accountArchive) {
                 throw new KindeCandidateBoundaryError();
             }
             await assertGuestKindeSourceCiphertextUnchanged(
