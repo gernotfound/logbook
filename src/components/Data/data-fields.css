@@ -440,6 +440,12 @@
     line-height: 1.4;
 }
 
+#view-data .data-unsaved-note {
+    margin: .75rem 0 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-meta);
+}
+
 #view-data .data-disclosure-body {
     padding: 0 .75rem .75rem;
     border-top: 1px solid var(--glass-border);
@@ -456,14 +462,8 @@
     grid-column: 1 / -1;
 }
 
-:is(#view-data, .kinde-measurement-history) .data-action-row .btn,
-#view-data .data-full-action {
+:is(#view-data, .kinde-measurement-history) .data-action-row .btn {
     min-height: 2.75rem;
     margin: 0;
-}
-
-#view-data .data-full-action {
-    width: 100%;
-    margin-top: 1rem;
 }
 

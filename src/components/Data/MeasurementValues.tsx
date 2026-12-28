@@ -12,7 +12,7 @@ type MeasurementValuesDay = Pick<MeasurementHistoryDay, 'weight' | 'bf' | 'bfPro
 export function MeasurementValues({ day }: { day: MeasurementValuesDay }) {
     return <>
         {hasFiniteValue(day.weight) && <div><strong>{formatHistoryDecimal(day.weight)} kg</strong><span>Peso</span></div>}
-        {hasFiniteValue(day.bf) && <div><strong>{formatHistoryDecimal(day.bf)}%</strong><span>BF · {day.bfProvenance?.method === 'us_navy' ? 'US Navy' : 'origine n.d.'}</span></div>}
+        {hasFiniteValue(day.bf) && <div><strong>{formatHistoryDecimal(day.bf)}%</strong><span>BF · {day.bfProvenance?.method === 'us_navy' ? 'US Navy' : 'inserita a mano'}</span></div>}
         {CIRCUMFERENCES.map(([field, label]) => hasFiniteValue(day[field])
             && <div key={field}><strong>{formatHistoryDecimal(day[field])} cm</strong><span>{label}</span></div>)}
     </>;

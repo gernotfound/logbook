@@ -46,7 +46,7 @@ describe('account training cycles', () => {
         fireEvent.change(screen.getByLabelText(/^Nome/), { target: { value: 'Blocco B' } });
         expect(draft.write).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Blocco B' }));
         fireEvent.click(button('Salva modifiche'));
-        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Il salvataggio online non è confermato. Quello che hai scritto resta in una bozza su questo dispositivo: riprova.'));
+        await waitFor(() => expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('Il salvataggio online non è confermato. Quello che hai scritto resta su questo dispositivo: riprova.'));
         expect(screen.getByLabelText<HTMLInputElement>(/^Nome/).value).toBe('Blocco B');
         await waitFor(() => expect(button('Salva modifiche').disabled).toBe(false));
         fireEvent.click(button('Salva modifiche'));

@@ -11,7 +11,8 @@ import { formatItalianDate, formatSleepTime } from '../../lib/utils/date';
 import type { SleepDraftValues } from '../../lib/sleepForm';
 import DataSleep from './DataSleep';
 import './data.css';
-import { DRAFT_NOT_ONLINE, DRAFT_NOT_DELETED } from '../../lib/userMessage';
+import { leaveAccountEditor } from './leaveAccountEditor';
+import { DRAFT_NOT_ONLINE, INPUT_NOT_STORED } from '../../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type ActiveEditor = { draft: KindeSleepDraft; isCurrent: () => boolean };
@@ -32,8 +33,6 @@ function SleepDraftEditor({ editor, realm, onClose }: {
     const busy = useRef(false);
     const blocked = useRef(false);
     const [blockedUi, setBlockedUi] = useState(false);
-    const [working, setWorking] = useState(false);
-    const showConfirm = useDialogStore(state => state.showConfirm);
     const showAlert = useDialogStore(state => state.showAlert);
 
     const update = (field: 'sleepHours' | 'sleepDeep' | 'sleepLight' | 'sleepRem' | 'sleepAwake', value: string) => {
@@ -48,32 +47,15 @@ function SleepDraftEditor({ editor, realm, onClose }: {
             setBlockedUi(true);
         }
     };
-    const close = () => {
+    const leave = (keep = false) => {
         if (busy.current) return;
-        draft.close();
+        leaveAccountEditor(editor, keep);
         onClose();
-    };
-    const discard = async () => {
-        if (busy.current || !isCurrent()) return;
-        busy.current = true;
-        setWorking(true);
-        try {
-            if (!(await showConfirm('Eliminare la bozza del sonno da questo dispositivo?'))
-                || !isCurrent()) return;
-            draft.discard();
-            onClose();
-        } catch {
-            if (isCurrent()) await showAlert(DRAFT_NOT_DELETED);
-        } finally {
-            busy.current = false;
-            setWorking(false);
-        }
     };
     const save = async (event?: { preventDefault(): void }) => {
         event?.preventDefault();
         if (busy.current || blocked.current || !isCurrent()) return false;
         busy.current = true;
-        setWorking(true);
         try {
             await realm.saveSleepDraft(draft);
             onClose();
@@ -83,25 +65,19 @@ function SleepDraftEditor({ editor, realm, onClose }: {
             return false;
         } finally {
             busy.current = false;
-            setWorking(false);
         }
     };
 
     return (
-        <section aria-label="Bozza sonno account">
-            <p>Bozza del {formatItalianDate(date)}. Quello che hai scritto resta solo su questo dispositivo finché non lo salvi.</p>
-            <div className="data-action-row">
-                <button type="button" className="btn" disabled={working} onClick={close}>Chiudi e conserva bozza</button>
-                <button type="button" className="btn btn-danger" disabled={working}
-                    onClick={() => { void discard(); }}>Elimina bozza</button>
-            </div>
+        <section aria-label="Modulo sonno account">
             {!blockedUi && (
                 <DataSleep
                     selectedDate={date}
+                    cancellable
                     sleepHook={{
                         editingDate: hasExisting ? date : null,
                         setEditingDate: () => {},
-                        cancelEdit: () => { close(); return true; },
+                        cancelEdit: () => { leave(); return true; },
                         saveSleep: save,
                         sleepHours: values.sleepHours, setSleepHours: value => update('sleepHours', value),
                         sleepDeep: values.sleepDeep, setSleepDeep: value => update('sleepDeep', value),
@@ -111,9 +87,12 @@ function SleepDraftEditor({ editor, realm, onClose }: {
                     }}
                 />
             )}
-            {blockedUi && (
-                <p role="alert">L’ultima modifica non è stata salvata. È rimasta la bozza di prima: chiudi e riapri il sonno per riprovare.</p>
-            )}
+            {blockedUi && <>
+                <p role="alert">{INPUT_NOT_STORED}</p>
+                <div className="data-action-row">
+                    <button type="button" className="btn" onClick={() => leave(true)}>Chiudi</button>
+                </div>
+            </>}
         </section>
     );
 }
@@ -147,7 +126,7 @@ export function KindeCandidateSleep({ realm, chosenDate, onChooseDate }: {
             setEditor({ draft, isCurrent: witness.isCurrent });
         } catch {
             if (witness.isCurrent()) {
-                await showAlert('Non è stato possibile aprire il sonno. Potresti avere già una bozza aperta in un’altra scheda. Riapri TheLogBook e riprova.');
+                await showAlert('Non è stato possibile aprire il sonno. Potrebbe essere già aperto in un’altra scheda. Riapri TheLogBook e riprova.');
             }
         } finally {
             opening.current = false;
@@ -163,8 +142,7 @@ export function KindeCandidateSleep({ realm, chosenDate, onChooseDate }: {
             {editor ? (
                 <>
                     {editor.draft.initial.date !== date && (
-                        <p role="status">È aperta la bozza del {formatItalianDate(editor.draft.initial.date)}, non del {formatItalianDate(date)}.
-                            Chiudila o completa il salvataggio prima di modificare un’altra data.</p>
+                        <p role="status">Avevi lasciato a metà il sonno del {formatItalianDate(editor.draft.initial.date)}. Salvalo o annullalo per passare al {formatItalianDate(date)}.</p>
                     )}
                     <SleepDraftEditor key={editor.draft.initial.date} editor={editor} realm={realm}
                         onClose={() => setEditor(null)} />
@@ -184,12 +162,12 @@ export function KindeCandidateSleep({ realm, chosenDate, onChooseDate }: {
                             return time && <div key={field}><strong>{time}</strong><span>{label}</span></div>;
                         })}
                     </div>}
-                    {hasDraft && <p>Hai una bozza non ancora salvata.</p>}
+                    {hasDraft && <p className="data-unsaved-note">Hai lasciato a metà un inserimento: non è ancora salvato.</p>}
                     <div className="data-action-row">
                         <button type="button" className="btn btn-primary" disabled={isOpening}
                             onClick={() => { void open(); }}>
                             {(hasExisting || hasDraft) && <Pencil size={16} aria-hidden="true" />}
-                            {hasDraft ? 'Riprendi bozza' : hasExisting ? 'Modifica' : 'Inserisci sonno'}
+                            {hasDraft ? 'Riprendi' : hasExisting ? 'Modifica' : 'Inserisci sonno'}
                         </button>
                     </div>
                 </div>

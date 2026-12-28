@@ -56,6 +56,7 @@ describe('Measurement and sleep date navigation', () => {
                     setMeasureTime={vi.fn()}
                     weight=""
                     setWeight={vi.fn()}
+                    bf="" setBf={vi.fn()}
                     waist=""
                     setWaist={vi.fn()}
                     neck=""
@@ -92,6 +93,7 @@ describe('Measurement and sleep date navigation', () => {
                     setMeasureTime={vi.fn()}
                     weight=""
                     setWeight={vi.fn()}
+                    bf="" setBf={vi.fn()}
                     waist=""
                     setWaist={vi.fn()}
                     neck=""
@@ -127,7 +129,7 @@ describe('Measurement and sleep date navigation', () => {
                     profile={{ gender: 'M' }} selectedDate="2026-08-01"
                     editingDate="2026-08-01" setSelectedDate={setSelectedDate}
                     measureTime="" setMeasureTime={setValue}
-                    weight="75" setWeight={setValue}
+                    weight="75" setWeight={setValue} bf="" setBf={setValue}
                     waist="" setWaist={setValue} neck="" setNeck={setValue}
                     hip="" setHip={setValue}
                     chest="" setChest={setValue} shoulders="" setShoulders={setValue}

@@ -23,6 +23,8 @@ function renderMeasurements(overrides: Partial<React.ComponentProps<typeof DataM
             setMeasureTime={vi.fn()}
             weight=""
             setWeight={vi.fn()}
+            bf=""
+            setBf={vi.fn()}
             waist=""
             setWaist={vi.fn()}
             neck=""
@@ -227,7 +229,7 @@ describe('UI Alignments - R3 & R4', () => {
             });
         });
 
-        it('does not promote BF without provenance during ordinary save', async () => {
+        it('keeps a typed BF when only something else is edited', async () => {
             const existing = useAppStore.getState().userData!;
             const day = existing.nutrition?.['2026-08-10'];
             if (!day) throw new Error('Measurement fixture missing');
@@ -245,11 +247,25 @@ describe('UI Alignments - R3 & R4', () => {
                 await act(async () => { await result.current.calculateAndSave(); });
                 expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
                     type: 'nutrition-day.patch',
-                    patch: expect.objectContaining({ bf: undefined, bfProvenance: undefined }),
+                    patch: expect.objectContaining({ bf: 19.2, bfProvenance: undefined }),
                 }));
             } finally {
                 act(() => { useAppStore.setState({ dispatchDomainOperation: previousDispatch }); });
             }
+        });
+
+        it('stores the typed BF of a scale without calling it an estimate, and refuses an impossible one', async () => {
+            const showAlertSpy = vi.spyOn(useDialogStore.getState(), 'showAlert').mockResolvedValue(undefined);
+            showAlertSpy.mockClear();
+            const { result } = renderHook(() => useNutritionMeasurements('2026-08-08'));
+            act(() => { result.current.setWeight('75'); result.current.setBf('99'); });
+            await act(async () => { expect(await result.current.calculateAndSave()).toBe(false); });
+            expect(showAlertSpy).toHaveBeenCalledExactlyOnceWith('Inserisci una massa grassa valida. Valori ammessi: da 2 a 75%.');
+            act(() => result.current.setBf('18,4'));
+            await act(async () => { expect(await result.current.calculateAndSave()).toBe(true); });
+            const day = (await readLocal(storageOwner()))?.data.nutrition?.['2026-08-08'];
+            expect(day).toMatchObject({ weight: 75, bf: 18.4 });
+            expect(day?.bfProvenance).toBeUndefined();
         });
 
         it('weight and circumference save does not silently derive BF', async () => {

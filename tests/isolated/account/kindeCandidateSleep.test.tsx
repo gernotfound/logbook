@@ -53,11 +53,10 @@ describe('Kinde candidate sleep UI', () => {
         await waitFor(() => expect(screen.getByLabelText('Ore di sonno totali')).toBeDefined());
         rerender(<KindeCandidateSleep realm={realm} chosenDate="2026-11-19" onChooseDate={onChooseDate} />);
         expect(screen.getByLabelText('Data della notte')).toHaveProperty('value', '2026-11-20');
-        expect(screen.getByText(/È aperta la bozza del 20\/11\/2026, non del 19\/11\/2026/)).toBeDefined();
-        fireEvent.click(screen.getByRole('button', { name: 'Chiudi e conserva bozza' }));
+        expect(screen.getByText(/lasciato a metà il sonno del 20\/11\/2026.*passare al 19\/11\/2026/)).toBeDefined();
+        fireEvent.click(screen.getByRole('button', { name: 'Annulla' }));
         expect(screen.getByLabelText('Data della notte')).toHaveProperty('value', '2026-11-19');
-        expect(draft.close).toHaveBeenCalledOnce();
-        expect(draft.discard).not.toHaveBeenCalled();
+        expect(draft.discard).toHaveBeenCalledOnce();
         expect(draft.write).not.toHaveBeenCalled();
         expect(realm.saveSleepDraft).not.toHaveBeenCalled();
     });
@@ -118,16 +117,16 @@ describe('Kinde candidate sleep UI', () => {
         expect(realm.saveSleepDraft).not.toHaveBeenCalled();
     });
 
-    it('returns to the day once the night is saved or its draft is deleted', async () => {
+    it('returns to the day once the night is saved or cancelled', async () => {
         vi.mocked(useDialogStore.getState().showConfirm).mockReset().mockResolvedValue(true);
         const { draft, realm } = fixture();
         render(<SleepHarness realm={realm} />);
         const press = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
-        for (const leave of ['Salva sonno', 'Elimina bozza', 'Chiudi e conserva bozza']) {
+        for (const leave of ['Salva sonno', 'Annulla']) {
             await press('Inserisci sonno');
-            expect(screen.getByRole('region', { name: 'Bozza sonno account' })).toBeDefined();
+            expect(screen.getByRole('region', { name: 'Modulo sonno account' })).toBeDefined();
             await press(leave);
-            expect(screen.queryByRole('region', { name: 'Bozza sonno account' })).toBeNull();
+            expect(screen.queryByRole('region', { name: 'Modulo sonno account' })).toBeNull();
         }
         expect(realm.saveSleepDraft).toHaveBeenCalledOnce();
         expect(draft.discard).toHaveBeenCalledOnce();
@@ -152,7 +151,7 @@ describe('Kinde candidate sleep UI', () => {
             vi.mocked(realm.saveSleepDraft).mockRejectedValueOnce(new Error('offline'));
             fireEvent.change(screen.getByLabelText('Ore di sonno totali'), { target: { value: '07:30' } });
             await act(async () => { fireEvent.click(button('Salva sonno')); });
-            expect(showAlert).toHaveBeenCalledExactlyOnceWith('Il salvataggio online non è confermato. Quello che hai scritto resta in una bozza su questo dispositivo: riprova.');
+            expect(showAlert).toHaveBeenCalledExactlyOnceWith('Il salvataggio online non è confermato. Quello che hai scritto resta su questo dispositivo: riprova.');
             expect(screen.getByLabelText<HTMLInputElement>('Ore di sonno totali').value).toBe('07:30');
         });
 
@@ -163,19 +162,19 @@ describe('Kinde candidate sleep UI', () => {
             expect(screen.getByRole('alert').textContent).toContain('L’ultima modifica non è stata salvata');
             expect(screen.queryByRole('button', { name: 'Salva sonno' })).toBeNull();
             expect(realm.saveSleepDraft).not.toHaveBeenCalled();
+            fireEvent.click(button('Chiudi'));
+            expect(draft.close).toHaveBeenCalledOnce();
+            expect(draft.discard).not.toHaveBeenCalled();
         });
 
-        it('deletes the draft only after confirmation in the same session', async () => {
-            const { draft, invalidate } = await opened();
-            vi.mocked(showConfirm).mockResolvedValueOnce(false);
-            await act(async () => { fireEvent.click(button('Elimina bozza')); });
-            expect(draft.discard).not.toHaveBeenCalled();
+        it('leaves the form even when the device refuses to drop the input', async () => {
+            const { draft } = await opened();
             vi.mocked(draft.discard).mockImplementationOnce(() => { throw new Error('storage'); });
-            await act(async () => { fireEvent.click(button('Elimina bozza')); });
-            expect(showAlert).toHaveBeenCalledExactlyOnceWith('La bozza non è stata eliminata: è ancora su questo dispositivo. Riprova.');
-            vi.mocked(showConfirm).mockImplementationOnce(async () => { invalidate(); return true; });
-            await act(async () => { fireEvent.click(button('Elimina bozza')); });
-            expect(draft.discard).toHaveBeenCalledOnce();
+            await act(async () => { fireEvent.click(button('Annulla')); });
+            expect(showConfirm).not.toHaveBeenCalled();
+            expect(showAlert).toHaveBeenCalledExactlyOnceWith('L’annullamento non è riuscito: quello che hai scritto è ancora su questo dispositivo. Riprova.');
+            expect(draft.close).toHaveBeenCalledOnce();
+            expect(button('Inserisci sonno')).toBeDefined();
         });
 
         it('explains a draft that cannot be opened and closes one that opens too late', async () => {

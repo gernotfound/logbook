@@ -212,6 +212,38 @@ describe('candidate-only measurement editor, authenticated encrypted device draf
         } finally { fixture.close(); }
     });
 
+    it('saves a typed body fat without an estimate source, and an estimate replaces it', async () => {
+        const fixture = await createCloudKeyHttpFixture([uid]);
+        try {
+            await fixture.consent(uid);
+            const client = browser(fixture);
+            const realm = await openKindeOnlineFitnessRealm({ ...client, expected });
+            await realm.submit({ type: 'profile.patch', patch: { height: '177', gender: 'M' } });
+            const typed = await realm.openMeasurementDraft(DATE);
+            typed.write({ ...typed.initial.values, weight: '79', bf: '18,4' });
+            await realm.saveMeasurementDraft(typed);
+            const saved = realm.snapshot()?.data.nutrition?.[DATE];
+            expect(saved).toMatchObject({ weight: 79, bf: 18.4 });
+            expect(saved?.bfProvenance).toBeUndefined();
+
+            const estimated = await realm.openMeasurementDraft(DATE);
+            expect(estimated.initial.values).toMatchObject({ bf: '18.4', calculateBf: false });
+            estimated.write({ ...estimated.initial.values, waist: '92', neck: '38', calculateBf: true });
+            await realm.saveMeasurementDraft(estimated);
+            expect(realm.snapshot()?.data.nutrition?.[DATE]?.bfProvenance).toMatchObject({ method: 'us_navy' });
+
+            // The estimate is not offered back as a typed value.
+            const manual = await realm.openMeasurementDraft(DATE);
+            expect(manual.initial.values).toMatchObject({ bf: '', calculateBf: true });
+            manual.write({ ...manual.initial.values, bf: '17', calculateBf: false });
+            await realm.saveMeasurementDraft(manual);
+            const last = (await realm.refresh()).data.nutrition?.[DATE];
+            expect(last?.bf).toBe(17);
+            expect(last?.bfProvenance).toBeUndefined();
+            realm.close();
+        } finally { fixture.close(); }
+    });
+
     it('saves a measurement beside a profile change made by another view', async () => {
         const fixture = await createCloudKeyHttpFixture([uid]);
         try {

@@ -2,7 +2,11 @@ import { Save, UserRound } from 'lucide-react';
 import { HEIGHT_CM } from '../../lib/nutrition/measurementInput';
 import type { useProfileEditor } from '../../hooks/profile/useProfileEditor';
 
-const DataBiometry = ({ editor }: { editor: Omit<ReturnType<typeof useProfileEditor>, 'hasDeviceDraft'> }) => {
+const DataBiometry = ({ editor, onCancel }: {
+    editor: Omit<ReturnType<typeof useProfileEditor>, 'hasDeviceDraft'>;
+    /** Present while there are changes that can still be dropped. */
+    onCancel?: () => void;
+}) => {
     const {
         dob, setDob,
         height, setHeight,
@@ -65,9 +69,13 @@ const DataBiometry = ({ editor }: { editor: Omit<ReturnType<typeof useProfileEdi
                     </label>
                 </div>
 
-                <button type="button" className="btn btn-primary data-full-action" onClick={handleSaveProfile}>
-                    <Save size={16} aria-hidden="true" /> Salva profilo biometrico
-                </button>
+                {onCancel && <p role="status" className="data-unsaved-note">Modifiche non ancora salvate.</p>}
+                <div className="data-action-row">
+                    {onCancel && <button type="button" className="btn" onClick={onCancel}>Annulla</button>}
+                    <button type="button" className="btn btn-primary" onClick={handleSaveProfile}>
+                        <Save size={16} aria-hidden="true" /> Salva profilo biometrico
+                    </button>
+                </div>
             </section>
         </div>
     );

@@ -132,7 +132,9 @@ la base della bozza è cambiata. Una sessione eliminata può essere seguita
 da una nuova sessione con un nuovo ID e solo dopo un nuovo input.
 Il commit ricontrolla la sessione e la bozza osservate.
 
-**MUST (annullamento in UI):** la vista Misurazioni può uscire dalla modifica e navigare allo Storico solo quando `draft.clear()` conferma la pulizia della copia device; un errore o un esito `false` conservano il form e la bozza persistente, senza segnalare falsamente l'annullamento.
+**MUST (PO 28/12/2026, pagina Dati dell’account):** misurazioni, sonno, passi, cardio e biometria non parlano di «bozze». C’è un solo «Annulla», senza conferma, che elimina la copia del dispositivo e chiude il modulo; nella biometria ripristina i dati salvati. La copia cifrata resta una protezione silenziosa contro chiusura dell’app, aggiornamento e rete assente: se ne trova una, la pagina dice che l’inserimento è rimasto a metà e offre «Riprendi». Se il dispositivo rifiuta una scrittura, «Chiudi» conserva la copia precedente. Se l’eliminazione fallisce o la sessione è cambiata, il modulo si chiude e la copia resta (`leaveAccountEditor.ts`).
+
+**MUST (annullamento in UI):** la vista Misurazioni dell'ospite può uscire dalla modifica e navigare allo Storico solo quando `draft.clear()` conferma la pulizia della copia device; un errore o un esito `false` conservano il form e la bozza persistente, senza segnalare falsamente l'annullamento.
 
 ### Sessione di allenamento dell’account, anche senza rete
 

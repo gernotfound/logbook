@@ -7,7 +7,8 @@ import type { ActivitySteps } from '../../lib/activity';
 import type { KindeStepsDraft } from '../../lib/auth/kindeCandidateStepsDraft';
 import { useDialogStore } from '../../store/useDialogStore';
 import type { ActivityEditorAccess } from './KindeCandidateActivity';
-import { DRAFT_NOT_ONLINE, DRAFT_NOT_DELETED } from '../../lib/userMessage';
+import { leaveAccountEditor } from './leaveAccountEditor';
+import { DRAFT_NOT_ONLINE, INPUT_NOT_STORED } from '../../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type Editor = { draft: KindeStepsDraft; isCurrent: () => boolean };
@@ -55,23 +56,12 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
         try { editor.draft.write(value); setSteps(value); }
         catch { setBlocked(true); }
     };
-    const close = () => {
+    const leave = () => {
         if (busy.current || !editor) return;
-        editor.draft.close();
+        leaveAccountEditor(editor, blocked);
         setEditor(null);
         access.release();
     };
-    const discard = () => run(async () => {
-        if (!editor?.isCurrent()) return;
-        try {
-            if (!(await showConfirm('Eliminare la bozza dei passi da questo dispositivo?')) || !editor.isCurrent()) return;
-            editor.draft.discard();
-            setEditor(null);
-            access.release();
-        } catch {
-            if (editor.isCurrent()) await showAlert(DRAFT_NOT_DELETED);
-        }
-    });
     const save = (event: FormEvent) => {
         event.preventDefault();
         void run(async () => {
@@ -108,18 +98,16 @@ export function KindeCandidateSteps({ realm, date, access, saved }: {
         <ActivityStepsSection savedSteps={saved.steps} label="Passi account">
             {saved.steps === undefined && <p className="text-muted">Nessun dato per questo giorno.</p>}
             {editor ? (
-                <form onSubmit={save} aria-label="Bozza passi account" aria-busy={working}>
+                <form onSubmit={save} aria-label="Modulo passi account" aria-busy={working}>
                     <div className="activity-steps-form">
                         <label htmlFor={id + '-steps'}>Numero di passi</label>
                         <input id={id + '-steps'} type="number" inputMode="numeric" min="0" step="1"
                             placeholder="Es. 9842" required value={steps} disabled={working || blocked} onChange={event => edit(event.target.value)} />
                         <button type="submit" className="btn btn-primary activity-action" disabled={working || blocked}><Save size={18} aria-hidden="true" /> Salva passi</button>
                     </div>
-                    {blocked && <p role="alert">L’ultima modifica non è stata salvata. È rimasta la bozza di prima: chiudi e riapri il giorno per riprovare.</p>}
+                    {blocked && <p role="alert">{INPUT_NOT_STORED}</p>}
                     <div className="data-action-row">
-                        <button type="button" className="btn" disabled={working} onClick={close}>Chiudi e conserva bozza</button>
-                        <button type="button" className="btn btn-danger" disabled={working}
-                            onClick={() => { void discard(); }}>Elimina bozza</button>
+                        <button type="button" className="btn" disabled={working} onClick={leave}>{blocked ? 'Chiudi' : 'Annulla'}</button>
                     </div>
                 </form>
             ) : (

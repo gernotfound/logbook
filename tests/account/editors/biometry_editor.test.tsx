@@ -23,7 +23,7 @@ describe('account biometric profile', () => {
     it('stores each change on the device and saves the draft once', async () => {
         const { draft, saveProfileDraft } = await setup();
         expect(height().value).toBe('180');
-        expect(screen.queryByText(/Non ancora salvato online/)).toBeNull();
+        expect(screen.queryByText(/Modifiche non ancora salvate/)).toBeNull();
         await save();
         expect(saveProfileDraft).not.toHaveBeenCalled();
 
@@ -31,7 +31,7 @@ describe('account biometric profile', () => {
         fireEvent.change(screen.getByLabelText('Sesso'), { target: { value: 'F' } });
         fireEvent.change(screen.getByLabelText('Data di nascita'), { target: { value: '1991-06-02' } });
         expect(draft.write.mock.calls).toEqual([['height', '181'], ['gender', 'F'], ['dob', '1991-06-02']]);
-        expect(screen.getByText(/Non ancora salvato online/)).toBeDefined();
+        expect(screen.getByText(/Modifiche non ancora salvate/)).toBeDefined();
         await save();
         expect(saveProfileDraft).toHaveBeenCalledExactlyOnceWith(draft);
     });
@@ -65,16 +65,15 @@ describe('account biometric profile', () => {
         expect(saveProfileDraft).not.toHaveBeenCalled();
     });
 
-    it('goes back to the saved profile only after confirming the discard', async () => {
+    it('goes back to the saved profile with «Annulla», offered only while there are changes', async () => {
         const { draft, openProfileDraft } = await setup({ height: { value: '175' } });
-        const discard = () => act(async () => { fireEvent.click(button('Elimina bozza locale')); });
-        dialog.confirm.mockResolvedValueOnce(false);
-        await discard();
-        expect(draft.discard).not.toHaveBeenCalled();
-        await discard();
+        expect(document.body.textContent).not.toMatch(/bozza/i);
+        await act(async () => { fireEvent.click(button('Annulla')); });
+        expect(dialog.confirm).not.toHaveBeenCalled();
         expect(draft.discard).toHaveBeenCalledOnce();
         expect(openProfileDraft).toHaveBeenCalledTimes(2);
         expect(height().value).toBe('180');
+        expect(screen.queryByRole('button', { name: 'Annulla' })).toBeNull();
     });
 
     it('does not discard a draft that is being saved or belongs to an ended session', async () => {
@@ -82,11 +81,11 @@ describe('account biometric profile', () => {
         const saving = deferred<unknown>();
         saveProfileDraft.mockReturnValueOnce(saving.promise);
         await save();
-        await act(async () => { fireEvent.click(button('Elimina bozza locale')); });
-        expect(dialog.confirm).not.toHaveBeenCalled();
-        await act(async () => { saving.resolve(confirmed); });
-        dialog.confirm.mockImplementationOnce(async () => { endSession(); return true; });
-        await act(async () => { fireEvent.click(button('Elimina bozza locale')); });
+        await act(async () => { fireEvent.click(button('Annulla')); });
+        expect(draft.discard).not.toHaveBeenCalled();
+        await act(async () => { saving.resolve({ ...confirmed, draftCleared: false }); });
+        endSession();
+        await act(async () => { fireEvent.click(button('Annulla')); });
         expect(draft.discard).not.toHaveBeenCalled();
     });
 
@@ -129,8 +128,8 @@ describe('account biometric profile', () => {
     it('explains a draft that cannot be discarded', async () => {
         const { draft, openProfileDraft } = await setup({ height: { value: '175' } });
         draft.discard.mockImplementationOnce(() => { throw new Error('locked'); });
-        await act(async () => { fireEvent.click(button('Elimina bozza locale')); });
-        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('La bozza non è stata eliminata: è ancora su questo dispositivo. Riprova.');
+        await act(async () => { fireEvent.click(button('Annulla')); });
+        expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('L’annullamento non è riuscito: quello che hai scritto è ancora su questo dispositivo. Riprova.');
         expect(height().value).toBe('175');
         expect(openProfileDraft).toHaveBeenCalledOnce();
     });

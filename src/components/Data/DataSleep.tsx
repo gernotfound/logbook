@@ -17,6 +17,8 @@ interface DataSleepProps {
     selectedDate?: string;
     setSelectedDate?: (d: string) => void;
     todayDateStr?: string;
+    /** The form was opened on request and can always be left without saving. */
+    cancellable?: boolean;
 }
 
 interface SleepFieldProps {
@@ -50,7 +52,7 @@ function SleepField({ id, label, value, onChange }: SleepFieldProps) {
     );
 }
 
-const DataSleep: React.FC<DataSleepProps> = ({ sleepHook, selectedDate, setSelectedDate, todayDateStr }) => {
+const DataSleep: React.FC<DataSleepProps> = ({ sleepHook, selectedDate, setSelectedDate, todayDateStr, cancellable = false }) => {
     const today = todayDateStr || getLocalDateString();
     const isEditing = Boolean(sleepHook.editingDate);
     const activeDateStr = selectedDate || sleepHook.editingDate || today;
@@ -125,7 +127,7 @@ const DataSleep: React.FC<DataSleepProps> = ({ sleepHook, selectedDate, setSelec
                 </details>
 
                 <div className="data-action-row">
-                    {isEditing && (
+                    {(isEditing || cancellable) && (
                         <button type="button" className="btn" onClick={() => { sleepHook.cancelEdit(); }}>
                             Annulla
                         </button>

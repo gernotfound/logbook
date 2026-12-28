@@ -124,7 +124,7 @@ export function summarizeHomeNutrition(
         kcalTarget,
         bf: bfValue === null ? '--' : bfValue.toFixed(1),
         bfSource: bfValue === null ? null
-            : bfDay?.bfProvenance?.method === 'us_navy' ? 'US Navy' : 'Origine non disponibile',
+            : bfDay?.bfProvenance?.method === 'us_navy' ? 'US Navy' : 'Inserita a mano',
         userWeight,
     };
 }

@@ -4,7 +4,6 @@ import type { KindeProfileDraft } from '../../lib/auth/kindeCandidateProfileDraf
 import { useDialogStore } from '../../store/useDialogStore';
 import { KindeOnlineEditor } from '../UI/KindeOnlineEditor';
 import DataBiometry from './DataBiometry';
-import { DRAFT_ONLY_HERE } from '../../lib/userMessage';
 
 type Realm = ReturnType<typeof useKindeCandidateFitnessLifecycle>;
 type Snapshot = Extract<Realm['state'], { phase: 'ready' }>['snapshot'];
@@ -12,20 +11,14 @@ type DraftSave = Awaited<ReturnType<Realm['saveProfileDraft']>>;
 
 function PersistedBiometry({ realm, snapshot, draft, save, discard }: {
     realm: Realm; snapshot: Snapshot; draft: KindeProfileDraft;
-    save: () => Promise<DraftSave>; discard: () => void;
+    save: () => Promise<DraftSave>; discard: (ask?: boolean) => void;
 }) {
     const showAlert = useDialogStore(state => state.showAlert);
     const editor = useProfileEditor({
         owner: snapshot.owner, profile: snapshot.data.profile, capture: realm.captureEditWitness,
         deviceDraft: draft, dispatch: async () => { await save(); },
     }, showAlert);
-    return <>
-        <DataBiometry editor={editor} />
-        {editor.hasDeviceDraft && <>
-            <p role="status">{DRAFT_ONLY_HERE}</p>
-            <button type="button" className="btn btn-danger" onClick={discard}>Elimina bozza locale</button>
-        </>}
-    </>;
+    return <DataBiometry editor={editor} onCancel={editor.hasDeviceDraft ? () => discard(false) : undefined} />;
 }
 
 /** The verified realm owns both the visible profile and its writer. */

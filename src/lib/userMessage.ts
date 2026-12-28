@@ -37,9 +37,12 @@ export const TIMER_UNAVAILABLE = 'Il timer non è disponibile su questo disposit
 
 /** Account drafts: written on the device, not yet proven online. */
 export const DRAFT_ONLY_HERE = 'Non ancora salvato online. La bozza è solo su questo dispositivo.';
-export const DRAFT_NOT_ONLINE = 'Il salvataggio online non è confermato. Quello che hai scritto resta in una bozza su questo dispositivo: riprova.';
+export const DRAFT_NOT_ONLINE = 'Il salvataggio online non è confermato. Quello che hai scritto resta su questo dispositivo: riprova.';
 export const DRAFT_NOT_DELETED = 'La bozza non è stata eliminata: è ancora su questo dispositivo. Riprova.';
-export const DRAFT_CHANGE_FAILED = 'L’ultima modifica non è stata salvata. È rimasta la bozza di prima: riprova.';
+export const DRAFT_CHANGE_FAILED = 'L’ultima modifica non è stata salvata. Restano i valori di prima: riprova.';
+/** The same record seen by the person: something typed, left open and not saved. */
+export const INPUT_NOT_STORED = 'L’ultima modifica non è stata salvata. Chiudi e riapri: ritrovi i valori scritti prima.';
+export const INPUT_NOT_CANCELLED = 'L’annullamento non è riuscito: quello che hai scritto è ancora su questo dispositivo. Riprova.';
 
 /** Neutral for screens shared by guest and account: a lost answer may still be a success. */
 export const saveUnconfirmed = (what: string): string =>

@@ -69,7 +69,7 @@ test('the real P4 biometric editor keeps an encrypted draft through reload and c
         const dob = first.getByLabel('Data di nascita');
         await height.fill('184');
         await dob.fill('2000-01-01');
-        await expect(first.getByText(/La bozza è solo su questo dispositivo/)).toBeVisible();
+        await expect(first.getByText('Modifiche non ancora salvate.')).toBeVisible();
         const rawDraft = () => sealedSlotValues(first, ':sealed:draft_profile');
         const sealed = await rawDraft();
         expect(sealed).toHaveLength(1);
@@ -720,11 +720,22 @@ test('a saved measurement shows at once on its day and a reload stays on the ope
         await openKindeAccountArchive(first, 'data', 'Misurazioni');
         const measurements = first.getByRole('region', { name: 'Misurazioni corporee account' });
         const today = await measurements.getByLabel('Data della misurazione').inputValue();
+        const open = measurements.getByRole('button', { name: 'Inserisci misurazione' });
+        await open.click();
+        await measurements.getByLabel(/^Peso/).fill('79');
+        await expect(measurements.getByText(/bozza/i)).toHaveCount(0);
+        await measurements.getByRole('button', { name: 'Annulla', exact: true }).click();
+        await expect(open).toBeVisible();
+        expect(await sealedSlotValues(first, ':sealed:draft_measurement')).toEqual([]);
+        expect(receipts()).toBe(0);
         const save = async (weight: string) => {
-            await measurements.getByRole('button', { name: 'Inserisci misurazione' }).click();
+            await open.click();
+            await expect(measurements.getByLabel(/^Peso/)).toHaveValue('');
             await measurements.getByLabel(/^Peso/).fill(weight);
+            await measurements.getByLabel(/^Percentuale di massa grassa/).fill('18.4');
             await measurements.getByRole('button', { name: 'Salva misurazione' }).click();
             await expect(measurements.getByText(weight.replace('.', ',') + ' kg', { exact: true })).toBeVisible();
+            await expect(measurements.getByText('BF · inserita a mano')).toBeVisible();
             await expect(measurements.getByRole('button', { name: 'Modifica', exact: true })).toBeVisible();
             await expect(measurements.getByText(/bozza|riprendi/i)).toHaveCount(0);
         };

@@ -80,7 +80,7 @@ describe('Home health metrics selectors', () => {
         const latest = selectLatestHomeMeasurements({ '2026-10-09': day('2026-10-09', undefined, '18,5') });
         const today = { ...day('2026-10-10', '80', '17'), kcal: 2100, carbs: 250, pro: 150, fat: 60, bfProvenance: undefined };
         expect(summarizeHomeNutrition(today, undefined, latest)).toEqual({
-            kcalEaten: 2100, carbs: 250, pro: 150, fat: 60, kcalTarget: 0, userWeight: 80, bf: '17.0', bfSource: 'Origine non disponibile',
+            kcalEaten: 2100, carbs: 250, pro: 150, fat: 60, kcalTarget: 0, userWeight: 80, bf: '17.0', bfSource: 'Inserita a mano',
         });
         expect(summarizeHomeNutrition(undefined, { weight: 72 }, selectLatestHomeMeasurements({}))).toEqual({
             kcalEaten: 0, carbs: 0, pro: 0, fat: 0, kcalTarget: 0, userWeight: 72, bf: '--', bfSource: null,
