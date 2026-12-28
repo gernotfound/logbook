@@ -46,7 +46,7 @@ describe('Kinde candidate guest import progress gate', () => {
         vi.mocked(runKindeOnlineGuestImport).mockResolvedValueOnce({ kind: 'receipt-recovery-required' })
             .mockResolvedValueOnce({ kind: 'account-import-finalized-guest-preserved', documentCount: 2 });
         mount();
-        expect(await screen.findByText(/È necessaria una riconciliazione/)).toBeTruthy();
+        expect(await screen.findByText(/Non sappiamo ancora se i dati sono arrivati nell’account/)).toBeTruthy();
         expect(screen.queryByText('Editor fitness account')).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Riprendi il trasferimento' }));
         expect(await screen.findByText('Editor fitness account')).toBeTruthy();
@@ -69,7 +69,7 @@ describe('Kinde candidate guest import progress gate', () => {
         const reload = vi.fn();
         mount(undefined, reload);
         expect(screen.queryByRole('button', { name: 'Riapri il diario senza account (sola lettura)' })).toBeNull();
-        expect(await screen.findByText(/È necessaria una riconciliazione/)).toBeTruthy();
+        expect(await screen.findByText(/Non sappiamo ancora se i dati sono arrivati nell’account/)).toBeTruthy();
         fireEvent.click(await screen.findByRole('button', { name: 'Riapri il diario senza account (sola lettura)' }));
         expect(await screen.findByText('Ricarica la pagina per rileggere il diario. Per ora non potrai modificarlo.')).toBeTruthy();
         expect(reload).toHaveBeenCalledOnce();

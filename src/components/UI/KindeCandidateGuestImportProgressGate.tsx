@@ -326,8 +326,9 @@ export function KindeCandidateGuestImportProgressGate({
             {failed && <p role="alert">Il trasferimento non è confermato. Il diario è ancora su
                 questo dispositivo: riprova.</p>}
             {reconciliationRequired && (
-                <p role="alert">È necessaria una riconciliazione o una verifica ulteriore.
-                    Nessuna conclusione o pulizia dei dati è autorizzata.</p>
+                <p role="alert">Non sappiamo ancora se i dati sono arrivati nell’account. Controlla la
+                    connessione e premi «Riprendi il trasferimento». Finché non è completato non
+                    uscire dall’account e non cancellare i dati del browser.</p>
             )}
             {canInspectOnlineGuest && (
                 <button type="button" className="btn" disabled={busy} onClick={() => run('guest-recovery')}>

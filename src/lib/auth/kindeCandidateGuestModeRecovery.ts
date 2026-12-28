@@ -9,7 +9,6 @@ import type { GuestKindeHandoffRecord } from '../sync/guestKindeHandoffRecord';
 import { userOwner } from '../sync/owner';
 import { readLocal } from '../sync/localArchiveBootstrap';
 import { SEALED_LOCAL_PREFIX } from '../sync/secureArchiveCipher';
-import { createAndMigrateVault } from '../sync/secureArchiveMigration';
 import { lockVault, readVaultControl, unlockVaultForOwner } from '../sync/secureArchiveSession';
 import {
     activateGuestSession, captureSession, GUEST_REVOCATION_KEY,
@@ -131,7 +130,7 @@ async function reopenGuestView(
         // data; no new generation is created. If verification fails here,
         // restore the previous mode without touching either ciphertext.
         writeBrowserValue('logbook_is_guest', 'true');
-        let grant: Awaited<ReturnType<typeof createAndMigrateVault>> | null = null;
+        let grant: Awaited<ReturnType<typeof unlockVaultForOwner>> | null = null;
         try {
             // Session capture reads browser storage and can fail after the
             // mode write. It must be covered by the same rollback boundary.
@@ -143,8 +142,9 @@ async function reopenGuestView(
                 && isGuestKindeTransferHealthConsentClear()
                 && equal(readKindeGuestTransferIntentForModeRecovery(), intent);
             if (!current()) throw new Error('Generazione ospite non più attiva.');
-            grant = divergent ? await unlockVaultForOwner('guest', current)
-                : await createAndMigrateVault('guest', current);
+            // The guest vault already exists. Provisioning would request the
+            // guest lifecycle lock held here and wait for itself forever.
+            grant = await unlockVaultForOwner('guest', current);
             if (!current() || !grant.isCurrent()) {
                 throw new Error('Chiave ospite non più attiva.');
             }

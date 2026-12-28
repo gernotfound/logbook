@@ -7,7 +7,7 @@ export async function confirmKindeSignOut(uid: string, stillCurrent: () => boole
     if (!stillCurrent()) return null;
     const { showConfirm } = useDialogStore.getState();
     if (transferring) {
-        return await showConfirm('Il trasferimento del diario nell’account non è ancora finito. Se esci, il diario resta su questo dispositivo e il trasferimento si potrà completare quando accedi di nuovo.\n\nVuoi uscire?') ? 'keep' : null;
+        return await showConfirm('Il trasferimento del diario nell’account non risulta finito. Se esci ora potresti non riuscire più a completarlo, e il diario di questo dispositivo si potrebbe solo rileggere. Uscendo non viene eliminato nulla.\n\nVuoi uscire?') ? 'keep' : null;
     }
     if (!workout && !unsaved) return 'remove';
     const lost = workout && unsaved ? 'un allenamento e altre modifiche non ancora salvati'
