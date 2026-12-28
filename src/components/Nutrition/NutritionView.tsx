@@ -30,9 +30,8 @@ const NutritionView = ({ subTab = 'meals', setSubTab }: NutritionViewProps) => {
     const setSelectedDate = (date: string) => setChosenDate(date === today ? null : date);
     const [historyVisibleCount, setHistoryVisibleCount] = useState(NUTRITION_HISTORY_PAGE_SIZE);
     const mealsHook = useNutritionMeals(selectedDate);
-    const handleEditFoodFromArchive = (food: Food) => {
-        mealsHook.startEditCustomFood(food);
-        if (setSubTab) {
+    const handleEditFoodFromArchive = async (food: Food) => {
+        if (await mealsHook.startEditCustomFood(food) && setSubTab) {
             setSubTab('meals');
         }
     };
@@ -86,7 +85,7 @@ const NutritionView = ({ subTab = 'meals', setSubTab }: NutritionViewProps) => {
 
             {activeSubTab === 'archive' && (
                 <div id="nutrition-panel-archive" role="tabpanel" aria-labelledby="nutrition-tab-archive" className="nutrition-sub-view active">
-                    <Suspense fallback={SUBTAB_LOADING}><NutritionFoodArchive onEditFood={handleEditFoodFromArchive} /></Suspense>
+                    <Suspense fallback={SUBTAB_LOADING}><NutritionFoodArchive onEditFood={food => { void handleEditFoodFromArchive(food); }} /></Suspense>
                 </div>
             )}
 

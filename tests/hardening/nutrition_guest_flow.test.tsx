@@ -3,7 +3,7 @@ import { get } from 'idb-keyval';
 import { act, renderHook } from '@testing-library/react';
 import { UserDataSchema } from '../../src/lib/schema';
 import { calculateLoggedMealTotals } from '../../src/lib/nutrition/calculateLoggedMealTotals';
-import { captureSession } from '../../src/lib/sync/session';
+import { captureSession, invalidateSession } from '../../src/lib/sync/session';
 import { initializeLocal, readLocal } from '../../src/lib/sync/localRepository';
 import { prepareUnlockedTestArchive } from '../secureVaultFixture';
 import { lockAllVaults } from '../../src/lib/sync/secureArchiveSession';
@@ -105,6 +105,8 @@ describe('M5 nutrition guest flow through useNutritionMeals', () => {
         expect(edited.find(meal => meal.id === 'meal-a')?.quantity).toBe(100);
         expect(edited.find(meal => meal.id === 'meal-b')?.quantity).toBe(50);
         vi.mocked(useDialogStore.getState().showConfirm).mockResolvedValueOnce(false);
+        await act(async () => { expect(await result.current.removeFood('meal-b')).toBe(false); });
+        vi.mocked(useDialogStore.getState().showConfirm).mockImplementationOnce(async () => { invalidateSession(); return true; });
         await act(async () => { expect(await result.current.removeFood('meal-b')).toBe(false); });
         expect(useAppStore.getState().userData?.nutrition?.[DATE]?.meals).toHaveLength(2);
         await runMutation(() => result.current.removeFood('meal-b'));
@@ -283,6 +285,22 @@ describe('M5 nutrition guest flow through useNutritionMeals', () => {
         }
     });
 
+    it('asks before another food replaces the one being written', async () => {
+        const { result } = renderHook(() => useNutritionMeals(DATE));
+        const chicken = useAppStore.getState().userData!.customFoods!.find(food => food.id === 'food-chicken')!;
+        const confirm = vi.mocked(useDialogStore.getState().showConfirm);
+        confirm.mockClear();
+        await act(async () => { await result.current.startEditCustomFood(chicken); });
+        expect(confirm).not.toHaveBeenCalled();
+        act(() => result.current.setCfData({ ...result.current.cfData, name: 'Scritto a metà' }));
+        const other = { ...chicken, id: 'food-other', name: 'Altro' };
+        confirm.mockResolvedValueOnce(false);
+        await act(async () => { expect(await result.current.startEditCustomFood(other)).toBe(false); });
+        expect(result.current.cfData.name).toBe('Scritto a metà');
+        await act(async () => { expect(await result.current.startEditCustomFood(other)).toBe(true); });
+        expect(result.current.cfData.name).toBe('Altro');
+    });
+
     it('keeps the custom-food edit draft after both validation and durable dispatch failure', async () => {
         const originalDispatch = useAppStore.getState().dispatchDomainOperation;
         const dispatch = vi.fn().mockResolvedValueOnce({
@@ -292,7 +310,7 @@ describe('M5 nutrition guest flow through useNutritionMeals', () => {
         try {
             const { result } = renderHook(() => useNutritionMeals(DATE));
             act(() => {
-                result.current.startEditCustomFood(useAppStore.getState().userData!.customFoods!.find(food => food.id === 'food-chicken')!);
+                void result.current.startEditCustomFood(useAppStore.getState().userData!.customFoods!.find(food => food.id === 'food-chicken')!);
                 result.current.setCfData({
                     name: 'Petto di pollo modificato', brand: 'Fixture', unit: 'g', pieceWeight: '',
                     kcal: '107', carbs: '10', pro: '10', fat: '3',

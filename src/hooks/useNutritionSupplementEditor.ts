@@ -41,7 +41,11 @@ export function useNutritionSupplementEditor({
         return grouped;
     }, [intakes]);
 
-    const openForm = (supplement?: Supplement) => {
+    const losesInput = () => showForm && supplementFormChanged(form, library.find(item => item.id === editingId));
+    const openForm = async (supplement?: Supplement) => {
+        // Opening another supplement replaces what is being written.
+        const session = capture();
+        if (losesInput() && (!(await confirmLeaving()) || !session?.isCurrent())) return;
         setEditingId(supplement?.id ?? null);
         setForm(supplementFormFrom(supplement));
         setShowForm(true);
@@ -51,7 +55,7 @@ export function useNutritionSupplementEditor({
         setEditingId(null);
     };
     const cancelForm = async () => {
-        if (supplementFormChanged(form, library.find(item => item.id === editingId)) && !(await confirmLeaving())) return;
+        if (losesInput() && !(await confirmLeaving())) return;
         closeForm();
     };
     const save = async () => {

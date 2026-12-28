@@ -93,7 +93,7 @@ La scala tipografica ha come fonte `public/appearance.css`. Il carattere è quel
 Decisione PO 28/12/2026, per ospite e account.
 
 - **MUST:** ogni comando che toglie qualcosa già inserito chiede conferma prima di agire: anche una X accanto a un'etichetta e una voce tolta da un modulo ancora aperto. La domanda nomina ciò che si toglie; il rifiuto non cambia nulla.
-- **MUST:** «Annulla», «Chiudi» e la X di un modulo chiedono «Vuoi uscire senza salvare?» solo se si perde qualcosa di scritto, compreso ciò che era rimasto a metà. Un modulo intatto si chiude subito.
+- **MUST:** «Annulla», «Chiudi» e la X di un modulo chiedono «Vuoi uscire senza salvare?» solo se si perde qualcosa di scritto, compreso ciò che era rimasto a metà. Un modulo intatto si chiude subito; lo storico allenamenti chiede sempre. Vale anche quando aprire un'altra voce sostituisce il modulo in uso.
 - **MUST:** usare `showConfirm` e gli aiuti in `src/hooks/useConfirmedClose.ts`; dopo la risposta ricontrollare sessione e valore corrente prima di scrivere.
 - **Senza conferma**, perché non si perde nulla: svuotare una ricerca o un singolo campo, togliere un filtro, eliminare una serie vuota, togliere la selezione dalla mappa o dall'elenco dei muscoli di un modulo non salvato, azzerare un cronometro. La mappa dei dolori invece salva: chiede conferma.
 

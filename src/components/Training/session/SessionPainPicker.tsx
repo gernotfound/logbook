@@ -1,4 +1,4 @@
-import { useCallback, useContext, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, X, Check, Plus, ChevronUp, ChevronDown } from 'lucide-react';
 import MuscleModel from '../MuscleModel';
 import { searchMuscles } from '../../../lib/calc/workoutMuscleSearch';
@@ -25,6 +25,13 @@ export function SessionPainPicker({ pains, onTogglePain, onSetPains }: SessionPa
 
     const activePainsSet = useMemo(() => new Set(pains), [pains]);
 
+    // Another tab may change the pains, or the whole workout, while the question is open.
+    const latestPains = useRef<string[] | null>(null);
+    useEffect(() => {
+        latestPains.current = pains;
+        return () => { latestPains.current = null; };
+    }, [pains]);
+
     const painColors = useMemo(() => getPainMuscleColors(pains), [pains]);
 
     const captureEdit = useContext(DurableWorkoutEditScope) ?? captureCurrentSessionCheck;
@@ -34,12 +41,14 @@ export function SessionPainPicker({ pains, onTogglePain, onSetPains }: SessionPa
         if (activePainsSet.has(muscleId)) {
             const isCurrent = captureEdit();
             if (!isCurrent || !(await confirmPainRemoval(muscleId)) || !isCurrent()) return;
+            // Toggling a pain already gone would add it back.
+            if (!latestPains.current?.includes(muscleId)) return;
         }
         if (onTogglePain) {
             onTogglePain(muscleId);
         } else if (onSetPains) {
             const nextPains = activePainsSet.has(muscleId)
-                ? pains.filter(p => p !== muscleId)
+                ? (latestPains.current ?? pains).filter(p => p !== muscleId)
                 : [...pains, muscleId];
             onSetPains(nextPains);
         }

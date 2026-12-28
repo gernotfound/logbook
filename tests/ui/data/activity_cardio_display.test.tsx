@@ -71,7 +71,7 @@ describe('cardio editor durable mutation barrier', () => {
         expect(props.deleteCardio).not.toHaveBeenCalled();
         await act(async () => { resolve(true); await pending; });
         expect(form.getAttribute('aria-busy')).toBe('false');
-        fireEvent.click(cancel);
+        await act(async () => { fireEvent.click(cancel); });
         expect(props.cancelCardio).toHaveBeenCalledTimes(1);
     });
 

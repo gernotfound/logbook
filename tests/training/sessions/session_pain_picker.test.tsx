@@ -46,6 +46,18 @@ describe('sore muscles after the workout', () => {
         expect(pains()).toEqual(['back_lats']);
     });
 
+    it('never adds back a pain that another tab removed while the question was open', async () => {
+        let answer!: (confirmed: boolean) => void;
+        vi.mocked(useDialogStore.getState().showConfirm).mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+        const onTogglePain = vi.fn();
+        const { rerender } = render(<SessionPainPicker pains={['chest']} onTogglePain={onTogglePain} />);
+        fireEvent.click(screen.getByRole('button', { name: /Dolori muscolari/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Rimuovi dolore Petto' }));
+        rerender(<SessionPainPicker pains={[]} onTogglePain={onTogglePain} />);
+        await act(async () => { answer(true); });
+        expect(onTogglePain).not.toHaveBeenCalled();
+    });
+
     it('says when no muscle matches and clears the search', () => {
         const { search } = open();
         search('xyzxyz');

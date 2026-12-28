@@ -57,15 +57,21 @@ export function useNutritionMealEditor(targetDateStr: string, source: {
 
     const meals: LoggedMealItem[] = todayNutrition.meals || [];
 
-    const startEditCustomFood = (food: Food) => {
+    const losesCustomFood = () => customFoodDraftChanged(cfData,
+        editingFoodId === null ? undefined : customFoods.find(food => food.id === editingFoodId));
+
+    /** Resolves to `false` when the person kept the food already being written. */
+    const startEditCustomFood = async (food: Food) => {
+        const session = capture();
+        if (losesCustomFood() && (!(await confirmLeaving()) || !session?.isCurrent())) return false;
         setEditingFoodId(food.id ?? null);
         setCfData(customFoodDraftFrom(food));
         setShowCustomModal(true);
+        return true;
     };
 
     const cancelCustomFood = async () => {
-        const original = editingFoodId === null ? undefined : customFoods.find(food => food.id === editingFoodId);
-        if (customFoodDraftChanged(cfData, original) && !(await confirmLeaving())) return false;
+        if (losesCustomFood() && !(await confirmLeaving())) return false;
         setShowCustomModal(false);
         setEditingFoodId(null);
         setCfData(emptyCustomFoodDraft());

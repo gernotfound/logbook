@@ -237,7 +237,7 @@ describe('pre-session readiness contract', () => {
                 fireEvent.change(screen.getByPlaceholderText(/Cerca muscolo/), { target: { value: search } });
                 fireEvent.click(screen.getByRole('button', { name: muscle }));
             }
-            fireEvent.click(screen.getByRole('button', { name: /^Rimuovi dolore Deltoide/i }));
+            await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Rimuovi dolore Deltoide/i })); });
 
             expect(useAppStore.getState().localWorkout?.waterLiters).toBeUndefined();
             expect(dispatchDomainOperation).not.toHaveBeenCalled();

@@ -5,7 +5,7 @@ import type { Supplement, SupplementIntake } from '../../../types';
 interface NutritionSupplementIntakesProps {
     intakes: SupplementIntake[];
     supplementsLibrary: Supplement[];
-    onRemoveIntake: (intakeId: string) => void | Promise<void>;
+    onRemoveIntake: (intakeId: string, description: string) => void | Promise<void>;
 }
 
 export function NutritionSupplementIntakes({
@@ -51,7 +51,8 @@ export function NutritionSupplementIntakes({
                         <button
                             type="button"
                             className="btn-icon text-danger"
-                            onClick={() => onRemoveIntake(intake.id)}
+                            onClick={() => onRemoveIntake(intake.id,
+                                `${intake.amount} ${supplement?.unit ?? 'g'} di ${supplement?.name ?? 'integratore eliminato'} delle ${timeStr}`)}
                             aria-label={`Rimuovi assunzione di ${supplement?.name ?? 'integratore eliminato'} delle ${timeStr}`}
                         >
                             <X size={16} aria-hidden="true" />

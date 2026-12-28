@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { mealPortionChanges, mealPortionQuantity, mealPortionValues, type MealPortionInput } from '../../lib/nutrition/mealPortionDraft';
+import { mealPortionChanges, mealPortionEdited, mealPortionQuantity, mealPortionValues, type MealPortionInput } from '../../lib/nutrition/mealPortionDraft';
 import { useConfirmedClose } from '../../hooks/useConfirmedClose';
 import { getLoggedMealPortion } from '../../lib/nutrition/calculateLoggedMealTotals';
 import { Pencil, Trash2, Save, X } from 'lucide-react';
@@ -36,9 +36,7 @@ export default function EditMealItemModal({ item, onClose, onSave, onDelete, dev
     const currentFat = Math.round((Number(item.fat) || 0) * ratio * 10) / 10;
 
     // The X leaves without saving; a confirmed save closes the form by itself.
-    const original = mealPortionValues(item);
-    const close = useConfirmedClose(onClose, () =>
-        String(quantity) !== String(original.quantity) || meal !== original.meal);
+    const close = useConfirmedClose(onClose, () => mealPortionEdited(item, values));
 
     const submit = async (operation: () => Promise<boolean>) => {
         if (submitting.current || deviceDraft?.readOnly) return;

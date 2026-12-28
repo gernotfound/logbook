@@ -71,7 +71,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
         foods: data?.customFoods, capture: realm.captureEditWitness, dispatch,
         onEditFood: food => {
             if (!realm.captureEditWitness()?.isCurrent()) return;
-            editor.startEditCustomFood(food);
+            void editor.startEditCustomFood(food);
             onSelectMeals();
         },
     });
@@ -103,7 +103,7 @@ export function KindeCandidateNutritionMeals({ realm, tab, diaryId, onSelectMeal
                     ...editor, showCustomModal: customFood.visibleIn('meals'), editingFoodId: customFood.editingId,
                     cfData: customFood.values, setCfData: customFood.setValues,
                     setShowCustomModal: show => { if (show) customFood.start('meals'); else void customFood.close(); },
-                    startEditCustomFood: food => customFood.start('meals', food), cancelCustomFood: customFood.close,
+                    cancelCustomFood: customFood.close,
                     saveCustomFood: customFood.save,
                 }} dataOwner={snapshot.owner}
                     capture={realm.captureEditWitness} supplementsLibrary={supplements}

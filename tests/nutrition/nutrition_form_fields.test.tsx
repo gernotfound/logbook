@@ -76,7 +76,7 @@ describe('supplement of the day', () => {
         const { card, onRemoveIntake } = show();
         expect(card.getByText(/^Assunto:/).textContent).toBe('Assunto: 4.5 g / 5 g');
         fireEvent.click(card.getByRole('button', { name: 'Rimuovi assunzione di 1.5 g delle 20:30' }));
-        expect(onRemoveIntake).toHaveBeenCalledExactlyOnceWith('b');
+        expect(onRemoveIntake).toHaveBeenCalledExactlyOnceWith('b', '1.5 g di Creatina delle 20:30');
     });
 
     it('proposes the usual portion and records the typed one', () => {

@@ -114,7 +114,7 @@ describe('supplement intake catalogue lookups', () => {
                 act(() => {
                     removing = target === 'supplement'
                         ? result.current.deleteSupplementFromLibrary('shared')
-                        : result.current.removeIntake('intake-shared');
+                        : result.current.removeIntake('intake-shared', '5 g');
                 });
                 await waitFor(() => expect(dispatch).toHaveBeenCalledOnce());
                 act(() => { invalidateSession(); invalidateSession(); });
