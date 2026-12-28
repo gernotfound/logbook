@@ -95,6 +95,8 @@ dal runner, senza ritentare il callback OAuth consumato.
   alla scadenza, anche se il passo fallisce. Le richieste già in attesa non
   vengono monopolizzate dal job più vecchio; il lease autorizzativo resta
   invariato. Non è un backoff esponenziale né una garanzia contro outage globali.
+  Ogni passo svuota una sola tabella, 4 righe per volta; solo le ricevute dei
+  salvataggi, piccole e una per salvataggio, vanno a gruppi di 64 (`maxRows`).
   Un errore di riconciliazione dopo la prenotazione durevole del retry non
   impedisce il passo sanitario separato, soggetto alle proprie fence. Il tick
   resta fallito se la riconciliazione non è provata; un gate indisponibile o
