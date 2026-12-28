@@ -149,7 +149,7 @@ describe('live workout callback freshness with memoized set rows', () => {
             openSpecialMenuId: null,
             onToggleHistory: vi.fn(), onToggleSetup: vi.fn(),
             onRemoveExercise: vi.fn(), onUpdateSetupNote: vi.fn(),
-            onUpdateSessionNote: vi.fn(), onUpdateTechnicalStandard: vi.fn(),
+            onUpdateSessionNote: vi.fn(),
             onAddSet: vi.fn(), onRemoveSet: originalRemove,
             onUpdateSet: vi.fn(), onAddSpecialSet: vi.fn(),
             onUpdateSpecialSet: vi.fn(), onRemoveSpecialSet: vi.fn(),

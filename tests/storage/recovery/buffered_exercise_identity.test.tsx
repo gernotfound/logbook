@@ -192,7 +192,7 @@ describe('cardio set identity and buffered draft recovery', () => {
     const handlers = {
         onToggleHistory: vi.fn(), onToggleSetup: vi.fn(),
         onRemoveExercise: vi.fn(), onUpdateSessionNote: vi.fn(),
-        onUpdateSetupNote: vi.fn(), onUpdateTechnicalStandard: vi.fn(),
+        onUpdateSetupNote: vi.fn(),
         onUpdateSet, onAddSet: vi.fn(), onRemoveSet: vi.fn(),
         onAddSpecialSet: vi.fn(), onUpdateSpecialSet: vi.fn(),
         onRemoveSpecialSet: vi.fn(), onUpdateSetTarget: vi.fn(),
@@ -256,17 +256,16 @@ describe('cardio set identity and buffered draft recovery', () => {
 
 describe('F-001 — stable exercise instance recovery with shared catalog editor boundaries', () => {
     const workoutId = 'w-duplicate-exercises';
-    const first = { id: 'se-first', exId: 'bench', sessionNote: '', technicalStandard: '',
+    const first = { id: 'se-first', exId: 'bench', sessionNote: '',
         sets: [{ id: 'set-shared', kg: '90', reps: '6' }] };
-    const second = { id: 'se-second', exId: 'bench', sessionNote: '', technicalStandard: '',
+    const second = { id: 'se-second', exId: 'bench', sessionNote: '',
         sets: [{ id: 'set-shared', kg: '85', reps: '7' }] };
     const onUpdateSetupNote = vi.fn();
-    const onUpdateTechnicalStandard = vi.fn();
     const onUpdateSet = vi.fn();
     const handlers = {
         onToggleHistory: vi.fn(), onToggleSetup: vi.fn(),
         onRemoveExercise: vi.fn(), onUpdateSessionNote: vi.fn(),
-        onUpdateSetupNote, onUpdateTechnicalStandard, onUpdateSet,
+        onUpdateSetupNote, onUpdateSet,
         onAddSet: vi.fn(), onRemoveSet: vi.fn(),
         onAddSpecialSet: vi.fn(), onUpdateSpecialSet: vi.fn(),
         onRemoveSpecialSet: vi.fn(), onUpdateSetTarget: vi.fn(),
@@ -310,13 +309,11 @@ describe('F-001 — stable exercise instance recovery with shared catalog editor
         vi.restoreAllMocks();
     });
 
-    it('saves and recovers two different standards and equal set IDs without collision', async () => {
+    it('saves and recovers equal set IDs of two exercises without collision', async () => {
         await prepareUnlockedTestArchive(captureSession().owner);
         const view = render(cards());
         const values = [
-            ['technical-standard-se-first', 'Prima: fermo 2 s'],
-            ['technical-standard-se-second', 'Seconda: fermo 1 s'],
-             ['se-first-kg-set-shared', '91'],
+            ['se-first-kg-set-shared', '91'],
             ['se-second-kg-set-shared', '86'],
         ] as const;
         for (const [id, value] of values) fireEvent.change(input(view.container, id), { target: { value } });

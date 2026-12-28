@@ -101,8 +101,7 @@ export function useWorkoutSession() {
         updateSpecialSet,
         removeSpecialSet,
         updateSetTarget,
-        updateSessionNote,
-        updateTechnicalStandard
+        updateSessionNote
     } = useWorkoutSetMutations({ setLocalWorkout: mutateActiveWorkout, showConfirm });
 
     const { startWorkout, startFreeWorkout, confirmWorkoutStart } = useWorkoutStart({
@@ -162,7 +161,6 @@ export function useWorkoutSession() {
         removeSpecialSet,
         updateSetTarget,
         updateSessionNote,
-        updateTechnicalStandard,
         updateSetupNote
     };
 }

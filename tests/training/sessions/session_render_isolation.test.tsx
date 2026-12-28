@@ -7,7 +7,7 @@ import SessionSetRow from '../../../src/components/Training/session/SessionSetRo
 it('typing in one exercise does not redraw the others', () => {
     const handlers = {
         onToggleHistory: vi.fn(), onToggleSetup: vi.fn(), onRemoveExercise: vi.fn(),
-        onUpdateTechnicalStandard: vi.fn(), onUpdateSetTarget: vi.fn(),
+        onUpdateSetTarget: vi.fn(),
         onUpdateSetupNote: vi.fn(), onUpdateSessionNote: vi.fn(), onAddSet: vi.fn(),
         onRemoveSet: vi.fn(), onUpdateSet: vi.fn(), onAddSpecialSet: vi.fn(),
         onUpdateSpecialSet: vi.fn(), onRemoveSpecialSet: vi.fn(),

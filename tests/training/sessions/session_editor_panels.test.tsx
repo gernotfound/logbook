@@ -66,15 +66,15 @@ describe('panels of a live session', () => {
 
     it('store notes and techniques in the right exercise only', async () => {
         await press('Squat', 'Setup');
+        // The execution to keep is written in the routine only.
+        expect(card('Squat').queryByLabelText(/Standard tecnico/)).toBeNull();
         // An empty field says how long its text lasts.
-        expect(card('Squat').getByLabelText('Standard tecnico di questa sessione').getAttribute('placeholder')).toBe('Solo per questa sessione');
         expect(card('Squat').getByLabelText('Note esercizio').getAttribute('placeholder')).toBe('Permanente per l’esercizio');
-        await edit(card('Squat').getByLabelText('Standard tecnico di questa sessione'), 'Fermo 1 s');
         await edit(card('Squat').getByLabelText('Note esercizio'), 'Sedile 4');
         await press('Squat', 'Opzioni serie 1');
         await press('Squat', 'Dropset');
         expect(card('Squat').queryByRole('button', { name: 'Dropset' })).toBeNull();
-        expect(live()[1]).toMatchObject({ technicalStandard: 'Fermo 1 s', sets: [{ segments: [{ technique: 'dropset' }] }] });
+        expect(live()[1]).toMatchObject({ sets: [{ segments: [{ technique: 'dropset' }] }] });
         expect(useAppStore.getState().userData?.library?.map(item => item.notes)).toEqual([undefined, 'Sedile 4', undefined, undefined]);
         showConfirm.mockResolvedValueOnce(false);
         await press('Squat', 'Rimuovi Dropset 1');

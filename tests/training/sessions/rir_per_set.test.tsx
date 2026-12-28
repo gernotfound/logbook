@@ -258,7 +258,7 @@ describe('RIR reale per singola serie', () => {
             onToggleHistory={vi.fn()} onToggleSetup={vi.fn()} onRemoveExercise={vi.fn()}
             onUpdateSetupNote={vi.fn()} onUpdateSessionNote={vi.fn()} onAddSet={vi.fn()}
             onRemoveSet={vi.fn()} onUpdateSet={vi.fn()} onAddSpecialSet={vi.fn()}
-            onUpdateSpecialSet={vi.fn()} onRemoveSpecialSet={vi.fn()} onUpdateSetTarget={vi.fn()} onToggleSpecialMenu={vi.fn()} onUpdateTechnicalStandard={vi.fn()}
+            onUpdateSpecialSet={vi.fn()} onRemoveSpecialSet={vi.fn()} onUpdateSetTarget={vi.fn()} onToggleSpecialMenu={vi.fn()}
         />);
         expect(screen.getByText(/3 RIR/)).toBeTruthy();
 

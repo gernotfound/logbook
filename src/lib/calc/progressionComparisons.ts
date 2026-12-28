@@ -47,9 +47,9 @@ export function compareExposureCompatibility(
     const currentStandard = current.technicalStandard?.trim().replace(/\s+/g, ' ').toLocaleLowerCase('it');
     const previousStandard = previous.technicalStandard?.trim().replace(/\s+/g, ' ').toLocaleLowerCase('it');
     if (currentStandard && previousStandard && currentStandard !== previousStandard) {
-        return { level: 'none', reasons: ['Standard tecnico registrato diverso.'] };
+        return { level: 'none', reasons: ['Esecuzione da mantenere diversa.'] };
     }
-    if (Boolean(currentStandard) !== Boolean(previousStandard)) reasons.push('Standard tecnico registrato solo in una delle esposizioni.');
+    if (Boolean(currentStandard) !== Boolean(previousStandard)) reasons.push('Esecuzione da mantenere indicata solo in una delle esposizioni.');
 
     const currentMetric = current.progressionContract?.metric;
     const previousMetric = previous.progressionContract?.metric;

@@ -47,7 +47,6 @@ describe('Workout reorder UI, accordion and muscle summary', () => {
                     onRemoveSpecialSet={vi.fn()}
                     onToggleSpecialMenu={vi.fn()}
                 onUpdateSetTarget={vi.fn()}
-                onUpdateTechnicalStandard={vi.fn()}
                 />
             );
 
@@ -95,7 +94,6 @@ describe('Workout reorder UI, accordion and muscle summary', () => {
                 onRemoveSpecialSet: vi.fn(),
                 onToggleSpecialMenu: vi.fn(),
                 onUpdateSetTarget: vi.fn(),
-                onUpdateTechnicalStandard: vi.fn(),
             };
 
             const { container, rerender } = render(
@@ -139,7 +137,6 @@ describe('Workout reorder UI, accordion and muscle summary', () => {
                 onUpdateSpecialSet: vi.fn(),
                 onRemoveSpecialSet: vi.fn(),
                 onUpdateSetTarget: vi.fn(),
-                onUpdateTechnicalStandard: vi.fn(),
                 onToggleSpecialMenu: vi.fn()
             };
 
