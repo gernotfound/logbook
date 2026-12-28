@@ -73,7 +73,7 @@ export function NutritionMealsForm({
                         {([
                             { label: 'ON', value: true },
                             { label: 'OFF', value: false },
-                            { label: 'Non specificato', value: undefined },
+                            { label: 'Altro', value: undefined },
                         ] as const).map(option => (
                             <button
                                 key={option.label}
