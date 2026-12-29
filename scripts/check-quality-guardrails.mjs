@@ -321,6 +321,13 @@ function retiredMissingScript(leaf, scripts) {
   return !Object.values(scripts).some(command => String(command).includes(match[1]));
 }
 
+// The same dry run of the same Worker, from the locked tools/wrangler install
+// instead of an npx download. Only this exact replacement is equivalent.
+const lockedLeafReplacements = new Map([[
+  'npx --yes wrangler@4.159.0 deploy --dry-run --config cloudflare/api/wrangler.sec1c.jsonc',
+  'tools/wrangler/node_modules/.bin/wrangler deploy --dry-run --config cloudflare/api/wrangler.sec1c.jsonc',
+]]);
+
 const oldPackage = parseJson(readBase('package.json'), 'main package.json');
 const newPackage = parseJson(readCurrent('package.json'), 'candidate package.json');
 if (oldPackage && newPackage) {
@@ -348,7 +355,7 @@ if (oldPackage && newPackage) {
     const renames = renamedTestPaths();
     for (const [leaf, minimum] of required) {
       if (retiredMissingScript(leaf, newPackage.scripts ?? {})) continue;
-      const candidateLeaf = remapDedicatedVitestLeaf(leaf, renames);
+      const candidateLeaf = lockedLeafReplacements.get(leaf) ?? remapDedicatedVitestLeaf(leaf, renames);
       if ((present.get(candidateLeaf) || 0) < minimum) {
         failures.push('Mandatory verification leaf removed or weakened: ' + leaf);
       }

@@ -169,6 +169,23 @@ void test('Cloudflare rejects unreviewed environment bindings in either job', ()
   assert.match(checkProductionBuildSecrets(build).join('; '), /build contains an unreviewed/);
 });
 
+void test('Cloudflare deploy accepts only the two locked installs without lifecycle scripts', () => {
+  const runtime = '          npm ci --ignore-scripts --omit=dev\n';
+  const wrangler = '          npm ci --ignore-scripts --prefix tools/wrangler\n';
+  assert.ok(cloudflare.includes(runtime + wrangler));
+  for (const altered of [
+    cloudflare.replace(runtime, '          npm ci\n'),
+    cloudflare.replace(runtime, '          npm ci --omit=dev\n'),
+    cloudflare.replace(runtime, runtime + runtime),
+    cloudflare.replace(wrangler, '          npm ci --prefix tools/wrangler\n'),
+    cloudflare.replace(wrangler, '          npm install wrangler\n'),
+    cloudflare.replace(wrangler, wrangler + '          npx --yes wrangler@4.159.0 --version\n'),
+  ]) {
+    assert.notEqual(altered, cloudflare);
+    assert.match(checkProductionBuildSecrets(altered).join('; '), /must not install or compile app dependencies/);
+  }
+});
+
 function* clientSources(directory) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const path = directory + '/' + entry.name;

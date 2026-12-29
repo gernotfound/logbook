@@ -271,6 +271,30 @@ await test('blocks removal of a leaf from the canonical verification chain', t =
 });
 
 
+await test('accepts only the exact locked replacement of the Wrangler dry run', t => {
+  const locked = 'tools/wrangler/node_modules/.bin/wrangler deploy --dry-run --config cloudflare/api/wrangler.sec1c.jsonc';
+  for (const [command, accepted] of [
+    [locked, true],
+    [locked.replace(' --dry-run', ''), false],
+    [locked.replace('api/wrangler.sec1c', 'auth/wrangler.isolated'), false],
+    ['echo green', false],
+  ]) {
+    const ctx = fixture(t);
+    const pkg = read(ctx.root, 'package.json');
+    pkg.scripts['bundle'] = 'npx --yes wrangler@4.159.0 deploy --dry-run --config cloudflare/api/wrangler.sec1c.jsonc';
+    pkg.scripts['verify:m8'] += ' && npm run bundle';
+    save(ctx.root, 'package.json', pkg);
+    commit(ctx.root);
+    const base = git(ctx.root, 'rev-parse', 'HEAD');
+    pkg.scripts['bundle'] = command;
+    save(ctx.root, 'package.json', pkg);
+    commit(ctx.root);
+    const result = run({ ...ctx, base });
+    if (accepted) assert.equal(result.status, 0, result.stderr);
+    else mustFail(result, /Mandatory verification leaf removed/);
+  }
+});
+
 function dedicatedLeafFixture(t) {
   const ctx = fixture(t);
   save(ctx.root, 'tests/m7_account_deletion_api.test.ts', "import { it, expect } from 'vitest';\nit('checks the deletion API', () => expect(1).toBe(1));\n");

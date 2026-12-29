@@ -381,7 +381,7 @@ void test('OAuth publication is gated by complete private Worker readback before
   const gate = workflow.indexOf(
     'node scripts/check-cloudflare-release-recovery.mjs frontend',
   );
-  const deploy = workflow.indexOf('command: deploy --config cloudflare/wrangler.jsonc');
+  const deploy = workflow.indexOf('run: tools/wrangler/node_modules/.bin/wrangler deploy --config cloudflare/wrangler.jsonc');
   assert.ok(gate > 0 && deploy > gate, 'Recovery and OAuth provider gate must precede public deploy');
   assert.match(workflow, /for path in \/api\/auth\/kinde\/start \/api\/auth\/session \/api\/auth\/logout; do/);
   assert.match(workflow, /expect_auth_status 405 "\$\{path\}"/);
@@ -421,7 +421,7 @@ void test('Static Assets deploy follows exact-SHA completed private Kinde releas
   ]) assert.ok(workflow.includes(proof), proof);
   const gate = workflow.indexOf('node scripts/cloudflare-private-deploy-plan.mjs --verify-main-release');
   assert.equal((workflow.match(/node scripts\/cloudflare-private-deploy-plan\.mjs --verify-frontend-upstream/g) ?? []).length, 2);
-  const deploy = workflow.indexOf('command: deploy --config cloudflare/wrangler.jsonc');
+  const deploy = workflow.indexOf('run: tools/wrangler/node_modules/.bin/wrangler deploy --config cloudflare/wrangler.jsonc');
   assert.ok(gate >= 0 && deploy > gate);
   assert.match(workflow, /workflow_dispatch:\n    inputs:\n      expected_sha:/);
 });

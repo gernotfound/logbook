@@ -90,16 +90,17 @@ jobs:
           node scripts/check-cloudflare-api-isolation.mjs
           node scripts/check-cloudflare-erasure-candidate.mjs
           npm ci
+          npm ci --ignore-scripts --prefix tools/wrangler
           node --test tests/cloudflare/cf02-api-isolation.node.mjs
       - name: Verify Worker bundling without provider side effects
         if: steps.relevance.outputs.required == 'true'
         run: |
           set -euo pipefail
-          npx --yes wrangler@4.159.0 deploy --dry-run --config cloudflare/auth/wrangler.isolated.jsonc
-          npx --yes wrangler@4.159.0 deploy --dry-run --config cloudflare/api/wrangler.isolated.jsonc
-          npx --yes wrangler@4.159.0 deploy --dry-run --config cloudflare/jobs/wrangler.isolated.jsonc --keep-vars
+          tools/wrangler/node_modules/.bin/wrangler deploy --dry-run --config cloudflare/auth/wrangler.isolated.jsonc
+          tools/wrangler/node_modules/.bin/wrangler deploy --dry-run --config cloudflare/api/wrangler.isolated.jsonc
+          tools/wrangler/node_modules/.bin/wrangler deploy --dry-run --config cloudflare/jobs/wrangler.isolated.jsonc --keep-vars
           # Kinde HTTP is compile-only here: its own workflow deploys it after this gate.
-          npx --yes wrangler@4.159.0 deploy --dry-run --config cloudflare/auth/wrangler.kinde.isolated.jsonc
+          tools/wrangler/node_modules/.bin/wrangler deploy --dry-run --config cloudflare/auth/wrangler.kinde.isolated.jsonc
       - name: Preflight private API KEK and existing Worker isolation before any provider write
         if: steps.relevance.outputs.required == 'true'
         env:
@@ -121,12 +122,10 @@ jobs:
           test "$(git ls-remote --exit-code origin refs/heads/main | awk '{print $1}')" = "${EXPECTED_SHA}"
       - name: Update existing private lifecycle runner before dependent API
         if: steps.relevance.outputs.required == 'true' && vars.LOGBOOK_PUBLIC_FITNESS_ADMISSION == 'enabled'
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: '4.159.0'
-          command: deploy --config cloudflare/jobs/wrangler.isolated.jsonc --keep-vars
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: tools/wrangler/node_modules/.bin/wrangler deploy --config cloudflare/jobs/wrangler.isolated.jsonc --keep-vars
       - name: Verify main lease before Auth Gate update
         if: steps.relevance.outputs.required == 'true'
         shell: bash
@@ -135,12 +134,10 @@ jobs:
           test "$(git ls-remote --exit-code origin refs/heads/main | awk '{print $1}')" = "${EXPECTED_SHA}"
       - name: Deploy private auth gate (no route, workers.dev or preview)
         if: steps.relevance.outputs.required == 'true'
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: '4.159.0'
-          command: deploy --config cloudflare/auth/wrangler.isolated.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: tools/wrangler/node_modules/.bin/wrangler deploy --config cloudflare/auth/wrangler.isolated.jsonc
       - name: Verify main lease before second provider write
         if: steps.relevance.outputs.required == 'true'
         shell: bash
@@ -149,12 +146,10 @@ jobs:
           test "$(git ls-remote --exit-code origin refs/heads/main | awk '{print $1}')" = "${EXPECTED_SHA}"
       - name: Deploy private API service binding (no public route)
         if: steps.relevance.outputs.required == 'true'
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: '4.159.0'
-          command: deploy --config cloudflare/api/wrangler.isolated.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: tools/wrangler/node_modules/.bin/wrangler deploy --config cloudflare/api/wrangler.isolated.jsonc
       - name: Verify live private Worker bindings and URL isolation (D1 audited separately)
         if: steps.relevance.outputs.required == 'true'
         env:

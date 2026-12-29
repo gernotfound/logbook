@@ -5,6 +5,7 @@
     "tests/cloudflare/*.node.mjs",
     "vendor/picomatch/posix.js",
     "vendor/picomatch/lib/utils.js",
-    "cloudflare/sec1c-local-operator.mjs"
+    "cloudflare/sec1c-local-operator.mjs",
+    "cloudflare/jobs/erasure-worker-entrypoint.mjs"
   ]
 }

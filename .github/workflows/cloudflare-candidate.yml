@@ -165,6 +165,13 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Install locked Wrangler and Worker runtime dependencies
+        # Wrangler bundles the edge Worker here, so it needs the locked runtime
+        # modules. No credentials, lifecycle scripts or development packages.
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --omit=dev
+          npm ci --ignore-scripts --prefix tools/wrangler
       - name: Confirm exact-main lease immediately before publishing
         shell: bash
         run: |
@@ -172,12 +179,10 @@ jobs:
           test "$(git rev-parse HEAD)" = "${EXPECTED_SHA}"
           test "$(git ls-remote --exit-code origin refs/heads/main | awk '{print $1}')" = "${EXPECTED_SHA}"
       - name: Deploy Workers Static Assets on thelogbook.me
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: '4.159.0'
-          command: deploy --config cloudflare/wrangler.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: tools/wrangler/node_modules/.bin/wrangler deploy --config cloudflare/wrangler.jsonc
       - name: Non-destructive smoke of thelogbook.me
         shell: bash
         run: |

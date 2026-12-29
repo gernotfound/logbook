@@ -53,6 +53,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_D1_READ_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
         run: node scripts/verify-sec3-d1-migration.mjs before-legal-renewals
+      - name: Install locked Wrangler without credentials or lifecycle scripts
+        run: npm ci --ignore-scripts --prefix tools/wrangler
       - name: Recheck main lease immediately before provider write
         run: node scripts/verify-cf06-d1-release-gate.mjs
       - name: Apply exclusively the reviewed 0032 migration to app D1
@@ -60,7 +62,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
         run: >-
-          npx --yes wrangler@4.159.0 d1 migrations apply
+          tools/wrangler/node_modules/.bin/wrangler d1 migrations apply
           thelogbook-prod-app-eu-fresh-20261129 --remote
           --config cloudflare/api/wrangler.isolated.jsonc
       - name: Read back 32 app migrations, unchanged Recovery schema and single-session invariant

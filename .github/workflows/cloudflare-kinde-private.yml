@@ -87,13 +87,14 @@ jobs:
           node scripts/check-install-scripts.mjs
           node scripts/check-cloudflare-api-isolation.mjs
           npm ci
+          npm ci --ignore-scripts --prefix tools/wrangler
           node --test tests/cloudflare/cf02-api-isolation.node.mjs tests/cloudflare/cf03-kinde-private-provider.node.mjs
           node --test tests/cloudflare/cf03-kinde-http-worker.node.mjs
       - name: Bundle Kinde HTTP Worker without publishing
         if: steps.relevance.outputs.required == 'true'
         run: |
           set -euo pipefail
-          npx --yes wrangler@4.159.0 deploy --dry-run --config cloudflare/auth/wrangler.kinde.isolated.jsonc
+          tools/wrangler/node_modules/.bin/wrangler deploy --dry-run --config cloudflare/auth/wrangler.kinde.isolated.jsonc
       - name: Read back complete private OAuth bindings before deployment
         if: steps.relevance.outputs.required == 'true'
         env:
@@ -116,12 +117,10 @@ jobs:
           test "$(git ls-remote --exit-code origin refs/heads/main | awk '{print $1}')" = "${EXPECTED_SHA}"
       - name: Deploy only the unrouted Kinde HTTP Worker
         if: steps.relevance.outputs.required == 'true'
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: '4.159.0'
-          command: deploy --config cloudflare/auth/wrangler.kinde.isolated.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: tools/wrangler/node_modules/.bin/wrangler deploy --config cloudflare/auth/wrangler.kinde.isolated.jsonc
       - name: Verify live Kinde Worker D1, authorization binding and no public URLs
         if: steps.relevance.outputs.required == 'true'
         env:

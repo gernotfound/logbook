@@ -120,11 +120,11 @@ async function removeSecrets() {
   assertBindings(await bindings());
 }
 async function wrangler(args, { detached = false } = {}) {
-  const bin = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-  const child = spawn(bin, ['--yes', 'wrangler@4.159.0', ...args], {
+  // Locked by tools/wrangler/package-lock.json: run `npm run wrangler:install` first.
+  const child = spawn(process.execPath, ['tools/wrangler/node_modules/wrangler/bin/wrangler.js', ...args], {
     cwd: root, env: Object.fromEntries(Object.entries(process.env)
       .filter(([name]) => name !== 'GH_TOKEN')), stdio: ['ignore', 'pipe', 'pipe'],
-    windowsHide: true, shell: process.platform === 'win32',
+    windowsHide: true,
   });
   if (detached) {
     // All output remains local; never forward Worker responses into an agent.

@@ -137,15 +137,15 @@ void test('deployment changes only Kinde Worker after exact-main verification an
   assert.match(yml, /Verify completed exact-main release and decide deployment relevance/);
   assert.match(yml, /github\.event\.workflow_run\.event == 'workflow_run'/);
   assert.match(yml, /git ls-remote --exit-code origin refs\/heads\/main/);
-  assert.match(yml, /npx --yes wrangler@4\.159\.0 deploy --dry-run --config cloudflare\/auth\/wrangler\.kinde\.isolated\.jsonc/);
-  assert.match(yml, /command: deploy --config cloudflare\/auth\/wrangler\.kinde\.isolated\.jsonc/);
+  assert.match(yml, /tools\/wrangler\/node_modules\/\.bin\/wrangler deploy --dry-run --config cloudflare\/auth\/wrangler\.kinde\.isolated\.jsonc/);
+  assert.match(yml, /run: tools\/wrangler\/node_modules\/\.bin\/wrangler deploy --config cloudflare\/auth\/wrangler\.kinde\.isolated\.jsonc/);
   assert.match(yml, /node scripts\/check-cloudflare-release-recovery\.mjs kinde --before-worker-deploy/);
   assert.equal(
     yml.split('node scripts/check-cloudflare-release-recovery.mjs kinde').length - 1,
     3,
     'Skip, preflight and post-deploy readbacks must attest all five Kinde secrets',
   );
-  assert.doesNotMatch(yml, /command: deploy --config cloudflare\/(?:api\/wrangler|auth\/wrangler\.isolated|wrangler\.jsonc)/);
+  assert.doesNotMatch(yml, /run: tools\/wrangler\/node_modules\/\.bin\/wrangler deploy --config cloudflare\/(?:api\/wrangler|auth\/wrangler\.isolated|wrangler\.jsonc)/);
   const preflight = yml.indexOf('name: Read back complete private OAuth bindings before deployment');
   const lease = yml.indexOf('name: Confirm exact-main lease immediately before provider write');
   const deploy = yml.indexOf('name: Deploy only the unrouted Kinde HTTP Worker');
