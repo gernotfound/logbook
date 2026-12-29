@@ -334,7 +334,7 @@ void test('SEC-1C local evidence rejects arbitrary provider fields before filesy
     /Untrusted/);
 });
 
-test('SEC-1C refuses a Wrangler install that differs from its lockfile', async t => {
+void test('SEC-1C refuses a Wrangler install that differs from its lockfile', async t => {
   const base = await mkdtemp(join(tmpdir(), 'sec1c-wrangler-'));
   t.after(() => rm(base, { recursive: true, force: true }));
   const put = async (path, value) => {
