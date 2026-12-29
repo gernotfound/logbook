@@ -303,16 +303,19 @@
     .auth-login-card { padding: 1rem; }
 }
 
-.ui-reload-prompt-1 { font-size: var(--font-size-control); color: var(--text-main); }
-.ui-reload-prompt-2 { color: var(--danger-color); }
+.ui-reload-prompt-1 { flex: 1 1 8rem; font-size: var(--font-size-body); font-weight: 700; line-height: 1.35; color: var(--text-main); }
+.ui-reload-prompt-1:has(+ p) { flex-basis: 100%; }
+.reload-prompt-detail { flex: 1 1 8rem; color: var(--text-muted); }
+.ui-reload-prompt-2 { flex: 1 0 100%; color: var(--danger-color); }
 .reload-prompt-progress {
     position: relative;
+    order: -1;
     display: grid;
     place-items: center;
-    width: 4.5rem;
-    height: 4.5rem;
+    width: 2.5rem;
+    height: 2.5rem;
     color: var(--text-main);
-    font-size: var(--font-size-control);
+    font-size: var(--font-size-micro);
     font-weight: 700;
 }
 .reload-prompt-progress svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -323,7 +326,7 @@
     .reload-prompt-progress--busy svg { animation: none; }
     .reload-prompt-progress__value { transition: none; }
 }
-.ui-reload-prompt-3 { font-size: var(--font-size-body); }
-.ui-reload-prompt-4 { font-size: var(--font-size-body); }
+.ui-reload-prompt-3,
+.ui-reload-prompt-4 { font-size: var(--font-size-secondary); }
 
 .dialog-overlay { padding: max(1rem,env(safe-area-inset-top,0px)) 1rem max(1rem,env(safe-area-inset-bottom,0px)); }
