@@ -69,6 +69,7 @@ Root app shell, `index.html`, manifest, service worker e Workbox devono essere e
 
 - GitHub è la fonte di verità per repository, PR/ruleset e CI canonica.
 - CodeQL fa parte di `Canonical Verification`. Snyk **non è un job attivo nei workflow correnti del repository**; un suo eventuale riutilizzo richiede verifica nel provider e non può sostituire da solo i controlli di sicurezza bloccanti.
+- CodeRabbit (piano gratuito per repository pubblici) è un revisore supplementare delle PR, non un gate: [regola](ci-verification.md#coderabbit).
 - Ruleset e required check sono stato GitHub esterno: verificarli direttamente prima di cambiare nomi dei check o comportamento di merge.
 
 ### Statistiche native Cloudflare e Kinde
