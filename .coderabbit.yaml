@@ -1,0 +1,43 @@
+# CodeRabbit: revisione aggiuntiva delle PR, in sola lettura.
+# Quando chiederla e come trattare i rilievi: .agents/rules/ci-verification.md#coderabbit
+language: it-IT
+tone_instructions: >-
+  Usa un italiano semplice. Segnala solo difetti che incidono su comportamento,
+  dati o sicurezza, con i passi concreti che li producono. Niente stile o preferenze.
+reviews:
+  profile: chill
+  # Spento: il riassunto finirebbe dentro la descrizione della PR.
+  high_level_summary: false
+  suggested_labels: false
+  suggested_reviewers: false
+  # Si chiede a mano sul candidato finale: le revisioni gratuite hanno un limite orario.
+  auto_review:
+    enabled: false
+  # CodeRabbit segnala soltanto: nessun commit suo sui rami.
+  finishing_touches:
+    unit_tests:
+      enabled: false
+    simplify:
+      enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+  # Titolo e descrizione seguono già il modello di PR del repository.
+  pre_merge_checks:
+    title:
+      mode: "off"
+    description:
+      mode: "off"
+    issue_assessment:
+      mode: "off"
+chat:
+  auto_reply: false
+knowledge_base:
+  code_guidelines:
+    # AGENTS.md è letto da solo; i contratti no. Senza applyTo varrebbero solo per la loro cartella.
+    filePatterns:
+      - files: ".agents/rules/*.md"
+        applyTo: "src/**,cloudflare/**,tests/**,scripts/**"

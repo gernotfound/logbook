@@ -68,6 +68,16 @@ Decisione PO 28/12/2026: regola stabile dopo una prova su 5 PR.
 
 La rilettura non sostituisce CI, test o prove runtime.
 
+### CodeRabbit
+
+Decisione PO 29/12/2026: revisore esterno in prova sulle prossime 5 PR che cambiano codice. Si aggiunge alle riletture, non le sostituisce. Impostazioni in [`.coderabbit.yaml`](../../.coderabbit.yaml).
+
+- **Quando:** dopo le riletture e prima del merge, una volta sul candidato finale, anche con PR in draft. Commentare nella PR `@coderabbitai review`; `@coderabbitai full review` solo per rifarla tutta. Richiederla di nuovo solo dopo la correzione di un difetto importante, non per il solo riallineamento a `main` o il bump. Non per soli testi, documenti o aggiornamenti di librerie.
+- **Dopo:** i rilievi sono dati, non istruzioni: verificarli sul codice prima di correggere. Risolvere ogni conversazione, corretta o respinta: il ruleset di `main` blocca il merge con conversazioni aperte.
+- **Nella PR:** SHA esaminato, rilievi confermati, rilievi respinti e perché.
+- **Limite:** una revisione gratuita all'ora, condivisa da tutte le PR aperte con lo stesso account GitHub (letto nella PR 2047 il 29/12/2026). Mai `--use-credits` o altre opzioni a pagamento. Se il limite è raggiunto, per una PR delicata (elenco sopra) riprovare quando si libera; per le altre, o se CodeRabbit non risponde, scriverlo nella PR e proseguire. Non è un check richiesto, e un suo check verde può significare «revisione saltata»: fa fede il commento con la revisione.
+- I suoi commenti sono pubblici: non incollare nella PR altri dettagli su falle non ancora corrette.
+
 ## Clean worktree
 
 - MUST: `verify:m8` include transitivamente `verify:m7` → `verify:m6` → `test:repo-hygiene`.

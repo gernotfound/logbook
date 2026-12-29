@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useDialogStore } from '../store/useDialogStore';
 
 /** The one question asked before typed input is dropped. Ask it only when something would be lost. */
@@ -8,7 +8,8 @@ export const confirmLeaving = () => useDialogStore.getState().showConfirm(
 
 function useMounted() {
     const mounted = useRef(false);
-    useEffect(() => {
+    // Ready before the form is painted: a press in between would do nothing.
+    useLayoutEffect(() => {
         mounted.current = true;
         return () => { mounted.current = false; };
     }, []);
