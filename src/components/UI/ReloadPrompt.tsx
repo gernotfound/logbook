@@ -239,27 +239,21 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
   // Only the download can be measured. Every other step shows a moving ring
   // without a number instead of an invented percentage.
   const percent = download && Math.floor(download.completed / download.total * 100);
-  // Room for the longest phase label (two lines), so the banner keeps its
-  // height while the phases change.
-  const buttonMinHeight = updating ? '4rem' : '2.75rem';
 
   return (
     <div
       role="alert"
       aria-live="polite"
       aria-atomic="true"
-      className="reload-prompt-toast"
-      style={{ display: "flex", flexDirection: "column", gap: "0.75rem", alignItems: "center", textAlign: "center" }}
+      className={`reload-prompt-toast${updating ? ' reload-prompt-toast--updating' : ''}`}
     >
-      <div
-        className="ui-reload-prompt-1" style={{ fontWeight: 700 }}
-      >
+      <div className="ui-reload-prompt-1">
         {updating ? 'Aggiornamento in corso' : reloadReady ? 'Ricaricamento dell’applicazione' : chunkFailed ? 'Aggiornamento richiesto per caricare questa schermata' : 'Nuova versione disponibile'}
       </div>
-      {published.release && !updating && !updateError && !reloadReady && <p style={{ margin: 0, color: 'var(--text-muted)' }}>
+      {published.release && !updating && !updateError && !reloadReady && <p className="reload-prompt-detail">
         Versione {published.release.version} pubblicata. Premi «Aggiorna» per installarla.
       </p>}
-      {updateError && <p role="alert" className="ui-reload-prompt-2" style={{ margin: 0 }}>{updateError}</p>}
+      {updateError && <p role="alert" className="ui-reload-prompt-2">{updateError}</p>}
       {(updating || reloadReady) && <div className={`reload-prompt-progress${percent === null ? ' reload-prompt-progress--busy' : ''}`}
         role="progressbar" aria-label="Avanzamento dell’aggiornamento" aria-valuemin={0} aria-valuemax={100}
         aria-valuenow={percent ?? undefined}
@@ -272,14 +266,13 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
         {percent !== null && <span aria-hidden="true">{percent}%</span>}
       </div>}
 
-      <div className="reload-prompt-actions" style={{ display: "flex", gap: "0.625rem", width: "100%", justifyContent: "center" }}>
+      <div className="reload-prompt-actions">
         <button
           type="button"
           aria-label={updateError && !updating ? "Riprova aggiornamento" : reloadReady ? "Ricarica applicazione" : "Aggiorna applicazione"}
           className="btn btn-primary btn-small ui-reload-prompt-3"
           onClick={handleUpdate}
           disabled={updating}
-          style={{ flex: 1, padding: "0.625rem", margin: 0, minHeight: buttonMinHeight, cursor: "pointer" }}
         >
           {updating ? UPDATE_PHASE_LABEL[updatePhase] : updateError ? 'Riprova' : reloadReady ? 'Ricarica' : 'Aggiorna'}
         </button>
@@ -289,7 +282,6 @@ const ReloadPrompt: React.FC<{ reloadDocument?: () => void }> = ({ reloadDocumen
           className="btn btn-secondary btn-small ui-reload-prompt-4"
           onClick={handleClose}
           disabled={updating && (updatePhase === 'saving' || updatePhase === 'reloading')}
-          style={{ flex: 1, padding: "0.625rem", margin: 0, minHeight: buttonMinHeight, cursor: "pointer" }}
         >
           {updating ? 'Annulla' : 'Chiudi'}
         </button>
