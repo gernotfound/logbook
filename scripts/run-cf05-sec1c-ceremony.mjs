@@ -101,12 +101,18 @@ async function verifyMainReleaseGate(sha) {
 }
 
 // A missing or stale install must stop here, before any provider change.
-function verifyLockedWrangler() {
-  const readPackage = path => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null);
-  const lock = readPackage(join(root, 'tools/wrangler/package-lock.json'));
-  const installed = readPackage(join(root, 'tools/wrangler/node_modules/wrangler/package.json'));
-  assertValid(installed?.version === lock?.packages?.['node_modules/wrangler']?.version,
-    'Run npm run wrangler:install first');
+// node_modules is ignored by git: compare every installed package with the lock,
+// not only Wrangler. Optional entries belong to other platforms when absent.
+export function verifyLockedWrangler(base = join(root, 'tools/wrangler')) {
+  const { packages } = JSON.parse(readFileSync(join(base, 'package-lock.json'), 'utf8'));
+  const matches = ([path, locked]) => {
+    const manifest = join(base, path, 'package.json');
+    if (!existsSync(manifest)) return locked.optional === true;
+    return JSON.parse(readFileSync(manifest, 'utf8')).version === locked.version;
+  };
+  assertValid(existsSync(join(base, 'node_modules/wrangler/bin/wrangler.js'))
+    && Object.entries(packages).filter(([path]) => path !== '').every(matches),
+  'Run npm run wrangler:install first');
 }
 async function preflight() {
   verifyLockedWrangler();
