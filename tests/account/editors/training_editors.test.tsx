@@ -6,6 +6,7 @@ import { KindeCandidateRoutines } from '../../../src/components/Training/KindeCa
 import { KindeCandidateTrainingHistory } from '../../../src/components/Training/KindeCandidateTrainingHistory';
 import { KindeDraftDiscarded } from '../../../src/lib/auth/kindeCandidateCatalogDraft';
 import { KindeCandidateTrainingCycles } from '../../../src/components/Training/KindeCandidateTrainingCycles';
+import { CycleEditor } from '../../../src/components/Training/planning/CycleEditor';
 import { KindeHistoryWorkoutEditor } from '../../../src/components/Training/KindeHistoryWorkoutEditor';
 import { KindeExerciseEditor } from '../../../src/components/Training/exercises/KindeExerciseEditor';
 import { KindeRoutineEditor } from '../../../src/components/Training/routines/KindeRoutineEditor';
@@ -210,6 +211,17 @@ describe('account training cycles', () => {
         expect(draft.close).toHaveBeenCalledOnce();
         expect(dialog.alert).toHaveBeenCalledExactlyOnceWith('L’annullamento non è riuscito: quello che hai scritto è ancora su questo dispositivo. Riprova.');
         expect(screen.queryByLabelText(/^Nome/)).toBeNull();
+    });
+
+    it('closes when «Annulla» is pressed as soon as the form appears', () => {
+        // Runs in the commit that shows the form, before any deferred effect.
+        function CancelAtFirstPaint({ children }: { children: ReactNode }) {
+            useLayoutEffect(() => { fireEvent.click(button('Annulla')); }, []);
+            return children;
+        }
+        const onCancel = vi.fn();
+        render(<CancelAtFirstPaint><CycleEditor initialCycle={cycle} routines={[routine]} onSave={vi.fn()} onCancel={onCancel} /></CancelAtFirstPaint>);
+        expect(onCancel).toHaveBeenCalledOnce();
     });
 
     it('keeps the copy when the device refused the last change', async () => {
