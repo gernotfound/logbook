@@ -30,9 +30,10 @@ describe('CycleMuscleMap anatomical summary', () => {
         const { container } = render(
             <CycleMuscleMap title="Mappa muscolare del ciclo" highlightedMuscles={calculated.highlightedMuscles} />,
         );
-        const legend = container.querySelector<HTMLElement>('.cycle-muscle-map .muscle-legend')!;
+        const legend = container.querySelector<HTMLElement>('.cycle-muscle-map .sr-only')!;
         expect(legend.textContent).toContain('Muscoli evidenziati dalle schede: Fascio clavicolare (petto alto)');
         expect(legend.textContent).not.toContain('Primari:');
+        expect(container.querySelector('.muscle-legend')).toBeNull();
 
         const svg = screen.getByRole('img', { name: 'Mappa dei muscoli, vista anteriore e posteriore' });
         expect(svg.getAttribute('aria-describedby')).toBe(legend.id);

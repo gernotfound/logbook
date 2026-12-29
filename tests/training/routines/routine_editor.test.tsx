@@ -26,6 +26,14 @@ it('lists the chosen exercises in order, or says there are none', () => {
     expect(editor({ library: [] }).container.textContent).toContain('Nessun esercizio presente');
 });
 
+it('names the muscles of the figure to screen readers only', () => {
+    const { container } = editor({ editMuscles: ['chest'], editSecMuscles: ['calves'] });
+    const names = container.querySelector('.routine-editor-muscle-map .sr-only');
+    expect(names?.textContent).toBe('Primari: Petto. Secondari: Polpacci.');
+    expect(container.querySelector('.muscle-legend')).toBeNull();
+    expect(screen.getByRole('img').getAttribute('aria-describedby')).toBe(names?.id);
+});
+
 it('adds the exercise found in the archive, even with a typing mistake', () => {
     const onAddExercise = vi.fn();
     editor({ onAddExercise, library: mockLibrary as Props['library'] });

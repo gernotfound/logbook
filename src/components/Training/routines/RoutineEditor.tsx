@@ -115,6 +115,7 @@ export const RoutineEditor: React.FC<RoutineEditorProps> = ({
                 <MuscleModel
                     selectedMuscles={Array.from(new Set(editMuscles)) as string[]}
                     secondaryMuscles={Array.from(new Set(editSecMuscles)) as string[]}
+                    hideLegendVisually
                 />
             </div>
 
