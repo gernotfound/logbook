@@ -341,7 +341,7 @@ void test('bootstrap workflow is manual exact-main, verifies sealed schema and n
   const schema = source.indexOf('run: node scripts/verify-cloudflare-production-recovery-preflight.mjs');
   const absent = source.indexOf('run: node scripts/verify-cloudflare-erasure-provider.mjs bootstrap');
   const finalGate = source.lastIndexOf('run: node scripts/verify-cf06-d1-release-gate.mjs');
-  const deploy = source.indexOf('command: deploy --config cloudflare/jobs/wrangler.isolated.jsonc');
+  const deploy = source.indexOf('run: tools/wrangler/node_modules/.bin/wrangler deploy --config cloudflare/jobs/wrangler.isolated.jsonc');
   const dormant = source.indexOf('run: node scripts/verify-cloudflare-erasure-provider.mjs dormant');
   assert.ok(firstGate >= 0 && schema > firstGate && absent > schema && finalGate > absent && deploy > finalGate && dormant > deploy);
   assert.doesNotMatch(source, /d1 migrations apply|secret put|CF06_ERASURE_RUN_ENABLED|triggers:|--var\b/);
@@ -351,7 +351,7 @@ void test('bootstrap workflow is manual exact-main, verifies sealed schema and n
     provisionCredential, 'CLOUDFLARE_WORKERS_READ_TOKEN']);
   const deployStep = source.slice(source.indexOf('      - name: Deploy only private unscheduled Worker'),
     source.indexOf('      - name: Verify active Worker remains private and dormant'));
-  assert.ok(deployStep.includes('apiToken: ${{ secrets.' + provisionCredential + ' }}'));
+  assert.ok(deployStep.includes('CLOUDFLARE_API_TOKEN: ${{ secrets.' + provisionCredential + ' }}'));
   const workflows = new URL('../../.github/workflows/', import.meta.url);
   for (const file of readdirSync(workflows).filter(name => /\.ya?ml$/.test(name) && name !== 'cloudflare-erasure-bootstrap.yml')) {
     const other = readFileSync(new URL(file, workflows), 'utf8');
@@ -443,7 +443,7 @@ void test('active runner update is gated by schema, signed Recovery readback and
     && authGate > runner && api > authGate && postflight > api);
   const step = source.slice(runner, source.indexOf('      - name: Verify main lease before Auth Gate update', runner));
   assert.match(step, /vars\.LOGBOOK_PUBLIC_FITNESS_ADMISSION == 'enabled'/);
-  assert.match(step, /command: deploy --config cloudflare\/jobs\/wrangler\.isolated\.jsonc --keep-vars/);
+  assert.match(step, /run: tools\/wrangler\/node_modules\/\.bin\/wrangler deploy --config cloudflare\/jobs\/wrangler\.isolated\.jsonc --keep-vars/);
   assert.doesNotMatch(step, /--triggers|--schedule|--var\b|CLOUDFLARE_WORKER_PROVISION_TOKEN|secret put/);
   assert.equal(Object.hasOwn(candidate, 'triggers'), false, 'do not reconcile the live cron schedules');
 });

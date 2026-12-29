@@ -2,8 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { verifySec1cWithNode } from '../../scripts/cf05-sec1c-independent-verifier.mjs';
-import { safeEvidence } from '../../scripts/run-cf05-sec1c-ceremony.mjs';
+import { safeEvidence, verifyLockedWrangler } from '../../scripts/run-cf05-sec1c-ceremony.mjs';
 import { requestSec1cOverBinding, Sec1cTransportRejected }
   from '../../cloudflare/sec1c-private-service-caller.mjs';
 import {
@@ -329,4 +332,30 @@ void test('SEC-1C local evidence rejects arbitrary provider fields before filesy
     [{ ...signed.request, debug: true }, proof, source, sha],
   ]) assert.throws(() => safeEvidence(challenge, alteredProof, alteredSource, alteredSha),
     /Untrusted/);
+});
+
+void test('SEC-1C refuses a Wrangler install that differs from its lockfile', async t => {
+  const base = await mkdtemp(join(tmpdir(), 'sec1c-wrangler-'));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const put = async (path, value) => {
+    await mkdir(dirname(join(base, path)), { recursive: true });
+    await writeFile(join(base, path), typeof value === 'string' ? value : JSON.stringify(value));
+  };
+  await put('package-lock.json', { packages: {
+    '': { name: 'fixture' },
+    'node_modules/wrangler': { version: '2.0.0' },
+    'node_modules/ws': { version: '1.0.1' },
+    'node_modules/other-platform': { version: '1.0.0', optional: true },
+  } });
+  await put('node_modules/wrangler/package.json', { version: '2.0.0' });
+  await put('node_modules/ws/package.json', { version: '1.0.1' });
+  const stopped = () => assert.throws(() => verifyLockedWrangler(base), /wrangler:install/);
+
+  stopped(); // The package is there but its entrypoint is not.
+  await put('node_modules/wrangler/bin/wrangler.js', '');
+  assert.doesNotThrow(() => verifyLockedWrangler(base));
+  await put('node_modules/ws/package.json', { version: '1.0.0' });
+  stopped();
+  await rm(join(base, 'node_modules/ws'), { recursive: true });
+  stopped();
 });

@@ -52,7 +52,12 @@ export function checkProductionBuildSecrets(cloudflare) {
     if (/\bsecrets\b|\bid-token:\s*write\b|\bCLOUDFLARE_API_TOKEN\b|\bCLOUDFLARE_(?:WORKERS|D1)_READ_TOKEN\b/.test(build)) {
       issues.push('Cloudflare: build can access cloud identity instead of remaining unprivileged');
     }
-    if (/\bnpm ci\b|\bnpm run build\b|node scripts\/build-cloudflare-assets\.mjs/.test(deploy)) {
+    // Only two locked installs may run beside the credentials: the Worker's runtime
+    // modules and Wrangler, both without lifecycle scripts or development packages.
+    const unreviewedDeploy = deploy
+      .replace(/^          npm ci --ignore-scripts --omit=dev$/m, '')
+      .replace(/^          npm ci --ignore-scripts --prefix tools\/wrangler$/m, '');
+    if (/\bnpm (?:ci|i|install)\b|\bnpm run build\b|\bnpx\b|wrangler-action|node scripts\/build-cloudflare-assets\.mjs/.test(unreviewedDeploy)) {
       issues.push('Cloudflare: deploy job must not install or compile app dependencies');
     }
     if (!build.includes('actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9') ||

@@ -1,0 +1,11 @@
+{
+  "name": "logbook-wrangler",
+  "private": true,
+  "description": "Wrangler and its whole dependency tree, locked for releases and migrations",
+  "dependencies": {
+    "wrangler": "4.159.0"
+  },
+  "overrides": {
+    "ws": "8.23.4"
+  }
+}

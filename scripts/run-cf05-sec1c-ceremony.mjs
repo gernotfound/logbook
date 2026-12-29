@@ -3,6 +3,7 @@
 // read by this process. The private signing key remains non-exportable in RAM.
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
@@ -99,7 +100,22 @@ async function verifyMainReleaseGate(sha) {
   }
 }
 
+// A missing or stale install must stop here, before any provider change.
+// node_modules is ignored by git: compare every installed package with the lock,
+// not only Wrangler. Optional entries belong to other platforms when absent.
+export function verifyLockedWrangler(base = join(root, 'tools/wrangler')) {
+  const { packages } = JSON.parse(readFileSync(join(base, 'package-lock.json'), 'utf8'));
+  const matches = ([path, locked]) => {
+    const manifest = join(base, path, 'package.json');
+    if (!existsSync(manifest)) return locked.optional === true;
+    return JSON.parse(readFileSync(manifest, 'utf8')).version === locked.version;
+  };
+  assertValid(existsSync(join(base, 'node_modules/wrangler/bin/wrangler.js'))
+    && Object.entries(packages).filter(([path]) => path !== '').every(matches),
+  'Run npm run wrangler:install first');
+}
 async function preflight() {
+  verifyLockedWrangler();
   assertValid(/^[a-f0-9]{32}$/.test(account ?? '') && !!token,
     'Set Cloudflare account ID and a scoped token locally, never in chat');
   await verifyPrivateWorkerBindings({ account, bearer: token });
@@ -120,11 +136,10 @@ async function removeSecrets() {
   assertBindings(await bindings());
 }
 async function wrangler(args, { detached = false } = {}) {
-  const bin = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-  const child = spawn(bin, ['--yes', 'wrangler@4.159.0', ...args], {
+  const child = spawn(process.execPath, ['tools/wrangler/node_modules/wrangler/bin/wrangler.js', ...args], {
     cwd: root, env: Object.fromEntries(Object.entries(process.env)
       .filter(([name]) => name !== 'GH_TOKEN')), stdio: ['ignore', 'pipe', 'pipe'],
-    windowsHide: true, shell: process.platform === 'win32',
+    windowsHide: true,
   });
   if (detached) {
     // All output remains local; never forward Worker responses into an agent.
