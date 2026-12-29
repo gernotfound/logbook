@@ -77,13 +77,13 @@
 
 - **Serve a:** organizzare le schede in cicli.
 - **Si può:** creare, modificare, duplicare ed eliminare cicli; attivarne o disattivarne uno; scegliere date, durata, sedute a settimana e ordine delle schede; indicare obiettivo, muscoli prioritari e note; vedere avanzamento, mappa muscolare e serie settimanali.
-- **Non deve:** assegnare giorni fissi o rendere obbligatorie le sedute; cambiare da sola schede, serie o frequenza in base all'obiettivo.
+- **Non deve:** assegnare giorni fissi o rendere obbligatorie le sedute; cambiare da sola schede, serie o frequenza in base all'obiettivo; scrivere sotto la mappa muscolare l'elenco dei muscoli (PO 29/12/2026: resta solo per i lettori di schermo).
 
 ### Schede
 
 - **Serve a:** preparare gli allenamenti.
 - **Si può:** creare, cercare, modificare, duplicare ed eliminare schede; aggiungere e ordinare esercizi; impostare serie, ripetizioni, tecnica e recupero; indicare per ogni esercizio ruolo, cosa migliorare ed esecuzione da mantenere.
-- **Non deve:** cambiare da sola carichi o serie in base a ruolo e obiettivo dell'esercizio.
+- **Non deve:** cambiare da sola carichi o serie in base a ruolo e obiettivo dell'esercizio; scrivere sotto la figura, mentre si modifica una scheda, l'elenco dei muscoli (PO 29/12/2026: resta solo per i lettori di schermo).
 
 ### Esercizi
 

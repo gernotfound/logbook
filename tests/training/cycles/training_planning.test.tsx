@@ -139,7 +139,7 @@ describe('Training Planning & Volume Calculations', () => {
             expect(map?.textContent).toContain('Nessun muscolo evidenziato');
 
             fireEvent.change(screen.getByRole('combobox', { name: /Aggiungi scheda alla sequenza/i }), { target: { value: 'r_push' } });
-            expect(map?.querySelector('.muscle-legend')?.textContent).toContain('Petto');
+            expect(map?.querySelector('.sr-only')?.textContent).toContain('Petto');
             expect(useAppStore.getState().userData?.trainingCycles).toEqual(originalCycles);
 
             fireEvent.click(createButton);
