@@ -3,6 +3,7 @@
 // read by this process. The private signing key remains non-exportable in RAM.
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
@@ -99,7 +100,16 @@ async function verifyMainReleaseGate(sha) {
   }
 }
 
+// A missing or stale install must stop here, before any provider change.
+function verifyLockedWrangler() {
+  const readPackage = path => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null);
+  const lock = readPackage(join(root, 'tools/wrangler/package-lock.json'));
+  const installed = readPackage(join(root, 'tools/wrangler/node_modules/wrangler/package.json'));
+  assertValid(installed?.version === lock?.packages?.['node_modules/wrangler']?.version,
+    'Run npm run wrangler:install first');
+}
 async function preflight() {
+  verifyLockedWrangler();
   assertValid(/^[a-f0-9]{32}$/.test(account ?? '') && !!token,
     'Set Cloudflare account ID and a scoped token locally, never in chat');
   await verifyPrivateWorkerBindings({ account, bearer: token });
@@ -120,7 +130,6 @@ async function removeSecrets() {
   assertBindings(await bindings());
 }
 async function wrangler(args, { detached = false } = {}) {
-  // Locked by tools/wrangler/package-lock.json: run `npm run wrangler:install` first.
   const child = spawn(process.execPath, ['tools/wrangler/node_modules/wrangler/bin/wrangler.js', ...args], {
     cwd: root, env: Object.fromEntries(Object.entries(process.env)
       .filter(([name]) => name !== 'GH_TOKEN')), stdio: ['ignore', 'pipe', 'pipe'],

@@ -43,7 +43,7 @@
     "test:dead-code": "node scripts/run-knip.mjs --no-progress --include files,dependencies,unlisted,exports,types",
     "sec1c:verify-offline": "node scripts/verify-cf05-sec1c-offline.mjs",
     "wrangler:install": "npm ci --ignore-scripts --prefix tools/wrangler",
-    "sec1c:bundle-dry-run": "npm run wrangler:install && tools/wrangler/node_modules/.bin/wrangler deploy --dry-run --config cloudflare/api/wrangler.sec1c.jsonc",
+    "sec1c:bundle-dry-run": "npm run wrangler:install && node tools/wrangler/node_modules/wrangler/bin/wrangler.js deploy --dry-run --config cloudflare/api/wrangler.sec1c.jsonc",
     "sec1c:preflight": "node scripts/run-cf05-sec1c-ceremony.mjs --preflight",
     "sec1c:run": "node scripts/run-cf05-sec1c-ceremony.mjs --execute",
     "sec1c:cleanup": "node scripts/run-cf05-sec1c-ceremony.mjs --cleanup-only",

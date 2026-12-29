@@ -272,7 +272,7 @@ await test('blocks removal of a leaf from the canonical verification chain', t =
 
 
 await test('accepts only the exact locked replacement of the Wrangler dry run', t => {
-  const locked = 'tools/wrangler/node_modules/.bin/wrangler deploy --dry-run --config cloudflare/api/wrangler.sec1c.jsonc';
+  const locked = 'node tools/wrangler/node_modules/wrangler/bin/wrangler.js deploy --dry-run --config cloudflare/api/wrangler.sec1c.jsonc';
   for (const [command, accepted] of [
     [locked, true],
     [locked.replace(' --dry-run', ''), false],

@@ -325,7 +325,7 @@ function retiredMissingScript(leaf, scripts) {
 // instead of an npx download. Only this exact replacement is equivalent.
 const lockedLeafReplacements = new Map([[
   'npx --yes wrangler@4.159.0 deploy --dry-run --config cloudflare/api/wrangler.sec1c.jsonc',
-  'tools/wrangler/node_modules/.bin/wrangler deploy --dry-run --config cloudflare/api/wrangler.sec1c.jsonc',
+  'node tools/wrangler/node_modules/wrangler/bin/wrangler.js deploy --dry-run --config cloudflare/api/wrangler.sec1c.jsonc',
 ]]);
 
 const oldPackage = parseJson(readBase('package.json'), 'main package.json');

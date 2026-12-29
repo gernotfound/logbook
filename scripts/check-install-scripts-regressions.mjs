@@ -69,6 +69,9 @@ void test('no workflow, package script or operator tool downloads an unlocked Wr
       users += 1;
       const install = job.search(LOCKED_INSTALL);
       assert.ok(install >= 0 && install < job.indexOf(WRANGLER), file + ': locked install must precede Wrangler');
+      const step = job.split(/^(?= {6}- )/m).find(part => LOCKED_INSTALL.test(part));
+      assert.doesNotMatch(step, /secrets\s*[.[]|^ {8}env:/m, file + ': install step must not hold credentials');
+      assert.doesNotMatch(step, new RegExp(WRANGLER + ' (?:d1|deploy --config)'), file + ': install and publication are separate steps');
     }
   }
   assert.equal(users, 5);
