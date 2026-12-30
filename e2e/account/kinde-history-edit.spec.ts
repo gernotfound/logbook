@@ -83,7 +83,7 @@ test('reviews four sessions of the same routine from the account workout report'
                 ...weights.map((loads, i) => ({
                     type: 'history.upsert' as const, workout: {
                         id: `report-session-${i}`, date: `2026-12-${String(8 + 7 * i).padStart(2, '0')}`,
-                        routineId: 'report-full-body', routineName: 'Full body',
+                        routineId: 'report-full-body', routineName: 'Full body', globalDurationStr: '00:52:00',
                         exercises: loads.map((kg, j) => ({ id: `report-exercise-${i}-${j}`, exId: `report-${j}`, sessionNote: '',
                             sets: [1, 2, 3].map(set => ({ id: `report-${i}-${j}-${set}`, kg: String(kg), reps: '10' })) })),
                     },
@@ -104,6 +104,13 @@ test('reviews four sessions of the same routine from the account workout report'
         const current = graph.getByRole('button', { name: /29\/12\/2026/ });
         await expect(current).toHaveAttribute('aria-pressed', 'true');
         expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+        const bounds = await dialog.evaluate(element => ({
+            chartBottom: element.querySelector('.workout-volume-chart svg')!.getBoundingClientRect().bottom,
+            datesTop: element.querySelector('.workout-volume-dates')!.getBoundingClientRect().top,
+            exerciseListHeight: element.querySelector('.workout-report-exercise-list')!.getBoundingClientRect().height,
+        }));
+        expect(bounds.chartBottom).toBeLessThanOrEqual(bounds.datesTop);
+        expect(bounds.exerciseListHeight).toBeGreaterThanOrEqual(6 * 44);
         const firstSession = graph.getByRole('button', { name: /08\/12\/2026/ });
         await firstSession.click();
         await expect(dialog.getByText('Prima seduta della scheda')).toBeVisible();

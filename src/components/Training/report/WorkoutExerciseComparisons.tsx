@@ -19,7 +19,7 @@ function standardSetWeight(exposure: NormalizedExposure): number | undefined {
 
 export function WorkoutExerciseComparisons({ comparisons, formatKg }: WorkoutExerciseComparisonsProps) {
     return (
-        <section className="workout-exercise-progress" aria-label="Progressi per esercizio">
+        <section className="workout-report-exercise-list" aria-label="Progressi per esercizio">
             <h2>Progressi per esercizio</h2>
             {comparisons.map(ex => {
                 const progression = ex.progression;
